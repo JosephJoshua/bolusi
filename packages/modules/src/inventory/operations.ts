@@ -50,6 +50,7 @@ import {
   itemPutBackRule,
   itemTakenRule,
   stockCostedRule,
+  openingCostSetRule,
   stockCountedRule,
   stockReceivedRule,
   stockReturnedRule,
@@ -364,6 +365,17 @@ export function inventoryOperations(
       permission: INVENTORY_PERMISSION.receive,
       read: INVENTORY_PERMISSION.readCost,
       // No conflict record: one would show a cost's change to people who may not read it.
+      entityType: INVENTORY_COST_ENTITY,
+    },
+    [INVENTORY_OP.openingCostSet]: {
+      schemaVersion: 1,
+      payload: stockCostedPayload,
+      reversal: 'Final: the average then moves with each priced delivery after it.',
+      // Kept beside a count's movement as a delivery's price is, so the average folds both alike.
+      apply: stockCostedApplier,
+      rule: openingCostSetRule,
+      permission: INVENTORY_PERMISSION.readCost,
+      read: INVENTORY_PERMISSION.readCost,
       entityType: INVENTORY_COST_ENTITY,
     },
   };

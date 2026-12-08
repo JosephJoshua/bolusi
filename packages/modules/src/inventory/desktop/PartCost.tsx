@@ -2,7 +2,7 @@
 // cost per piece and what the latest deliveries cost. Read apart from the part (`itemCost`), as on
 // the phone, so on a PC holding no costs only this section says it needs internet.
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { Section } from '@bolusi/ui-web';
+import { Button, Section } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -13,7 +13,14 @@ import { useInventoryQuery } from '../runtime.js';
 /** How many of the latest deliveries the section lists. */
 const RECEIPTS_SHOWN = 5;
 
-export function PartCostSection({ itemId }: { readonly itemId: string }): React.JSX.Element {
+export function PartCostSection({
+  itemId,
+  onSetOpening,
+}: {
+  readonly itemId: string;
+  /** Opens Harga modal awal, offered while counted stock has no buy price here. */
+  readonly onSetOpening: () => void;
+}): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
   const query = useInventoryQuery(
     async (rt) => (await rt.query('itemCost', { itemId })).rows[0],
@@ -22,29 +29,47 @@ export function PartCostSection({ itemId }: { readonly itemId: string }): React.
   return (
     <Section title={ti('inventory.cost.title')} testId="inventory.desk.part.cost">
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {(cost) => (cost === undefined ? null : <CostBody cost={cost} />)}
+        {(cost) =>
+          cost === undefined ? null : <CostBody cost={cost} onSetOpening={onSetOpening} />
+        }
       </QueryPanel>
     </Section>
   );
 }
 
-function CostBody({ cost }: { readonly cost: ItemCostRow }): React.JSX.Element {
+function CostBody({
+  cost,
+  onSetOpening,
+}: {
+  readonly cost: ItemCostRow;
+  readonly onSetOpening: () => void;
+}): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3">
       <div>
         <p className="text-small text-text-muted">{ti('inventory.cost.average')}</p>
-        <p
-          className={
-            cost.average === null
-              ? 'text-body text-text-muted'
-              : 'tabular text-heading font-bold text-text'
-          }
-          data-testid="inventory.desk.part.cost.average"
-        >
-          {cost.average === null
-            ? ti('inventory.cost.noAverage')
-            : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
-        </p>
+        <div className="flex items-start gap-3">
+          <p
+            className={
+              cost.average === null
+                ? 'text-body text-text-muted'
+                : 'tabular text-heading font-bold text-text'
+            }
+            data-testid="inventory.desk.part.cost.average"
+          >
+            {cost.average === null
+              ? ti('inventory.cost.noAverage')
+              : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
+          </p>
+          {cost.openingFrom === null ? null : (
+            <Button
+              label={ti('inventory.cost.setOpening')}
+              variant="text"
+              onClick={onSetOpening}
+              data-testid="inventory.desk.part.cost.setOpening"
+            />
+          )}
+        </div>
         {cost.unpriced === 0 ? null : (
           <p className="text-small text-warning" data-testid="inventory.desk.part.cost.unpriced">
             {ti('inventory.cost.unpriced', { count: cost.unpriced })}

@@ -526,3 +526,77 @@ describe('a delivery the server prices from its bill', () => {
     expect(await serverStockCost(h.db, scope, row.movementId)).toBeNull();
   });
 });
+
+describe('Harga modal awal: the opening cost of stock that was counted, not bought', () => {
+  async function counted(h: RepairHarness) {
+    const { itemIds } = (await h.runInventory(
+      'addItems',
+      { items: [{ name: 'LCD Oppo A5s', counted: 5 }] },
+      h.storeOwnerId,
+    )) as { itemIds: string[] };
+    return itemIds[0]!;
+  }
+
+  test('an owner sets it on counted stock with no cost; the average starts there', async () => {
+    const h = await harness(7330);
+    const itemId = await counted(h);
+    const before = await cost(h, itemId);
+    expect(before.average).toBeNull();
+    expect(before.openingFrom).not.toBeNull();
+    await h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.ownerId);
+    const after = await cost(h, itemId);
+    expect(after).toMatchObject({ average: 150_000, unpriced: 0, openingFrom: null });
+    const op = (await h.ownOps()).find((o) => o.type === 'inventory.opening_cost_set')!;
+    expect(op).toMatchObject({
+      entityType: 'inventory_cost',
+      entityId: before.openingFrom,
+      payload: { itemId, unitCost: 150_000 },
+    });
+  });
+
+  test('only someone who reads costs, only once, and only on a count', async () => {
+    const h = await harness(7331);
+    const itemId = await counted(h);
+    await expectRefused(
+      h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.ownerId);
+    // Once a cost exists, the command finds nothing to set and the rule refuses a forged one.
+    await expectRefused(
+      h.runInventory('setOpeningCost', { itemId, unitCost: 1 }, h.ownerId),
+      'VALIDATION_FAILED',
+    );
+    const op = (await h.ownOps()).find((o) => o.type === 'inventory.opening_cost_set')!;
+    const { lcd, orderId } = await placed(h);
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 1, unitCost: 100 }] },
+      h.storeOwnerId,
+    );
+    const count = (await h.ownOps()).filter((o) => o.type === 'inventory.stock_counted').at(-1)!;
+    await expectRefused(
+      h.checkRule({ ...op, entityId: count.entityId, payload: { itemId: lcd, unitCost: 5 } }),
+      'VALIDATION_FAILED',
+      'inventory.refusal.openingCostTaken',
+    );
+    const received = (await orderCosts(h, orderId))[0]!.movementId;
+    await expectRefused(
+      h.checkRule({ ...op, entityId: received, payload: { itemId: lcd, unitCost: 5 } }),
+      'ENTITY_NOT_FOUND',
+      'inventory.refusal.notCounted',
+    );
+  });
+
+  test('the fold: a priced count starts the average, a later delivery mixes in', () => {
+    const base = { place: 'stock', fromPlace: null, useKind: null } as const;
+    const fold = foldCost([
+      { ...base, id: 'a', at: 1, kind: 'counted', qty: 5, counted: 5, unitCost: 100 },
+      { ...base, id: 'b', at: 2, kind: 'taken', qty: -1, counted: null, unitCost: null },
+      { ...base, id: 'c', at: 3, kind: 'received', qty: 4, counted: null, unitCost: 200 },
+    ]);
+    expect(fold.at.get('b')).toBe(100);
+    // (4 × 100 + 4 × 200) ÷ 8 = 150.
+    expect(fold.average).toBe(150);
+  });
+});

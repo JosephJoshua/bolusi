@@ -25,7 +25,8 @@
     "stockDamaged": "Parts moved to Rusak",
     "rusakRestored": "Parts moved back from Rusak",
     "stockReturned": "Parts returned to supplier",
-    "minimumSet": "Minimum stock changed"
+    "minimumSet": "Minimum stock changed",
+    "openingCostSet": "Opening cost set"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -66,7 +67,9 @@
     "recountMismatch": "The counts changed. Reload and try again.",
     "countedInOpname": "You counted in it, so an owner approves it.",
     "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
-    "adjustmentMismatch": "The adjustment does not match the count."
+    "adjustmentMismatch": "The adjustment does not match the count.",
+    "notCounted": "An opening cost is only for counted stock.",
+    "openingCostTaken": "This part already has a buy price at this store."
   },
   "list": {
     "title": "Items",
@@ -346,7 +349,8 @@
     "unpriced": "{count} deliveries have no buy price yet",
     "receipt": "{qty} pcs · {label}",
     "receiptNoLabel": "{qty} pcs",
-    "missing": "Not filled in"
+    "missing": "Not filled in",
+    "setOpening": "Set opening cost"
   },
   "bulk": {
     "open": "Add many",
@@ -827,5 +831,13 @@
     "noPrice": "No price yet",
     "stock": "Stock {count}",
     "more": "Load more"
+  },
+  "opening": {
+    "title": "Opening cost",
+    "field": "Cost per piece",
+    "note": "Becomes the average cost of this part at this store.",
+    "save": "Save cost",
+    "empty": "Enter the cost per piece first.",
+    "done": "Opening cost saved."
   }
 }

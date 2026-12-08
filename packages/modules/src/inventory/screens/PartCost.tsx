@@ -5,7 +5,7 @@
  * needs internet. Never "Rp 0" for a price nobody has typed.
  */
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { border, color, numeric, space, type, Text } from '@bolusi/ui';
+import { border, color, InlineAction, numeric, space, type, Text, TextButton } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,10 +20,13 @@ const RECEIPTS_SHOWN = 5;
 export function PartCost({
   itemId,
   onBack,
+  onSetOpening,
   testID,
 }: {
   readonly itemId: string;
   readonly onBack: () => void;
+  /** Opens Harga modal awal, offered while counted stock has no buy price here. */
+  readonly onSetOpening: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -39,7 +42,11 @@ export function PartCost({
         onRetry={() => setReloadNonce((n) => n + 1)}
         testID={`${testID}.cost`}
       >
-        {(cost) => (cost === undefined ? null : <CostBody cost={cost} testID={testID} />)}
+        {(cost) =>
+          cost === undefined ? null : (
+            <CostBody cost={cost} onSetOpening={onSetOpening} testID={testID} />
+          )
+        }
       </QueryView>
     </Section>
   );
@@ -47,22 +54,37 @@ export function PartCost({
 
 function CostBody({
   cost,
+  onSetOpening,
   testID,
 }: {
   readonly cost: ItemCostRow;
+  readonly onSetOpening: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <View>
       <Text style={styles.label}>{ti('inventory.cost.average')}</Text>
-      <Text
-        style={cost.average === null ? styles.none : styles.average}
-        testID={`${testID}.cost.average`}
+      <InlineAction
+        action={
+          cost.openingFrom === null ? null : (
+            <TextButton
+              label={ti('inventory.cost.setOpening')}
+              onPress={onSetOpening}
+              edge="end"
+              testID={`${testID}.cost.setOpening`}
+            />
+          )
+        }
       >
-        {cost.average === null
-          ? ti('inventory.cost.noAverage')
-          : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
-      </Text>
+        <Text
+          style={cost.average === null ? styles.none : styles.average}
+          testID={`${testID}.cost.average`}
+        >
+          {cost.average === null
+            ? ti('inventory.cost.noAverage')
+            : ti('inventory.cost.perPiece', { amount: formatMoney(cost.average) })}
+        </Text>
+      </InlineAction>
       {cost.unpriced === 0 ? null : (
         <Text style={styles.unpriced} testID={`${testID}.cost.unpriced`}>
           {ti('inventory.cost.unpriced', { count: cost.unpriced })}

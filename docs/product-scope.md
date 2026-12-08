@@ -632,7 +632,11 @@ Agreed with the owner on 2026-10-28; first part built 2026-10-31.
   when read from the deliveries and stock moves in time order. A count keeps the
   average; a delivery into empty or minus stock sets it to its price; a price
   filled in later changes the average from that delivery on, including the cost
-  of parts already used on servisan.
+  of parts already used on servisan. Stock that was counted rather than bought
+  (a new item with shelf stock, a correction) gets "Harga modal awal" from an
+  owner (whoever reads costs) on the part, phone or PC, while the part has no
+  buy price in the store; it is set on the first count that found stock and
+  starts the average (2026-12-08).
 - **Cost of a servisan's parts:** under "Sparepart", people with "Lihat harga
   beli" see "Modal sparepart": each part at the average when it was taken, less
   any put back at the average then, and a total once every part has a price. A part without one shows

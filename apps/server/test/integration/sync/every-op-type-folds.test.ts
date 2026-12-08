@@ -189,6 +189,13 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       movement(1, 'inventory.stock_counted', { itemId: part, counted: 3, expected: 0, note: null }),
+      // Harga modal awal on that count: the part has no buy price here yet.
+      {
+        type: 'inventory.opening_cost_set',
+        entityType: 'inventory_cost',
+        entityId: id(0x301),
+        payload: { itemId: part, unitCost: 150_000 },
+      },
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
       movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
       {

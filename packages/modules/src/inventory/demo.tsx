@@ -26,7 +26,7 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
-import { costOnUse, foldCost } from './cost.js';
+import { costOnUse, foldCost, openingCount } from './cost.js';
 import {
   COST_RECEIPTS_SHOWN,
   type CategoryRow,
@@ -562,6 +562,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
             unitCost: m.unitCost,
             label: m.useLabel,
           })),
+        openingFrom: openingCount(own, fold)?.id ?? null,
       };
       return page([cost]);
     },
@@ -889,6 +890,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       }
       costs.set(movementId, Number(input['unitCost']));
       return { movementId };
+    },
+    setOpeningCost: (input) => {
+      require(I.readCost);
+      const own = movements
+        .filter((m) => m.itemId === input['itemId'])
+        .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
+      const from = openingCount(own, foldCost(own));
+      if (from === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'itemId' });
+      costs.set(from.id, Number(input['unitCost']));
+      return { movementId: from.id };
     },
     putBackPart: (input) => {
       const who = require(I.useParts);

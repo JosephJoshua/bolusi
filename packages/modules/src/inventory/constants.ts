@@ -115,6 +115,8 @@ export const INVENTORY_OP = {
   transferCancelled: 'inventory.transfer_cancelled',
   transferSettled: 'inventory.transfer_settled',
   stockCosted: 'inventory.stock_costed',
+  /** Harga modal awal: what counted stock with no cost yet cost a piece (owners). */
+  openingCostSet: 'inventory.opening_cost_set',
   /** Parts set aside from the store's stock as damaged ("Rusak"). */
   movedToRusak: 'inventory.stock_damaged',
   /** Parts taken out of Rusak back into the store's stock (owners). */

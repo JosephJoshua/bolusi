@@ -41,6 +41,7 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { MinimumSheet } from './MinimumSheet.js';
+import { OpeningCostSheet } from './OpeningCostSheet.js';
 import { PartCost } from './PartCost.js';
 import { ProductOptions } from './ProductOptions.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
@@ -100,6 +101,7 @@ export function PartDetail({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editingMinimum, setEditingMinimum] = useState(false);
+  const [settingOpening, setSettingOpening] = useState(false);
   const minimumQuery = useItemMinimum(itemId);
   const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -182,6 +184,17 @@ export function PartDetail({
             }}
             onClose={() => setEditingMinimum(false)}
             testID={`${testID}.minimumSheet`}
+          />
+        ) : settingOpening && part !== undefined ? (
+          <OpeningCostSheet
+            itemId={part.id}
+            name={part.name}
+            onDone={() => {
+              setSettingOpening(false);
+              setDone('inventory.opening.done');
+            }}
+            onClose={() => setSettingOpening(false)}
+            testID={`${testID}.openingSheet`}
           />
         ) : undefined
       }
@@ -303,7 +316,14 @@ export function PartDetail({
                   testID={testID}
                 />
               ) : null}
-              {seesCosts ? <PartCost itemId={row.id} onBack={onBack} testID={testID} /> : null}
+              {seesCosts ? (
+                <PartCost
+                  itemId={row.id}
+                  onBack={onBack}
+                  onSetOpening={() => setSettingOpening(true)}
+                  testID={testID}
+                />
+              ) : null}
 
               {facts.length === 0 && !canManage ? null : (
                 <Section

@@ -823,6 +823,22 @@ for (const [width, height] of [
     await check(`minimum-${size}`);
     await page.keyboard.press('Escape');
 
+    // Counted stock with no buy price: the owner gives it its Harga modal awal.
+    await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();
+    await page.getByTestId('inventory.desk.search').fill('Kaca kamera belakang');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /Kaca kamera belakang/ })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.part.cost.setOpening').scrollIntoViewIfNeeded();
+    await check(`part-opening-${size}`);
+    await page.getByTestId('inventory.desk.part.cost.setOpening').click();
+    await expect(page.getByTestId('inventory.desk.opening')).toBeVisible();
+    await check(`opening-cost-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('inventory.desk.search').fill('');
+
     // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();

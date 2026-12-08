@@ -33,6 +33,8 @@ import {
   editItemInput,
   priceStockHandler,
   priceStockInput,
+  setOpeningCostHandler,
+  setOpeningCostInput,
   putBackPartHandler,
   putBackPartInput,
   moveFromRusakHandler,
@@ -342,6 +344,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.receive,
         input: priceStockInput,
         handler: priceStockHandler,
+      },
+      setOpeningCost: {
+        permission: INVENTORY_PERMISSION.readCost,
+        input: setOpeningCostInput,
+        handler: setOpeningCostHandler,
       },
       startOpname: {
         permission: INVENTORY_PERMISSION.manageOpname,

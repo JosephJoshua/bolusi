@@ -26,7 +26,13 @@ import { itemFacts } from '../item-facts.js';
 import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { CountDialog, MinimumDialog, PartDialog, RusakDialog } from './dialogs.js';
+import {
+  CountDialog,
+  MinimumDialog,
+  OpeningCostDialog,
+  PartDialog,
+  RusakDialog,
+} from './dialogs.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { optionValue } from '../product-options.js';
 import { PartCostSection } from './PartCost.js';
@@ -46,7 +52,7 @@ export interface PartPaneProps {
   readonly onOpenPart?: ((itemId: string, notice?: string) => void) | undefined;
 }
 
-type Task = 'none' | 'edit' | 'addOption' | 'count' | 'archive' | 'minimum' | RusakMove;
+type Task = 'none' | 'edit' | 'addOption' | 'count' | 'archive' | 'minimum' | 'opening' | RusakMove;
 
 export function PartPane({
   itemId,
@@ -262,7 +268,15 @@ export function PartPane({
             cost={cost}
           />
         ) : null}
-        {seesCosts ? <PartCostSection itemId={row.id} /> : null}
+        {seesCosts ? (
+          <PartCostSection
+            itemId={row.id}
+            onSetOpening={() => {
+              say(null);
+              setTask('opening');
+            }}
+          />
+        ) : null}
 
         {facts.length === 0 && !canManage ? null : (
           <Section
@@ -384,6 +398,17 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti(`inventory.rusak.${task}.done`));
+            }}
+          />
+        );
+      case 'opening':
+        return (
+          <OpeningCostDialog
+            part={row}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone(ti('inventory.opening.done'));
             }}
           />
         );

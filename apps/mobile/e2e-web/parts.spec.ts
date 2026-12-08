@@ -107,3 +107,27 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
   await page.getByTestId('inventory.part.minimumSheet.suggested').click();
   await expect(page.getByTestId('inventory.part.minimum')).toContainText('Minimum 4');
 });
+
+test('an owner gives counted stock with no buy price its Harga modal awal', async ({ page }) => {
+  const shoot = (name: string) => check(page, 'parts', name);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  // Counted on the shelf, never bought through an order: no buy price yet.
+  await page.getByTestId('inventory.list.search.field').first().fill('Kaca kamera belakang');
+  await page.getByText('Kaca kamera belakang iPhone XR').first().click();
+  const average = page.getByTestId('inventory.part.cost.average');
+  await average.scrollIntoViewIfNeeded();
+  await expect(average).toHaveText('Belum ada harga beli');
+  await shoot('opening-offered');
+  await page.getByTestId('inventory.part.cost.setOpening').click();
+  await page.waitForTimeout(400);
+  await shoot('opening-sheet');
+  await page.getByTestId('inventory.part.openingSheet.amount.field').fill('150000');
+  await page.getByTestId('inventory.part.openingSheet.save').click();
+  await expect(average).toHaveText('Rp 150.000/pcs');
+  await expect(page.getByTestId('inventory.part.cost.setOpening')).toHaveCount(0);
+  await average.scrollIntoViewIfNeeded();
+  await shoot('opening-set');
+});

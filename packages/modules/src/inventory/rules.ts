@@ -553,6 +553,49 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
   };
 }
 
+/**
+ * Harga modal awal: a price on a count's movement, for stock that was counted rather than bought
+ * (a new item with shelf stock, a correction). Only while the part has no cost in this store, so it
+ * starts the average and never moves one that came from what the stock really cost. The permission
+ * is reading costs (owners by default), checked as the type's own.
+ */
+export const openingCostSetRule: Rule = async (op, { db }) => {
+  const payload = payloadOf<{ readonly itemId: string }>(op);
+  const movement = await db
+    .selectFrom('inventoryMovements')
+    .select(['kind', 'itemId', 'counted', 'place'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (
+    movement === undefined ||
+    movement.kind !== 'counted' ||
+    movement.place !== 'stock' ||
+    Number(movement.counted ?? 0) <= 0 ||
+    movement.itemId !== payload.itemId
+  ) {
+    throw refuse('notCounted', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
+    });
+  }
+  const priced = await db
+    .selectFrom('inventoryCosts')
+    .select('movementId')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('itemId', '=', payload.itemId)
+    .where('movementId', '<>', op.entityId)
+    .executeTakeFirst();
+  if (priced !== undefined) {
+    throw refuse('openingCostTaken', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'unitCost', issue: 'the part already has a cost here' },
+    });
+  }
+};
+
 interface SentPayload {
   readonly itemId: string;
   readonly qty: number;

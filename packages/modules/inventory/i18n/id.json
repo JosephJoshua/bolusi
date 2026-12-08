@@ -25,7 +25,8 @@
     "stockDamaged": "Sparepart dipindah ke Rusak",
     "rusakRestored": "Sparepart dikembalikan dari Rusak",
     "stockReturned": "Sparepart diretur ke supplier",
-    "minimumSet": "Stok minimum diubah"
+    "minimumSet": "Stok minimum diubah",
+    "openingCostSet": "Harga modal awal diisi"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -66,7 +67,9 @@
     "recountMismatch": "Data hitungan berubah. Muat ulang lalu coba lagi.",
     "countedInOpname": "Anda ikut menghitung, jadi pemilik yang menyetujui.",
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
-    "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan."
+    "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
+    "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
+    "openingCostTaken": "Sparepart ini sudah punya harga beli di toko ini."
   },
   "list": {
     "title": "Barang",
@@ -346,7 +349,8 @@
     "unpriced": "Harga beli {count} kiriman belum diisi",
     "receipt": "{qty} pcs · {label}",
     "receiptNoLabel": "{qty} pcs",
-    "missing": "Belum diisi"
+    "missing": "Belum diisi",
+    "setOpening": "Isi harga modal awal"
   },
   "bulk": {
     "open": "Tambah banyak",
@@ -827,5 +831,13 @@
     "noPrice": "Belum ada harga",
     "stock": "Stok {count}",
     "more": "Muat lagi"
+  },
+  "opening": {
+    "title": "Harga modal awal",
+    "field": "Modal per pcs",
+    "note": "Menjadi modal rata-rata stok sparepart ini di toko ini.",
+    "save": "Simpan harga",
+    "empty": "Isi modal per pcs terlebih dahulu.",
+    "done": "Harga modal awal disimpan."
   }
 }

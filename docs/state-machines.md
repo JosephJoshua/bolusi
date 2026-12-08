@@ -148,6 +148,9 @@ step stay with whoever buys.
   cost, or, for a delivery counted in after its bill, the server records the
   bill's price itself (`apps/server/src/sync/stock-pricing.ts`, signed by the
   system device; `stockCostedRule` accepts the system author only at that price).
+- **Harga modal awal:** counted stock with no cost in its store gets one price
+  from whoever reads costs, on its first count (`inventory.opening_cost_set`);
+  refused once the part has any cost there.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its

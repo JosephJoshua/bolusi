@@ -29,7 +29,7 @@ import {
   type StockSinkKind,
   type StockSourceKind,
 } from './constants.js';
-import { costOnUse } from './cost.js';
+import { costOnUse, openingCount } from './cost.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
@@ -1237,6 +1237,11 @@ export interface ItemCostRow {
   readonly unpriced: number;
   /** Newest first. */
   readonly receipts: readonly CostReceiptRow[];
+  /**
+   * The count Harga modal awal can go on: the first count that found stock, while nothing here has
+   * a cost yet. Null once there is one, or with no counted stock.
+   */
+  readonly openingFrom: string | null;
 }
 
 export const itemCostInput = z.object({ itemId: z.string().min(1) }).strict();
@@ -1268,8 +1273,16 @@ export async function itemCostHandler(
       unitCost: row.unitCost,
       label: row.label,
     }));
+  const firstCount = openingCount(rows, fold);
   return {
-    rows: [{ average: fold.average, unpriced: fold.unpriced, receipts }],
+    rows: [
+      {
+        average: fold.average,
+        unpriced: fold.unpriced,
+        receipts,
+        openingFrom: firstCount?.id ?? null,
+      },
+    ],
     nextCursor: null,
   };
 }

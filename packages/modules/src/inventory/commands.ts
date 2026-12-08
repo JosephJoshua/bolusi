@@ -43,6 +43,7 @@ import {
   type CategoryRow,
   type ItemDetailRow,
   receivedStockQuery,
+  itemCostQuery,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
 
@@ -701,6 +702,43 @@ export function stockCostedOp(
     entityId: costed.movementId,
     payload: { itemId: costed.itemId, unitCost: costed.unitCost },
   });
+}
+
+export const setOpeningCostInput = z
+  .object({
+    itemId: z.string().min(1),
+    unitCost: z.number().int().min(0).max(MAX_UNIT_COST),
+  })
+  .strict();
+export type SetOpeningCostInput = z.input<typeof setOpeningCostInput>;
+
+/**
+ * Harga modal awal: what counted stock with no cost yet cost a piece, set on the part's first count
+ * that found stock, so the average starts there and the parts taken since carry it.
+ */
+export async function setOpeningCostHandler(
+  input: z.output<typeof setOpeningCostInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ movementId: string }>> {
+  const cost = (await ctx.query(itemCostQuery, { itemId: input.itemId })).rows[0];
+  const movementId = cost?.openingFrom ?? null;
+  if (movementId === null) {
+    throw new DomainError('VALIDATION_FAILED', {
+      field: 'itemId',
+      issue: 'no counted stock without a cost',
+    });
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.openingCostSet,
+        entityType: INVENTORY_COST_ENTITY,
+        entityId: movementId,
+        payload: { itemId: input.itemId, unitCost: input.unitCost },
+      }),
+    ],
+    result: { movementId },
+  };
 }
 
 export const priceStockInput = z

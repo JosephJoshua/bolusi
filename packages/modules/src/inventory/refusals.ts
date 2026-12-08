@@ -17,6 +17,9 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'notReceived',
   'costNotYours',
   'costAtAverage',
+  // Harga modal awal (rules.ts openingCostSetRule).
+  'notCounted',
+  'openingCostTaken',
   // Rusak (rules.ts movedFromRusakRule).
   'moreThanInRusak',
   // Transfers between stores (transfers/rules.ts).
