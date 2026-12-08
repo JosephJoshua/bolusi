@@ -1389,7 +1389,7 @@
     "done": "Servisan ditutup: HP hilang."
   },
   "reopen": {
-    "title": "Buka lagi servisan ini?",
+    "title": "Buka lagi servisan?",
     "explain": "Pembatalan dan tagihannya dihapus. Servisan kembali ke status sebelum dibatalkan.",
     "done": "Servisan dibuka lagi."
   }

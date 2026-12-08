@@ -1389,7 +1389,7 @@
     "done": "Servisan closed: phone lost."
   },
   "reopen": {
-    "title": "Reopen this servisan?",
+    "title": "Reopen servisan?",
     "explain": "The cancel and its fee are removed. The servisan goes back to where it was before the cancel.",
     "done": "Servisan reopened."
   }
