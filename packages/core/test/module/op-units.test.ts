@@ -13,7 +13,11 @@ const UNITS: Readonly<Record<string, OperationUnit>> = {
   'stock.voided': entityUnit('close'),
 };
 const unitFor = (type: string) => UNITS[type];
-const op = (type: string, entityId: string, payload: unknown = {}) => ({ type, entityId, payload });
+const op = (type: string, entityId: string, payload: Record<string, unknown> = {}) => ({
+  type,
+  entityId,
+  payload,
+});
 
 describe('findUnits', () => {
   test('a part and its close are one complete unit, in either order', () => {
@@ -61,6 +65,6 @@ describe('findUnits', () => {
     ];
     expect(findUnits(ops, unitFor)).toEqual([{ start: 0, end: 2, complete: true }]);
     // A payload that names none leaves the op outside any unit.
-    expect(findUnits([op('stock.reversed', 'm1', null)], unitFor)).toEqual([]);
+    expect(findUnits([op('stock.reversed', 'm1')], unitFor)).toEqual([]);
   });
 });
