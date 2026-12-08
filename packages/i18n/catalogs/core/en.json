@@ -47,6 +47,7 @@
     "notifyConflict": "Needs the owner’s decision",
     "notifyDevice": "Problems with store devices",
     "notifySummary": "Nightly store summary",
+    "notifyApproval": "Approval requests",
     "deviceName": "Phone name",
     "store": "Store",
     "business": "Business",

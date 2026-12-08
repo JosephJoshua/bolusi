@@ -11,6 +11,10 @@
     "title": "Today’s summary",
     "body": "Today’s store summary is ready. Tap to view."
   },
+  "approval": {
+    "title": "New approval request",
+    "body": "A request is waiting for your decision. Tap to view."
+  },
   "permission": {
     "title": "Turn on notifications?",
     "message": "So you know when something needs a look, even when the app is closed.",

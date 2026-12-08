@@ -52,6 +52,7 @@ const source = {
         notifyConflict: 'Perlu keputusan pemilik',
         notifyDevice: 'Masalah perangkat toko',
         notifySummary: 'Ringkasan toko setiap malam',
+        notifyApproval: 'Permintaan persetujuan',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1359,6 +1360,10 @@ const source = {
         title: 'Ringkasan hari ini',
         body: 'Ringkasan toko hari ini sudah siap. Ketuk untuk melihat.',
       },
+      approval: {
+        title: 'Permintaan persetujuan baru',
+        body: 'Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1432,6 +1437,7 @@ export const resources = {
           notifyConflict: 'Needs the owner’s decision',
           notifyDevice: 'Problems with store devices',
           notifySummary: 'Nightly store summary',
+          notifyApproval: 'Approval requests',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -2753,6 +2759,10 @@ export const resources = {
           body: 'Something needs attention on one of your store’s devices. Tap to check.',
         },
         summary: { title: 'Today’s summary', body: 'Today’s store summary is ready. Tap to view.' },
+        approval: {
+          title: 'New approval request',
+          body: 'A request is waiting for your decision. Tap to view.',
+        },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

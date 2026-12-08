@@ -16,6 +16,8 @@
 // non-vacuous (T-14b/d).
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
+import { APPROVAL_ENTITY, APPROVAL_OP } from '@bolusi/modules/approvals';
+import { PAY_APPROVAL_KIND } from '@bolusi/modules/pay';
 import { breakPreviousHash } from '@bolusi/test-support';
 import type { PushResponse } from '@bolusi/schemas';
 
@@ -25,7 +27,20 @@ import type {
 } from '../../../src/sync/conflict-detection.js';
 import { serverCryptoPort } from '../../../src/oplog/index.js';
 import type { OutgoingPush } from '../../../src/push/payload.js';
-import type { PushPort, PushReceipt, PushTicket } from '../../../src/push/port.js';
+import {
+  FakePushPort,
+  type PushPort,
+  type PushReceipt,
+  type PushTicket,
+} from '../../../src/push/port.js';
+import {
+  APPROVAL_PUSH_DELAY_MS,
+  InMemorySyncCoalescer,
+  NO_LIVE_CONNECTIONS,
+  type PushDeliveryDeps,
+} from '../../../src/push/fanout.js';
+import type { ReceiptScheduler } from '../../../src/push/receipts.js';
+import { serverOpRegistry } from '../../../src/deps.js';
 import { makeSyncHarness, type SyncHarness } from '../sync/helpers.js';
 import { detUuid, expoToken, makePushHarness, type PushHarness } from '../../helpers/push.js';
 
@@ -62,8 +77,22 @@ class SlowPushPort implements PushPort {
 /** Insert a push_tokens row for a device (owner handle — a fixture). */
 async function seedToken(
   h: SyncHarness,
-  row: { tenantId: string; deviceId: string; userId?: string | null; token: string },
+  row: {
+    tenantId: string;
+    deviceId: string;
+    userId?: string | null;
+    token: string;
+    /** The device is this user's own phone, so a push for them reaches it. */
+    personal?: boolean;
+  },
 ): Promise<void> {
+  if (row.personal === true && row.userId != null) {
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: row.userId })
+      .where('id', '=', row.deviceId)
+      .execute();
+  }
   await h.db
     .insertInto('pushTokens')
     .values({
@@ -250,6 +279,7 @@ describe('composed delivery through createApp (signed push path)', () => {
       deviceId: dev.world.deviceId,
       userId: dev.world.userId,
       token: tok,
+      personal: true,
     });
 
     // A CHAIN_BROKEN op (an anomaly kind, anomalies.ts): genesis accepted, then a seq-2 op whose
@@ -272,6 +302,79 @@ describe('composed delivery through createApp (signed push path)', () => {
       route: 'devices',
       params: { deviceId: dev.world.deviceId },
     });
+  });
+
+  test('an approval request pushed by a phone is told to an owner after the short wait', async () => {
+    // Predicted failure if the sync route stops scheduling it: nothing is scheduled.
+    const port = new FakePushPort();
+    const delayed: { delayMs: number; task: () => Promise<void> }[] = [];
+    const scheduler: ReceiptScheduler = {
+      schedule: (delayMs, task) => delayed.push({ delayMs, task }),
+    };
+    const delivery: PushDeliveryDeps = {
+      forTenant: (tenantId, fn) => h.forTenant(tenantId, fn),
+      pushPort: port,
+      liveConnections: NO_LIVE_CONNECTIONS,
+      coalescer: new InMemorySyncCoalescer(),
+      receiptScheduler: scheduler,
+      now: () => h.clock.now(),
+    };
+    h = await makeSyncHarness({
+      registry: serverOpRegistry,
+      overrides: { pushDelivery: delivery },
+    });
+    const asker = await h.seedDevice(6110);
+    const owner = await h.seedDeviceIn(asker.world.tenantId, asker.world.storeId, 6111);
+    const ownerTok = expoToken('approval-owner');
+    await seedToken(h, {
+      tenantId: owner.world.tenantId,
+      deviceId: owner.world.deviceId,
+      userId: owner.world.userId,
+      token: ownerTok,
+      personal: true,
+    });
+    await seedToken(h, {
+      tenantId: asker.world.tenantId,
+      deviceId: asker.world.deviceId,
+      userId: asker.world.userId,
+      token: expoToken('approval-asker'),
+      personal: true,
+    });
+
+    const employee = asker.world.userId;
+    const input = {
+      userId: employee,
+      amount: 50_000,
+      account: 'cash',
+      reason: 'Berobat',
+      installment: 50_000,
+    };
+    const genesis = asker.builder.genesis();
+    const asked = asker.builder.append({
+      type: APPROVAL_OP.requested,
+      entityType: APPROVAL_ENTITY,
+      payload: {
+        kind: PAY_APPROVAL_KIND.advance,
+        target: { entityType: 'pay_employee', entityId: employee },
+        input,
+        amount: 50_000,
+        reason: 'Berobat',
+        basis: `${employee}|0`,
+      },
+    });
+    const res = await pushJson(await h.push(asker.auth, asker.world.deviceId, [genesis, asked]));
+    expect(res.results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
+    expect(delayed.map((d) => d.delayMs)).toEqual([APPROVAL_PUSH_DELAY_MS]);
+    const told = () => port.allSent.filter((m) => m.push.data.category === 'approval');
+    expect(told()).toEqual([]);
+
+    await delayed.shift()!.task();
+    expect(told().map((m) => [m.to, m.push.data])).toEqual([
+      [
+        ownerTok,
+        { category: 'approval', route: 'approvals', params: { requestId: asked.entityId } },
+      ],
+    ]);
   });
 
   test('a blocked push send NEVER delays or fails the sync-push response (api/04-push §1/§6 — push is not load-bearing)', async () => {
@@ -332,6 +435,7 @@ describe('composed revocation alert through createApp', () => {
       deviceId: owner.deviceId,
       userId: owner.userId,
       token: ownerTok,
+      personal: true,
     });
     // Zero-relationship tenant B: a device_read owner in another tenant with a token must not hear it.
     const bystander = await h.seedDevice('rev-bystander');
@@ -346,6 +450,7 @@ describe('composed revocation alert through createApp', () => {
       deviceId: bystander.deviceId,
       userId: bystander.userId,
       token: bystanderTok,
+      personal: true,
     });
 
     const revokedDeviceId = detUuid('rev-target');
