@@ -11,7 +11,8 @@
 // A toast belongs to the screen its step lands on (the PC passes the page and the open servisan,
 // the phone its tab) and to the record that screen shows (`useToastScope`: the person open in Gaji,
 // the part open in Barang): it survives the step closing behind it, and goes as soon as the person
-// moves to another screen or another record, so a note never follows them about. A new note replaces earlier plain ones; toasts still offering
+// moves to another screen or another record (a step or a task dialog opening counts: `FlowScreen`
+// and `TaskDialog` name themselves), so a note never follows them about. A new note replaces earlier plain ones; toasts still offering
 // Batalkan stack under it (newest nearest the bottom, at most `TOAST_STACK`), each going after its
 // own window. Each app draws them (`ToastHost` on the phone
 // and on the PC) from `useShownToasts`.

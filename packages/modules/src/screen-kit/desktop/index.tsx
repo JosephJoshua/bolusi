@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
+import { useToastScope } from '../toast.js';
 
 /** A refused action, in the dialog or pane it came from. */
 export function ActionError({
@@ -182,6 +183,8 @@ export function TaskDialog({
   readonly children: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
+  // A task is a screen of its own: opening it drops the toast the page showed.
+  useToastScope(`task:${testId}`);
   const [asking, setAsking] = useState(false);
   const requestClose = (): void => (dirty ? setAsking(true) : onClose());
   return (
