@@ -4,7 +4,7 @@
     "centralAccountSaved": "Shared payment method changed",
     "chargeRecorded": "Bill recorded",
     "chargeReduced": "Bill lowered",
-    "paymentReceived": "Payment received",
+    "paymentReceived": "Payment",
     "paymentVoided": "Payment cancelled",
     "refundPaid": "Money given back",
     "cashMoved": "Cash in/out",
@@ -145,16 +145,16 @@
   "count": {
     "counted": "Cash in the drawer",
     "difference": "Difference",
-    "firstCounted": "First count",
     "firstCountedWas": "First count {amount}",
+    "finalCounted": "Final count",
     "note": "Note (optional)",
     "check": "Check count",
     "recount": "Count again",
     "recountHint": "It is off. Count once more if unsure, or save.",
     "save": "Save count",
     "hint": "Count the drawer, then enter the amount.",
-    "reason": "Reason for the difference",
-    "reasonHint": "Write why it is off first."
+    "reason": "Reason",
+    "reasonHint": "Enter the reason first."
   },
   "move": {
     "drawerUntouched": "The cash in the drawer does not change.",

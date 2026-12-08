@@ -1,7 +1,7 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useRef, useState } from 'react';
 
@@ -399,6 +399,7 @@ export function useSettleCount(count: CashCountRow, onDone: () => void) {
   const drawer = useDrawer(cash.ref);
   const [reason, setReason] = useState('');
   const { live, open } = settleState(drawer.status === 'ready' ? drawer.data.counts : null, count);
+  const counter = runtime.nameOf(live.countedBy);
   const submit = (): void => {
     if (reason.trim() === '' || !open) return;
     void runner
@@ -414,7 +415,17 @@ export function useSettleCount(count: CashCountRow, onDone: () => void) {
     setReason,
     live,
     open,
-    counter: runtime.nameOf(live.countedBy),
+    counter,
+    /** Who counted and when, the name and the date each kept whole. */
+    countedBy:
+      counter === null
+        ? keepNumbersWhole(formatDateTime(live.countedAt))
+        : tm('money.settle.countedBy', {
+            name: counter.replace(/ /g, '\u00A0'),
+            time: keepNumbersWhole(formatDateTime(live.countedAt)),
+          }),
+    /** What still stops settling, said by the disabled button on the phone and the PC. */
+    hint: !open ? tm('money.settle.closed') : reason.trim() === '' ? tm('money.settle.hint') : null,
     submit,
   };
 }

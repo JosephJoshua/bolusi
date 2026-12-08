@@ -4,15 +4,7 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  formatSignedMoney,
-  formatTime,
-  joinFactsWhole,
-  t,
-} from '@bolusi/i18n';
+import { formatDate, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -60,8 +52,11 @@ import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
   accountLabel,
+  countedLine,
   dayStart,
   differenceText,
+  factsLine,
+  firstCountLine,
   historyLine,
   historyPlaceOptions,
   historyPlaces,
@@ -382,16 +377,17 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {joinFactsWhole([
-                        formatDateTime(difference.countedAt),
-                        runtime.nameOf(difference.countedBy) ?? '',
-                        difference.firstCounted === null
-                          ? ''
-                          : tm('money.count.firstCountedWas', {
-                              amount: formatMoney(difference.firstCounted),
-                            }),
-                      ])}
+                      {countedLine(difference.countedAt, runtime.nameOf(difference.countedBy))}
                     </span>
+                    {/* A recount's first figure on a line of its own, never part of the facts. */}
+                    {difference.firstCounted === null ? null : (
+                      <span
+                        className="text-small text-text-muted"
+                        data-testid={`${testId}.difference.${difference.id}.firstCounted`}
+                      >
+                        {firstCountLine(difference.firstCounted)}
+                      </span>
+                    )}
                   </div>
                   {may.settle ? (
                     <Button
@@ -415,8 +411,8 @@ function Today({
                 {moves.map(({ entry, label, about, delta }) => (
                   <Line
                     key={entry.id}
-                    label={about === null ? tm(label) : `${tm(label)} · ${about}`}
-                    detail={[formatTime(entry.createdAt), entry.reason].filter(Boolean).join(' · ')}
+                    label={factsLine([tm(label), about])}
+                    detail={factsLine([formatTime(entry.createdAt), entry.reason])}
                     value={formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
@@ -747,6 +743,15 @@ function History({
                   ].join(' · ')}
                   className="text-small text-text-muted"
                 />
+              )}
+              {/* A recount's first figure on a line of its own, never part of the facts. */}
+              {line.firstCount === null ? null : (
+                <span
+                  className="block text-small text-text-muted"
+                  data-testid={`${testId}.firstCounted.${entry.id}`}
+                >
+                  {line.firstCount}
+                </span>
               )}
             </span>
           );

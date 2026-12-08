@@ -1,6 +1,6 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
-import { formatDate, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
 import {
@@ -432,9 +432,40 @@ export interface HistoryLine {
    * instead.
    */
   readonly details: readonly string[];
+  /** A count counted again: the figure first checked, labelled, for a line of its own. */
+  readonly firstCount: string | null;
   /** Signed for the drawer's moves and refunds, as the amount reads. */
   readonly amount: string;
   readonly voided: boolean;
+}
+
+/** A fact longer than this in a record's line (a reason typed) may wrap between its words. */
+export const WHOLE_FACT_MAX = 24;
+
+/**
+ * A record's facts on one line, each short one kept whole (a name, a time, a code) and a long one
+ * free to wrap between its words, the dot ending the line before a break.
+ */
+export function factsLine(facts: readonly (string | null | undefined)[]): string {
+  return joinFactsWhole(
+    facts.filter((fact): fact is string => typeof fact === 'string' && fact !== ''),
+    WHOLE_FACT_MAX,
+  );
+}
+
+/**
+ * A count counted again keeps the figure first checked: "Hitungan pertama Rp 170.000", on a line
+ * of its own under the count, so it never reads as part of the sum. Null for a count made once.
+ */
+export function firstCountLine(firstCounted: number | null): string | null {
+  return firstCounted === null
+    ? null
+    : joinFactsWhole([tm('money.count.firstCountedWas', { amount: formatMoney(firstCounted) })]);
+}
+
+/** When a count was made and who made it, each kept whole. */
+export function countedLine(countedAt: number, countedBy: string | null): string {
+  return joinFactsWhole([formatDateTime(countedAt), countedBy ?? '']);
 }
 
 /** One record as the history lists it. */
@@ -490,14 +521,12 @@ export function historyLine(
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
           : reasonText(entry.reason),
-      // A blind count counted again keeps the figure first checked, for the owner.
-      entry.firstCounted === null
-        ? null
-        : tm('money.count.firstCountedWas', { amount: formatMoney(entry.firstCounted) }),
       entry.createdByName,
       // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
       entry.aiDrafted ? tm('money.history.fromAi') : null,
     ].filter((part): part is string => part !== null && part !== ''),
+    // A blind count counted again keeps the figure first checked, for the owner.
+    firstCount: firstCountLine(entry.firstCounted),
     amount: formatMoney(signed),
     voided,
   };
@@ -588,6 +617,56 @@ export function differenceText(difference: number): string {
   return tm(difference < 0 ? 'money.kas.short' : 'money.kas.over', {
     amount: formatMoney(Math.abs(difference)),
   });
+}
+
+/** A difference reads in danger colour when money is short, whichever app shows it. */
+export function differenceTone(difference: number): 'danger' | 'text' {
+  return difference < 0 ? 'danger' : 'text';
+}
+
+/** One line of a count's sum: a label left and its amount right. */
+export interface SumLine {
+  readonly key: 'expected' | 'counted' | 'difference';
+  readonly label: string;
+  readonly value: string;
+  readonly strong: boolean;
+  readonly tone: 'danger' | 'text';
+}
+
+/**
+ * What an owner settles, the same on the phone and the PC: what should be there, what was counted
+ * last ("Hitungan akhir" once it was counted again), and the difference between the two. A recount's
+ * first figure follows apart, under a divider, so it never reads as part of the sum.
+ */
+export function settleSum(
+  count: Pick<CashCountRow, 'expected' | 'counted' | 'difference' | 'firstCounted'>,
+): { readonly lines: readonly SumLine[]; readonly firstCount: string | null } {
+  return {
+    lines: [
+      {
+        key: 'expected',
+        label: tm('money.kas.expected'),
+        value: formatMoney(count.expected),
+        strong: false,
+        tone: 'text',
+      },
+      {
+        key: 'counted',
+        label: tm(count.firstCounted === null ? 'money.count.counted' : 'money.count.finalCounted'),
+        value: formatMoney(count.counted),
+        strong: false,
+        tone: 'text',
+      },
+      {
+        key: 'difference',
+        label: tm('money.count.difference'),
+        value: differenceText(count.difference),
+        strong: true,
+        tone: differenceTone(count.difference),
+      },
+    ],
+    firstCount: firstCountLine(count.firstCounted),
+  };
 }
 
 export interface CashMoveCheck {

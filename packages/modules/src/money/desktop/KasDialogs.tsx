@@ -5,7 +5,7 @@ import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
@@ -14,7 +14,14 @@ import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../co
 import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
-import { CASH_MOVE_LABEL, accountLabel, differenceText, type NamedBalance } from '../kas.js';
+import {
+  CASH_MOVE_LABEL,
+  accountLabel,
+  differenceText,
+  differenceTone,
+  settleSum,
+  type NamedBalance,
+} from '../kas.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
@@ -126,7 +133,7 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
             <AmountLine
               label={tm('money.count.difference')}
               value={differenceText(view.difference)}
-              tone={view.difference < 0 ? 'danger' : 'text'}
+              tone={differenceTone(view.difference)}
               strong
               testId={`${testId}.difference`}
             />
@@ -358,46 +365,46 @@ export function SettleCountDialog({
   onDone,
   onClose,
 }: TaskProps & { readonly count: CashCountRow }): React.JSX.Element {
-  const { runner, reason, setReason, live, open, counter, submit } = useSettleCount(count, onDone);
+  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+    count,
+    onDone,
+  );
+  const sum = settleSum(live);
   const testId = 'money.desk.settle';
 
   return (
     <MoneyDialog
       title={tm('money.settle.title')}
-      description={
-        counter === null
-          ? keepNumbersWhole(formatDateTime(live.countedAt))
-          : tm('money.settle.countedBy', {
-              name: counter,
-              time: keepNumbersWhole(formatDateTime(live.countedAt)),
-            })
-      }
+      description={countedBy}
       runner={runner}
       dirty={reason.trim() !== ''}
       onClose={onClose}
       submitLabel={tm('money.settle.save')}
       onSubmit={submit}
-      submitDisabled={reason.trim() === '' || !open}
-      hint={open ? null : tm('money.settle.closed')}
+      submitDisabled={hint !== null}
+      hint={hint}
       testId={testId}
     >
       <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
-        <AmountLine label={tm('money.kas.expected')} value={formatMoney(live.expected)} />
-        <AmountLine label={tm('money.count.counted')} value={formatMoney(live.counted)} />
-        {live.firstCounted === null ? null : (
+        {sum.lines.map((line) => (
           <AmountLine
-            label={tm('money.count.firstCounted')}
-            value={formatMoney(live.firstCounted)}
-            testId={`${testId}.firstCounted`}
+            key={line.key}
+            label={line.label}
+            value={line.value}
+            tone={line.tone}
+            strong={line.strong}
+            testId={line.key === 'difference' ? `${testId}.difference` : undefined}
           />
+        ))}
+        {/* A recount's first figure, apart from the sum under a hairline. */}
+        {sum.firstCount === null ? null : (
+          <p
+            className="border-t border-border pt-2 text-small text-text-muted"
+            data-testid={`${testId}.firstCounted`}
+          >
+            {sum.firstCount}
+          </p>
         )}
-        <AmountLine
-          label={tm('money.count.difference')}
-          value={differenceText(live.difference)}
-          tone={live.difference < 0 ? 'danger' : 'text'}
-          strong
-          testId={`${testId}.difference`}
-        />
       </div>
       {live.note === null || live.note === '' ? null : (
         <p className="break-words text-body text-text-muted">{live.note}</p>

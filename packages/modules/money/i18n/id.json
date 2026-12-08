@@ -4,7 +4,7 @@
     "centralAccountSaved": "Metode pembayaran pusat diubah",
     "chargeRecorded": "Tagihan dicatat",
     "chargeReduced": "Tagihan dikurangi",
-    "paymentReceived": "Pembayaran diterima",
+    "paymentReceived": "Pembayaran",
     "paymentVoided": "Pembayaran dibatalkan",
     "refundPaid": "Uang dikembalikan",
     "cashMoved": "Kas keluar/masuk",
@@ -145,16 +145,16 @@
   "count": {
     "counted": "Uang di laci",
     "difference": "Selisih",
-    "firstCounted": "Hitungan pertama",
     "firstCountedWas": "Hitungan pertama {amount}",
+    "finalCounted": "Hitungan akhir",
     "note": "Catatan (opsional)",
     "check": "Cek hitungan",
     "recount": "Hitung ulang",
     "recountHint": "Ada selisih. Hitung sekali lagi jika ragu, atau simpan.",
     "save": "Simpan hitungan",
     "hint": "Hitung uang di laci, lalu isi jumlahnya.",
-    "reason": "Alasan selisih",
-    "reasonHint": "Tulis alasan selisih terlebih dahulu."
+    "reason": "Alasan",
+    "reasonHint": "Tulis alasan terlebih dahulu."
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",

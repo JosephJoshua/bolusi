@@ -4,7 +4,7 @@
  * The board is one screen; each task on it (Tutup kas, cash out or in, settling a difference,
  * a customer paying a debt) is its own step, which the app's Kas surface opens and closes.
  */
-import { formatDate, formatMoney, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
+import { formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -42,7 +42,16 @@ import {
 
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { accountLabel, owedDetail, dayStart, differenceText, type NamedBalance } from '../kas.js';
+import {
+  accountLabel,
+  countedLine,
+  dayStart,
+  differenceText,
+  factsLine,
+  firstCountLine,
+  owedDetail,
+  type NamedBalance,
+} from '../kas.js';
 import { useKasDay } from '../kas-day.js';
 import type { CashCountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
@@ -263,9 +272,10 @@ export function KasBoard({
                     <AmountRow
                       key={row.id}
                       label={ta(approvalKindKey(row.kind))}
-                      detail={[about(row), [row.decidedByName, row.note].filter(Boolean).join(': ')]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      detail={factsLine([
+                        about(row),
+                        [row.decidedByName, row.note].filter(Boolean).join(': '),
+                      ])}
                       value={row.amount}
                       onPress={onHistory}
                       testID={`${testID}.turnedDown.${row.id}`}
@@ -337,8 +347,8 @@ export function KasBoard({
 
             {difference === null ? null : (
               <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
-                {/* Who counted leads and when sits under it, so the date never shares a line with
-                    the words for the difference. */}
+                {/* Who counted leads beside the difference; when, and a recount's first figure on
+                    a line of its own, run the row's width under them. */}
                 <AmountRow
                   label={
                     maySettle
@@ -346,18 +356,12 @@ export function KasBoard({
                       : tm('money.kas.waitingOwner')
                   }
                   detail={[
-                    `${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`,
-                    // A count counted again shows its first figure on a line of its own.
-                    ...(difference.firstCounted === null
-                      ? []
-                      : [
-                          keepNumbersWhole(
-                            tm('money.count.firstCountedWas', {
-                              amount: formatMoney(difference.firstCounted),
-                            }),
-                          ),
-                        ]),
-                  ].join('\n')}
+                    countedLine(difference.countedAt, null),
+                    firstCountLine(difference.firstCounted),
+                  ]
+                    .filter((part) => part !== null)
+                    .join('\n')}
+                  detailWide
                   value={differenceText(difference.difference)}
                   tone={difference.difference < 0 ? 'danger' : 'text'}
                   onPress={maySettle ? () => onSettle(difference) : undefined}
@@ -422,10 +426,8 @@ export function KasBoard({
                     {moves.map(({ entry, label, about, delta }) => (
                       <AmountRow
                         key={entry.id}
-                        label={about === null ? tm(label) : `${tm(label)} · ${about}`}
-                        detail={[formatTime(entry.createdAt), entry.reason]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        label={factsLine([tm(label), about])}
+                        detail={factsLine([formatTime(entry.createdAt), entry.reason])}
                         value={delta}
                         signed
                         testID={`${testID}.moves.${entry.id}`}
