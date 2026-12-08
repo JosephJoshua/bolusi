@@ -107,6 +107,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const customer = id(1);
   const ticket = id(2);
   const cancelledTicket = id(3);
+  const lostTicket = id(0x2e0);
   const note = id(4);
   const screen = {
     item: 'screen',
@@ -1398,6 +1399,28 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: cancelledTicket,
       payload: { fee: 20_000, reason: 'Sudah dicek' },
     },
+    // An owner takes the cancel back (Buka lagi), then the customer cancels again for good.
+    {
+      type: 'repair.ticket_reopened',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      payload: {},
+    },
+    {
+      type: 'repair.ticket_cancelled',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      schemaVersion: 2,
+      payload: { reason: 'Pelanggan batal lagi', fee: 0, standardFee: 0 },
+    },
+    // A third phone is stolen from the shelf: an owner closes it as lost (HP hilang).
+    opened(lostTicket, formatTicketNumber(world.deviceId, 3), id(0x2e1)),
+    {
+      type: 'repair.device_lost',
+      entityType: 'repair_ticket',
+      entityId: lostTicket,
+      payload: { reason: 'Dicuri dari rak', settlement: 'Diganti HP bekas setara' },
+    },
 
     // auth (the genesis `auth.device_enrolled` is pushed first, by the test)
     {
@@ -1591,6 +1614,13 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       ticketNumber: formatTicketNumber(world.deviceId, 2),
       outcome: 'cancelled',
       location: 'released',
+      downPayment: null,
+      repairTypesJson: '[]',
+    },
+    {
+      ticketNumber: formatTicketNumber(world.deviceId, 3),
+      outcome: 'received',
+      location: 'lost',
       downPayment: null,
       repairTypesJson: '[]',
     },

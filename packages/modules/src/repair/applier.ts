@@ -495,6 +495,8 @@ type TicketChange = Partial<{
   unclaimedOnly: true;
   /** Written only on a cancelled servisan (a fee change waits for its cancel in the fold). */
   cancelledOnly: true;
+  /** Takes a cancel back (Buka lagi, or Batalkan right after it): written over the cancel. */
+  uncancels: true;
   outcome: RepairOutcome | RawBuilder<string>;
   outcomeNote: string | null;
   location: DeviceLocation;
@@ -502,8 +504,8 @@ type TicketChange = Partial<{
   returnedAt: number | RawBuilder<number>;
   cancelFee: number | null;
   cancelStandardFee: number | null;
-  cancelledBy: string;
-  cancelledAt: number;
+  cancelledBy: string | null;
+  cancelledAt: number | null;
   downPayment: number | null;
   downPaymentBy: string;
   downPaymentAt: number;
@@ -523,6 +525,15 @@ interface TicketEvent {
  * afterwards (every work step and cancel needs it in the store), whatever order the ops fold in.
  */
 const HANDED_BACK_OUTCOME = sql<string>`CASE WHEN outcome = 'cancelled' THEN 'cancelled' ELSE 'repaired' END`;
+
+/** A cancel taken back leaves no cancel, and no fee, behind. */
+const UNCANCEL = {
+  uncancels: true,
+  cancelFee: null,
+  cancelStandardFee: null,
+  cancelledBy: null,
+  cancelledAt: null,
+} as const satisfies TicketChange;
 
 /**
  * A down payment received or corrected: either way the ticket now records this amount (0 removes
@@ -586,12 +597,21 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
   }),
   [REPAIR_OP.downPaymentReceived]: downPaymentChange,
   [REPAIR_OP.downPaymentCorrected]: downPaymentChange,
-  // An undo writes back what the servisan was before the slip, as its applier worked it out.
+  // An undo writes back what the servisan was before the slip, as its applier worked it out; an
+  // undone cancel goes with its fee.
   [REPAIR_OP.changeReverted]: ({ detail }) => ({
+    ...(detail['uncancels'] === true ? UNCANCEL : {}),
     outcome: detail['outcome'] as RepairOutcome,
     outcomeNote: detail['outcomeNote'] as string | null,
     readyAt: detail['readyAt'] as number | null,
     technicianId: detail['technicianId'] as string | null,
+  }),
+  // Buka lagi writes back where the servisan stood before its cancel, as its applier worked it out.
+  [REPAIR_OP.ticketReopened]: ({ detail }) => ({
+    ...UNCANCEL,
+    outcome: detail['outcome'] as RepairOutcome,
+    outcomeNote: detail['outcomeNote'] as string | null,
+    readyAt: detail['readyAt'] as number | null,
   }),
 };
 
@@ -607,7 +627,7 @@ async function writeTicketChange(
   change: TicketChange,
   updatedAt: number,
 ): Promise<void> {
-  const { unclaimedOnly, cancelledOnly, ...set } = change;
+  const { unclaimedOnly, cancelledOnly, uncancels, ...set } = change;
   let update = db
     .updateTable('repairTickets')
     .set({ ...set, updatedAt })
@@ -615,7 +635,11 @@ async function writeTicketChange(
     .where('storeId', '=', storeId);
   if (unclaimedOnly === true) update = update.where('technicianId', 'is', null);
   if (cancelledOnly === true) update = update.where('outcome', '=', 'cancelled');
-  if (
+  // The server takes a cancel back only on a phone in the store, so one that left since stays as it
+  // left (the handover's own fold decides that).
+  if (uncancels === true) {
+    update = update.where('location', '=', 'in_store');
+  } else if (
     change.outcome === 'received' ||
     change.outcome === 'in_repair' ||
     change.outcome === 'waiting_for_parts'
@@ -629,7 +653,7 @@ async function writeTicketChange(
 
 const HANDOVER_KINDS = [REPAIR_OP.deviceReturned, REPAIR_OP.handoverReversed];
 /** Every history entry that says where the phone is. */
-const LOCATION_KINDS = [...HANDOVER_KINDS, REPAIR_OP.deviceReleased];
+const LOCATION_KINDS = [...HANDOVER_KINDS, REPAIR_OP.deviceReleased, REPAIR_OP.deviceLost];
 
 /**
  * Where the phone is after its handovers and undos, whatever order they fold in: each undo takes
@@ -654,24 +678,35 @@ async function settleHandover(
     .orderBy('at')
     .orderBy('id')
     .execute();
-  const released = events.some((event) => event.kind === REPAIR_OP.deviceReleased);
+  // Let go of (Lepas HP) or lost (HP hilang): the first of them stands, both needing it in store.
+  const closed = events.find(
+    (event) => event.kind === REPAIR_OP.deviceReleased || event.kind === REPAIR_OP.deviceLost,
+  );
   const handovers = events.filter((event) => event.kind === REPAIR_OP.deviceReturned);
   const reversals = events.filter((event) => event.kind === REPAIR_OP.handoverReversed);
   const latest = handovers.at(-1) ?? null;
-  const returned = !released && handovers.length > reversals.length;
+  const returned = closed === undefined && handovers.length > reversals.length;
   // A phone never handed over keeps where intake and work put it.
   if (events.length === 0) return { returned, latest: null };
   await db
     .updateTable('repairTickets')
     .set({
-      location: released ? 'released' : returned ? 'returned' : 'in_store',
+      location:
+        closed?.kind === REPAIR_OP.deviceReleased
+          ? 'released'
+          : closed !== undefined
+            ? 'lost'
+            : returned
+              ? 'returned'
+              : 'in_store',
       returnedBy: returned ? (latest?.actorId ?? null) : null,
       updatedAt,
     })
     .where('id', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();
-  if (!returned) await replayOutcome(db, ticketId, storeId, updatedAt);
+  // A phone let go of or lost keeps the status it left with; work steps need it in the store.
+  if (!returned && closed === undefined) await replayOutcome(db, ticketId, storeId, updatedAt);
   return { returned, latest: latest?.id ?? null };
 }
 
@@ -686,12 +721,14 @@ const OUTCOME_KINDS = [
   REPAIR_OP.ticketCancelled,
   REPAIR_OP.cancelFeeChanged,
   REPAIR_OP.changeReverted,
+  REPAIR_OP.ticketReopened,
 ];
 
 /** What `replayOutcome` writes of a change: the outcome and its facts, never who holds it. */
 const OUTCOME_FIELDS = [
   'unclaimedOnly',
   'cancelledOnly',
+  'uncancels',
   'outcome',
   'outcomeNote',
   'readyAt',
@@ -1096,7 +1133,10 @@ function workStateAfter(
     ) {
       state.technicianId = change.technicianId;
     }
-    if (change.outcome !== undefined && state.outcome !== 'cancelled') {
+    if (
+      change.outcome !== undefined &&
+      (state.outcome !== 'cancelled' || change.uncancels === true)
+    ) {
       // A handover leaves a phone repaired (cancels are excluded above).
       state.outcome = typeof change.outcome === 'string' ? change.outcome : 'repaired';
     }
@@ -1124,7 +1164,14 @@ export const changeRevertedApplier: ProjectionApplier<RepairDatabase> = async (d
   const taken = new Set(undoes);
   const first = events.findIndex((event) => taken.has(event.id));
   const before = first === -1 ? events : events.slice(0, first);
-  await changeTicket(db, op, { undoes, ...workStateAfter(before) });
+  const uncancels = events.some(
+    (event) => taken.has(event.id) && event.kind === REPAIR_OP.ticketCancelled,
+  );
+  await changeTicket(db, op, {
+    undoes,
+    ...workStateAfter(before),
+    ...(uncancels ? { uncancels } : {}),
+  });
 };
 
 export const workPhotosAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
@@ -1185,16 +1232,18 @@ async function settleCancelFee(
   storeId: string,
   updatedAt: number,
 ): Promise<void> {
+  // A fee change belongs to the cancel it was made on: once Buka lagi takes that one back, a later
+  // cancel charges its own fee.
   const latest = await db
     .selectFrom('repairTicketEvents')
-    .select('detailJson')
+    .select(['kind', 'detailJson'])
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)
-    .where('kind', '=', REPAIR_OP.cancelFeeChanged)
+    .where('kind', 'in', [REPAIR_OP.cancelFeeChanged, REPAIR_OP.ticketReopened])
     .orderBy('at', 'desc')
     .orderBy('id', 'desc')
     .executeTakeFirst();
-  if (latest === undefined) return;
+  if (latest === undefined || latest.kind === REPAIR_OP.ticketReopened) return;
   const { fee } = JSON.parse(latest.detailJson) as { fee: number };
   await writeTicketChange(
     db,
@@ -1454,6 +1503,39 @@ export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (d
   await recordEvent(db, op, { reason });
   await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
   await insertPhotos(db, op, [[RELEASE_PHOTO_SLOT, photo]], true);
+};
+
+/**
+ * HP hilang: an owner closed a servisan whose phone is gone. It leaves the store's servisan for good
+ * (`settleHandover`); its history keeps why, and how the customer was settled.
+ */
+export const deviceLostApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { reason, settlement } = payloadOf<{ reason: string; settlement?: string }>(op);
+  await recordEvent(db, op, settlement === undefined ? { reason } : { reason, settlement });
+  await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
+};
+
+/**
+ * Buka lagi: the servisan returns to where it stood before its latest cancel (received, in repair,
+ * waiting for parts or repaired), without the cancel or its fee. The values are kept in the history
+ * entry, so a ticket opened later replays them like any other change.
+ */
+export const ticketReopenedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['id', 'kind', 'actorId', 'at', 'detailJson'])
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const upTo = events.filter((event) => Number(event.at) <= op.timestamp);
+  const cancels = upTo.filter((event) => event.kind === REPAIR_OP.ticketCancelled);
+  const cancel = cancels.length === 0 ? -1 : upTo.indexOf(cancels.at(-1)!);
+  const { outcome, outcomeNote, readyAt } = workStateAfter(
+    cancel === -1 ? upTo : upTo.slice(0, cancel),
+  );
+  await changeTicket(db, op, { outcome, outcomeNote, readyAt });
 };
 
 /** One corrected fact, as the history shows it: what intake wrote and what it is now. */

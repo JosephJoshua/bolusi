@@ -49,6 +49,10 @@ import {
   undoHandoverInput,
   releaseDeviceHandler,
   releaseDeviceInput,
+  markDeviceLostHandler,
+  markDeviceLostInput,
+  reopenCancelledHandler,
+  reopenCancelledInput,
   correctDownPaymentHandler,
   correctDownPaymentInput,
   declineProposalHandler,
@@ -379,6 +383,16 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.releaseDevice,
       input: releaseDeviceInput,
       handler: releaseDeviceHandler,
+    },
+    markDeviceLost: {
+      permission: REPAIR_PERMISSION.releaseDevice,
+      input: markDeviceLostInput,
+      handler: markDeviceLostHandler,
+    },
+    reopenCancelled: {
+      permission: REPAIR_PERMISSION.cancel,
+      input: reopenCancelledInput,
+      handler: reopenCancelledHandler,
     },
     undoHandover: {
       permission: REPAIR_PERMISSION.cancel,

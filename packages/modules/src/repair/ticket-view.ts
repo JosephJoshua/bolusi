@@ -75,6 +75,8 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'undoHandover':
     case 'changeCancelFee':
     case 'release':
+    case 'markLost':
+    case 'reopenCancelled':
     case 'correctDetails':
     case 'assign':
     case 'changePrice':

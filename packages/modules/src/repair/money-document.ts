@@ -34,10 +34,12 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return (await ticketQuery(db, lookup)) !== undefined;
   },
 
-  // A phone let go of (Lepas HP) is charged nothing, even by a handover signed before it was.
+  // A phone let go of (Lepas HP) or lost (HP hilang) is charged nothing, even by a handover signed before it was.
   async charge(db, lookup) {
     const ticket = await ticketQuery(db, lookup);
-    return ticket === undefined || ticket.location === 'released' ? null : ticketCharge(ticket);
+    return ticket === undefined || ticket.location === 'released' || ticket.location === 'lost'
+      ? null
+      : ticketCharge(ticket);
   },
 
   // A cancelled servisan takes no DP (the work ended), so what is paid on it is the handover's money,

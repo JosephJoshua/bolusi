@@ -399,3 +399,27 @@ test('a phone let go of (Lepas HP) stays released when an earlier handover and i
   expect(await handoverSlots(server, ticketId)).toEqual([]);
   await expectSameAsServer(ctx, [owner, front]);
 });
+
+test('a phone closed as lost (HP hilang) stays lost when an earlier handover and its undo fold later', async () => {
+  const ctx = await devices(492);
+  const { b: front, a: owner, server, sync } = ctx;
+  const ticketId = await repairedOn(ctx, front, [owner, server]);
+  front.advance(60_000);
+  await front.run('returnDevice', (await paidHandover(front, ticketId)) as never, front.cashierId);
+  await front.run('undoHandover', { ticketId, reason: 'Salah servisan' }, front.ownerId);
+  await sync(front, server);
+  // An owner's phone, its clock behind, closes it as lost: signed before the handover, judged after
+  // its undo, with the phone back in the store.
+  await owner.run(
+    'markDeviceLost',
+    { ticketId, reason: 'Diserahkan ke orang yang salah' },
+    owner.storeOwnerId,
+  );
+  await sync(owner, server);
+
+  const ticket = await ticketOf(server, ticketId);
+  expect(ticket.location).toBe('lost');
+  expect(ticket.outcome).toBe('repaired');
+  expect(ticket.returnedBy).toBeNull();
+  await expectSameAsServer(ctx, [owner, front]);
+});

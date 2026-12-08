@@ -53,6 +53,7 @@ const STATUS_KEY: Readonly<Record<TicketStatus, RepairKey>> = {
   cancelled: 'repair.status.cancelled',
   returned: 'repair.status.returned',
   released: 'repair.status.released',
+  lost: 'repair.status.lost',
 };
 
 export const INTAKE_SLOT_KEY: Readonly<Record<IntakePhotoSlot, RepairKey>> = {
@@ -272,6 +273,8 @@ export function staleStepMessage(stale: StaleStep): string {
       return tn('repair.stale.returned');
     case 'released':
       return tn('repair.stale.released');
+    case 'lost':
+      return tn('repair.stale.lost');
     case 'proposalDecided':
       return tn(
         stale.decision === 'applied'
@@ -339,6 +342,8 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   undoHandover: 'repair.action.undoHandover',
   changeCancelFee: 'repair.action.changeCancelFee',
   release: 'repair.action.release',
+  markLost: 'repair.action.markLost',
+  reopenCancelled: 'repair.action.reopenCancelled',
   cancel: 'repair.action.cancel',
 };
 
@@ -428,6 +433,10 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
       break;
     }
   }
+  // How the customer was settled for a phone the store lost (HP hilang).
+  const settlement = detail['settlement'];
+  if (typeof settlement === 'string')
+    lines.push(tn('repair.history.settlement', { text: settlement }));
   return lines.length === 0 ? null : lines.join('\n');
 }
 
@@ -444,7 +453,14 @@ export function historyEntry(event: TicketEventRow): {
     event.kind === REPAIR_OP.technicianAssigned && event.technicianName !== null
       ? tn('repair.history.technician', { name: event.technicianName })
       : null;
-  const detail = [technician, note].filter((part) => part !== null).join('\n');
+  // Where a cancel taken back (Buka lagi) returned the servisan to.
+  const reopened =
+    event.kind === REPAIR_OP.ticketReopened
+      ? tn('repair.history.reopenedTo', {
+          status: statusLabel(event.detail['outcome'] as TicketStatus),
+        })
+      : null;
+  const detail = [technician, reopened, note].filter((part) => part !== null).join('\n');
   return {
     key: event.id,
     // A change saved before the customer agreed reads as waiting, not as changed.

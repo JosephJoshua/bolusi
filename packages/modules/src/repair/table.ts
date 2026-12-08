@@ -65,6 +65,7 @@ export const TICKET_STATUSES: readonly TicketStatus[] = [
   ...REPAIR_OUTCOMES,
   'returned',
   'released',
+  'lost',
 ];
 
 /**
@@ -119,7 +120,10 @@ export function tableFilter(
     const allowed = statusChoices(view);
     const outcomes = facets.statuses.filter(
       (status): status is RepairOutcome =>
-        status !== 'returned' && status !== 'released' && allowed.includes(status),
+        status !== 'returned' &&
+        status !== 'released' &&
+        status !== 'lost' &&
+        allowed.includes(status),
     );
     if (outcomes.length > 0) filter.outcomes = [...outcomes];
   }
