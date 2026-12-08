@@ -80,6 +80,8 @@ import {
   type StaffDirectory,
 } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
+import { approvalKinds } from '@bolusi/modules';
+import { decisionPermissions as approvalDeciding } from '@bolusi/modules/approvals';
 import { sql, type Kysely } from 'kysely';
 
 import { consoleDiagnostics } from '../ports/diagnostics.js';
@@ -152,6 +154,11 @@ export interface AppSessionSnapshot {
    * notifications about data that needs an owner's decision: nobody else can act on one.
    */
   readonly canDecideConflicts: boolean;
+  /**
+   * Can the ACTIVE user decide some kind of approval request here (its decision's and command's
+   * permission)? Gates the Settings row for the notifications about requests waiting for them.
+   */
+  readonly canDecideApprovals: boolean;
   /**
    * Does the ACTIVE user hold `platform.ai_ask` here? Gates "Tanya AI", a UX gate: the server
    * counts only the stores where they hold it and may read what is counted.
@@ -462,6 +469,9 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         canManageStaff: actingUserHolds(AUTH_PERMISSION.userCreate),
         canSetLimits: actingUserHolds(AUTH_PERMISSION.limitManage),
         canDecideConflicts: actingUserHolds(PLATFORM_PERMISSION.conflictAcknowledge),
+        canDecideApprovals: Object.values(approvalKinds).some((kind) =>
+          approvalDeciding(kind).every(actingUserHolds),
+        ),
         canAskAi: actingUserHolds(PLATFORM_PERMISSION.aiAsk),
         canRenameDevice: actingUserHolds(AUTH_PERMISSION.deviceEnroll),
         canBlockDevices: actingUserHolds(AUTH_PERMISSION.deviceRevoke),

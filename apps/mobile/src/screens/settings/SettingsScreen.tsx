@@ -426,6 +426,7 @@ const NOTIFICATION_KEY = {
   conflict: 'core.settings.notifyConflict',
   device: 'core.settings.notifyDevice',
   summary: 'core.settings.notifySummary',
+  approval: 'core.settings.notifyApproval',
 } as const satisfies Record<MutablePushCategory, string>;
 
 /** Brand names, the same in every language. */
