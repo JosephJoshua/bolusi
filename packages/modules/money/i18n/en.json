@@ -337,6 +337,7 @@
       "notFound": "This has not synced yet. Try again in a moment.",
       "notConnected": "This method is not connected to Xendit.",
       "keyRefused": "Xendit refused this secret key. Check the key and its QRIS permission.",
+      "testKey": "A Xendit test key is only for a test business. Use a live secret key.",
       "amountRefused": "Xendit does not accept this amount.",
       "unavailable": "Xendit cannot be reached. Try again later.",
       "refused": "This payment cannot be recorded.",

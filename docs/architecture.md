@@ -254,7 +254,8 @@ under. A callback or a device's status check makes the server read the payment
 back from Xendit, then record it as a `money.payment_received` signed by the
 tenant's system device, with the charge id as its entry id, so one QR records at
 most one payment. Devices pull it like any other payment. Test-mode payments
-carry a `test:` reference.
+carry a `test:` reference, and only a test business (`QRIS_TEST_TENANTS`) may
+connect a Xendit test key, make a test-mode QR or have Xendit pay one.
 
 A QR lives 10 minutes, and a bill has at most one open QR: the server refuses a
 second (`QRIS_CHARGE_OPEN`), and while one is open the counter takes no other
@@ -376,7 +377,9 @@ Signers are cached, so restart after changing keys. See
 
 `PAYMENT_SECRETS_KEY` (32 bytes, base64) and `PUBLIC_URL` together turn on QRIS
 through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the
-server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. Losing the secrets key means
+server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. `QRIS_TEST_TENANTS` (comma-separated
+tenant ids) names the test businesses allowed Xendit test keys; unset, every
+business needs a live key. Losing the secrets key means
 reconnecting every Xendit account.
 
 `AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY` and `AI_DEEPSEEK_API_KEY` turn on AI through

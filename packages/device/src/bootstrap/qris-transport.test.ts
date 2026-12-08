@@ -138,6 +138,13 @@ describe('the QRIS wire', () => {
     for (const [status, code, expected] of cases) {
       expect(await failure(qris(answer(status, code)).charge(CHARGE.id))).toBe(expected);
     }
+    // A Xendit test key outside a test business says so, not that Xendit refused it.
+    const testKey = vi.fn(async () =>
+      jsonResponse(422, {
+        error: { code: 'QRIS_KEY_REFUSED', message: 'x', details: { reason: 'testKey' } },
+      }),
+    ) as unknown as typeof fetch;
+    expect(await failure(qris(testKey).connect(ACCOUNT, 'xnd_development_x'))).toBe('testKey');
   });
 
   test('a call with no answer in time is given up as offline', async () => {

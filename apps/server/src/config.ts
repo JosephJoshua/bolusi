@@ -43,6 +43,12 @@ const zConfig = z.object({
   // is http either way; cookies are Secure unless this says http.
   PAYMENT_SECRETS_KEY: z.string().min(1).optional(),
   PUBLIC_URL: z.url().optional(),
+  // OPTIONAL. Comma-separated tenant ids of test businesses, the only ones that may connect a Xendit
+  // test key (`xnd_development_`) and have Xendit pay a QR. Unset = none: production takes live keys.
+  QRIS_TEST_TENANTS: z
+    .string()
+    .regex(/^\s*[0-9a-f-]{36}(\s*,\s*[0-9a-f-]{36})*\s*$/i)
+    .optional(),
   // OPTIONAL. Comma-separated addresses or CIDR ranges of the reverse proxies in front of this
   // server. Unset, X-Forwarded-For is ignored and the socket peer is the client. Set, a request
   // whose peer is one of them is keyed by the rightmost forwarded address that is not.
@@ -78,6 +84,8 @@ export type ServerConfig = {
   /** Both set ⇒ integrated QRIS is on. */
   readonly paymentSecretsKey?: string;
   readonly publicUrl?: string;
+  /** Tenants allowed Xendit test mode (`QRIS_TEST_TENANTS`); absent = none. */
+  readonly qrisTestTenants?: readonly string[];
   /** Present when at least one AI provider key is set. */
   readonly ai?: {
     readonly geminiApiKey?: string;
@@ -149,6 +157,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     ...(parsed.data.PUBLIC_URL === undefined
       ? {}
       : { publicUrl: parsed.data.PUBLIC_URL.replace(/\/+$/, '') }),
+    ...(parsed.data.QRIS_TEST_TENANTS === undefined
+      ? {}
+      : {
+          qrisTestTenants: parsed.data.QRIS_TEST_TENANTS.split(',').map((id) =>
+            id.trim().toLowerCase(),
+          ),
+        }),
     ...(anyAiKey && AI_RP_PER_USD !== undefined
       ? {
           ai: {

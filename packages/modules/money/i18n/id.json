@@ -337,6 +337,7 @@
       "notFound": "Data belum disinkronkan. Coba lagi sebentar.",
       "notConnected": "Metode ini belum terhubung ke Xendit.",
       "keyRefused": "Xendit menolak secret key ini. Periksa kunci dan izin QRIS-nya.",
+      "testKey": "Kunci uji coba Xendit hanya untuk usaha uji coba. Gunakan secret key live.",
       "amountRefused": "Xendit tidak menerima jumlah ini.",
       "unavailable": "Xendit belum dapat dihubungi. Coba lagi nanti.",
       "refused": "Pembayaran ini tidak dapat dicatat.",

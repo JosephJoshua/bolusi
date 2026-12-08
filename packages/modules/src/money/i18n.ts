@@ -409,6 +409,7 @@ export const MONEY_KEYS = [
   'money.qris.failure.notFound',
   'money.qris.failure.notConnected',
   'money.qris.failure.keyRefused',
+  'money.qris.failure.testKey',
   'money.qris.failure.amountRefused',
   'money.qris.failure.chargeOpen',
   'money.qris.failure.unavailable',
