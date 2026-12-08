@@ -1562,14 +1562,18 @@ test('an owner reopens a cancelled servisan still in the store (Buka lagi), afte
   // A rare move, under Lainnya: the handover stays the next step.
   await tap(page, 'repair.ticket.more.open');
   await expect(page.getByTestId('repair.ticket.action.reopenCancelled')).toBeVisible();
+  // HP hilang is there too, last and in red, as in the PC's menu.
+  await expect(page.getByTestId('repair.ticket.more.markLost')).toContainText('Tandai HP hilang');
   await page.waitForTimeout(600);
   await shoot(page, 'reopen-offered');
   await tap(page, 'repair.ticket.action.reopenCancelled');
-  await expect(page.getByTestId('repair.reopenCancelled.explain')).toContainText(
-    'Pembatalan dan tagihannya dihapus.',
+  // A confirm over the page that names the bill it removes and where the servisan goes back to.
+  await expect(page.getByTestId('repair.ticket.reopenCancelled.message')).toContainText(
+    /Tagihan pembatalan Rp.50\.000 dihapus dan servisan kembali ke Dikerjakan\./,
   );
+  await page.waitForTimeout(600);
   await shoot(page, 'reopen-confirm');
-  await page.getByText('Buka lagi', { exact: true }).last().click();
+  await tap(page, 'repair.ticket.reopenCancelled.confirm');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Servisan dibuka lagi.',
   );
@@ -1591,18 +1595,37 @@ test('an owner closes a servisan whose phone is lost (HP hilang), with why and h
 }) => {
   await open(page, 'storeOwner');
   await tap(page, 'repair.board.row.t-1');
-  await page.getByTestId('repair.ticket.action.markLost').scrollIntoViewIfNeeded();
-  await shoot(page, 'lost-offered');
-  await tap(page, 'repair.ticket.action.markLost');
-  await expect(page.getByTestId('repair.lost.explain')).toContainText('Tidak ada biaya');
-  await fill(page, 'repair.lost.reason', 'Diserahkan ke orang yang salah');
-  await fill(page, 'repair.lost.settlement', 'Diganti HP bekas setara dan DP dikembalikan');
-  await shoot(page, 'lost-step');
-  await page.getByText('HP hilang', { exact: true }).last().click();
-  await expect(page.getByTestId('repair.ticket.status')).toContainText('Hilang');
+  // The end of the page keeps one red link; HP hilang waits in Lainnya, last and in red.
+  await page.getByTestId('repair.ticket.action.cancel').last().scrollIntoViewIfNeeded();
   await expect(page.getByTestId('repair.ticket.action.markLost')).toHaveCount(0);
+  await shoot(page, 'lost-page-end');
+  await tap(page, 'repair.ticket.more.open');
+  await expect(page.getByTestId('repair.ticket.more.markLost')).toContainText('Tandai HP hilang');
+  await page.waitForTimeout(600);
+  await shoot(page, 'lost-offered');
+  await tap(page, 'repair.ticket.more.markLost');
+  await expect(page.getByTestId('repair.lost.explain')).toContainText('Tidak ada biaya');
+  await expect(page.getByTestId('repair.lost.downPayment')).toHaveCount(0);
+  await fill(page, 'repair.lost.reason', 'Diserahkan ke orang yang salah');
+  await fill(page, 'repair.lost.settlement', 'Diganti HP bekas setara');
+  await shoot(page, 'lost-step');
+  await page.getByText('Tandai hilang', { exact: true }).last().click();
+  await expect(page.getByTestId('repair.ticket.status')).toContainText('Hilang');
   await expect(page.getByText('Penyelesaian: Diganti HP bekas setara').first()).toBeAttached();
+  // The discount still waiting on it is closed, not left as "Menunggu".
+  await expect(page.getByText('Menunggu', { exact: true })).toHaveCount(0);
   await shoot(page, 'lost');
+});
+
+test('HP hilang on a servisan holding a DP says the DP goes back through Kas', async ({ page }) => {
+  await open(page, 'storeOwner');
+  await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.markLost');
+  await expect(page.getByTestId('repair.lost.downPayment')).toContainText(
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,
+  );
+  await shoot(page, 'lost-step-dp');
 });
 
 test('the counter is not offered HP hilang', async ({ page }) => {

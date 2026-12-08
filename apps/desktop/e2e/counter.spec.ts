@@ -1070,10 +1070,15 @@ test('a store owner reopens a cancelled servisan (Buka lagi) after a confirm', a
   await page.getByText('Daniel Tabuni').click();
   await page.getByTestId('repair.desk.ticket.more').click();
   await expect(page.getByRole('menuitem', { name: 'Buka lagi' })).toBeVisible();
+  // The same moves as the phone's Lainnya: HP hilang last and in red.
+  await expect(page.getByRole('menuitem').last()).toHaveText('Tandai HP hilang');
+  await page.waitForTimeout(300);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'reopen', 'offered.png') });
   await page.getByRole('menuitem', { name: 'Buka lagi' }).click();
   const dialog = page.getByTestId('repair.desk.reopenCancelled');
-  await expect(dialog).toContainText('Pembatalan dan tagihannya dihapus.');
+  await expect(dialog).toContainText(
+    /Tagihan pembatalan Rp.50\.000 dihapus dan servisan kembali ke Dikerjakan\./,
+  );
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'reopen', 'confirm.png') });
   await page.setViewportSize({ width: 1024, height: 520 });
@@ -1093,13 +1098,21 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
   await page.getByTestId('nav.repair').click();
   await page.getByTestId('repair.desk.board.views.active').click();
-  await page.getByText('Petrus Yikwa').click();
-  const lost = page.getByTestId('repair.desk.ticket.action.markLost');
-  await lost.scrollIntoViewIfNeeded();
+  await page.getByText('Maria Kogoya').click();
+  // One red link at the end of the page; HP hilang waits in the "⋯" menu, last and in red.
+  await expect(page.getByTestId('repair.desk.ticket.action.markLost')).toHaveCount(0);
+  await page.getByTestId('repair.desk.ticket.more').click();
+  const lost = page.getByRole('menuitem', { name: 'Tandai HP hilang' });
+  await expect(page.getByRole('menuitem').last()).toHaveText('Tandai HP hilang');
+  await page.waitForTimeout(300);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'lost', 'offered.png') });
   await lost.click();
   const dialog = page.getByTestId('repair.desk.lost');
   await expect(dialog).toContainText('Tidak ada biaya yang ditagih');
+  // The DP it holds goes back through Kas.
+  await expect(page.getByTestId('repair.desk.lost.downPayment')).toContainText(
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,
+  );
   await expect(page.getByTestId('repair.desk.lost.submit')).toBeDisabled();
   await page.getByTestId('repair.desk.lost.reason').fill('Dicuri dari rak');
   await page
@@ -1115,8 +1128,8 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('repair.desk.lost.submit').click();
   await expect(dialog).toHaveCount(0);
-  await expect(lost).toHaveCount(0);
   await expect(page.getByText('Servisan ditutup: HP hilang.').first()).toBeVisible();
+  await expect(page.getByTestId('repair.desk.ticket')).toContainText('Hilang');
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'lost', 'lost.png') });
   await page.setViewportSize({ width: 1024, height: 520 });
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'lost', 'lost-small.png') });
