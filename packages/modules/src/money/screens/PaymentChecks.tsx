@@ -186,7 +186,7 @@ function CheckRow({
         <Amount value={entry.amount} size="strong" testID={`${testID}.amount`} />
       </View>
       {/* By what, when and its reference on one line, wrapping between whole facts. */}
-      <Text style={styles.fact}>{line.facts.join(' ·\u00a0')}</Text>
+      <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
       {line.answers.length > 1 ? (
         // Both answers share the row in equal halves, "Cocok" first, so it sits in one column

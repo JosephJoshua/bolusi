@@ -138,8 +138,8 @@ export function keepCodeWhole(code: string): string {
 /**
  * Short facts written on one line ("Samsung Galaxy A54 · Budi Santoso") that may wrap only between
  * facts, never inside one: a large font moves "Budi Santoso" whole to the next line instead of
- * leaving "Budi" behind. A date's time may still move to the next line. The separator leads the fact after it, so no line ends on a dangling "·". Screen text only, as for
- * `keepNumbersWhole`.
+ * leaving "Budi" behind. A date's time may still move to the next line. The separator stays with
+ * the fact before it, so no line starts with "·". Screen text only, as for `keepNumbersWhole`.
  */
 export function joinFactsWhole(facts: readonly string[]): string {
   return facts
@@ -149,7 +149,7 @@ export function joinFactsWhole(facts: readonly string[]): string {
         endsWithDate(whole.slice(0, at)) ? space : '\u00A0',
       ),
     )
-    .join(' ·\u00A0');
+    .join('\u00A0· ');
 }
 
 /** Counts and quantities, never money — active-locale grouping (§5.2). */
