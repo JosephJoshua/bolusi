@@ -1,11 +1,11 @@
 // Buka lagi: an owner takes a cancel back while the phone is still in the store and nothing was
 // charged for it. The servisan returns to where it stood before the cancel, without the cancel or its
-// fee. A cancel can also be taken back from its toast (Batalkan) right after, like a status slip.
+// fee. A cancel has no Batalkan toast: Buka lagi, after a confirm, is how it is taken back.
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
-import { REPAIR_OP, REPAIR_UNDO_GRACE_MS } from '../src/repair/constants.js';
+import { REPAIR_OP } from '../src/repair/constants.js';
 
 import {
   intake,
@@ -162,40 +162,16 @@ describe('Buka lagi: an owner takes a cancel back', () => {
   });
 });
 
-describe('Batalkan right after a cancel', () => {
-  test('the canceller takes it back from the toast within the grace time', async () => {
-    const h = await harness(6201);
-    const ticketId = await opened(h);
-    await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
-    await cancel(h, ticketId);
-    await h.run('undoChange', { ticketId, change: 'repair.ticket_cancelled' }, h.storeOwnerId);
-    expect(await ticketOf(h, ticketId)).toMatchObject({
-      outcome: 'in_repair',
-      cancelFee: null,
-      cancelledAt: null,
-      readyAt: null,
-    });
-    // It can be cancelled again afterwards, with a fee of its own.
-    await cancel(h, ticketId, 5_000);
-    expect(await ticketOf(h, ticketId)).toMatchObject({ outcome: 'cancelled', cancelFee: 5_000 });
-  });
-
-  test('not after the grace time, and not by someone else', async () => {
-    const h = await harness(6211);
-    const ticketId = await opened(h);
-    await cancel(h, ticketId);
-    expect(
-      await refusal(
-        h.run('undoChange', { ticketId, change: 'repair.ticket_cancelled' }, h.ownerId),
-      ),
-    ).toBe('repair.refusal.undoNotYours');
-    h.advance(REPAIR_UNDO_GRACE_MS + 1_000);
-    expect(
-      await refusal(
-        h.run('undoChange', { ticketId, change: 'repair.ticket_cancelled' }, h.storeOwnerId),
-      ),
-    ).toBe('repair.refusal.undoExpired');
-  });
+test('a cancel is never taken back from a toast: only Buka lagi takes it back', async () => {
+  const h = await harness(6201);
+  const ticketId = await opened(h);
+  await cancel(h, ticketId);
+  expect(
+    await codeOf(
+      h.run('undoChange', { ticketId, change: 'repair.ticket_cancelled' }, h.storeOwnerId),
+    ),
+  ).toBe('VALIDATION_FAILED');
+  expect(await ticketOf(h, ticketId)).toMatchObject({ outcome: 'cancelled', cancelFee: 25_000 });
 });
 
 test('a handover that crossed a Buka lagi offline: the first to reach the server stands', async () => {

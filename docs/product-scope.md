@@ -345,7 +345,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
   permission). An owner (cancel without a limit) may take a cancel back ("Buka
   lagi") while the phone is in the store and was never handed over: it returns to
   where it stood before the cancel, without the cancel or its fee
-  (`repair.ticket_reopened`). A cancel also gets the 2-minute Batalkan toast.
+  (`repair.ticket_reopened`). A cancel keeps its confirm and gets no Batalkan
+  toast: Buka lagi is its formal reversal.
 - **Part grade (Joseph, 2026-11-28):** a repair type that fits a part asks which
   grade the customer agrees to (the owner's "Kualitas sparepart" list, default
   Original, OEM and KW, matching the Kualitas values of parts), at intake and when

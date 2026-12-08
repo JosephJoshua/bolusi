@@ -965,7 +965,6 @@ export const REPAIR_KEYS = [
   'repair.customerPage.hint.lost',
   'repair.history.settlement',
   'repair.history.reopenedTo',
-  'repair.done.cancelled',
   'repair.lost.title',
   'repair.lost.explain',
   'repair.lost.reason',

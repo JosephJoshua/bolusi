@@ -1586,21 +1586,6 @@ test('the counter is not offered Buka lagi on a cancelled servisan', async ({ pa
   await expect(page.getByTestId('repair.ticket.action.reopenCancelled')).toHaveCount(0);
 });
 
-test('a cancel is taken back from its Batalkan toast right after', async ({ page }) => {
-  await open(page, 'storeOwner');
-  await tap(page, 'repair.board.row.t-1');
-  await tap(page, 'repair.ticket.more.open');
-  await tap(page, 'repair.ticket.more.cancel');
-  await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');
-  await tap(page, 'repair.cancel.primary');
-  const toast = page.getByTestId('toast').filter({ visible: true });
-  await expect(toast).toContainText('Servisan dibatalkan.');
-  await expect(page.getByTestId('repair.ticket.status')).toContainText('Dibatalkan');
-  await shoot(page, 'cancel-undo-toast');
-  await toast.getByTestId('toast.action').click();
-  await expect(page.getByTestId('repair.ticket.status')).not.toContainText('Dibatalkan');
-});
-
 test('an owner closes a servisan whose phone is lost (HP hilang), with why and how it was settled', async ({
   page,
 }) => {

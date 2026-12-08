@@ -1145,9 +1145,7 @@ export function demoRepairRuntime(
       kind === 'repair.handover_reversed' ||
       kind === 'repair.device_released' ||
       kind === 'repair.device_lost' ||
-      kind === 'repair.ticket_reopened' ||
-      (kind === 'repair.change_reverted' &&
-        current.events.at(-1)?.kind === 'repair.ticket_cancelled');
+      kind === 'repair.ticket_reopened';
     if (current.location === 'released' || current.location === 'lost') {
       throw REPAIR_REFUSALS.refuse(current.location);
     }
@@ -1555,8 +1553,6 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuse('undoChangedSince');
       }
       const { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted } = before;
-      // A cancel taken back goes with its fee.
-      const { cancelFee, cancelStandardFee, cancelledBy, cancelledByName, cancelledAt } = before;
       return update(t.id, 'repair.change_reverted', {
         outcome,
         outcomeNote,
@@ -1564,11 +1560,6 @@ export function demoRepairRuntime(
         technicianId,
         technicianName,
         workStarted,
-        cancelFee,
-        cancelStandardFee,
-        cancelledBy,
-        cancelledByName,
-        cancelledAt,
       });
     },
     markRepaired: (input) => {

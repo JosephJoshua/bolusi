@@ -1099,10 +1099,7 @@ export function TicketPane({
             claimOf={row.claimOfTicketId}
             downPayment={row.downPayment ?? 0}
             discounted={discountsStanding(row.quoteLines)}
-            onDone={() => {
-              closeStep();
-              changed(tn('repair.done.cancelled'), 'repair.ticket_cancelled');
-            }}
+            onDone={() => finishStep(undefined)}
             onAsked={asked}
           />
         );

@@ -495,7 +495,7 @@ type TicketChange = Partial<{
   unclaimedOnly: true;
   /** Written only on a cancelled servisan (a fee change waits for its cancel in the fold). */
   cancelledOnly: true;
-  /** Takes a cancel back (Buka lagi, or Batalkan right after it): written over the cancel. */
+  /** Takes a cancel back (Buka lagi): written over the cancel. */
   uncancels: true;
   outcome: RepairOutcome | RawBuilder<string>;
   outcomeNote: string | null;
@@ -597,10 +597,8 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
   }),
   [REPAIR_OP.downPaymentReceived]: downPaymentChange,
   [REPAIR_OP.downPaymentCorrected]: downPaymentChange,
-  // An undo writes back what the servisan was before the slip, as its applier worked it out; an
-  // undone cancel goes with its fee.
+  // An undo writes back what the servisan was before the slip, as its applier worked it out.
   [REPAIR_OP.changeReverted]: ({ detail }) => ({
-    ...(detail['uncancels'] === true ? UNCANCEL : {}),
     outcome: detail['outcome'] as RepairOutcome,
     outcomeNote: detail['outcomeNote'] as string | null,
     readyAt: detail['readyAt'] as number | null,
@@ -1164,14 +1162,7 @@ export const changeRevertedApplier: ProjectionApplier<RepairDatabase> = async (d
   const taken = new Set(undoes);
   const first = events.findIndex((event) => taken.has(event.id));
   const before = first === -1 ? events : events.slice(0, first);
-  const uncancels = events.some(
-    (event) => taken.has(event.id) && event.kind === REPAIR_OP.ticketCancelled,
-  );
-  await changeTicket(db, op, {
-    undoes,
-    ...workStateAfter(before),
-    ...(uncancels ? { uncancels } : {}),
-  });
+  await changeTicket(db, op, { undoes, ...workStateAfter(before) });
 };
 
 export const workPhotosAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {

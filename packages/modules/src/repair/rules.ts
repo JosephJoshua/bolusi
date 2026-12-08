@@ -1716,7 +1716,6 @@ export const UNDOABLE_CHANGES: Readonly<Record<string, string>> = {
   [REPAIR_OP.workStarted]: REPAIR_PERMISSION.work,
   [REPAIR_OP.workPaused]: REPAIR_PERMISSION.work,
   [REPAIR_OP.markedRepaired]: REPAIR_PERMISSION.work,
-  [REPAIR_OP.ticketCancelled]: REPAIR_PERMISSION.cancel,
 };
 
 /**
@@ -1728,9 +1727,7 @@ export const UNDOABLE_CHANGES: Readonly<Record<string, string>> = {
 export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
   const { undoes } = payloadOf<Payload<typeof changeRevertedPayload>>(op);
   const ticket = await loadTicket(db, op);
-  // A cancel taken back is in the store and cancelled; any other slip needs the servisan open, and
-  // "nothing since" below holds a cancelled one to its cancel being the slip.
-  requireInStore(ticket, op.type);
+  requireOpen(ticket, op.type);
   const events = await db
     .selectFrom('repairTicketEvents')
     .select(['id', 'kind', 'actorId', 'at'])
@@ -1743,12 +1740,6 @@ export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
   const targets = events.filter((event) => taken.has(event.id));
   if (targets.length !== taken.size) {
     throw invalidTransition(ticket, op.type, 'undoChangedSince', 'a change to undo is not here');
-  }
-  if (
-    ticket.outcome === 'cancelled' &&
-    !targets.some((event) => event.kind === REPAIR_OP.ticketCancelled)
-  ) {
-    throw invalidTransition(ticket, op.type, 'cancelled', 'the ticket is cancelled');
   }
   // Nothing else since the first of them: the slip is still the servisan's latest change.
   const first = events.findIndex((event) => taken.has(event.id));

@@ -434,8 +434,7 @@
     "cancelFeeChanged": "Tagihan pembatalan diubah.",
     "waitForParts": "Ditandai tunggu sparepart.",
     "assigned": "Teknisi ditunjuk.",
-    "partGradesChecked": "Ditandai sudah dicek.",
-    "cancelled": "Servisan dibatalkan."
+    "partGradesChecked": "Ditandai sudah dicek."
   },
   "passcode": {
     "show": "Tampilkan",

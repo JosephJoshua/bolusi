@@ -434,8 +434,7 @@
     "cancelFeeChanged": "Cancellation bill changed.",
     "waitForParts": "Marked as waiting for parts.",
     "assigned": "Technician assigned.",
-    "partGradesChecked": "Marked as checked.",
-    "cancelled": "Servisan cancelled."
+    "partGradesChecked": "Marked as checked."
   },
   "passcode": {
     "show": "Show",

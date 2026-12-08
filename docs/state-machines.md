@@ -87,7 +87,7 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 | Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only     | same (Belum diambil)                       |
 | HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason           | same                                       |
 | Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited | same                                       |
-| Batalkan (undo toast)   | own last status/technician change or cancel, nothing since, within 2 min      | the toast after that change                |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                | the toast after that change                |
 
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the

@@ -591,14 +591,13 @@ export async function markRepairedHandler(
   };
 }
 
-/** The status, technician and cancel changes a person may take back from the toast right after. */
+/** The status and technician changes a person may take back from the toast right after. */
 const UNDOABLE_COMMAND_ENDS = [
   REPAIR_OP.ticketClaimed,
   REPAIR_OP.technicianAssigned,
   REPAIR_OP.workStarted,
   REPAIR_OP.workPaused,
   REPAIR_OP.markedRepaired,
-  REPAIR_OP.ticketCancelled,
 ] as const;
 
 export const undoChangeInput = z

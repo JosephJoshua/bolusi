@@ -415,10 +415,6 @@ export function TicketDetail({
       return (
         <CancelStep
           {...stepProps}
-          onDone={() => {
-            closeStep();
-            changed(tn('repair.done.cancelled'), 'repair.ticket_cancelled');
-          }}
           workStarted={ticket?.workStarted ?? false}
           price={ticket?.quoteTotal ?? 0}
           claimOf={ticket?.claimOfTicketId ?? null}
