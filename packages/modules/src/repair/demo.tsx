@@ -2257,6 +2257,14 @@ export function demoRepairRuntime(
     hasPermission: (id) => permitted.has(id),
     notify,
   });
+  // What a servisan's request depends on, as `ticketApprovalBasis` reads it: its status, where the
+  // phone is and its price. A cancel, HP hilang or a new price closes a request still waiting.
+  const ticketBasis = (input: Readonly<Record<string, unknown>>): string | null => {
+    const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
+    return t === undefined
+      ? null
+      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length].join('|');
+  };
   const approvals = demoApprovals({
     kinds: {
       // A kasbon above the Manajer's limit, asked of an owner.
@@ -2274,6 +2282,7 @@ export function demoRepairRuntime(
         commandPermission: P.quoteChange,
         amount: (input) => -Number(input['amount']),
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['changeQuote']!(input),
       },
       'repair.cancel': {
@@ -2284,6 +2293,7 @@ export function demoRepairRuntime(
           return Math.max(0, standard - Number(input['fee'] ?? standard));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['cancelTicket']!(input),
       },
       // A cancelled servisan's fee lowered before pickup, beyond a manager's limit.
@@ -2295,6 +2305,7 @@ export function demoRepairRuntime(
           return Math.max(0, standard - Number(input['fee']));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['changeCancelFee']!(input),
       },
       // The same once charged: the bill comes down to the fee, as the ledger takes it off.
@@ -2309,6 +2320,7 @@ export function demoRepairRuntime(
             : Math.max(0, money.charged - money.reduced - Number(input['fee']));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: async (input) => {
           const t = find(String(input['ticketId']));
           const money = ledger.documentMoney(t.id);
@@ -2333,6 +2345,7 @@ export function demoRepairRuntime(
           return Math.max(0, amountOwed(t) - (t.downPayment ?? 0));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: () => null,
         permit: true,
       },
@@ -2344,6 +2357,7 @@ export function demoRepairRuntime(
         amount: (input) =>
           Math.max(0, (find(String(input['ticketId'])).downPayment ?? 0) - Number(input['amount'])),
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['correctDownPayment']!(input),
       },
       // A payment cancelled from Kas, asked about its servisan.

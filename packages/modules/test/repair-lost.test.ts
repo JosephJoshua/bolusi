@@ -13,6 +13,7 @@ import { REPAIR_OP } from '../src/repair/constants.js';
 import { boardFilter, finalActions, ticketStatus } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { lostDownPaymentNote } from '../src/repair/work-steps.js';
+import { demoRepairRuntime } from '../src/repair/demo.js';
 import { TICKET_STATUSES } from '../src/repair/table.js';
 
 import {
@@ -195,5 +196,60 @@ describe('HP hilang on the page', () => {
     );
     expect(lostDownPaymentNote(null)).toBeNull();
     expect(lostDownPaymentNote(0)).toBeNull();
+  });
+});
+
+describe('a request still waiting on a servisan that closes', () => {
+  test('the real module closes it once the phone is lost or the servisan cancelled, and refuses to approve it', async () => {
+    const h = await harness(6431);
+    const ticketId = await opened(h);
+    const line = {
+      ticketId,
+      kind: 'discount',
+      description: 'Diskon',
+      amount: -20_000,
+      reason: 'Pelanggan tetap',
+      customerAgreed: true,
+    };
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      { kind: 'repair.discount', input: line, reason: 'Pelanggan tetap' },
+      h.cashierId,
+    )) as { requestId: string };
+    await h.run('markDeviceLost', { ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    const request = (await h.approvalsQuery('approvalRequest', { requestId }, h.ownerId)).rows[0];
+    expect(request?.status).toBe('closed');
+    await expect(h.approvals('approveRequest', { requestId }, h.ownerId)).rejects.toMatchObject({
+      code: 'INVALID_TRANSITION',
+    });
+
+    const other = await opened(h);
+    const asked = (await h.approvals(
+      'requestApproval',
+      { kind: 'repair.discount', input: { ...line, ticketId: other }, reason: 'Pelanggan tetap' },
+      h.cashierId,
+    )) as { requestId: string };
+    await h.run('cancelTicket', { ticketId: other, reason: 'Batal', fee: 0 }, h.storeOwnerId);
+    const cancelled = await h.approvalsQuery(
+      'approvalRequest',
+      { requestId: asked.requestId },
+      h.ownerId,
+    );
+    expect(cancelled.rows[0]?.status).toBe('closed');
+  });
+
+  test('the demo closes it the same way', async () => {
+    const rt = demoRepairRuntime('storeOwner');
+    const waitingOn = async (ticketId: string) =>
+      (
+        (await rt.approvals.query('approvalRequests', { targetId: ticketId })) as {
+          rows: { id: string; status: string }[];
+        }
+      ).rows;
+    const [discount] = await waitingOn('t-1');
+    expect(discount?.status).toBe('waiting');
+    await rt.run('markDeviceLost', { ticketId: 't-1', reason: 'Dicuri' });
+    expect((await waitingOn('t-1'))[0]?.status).toBe('closed');
+    await expect(rt.approvals.run('approveRequest', { requestId: discount!.id })).rejects.toThrow();
   });
 });
