@@ -226,10 +226,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId,
       payload,
     });
+    // v2: the money side is recorded first, and the payment requires it.
     const payOp = (type: string, entityId: string, payload: Record<string, unknown>): OpSpec => ({
       type,
       entityType: 'purchasing_payment',
       entityId,
+      schemaVersion: 2,
       payload,
     });
     const payoutOp = (
@@ -240,6 +242,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type,
       entityType: 'money_entry',
       entityId,
+      schemaVersion: 2,
       payload,
     });
     const payment = {
@@ -357,15 +360,15 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       billOp('purchasing.bill_voided', id(0x611), { reason: 'Nota dobel' }),
       // Paid from the drawer and cancelled (each with the ledger's side), then from the owner.
-      payOp('purchasing.supplier_paid', id(0x620), { ...payment, source: 'cash' }),
       payoutOp('money.supplier_paid', id(0x620), { amount: payment.amount, account: 'cash' }),
-      payOp('purchasing.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
+      payOp('purchasing.supplier_paid', id(0x620), { ...payment, source: 'cash' }),
       payoutOp('money.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
-      payOp('purchasing.supplier_paid', id(0x621), { ...payment, source: 'owner', billId: null }),
+      payOp('purchasing.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
       payoutOp('money.supplier_paid', id(0x621), {
         amount: payment.amount,
         account: 'owner_capital',
       }),
+      payOp('purchasing.supplier_paid', id(0x621), { ...payment, source: 'owner', billId: null }),
       // Two sent back to the supplier: one refused back into stock, one credited on the bill.
       {
         type: 'purchasing.return_sent',
@@ -1090,7 +1093,10 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
-    money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
+    {
+      ...money('money.cash_counted', 0x409, { counted: 30_000, note: '', firstCounted: 25_000 }),
+      schemaVersion: 2,
+    },
     {
       ...money('money.cash_adjusted', 0x40a, {
         amount: -10_000,
@@ -1184,8 +1190,16 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { salary: 2_000_000, commissionPercent: null },
     },
     {
+      type: 'money.kasbon_granted',
+      entityType: 'money_entry',
+      schemaVersion: 2,
+      entityId: id(0x800),
+      payload: { amount: 500_000, account: 'cash' },
+    },
+    {
       type: 'pay.advance_granted',
       entityType: 'pay_advance',
+      schemaVersion: 2,
       entityId: id(0x800),
       payload: {
         userId: ASKER,
@@ -1196,32 +1210,30 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
-      type: 'money.kasbon_granted',
-      entityType: 'money_entry',
-      entityId: id(0x800),
-      payload: { amount: 500_000, account: 'cash' },
-    },
-    {
-      type: 'pay.advance_settled',
-      entityType: 'pay_repayment',
-      entityId: id(0x801),
-      payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
-    },
-    {
       type: 'money.kasbon_settled',
       entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x801),
       payload: { amount: 50_000, account: 'cash' },
     },
     {
-      type: 'pay.repayment_voided',
+      type: 'pay.advance_settled',
       entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x801),
-      payload: { reason: 'Salah catat' },
+      payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
     },
     {
       type: 'money.kasbon_settled_voided',
       entityType: 'money_entry',
+      schemaVersion: 2,
+      entityId: id(0x801),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'pay.repayment_voided',
+      entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x801),
       payload: { reason: 'Salah catat' },
     },
@@ -1250,12 +1262,14 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'pay.advance_settled',
       entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { userId: ASKER, amount: 100_000, via: 'salary', payoutId: id(0x802), note: null },
     },
     {
       type: 'money.kasbon_settled',
       entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { amount: 100_000, account: 'salaries' },
     },
@@ -1274,12 +1288,14 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'pay.repayment_voided',
       entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { reason: 'Salah orang' },
     },
     {
       type: 'money.kasbon_settled_voided',
       entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { reason: 'Salah orang' },
     },
@@ -1290,14 +1306,16 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { userId: ASKER, amount: -10_000, reason: 'Kembali dalam garansi' },
     },
     {
-      type: 'pay.advance_voided',
-      entityType: 'pay_advance',
+      type: 'money.kasbon_granted_voided',
+      entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x800),
       payload: { reason: 'Batal' },
     },
     {
-      type: 'money.kasbon_granted_voided',
-      entityType: 'money_entry',
+      type: 'pay.advance_voided',
+      entityType: 'pay_advance',
+      schemaVersion: 2,
       entityId: id(0x800),
       payload: { reason: 'Batal' },
     },

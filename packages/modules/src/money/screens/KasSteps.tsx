@@ -7,8 +7,9 @@
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 import {
+  border,
   color,
   EmptyState,
   numeric,
@@ -38,7 +39,13 @@ import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../co
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { CASH_MOVE_LABEL, differenceText, RECOUNT_CASH, type NamedBalance } from '../kas.js';
+import {
+  CASH_MOVE_LABEL,
+  differenceText,
+  differenceTone,
+  settleSum,
+  type NamedBalance,
+} from '../kas.js';
 import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
 import type { CashCountRow } from '../queries.js';
@@ -121,17 +128,26 @@ export function Line({
   label,
   value,
   strong = false,
+  tone = 'text',
   testID,
 }: {
   readonly label: string;
   readonly value: string;
   readonly strong?: boolean | undefined;
+  /** `danger` for money short (a difference below zero). */
+  readonly tone?: 'text' | 'danger' | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   return (
     <View style={styles.line}>
       <Text style={strong ? styles.lineLabelStrong : styles.lineLabel}>{label}</Text>
-      <Text style={strong ? styles.lineValueStrong : styles.lineValue} testID={testID}>
+      <Text
+        style={[
+          strong ? styles.lineValueStrong : styles.lineValue,
+          tone === 'danger' && styles.danger,
+        ]}
+        testID={testID}
+      >
         {value}
       </Text>
     </View>
@@ -151,8 +167,19 @@ export function CountCashStep({
   testID = 'money.count',
   onRegisterDiscardGuard,
 }: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit, dirty } =
-    useCashCount(onDone);
+  const {
+    runner,
+    form,
+    setForm,
+    note,
+    setNote,
+    view,
+    amount,
+    noteMissing,
+    submit,
+    dirty,
+    recount,
+  } = useCashCount(onDone);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
 
   return (
@@ -169,7 +196,7 @@ export function CountCashStep({
         view.mayRecount
           ? {
               label: tm('money.count.recount'),
-              onPress: () => setForm(RECOUNT_CASH),
+              onPress: recount,
               testID: `${testID}.recount`,
             }
           : undefined
@@ -209,6 +236,7 @@ export function CountCashStep({
               label={tm('money.count.difference')}
               value={differenceText(view.difference)}
               strong
+              tone={differenceTone(view.difference)}
               testID={`${testID}.difference`}
             />
           )}
@@ -293,8 +321,8 @@ export function MoveCashStep({
     </View>
   ) : null;
 
-  // What the person checks; a draft from Tanya AI opens with it first, where it is in view.
-  const drafted = prefill !== undefined && prefill !== null;
+  // What the person checks leads, as on the PC: the amount and what the limit says of it stay in
+  // view above the kinds and categories, and a draft from Tanya AI opens with them first.
   const checked = (
     <>
       <View style={styles.gap}>
@@ -306,7 +334,7 @@ export function MoveCashStep({
         />
         {/* Above the limit the amount says, under it, who decides and what comes after. */}
         {missing === null && !blocked && ask.asking ? (
-          <Text style={styles.hint} testID={`${testID}.askHint`}>
+          <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.askHint`}>
             {cashMoveHint(move)}
           </Text>
         ) : null}
@@ -349,13 +377,9 @@ export function MoveCashStep({
           {move.fromDrawer}
         </Text>
       )}
-      {drafted ? (
-        <>
-          {checked}
-          {/* The fields below start a section of their own, as the amount does elsewhere. */}
-          <View style={styles.gap} />
-        </>
-      ) : null}
+      {checked}
+      {/* The fields below start a section of their own. */}
+      <View style={styles.gap} />
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
       <SegmentedControl
         options={kinds.map((option) => ({
@@ -432,7 +456,6 @@ export function MoveCashStep({
           )}
         </View>
       ) : null}
-      {drafted ? null : checked}
       {move.receiptScans ? null : receiptBlock}
     </FlowScreen>
   );
@@ -467,7 +490,11 @@ export function SettleCountStep({
   readonly count: CashCountRow;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, open, counter, submit } = useSettleCount(count, onDone);
+  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+    count,
+    onDone,
+  );
+  const sum = settleSum(live);
   const leave = useStepLeave(
     reason.trim() !== '',
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -482,30 +509,30 @@ export function SettleCountStep({
       overlay={leave.overlay}
       primaryLabel={tm('money.settle.save')}
       onPrimary={submit}
-      primaryDisabled={reason.trim() === '' || !open}
-      primaryHint={open ? tm('money.settle.hint') : tm('money.settle.closed')}
+      primaryDisabled={hint !== null}
+      primaryHint={hint ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
-      {counter === null ? null : (
-        <Text style={styles.muted}>
-          {tm('money.settle.countedBy', {
-            name: counter,
-            time: keepNumbersWhole(formatDateTime(live.countedAt)),
-          })}
-        </Text>
-      )}
+      <Text style={styles.muted}>{countedBy}</Text>
       <View style={styles.sum}>
-        <Line label={tm('money.kas.expected')} value={formatMoney(live.expected)} />
-        <Line label={tm('money.count.counted')} value={formatMoney(live.counted)} />
-        <Line
-          label={tm('money.count.difference')}
-          value={differenceText(live.difference)}
-          strong
-          testID={`${testID}.difference`}
-        />
+        {sum.lines.map((line) => (
+          <Line
+            key={line.key}
+            label={line.label}
+            value={line.value}
+            strong={line.strong}
+            tone={line.tone}
+            testID={line.key === 'difference' ? `${testID}.difference` : undefined}
+          />
+        ))}
+        {sum.firstCount === null ? null : (
+          <Text style={styles.firstCount} testID={`${testID}.firstCounted`}>
+            {sum.firstCount}
+          </Text>
+        )}
       </View>
       {live.note === null || live.note === '' ? null : (
         <Text style={styles.muted}>{live.note}</Text>
@@ -869,16 +896,35 @@ const styles = StyleSheet.create({
   gap: { marginTop: space.lg },
   textAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   sum: { marginTop: space.lg, gap: space.sm },
-  line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  lineLabel: { ...type.bodySm, color: color.textMuted, flexShrink: 1, marginRight: space.md },
-  lineLabelStrong: { ...type.bodyBold, color: color.text, flexShrink: 1, marginRight: space.md },
+  // When the amount does not fit beside its label (a large font, "Kurang Rp 199.000"), it moves
+  // under the label, still at the right edge.
+  line: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: space.md,
+  },
+  lineLabel: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  lineLabelStrong: { ...type.bodyBold, color: color.text, flexShrink: 1 },
   // The amount never wraps: "Rp" and its figure stay on one line, the label wraps instead.
-  lineValue: { ...type.bodySm, color: color.text, ...numeric, flexShrink: 0 },
+  lineValue: { ...type.bodySm, color: color.text, ...numeric, flexShrink: 0, marginLeft: 'auto' },
   lineValueStrong: {
     ...type.heading,
     color: color.text,
     ...numeric,
     flexShrink: 0,
+    marginLeft: 'auto',
+  },
+  danger: { color: color.danger },
+  // A recount's first figure, apart from the sum under a hairline.
+  firstCount: {
+    ...type.bodySm,
+    color: color.textMuted,
+    marginTop: space.xs,
+    paddingTop: space.sm,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
   },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },

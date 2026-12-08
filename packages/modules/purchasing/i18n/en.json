@@ -52,7 +52,8 @@
     "notOnReturn": "This part is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
-    "creditMissing": "This credit note does not match a credited settlement of this return."
+    "creditMissing": "This credit note does not match a credited settlement of this return.",
+    "moneyNotRecorded": "This payment is saved only together with its money in Kas."
   },
   "stage": {
     "draft": "Draft",

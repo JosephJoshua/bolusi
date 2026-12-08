@@ -136,8 +136,11 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ENTITY,
   },
   [PAY_OP.advanceGranted]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    schemaVersion: 2,
     payload: advanceGrantedPayload,
+    payloadByVersion: { 1: advanceGrantedPayload },
+    minPushVersion: 2,
     reversal: 'Cancelled by pay.advance_voided.',
     apply: advanceGrantedApplier,
     rule: advanceGrantedRule,
@@ -146,8 +149,11 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ADVANCE_ENTITY,
   },
   [PAY_OP.advanceVoided]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    schemaVersion: 2,
     payload: voidedPayload,
+    payloadByVersion: { 1: voidedPayload },
+    minPushVersion: 2,
     reversal: 'Final: a kasbon cancelled by mistake is given again.',
     apply: advanceVoidedApplier,
     rule: advanceVoidedRule,
@@ -156,8 +162,11 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ADVANCE_ENTITY,
   },
   [PAY_OP.advanceSettled]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    schemaVersion: 2,
     payload: advanceSettledPayload,
+    payloadByVersion: { 1: advanceSettledPayload },
+    minPushVersion: 2,
     reversal: 'Cancelled by pay.repayment_voided.',
     apply: advanceSettledApplier,
     rule: advanceSettledRule,
@@ -166,8 +175,11 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_REPAYMENT_ENTITY,
   },
   [PAY_OP.repaymentVoided]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    schemaVersion: 2,
     payload: voidedPayload,
+    payloadByVersion: { 1: voidedPayload },
+    minPushVersion: 2,
     reversal: 'Final: a repayment cancelled by mistake is recorded again.',
     apply: repaymentVoidedApplier,
     rule: repaymentVoidedRule,

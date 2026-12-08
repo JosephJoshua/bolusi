@@ -1165,6 +1165,11 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
+    "noRecord": {
+      "title": "Money with no record",
+      "pay": "No record of it in Pay",
+      "purchasing": "No record of it in Purchasing"
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

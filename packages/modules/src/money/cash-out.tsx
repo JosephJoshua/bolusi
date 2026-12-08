@@ -24,29 +24,38 @@ export interface CashOutAsk {
   /** Asking is open to this person (they use approvals). */
   readonly mayAsk: boolean;
   readonly limit: number | null;
+  /** What this person already took out of the drawer as this kind today. */
+  readonly today: number;
 }
 
-/** A store owner takes any amount (proven by their approval PIN); everyone else up to the limit. */
+/**
+ * A store owner takes any amount (proven by their approval PIN); everyone else up to the drawer's
+ * limit for the day, with what they already took out as this kind today (`today`).
+ */
 export function cashOutAsk(
   runtime: Pick<MoneyRuntime, 'hasPermission'> & {
     readonly approvals: Pick<MoneyRuntime['approvals'], 'hasPermission'>;
   },
   move: { readonly kind: CashMoveKind; readonly amount: number | null },
-  drawer: DrawerRow | null,
+  drawer: Pick<DrawerRow, 'cashOutLimit'> | null,
+  today: number,
 ): CashOutAsk {
   if (!isCashOut(move.kind) || drawer === null)
-    return { asking: false, mayAsk: false, limit: null };
+    return { asking: false, mayAsk: false, limit: null, today };
   const limit = drawer.cashOutLimit;
   const owner = runtime.hasPermission(MONEY_PERMISSION.manageAccounts);
   return {
-    asking: !owner && move.amount !== null && move.amount > limit,
+    asking: !owner && move.amount !== null && today + move.amount > limit,
     mayAsk: runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
     limit,
+    today,
   };
 }
 
 /** What still stops a cash move, or that it goes to a store owner: one line under its button. */
 export function cashMoveHint(move: {
+  readonly kind: CashMoveKind;
+  readonly amount: number | null;
   readonly missing: MoneyKey | null;
   readonly missingValues?: { readonly amount: string } | undefined;
   readonly ask: CashOutAsk;
@@ -56,7 +65,10 @@ export function cashMoveHint(move: {
   if (move.missing === 'money.move.hintReceipt') return undefined;
   if (move.missing !== null) return tm(move.missing, move.missingValues);
   if (!move.ask.asking) return undefined;
+  // The day's running total of this kind with this one, against the drawer's limit.
   return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
+    kind: tm(CASH_MOVE_LABEL[move.kind]),
+    total: formatMoney(move.ask.today + (move.amount ?? 0)),
     amount: formatMoney(move.ask.limit ?? 0),
   });
 }

@@ -60,7 +60,15 @@ export async function paySupplierHandler(
     }
   }
   const paymentId = ctx.newId();
+  // The ledger's side first, whichever account it is paid from, so Kas and the books see it; the
+  // payment's rule requires it.
   const ops = [
+    ctx.op({
+      type: MONEY_OP.supplierPaid,
+      entityType: MONEY_ENTRY_ENTITY,
+      entityId: paymentId,
+      payload: { amount: input.amount, account: payoutAccountOf(input.source) },
+    }),
     ctx.op({
       type: PURCHASING_OP.supplierPaid,
       entityType: PURCHASING_PAYMENT_ENTITY,
@@ -73,13 +81,6 @@ export async function paySupplierHandler(
         reference: input.reference,
         note: input.note,
       },
-    }),
-    // The ledger's side, whichever account it is paid from, so Kas and the books see it.
-    ctx.op({
-      type: MONEY_OP.supplierPaid,
-      entityType: MONEY_ENTRY_ENTITY,
-      entityId: paymentId,
-      payload: { amount: input.amount, account: payoutAccountOf(input.source) },
     }),
   ];
   return { ops, result: { paymentId } };
@@ -108,14 +109,14 @@ export async function voidSupplierPaymentHandler(
   const payload = { reason: input.reason };
   const ops = [
     ctx.op({
-      type: PURCHASING_OP.supplierPaymentVoided,
-      entityType: PURCHASING_PAYMENT_ENTITY,
+      type: MONEY_OP.supplierPaymentVoided,
+      entityType: MONEY_ENTRY_ENTITY,
       entityId: payment.id,
       payload,
     }),
     ctx.op({
-      type: MONEY_OP.supplierPaymentVoided,
-      entityType: MONEY_ENTRY_ENTITY,
+      type: PURCHASING_OP.supplierPaymentVoided,
+      entityType: PURCHASING_PAYMENT_ENTITY,
       entityId: payment.id,
       payload,
     }),

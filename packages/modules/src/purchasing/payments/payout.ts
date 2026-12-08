@@ -1,12 +1,8 @@
-// Purchasing's say over money paid to a supplier (money payouts.ts): the money rules ask it, on
-// the device and on the server, whether the owner's payment behind a payout is there and what it
-// says.
-import type { Kysely } from 'kysely';
-
-import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../../money/constants.js';
+// Purchasing's say over money paid to a supplier (money payouts.ts): who may pay it and from which
+// accounts. The ledger's side is recorded first, and the supplier payment's rule requires it.
+import { SYSTEM_ACCOUNT } from '../../money/constants.js';
 import type { MoneyPayoutSource } from '../../money/payouts.js';
-import { OWNER_FUNDS } from '../constants.js';
-import type { PurchasingDatabase } from '../schema.js';
+import { OWNER_FUNDS, PURCHASING_PERMISSION } from '../constants.js';
 
 /** The ledger account a payment's source pays from: the owner's own money is their capital. */
 export function payoutAccountOf(source: string): string {
@@ -14,23 +10,9 @@ export function payoutAccountOf(source: string): string {
 }
 
 export const supplierPaymentPayout: MoneyPayoutSource = {
-  // Paying a supplier is the owner's decision, made on the supplier payment; the rule holds the
-  // ledger's side to exactly that payment, so moving the store's money is all it says here.
-  permission: MONEY_PERMISSION.moveCash,
-  async find(db, { tenantId, storeId, id }) {
-    const row = await (db as unknown as Kysely<PurchasingDatabase>)
-      .selectFrom('purchasingPayments')
-      .select(['amount', 'source', 'createdBy', 'voidedAt'])
-      .where('id', '=', id)
-      .where('tenantId', '=', tenantId)
-      .where('storeId', '=', storeId)
-      .executeTakeFirst();
-    if (row === undefined) return null;
-    return {
-      amount: Number(row.amount),
-      account: payoutAccountOf(row.source),
-      userId: row.createdBy,
-      voided: row.voidedAt !== null,
-    };
-  },
+  // Paying a supplier is the owner's decision, on the ledger's side as on the payment: it is
+  // recorded first and alone, so nobody else takes money out as a supplier payment.
+  permission: PURCHASING_PERMISSION.paySuppliers,
+  voidPermission: PURCHASING_PERMISSION.paySuppliers,
+  otherAccounts: { [SYSTEM_ACCOUNT.ownerCapital]: null },
 };

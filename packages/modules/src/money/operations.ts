@@ -166,13 +166,20 @@ export const categoriesChangedPayload = z
   .object({ kind: z.enum(CATEGORY_KINDS), items: zCategoryItems })
   .strict();
 
+const cashCountedV1Fields = {
+  counted: zMoneyIdr.min(0).max(MAX_AMOUNT),
+  note: zNote,
+  /** The drawer counted; the main drawer when absent. */
+  drawer: zAccountRef.optional(),
+};
+export const cashCountedPayloadV1 = z.object(cashCountedV1Fields).strict();
+
+/**
+ * v2: a blind count checked against the drawer and counted again keeps its first checked figure,
+ * so the owner sees both; null for a count made once.
+ */
 export const cashCountedPayload = z
-  .object({
-    counted: zMoneyIdr.min(0).max(MAX_AMOUNT),
-    note: zNote,
-    /** The drawer counted; the main drawer when absent. */
-    drawer: zAccountRef.optional(),
-  })
+  .object({ ...cashCountedV1Fields, firstCounted: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable() })
   .strict();
 
 const cashAdjustedV1Fields = {
@@ -236,24 +243,38 @@ export function createMoneyOperations(
     voidType: string,
     reversal: { readonly record: string; readonly voided: string },
   ): Record<string, OperationDeclaration<MoneyDatabase>> {
-    const permission = payouts[kind].permission;
+    const { permission, voidPermission } = payouts[kind];
+    const payload = kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload;
+    // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged.
+    const version =
+      kind === 'salary_paid'
+        ? { schemaVersion: 1 }
+        : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
+    const voidVersion =
+      kind === 'salary_paid'
+        ? { schemaVersion: 1 }
+        : {
+            schemaVersion: 2,
+            minPushVersion: 2,
+            payloadByVersion: { 1: paymentVoidedPayload },
+          };
     return {
       [recordType]: {
         ...entry,
-        schemaVersion: 1,
-        payload: kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload,
+        ...version,
+        payload,
         reversal: reversal.record,
         rule: rules.payoutRule(kind),
         permission,
         read: MONEY_PERMISSION.read,
       },
       [voidType]: {
-        schemaVersion: 1,
+        ...voidVersion,
         payload: paymentVoidedPayload,
         reversal: reversal.voided,
         apply: payoutVoidedApplier(kind),
         rule: rules.payoutVoidedRule(kind),
-        permission,
+        permission: voidPermission,
         read: MONEY_PERMISSION.read,
         entityType: MONEY_ENTRY_ENTITY,
       },
@@ -377,8 +398,9 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashCounted]: {
       ...entry,
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: cashCountedPayload,
+      payloadByVersion: { 1: cashCountedPayloadV1 },
       reversal: 'Not reversible: the drawer was counted. Count again for a new figure.',
       rule: rules.cashCountedRule,
       permission: MONEY_PERMISSION.countCash,

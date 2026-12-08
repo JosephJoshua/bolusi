@@ -97,6 +97,8 @@ export interface World<X extends XenditPort = FakeXendit> {
   readonly accountId: string;
   readonly ticketId: string;
   readonly systemPublicKey: Uint8Array;
+  /** The businesses this server lets use Xendit test keys (`QRIS_TEST_TENANTS`). */
+  readonly testTenants: Set<string>;
 }
 
 export async function makeQrisWorld<X extends XenditPort>(options: {
@@ -106,14 +108,18 @@ export async function makeQrisWorld<X extends XenditPort>(options: {
   readonly signerMissing?: () => boolean;
   /** Where Xendit is told to send webhooks; real Xendit refuses a `.test` host. */
   readonly publicUrl?: string;
+  /** Whether the tenant is a test business, allowed Xendit test keys (default: it is). */
+  readonly testTenant?: boolean;
 }): Promise<World<X>> {
   const { xendit } = options;
   const signerMissing = options.signerMissing ?? (() => false);
   let systemKey: Uint8Array | null = null;
+  const testTenants = new Set<string>();
   const qris: QrisConfig = {
     sealer: createSecretSealer(Buffer.alloc(32, 7).toString('base64')),
     xendit,
     publicUrl: options.publicUrl ?? PUBLIC_URL,
+    testTenants,
   };
   const h = await makeIdentityHarness({
     deps: () => ({
@@ -133,6 +139,7 @@ export async function makeQrisWorld<X extends XenditPort>(options: {
     ownerLogin: 'owner@bolusi.test',
   });
   systemKey = base64ToBytes(p.systemDevicePrivateKeyB64);
+  if (options.testTenant !== false) testTenants.add(p.tenantId);
   const [storeId, otherStoreId] = p.storeIds as [string, string];
   const cashierId = await seedUser(h, {
     tenantId: p.tenantId,
@@ -211,6 +218,7 @@ export async function makeQrisWorld<X extends XenditPort>(options: {
     accountId,
     ticketId,
     systemPublicKey: base64ToBytes(system.signingKeyPublic),
+    testTenants,
   };
 }
 

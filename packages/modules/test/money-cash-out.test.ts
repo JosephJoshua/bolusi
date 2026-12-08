@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { cashOutAsk } from '../src/money/cash-out.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_APPROVAL_KIND } from '../src/money/index.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -69,6 +70,54 @@ describe('cash out above the drawer limit', () => {
       h.money('moveCash', take('withdrawal', 600_000), h.cashierId),
       'money.refusal.cashOutNeedsApproval',
     );
+  });
+});
+
+describe('the limit is for a day of cash-outs', () => {
+  const DAY = 86_400_000;
+
+  test('a cash-out split into smaller ones is refused once the day passes the limit', async () => {
+    h = await openRepairHarness(9611);
+    await float(h, 3_000_000);
+    await h.money('moveCash', take('withdrawal', 300_000), h.cashierId);
+    await refused(
+      h.money('moveCash', take('withdrawal', 300_000), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+    await h.money('moveCash', take('withdrawal', 200_000), h.cashierId);
+    // Each kind keeps its own total, and each person.
+    await h.money('moveCash', take('expense', 400_000), h.cashierId);
+    await h.money('moveCash', take('withdrawal', 300_000), h.managerId);
+    // A new store day starts again.
+    h.advance(DAY);
+    await h.money('moveCash', take('withdrawal', 500_000), h.cashierId);
+  });
+
+  test('bank deposits count the same way', async () => {
+    h = await openRepairHarness(9612);
+    await float(h, 3_000_000);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BRI toko' },
+      h.ownerId,
+    )) as { accountId: string };
+    const deposit = take('deposit', 300_000, { account: `account:${accountId}` });
+    await h.money('moveCash', deposit, h.cashierId);
+    await refused(h.money('moveCash', deposit, h.cashierId), 'money.refusal.cashOutNeedsApproval');
+  });
+
+  test('the form asks the owner by the day’s total, as the rule judges', () => {
+    const runtime = {
+      hasPermission: () => false,
+      approvals: { hasPermission: () => true },
+    };
+    const drawer = { cashOutLimit: 500_000 } as never;
+    expect(cashOutAsk(runtime, { kind: 'withdrawal', amount: 300_000 }, drawer, 0).asking).toBe(
+      false,
+    );
+    expect(
+      cashOutAsk(runtime, { kind: 'withdrawal', amount: 300_000 }, drawer, 300_000),
+    ).toMatchObject({ asking: true, limit: 500_000, today: 300_000 });
   });
 });
 

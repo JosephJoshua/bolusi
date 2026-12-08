@@ -18,6 +18,8 @@ export type QrisFailure =
   | 'notConnected'
   /** Xendit refused the key: wrong, revoked, or without QRIS. */
   | 'keyRefused'
+  /** A Xendit test key, which only a test business may use. */
+  | 'testKey'
   | 'amountRefused'
   /** The bill already has a QR that can still be paid: cancel it first. */
   | 'chargeOpen'
@@ -42,6 +44,7 @@ export const QRIS_FAILURES: readonly QrisFailure[] = [
   'notFound',
   'notConnected',
   'keyRefused',
+  'testKey',
   'amountRefused',
   'chargeOpen',
   'unavailable',
@@ -62,6 +65,7 @@ export const QRIS_FAILURE_KEY: Record<QrisFailure, MoneyKey> = {
   notFound: 'money.qris.failure.notFound',
   notConnected: 'money.qris.failure.notConnected',
   keyRefused: 'money.qris.failure.keyRefused',
+  testKey: 'money.qris.failure.testKey',
   amountRefused: 'money.qris.failure.amountRefused',
   chargeOpen: 'money.qris.failure.chargeOpen',
   unavailable: 'money.qris.failure.unavailable',

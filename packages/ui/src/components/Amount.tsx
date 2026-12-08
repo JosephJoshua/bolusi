@@ -58,6 +58,11 @@ interface AmountRowBase {
   readonly label: string;
   /** A line under the label: who, which servisan, when. */
   readonly detail?: string | undefined;
+  /**
+   * The detail runs the row's whole width under the label and amount, instead of a column beside the
+   * amount: for several lines of facts that a large font would squeeze into a few words a line.
+   */
+  readonly detailWide?: boolean | undefined;
   /** `danger` when the line under the label is a problem to act on ("1 tidak ada di mutasi"). */
   readonly detailTone?: 'muted' | 'danger' | undefined;
   /** The amount, or the words for one ("Kurang Rp 5.000") when a number alone would mislead. */
@@ -81,6 +86,7 @@ interface AmountRowBase {
 export function AmountRow({
   label,
   detail,
+  detailWide = false,
   detailTone = 'muted',
   value,
   signed = false,
@@ -92,6 +98,8 @@ export function AmountRow({
   footer,
   testID,
 }: AmountRowProps): React.JSX.Element {
+  // A footer takes the row's whole width under the label and amount, so the detail goes with it.
+  const below = detailWide || footer !== undefined;
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
   const detailText =
@@ -99,7 +107,7 @@ export function AmountRow({
       <Text
         style={[
           styles.rowDetail,
-          footer !== undefined && styles.rowDetailWide,
+          below && styles.rowDetailWide,
           detailTone === 'danger' && styles.danger,
         ]}
       >
@@ -113,7 +121,7 @@ export function AmountRow({
       <View style={styles.rowContent}>
         <View style={styles.rowText}>
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
-          {detailText === null || footer !== undefined ? null : detailText}
+          {below ? null : detailText}
         </View>
         <Text
           style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
@@ -123,16 +131,16 @@ export function AmountRow({
         </Text>
       </View>
       {action === undefined ? null : <View style={styles.action}>{action}</View>}
-      {footer === undefined ? null : (
+      {!below || (detailText === null && footer === undefined) ? null : (
         <View style={styles.below}>
           {detailText}
-          <View style={styles.footer}>{footer}</View>
+          {footer === undefined ? null : <View style={styles.footer}>{footer}</View>}
         </View>
       )}
     </>
   );
   return onPress === undefined ? (
-    <View style={[styles.row, footer !== undefined && styles.rowWithFooter]} testID={testID}>
+    <View style={[styles.row, below && styles.rowWithFooter]} testID={testID}>
       {body}
     </View>
   ) : (
@@ -141,7 +149,7 @@ export function AmountRow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        footer !== undefined && styles.rowWithFooter,
+        below && styles.rowWithFooter,
         pressed && styles.pressed,
       ]}
       testID={testID}

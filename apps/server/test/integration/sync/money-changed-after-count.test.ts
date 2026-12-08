@@ -219,10 +219,15 @@ test('a kasbon given from the drawer, dated before a count it reached the server
   await s.pushPc([count(0x51, T0 + 600_000)]);
   await s.pushPhone([
     {
+      ...money('money.kasbon_granted', 0x52, T0 + 1_000, { amount: 40_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+    {
       type: 'pay.advance_granted',
       entityType: 'pay_advance',
       entityId: id(0x52),
       timestamp: T0 + 1_000,
+      schemaVersion: 2,
       payload: {
         userId: staff,
         amount: 40_000,
@@ -231,7 +236,83 @@ test('a kasbon given from the drawer, dated before a count it reached the server
         installment: 10_000,
       },
     },
-    money('money.kasbon_granted', 0x52, T0 + 1_000, { amount: 40_000, account: 'cash' }),
   ]);
   expect(await flagged()).toEqual([id(0x52)]);
+});
+
+// `money:no_record`: money a kasbon, a repayment or a supplier payment moved that came with no record
+// of it (refused, or never sent) stands alone in Kas, so the owner is asked to look at it.
+async function withoutRecord(): Promise<string[]> {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select(['entityId', 'severity', 'status'])
+    .where('conflictKey', '=', MONEY_CONFLICT_KEY.noRecord)
+    .orderBy('entityId')
+    .execute();
+  expect(rows.every((row) => row.severity === 'significant' && row.status === 'surfaced')).toBe(
+    true,
+  );
+  return rows.map((row) => row.entityId);
+}
+
+test('kasbon money with its kasbon is not flagged; money that came alone is, and so is its cancel', async () => {
+  const s = await store(7106);
+  const staff = id(0x60);
+  await s.staff(staff);
+  const grant = (n: number): OpSpec => ({
+    type: 'pay.advance_granted',
+    entityType: 'pay_advance',
+    entityId: id(n),
+    timestamp: T0 + 1_000,
+    schemaVersion: 2,
+    payload: {
+      userId: staff,
+      amount: 40_000,
+      account: 'cash',
+      reason: 'Sekolah',
+      installment: 10_000,
+    },
+  });
+  const kasbon = (n: number): OpSpec => ({
+    ...money('money.kasbon_granted', n, T0 + 1_000, { amount: 40_000, account: 'cash' }),
+    schemaVersion: 2,
+  });
+  const cancel = (n: number): OpSpec => ({
+    ...money('money.kasbon_granted_voided', n, T0 + 2_000, { reason: 'Salah catat' }),
+    schemaVersion: 2,
+  });
+  await s.pushPhone([kasbon(0x61), grant(0x61), kasbon(0x62)]);
+  expect(await withoutRecord()).toEqual([id(0x62)]);
+  // Its cancel came with the kasbon's own; the other's cancel came alone.
+  await s.pushPhone([
+    cancel(0x61),
+    {
+      type: 'pay.advance_voided',
+      entityType: 'pay_advance',
+      entityId: id(0x61),
+      timestamp: T0 + 2_000,
+      schemaVersion: 2,
+      payload: { reason: 'Salah catat' },
+    },
+    cancel(0x62),
+  ]);
+  // One flag per money change: the money and its cancel are two.
+  const flaggedOps = await db
+    .selectFrom('conflicts')
+    .select('opAId')
+    .where('conflictKey', '=', MONEY_CONFLICT_KEY.noRecord)
+    .execute();
+  expect(flaggedOps).toHaveLength(2);
+  expect(await withoutRecord()).toEqual([id(0x62), id(0x62)]);
+});
+
+test('supplier money that came without its supplier payment is flagged', async () => {
+  const s = await store(7107);
+  await s.pushPhone([
+    {
+      ...money('money.supplier_paid', 0x70, T0 + 1_000, { amount: 250_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+  ]);
+  expect(await withoutRecord()).toEqual([id(0x70)]);
 });

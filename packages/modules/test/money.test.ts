@@ -894,6 +894,32 @@ describe('the drawer', () => {
     await expectBalancedBooks(h);
   });
 
+  test('a blind count counted again keeps the first checked figure for the owner', async () => {
+    h = await openRepairHarness(9621);
+    await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+    const { entryId: countId } = (await h.money(
+      'countCash',
+      { counted: 98_000, firstCounted: 90_000, note: 'Dihitung ulang' },
+      h.cashierId,
+    )) as { entryId: string };
+    const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+    expect(counts[0]).toMatchObject({ id: countId, counted: 98_000, firstCounted: 90_000 });
+    const entries = (
+      await h.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h.storeOwnerId)
+    ).rows as { id: string; firstCounted: number | null }[];
+    expect(entries.find((row) => row.id === countId)?.firstCounted).toBe(90_000);
+    // A count saved at once, or seen up front, has no first figure.
+    const { entryId: plain } = (await h.money(
+      'countCash',
+      { counted: 98_000, note: '' },
+      h.cashierId,
+    )) as { entryId: string };
+    const after = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+    expect(after.find((count: { id: string }) => count.id === plain)).toMatchObject({
+      firstCounted: null,
+    });
+  });
+
   test('only the latest count is settled: a later count finds the same difference again', async () => {
     h = await openRepairHarness(511);
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);

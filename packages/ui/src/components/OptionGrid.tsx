@@ -67,7 +67,8 @@ export interface OptionGridProps<V extends string> {
 
 /**
  * Columns for a set: `gridColumns` on whole labels; and where that stacks the set, as many as fit
- * the widest word (`widestWord`, answers only), provided no label then needs more than two lines.
+ * the widest word (`widestWord`, answers only), provided the whole set then shares one row and no
+ * label needs more than two lines. Rows of wrapped labels would read ragged, so such a set stacks.
  */
 export function pickColumns(
   width: number,
@@ -79,7 +80,7 @@ export function pickColumns(
   const whole = gridColumns(width, widestLabel + extra, count, GAP);
   if (whole > 1 || count === 1 || widestWord === null) return whole;
   const wrapped = gridColumns(width, widestWord + extra, count, GAP);
-  if (wrapped === 1) return 1;
+  if (wrapped === 1 || wrapped < count) return 1;
   const inside = (width - (wrapped - 1) * GAP) / wrapped - extra;
   // A little short of two full lines: a line rarely breaks exactly at the cell's edge.
   return widestLabel <= 1.8 * inside ? wrapped : 1;

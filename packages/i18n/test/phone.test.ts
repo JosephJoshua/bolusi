@@ -74,9 +74,15 @@ describe('keepCodeWhole', () => {
 });
 
 describe('joinFactsWhole', () => {
-  it('wraps only between facts, the separator ending the line before the wrap', () => {
+  it('wraps only between facts, the separator holding to the fact before it', () => {
     expect(joinFactsWhole(['Xiaomi Redmi Note 12', '', 'Yosua Wonda'])).toBe(
       'Xiaomi\u00A0Redmi\u00A0Note\u00A012\u00A0· Yosua\u00A0Wonda',
+    );
+  });
+
+  it('lets a fact longer than `longest` wrap between its words', () => {
+    expect(joinFactsWhole(['03.00', 'Uang kecil di laci belakang', 'Siti Rahayu'], 20)).toBe(
+      '03.00\u00A0· Uang kecil di laci belakang\u00A0· Siti\u00A0Rahayu',
     );
   });
 

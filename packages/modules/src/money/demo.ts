@@ -118,6 +118,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     drawer: null,
     category: null,
     receipt: null,
+    firstCounted: null,
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
@@ -148,7 +149,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
   const entries: Stored[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
-    entry({ kind: 'cash_counted', amount: 190_000, createdAt: now - 14 * HOUR }),
+    entry({
+      kind: 'cash_counted',
+      amount: 190_000,
+      // Counted again after a first check came out further off.
+      firstCounted: 170_000,
+      createdAt: now - 14 * HOUR,
+    }),
     entry({
       kind: 'payment_received',
       account: CASH_ACCOUNT,
@@ -312,6 +319,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           settled: entries
             .filter((e) => e.kind === 'cash_adjusted' && e.relatedEntryId === count.id)
             .reduce((sum, e) => sum + e.amount, 0),
+          firstCounted: count.firstCounted,
         };
       });
     return { expected: cashNow(ref), counts };
@@ -405,6 +413,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
         case 'cashDrawer':
           return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
+        case 'cashedOutToday': {
+          const from = dayStart(Number(input['at']));
+          const total = entries
+            .filter(
+              (e) =>
+                e.kind === 'cash_moved' &&
+                e.subKind === input['kind'] &&
+                inDrawer(e) === input['drawer'] &&
+                e.voidedBy === null &&
+                e.createdAt >= from,
+            )
+            .reduce((sum, e) => sum + e.amount, 0);
+          return page([{ total }]);
+        }
         case 'drawers':
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
         case 'moneyCategories':
@@ -547,6 +569,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             amount: Number(input['counted']),
             reason: String(input['note'] ?? ''),
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            firstCounted: (input['firstCounted'] as number | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
         }

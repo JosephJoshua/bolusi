@@ -33,8 +33,9 @@
     "zeroAdjustment": "Masukkan jumlah selain nol.",
     "writeOffOwners": "Hanya pemilik yang dapat menghapus kasbon.",
     "otherStore": "Pengaturan ini milik toko lain.",
-    "overLimit": "Melebihi batas kasbon Anda. Minta persetujuan pemilik toko.",
-    "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank."
+    "overLimit": "Kasbon orang ini akan melebihi batas Anda. Minta persetujuan pemilik toko.",
+    "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
+    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas."
   },
   "place": {
     "title": "Gaji"
@@ -126,7 +127,7 @@
     "save": "Beri kasbon {amount}",
     "saveEmpty": "Beri kasbon",
     "ask": "Minta persetujuan",
-    "overLimit": "Melebihi batas kasbon Anda ({limit}). Perlu persetujuan pemilik.",
+    "overLimit": "Total kasbon orang ini akan melebihi batas Anda ({limit}). Perlu persetujuan pemilik.",
     "limit": "Batas kasbon Anda {limit}.",
     "missingPerson": "Pilih karyawan.",
     "missingAmount": "Isi jumlah kasbon.",

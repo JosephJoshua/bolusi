@@ -11,8 +11,14 @@ import { historyEmptyKey, shiftDay } from '../src/money/day-records.js';
 import { DEFAULT_CASH_OUT_LIMIT, MONEY_PERMISSION } from '../src/money/constants.js';
 import { turnedDownLines } from '../src/money/void-ask.js';
 import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
-import { drawerSourceLine, recordsCosts } from '../src/money/kas.js';
-import { cashOutLine } from '../src/money/cash-out.js';
+import {
+  drawerSourceLine,
+  factsLine,
+  recordsCosts,
+  settleSum,
+  WHOLE_FACT_MAX,
+} from '../src/money/kas.js';
+import { cashMoveHint, cashOutLine } from '../src/money/cash-out.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
@@ -32,7 +38,7 @@ import {
   historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
-  RECOUNT_CASH,
+  recountCash,
   seesExpected,
   settleState,
   splitOpenBalances,
@@ -82,6 +88,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedAt: null,
     aiDrafted: false,
     drawer: null,
+    firstCounted: null,
     category: null,
     receipt: null,
     ...overrides,
@@ -98,6 +105,7 @@ function count(overrides: Partial<CashCountRow>): CashCountRow {
     countedBy: 'u',
     countedAt: 0,
     settled: 0,
+    firstCounted: null,
     ...overrides,
   };
 }
@@ -359,6 +367,64 @@ describe('several drawers', () => {
   });
 });
 
+describe('a cash-out above the drawer limit', () => {
+  test("says the day's running total of its kind against the limit", () => {
+    const ask = { asking: true, mayAsk: true, limit: 500_000, today: 250_000 };
+    const base = { kind: 'expense' as const, amount: 800_000, missing: null, ask };
+    expect(cashMoveHint({ ...base, blocked: false })).toBe(
+      'Biaya toko hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Perlu persetujuan pemilik.',
+    );
+    expect(cashMoveHint({ ...base, blocked: true })).toBe(
+      'Biaya toko hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Minta pemilik toko mencatatnya.',
+    );
+    expect(
+      cashMoveHint({ ...base, ask: { ...ask, asking: false }, blocked: false }),
+    ).toBeUndefined();
+  });
+});
+
+describe('a count settled', () => {
+  test('reads what should be there, the final count, then the difference, coloured by its sign', () => {
+    const sum = settleSum({
+      expected: 200_000,
+      counted: 190_000,
+      difference: -10_000,
+      firstCounted: 170_000,
+    });
+    expect(sum.lines.map((line) => line.label)).toEqual([
+      'Seharusnya di laci',
+      'Hitungan akhir',
+      'Selisih',
+    ]);
+    expect(sum.lines[2]).toMatchObject({
+      value: 'Kurang Rp\u00A010.000',
+      tone: 'danger',
+      strong: true,
+    });
+    // The first figure is apart from the sum, labelled, and never splits.
+    expect(sum.firstCount).toBe('Hitungan\u00A0pertama\u00A0Rp\u00A0170.000');
+    const over = settleSum({
+      expected: 100_000,
+      counted: 102_000,
+      difference: 2_000,
+      firstCounted: null,
+    });
+    expect(over.lines[1]!.label).toBe('Uang di laci');
+    expect(over.lines[2]!.tone).toBe('text');
+    expect(over.firstCount).toBeNull();
+  });
+});
+
+describe("a record's facts on one line", () => {
+  test('keep a name and a time whole, let a long reason wrap, and never start a line on a dot', () => {
+    const reason = 'Uang kecil di laci belakang toko';
+    expect(reason.length).toBeGreaterThan(WHOLE_FACT_MAX);
+    expect(factsLine(['03.00', reason, null, 'Siti Rahayu'])).toBe(
+      `03.00\u00A0· ${reason}\u00A0· Siti\u00A0Rahayu`,
+    );
+  });
+});
+
 describe('history', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
@@ -433,6 +499,7 @@ describe('history', () => {
     expect(line).toEqual({
       label: 'money.opType.paymentReceived',
       details: ['B7B-0001', 'QRIS BCA'],
+      firstCount: null,
       amount: formatMoney(150_000),
       voided: false,
     });
@@ -506,6 +573,24 @@ describe('history', () => {
       'Yakobus',
     );
     expect(line.details).toEqual(['Yakobus', 'B7B-0001', 'QRIS BCA', 'Dewi']);
+  });
+
+  test('a count counted again shows the first checked figure for the owner', () => {
+    const line = historyLine(
+      entry({
+        kind: 'cash_counted',
+        amount: 98_000,
+        firstCounted: 90_000,
+        createdByName: 'Dewi',
+        documentLabel: null,
+      }),
+      [],
+      [],
+      C,
+    );
+    expect(line.details).toEqual(['Dewi']);
+    // On a line of its own, labelled and kept whole, so it never reads as part of the sum.
+    expect(line.firstCount).toBe('Hitungan\u00A0pertama\u00A0Rp\u00A090.000');
   });
 
   test('the bill recorded at handover is not money that moved, so Riwayat leaves it out', () => {
@@ -645,17 +730,29 @@ describe('the blind count', () => {
     const checked = cashCountView({ ...typed, checked: true }, 100_000, true);
     expect(checked).toMatchObject({ expected: 100_000, difference: -5_000, next: 'save' });
     expect(checked).toMatchObject({ locked: true, mayRecount: true });
-    expect(cashCountView(RECOUNT_CASH, 100_000, true)).toMatchObject({
+    const again = recountCash({ ...typed, checked: true });
+    expect(cashCountView(again, 100_000, true)).toMatchObject({
       expected: null,
       next: 'check',
     });
     expect(
-      cashCountView({ ...RECOUNT_CASH, counted: '95000', checked: true }, 100_000, true).mayRecount,
+      cashCountView({ ...again, counted: '95000', checked: true }, 100_000, true).mayRecount,
     ).toBe(false);
     // Right the first time: nothing to redo.
     expect(
       cashCountView({ ...typed, counted: '100000', checked: true }, 100_000, true).mayRecount,
     ).toBe(false);
+  });
+
+  test('counted again, the first checked figure is kept for the owner', () => {
+    const first = { ...NEW_CASH_COUNT, counted: '95000', checked: true };
+    expect(NEW_CASH_COUNT.firstCounted).toBeNull();
+    expect(recountCash(first)).toEqual({
+      counted: '',
+      checked: false,
+      recounted: true,
+      firstCounted: 95_000,
+    });
   });
 
   test('a count that is off needs a reason once its difference shows, a right one does not', () => {
@@ -783,7 +880,7 @@ describe('Cocokkan mutasi', () => {
       joinFactsWhole(['Transfer BRI', formatDateTime(taken.createdAt)]),
       joinFactsWhole(['K-12', 'Ref. Budi S.']),
     ]);
-    // Facts wrap whole: no line starts with a "·", and no fact splits across lines.
+    // Facts wrap whole: no line ends on a "·", and no fact splits across lines.
     expect(line.facts[1]).toMatch(/^K-\u2060?12\u00a0· Ref\.\u00a0Budi\u00a0S\.$/);
     expect(line.takenBy).toBe('Diterima\u00a0oleh\u00a0Siti');
     expect(line.state).toBe('open');

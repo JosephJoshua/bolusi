@@ -325,7 +325,7 @@ describe('who pays and what is checked', () => {
     await expectRefused(
       pay(h, { supplierId, billId, amount: 10_000, source: `account:${accountId}` }),
       'VALIDATION_FAILED',
-      'purchasing.refusal.sourceNotUsable',
+      'money.refusal.accountNotUsable',
     );
     await h.purchasing('voidBill', { billId, reason: 'Salah' }, h.ownerId);
     await expectRefused(
@@ -335,45 +335,60 @@ describe('who pays and what is checked', () => {
     );
   });
 
-  test('drawer cash leaves only as an owner’s payment says, once', async () => {
+  test('a payment is recorded only with its money in Kas, and that money once', async () => {
     const h = await harness(7409);
     await h.money('moveCash', { kind: 'float', amount: 500_000, reason: 'Modal' }, h.cashierId);
     const { supplierId, record } = await supplierWithBills(h);
     const billId = await record(100_000);
     const paymentId = await pay(h, { supplierId, billId, amount: 100_000, source: 'cash' });
-    const payout = (await h.ownOps()).find((op) => op.type === 'money.supplier_paid')!;
+    const [payout, paid] = ['money.supplier_paid', 'purchasing.supplier_paid'].map(
+      (type) => async () => (await h.ownOps()).find((op) => op.type === type)!,
+    );
+    const moneyOp = await payout!();
+    const paymentOp = await paid!();
     // Again under the same id: refused, so one payment takes cash out once.
-    await expectRefused(h.checkRule(payout), 'VALIDATION_FAILED', 'money.refusal.alreadyRecorded');
-    const forged = (entityId: string, change: Partial<SignedOperation> = {}) =>
-      ({ ...payout, entityId, ...change }) as SignedOperation;
-    // With no payment behind it, a bigger amount, or by someone else.
+    await expectRefused(h.checkRule(moneyOp), 'VALIDATION_FAILED', 'money.refusal.alreadyRecorded');
+    const forged = (op: SignedOperation, entityId: string, change: Partial<SignedOperation> = {}) =>
+      ({ ...op, entityId, ...change }) as SignedOperation;
+    // The money side stands on its own, as an owner's payment out of the drawer.
+    const fresh = '01900000-0000-7000-8000-0000000003aa';
+    await expect(h.checkRule(forged(moneyOp, fresh))).resolves.toBeUndefined();
+    // A payment with no money behind it is refused, as a modified app could push it alone.
     await expectRefused(
-      h.checkRule(forged('01900000-0000-7000-8000-0000000003aa')),
-      'ENTITY_NOT_FOUND',
-      'money.refusal.payoutNotFound',
-    );
-    await h.db.deleteFrom('moneyLines').where('entryId', '=', paymentId).execute();
-    await h.db.deleteFrom('moneyEntries').where('id', '=', paymentId).execute();
-    await expectRefused(
-      h.checkRule(forged(paymentId, { payload: { amount: 400_000 } })),
+      h.checkRule(forged(paymentOp, fresh)),
       'VALIDATION_FAILED',
-      'money.refusal.payoutNotFound',
+      'purchasing.refusal.moneyNotRecorded',
     );
+    // With its money there, but for another amount, from another account, or by someone else.
+    await h.db.deleteFrom('purchasingPayments').where('id', '=', paymentId).execute();
+    const differs = (change: Partial<SignedOperation>) =>
+      expectRefused(
+        h.checkRule(forged(paymentOp, paymentId, change)),
+        'VALIDATION_FAILED',
+        'purchasing.refusal.moneyNotRecorded',
+      );
+    await differs({ payload: { ...(paymentOp.payload as object), amount: 400_000 } });
+    await differs({ payload: { ...(paymentOp.payload as object), source: 'owner' } });
+    await differs({ userId: h.storeOwnerId });
+    await expect(h.checkRule(paymentOp)).resolves.toBeUndefined();
+  });
+
+  test('the money side alone goes out only through an account the store uses', async () => {
+    const h = await harness(7415);
+    await h.money('moveCash', { kind: 'float', amount: 500_000, reason: 'Modal' }, h.cashierId);
+    const { supplierId, record } = await supplierWithBills(h);
+    await pay(h, { supplierId, billId: await record(100_000), amount: 100_000, source: 'cash' });
+    const moneyOp = (await h.ownOps()).find((op) => op.type === 'money.supplier_paid')!;
+    const elsewhere = {
+      ...moneyOp,
+      entityId: '01900000-0000-7000-8000-0000000003ad',
+      payload: { amount: 100_000, account: 'account:01900000-0000-7000-8000-0000000003ab' },
+    } as SignedOperation;
     await expectRefused(
-      h.checkRule(
-        forged(paymentId, {
-          payload: { amount: 100_000, account: 'account:01900000-0000-7000-8000-0000000003ab' },
-        }),
-      ),
+      h.checkRule(elsewhere),
       'VALIDATION_FAILED',
-      'money.refusal.payoutNotFound',
+      'money.refusal.accountNotUsable',
     );
-    await expectRefused(
-      h.checkRule(forged(paymentId, { userId: h.cashierId })),
-      'VALIDATION_FAILED',
-      'money.refusal.payoutNotFound',
-    );
-    await expect(h.checkRule(payout)).resolves.toBeUndefined();
   });
 });
 
@@ -508,7 +523,7 @@ describe('paying from another drawer', () => {
     await expectRefused(
       h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah' }, h.ownerId),
       'INVALID_TRANSITION',
-      'purchasing.refusal.drawerSettled',
+      'money.refusal.laterCountSettled',
     );
   });
 });
@@ -530,27 +545,28 @@ describe('cancelling a payment', () => {
     await expectRefused(
       h.purchasing('voidSupplierPayment', { paymentId, reason: 'Lagi' }, h.ownerId),
       'INVALID_TRANSITION',
-      'purchasing.refusal.paymentVoided',
+      'money.refusal.alreadyVoided',
     );
     await expectBalancedBooks(h);
   });
 
-  test('the drawer’s side is not cancelled on its own, nor after a later count was settled', async () => {
+  test('a payment is cancelled only after its money, and not after a later count was settled', async () => {
     const h = await harness(7411);
     await h.money('moveCash', { kind: 'float', amount: 500_000, reason: 'Modal' }, h.cashierId);
     const { supplierId, record } = await supplierWithBills(h);
     const billId = await record(100_000);
     const paymentId = await pay(h, { supplierId, billId, amount: 100_000, source: 'cash' });
-    const payout = (await h.ownOps()).find((op) => op.type === 'money.supplier_paid')!;
+    const paymentOp = (await h.ownOps()).find((op) => op.type === 'purchasing.supplier_paid')!;
+    // The payment cancelled alone would leave its money out of the drawer: refused.
     await expectRefused(
       h.checkRule({
-        ...payout,
+        ...paymentOp,
         id: '01900000-0000-7000-8000-0000000003bb',
-        type: 'money.supplier_payment_voided',
+        type: 'purchasing.supplier_payment_voided',
         payload: { reason: 'Diam-diam' },
       } as SignedOperation),
-      'INVALID_TRANSITION',
-      'money.refusal.payoutNotFound',
+      'VALIDATION_FAILED',
+      'purchasing.refusal.moneyNotRecorded',
     );
 
     const { entryId: countId } = (await h.money(
@@ -562,7 +578,7 @@ describe('cancelling a payment', () => {
     await expectRefused(
       h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah' }, h.ownerId),
       'INVALID_TRANSITION',
-      'purchasing.refusal.drawerSettled',
+      'money.refusal.laterCountSettled',
     );
     // A payment from the owner's own money is no drawer's: it is cancelled after the count, and
     // its lines reversed.

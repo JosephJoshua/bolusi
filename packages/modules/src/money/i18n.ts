@@ -241,6 +241,8 @@ export const MONEY_KEYS = [
   'money.moveKind.transfer',
   'money.count.counted',
   'money.count.difference',
+  'money.count.firstCountedWas',
+  'money.count.finalCounted',
   'money.count.note',
   'money.count.save',
   'money.count.recountHint',
@@ -409,6 +411,7 @@ export const MONEY_KEYS = [
   'money.qris.failure.notFound',
   'money.qris.failure.notConnected',
   'money.qris.failure.keyRefused',
+  'money.qris.failure.testKey',
   'money.qris.failure.amountRefused',
   'money.qris.failure.chargeOpen',
   'money.qris.failure.unavailable',
@@ -452,6 +455,7 @@ export const MONEY_KEYS = [
   'money.kas.kasbonSettled',
   'money.kas.salaryPaid',
   'money.refusal.payoutNotFound',
+  'money.refusal.payoutNotAllowed',
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];

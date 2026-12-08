@@ -11,9 +11,12 @@ import {
   Button,
   color,
   EmptyState,
+  Icon,
+  radius,
+  size,
   space,
   Text,
-  TextButton,
+  touch,
   TextInput,
   type,
   PhotoViewer,
@@ -43,6 +46,7 @@ import { historyEmptyKey, shiftDay, useDayRecords } from '../day-records.js';
 import {
   accountLabel,
   dayStart,
+  factsLine,
   historyLine,
   historyPlaceOptions,
   historyPlaces,
@@ -250,8 +254,10 @@ export function KasHistory({
           testID={testID}
         />
       </View>
+      {/* The day leads; the arrows either side keep it on one line at any font size. */}
       <View style={styles.days}>
-        <TextButton
+        <DayArrow
+          icon="previous"
           label={tm('money.history.previousDay')}
           onPress={() => goTo(shiftDay(day, -1))}
           testID={`${testID}.previous`}
@@ -259,7 +265,8 @@ export function KasHistory({
         <Text style={styles.day} testID={`${testID}.day`}>
           {day === today ? tm('money.history.today') : formatDate(day)}
         </Text>
-        <TextButton
+        <DayArrow
+          icon="next"
           label={tm('money.history.nextDay')}
           onPress={() => goTo(shiftDay(day, 1))}
           disabled={day >= today}
@@ -325,13 +332,21 @@ export function KasHistory({
                     <AmountRow
                       key={entry.id}
                       label={tm(line.label)}
+                      // The facts run the row's width under the label and amount; a count counted
+                      // again says its first figure on a line of its own.
                       detail={[
-                        formatTime(entry.createdAt),
-                        ...line.details,
-                        ...(entry.receipt === null ? [] : [tm('money.history.hasReceipt')]),
-                        ...(asked ? [tm('money.void.waiting')] : []),
-                        ...(!asked && turnedDown !== undefined ? [approvalByLine(turnedDown)] : []),
-                      ].join(' · ')}
+                        factsLine([
+                          formatTime(entry.createdAt),
+                          ...line.details,
+                          entry.receipt === null ? null : tm('money.history.hasReceipt'),
+                          asked ? tm('money.void.waiting') : null,
+                          !asked && turnedDown !== undefined ? approvalByLine(turnedDown) : null,
+                        ]),
+                        line.firstCount,
+                      ]
+                        .filter((part) => part !== null)
+                        .join('\n')}
+                      detailWide
                       value={line.amount}
                       tone={line.voided ? 'struck' : 'text'}
                       onPress={
@@ -489,11 +504,52 @@ const styles = StyleSheet.create({
     marginBottom: space.sm,
   },
   day: { ...type.bodyBold, color: color.text, flex: 1, textAlign: 'center' },
+  arrow: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { backgroundColor: color.surfaceAlt },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });
+
+/** One step of the day pager: an arrow, named for whoever reads the screen aloud. */
+function DayArrow({
+  icon,
+  label,
+  onPress,
+  disabled = false,
+  testID,
+}: {
+  readonly icon: 'previous' | 'next';
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly disabled?: boolean | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      style={({ pressed }) => [styles.arrow, pressed && !disabled ? styles.pressed : null]}
+      testID={testID}
+    >
+      <Icon
+        name={icon}
+        size={size.iconInline}
+        color={disabled ? color.textDisabled : color.primary}
+      />
+    </Pressable>
+  );
+}
 
 /** The line that names a receipt's record: its amount and reason. */
 function receiptCaption(entry: MoneyEntryRow): string {
