@@ -20,6 +20,9 @@ import { Linking, Platform } from 'react-native';
  */
 const APP_PACKAGE = 'com.bolusi.app';
 
+/** Android intent that opens the app's notification settings, every channel on one screen. */
+const ANDROID_APP_NOTIFICATION_SETTINGS = 'android.settings.APP_NOTIFICATION_SETTINGS';
+
 /** Android intent that opens a single channel's notification settings (needs package + channel id). */
 const ANDROID_CHANNEL_NOTIFICATION_SETTINGS = 'android.settings.CHANNEL_NOTIFICATION_SETTINGS';
 const ANDROID_EXTRA_APP_PACKAGE = 'android.provider.extra.APP_PACKAGE';
@@ -43,6 +46,17 @@ export async function openNotificationSettings(channelId: string): Promise<void>
     await Linking.sendIntent(ANDROID_CHANNEL_NOTIFICATION_SETTINGS, [
       { key: ANDROID_EXTRA_APP_PACKAGE, value: APP_PACKAGE },
       { key: ANDROID_EXTRA_CHANNEL_ID, value: channelId },
+    ]);
+    return;
+  }
+  await Linking.openURL(IOS_APP_SETTINGS_URL);
+}
+
+/** Open the OS notification settings for all of the app's notifications at once. */
+export async function openAppNotificationSettings(): Promise<void> {
+  if (Platform.OS === 'android') {
+    await Linking.sendIntent(ANDROID_APP_NOTIFICATION_SETTINGS, [
+      { key: ANDROID_EXTRA_APP_PACKAGE, value: APP_PACKAGE },
     ]);
     return;
   }

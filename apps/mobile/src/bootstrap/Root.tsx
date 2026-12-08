@@ -1401,6 +1401,7 @@ export function Root({
         // is a session-gated shell route); the null arms are defensive, not live paths.
         canUnlock={sessionSnapshot?.canUnlock ?? false}
         canDecideConflicts={sessionSnapshot?.canDecideConflicts ?? false}
+        canDecideApprovals={sessionSnapshot?.canDecideApprovals ?? false}
         listPinTargets={() => session?.listPinTargets() ?? Promise.resolve([])}
         onClearLockout={(targetUserId) =>
           session === null

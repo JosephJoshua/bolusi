@@ -35,9 +35,11 @@ import { ApiError } from '../errors.js';
 import { toVerifier } from '../identity/bundle.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { zJson } from '../middleware/validator-hook.js';
+import { scheduleApprovalPush } from '../push/fanout.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
+import { APPROVAL_OP } from '@bolusi/modules/approvals';
 import { MONEY_OP } from '@bolusi/modules/money';
 import { runPush } from '../sync/push.js';
 
@@ -103,6 +105,15 @@ export function createSyncRouter(deps: ServerDeps) {
             .ops.some((op) => op.type === MONEY_OP.cashMoved && accepted.has(op.id))
         ) {
           deps.costNotaCheck?.(device.tenantId);
+        }
+        // A new approval request is told to whoever can decide it, after a short wait (fanout.ts).
+        for (const op of c.req.valid('json').ops) {
+          if (op.type === APPROVAL_OP.requested && accepted.has(op.id)) {
+            scheduleApprovalPush(deps.pushDelivery, {
+              tenantId: device.tenantId,
+              requestId: op.entityId,
+            });
+          }
         }
         return c.json(body);
       })

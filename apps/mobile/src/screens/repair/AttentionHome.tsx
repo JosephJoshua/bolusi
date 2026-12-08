@@ -15,12 +15,13 @@ import {
   AttentionList,
   attentionTime,
   describeAttentionRequest,
+  readAttention,
   RepairRuntimeProvider,
   type AttentionCount,
   type AttentionRequest,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 /** Where a row of Perlu dicek leads. */
 export type AttentionTarget =
@@ -47,6 +48,12 @@ export interface AttentionHomeProps {
   readonly avatar: ReactNode;
   readonly onOpen: (target: AttentionTarget) => void;
   readonly onOpenSyncStatus: () => void;
+  /**
+   * A request to open as its row would (a tapped notification). Taken once Perlu dicek has read it:
+   * one no longer waiting for this person leaves the list showing.
+   */
+  readonly openRequestId?: string | undefined;
+  readonly onOpenedRequest?: () => void;
 }
 
 export function AttentionHome({
@@ -57,8 +64,40 @@ export function AttentionHome({
   avatar,
   onOpen,
   onOpenSyncStatus,
+  openRequestId,
+  onOpenedRequest,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
+  const openRequest = (item: AttentionRequest): void => {
+    const { request } = item;
+    if (answersInPlace(request)) {
+      setDeciding(item);
+      return;
+    }
+    onOpen({
+      place: 'repair',
+      open: { kind: 'request', ticketId: request.targetId, requestId: request.id },
+    });
+  };
+  useEffect(() => {
+    if (openRequestId === undefined) return;
+    let live = true;
+    void readAttention(runtime, now()).then(
+      (attention) => {
+        if (!live) return;
+        onOpenedRequest?.();
+        const item = attention.requests.find((one) => one.request.id === openRequestId);
+        if (item !== undefined) openRequest(item);
+      },
+      () => {
+        if (live) onOpenedRequest?.();
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // Once per request asked to open; the runtime and handlers of that moment open it.
+  }, [openRequestId]);
   if (deciding !== null) {
     return (
       // A step with a back arrow owns the bottom: the place tabs make way as in every other flow.
@@ -82,17 +121,7 @@ export function AttentionHome({
         chrome={{ syncChip, avatar }}
         now={now}
         refused={refused}
-        onOpenRequest={(item) => {
-          const { request } = item;
-          if (answersInPlace(request)) {
-            setDeciding(item);
-            return;
-          }
-          onOpen({
-            place: 'repair',
-            open: { kind: 'request', ticketId: request.targetId, requestId: request.id },
-          });
-        }}
+        onOpenRequest={openRequest}
         onOpenTicket={(ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })}
         onOpenList={(list) => onOpen(LIST_TARGET[list])}
         onOpenOrder={(orderId) =>

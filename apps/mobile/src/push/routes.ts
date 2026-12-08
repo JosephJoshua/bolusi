@@ -4,14 +4,16 @@
 // (api/04-push §1/§4), only the id.
 //
 // v0 route registry (api/04-push §4): `conflicts` → conflict detail (`conflictId`); `devices` →
-// device detail (`deviceId`); `summary` → the evening summary of a store day (`day`). Any other `route` — including a `sync` data-only wake, which has no
+// device detail (`deviceId`); `summary` → the evening summary of a store day (`day`); `approvals` →
+// a request waiting for a decision (`requestId`). Any other `route` — including a `sync` data-only wake, which has no
 // route at all — resolves to `null` and is safely ignored (never navigate on an unknown key).
 
 /** A resolved navigation target from a push payload. */
 export type PushNavigation =
   | { readonly screen: 'conflicts'; readonly params: { readonly conflictId: string } }
   | { readonly screen: 'devices'; readonly params: { readonly deviceId: string } }
-  | { readonly screen: 'summary'; readonly params: { readonly day: string } };
+  | { readonly screen: 'summary'; readonly params: { readonly day: string } }
+  | { readonly screen: 'approvals'; readonly params: { readonly requestId: string } };
 
 const STORE_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -39,6 +41,9 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
     STORE_DAY.test(params['day'])
   ) {
     return { screen: 'summary', params: { day: params['day'] } };
+  }
+  if (d['route'] === 'approvals' && typeof params['requestId'] === 'string') {
+    return { screen: 'approvals', params: { requestId: params['requestId'] } };
   }
   return null;
 }

@@ -36,6 +36,7 @@
 // site. The cast lives ONCE here now, in the manifests' home, rather than per element in two apps.
 import { authModule, platformModule, type AnyModuleDefinition } from '@bolusi/core';
 
+import type { ApprovalKinds } from './approvals/kinds.js';
 import { createApprovalsModule, type ApprovalsModule } from './approvals/manifest.js';
 import { defineInventoryModule, type InventoryModule } from './inventory/index.js';
 import { createMoneyApprovalKinds } from './money/approval-kinds.js';
@@ -92,11 +93,13 @@ export const moneyModule = createMoneyModule(moneyDocumentSources, {
  * Approval requests, for the decisions each module lets an owner hand out. A module with such
  * decisions adds its kinds here.
  */
-export const approvalsModule: ApprovalsModule = createApprovalsModule({
+export const approvalKinds: ApprovalKinds = {
   ...repairApprovalKinds,
   ...createMoneyApprovalKinds(moneyDocumentSources),
   ...payApprovalKinds,
-});
+};
+
+export const approvalsModule: ApprovalsModule = createApprovalsModule(approvalKinds);
 
 /**
  * The modules every Bolusi build registers — the ONE list `SERVER_MODULES` and `CLIENT_MODULES`

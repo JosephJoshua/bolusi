@@ -44,5 +44,5 @@ export {
 } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';
 export type { AttentionCount, AttentionRequest } from '../attention.js';
-export { attentionTime, describeAttentionRequest } from '../attention.js';
+export { attentionTime, describeAttentionRequest, readAttention } from '../attention.js';
 export { answersInPlace } from '../approval-copy.js';
