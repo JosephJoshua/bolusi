@@ -74,7 +74,7 @@ describe('keepCodeWhole', () => {
 });
 
 describe('joinFactsWhole', () => {
-  it('wraps only between facts, the separator ending the line before the wrap', () => {
+  it('wraps only between facts, the separator holding to the fact before it', () => {
     expect(joinFactsWhole(['Xiaomi Redmi Note 12', '', 'Yosua Wonda'])).toBe(
       'Xiaomi\u00A0Redmi\u00A0Note\u00A012\u00A0· Yosua\u00A0Wonda',
     );

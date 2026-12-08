@@ -813,7 +813,7 @@ describe('Cocokkan mutasi', () => {
       joinFactsWhole(['Transfer BRI', formatDateTime(taken.createdAt)]),
       joinFactsWhole(['K-12', 'Ref. Budi S.']),
     ]);
-    // Facts wrap whole: no line starts with a "·", and no fact splits across lines.
+    // Facts wrap whole: no line ends on a "·", and no fact splits across lines.
     expect(line.facts[1]).toMatch(/^K-\u2060?12\u00a0· Ref\.\u00a0Budi\u00a0S\.$/);
     expect(line.takenBy).toBe('Diterima\u00a0oleh\u00a0Siti');
     expect(line.state).toBe('open');
