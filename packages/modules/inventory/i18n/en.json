@@ -73,7 +73,7 @@
     "notCounted": "An opening cost is only for counted stock.",
     "openingCostTaken": "This part already has a buy price at this store.",
     "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
-    "notVoided": "This receipt has not been voided.",
+    "notReversed": "The parts from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided."
   },
   "list": {

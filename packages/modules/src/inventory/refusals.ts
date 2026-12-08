@@ -20,9 +20,9 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Harga modal awal (rules.ts openingCostSetRule).
   'notCounted',
   'openingCostTaken',
-  // Voiding a delivery or arrival (rules.ts requireReversible, receiptReversedRule).
+  // Voiding a delivery or arrival (rules.ts requireReversible, receiptReversedRule, requireReversed).
   'stockMovedOn',
-  'notVoided',
+  'notReversed',
   'alreadyVoided',
   // Rusak (rules.ts movedFromRusakRule).
   'moreThanInRusak',

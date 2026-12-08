@@ -73,7 +73,7 @@
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
     "openingCostTaken": "Sparepart ini sudah punya harga beli di toko ini.",
     "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
-    "notVoided": "Penerimaan ini belum dibatalkan.",
+    "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
     "alreadyVoided": "Penerimaan ini sudah dibatalkan."
   },
   "list": {

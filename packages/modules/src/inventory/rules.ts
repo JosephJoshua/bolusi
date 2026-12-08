@@ -627,9 +627,10 @@ export async function requireReversible(
 }
 
 /**
- * A voided receipt's parts leave stock once, as they came: the same part and quantity the receipt
- * brought into this store, only after the person recording this voided it, and only while they are
- * all still there.
+ * A receipt's parts leave stock once, as they came, on the way to voiding it: the same part and
+ * quantity the receipt brought into this store, while the receipt still stands and all its parts
+ * are still there. They come before the void, which then requires them (`requireReversed`), so a
+ * receipt never ends voided with its parts still counted in stock.
  */
 export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
   return async (op, ctx) => {
@@ -685,14 +686,63 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
       storeId: op.storeId ?? '',
       sourceId: payload.source.id,
     });
-    if (voidedBy !== op.userId) {
-      throw refuse('notVoided', {
+    if (voidedBy !== null && voidedBy !== undefined) {
+      throw refuse('alreadyVoided', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'source.id', issue: 'not voided by this person' },
+        details: { field: 'source.id', issue: 'already voided' },
       });
     }
     await requireReversible(ctx.db, op, [payload]);
   };
+}
+
+/**
+ * A receipt is voided only after its parts left stock: every line taken back out by the person
+ * voiding it, as it came (`receiptReversedRule`). A device that sent the void alone is refused.
+ */
+export async function requireReversed(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId' | 'userId' | 'entityId'>,
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+): Promise<void> {
+  const reversed = await db
+    .selectFrom('inventoryMovements')
+    .select(['itemId', 'qty', 'userId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('useId', '=', op.entityId)
+    .where('kind', '=', 'reversed')
+    .execute();
+  const out = new Map<string, number>();
+  for (const row of reversed) {
+    if (row.userId === op.userId) {
+      out.set(row.itemId, (out.get(row.itemId) ?? 0) - Number(row.qty));
+    }
+  }
+  const came = new Map<string, number>();
+  for (const line of lines) came.set(line.itemId, (came.get(line.itemId) ?? 0) + line.qty);
+  for (const [itemId, qty] of came) {
+    if (out.get(itemId) !== qty) {
+      throw refuse('notReversed', {
+        code: 'VALIDATION_FAILED',
+        details: {
+          field: 'lines',
+          issue: `${itemId}: ${String(out.get(itemId) ?? 0)} of ${String(qty)} taken out`,
+        },
+      });
+    }
+  }
+}
+
+/** Why a delivery or arrival is voided: required, as the person voiding it writes it. */
+export function requireVoidReason(op: SignedOperation): void {
+  const { reason } = payloadOf<{ readonly reason: string | null }>(op);
+  if ((reason ?? '').trim() === '') {
+    throw refuse('reasonRequired', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'reason', issue: 'required to void' },
+    });
+  }
 }
 
 interface SentPayload {

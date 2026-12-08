@@ -356,12 +356,6 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       {
-        type: 'purchasing.receipt_voided',
-        entityType: 'purchasing_receipt',
-        entityId: id(0x607),
-        payload: { reason: 'Salah pesanan' },
-      },
-      {
         type: 'inventory.receipt_reversed',
         entityType: 'inventory_movement',
         entityId: id(0x609),
@@ -374,6 +368,12 @@ function journey(world: ChainWorld): OpSpec[] {
             label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
           },
         },
+      },
+      {
+        type: 'purchasing.receipt_voided',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { reason: 'Salah pesanan' },
       },
       // One of them set aside as damaged, and an owner bringing it back.
       {
@@ -594,13 +594,7 @@ function journey(world: ChainWorld): OpSpec[] {
           source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
         },
       },
-      // Recorded at the wrong store: an owner here voids it and its part leaves stock again.
-      {
-        type: 'inventory.transfer_arrival_voided',
-        entityType: 'inventory_transfer_arrival',
-        entityId: arrival,
-        payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
-      },
+      // Recorded at the wrong store: its part leaves stock again and an owner here voids it.
       {
         type: 'inventory.receipt_reversed',
         entityType: 'inventory_movement',
@@ -610,6 +604,12 @@ function journey(world: ChainWorld): OpSpec[] {
           qty: 1,
           source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
         },
+      },
+      {
+        type: 'inventory.transfer_arrival_voided',
+        entityType: 'inventory_transfer_arrival',
+        entityId: arrival,
+        payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
       },
     ];
   };

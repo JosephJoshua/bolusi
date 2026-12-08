@@ -692,7 +692,7 @@ export const INVENTORY_KEYS = [
   'inventory.opType.transferArrivalVoided',
   'inventory.opType.receiptReversed',
   'inventory.refusal.stockMovedOn',
-  'inventory.refusal.notVoided',
+  'inventory.refusal.notReversed',
   'inventory.refusal.alreadyVoided',
   'inventory.transfer.detail.arrivalVoided',
   'inventory.transfer.detail.voidedBy',

@@ -1,7 +1,8 @@
 // Voiding a received delivery (owner decision 2026-12-08), as the server judges a push: an owner's
-// void and the stock it takes back out are accepted together; a void is refused for someone without
-// "Batalkan penerimaan barang", and once the parts moved on, since reversing would leave stock below
-// zero. Real Postgres, the production modules.
+// stock reversal and the void after it are accepted together; a void is refused for someone without
+// "Batalkan penerimaan barang", once the parts moved on (reversing would leave stock below zero),
+// without a reason, and without its reversal, so a delivery never ends voided with its parts still
+// in stock. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { formatTicketNumber } from '@bolusi/modules/repair';
@@ -173,15 +174,9 @@ function receivedTwo(deviceId: string): OpSpec[] {
   ];
 }
 
-function voided(deviceId: string, at: number): OpSpec[] {
+/** A delivery's void as a device sends it: its stock taken back out first, then the void itself. */
+function voided(deviceId: string, at: number, reason: string | null = 'Salah pesanan'): OpSpec[] {
   return [
-    {
-      type: 'purchasing.receipt_voided',
-      entityType: 'purchasing_receipt',
-      entityId: RECEIPT,
-      timestamp: at,
-      payload: { reason: 'Salah pesanan' },
-    },
     {
       type: 'inventory.receipt_reversed',
       entityType: 'inventory_movement',
@@ -197,7 +192,23 @@ function voided(deviceId: string, at: number): OpSpec[] {
         },
       },
     },
+    {
+      type: 'purchasing.receipt_voided',
+      entityType: 'purchasing_receipt',
+      entityId: RECEIPT,
+      timestamp: at,
+      payload: { reason },
+    },
   ];
+}
+
+async function voidedBy(): Promise<string | null> {
+  const receipt = await db
+    .selectFrom('purchasingReceipts')
+    .select('voidedBy')
+    .where('id', '=', RECEIPT)
+    .executeTakeFirstOrThrow();
+  return receipt.voidedBy;
 }
 
 async function onHand(): Promise<number> {
@@ -247,4 +258,22 @@ test('refused for someone without the permission, and once the parts moved on', 
     reason: 'inventory.refusal.stockMovedOn',
   });
   expect(await onHand()).toBe(1);
+});
+
+test('a void sent without its stock reversal, or without a reason, is refused and changes nothing', async () => {
+  const s = await store(7603);
+  await s.pushPc(receivedTwo(s.pc.deviceId));
+  const [alone] = await s.pushPc(voided(s.pc.deviceId, T0 + 10).slice(1));
+  expect(alone).toMatchObject({ status: 'rejected', reason: 'inventory.refusal.notReversed' });
+  expect(await voidedBy()).toBeNull();
+  expect(await onHand()).toBe(2);
+
+  const [blank] = await s.pushPc(voided(s.pc.deviceId, T0 + 20, null).slice(1));
+  expect(blank).toMatchObject({ status: 'rejected', reason: 'inventory.refusal.reasonRequired' });
+  expect(await voidedBy()).toBeNull();
+
+  // With its reversal before it, the same void stands.
+  expect(await s.pushPc(voided(s.pc.deviceId, T0 + 30))).toEqual([accepted, accepted]);
+  expect(await voidedBy()).toBe(s.pc.userId);
+  expect(await onHand()).toBe(0);
 });

@@ -210,24 +210,38 @@ describe('voiding a delivery', () => {
     );
   });
 
-  test('stock comes out only for a delivery its owner voided', async () => {
+  test('a void stands only after its parts left stock, and only with a reason', async () => {
     const h = await harness(7804);
-    const { lcd, firstReceipt } = await received(h);
-    const received_ = await lastOp(h, 'inventory.stock_received');
-    // A forged reversal: the delivery stands, nobody voided it.
-    const forged = {
-      ...received_,
-      type: 'inventory.receipt_reversed',
-      entityId: '01920000-0000-7000-8000-0000000f0002',
-      userId: h.storeOwnerId,
-      payload: {
-        itemId: lcd,
-        qty: 2,
-        source: (received_.payload as { source: unknown }).source,
-      },
-    } as SignedOperation;
-    expect((forged.payload as { source: { id: string } }).source.id).toBe(firstReceipt);
-    await expectRefused(h.checkRule(forged), 'VALIDATION_FAILED', 'inventory.refusal.notVoided');
+    const { lcd, orderId, firstReceipt } = await received(h);
+    const { receiptId } = (await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 2, unitCost: 150_000 }] },
+      h.storeOwnerId,
+    )) as { receiptId: string };
+    await h.purchasing(
+      'voidReceipt',
+      { orderId, receiptId, reason: 'Salah order' },
+      h.storeOwnerId,
+    );
+    const ops = await h.ownOps();
+    // The parts leave stock first; the void comes after and requires them.
+    expect(ops.slice(-2).map((op) => op.type)).toEqual([
+      'inventory.receipt_reversed',
+      'purchasing.receipt_voided',
+    ]);
+    const template = ops[ops.length - 1]!;
+    // The first delivery still stands: its void sent alone, with nothing taken out, is refused.
+    await expectRefused(
+      h.checkRule({ ...template, entityId: firstReceipt }),
+      'VALIDATION_FAILED',
+      'inventory.refusal.notReversed',
+    );
+    await expectRefused(
+      h.checkRule({ ...template, entityId: firstReceipt, payload: { reason: ' ' } }),
+      'VALIDATION_FAILED',
+      'inventory.refusal.reasonRequired',
+    );
+    expect(await onHand(h, lcd)).toBe(4);
   });
 });
 

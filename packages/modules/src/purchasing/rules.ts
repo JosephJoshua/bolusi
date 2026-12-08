@@ -15,7 +15,7 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { requireReversible } from '../inventory/rules.js';
+import { requireReversed, requireVoidReason } from '../inventory/rules.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
 import {
@@ -340,10 +340,11 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
 };
 
 /**
- * An owner voids a delivery recorded by mistake, once, while all its parts are still in stock. The
- * order then waits for them again.
+ * An owner voids a delivery recorded by mistake, once, with why, after its parts were taken back out
+ * of stock. The order then waits for them again.
  */
 export const receiptVoidedRule: Rule = async (op, { db }) => {
+  requireVoidReason(op);
   const receipt = await db
     .selectFrom('purchasingReceipts')
     .select(['voidedAt'])
@@ -369,7 +370,7 @@ export const receiptVoidedRule: Rule = async (op, { db }) => {
     .where('tenantId', '=', op.tenantId)
     .where('receiptId', '=', op.entityId)
     .execute();
-  await requireReversible(
+  await requireReversed(
     db as unknown as Kysely<InventoryDatabase>,
     op,
     lines.map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),

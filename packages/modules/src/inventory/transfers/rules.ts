@@ -18,7 +18,7 @@ import {
   type SettlementOutcome,
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
-import { requireReversible } from '../rules.js';
+import { requireReversed, requireVoidReason } from '../rules.js';
 import type { InventoryDatabase } from '../schema.js';
 import { loadTransferState, settlementFits, transferActions, type TransferState } from './state.js';
 import type { OpRule } from '@bolusi/core';
@@ -164,10 +164,11 @@ export const transferReceivedRule: Rule = async (op, { db }) => {
 };
 
 /**
- * An owner of the receiving store voids an arrival recorded by mistake, once, while all its parts
- * are still here. The transfer then waits for them again.
+ * An owner of the receiving store voids an arrival recorded by mistake, once, with why, after its
+ * parts were taken back out of this store's stock. The transfer then waits for them again.
  */
 export const transferArrivalVoidedRule: Rule = async (op, { db }) => {
+  requireVoidReason(op);
   const arrival = await db
     .selectFrom('inventoryTransferArrivals')
     .select(['transferId', 'voidedAt'])
@@ -196,7 +197,7 @@ export const transferArrivalVoidedRule: Rule = async (op, { db }) => {
     .where('tenantId', '=', op.tenantId)
     .where('arrivalId', '=', op.entityId)
     .execute();
-  await requireReversible(
+  await requireReversed(
     db,
     op,
     lines.map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),

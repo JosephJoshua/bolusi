@@ -213,16 +213,17 @@ export async function voidTransferArrivalHandler(
     label: transfer.transferNumber,
   };
   return {
+    // The parts leave stock first: the void requires them (rules requireReversed).
     ops: [
+      ...arrival.lines.map((line) =>
+        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
+      ),
       ctx.op({
         type: INVENTORY_OP.transferArrivalVoided,
         entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
         entityId: arrival.id,
         payload: { fromStoreId: transfer.fromStoreId, reason: input.reason },
       }),
-      ...arrival.lines.map((line) =>
-        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
-      ),
     ],
     result: { arrivalId: arrival.id },
   };

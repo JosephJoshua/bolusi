@@ -472,16 +472,17 @@ export async function voidReceiptHandler(
   if (receipt.voidedAt !== null) throw invalid('receiptId', 'already voided');
   const source = { kind: 'purchase_receipt' as const, id: receipt.id, label: order.orderNumber };
   return {
+    // The parts leave stock first: the void requires them (rules requireReversed).
     ops: [
+      ...receipt.lines.map((line) =>
+        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
+      ),
       ctx.op({
         type: PURCHASING_OP.receiptVoided,
         entityType: PURCHASING_RECEIPT_ENTITY,
         entityId: receipt.id,
         payload: { reason: input.reason },
       }),
-      ...receipt.lines.map((line) =>
-        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
-      ),
     ],
     result: { receiptId: receipt.id },
   };
