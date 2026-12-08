@@ -8,6 +8,7 @@ import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
 import { border, color, radius, space, type } from '../tokens.js';
+import { Chip } from './Chip.js';
 
 export interface TimelineEntry {
   readonly key: string;
@@ -17,6 +18,10 @@ export interface TimelineEntry {
   readonly meta: string;
   /** Already-localized: an optional note that came with the event. */
   readonly detail?: string | undefined;
+  /** Already-localized: what became of the event since, as a chip after its title ("Dibatalkan"). */
+  readonly badge?: string | undefined;
+  /** `danger`: an event that undid an earlier one (a receipt voided), its dot in red. */
+  readonly tone?: 'danger' | undefined;
 }
 
 export interface TimelineProps {
@@ -42,6 +47,15 @@ const styles = StyleSheet.create({
   },
   line: { flex: 1, width: border.focus, backgroundColor: color.border, marginTop: space.xs },
   body: { flex: 1, paddingBottom: space.lg, marginLeft: space.sm },
+  dotDanger: { borderColor: color.danger },
+  // The title wraps beside its chip; the chip moves under it when both do not fit.
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
   title: { ...type.bodySm, fontWeight: '600', color: color.text },
   meta: { ...type.caption, color: color.textMuted },
   detail: { ...type.caption, color: color.text, marginTop: space.xs },
@@ -52,19 +66,33 @@ export function Timeline({ entries, testID = 'ui.timeline' }: TimelineProps): Re
     <View testID={testID}>
       {entries.map((entry, index) => {
         const last = index === entries.length - 1;
+        const ink = entry.tone === 'danger' ? color.danger : color.primary;
         return (
           <View key={entry.key} style={styles.entry} testID={`${testID}.entry.${entry.key}`}>
             <View style={styles.railColumn}>
               <View
                 style={[
                   styles.dot,
-                  { backgroundColor: index === 0 ? color.primary : color.surface },
+                  entry.tone === 'danger' ? styles.dotDanger : null,
+                  { backgroundColor: index === 0 ? ink : color.surface },
                 ]}
               />
               {last ? null : <View style={styles.line} />}
             </View>
             <View style={[styles.body, last ? { paddingBottom: 0 } : null]}>
-              <Text style={styles.title}>{entry.title}</Text>
+              {entry.badge === undefined ? (
+                <Text style={styles.title}>{entry.title}</Text>
+              ) : (
+                <View style={styles.titleRow}>
+                  <Text style={styles.title}>{entry.title}</Text>
+                  <Chip
+                    label={entry.badge}
+                    icon="remove"
+                    tone="neutral"
+                    testID={`${testID}.entry.${entry.key}.badge`}
+                  />
+                </View>
+              )}
               <Text style={styles.meta}>{entry.meta}</Text>
               {entry.detail === undefined ? null : (
                 <Text style={styles.detail}>{entry.detail}</Text>

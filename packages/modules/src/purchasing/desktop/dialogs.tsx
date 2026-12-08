@@ -21,7 +21,7 @@ import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaReview } from './nota-review.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
-import { useSaveOrder, useSupplierForm } from '../actions.js';
+import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
 import {
   MAX_LINE_QTY,
   MAX_PURCHASING_NOTE,
@@ -42,7 +42,7 @@ import {
   supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
-import type { OrderDetailRow, SupplierRow } from '../queries.js';
+import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
 import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { parseRupiah } from '../../shared/rupiah.js';
@@ -546,5 +546,50 @@ export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): 
         />
       )}
     </>
+  );
+}
+
+/** Batalkan penerimaan: a delivery recorded by mistake, with why. It stays in the history. */
+export function VoidReceiptDialog({
+  order,
+  receipt,
+  onClose,
+  onDone,
+}: {
+  readonly order: OrderDetailRow;
+  readonly receipt: ReceiptRow;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useVoidReceipt(order, receipt, onDone);
+  const { runner, reason, setReason, save } = form;
+  const testId = 'purchasing.desk.voidReceipt';
+  return (
+    <TaskDialog
+      title={tp('purchasing.receiptVoid.title')}
+      description={form.reference}
+      runner={runner}
+      dirty={reason.trim() !== ''}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={tp('purchasing.receiptVoid.confirm')}
+      destructive
+      onSubmit={save}
+      submitDisabled={!form.ready}
+      hint={form.ready ? null : tp('purchasing.bill.voidReasonFirst')}
+      size="sm"
+      testId={testId}
+    >
+      <p className="text-body text-text">{form.summary}</p>
+      <p className="text-body text-text-muted">{form.consequence}</p>
+      <TextArea
+        label={tp('purchasing.bill.voidReason')}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        maxLength={MAX_PURCHASING_NOTE}
+        rows={2}
+        data-testid={`${testId}.reason`}
+      />
+    </TaskDialog>
   );
 }

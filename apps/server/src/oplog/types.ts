@@ -101,6 +101,16 @@ export interface OplogPipelineDeps {
     accepted: readonly SignedOperation[],
   ) => Promise<DetectConflictsResult>;
   /**
+   * Stock the server prices itself (sync/stock-pricing.ts): run after the acceptance loop inside
+   * the push transaction, over the ops just accepted; the ops it returns are already in the log and
+   * are folded like detection's. Absent (no system key store) ⇒ nothing is priced.
+   */
+  readonly priceStock?: (
+    db: TenantDb,
+    tenantId: string,
+    accepted: readonly SignedOperation[],
+  ) => Promise<readonly SignedOperation[]>;
+  /**
    * Fired once per SURFACED (significant) conflict, AFTER the transaction commits (03 §7). `deps.ts`
    * binds it to push category `conflict` by default (task 134); absent ⇒ no delivery.
    */

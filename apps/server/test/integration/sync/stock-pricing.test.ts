@@ -1,0 +1,387 @@
+// Stock the server prices itself (owner decision 2026-12-08): a supplier delivery counted in after
+// its bill was entered, on a phone that holds no bills or costs, gets the bill's price, recorded as
+// `inventory.stock_costed` signed by the business's system device in the push transaction. Without
+// a system key nothing is priced. Real Postgres, the production modules.
+import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
+import { createTestDatabase } from '@bolusi/db-server/testing';
+import { landedCosts } from '@bolusi/modules/purchasing';
+import { formatTicketNumber } from '@bolusi/modules/repair';
+import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import { sql, type Kysely } from 'kysely';
+import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+
+import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
+import { serverCryptoPort } from '../../../src/oplog/crypto.js';
+import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import type { SystemSigner } from '../../../src/oplog/system-op.js';
+import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
+import { buildStockPricing } from '../../../src/sync/stock-pricing.js';
+import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
+
+let db: Kysely<DB>;
+let closeDb: (() => Promise<void>) | undefined;
+
+function forTenantOn(handle: Kysely<DB>): ForTenant {
+  return <T>(tenantId: string, fn: (tdb: TenantDb) => Promise<T>) =>
+    handle.transaction().execute(async (trx) => {
+      await sql`SET LOCAL ROLE bolusi_app`.execute(trx);
+      await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
+      return fn(trx);
+    });
+}
+
+beforeEach(async () => {
+  const handle = await createTestDatabase(
+    {
+      maintenanceUri: inject('pgMaintenanceUri'),
+      baseUri: inject('pgBaseUri'),
+      owner: inject('pgOwner'),
+    },
+    expect.getState().testPath,
+  );
+  db = handle.db;
+  closeDb = handle.close;
+}, 120_000);
+
+afterEach(async () => {
+  await closeDb?.();
+  closeDb = undefined;
+});
+
+const T0 = 1_726_000_100_000;
+const id = (n: number): string =>
+  `01920000-0000-7000-8000-0000000f${n.toString(16).padStart(4, '0')}`;
+
+function same(world: ChainWorld) {
+  return { tenantId: world.tenantId, storeId: world.storeId, userId: world.userId };
+}
+
+const SYSTEM_USER = id(0x5e);
+
+/**
+ * The owner's PC and a counter phone of one store, and the tenant's system actor and device.
+ * `withKey` false is a server with no system key: nothing is priced.
+ */
+async function store(seed: number, withKey = true) {
+  const pc = makeWorld(seed, serverCryptoPort);
+  const pcChain = new ChainBuilder(pc, serverCryptoPort, T0);
+  await seedWorld(db, pc, { lastSeq: 1, lastHash: pcChain.genesis().hash });
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: pc.userId,
+    roleId: id(1),
+    roleName: 'store_owner',
+    permissionIds: SERVER_MODULES.flatMap((module) => Object.keys(module.permissions ?? {})),
+  });
+  const phone: ChainWorld = { ...makeWorld(seed + 100, serverCryptoPort), ...same(pc) };
+  const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
+  await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+  const system: ChainWorld = { ...makeWorld(seed + 500, serverCryptoPort), ...same(pc) };
+  await seedDevice(db, system, { deviceKind: 'system' });
+  await db
+    .insertInto('systemDeviceChainState')
+    .values({ tenantId: pc.tenantId, deviceId: system.deviceId })
+    .execute();
+  await db
+    .insertInto('users')
+    .values({
+      id: SYSTEM_USER,
+      tenantId: pc.tenantId,
+      name: 'system',
+      isSystem: true,
+      createdAt: 1_726_000_000_000n,
+    })
+    .execute();
+  const sign: SystemSigner = (hash) => serverCryptoPort.sign(hash, system.secretKey);
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => T0 + 3_600_000 });
+  const deps: OplogPipelineDeps = {
+    forTenant: base.forTenant,
+    crypto: base.serverCrypto,
+    now: base.now,
+    newId: base.newOpLogId,
+    registry: base.opRegistry,
+    projections: base.projections,
+    ...(withKey
+      ? {
+          priceStock: buildStockPricing({
+            keyStore: { getSystemSigner: () => sign },
+            registry: base.opRegistry,
+            crypto: serverCryptoPort,
+            now: base.now,
+            newId: base.newOpLogId,
+          }),
+        }
+      : {}),
+  };
+  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+    const ops = specs.map((spec) => chain.append(spec));
+    const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
+    expect(result.results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+    return ops;
+  };
+  return {
+    pc,
+    system,
+    deps,
+    pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
+    pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
+  };
+}
+
+const SUPPLIER = id(0x10);
+const ORDER = id(0x20);
+const SCREEN = id(0x30);
+const BATTERY = id(0x31);
+const BILLED = {
+  charges: 15_000,
+  lines: [
+    { itemId: SCREEN, qty: 3, unitPrice: 180_000 },
+    { itemId: BATTERY, qty: 2, unitPrice: 60_000 },
+  ],
+};
+
+const part = (itemId: string, name: string): OpSpec => ({
+  type: 'inventory.item_added',
+  entityType: 'inventory_item',
+  entityId: itemId,
+  storeId: null,
+  timestamp: T0,
+  payload: {
+    name,
+    nameAuto: false,
+    code: null,
+    barcode: null,
+    categoryId: null,
+    values: {},
+    tags: [],
+    fits: [],
+  },
+});
+
+/** Parts, a supplier, an order placed for 3 screens and 2 batteries, and its bill. */
+function orderedAndBilled(deviceId: string): OpSpec[] {
+  return [
+    part(SCREEN, 'LCD Samsung A14'),
+    part(BATTERY, 'Baterai Samsung A14'),
+    {
+      type: 'purchasing.supplier_added',
+      entityType: 'purchasing_supplier',
+      entityId: SUPPLIER,
+      storeId: null,
+      timestamp: T0,
+      payload: { name: 'Sumber Jaya', phone: null, note: null },
+    },
+    {
+      type: 'purchasing.order_drafted',
+      entityType: 'purchasing_order',
+      entityId: ORDER,
+      timestamp: T0 + 1,
+      payload: {
+        orderNumber: `PO-${formatTicketNumber(deviceId, 1)}`,
+        supplierId: SUPPLIER,
+        note: null,
+        lines: [
+          { itemId: SCREEN, name: 'LCD Samsung A14', qty: 3 },
+          { itemId: BATTERY, name: 'Baterai Samsung A14', qty: 2 },
+        ],
+      },
+    },
+    {
+      type: 'purchasing.order_placed',
+      entityType: 'purchasing_order',
+      entityId: ORDER,
+      timestamp: T0 + 2,
+      payload: {},
+    },
+    {
+      type: 'purchasing.bill_recorded',
+      entityType: 'purchasing_bill',
+      entityId: id(0x40),
+      timestamp: T0 + 3,
+      payload: {
+        billNumber: `TG-${formatTicketNumber(deviceId, 1)}`,
+        supplierId: SUPPLIER,
+        orderId: ORDER,
+        supplierRef: null,
+        billedOn: Date.UTC(2024, 8, 10),
+        dueOn: null,
+        note: null,
+        charges: BILLED.charges,
+        lines: BILLED.lines.map((line) => ({ ...line, name: 'Sparepart' })),
+      },
+    },
+  ];
+}
+
+/** The phone counts 2 screens in: the receipt and its stock movement, no price. */
+function received(at: number): OpSpec[] {
+  const receipt = id(0x50);
+  return [
+    {
+      type: 'purchasing.order_received',
+      entityType: 'purchasing_receipt',
+      entityId: receipt,
+      timestamp: at,
+      payload: { orderId: ORDER, note: null, lines: [{ itemId: SCREEN, qty: 2 }] },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x51),
+      timestamp: at,
+      payload: {
+        itemId: SCREEN,
+        qty: 2,
+        source: { kind: 'purchase_receipt', id: receipt, label: 'PO' },
+      },
+    },
+  ];
+}
+
+test('a delivery counted in after its bill gets the bill’s price, signed by the system device', async () => {
+  const s = await store(7501);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId));
+  // The label is checked against the order number.
+  const specs = received(T0 + 1_000);
+  const label = `PO-${formatTicketNumber(s.pc.deviceId, 1)}`;
+  const stock = specs[1]!;
+  (stock.payload as { source: { label: string } }).source.label = label;
+  await s.pushPhone(specs);
+
+  const cost = await db
+    .selectFrom('inventoryCosts')
+    .select(['movementId', 'unitCost', 'userId', 'storeId'])
+    .execute();
+  expect(cost).toEqual([
+    {
+      movementId: id(0x51),
+      unitCost: String(landedCosts([BILLED]).get(SCREEN)),
+      userId: SYSTEM_USER,
+      storeId: s.pc.storeId,
+    },
+  ]);
+  const op = await db
+    .selectFrom('operations')
+    .select(['deviceId', 'type', 'entityId', 'source'])
+    .where('type', '=', 'inventory.stock_costed')
+    .executeTakeFirstOrThrow();
+  expect(op).toEqual({
+    deviceId: s.system.deviceId,
+    type: 'inventory.stock_costed',
+    entityId: id(0x51),
+    source: 'system',
+  });
+});
+
+test('without a system key the delivery stays unpriced, as before', async () => {
+  const s = await store(7502, false);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId));
+  const specs = received(T0 + 1_000);
+  (specs[1]!.payload as { source: { label: string } }).source.label =
+    `PO-${formatTicketNumber(s.pc.deviceId, 1)}`;
+  await s.pushPhone(specs);
+  expect(await db.selectFrom('inventoryCosts').selectAll().execute()).toEqual([]);
+});
+
+test('a Kiriman arrival comes in at the sending store’s average when it was sent', async () => {
+  const s = await store(7503);
+  // Store B of the same business, its own phone, the owner working at both.
+  const storeB = id(0xb0);
+  await db
+    .insertInto('stores')
+    .values({ id: storeB, tenantId: s.pc.tenantId, name: 'Toko B', createdAt: 1_726_000_000_000n })
+    .execute();
+  await db
+    .insertInto('userStores')
+    .values({ userId: s.pc.userId, storeId: storeB, tenantId: s.pc.tenantId })
+    .execute();
+  const b: ChainWorld = {
+    ...makeWorld(7503 + 300, serverCryptoPort),
+    tenantId: s.pc.tenantId,
+    storeId: storeB,
+    userId: s.pc.userId,
+  };
+  const bChain = new ChainBuilder(b, serverCryptoPort, T0);
+  await seedDevice(db, b, { lastSeq: 1, lastHash: bChain.genesis().hash });
+
+  const count = id(0x60);
+  const transfer = id(0x61);
+  const transferNumber = `TR-${formatTicketNumber(s.pc.deviceId, 1)}`;
+  await s.pushPc([
+    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: count,
+      timestamp: T0 + 1,
+      payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
+    },
+    {
+      type: 'inventory.opening_cost_set',
+      entityType: 'inventory_cost',
+      entityId: count,
+      timestamp: T0 + 2,
+      payload: { itemId: SCREEN, unitCost: 120_000 },
+    },
+    {
+      type: 'inventory.transfer_sent',
+      entityType: 'inventory_transfer',
+      entityId: transfer,
+      timestamp: T0 + 3,
+      payload: {
+        transferNumber,
+        toStoreId: storeB,
+        note: null,
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 4 }],
+      },
+    },
+    {
+      type: 'inventory.stock_sent',
+      entityType: 'inventory_movement',
+      entityId: id(0x62),
+      timestamp: T0 + 3,
+      payload: {
+        itemId: SCREEN,
+        qty: 4,
+        sink: { kind: 'transfer', id: transfer, label: transferNumber, toStoreId: storeB },
+      },
+    },
+  ]);
+  const arrival = id(0x63);
+  const ops = [
+    {
+      type: 'inventory.transfer_received',
+      entityType: 'inventory_transfer_arrival',
+      entityId: arrival,
+      timestamp: T0 + 1_000,
+      payload: {
+        transferId: transfer,
+        fromStoreId: s.pc.storeId,
+        note: null,
+        lines: [{ itemId: SCREEN, qty: 4 }],
+      },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x64),
+      timestamp: T0 + 1_000,
+      payload: {
+        itemId: SCREEN,
+        qty: 4,
+        source: { kind: 'transfer_arrival', id: arrival, label: transferNumber },
+      },
+    },
+  ].map((spec) => bChain.append(spec));
+  const result = await processPushBatch(s.deps, await provenIdentity(db, b), ops);
+  expect(result.results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
+
+  const costs = await db
+    .selectFrom('inventoryCosts')
+    .select(['movementId', 'unitCost', 'userId', 'storeId'])
+    .where('storeId', '=', storeB)
+    .execute();
+  expect(costs).toEqual([
+    { movementId: id(0x64), unitCost: '120000', userId: SYSTEM_USER, storeId: storeB },
+  ]);
+});

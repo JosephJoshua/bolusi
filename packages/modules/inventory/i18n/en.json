@@ -25,7 +25,10 @@
     "stockDamaged": "Parts moved to Rusak",
     "rusakRestored": "Parts moved back from Rusak",
     "stockReturned": "Parts returned to supplier",
-    "minimumSet": "Minimum stock changed"
+    "minimumSet": "Minimum stock changed",
+    "openingCostSet": "Opening cost set",
+    "transferArrivalVoided": "Transfer arrival voided",
+    "receiptReversed": "Voided receipt taken out of stock"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -66,7 +69,12 @@
     "recountMismatch": "The counts changed. Reload and try again.",
     "countedInOpname": "You counted in it, so an owner approves it.",
     "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
-    "adjustmentMismatch": "The adjustment does not match the count."
+    "adjustmentMismatch": "The adjustment does not match the count.",
+    "notCounted": "An opening cost is only for counted stock.",
+    "openingCostTaken": "This part already has a buy price at this store.",
+    "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
+    "notReversed": "The parts from this receipt have not been taken out of stock.",
+    "alreadyVoided": "This receipt has already been voided."
   },
   "list": {
     "title": "Items",
@@ -192,7 +200,8 @@
     "toRusak": "Moved to Rusak",
     "fromRusak": "Moved from Rusak back to stock",
     "putBackRusak": "Put back damaged from {use}",
-    "rusakChange": "{change} Rusak"
+    "rusakChange": "{change} Rusak",
+    "receiptVoided": "Receipt on {source} voided"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -339,14 +348,16 @@
     "closePart": "Close item"
   },
   "cost": {
-    "title": "Buy price",
+    "title": "Cost",
     "average": "Average cost",
     "perPiece": "{amount} each",
-    "noAverage": "No buy price yet",
+    "noAverage": "No cost yet",
     "unpriced": "{count} deliveries have no buy price yet",
     "receipt": "{qty} pcs · {label}",
     "receiptNoLabel": "{qty} pcs",
-    "missing": "Not filled in"
+    "missing": "Not filled in",
+    "setOpening": "Set opening cost",
+    "currency": "Rp"
   },
   "bulk": {
     "open": "Add many",
@@ -425,7 +436,10 @@
       "line": "{name} × {qty}",
       "backCount": "{count} back in stock",
       "lostCount": "{count} lost",
-      "entry": "{label}: {count} parts"
+      "entry": "{label}: {count} parts",
+      "arrivalVoided": "Receipt voided",
+      "voidedBadge": "Voided",
+      "voidReason": "Reason: {reason}"
     },
     "outcome": {
       "back": "Back in stock",
@@ -436,7 +450,8 @@
     "action": {
       "receive": "Receive",
       "settle": "Settle",
-      "cancel": "Cancel transfer"
+      "cancel": "Cancel transfer",
+      "more": "More"
     },
     "cancel": {
       "title": "Cancel this transfer?",
@@ -485,7 +500,8 @@
       "sent": "Parts sent.",
       "received": "Added to stock.",
       "cancelled": "Transfer cancelled.",
-      "settled": "Transfer settled."
+      "settled": "Transfer settled.",
+      "arrivalVoided": "Receipt voided."
     },
     "discard": {
       "title": "Leave without sending?",
@@ -509,6 +525,14 @@
         "stage": "Status",
         "sent": "Sent on"
       }
+    },
+    "voidArrival": {
+      "action": "Void last arrival",
+      "title": "Void receipt",
+      "hint": "This store’s stock goes down by {count} and the transfer waits for these parts again.",
+      "reason": "Reason",
+      "reasonFirst": "Write a reason first.",
+      "confirm": "Void arrival"
     }
   },
   "pick": {
@@ -827,5 +851,13 @@
     "noPrice": "No price yet",
     "stock": "Stock {count}",
     "more": "Load more"
+  },
+  "opening": {
+    "title": "Opening cost",
+    "field": "Cost per piece",
+    "note": "Used as the average cost in this store.",
+    "save": "Save cost",
+    "empty": "Enter the cost per piece first.",
+    "done": "Opening cost saved."
   }
 }

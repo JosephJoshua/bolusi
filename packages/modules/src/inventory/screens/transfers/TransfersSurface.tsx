@@ -20,7 +20,11 @@ import {
   storeOptions,
   type SendDraft,
 } from '../../transfers/form.js';
-import type { TransferDetailRow, TransferFilter } from '../../transfers/queries.js';
+import type {
+  TransferArrivalRow,
+  TransferDetailRow,
+  TransferFilter,
+} from '../../transfers/queries.js';
 import { PickStep } from '../../../screen-kit/screens/pick.js';
 import { useStores } from '../../transfers/stores.js';
 import { PickPartStep } from '../PickPartStep.js';
@@ -28,6 +32,7 @@ import { ReceiveTransferStep } from './ReceiveTransferStep.js';
 import { SendForm } from './SendForm.js';
 import { SettleStep } from './SettleStep.js';
 import { TransferDetail } from './TransferDetail.js';
+import { VoidArrivalStep } from './VoidArrivalStep.js';
 import { TransferList } from './TransferList.js';
 
 type View =
@@ -37,7 +42,12 @@ type View =
   | { readonly kind: 'pick' }
   | { readonly kind: 'pickStore' }
   | { readonly kind: 'receive'; readonly transfer: TransferDetailRow }
-  | { readonly kind: 'settle'; readonly transfer: TransferDetailRow };
+  | { readonly kind: 'settle'; readonly transfer: TransferDetailRow }
+  | {
+      readonly kind: 'voidArrival';
+      readonly transfer: TransferDetailRow;
+      readonly arrival: TransferArrivalRow;
+    };
 
 export interface TransfersSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -49,7 +59,9 @@ export interface TransfersSurfaceProps {
 /** The transfer a view is about, which its toasts stay with. */
 function shownTransfer(view: View): string | null {
   if (view.kind === 'transfer') return view.transferId;
-  return view.kind === 'receive' || view.kind === 'settle' ? view.transfer.id : null;
+  return view.kind === 'receive' || view.kind === 'settle' || view.kind === 'voidArrival'
+    ? view.transfer.id
+    : null;
 }
 
 export function TransfersSurface({
@@ -109,6 +121,7 @@ export function TransfersSurface({
           return;
         case 'receive':
         case 'settle':
+        case 'voidArrival':
           setView({ kind: 'transfer', transferId: view.transfer.id });
           return;
       }
@@ -153,6 +166,7 @@ export function TransfersSurface({
         onBack={() => setView({ kind: 'list' })}
         onReceive={(transfer) => setView({ kind: 'receive', transfer })}
         onSettle={(transfer) => setView({ kind: 'settle', transfer })}
+        onVoidArrival={(transfer, arrival) => setView({ kind: 'voidArrival', transfer, arrival })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -232,6 +246,16 @@ export function TransfersSurface({
             chrome={chrome}
             transfer={view.transfer}
             onDone={() => openTransfer(view.transfer.id, 'inventory.transfer.done.received')}
+            onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
+          />
+        );
+      case 'voidArrival':
+        return (
+          <VoidArrivalStep
+            chrome={chrome}
+            transfer={view.transfer}
+            arrival={view.arrival}
+            onDone={() => openTransfer(view.transfer.id, 'inventory.transfer.done.arrivalVoided')}
             onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
           />
         );

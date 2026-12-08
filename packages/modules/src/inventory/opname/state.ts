@@ -507,6 +507,7 @@ export async function averageCosts(
       counted: m.counted,
       unitCost: prices.get(m.id) ?? null,
       useKind: m.useKind,
+      useId: m.useId,
     }));
     out.set(itemId, foldCost(rows).average);
   }

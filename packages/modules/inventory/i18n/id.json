@@ -25,7 +25,10 @@
     "stockDamaged": "Sparepart dipindah ke Rusak",
     "rusakRestored": "Sparepart dikembalikan dari Rusak",
     "stockReturned": "Sparepart diretur ke supplier",
-    "minimumSet": "Stok minimum diubah"
+    "minimumSet": "Stok minimum diubah",
+    "openingCostSet": "Modal awal diisi",
+    "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
+    "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -66,7 +69,12 @@
     "recountMismatch": "Data hitungan berubah. Muat ulang lalu coba lagi.",
     "countedInOpname": "Anda ikut menghitung, jadi pemilik yang menyetujui.",
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
-    "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan."
+    "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
+    "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
+    "openingCostTaken": "Sparepart ini sudah punya modal di toko ini.",
+    "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
+    "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
+    "alreadyVoided": "Penerimaan ini sudah dibatalkan."
   },
   "list": {
     "title": "Barang",
@@ -192,7 +200,8 @@
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
     "putBackRusak": "Dikembalikan rusak dari {use}",
-    "rusakChange": "{change} Rusak"
+    "rusakChange": "{change} Rusak",
+    "receiptVoided": "Penerimaan {source} dibatalkan"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -339,14 +348,16 @@
     "closePart": "Tutup barang"
   },
   "cost": {
-    "title": "Harga beli",
+    "title": "Modal",
     "average": "Modal rata-rata",
     "perPiece": "{amount}/pcs",
-    "noAverage": "Belum ada harga beli",
+    "noAverage": "Belum ada modal",
     "unpriced": "Harga beli {count} kiriman belum diisi",
     "receipt": "{qty} pcs · {label}",
     "receiptNoLabel": "{qty} pcs",
-    "missing": "Belum diisi"
+    "missing": "Belum diisi",
+    "setOpening": "Isi modal awal",
+    "currency": "Rp"
   },
   "bulk": {
     "open": "Tambah banyak",
@@ -425,7 +436,10 @@
       "line": "{name} × {qty}",
       "backCount": "{count} kembali ke stok",
       "lostCount": "{count} hilang",
-      "entry": "{label}: {count} sparepart"
+      "entry": "{label}: {count} sparepart",
+      "arrivalVoided": "Penerimaan dibatalkan",
+      "voidedBadge": "Dibatalkan",
+      "voidReason": "Alasan: {reason}"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -436,7 +450,8 @@
     "action": {
       "receive": "Terima barang",
       "settle": "Selesaikan",
-      "cancel": "Batalkan kiriman"
+      "cancel": "Batalkan kiriman",
+      "more": "Lainnya"
     },
     "cancel": {
       "title": "Batalkan kiriman ini?",
@@ -485,7 +500,8 @@
       "sent": "Sparepart dikirim.",
       "received": "Barang masuk ke stok.",
       "cancelled": "Kiriman dibatalkan.",
-      "settled": "Kiriman diselesaikan."
+      "settled": "Kiriman diselesaikan.",
+      "arrivalVoided": "Penerimaan dibatalkan."
     },
     "discard": {
       "title": "Keluar tanpa mengirim?",
@@ -509,6 +525,14 @@
         "stage": "Status",
         "sent": "Tanggal kirim"
       }
+    },
+    "voidArrival": {
+      "action": "Batalkan penerimaan terakhir",
+      "title": "Batalkan penerimaan",
+      "hint": "Stok toko ini berkurang {count} dan kiriman kembali menunggu sparepart ini.",
+      "reason": "Alasan",
+      "reasonFirst": "Tulis alasan terlebih dahulu.",
+      "confirm": "Batalkan penerimaan"
     }
   },
   "pick": {
@@ -827,5 +851,13 @@
     "noPrice": "Belum ada harga",
     "stock": "Stok {count}",
     "more": "Muat lagi"
+  },
+  "opening": {
+    "title": "Modal awal",
+    "field": "Modal per pcs",
+    "note": "Dipakai sebagai modal rata-rata di toko ini.",
+    "save": "Simpan modal",
+    "empty": "Isi modal per pcs terlebih dahulu.",
+    "done": "Modal awal disimpan."
   }
 }

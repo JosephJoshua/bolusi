@@ -418,6 +418,18 @@ export const PURCHASING_KEYS = [
   'purchasing.return.pickOne',
   'purchasing.desk.filter.sent',
   'purchasing.pay.balanceHint',
+  'purchasing.opType.receiptVoided',
+  'purchasing.refusal.receiptNotFound',
+  'purchasing.refusal.receiptVoided',
+  'purchasing.order.receiptVoidedTitle',
+  'purchasing.order.voidedBadge',
+  'purchasing.order.voidReason',
+  'purchasing.action.more',
+  'purchasing.receiptVoid.action',
+  'purchasing.receiptVoid.title',
+  'purchasing.receiptVoid.hint',
+  'purchasing.receiptVoid.confirm',
+  'purchasing.done.receiptVoided',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];

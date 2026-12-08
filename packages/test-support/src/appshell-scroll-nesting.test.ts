@@ -170,6 +170,30 @@ test('no screen opts into AppShell scrolling while reaching a List', () => {
   ).toEqual([]);
 });
 
+/** Spans of each `overlay={…}` expression, found by matching its braces. */
+function overlaySpans(text: string): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const match of text.matchAll(/overlay=\{/g)) {
+    const start = match.index + match[0].length;
+    let depth = 1;
+    let at = start;
+    while (at < text.length && depth > 0) {
+      if (text[at] === '{') depth += 1;
+      else if (text[at] === '}') depth -= 1;
+      at += 1;
+    }
+    spans.push([start, at]);
+  }
+  return spans;
+}
+
+function sheetsAllInOverlay(text: string): boolean {
+  const spans = overlaySpans(text);
+  return [...text.matchAll(/<ConfirmSheet\b/g)].every((sheet) =>
+    spans.some(([from, to]) => sheet.index >= from && sheet.index < to),
+  );
+}
+
 test('no ConfirmSheet renders inside a scrollable AppShell content slot', () => {
   // ConfirmSheet's root is `position:'absolute'` with all four edges at 0, so its box resolves
   // against its containing block. Passed as an AppShell CHILD on a `scrollable` screen, that block is
@@ -185,9 +209,8 @@ test('no ConfirmSheet renders inside a scrollable AppShell content slot', () => 
   for (const [path, text] of files) {
     if (!/<AppShell/.test(text) || !/\bscrollable\b/.test(text)) continue;
     if (!/<ConfirmSheet/.test(text)) continue;
-    // In the overlay slot the tag follows `overlay={`; as a child it does not.
-    const viaOverlay = /overlay=\{[\s\S]{0,400}?<ConfirmSheet/.test(text);
-    if (!viaOverlay) offenders.push(relative(REPO_ROOT, path));
+    // Every <ConfirmSheet> must sit inside an `overlay={…}` expression; as a child it does not.
+    if (!sheetsAllInOverlay(text)) offenders.push(relative(REPO_ROOT, path));
   }
   expect(
     offenders,

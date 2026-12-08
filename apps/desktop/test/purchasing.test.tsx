@@ -136,7 +136,7 @@ describe('Belanja on the PC', () => {
     await waitFor(() =>
       expect(byTestId('purchasing.desk.order.stage').textContent).toBe('Diterima'),
     );
-    expect(screen.getByText('Barang diterima dan stok bertambah.')).toBeTruthy();
+    expect(screen.getByText('Barang masuk ke stok.')).toBeTruthy();
     expect(byTestId('purchasing.desk.order.receipts').textContent).toContain('Andi Pratama');
 
     // Done orders move to Selesai.

@@ -144,6 +144,20 @@ Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
 nota photos and counts a delivery in; prices, nota reading and every other order
 step stay with whoever buys.
 
+- **Price of a delivery:** a buyer types it, a bill save writes its landed
+  cost, or, for a delivery counted in after its bill, the server records the
+  bill's price itself (`apps/server/src/sync/stock-pricing.ts`, signed by the
+  system device; `stockCostedRule` accepts the system author only at that price).
+- **Modal awal:** counted stock with no cost in its store gets one price
+  from whoever reads costs, on its first count (`inventory.opening_cost_set`);
+  refused once the part has any cost there.
+- **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids the
+  newest standing delivery with a reason: one `inventory.receipt_reversed` per
+  part first, then `purchasing.receipt_voided`, whose rule requires every
+  reversal (`notReversed`) and a reason. It stays in the history, no longer
+  counts toward the order's stage, and its price leaves the average (the fold
+  treats it as never priced) and no longer blocks Modal awal. Refused
+  (`stockMovedOn`) while the store holds fewer than it brought, then or now.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
@@ -159,6 +173,12 @@ Folded per part: sent − arrived − back − written off + found. Stage:
 settlement). The receiving store receives; only the sending owner settles
 `missing` (back on the shelf or written off) and `over` (arrived after all).
 `over` transfers are listed in Perlu dicek for whoever settles them.
+An arrival is priced by the server at the sender's average when the part left
+(`transfers/sources.ts` `arrivalCost`, written by `sync/stock-pricing.ts`).
+An owner of the receiving store can void an arrival with a reason
+(`inventory.receipt_reversed` first, then `inventory.transfer_arrival_voided`): it no
+longer counts as arrived, so the transfer goes back to `sent` or `partial`, and
+its parts leave stock; refused once they moved on, as a delivery's void.
 
 ## Stock opname
 

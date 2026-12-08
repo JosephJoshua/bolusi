@@ -281,7 +281,8 @@ Feedback has four forms, the same on the phone and the PC:
   by itself after 5 seconds, with "Batalkan" (8 seconds) when the step can be taken
   back. Quick steps in a row stack, newest at the bottom, at most two, each with its
   own timer. A toast stays with the screen its step lands on and goes when the person
-  moves to another screen or another record: a screen that moves between records
+  moves to another screen or another record (opening a step, `FlowScreen`, or a
+  task dialog, `TaskDialog`, counts): a screen that moves between records
   in place (the people in Gaji, the parts in Barang) names the one shown with
   `useToastScope`. Once a newer step changes the same record, an earlier toast loses
   its "Batalkan" (pass the record ids as `subjects`). Every done message goes through

@@ -632,7 +632,19 @@ Agreed with the owner on 2026-10-28; first part built 2026-10-31.
   when read from the deliveries and stock moves in time order. A count keeps the
   average; a delivery into empty or minus stock sets it to its price; a price
   filled in later changes the average from that delivery on, including the cost
-  of parts already used on servisan.
+  of parts already used on servisan. Stock that was counted rather than bought
+  (a new item with shelf stock, a correction) gets "Modal awal" from an
+  owner (whoever reads costs) on the part, phone or PC, while the part has no
+  buy price in the store; it is set on the first count that found stock and
+  starts the average (2026-12-08).
+- **Voiding a delivery (2026-12-08):** an owner ("Batalkan penerimaan barang",
+  owners only) can void a delivery or Kiriman arrival recorded by mistake, with
+  a reason, phone or PC: "Batalkan penerimaan terakhir" under "Lainnya" on the
+  order or transfer takes the newest one that still stands. Its parts leave stock again,
+  the average cost is worked out as if it never came, the order or transfer
+  waits for those parts again, and the history keeps it marked as cancelled.
+  Refused while the parts are no longer all in stock (used, counted down or
+  sent on); the parts are then corrected by a count or a return instead.
 - **Cost of a servisan's parts:** under "Sparepart", people with "Lihat harga
   beli" see "Modal sparepart": each part at the average when it was taken, less
   any put back at the average then, and a total once every part has a price. A part without one shows
@@ -668,7 +680,11 @@ Designed so a later warehouse is just another place stock moves between.
   nota's price plus the part's share of the ongkir, spread by value (by pieces
   when every part is free), weighted across several bills. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
-  price. A price typed at a delivery stands until a bill for it changes.
+  price. A price typed at a delivery stands until a bill for it changes. A
+  delivery counted in after its bill (by a Kasir, whose phone holds no bills)
+  gets the bill's price from the server, recorded by the business's system
+  device (2026-12-08); a server without a system key leaves it unpriced until
+  the bill is saved again.
 - **Rusak:** damaged parts are a separate place per store, out of usable
   stock but in its value. Whoever counts may move parts there with a reason, a
   technician may put a part back as Rusak, and only owners move them back.
@@ -679,8 +695,12 @@ Designed so a later warehouse is just another place stock moves between.
   held as supplier credit, recorded only by whoever records bills). Parts back
   from a return or a cancelled transfer come in at the average buy price.
   Owners by default; a role can be given the switch.
-- **Next:** parts arriving from another store carry the sender's average buy
-  price; until then an arrival counts as a delivery with no price yet.
+- **Cost of an arrival (2026-12-08):** parts arriving from another store come
+  in at the sender's average buy price when they were sent; nobody types it.
+  The receiving store's devices may hold no costs, so the server records it
+  (signed by the system device) when it accepts the arrival. While the sender
+  had no cost for the part, or the server has no system key, the arrival
+  counts as a delivery with no price yet.
 
 ## Stock opname (2026-11-28)
 

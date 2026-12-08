@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { zOptionalText } from '../../shared/optional-text.js';
-import { stockReceivedOp, type OpDraft } from '../commands.js';
+import { receiptReversedOp, stockReceivedOp, type OpDraft } from '../commands.js';
 import {
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_OP,
@@ -174,6 +174,58 @@ export async function receiveTransferHandler(
       ),
     ],
     result: { arrivalId },
+  };
+}
+
+// ── void an arrival ────────────────────────────────────────────────────────────────────────────
+
+export const voidTransferArrivalInput = z
+  .object({
+    transferId: z.string().min(1),
+    arrivalId: z.string().min(1),
+    /** Why it is voided: required, as a delivery's void is. */
+    reason: z.string().trim().min(1).max(MAX_TRANSFER_NOTE),
+  })
+  .strict();
+export type VoidTransferArrivalInput = z.input<typeof voidTransferArrivalInput>;
+
+/**
+ * Void an arrival recorded by mistake (owners of the receiving store): its parts leave this store's
+ * stock again and the transfer waits for them. The rules refuse it once the parts moved on.
+ */
+export async function voidTransferArrivalHandler(
+  input: z.output<typeof voidTransferArrivalInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ arrivalId: string }>> {
+  const transfer = await loadTransfer(ctx, input.transferId);
+  if (transfer.direction !== 'in') throw invalid('transferId', 'not sent to this store');
+  const arrival = transfer.arrivals.find((row) => row.id === input.arrivalId);
+  if (arrival === undefined) {
+    throw new DomainError('ENTITY_NOT_FOUND', {
+      entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+      entityId: input.arrivalId,
+    });
+  }
+  if (arrival.voidedAt !== null) throw invalid('arrivalId', 'already voided');
+  const source = {
+    kind: 'transfer_arrival' as const,
+    id: arrival.id,
+    label: transfer.transferNumber,
+  };
+  return {
+    // The parts leave stock first: the void requires them (rules requireReversed).
+    ops: [
+      ...arrival.lines.map((line) =>
+        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
+      ),
+      ctx.op({
+        type: INVENTORY_OP.transferArrivalVoided,
+        entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+        entityId: arrival.id,
+        payload: { fromStoreId: transfer.fromStoreId, reason: input.reason },
+      }),
+    ],
+    result: { arrivalId: arrival.id },
   };
 }
 

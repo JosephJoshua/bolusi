@@ -27,6 +27,8 @@ import {
   type StockPlace,
   type StockSinkKind,
   type StockSourceKind,
+  VOIDABLE_SOURCE_KINDS,
+  type VoidableSourceKind,
 } from './constants.js';
 import type { PartUseTargets } from './part-use.js';
 import { INVENTORY_REFUSALS } from './refusals.js';
@@ -37,7 +39,8 @@ import type {
   StockSourceTarget,
   StockSourceTargets,
 } from './stock-source.js';
-import { STOCK_SINKS } from './transfers/sources.js';
+import { systemStockCost } from './system-cost.js';
+import { STOCK_SINKS, TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 
 type Rule = OpRule<InventoryDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -508,6 +511,24 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
         details: { field: 'unitCost', issue: 'comes in at the average' },
       });
     }
+    // The server pricing it itself: only at what the source's own records say (a delivery at its
+    // bill's price), and only while nobody has priced it.
+    if (ctx.bySystem === true) {
+      const expected = await systemStockCost(
+        ctx.db,
+        { ...sources, ...TRANSFER_STOCK_SOURCES },
+        { tenantId: op.tenantId, storeId: op.storeId ?? '' },
+        op.entityId,
+      );
+      const { unitCost } = payloadOf<{ readonly unitCost: number }>(op);
+      if (expected?.itemId !== payload.itemId || expected.unitCost !== unitCost) {
+        throw refuse('costNotYours', {
+          code: 'PERMISSION_DENIED',
+          details: { permissionId: INVENTORY_PERMISSION.readCost, issue: 'not as its source says' },
+        });
+      }
+      return;
+    }
     if (await ctx.holdsPermission(op.userId, INVENTORY_PERMISSION.readCost)) return;
     // Who buys from this source; none for inventory's own (a transfer's arrival).
     const source: StockSourceTarget | undefined = (
@@ -532,6 +553,213 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
       });
     }
   };
+}
+
+/**
+ * Modal awal: a price on a count's movement, for stock that was counted rather than bought
+ * (a new item with shelf stock, a correction). Only while the part has no cost in this store, so it
+ * starts the average and never moves one that came from what the stock really cost. The permission
+ * is reading costs (owners by default), checked as the type's own.
+ */
+export const openingCostSetRule: Rule = async (op, { db }) => {
+  const payload = payloadOf<{ readonly itemId: string }>(op);
+  const movement = await db
+    .selectFrom('inventoryMovements')
+    .select(['kind', 'itemId', 'counted', 'place'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (
+    movement === undefined ||
+    movement.kind !== 'counted' ||
+    movement.place !== 'stock' ||
+    Number(movement.counted ?? 0) <= 0 ||
+    movement.itemId !== payload.itemId
+  ) {
+    throw refuse('notCounted', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
+    });
+  }
+  // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
+  const priced = await db
+    .selectFrom('inventoryCosts as c')
+    .leftJoin('inventoryMovements as m', (join) =>
+      join.onRef('m.id', '=', 'c.movementId').onRef('m.tenantId', '=', 'c.tenantId'),
+    )
+    .select('c.movementId')
+    .where('c.tenantId', '=', op.tenantId)
+    .where('c.storeId', '=', op.storeId ?? '')
+    .where('c.itemId', '=', payload.itemId)
+    .where('c.movementId', '<>', op.entityId)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('inventoryMovements as r')
+            .select('r.id')
+            .whereRef('r.tenantId', '=', 'c.tenantId')
+            .whereRef('r.useId', '=', 'm.useId')
+            .whereRef('r.itemId', '=', 'c.itemId')
+            .where('r.kind', '=', 'reversed'),
+        ),
+      ),
+    )
+    .executeTakeFirst();
+  if (priced !== undefined) {
+    throw refuse('openingCostTaken', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'unitCost', issue: 'the part already has a cost here' },
+    });
+  }
+};
+
+/**
+ * A receipt's parts can leave stock again only while they are all still there: the store held at
+ * least as many when it was voided, and holds as many now (a take synced since counts too). Once
+ * some were taken, counted down or sent on, reversing would leave stock below zero.
+ */
+export async function requireReversible(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId' | 'timestamp' | 'entityId'>,
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+): Promise<void> {
+  for (const line of lines) {
+    const then = await onHandBefore(db, op, line.itemId, 'stock', {
+      at: op.timestamp,
+      id: op.entityId,
+    });
+    const now = await onHandBefore(db, op, line.itemId, 'stock', {
+      at: Number.MAX_SAFE_INTEGER,
+      id: op.entityId,
+    });
+    if (Math.min(then, now) < line.qty) {
+      throw refuse('stockMovedOn', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', issue: `${line.itemId}: only ${String(Math.min(then, now))}` },
+      });
+    }
+  }
+}
+
+/**
+ * A receipt's parts leave stock once, as they came, on the way to voiding it: the same part and
+ * quantity the receipt brought into this store, while the receipt still stands and all its parts
+ * are still there. They come before the void, which then requires them (`requireReversed`), so a
+ * receipt never ends voided with its parts still counted in stock.
+ */
+export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
+  return async (op, ctx) => {
+    await requireFreshMovement(ctx.db, op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly qty: number;
+      readonly source: {
+        readonly kind: VoidableSourceKind;
+        readonly id: string;
+        readonly label: string;
+      };
+    }>(op);
+    const came = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select(['qty', 'useLabel'])
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('useId', '=', payload.source.id)
+      .where('useKind', '=', payload.source.kind)
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'received')
+      .executeTakeFirst();
+    if (came === undefined || !VOIDABLE_SOURCE_KINDS.includes(payload.source.kind)) {
+      throw refuse('notReceived', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: payload.source.id },
+      });
+    }
+    if (Number(came.qty) !== payload.qty || came.useLabel !== payload.source.label) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'qty', issue: 'not as it came in' },
+      });
+    }
+    const already = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('useId', '=', payload.source.id)
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'reversed')
+      .executeTakeFirst();
+    if (already !== undefined) {
+      throw refuse('alreadyRecorded', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'source.id', issue: 'already taken back out' },
+      });
+    }
+    const voidedBy = await sources[payload.source.kind].voidedBy?.({
+      db: ctx.db,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      sourceId: payload.source.id,
+    });
+    if (voidedBy !== null && voidedBy !== undefined) {
+      throw refuse('alreadyVoided', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'source.id', issue: 'already voided' },
+      });
+    }
+    await requireReversible(ctx.db, op, [payload]);
+  };
+}
+
+/**
+ * A receipt is voided only after its parts left stock: every line taken back out by the person
+ * voiding it, as it came (`receiptReversedRule`). A device that sent the void alone is refused.
+ */
+export async function requireReversed(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId' | 'userId' | 'entityId'>,
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+): Promise<void> {
+  const reversed = await db
+    .selectFrom('inventoryMovements')
+    .select(['itemId', 'qty', 'userId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('useId', '=', op.entityId)
+    .where('kind', '=', 'reversed')
+    .execute();
+  const out = new Map<string, number>();
+  for (const row of reversed) {
+    if (row.userId === op.userId) {
+      out.set(row.itemId, (out.get(row.itemId) ?? 0) - Number(row.qty));
+    }
+  }
+  const came = new Map<string, number>();
+  for (const line of lines) came.set(line.itemId, (came.get(line.itemId) ?? 0) + line.qty);
+  for (const [itemId, qty] of came) {
+    if (out.get(itemId) !== qty) {
+      throw refuse('notReversed', {
+        code: 'VALIDATION_FAILED',
+        details: {
+          field: 'lines',
+          issue: `${itemId}: ${String(out.get(itemId) ?? 0)} of ${String(qty)} taken out`,
+        },
+      });
+    }
+  }
+}
+
+/** Why a delivery or arrival is voided: required, as the person voiding it writes it. */
+export function requireVoidReason(op: SignedOperation): void {
+  const { reason } = payloadOf<{ readonly reason: string | null }>(op);
+  if ((reason ?? '').trim() === '') {
+    throw refuse('reasonRequired', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'reason', issue: 'required to void' },
+    });
+  }
 }
 
 interface SentPayload {

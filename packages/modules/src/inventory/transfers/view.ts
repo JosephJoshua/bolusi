@@ -5,7 +5,7 @@ import { formatDate, formatDateTime } from '@bolusi/i18n';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { stillToCome, transferSteps, type TransferStep } from './form.js';
-import type { TransferDetailRow } from './queries.js';
+import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
 import type { TransferLineState } from './state.js';
 
 /**
@@ -102,11 +102,41 @@ export function transferLead(
   };
 }
 
+/**
+ * The arrival "Batalkan penerimaan terakhir" voids: the newest that still stands at this store, for
+ * whoever may void one (owners). Older ones are voided in turn. Null when there is none.
+ */
+export function voidableArrival(
+  transfer: TransferDetailRow,
+  reader: { hasPermission(permissionId: string): boolean },
+): TransferArrivalRow | null {
+  if (transfer.direction !== 'in' || !reader.hasPermission(INVENTORY_PERMISSION.voidReceipt)) {
+    return null;
+  }
+  return transfer.arrivals.find((arrival) => arrival.voidedAt === null) ?? null;
+}
+
+/**
+ * What "Lainnya" holds on a transfer, the same on phone and PC: voiding the newest arrival here (an
+ * owner's correction). A transfer with an arrival can no longer be cancelled.
+ */
+export function transferMoreMoves(
+  transfer: TransferDetailRow,
+  reader: { hasPermission(permissionId: string): boolean },
+): readonly { readonly key: 'voidArrival'; readonly arrival: TransferArrivalRow }[] {
+  const arrival = voidableArrival(transfer, reader);
+  return arrival === null ? [] : [{ key: 'voidArrival', arrival }];
+}
+
 export interface HistoryEntry {
   readonly key: string;
   readonly title: string;
   readonly meta: string;
   readonly detail?: string;
+  /** "Dibatalkan" after an arrival an owner voided since. */
+  readonly badge?: string;
+  /** The void itself, its dot in red. */
+  readonly tone?: 'danger';
 }
 
 /** Arrivals, settlements and a cancel, newest first. */
@@ -131,13 +161,27 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       ...(note === null ? [] : [note]),
     ].join('\n');
   for (const arrival of row.arrivals) {
+    // A voided arrival keeps its entry, marked; the void is an entry of its own, when it was made.
     entries.push({
       at: arrival.at,
       key: arrival.id,
       title: title(ti('inventory.transfer.detail.arrival'), arrival.lines),
       meta: meta(arrival.at, arrival.userName),
       detail: detail(arrival.lines, arrival.note),
+      ...(arrival.voidedAt === null ? {} : { badge: ti('inventory.transfer.detail.voidedBadge') }),
     });
+    if (arrival.voidedAt !== null) {
+      entries.push({
+        at: arrival.voidedAt,
+        key: `${arrival.id}:void`,
+        title: ti('inventory.transfer.detail.arrivalVoided'),
+        meta: meta(arrival.voidedAt, arrival.voidedByName),
+        ...(arrival.voidReason === null
+          ? {}
+          : { detail: ti('inventory.transfer.detail.voidReason', { reason: arrival.voidReason }) }),
+        tone: 'danger',
+      });
+    }
   }
   for (const settlement of row.settlements) {
     // Parts that turned up after all read as one row, however the store's stock undid them (a
@@ -179,12 +223,5 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       ...(row.cancelReason === null ? {} : { detail: row.cancelReason }),
     });
   }
-  return entries
-    .sort((a, b) => b.at - a.at)
-    .map((entry) => ({
-      key: entry.key,
-      title: entry.title,
-      meta: entry.meta,
-      ...(entry.detail === undefined ? {} : { detail: entry.detail }),
-    }));
+  return entries.sort((a, b) => b.at - a.at);
 }

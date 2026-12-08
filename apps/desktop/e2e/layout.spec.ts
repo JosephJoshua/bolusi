@@ -823,6 +823,81 @@ for (const [width, height] of [
     await check(`minimum-${size}`);
     await page.keyboard.press('Escape');
 
+    // Counted stock with no buy price: the owner gives it its opening cost (Modal awal).
+    await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();
+    await page.getByTestId('inventory.desk.search').fill('Kaca kamera belakang');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /Kaca kamera belakang/ })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.part.cost.setOpening').scrollIntoViewIfNeeded();
+    await check(`part-opening-${size}`);
+    await page.getByTestId('inventory.desk.part.cost.setOpening').click();
+    await expect(page.getByTestId('inventory.desk.opening')).toBeVisible();
+    await check(`opening-cost-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('inventory.desk.search').fill('');
+
+    // A delivery recorded by mistake: the owner voids the newest one still standing, with why,
+    // from "Lainnya" beside close; cancelling stays the one red link at the end.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Diterima sebagian' })
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
+    await check(`void-receipt-offered-${size}`);
+    await page.getByTestId('purchasing.desk.order.more').click();
+    const voidItem = page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' });
+    await expect(voidItem).toBeVisible();
+    await check(`void-receipt-more-${size}`);
+    await voidItem.click();
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah pesanan');
+    await check(`void-receipt-${size}`);
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
+
+    // A Kiriman counted in here by mistake: received, then its arrival voided.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kiriman', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('inventory.desk.transfers.table')
+      .getByRole('row')
+      .filter({ hasText: 'Dalam perjalanan' })
+      .filter({ hasText: 'Dari' })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.transfer.receive').click();
+    await page.getByTestId('inventory.desk.receiveTransfer.submit').click();
+    const toast = page.getByTestId('toast');
+    await expect(toast).toContainText('Barang masuk ke stok.');
+    await page.getByTestId('inventory.desk.transfer.history').scrollIntoViewIfNeeded();
+    await check(`void-arrival-offered-${size}`);
+    await page.getByTestId('inventory.desk.transfer.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' }).click();
+    // Opening the task leaves the receive's toast behind.
+    await expect(toast).toHaveCount(0);
+    await page.getByTestId('inventory.desk.voidArrival.reason').fill('Salah toko');
+    await check(`void-arrival-${size}`);
+    await page.getByTestId('inventory.desk.voidArrival.submit').click();
+    const timeline = page.getByTestId('inventory.desk.transfer.timeline');
+    await expect(timeline).toContainText('Penerimaan dibatalkan');
+    await expect(timeline).toContainText('Alasan: Salah toko');
+    await expect(timeline).toContainText('Dibatalkan');
+    await check(`void-arrival-done-${size}`);
+
     // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();

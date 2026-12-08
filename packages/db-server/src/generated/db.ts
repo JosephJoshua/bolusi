@@ -410,6 +410,9 @@ export interface InventoryTransferArrivals {
   tenantId: string;
   transferId: string;
   userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface InventoryTransferLines {
@@ -867,6 +870,9 @@ export interface PurchasingReceipts {
   storeId: string;
   tenantId: string;
   userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingReturnLines {

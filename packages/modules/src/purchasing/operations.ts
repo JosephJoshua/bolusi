@@ -19,6 +19,7 @@ import {
   orderEditedApplier,
   orderPlacedApplier,
   orderReceivedApplier,
+  receiptVoidedApplier,
   supplierAddedApplier,
   supplierEditedApplier,
 } from './applier.js';
@@ -43,6 +44,7 @@ import {
   orderEditedRule,
   orderPlacedRule,
   orderReceivedRule,
+  receiptVoidedRule,
   supplierAddedRule,
   supplierEditedRule,
 } from './rules.js';
@@ -114,6 +116,10 @@ export const orderReceivedPayload = z
         message: 'a part twice',
       }),
   })
+  .strict();
+
+export const receiptVoidedPayload = z
+  .object({ reason: zOptionalPayloadText(MAX_PURCHASING_NOTE) })
   .strict();
 
 export const notaPhotographedPayload = z.object({ photo: zMediaRef }).strict();
@@ -220,6 +226,16 @@ export const PURCHASING_OPERATIONS: Readonly<
     apply: orderReceivedApplier,
     rule: orderReceivedRule,
     permission: I.receive,
+    read: I.receive,
+    entityType: PURCHASING_RECEIPT_ENTITY,
+  },
+  [PURCHASING_OP.receiptVoided]: {
+    schemaVersion: 1,
+    payload: receiptVoidedPayload,
+    reversal: 'Final: the parts are received again as a new delivery when they really come.',
+    apply: receiptVoidedApplier,
+    rule: receiptVoidedRule,
+    permission: I.voidReceipt,
     read: I.receive,
     entityType: PURCHASING_RECEIPT_ENTITY,
   },

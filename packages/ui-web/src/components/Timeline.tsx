@@ -1,8 +1,16 @@
+import { Ban } from 'lucide-react';
+
+import { Chip } from './Chip.js';
+
 export interface TimelineEntry {
   readonly key: string;
   readonly title: string;
   readonly meta: string;
   readonly detail?: string | undefined;
+  /** What became of the event since, as a chip after its title ("Dibatalkan"). */
+  readonly badge?: string | undefined;
+  /** `danger`: an event that undid an earlier one (a receipt voided), its dot in red. */
+  readonly tone?: 'danger' | undefined;
 }
 
 /** What happened, newest first, as a line of dots. */
@@ -24,12 +32,21 @@ export function Timeline({
             aria-hidden
             className={
               index === 0
-                ? 'relative mt-1.5 size-[11px] shrink-0 rounded-full bg-primary'
-                : 'relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-border bg-surface'
+                ? entry.tone === 'danger'
+                  ? 'relative mt-1.5 size-[11px] shrink-0 rounded-full bg-danger'
+                  : 'relative mt-1.5 size-[11px] shrink-0 rounded-full bg-primary'
+                : entry.tone === 'danger'
+                  ? 'relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-danger bg-surface'
+                  : 'relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-border bg-surface'
             }
           />
           <div className="min-w-0">
-            <p className="text-body font-semibold text-text">{entry.title}</p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold text-text">
+              {entry.title}
+              {entry.badge === undefined ? null : (
+                <Chip label={entry.badge} icon={Ban} tone="neutral" />
+              )}
+            </p>
             <p className="text-small text-text-muted">{entry.meta}</p>
             {entry.detail === undefined ? null : (
               <p className="mt-1 whitespace-pre-line break-words text-body text-text">

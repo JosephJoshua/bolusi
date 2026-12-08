@@ -34,6 +34,27 @@ export interface StockSourceTarget {
    * price a delivery they received without reading costs. Absent: only those who read costs price.
    */
   readonly pricedBy?: string;
+  /**
+   * What a piece that came in from this source cost, by the source's own records, for the server
+   * to price it itself (a delivery by its supplier's bill), or null when they do not say. Absent:
+   * the server never prices this source.
+   */
+  systemCost?(input: SystemCostInput): Promise<number | null>;
+  /**
+   * Who voided this receipt (an owner taking a delivery recorded by mistake back out), or null while
+   * it stands. Absent: this source is never voided.
+   */
+  voidedBy?(input: Omit<SystemCostInput, 'itemId'>): Promise<string | null>;
+}
+
+export interface SystemCostInput {
+  readonly tenantId: string;
+  /** The store the parts came into. */
+  readonly storeId: string;
+  readonly sourceId: string;
+  readonly itemId: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each source types its own tables
+  readonly db: Kysely<any>;
 }
 
 /** The sources other modules own, wired at the composition root. */

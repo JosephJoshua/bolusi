@@ -79,6 +79,12 @@ export interface OpRuleContext<DB> {
    * that weighs records a device may not hold (part costs) leaves that judgement to the server.
    */
   readHere?(permissionId: string): boolean;
+  /**
+   * True only when the server judges an op it writes itself, signed by the tenant's system device
+   * (a delivery priced from its bill). Never set for a pushed op or on a device, so a rule that
+   * lets the system author do something lets nobody else.
+   */
+  readonly bySystem?: boolean;
 }
 
 /** Throws a `DomainError` when `op` must not be recorded against the current records. */

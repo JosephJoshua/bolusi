@@ -189,6 +189,13 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       movement(1, 'inventory.stock_counted', { itemId: part, counted: 3, expected: 0, note: null }),
+      // Harga modal awal on that count: the part has no buy price here yet.
+      {
+        type: 'inventory.opening_cost_set',
+        entityType: 'inventory_cost',
+        entityId: id(0x301),
+        payload: { itemId: part, unitCost: 150_000 },
+      },
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
       movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
       {
@@ -326,6 +333,47 @@ function journey(world: ChainWorld): OpSpec[] {
         entityType: 'inventory_cost',
         entityId: id(0x604),
         payload: { itemId: part, unitCost: 185_000 },
+      },
+      // A second delivery recorded by mistake, voided by an owner: its part leaves stock again.
+      {
+        type: 'purchasing.order_received',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { orderId: order, note: null, lines: [{ itemId: part, qty: 1 }] },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x608),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'purchase_receipt',
+            id: id(0x607),
+            label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x609),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'purchase_receipt',
+            id: id(0x607),
+            label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.receipt_voided',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { reason: 'Salah pesanan' },
       },
       // One of them set aside as damaged, and an owner bringing it back.
       {
@@ -545,6 +593,23 @@ function journey(world: ChainWorld): OpSpec[] {
           qty: 1,
           source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
         },
+      },
+      // Recorded at the wrong store: its part leaves stock again and an owner here voids it.
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x723),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
+        },
+      },
+      {
+        type: 'inventory.transfer_arrival_voided',
+        entityType: 'inventory_transfer_arrival',
+        entityId: arrival,
+        payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
       },
     ];
   };

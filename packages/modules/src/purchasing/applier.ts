@@ -84,6 +84,9 @@ export const purchasingReceiptsTable: ProjectionTableManifest = {
     note: 'text',
     user_id: 'text',
     at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+    void_reason: 'text',
   },
   primaryKey: ['id'],
   entityType: PURCHASING_RECEIPT_ENTITY,
@@ -269,6 +272,9 @@ export const orderReceivedApplier: Applier = async (db, op) => {
       note: payload.note,
       userId: op.userId,
       at: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+      voidReason: null,
     })
     .execute();
   await db
@@ -283,6 +289,17 @@ export const orderReceivedApplier: Applier = async (db, op) => {
         qty: line.qty,
       })),
     )
+    .execute();
+};
+
+/** A delivery voided by an owner: it stays on the order, marked; its parts leave in their own ops. */
+export const receiptVoidedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ readonly reason: string | null }>(op);
+  await db
+    .updateTable('purchasingReceipts')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: payload.reason })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
     .execute();
 };
 

@@ -16,7 +16,8 @@
     "returnSent": "Return to supplier recorded",
     "returnSettled": "Return outcome recorded",
     "supplierCredited": "Supplier credit recorded",
-    "supplierWordsKept": "Supplier’s nota wording kept"
+    "supplierWordsKept": "Supplier’s nota wording kept",
+    "receiptVoided": "Delivery receipt voided"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -53,7 +54,9 @@
     "moreThanOut": "That is more than is still with the supplier.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
-    "moneyNotRecorded": "This payment is saved only together with its money in Kas."
+    "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
+    "receiptNotFound": "This delivery is not in this store.",
+    "receiptVoided": "This delivery has already been voided."
   },
   "stage": {
     "draft": "Draft",
@@ -79,7 +82,8 @@
     "cancel": "Cancel order",
     "deleteDraft": "Delete draft",
     "fillPrice": "Add price",
-    "fixPrice": "Change price"
+    "fixPrice": "Change price",
+    "more": "More"
   },
   "list": {
     "title": "Purchasing",
@@ -97,21 +101,24 @@
   "order": {
     "title": "Order",
     "lines": "Parts",
-    "receipts": "Received",
+    "receipts": "History",
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
     "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptTitle": "Received: {count} items",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Received: {count} parts",
+    "receiptLine": "{name} × {qty}",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
-    "costUnpriced": "{count} parts have no price yet",
-    "returnOver": "Return the extra"
+    "costUnpriced": "{count} items have no buy price yet",
+    "returnOver": "Return the extra",
+    "receiptVoidedTitle": "Receipt voided",
+    "voidedBadge": "Voided",
+    "voidReason": "Reason: {reason}"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -240,7 +247,7 @@
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
     "drafted": "Draft saved.",
-    "received": "Parts received. The stock went up.",
+    "received": "Items added to stock.",
     "cancelled": "Order cancelled.",
     "supplierSaved": "Supplier saved.",
     "supplierArchived": "Supplier archived.",
@@ -250,7 +257,8 @@
     "billSaved": "Bill saved.",
     "billVoided": "Bill voided.",
     "paid": "Payment recorded.",
-    "paymentVoided": "Payment cancelled."
+    "paymentVoided": "Payment cancelled.",
+    "receiptVoided": "Receipt voided."
   },
   "desk": {
     "col": {
@@ -477,5 +485,11 @@
     "pickPart": "Pick a part",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}"
+  },
+  "receiptVoid": {
+    "action": "Void last delivery",
+    "title": "Void receipt",
+    "hint": "Stock goes down by {count} and the order waits for these parts again.",
+    "confirm": "Void delivery"
   }
 }

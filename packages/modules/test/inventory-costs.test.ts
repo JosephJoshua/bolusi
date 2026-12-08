@@ -6,7 +6,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { serverStockCost } from '../src/index.js';
 import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 import type { ItemCostRow } from '../src/inventory/queries.js';
@@ -67,7 +69,7 @@ async function placed(h: RepairHarness) {
     },
     h.storeOwnerId,
   )) as { orderId: string };
-  return { lcd, battery, orderId };
+  return { lcd, battery, orderId, supplierId };
 }
 
 async function cost(h: RepairHarness, itemId: string): Promise<ItemCostRow> {
@@ -96,6 +98,7 @@ describe('the average cost fold', () => {
     counted: null,
     unitCost: null,
     useKind: null,
+    useId: null,
     ...extra,
   });
 
@@ -438,5 +441,163 @@ describe("what a servisan's parts cost", () => {
     await expectRefused(s.costs(h.cashierId), 'PERMISSION_DENIED');
     costsHere = false;
     await expect(s.costs()).rejects.toMatchObject({ code: 'NOT_ON_DEVICE' });
+  });
+});
+
+describe('a delivery the server prices from its bill', () => {
+  const SYSTEM_USER = '01920000-0000-7000-8000-00000000c0de';
+
+  /** A bill for the whole order, then a Kasir counting 2 LCDs in: a device holding no bills. */
+  async function billedThenReceived(h: RepairHarness) {
+    const { lcd, battery, orderId, supplierId } = await placed(h);
+    const billed = {
+      charges: 15_000,
+      lines: [
+        { itemId: lcd, qty: 3, unitPrice: 180_000 },
+        { itemId: battery, qty: 2, unitPrice: 60_000 },
+      ],
+    };
+    const { billId } = (await h.purchasing(
+      'recordBill',
+      {
+        supplierId,
+        orderId,
+        supplierRef: null,
+        billedOn: Date.UTC(2026, 10, 20),
+        dueOn: null,
+        note: null,
+        ...billed,
+      },
+      h.ownerId,
+    )) as { billId: string };
+    await h.purchasing('receiveOrder', { orderId, lines: [{ itemId: lcd, qty: 2 }] }, h.cashierId);
+    const row = (await orderCosts(h, orderId))[0]!;
+    const stock = (await h.ownOps()).filter((op) => op.type === 'inventory.stock_received').at(-1)!;
+    // What the server would sign: the movement's price, by the system's own user.
+    const systemOp = (unitCost: number): SignedOperation => ({
+      ...stock,
+      type: 'inventory.stock_costed',
+      entityType: 'inventory_cost',
+      entityId: row.movementId,
+      userId: SYSTEM_USER,
+      payload: { itemId: lcd, unitCost },
+    });
+    return { lcd, orderId, billId, billed, row, systemOp };
+  }
+
+  test("the Kasir's delivery comes in unpriced; the server's price is what a bill save gives", async () => {
+    const h = await harness(7320);
+    const { lcd, billed, row } = await billedThenReceived(h);
+    expect(row.unitCost).toBeNull();
+    const expected = landedCosts([billed]).get(lcd)!;
+    expect(
+      await serverStockCost(h.db, { tenantId: h.tenantId, storeId: h.storeId }, row.movementId),
+    ).toEqual({ itemId: lcd, unitCost: expected });
+  });
+
+  test('the rule takes that price from the system author only, and nothing else', async () => {
+    const h = await harness(7321);
+    const { lcd, billed, systemOp } = await billedThenReceived(h);
+    const price = landedCosts([billed]).get(lcd)!;
+    const nobody = { holdsPermission: () => Promise.resolve(false) };
+    await expect(
+      h.checkRule(systemOp(price), undefined, { ...nobody, bySystem: true }),
+    ).resolves.toBeUndefined();
+    await expectRefused(
+      h.checkRule(systemOp(price + 1), undefined, { ...nobody, bySystem: true }),
+      'PERMISSION_DENIED',
+      'inventory.refusal.costNotYours',
+    );
+    // The same op pushed by a device: its author may not price it.
+    await expectRefused(
+      h.checkRule(systemOp(price), undefined, nobody),
+      'PERMISSION_DENIED',
+      'inventory.refusal.costNotYours',
+    );
+  });
+
+  test('no price when the bill is voided, or once someone priced the delivery', async () => {
+    const h = await harness(7322);
+    const { billId, row, orderId } = await billedThenReceived(h);
+    await h.purchasing('voidBill', { billId, reason: 'Salah nota' }, h.ownerId);
+    const scope = { tenantId: h.tenantId, storeId: h.storeId };
+    expect(await serverStockCost(h.db, scope, row.movementId)).toBeNull();
+    await h.runInventory('priceStock', { movementId: row.movementId, unitCost: 1 }, h.ownerId);
+    expect((await orderCosts(h, orderId))[0]!.unitCost).toBe(1);
+    expect(await serverStockCost(h.db, scope, row.movementId)).toBeNull();
+  });
+});
+
+describe('Harga modal awal: the opening cost of stock that was counted, not bought', () => {
+  async function counted(h: RepairHarness) {
+    const { itemIds } = (await h.runInventory(
+      'addItems',
+      { items: [{ name: 'LCD Oppo A5s', counted: 5 }] },
+      h.storeOwnerId,
+    )) as { itemIds: string[] };
+    return itemIds[0]!;
+  }
+
+  test('an owner sets it on counted stock with no cost; the average starts there', async () => {
+    const h = await harness(7330);
+    const itemId = await counted(h);
+    const before = await cost(h, itemId);
+    expect(before.average).toBeNull();
+    expect(before.openingFrom).not.toBeNull();
+    await h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.ownerId);
+    const after = await cost(h, itemId);
+    expect(after).toMatchObject({ average: 150_000, unpriced: 0, openingFrom: null });
+    const op = (await h.ownOps()).find((o) => o.type === 'inventory.opening_cost_set')!;
+    expect(op).toMatchObject({
+      entityType: 'inventory_cost',
+      entityId: before.openingFrom,
+      payload: { itemId, unitCost: 150_000 },
+    });
+  });
+
+  test('only someone who reads costs, only once, and only on a count', async () => {
+    const h = await harness(7331);
+    const itemId = await counted(h);
+    await expectRefused(
+      h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.ownerId);
+    // Once a cost exists, the command finds nothing to set and the rule refuses a forged one.
+    await expectRefused(
+      h.runInventory('setOpeningCost', { itemId, unitCost: 1 }, h.ownerId),
+      'VALIDATION_FAILED',
+    );
+    const op = (await h.ownOps()).find((o) => o.type === 'inventory.opening_cost_set')!;
+    const { lcd, orderId } = await placed(h);
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 1, unitCost: 100 }] },
+      h.storeOwnerId,
+    );
+    const count = (await h.ownOps()).filter((o) => o.type === 'inventory.stock_counted').at(-1)!;
+    await expectRefused(
+      h.checkRule({ ...op, entityId: count.entityId, payload: { itemId: lcd, unitCost: 5 } }),
+      'VALIDATION_FAILED',
+      'inventory.refusal.openingCostTaken',
+    );
+    const received = (await orderCosts(h, orderId))[0]!.movementId;
+    await expectRefused(
+      h.checkRule({ ...op, entityId: received, payload: { itemId: lcd, unitCost: 5 } }),
+      'ENTITY_NOT_FOUND',
+      'inventory.refusal.notCounted',
+    );
+  });
+
+  test('the fold: a priced count starts the average, a later delivery mixes in', () => {
+    const base = { place: 'stock', fromPlace: null, useKind: null, useId: null } as const;
+    const fold = foldCost([
+      { ...base, id: 'a', at: 1, kind: 'counted', qty: 5, counted: 5, unitCost: 100 },
+      { ...base, id: 'b', at: 2, kind: 'taken', qty: -1, counted: null, unitCost: null },
+      { ...base, id: 'c', at: 3, kind: 'received', qty: 4, counted: null, unitCost: 200 },
+    ]);
+    expect(fold.at.get('b')).toBe(100);
+    // (4 × 100 + 4 × 200) ÷ 8 = 150.
+    expect(fold.average).toBe(150);
   });
 });

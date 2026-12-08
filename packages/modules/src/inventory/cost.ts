@@ -6,11 +6,13 @@
 // Movements run in the order stock does (queries.ts `stockByPart`): by when they happened on the
 // phone, then by id. A count sets what is on hand in its place and keeps the average. A take, a
 // put-back, a send to another store or a supplier, or a move between places moves stock at the
-// average, as do parts coming back (a cancelled transfer, a return the supplier refused or
-// replaced) unless a price was typed for them. A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
+// average (a count priced as Modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
+// replaced) unless a price was typed for them. Parts arriving from another store are a receipt
+// whose price the server records: the sender's average when they left (transfers/sources.ts). A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
 // + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
 // average yet, its price becomes the average. A receipt with no price yet adds stock at the average,
-// and says so: the average is then not complete.
+// and says so: the average is then not complete. A receipt an owner voided, and the movement that
+// took its parts back out, move stock only: the average is as if it never came.
 import {
   placeQty,
   RESTOCK_SOURCE_KINDS,
@@ -31,10 +33,12 @@ export interface CostMovement {
   readonly fromPlace: StockPlace | null;
   /** For a count: how many were counted. */
   readonly counted: number | null;
-  /** For a receipt: what a piece cost, or null while nobody has typed it. */
+  /** For a receipt (or a count given Modal awal): what a piece cost, or null. */
   readonly unitCost: number | null;
   /** For a receipt: where it came from. The store's own parts coming back come in at the average. */
   readonly useKind: string | null;
+  /** The source's or use's id: a voided receipt's reversal names the receipt it takes back out. */
+  readonly useId: string | null;
 }
 
 function restocks(movement: CostMovement): boolean {
@@ -65,6 +69,10 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
   const move = (movement: CostMovement) => {
     for (const place of STOCK_PLACES) held.set(place, held.get(place)! + placeQty(movement, place));
   };
+  // Receipts an owner voided, by source id: their parts come and go without touching the average.
+  const voided = new Set(
+    ordered.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
+  );
   let average: number | null = null;
   let unpriced = 0;
   const at = new Map<string, number | null>();
@@ -72,16 +80,21 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     switch (movement.kind) {
       case 'counted':
         held.set(movement.place, movement.counted ?? held.get(movement.place)! + movement.qty);
+        // Modal awal: counted stock's price starts the average, never moves one.
+        if (movement.unitCost !== null && average === null) average = movement.unitCost;
         break;
       case 'taken':
       case 'put_back':
       case 'sent':
       case 'moved':
+      case 'reversed':
         move(movement);
         break;
       case 'received': {
         const onHand = total();
-        if (restocks(movement) && movement.unitCost === null) {
+        if (movement.useId !== null && voided.has(movement.useId)) {
+          // Voided: as if it never came.
+        } else if (restocks(movement) && movement.unitCost === null) {
           // Parts back from a transfer or a return, or a supplier's replacement: at the average.
         } else if (movement.unitCost === null) {
           unpriced += 1;
@@ -105,6 +118,26 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     at.set(movement.id, average);
   }
   return { average, unpriced, at };
+}
+
+/**
+ * The count Modal awal goes on: the first count that found stock, while nothing has a cost
+ * here yet (no price on any movement but a voided receipt, no average). Undefined otherwise.
+ */
+export function openingCount<T extends CostMovement>(
+  movements: readonly T[],
+  fold: Pick<CostFold, 'average'>,
+): T | undefined {
+  const voided = new Set(
+    movements.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
+  );
+  const priced = movements.some(
+    (m) => m.unitCost !== null && !(m.useId !== null && voided.has(m.useId)),
+  );
+  if (fold.average !== null || priced) return undefined;
+  return movements
+    .filter((m) => m.kind === 'counted' && m.place === 'stock' && (m.counted ?? 0) > 0)
+    .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))[0];
 }
 
 /**

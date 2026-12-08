@@ -9,7 +9,12 @@ import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
 import { overStockHint } from '../take-part.js';
-import { useReceiveTransfer, useSendTransfer, useSettleTransfer } from '../transfers/actions.js';
+import {
+  useReceiveTransfer,
+  useSendTransfer,
+  useSettleTransfer,
+  useVoidArrival,
+} from '../transfers/actions.js';
 import {
   EMPTY_SEND,
   addSendLine,
@@ -24,7 +29,7 @@ import {
   type SendDraft,
 } from '../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
-import type { TransferDetailRow } from '../transfers/queries.js';
+import type { TransferArrivalRow, TransferDetailRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { QtyField } from './fields.js';
 import { receiveCaption } from '../transfers/view.js';
@@ -296,6 +301,46 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
           data-testid={`${testId}.reason`}
         />
       )}
+    </TaskDialog>
+  );
+}
+
+/** Batalkan penerimaan: an arrival recorded by mistake, with why. It stays in the history. */
+export function VoidArrivalDialog({
+  transfer,
+  arrival,
+  onClose,
+  onDone,
+}: TransferTaskProps & { readonly arrival: TransferArrivalRow }): React.JSX.Element {
+  const form = useVoidArrival(transfer, arrival, onDone);
+  const { runner, reason, setReason, save } = form;
+  const testId = 'inventory.desk.voidArrival';
+  return (
+    <TaskDialog
+      title={ti('inventory.transfer.voidArrival.title')}
+      description={form.reference}
+      runner={runner}
+      dirty={reason.trim() !== ''}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.transfer.voidArrival.confirm')}
+      destructive
+      onSubmit={save}
+      submitDisabled={!form.ready}
+      hint={form.ready ? null : ti('inventory.transfer.voidArrival.reasonFirst')}
+      size="sm"
+      testId={testId}
+    >
+      <p className="text-body text-text">{form.summary}</p>
+      <p className="text-body text-text-muted">{form.consequence}</p>
+      <TextArea
+        label={ti('inventory.transfer.voidArrival.reason')}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        maxLength={MAX_TRANSFER_NOTE}
+        rows={2}
+        data-testid={`${testId}.reason`}
+      />
     </TaskDialog>
   );
 }

@@ -85,6 +85,7 @@ export function createSyncRouter(deps: ServerDeps) {
             ...(deps.detectConflicts === undefined
               ? {}
               : { detectConflicts: deps.detectConflicts }),
+            ...(deps.priceStock === undefined ? {} : { priceStock: deps.priceStock }),
             ...(deps.onConflictSurfaced === undefined
               ? {}
               : { onConflictSurfaced: deps.onConflictSurfaced }),
