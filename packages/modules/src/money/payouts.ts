@@ -4,10 +4,15 @@
 // owner's own money), so Kas reads "Bayar supplier" or "Kasbon", the account and an amount,
 // nothing more.
 //
-// The ledger's side is recorded under the record's own id and only as that record says: the same
-// account, the same amount, by the same person, still standing. So nobody takes money out this way
-// without the record behind it, and one record takes money out once. The module list hands each
-// payout kind's source in, as it does document sources (documents.ts), so dependencies point down.
+// The ledger's side is recorded first, under the record's own id, and stands on its own: money
+// out of a drawer its author uses or a bank account the store uses, with the record's own
+// permission and limit; money into a bank only by the owners. The record follows it in the same
+// command, and its rule requires this entry exactly as it says (the amount, the account, the same
+// person), so no record says money moved that did not. A cancel goes the same way: the ledger's
+// side first, then the record, which requires it. One exception: a kasbon installment held back
+// from pay, and the month's pay itself, are recorded first, and their ledger side checks them.
+// The module list hands each payout kind's source in, as it does document sources (documents.ts),
+// so dependencies point down.
 import type { Kysely } from 'kysely';
 
 import type { PAYOUT_KINDS } from './constants.js';
@@ -38,8 +43,22 @@ export interface MoneyPayoutSource {
    * record, so whoever may make the record moves its money with it.
    */
   readonly permission: string;
-  /** The record in this store, or null when there is none. */
-  find(db: Kysely<never>, lookup: PayoutLookup): Promise<PayoutRecord | null>;
+  /** Who may cancel the ledger's side: the permission that cancels the record. */
+  readonly voidPermission: string;
+  /**
+   * Accounts besides drawers and bank accounts this kind moves, each with the permission it also
+   * needs (null: the kind's own permission is enough), such as the owner's capital for a supplier.
+   */
+  readonly otherAccounts?: Readonly<Record<string, string | null>>;
+  /**
+   * For a month's pay and the installment held back from it: the record goes first, and the
+   * ledger's side for an account `follows` matches the record `find` reads.
+   */
+  readonly recordFirst?: {
+    follows(account: string): boolean;
+    /** The record in this store, or null when there is none. */
+    find(db: Kysely<never>, lookup: PayoutLookup): Promise<PayoutRecord | null>;
+  };
 }
 
 /** Where each kind of payout's records live. */

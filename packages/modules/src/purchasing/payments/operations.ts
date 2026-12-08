@@ -1,7 +1,7 @@
 // The supplier payment op types. Store-scoped, and read only with "Tagihan supplier": who the store
-// paid, how much and from where is the owner's, so a store device holds none of it. Paid from the
-// drawer, the same command also records money's `money.supplier_paid` under the payment's id, so
-// the drawer's book (and only it) shows the cash leaving.
+// paid, how much and from where is the owner's, so a store device holds none of it. The same command
+// first records money's `money.supplier_paid` under the payment's id, so the account's book shows
+// the money leaving, and the payment requires it.
 import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
@@ -50,8 +50,11 @@ export const PAYMENT_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<PurchasingDatabase>>
 > = {
   [PURCHASING_OP.supplierPaid]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    schemaVersion: 2,
     payload: supplierPaidPayload,
+    payloadByVersion: { 1: supplierPaidPayload },
+    minPushVersion: 2,
     reversal: 'Cancelled by purchasing.supplier_payment_voided.',
     apply: supplierPaidApplier,
     rule: supplierPaidRule,
@@ -60,8 +63,11 @@ export const PAYMENT_OPERATIONS: Readonly<
     entityType: PURCHASING_PAYMENT_ENTITY,
   },
   [PURCHASING_OP.supplierPaymentVoided]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    schemaVersion: 2,
     payload: supplierPaymentVoidedPayload,
+    payloadByVersion: { 1: supplierPaymentVoidedPayload },
+    minPushVersion: 2,
     reversal: 'Final: a payment cancelled by mistake is recorded again instead.',
     apply: supplierPaymentVoidedApplier,
     rule: supplierPaymentVoidedRule,

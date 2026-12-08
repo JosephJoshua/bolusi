@@ -34,7 +34,8 @@
     "writeOffOwners": "Only an owner can write off a kasbon.",
     "otherStore": "This setting belongs to another store.",
     "overLimit": "Above your kasbon limit. Ask a store owner to approve it.",
-    "bankOwners": "Only an owner can record a repayment into a bank account."
+    "bankOwners": "Only an owner can record a repayment into a bank account.",
+    "moneyNotRecorded": "This record is saved only together with its money in Kas."
   },
   "place": {
     "title": "Pay"

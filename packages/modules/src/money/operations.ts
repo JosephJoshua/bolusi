@@ -236,24 +236,38 @@ export function createMoneyOperations(
     voidType: string,
     reversal: { readonly record: string; readonly voided: string },
   ): Record<string, OperationDeclaration<MoneyDatabase>> {
-    const permission = payouts[kind].permission;
+    const { permission, voidPermission } = payouts[kind];
+    const payload = kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload;
+    // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged.
+    const version =
+      kind === 'salary_paid'
+        ? { schemaVersion: 1 }
+        : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
+    const voidVersion =
+      kind === 'salary_paid'
+        ? { schemaVersion: 1 }
+        : {
+            schemaVersion: 2,
+            minPushVersion: 2,
+            payloadByVersion: { 1: paymentVoidedPayload },
+          };
     return {
       [recordType]: {
         ...entry,
-        schemaVersion: 1,
-        payload: kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload,
+        ...version,
+        payload,
         reversal: reversal.record,
         rule: rules.payoutRule(kind),
         permission,
         read: MONEY_PERMISSION.read,
       },
       [voidType]: {
-        schemaVersion: 1,
+        ...voidVersion,
         payload: paymentVoidedPayload,
         reversal: reversal.voided,
         apply: payoutVoidedApplier(kind),
         rule: rules.payoutVoidedRule(kind),
-        permission,
+        permission: voidPermission,
         read: MONEY_PERMISSION.read,
         entityType: MONEY_ENTRY_ENTITY,
       },

@@ -2,7 +2,8 @@
 // the server on push; the commands only work out what the screens leave to the app (the commission
 // a payout pays, the installment it can take) and record the ops that go together. Money a record
 // moves goes into the money ledger with it, under the record's own id (money payouts.ts), so Kas
-// shows it and the drawer's book stays right.
+// shows it and the drawer's book stays right: first, so the record's rule can require it, except
+// for a month's pay and its installment, whose ledger side follows them.
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
@@ -147,7 +148,7 @@ export async function giveAdvanceHandler(
     amount: input.amount,
     account: input.account,
   });
-  return { ops: [op, money], result: { advanceId } };
+  return { ops: [money, op], result: { advanceId } };
 }
 
 export const repayAdvanceInput = z
@@ -182,7 +183,7 @@ export function repayAdvanceHandler(
     amount: input.amount,
     account: input.account,
   });
-  return { ops: [op, money], result: { repaymentId } };
+  return { ops: [money, op], result: { repaymentId } };
 }
 
 export const writeOffAdvanceInput = z.object({ userId: zUserId, reason: zReason }).strict();
@@ -214,7 +215,7 @@ export async function writeOffAdvanceHandler(
     amount: balance,
     account: repaymentAccountOf(WRITTEN_OFF),
   });
-  return { ops: [op, money], result: { repaymentId } };
+  return { ops: [money, op], result: { repaymentId } };
 }
 
 export const voidInput = z.object({ id: z.string().min(1), reason: zReason }).strict();
@@ -231,7 +232,7 @@ export function voidAdvanceHandler(
     payload: { reason: input.reason },
   });
   const money = moneyOp(ctx, MONEY_OP.kasbonGrantedVoided, input.id, { reason: input.reason });
-  return { ops: [op, money], result: null };
+  return { ops: [money, op], result: null };
 }
 
 export function voidRepaymentHandler(
@@ -245,7 +246,7 @@ export function voidRepaymentHandler(
     payload: { reason: input.reason },
   });
   const money = moneyOp(ctx, MONEY_OP.kasbonSettledVoided, input.id, { reason: input.reason });
-  return { ops: [op, money], result: null };
+  return { ops: [money, op], result: null };
 }
 
 // ── payouts ──────────────────────────────────────────────────────────────────────────────────

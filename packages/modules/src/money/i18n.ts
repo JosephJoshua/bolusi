@@ -452,6 +452,7 @@ export const MONEY_KEYS = [
   'money.kas.kasbonSettled',
   'money.kas.salaryPaid',
   'money.refusal.payoutNotFound',
+  'money.refusal.payoutNotAllowed',
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];

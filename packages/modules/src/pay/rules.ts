@@ -10,6 +10,8 @@
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
 //   never more than what is owed back; its kasbon installment never more than the balance; what
 //   leaves the account is exactly salary + commission − installment, never below zero.
+// - A kasbon, a repayment and their cancels follow their money in Kas, recorded first in the same
+//   command (money payouts.ts): exactly that amount, account and person, or its cancel.
 // - A payout's installment is a repayment of its own, recorded with it and only as it says.
 // - A cancel stays as history and is never cancelled again. One paid from the drawer is not
 //   cancelled once a later count of that drawer was settled: the owner already put that book right.
@@ -21,11 +23,14 @@ import type { SignedOperation } from '@bolusi/schemas';
 import {
   CASH_ACCOUNT,
   DRAWER_KIND,
+  MONEY_ENTRY_ENTITY,
   MONEY_PERMISSION,
   paymentAccountIdOf,
 } from '../money/constants.js';
+import type { PayoutKind } from '../money/payouts.js';
 import {
   isDrawerAccount,
+  payoutEntryMatches,
   requireDrawerUse,
   settledCountAfter,
   usableAccount,
@@ -42,6 +47,7 @@ import {
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
+import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
 
 type Rule = OpRule<PayDatabase>;
@@ -73,6 +79,7 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'otherStore',
   'overLimit',
   'bankOwners',
+  'moneyNotRecorded',
 ] as const);
 const { refuse } = PAY_REFUSALS;
 
@@ -159,6 +166,24 @@ async function requireNew(
   }
 }
 
+/**
+ * The money a kasbon or a repayment moves is recorded first, in the same command (money
+ * payouts.ts): this record follows it exactly, or its cancel follows the money's.
+ */
+async function requireMoney(
+  db: Db,
+  op: SignedOperation,
+  expected:
+    | { readonly kind: PayoutKind; readonly amount: number; readonly account: string }
+    | { readonly kind: PayoutKind; readonly voided: true },
+): Promise<void> {
+  if (await payoutEntryMatches(db as unknown as Kysely<MoneyDatabase>, op, expected)) return;
+  throw refuse('moneyNotRecorded', {
+    code: 'VALIDATION_FAILED',
+    details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+  });
+}
+
 /** Not once a later count of the drawer it came from or went into was settled. */
 async function requireDrawerOpen(
   db: Db,
@@ -222,6 +247,11 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
       },
     });
   }
+  await requireMoney(ctx.db, op, {
+    kind: 'kasbon_granted',
+    amount: payload.amount,
+    account: payload.account,
+  });
 };
 
 export const advanceSettledRule: Rule = async (op, ctx) => {
@@ -283,6 +313,11 @@ export const advanceSettledRule: Rule = async (op, ctx) => {
       details: { field: 'amount', issue: `at most ${balance}` },
     });
   }
+  await requireMoney(ctx.db, op, {
+    kind: 'kasbon_settled',
+    amount: payload.amount,
+    account: repaymentAccountOf(payload.via),
+  });
 };
 
 export const advanceVoidedRule: Rule = async (op, { db }) => {
@@ -310,6 +345,7 @@ export const advanceVoidedRule: Rule = async (op, { db }) => {
     });
   }
   await requireDrawerOpen(db, op, advance.account, Number(advance.createdAt), PAY_ADVANCE_ENTITY);
+  await requireMoney(db, op, { kind: 'kasbon_granted', voided: true });
 };
 
 export const repaymentVoidedRule: Rule = async (op, { db }) => {
@@ -345,6 +381,7 @@ export const repaymentVoidedRule: Rule = async (op, { db }) => {
     return;
   }
   await requireDrawerOpen(db, op, repayment.via, Number(repayment.createdAt), PAY_REPAYMENT_ENTITY);
+  await requireMoney(db, op, { kind: 'kasbon_settled', voided: true });
 };
 
 // ── payouts ──────────────────────────────────────────────────────────────────────────────────

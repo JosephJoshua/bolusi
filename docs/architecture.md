@@ -237,6 +237,10 @@ the counter returns at most the overpayment through the account it came in by
 (payments cover the bill in the order they came in, `overpaidByAccount`), nobody
 refunds more than was paid, and lowering a bill, voiding a payment or settling a
 cash difference are owners'. Settling a cash difference always names its count.
+Money another module's record moves (a kasbon, a repayment, a supplier payment,
+and their cancels) is recorded first under the record's id and stands alone;
+the record's rule then requires that entry exactly (`payoutEntryMatches`), so a
+record never says money moved that did not (`money/payouts.ts`).
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).

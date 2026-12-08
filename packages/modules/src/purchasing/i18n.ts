@@ -301,6 +301,7 @@ export const PURCHASING_KEYS = [
   'purchasing.refusal.paymentNotFound',
   'purchasing.refusal.paymentVoided',
   'purchasing.refusal.drawerSettled',
+  'purchasing.refusal.moneyNotRecorded',
   'purchasing.opType.returnSent',
   'purchasing.opType.returnSettled',
   'purchasing.opType.supplierCredited',

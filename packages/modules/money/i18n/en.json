@@ -58,12 +58,13 @@
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
     "incomeNotAllowed": "You may not record other money in.",
     "cashOutNeedsApproval": "Taking out more than this drawer’s limit needs the store owner’s approval.",
-    "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it.",
+    "payoutNotFound": "This money is recorded only as its pay record says.",
     "receiptRequired": "A store cost needs a photo of its receipt.",
     "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",
     "notCheckable": "This payment needs no check against the statement.",
-    "alreadyChecked": "This payment is already marked that way."
+    "alreadyChecked": "This payment is already marked that way.",
+    "payoutNotAllowed": "You may not record this money."
   },
   "method": {
     "cash": "Cash",

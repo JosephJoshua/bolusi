@@ -6,6 +6,8 @@
 //   the supplier's credit (balances.ts), as money paid ahead of any bill is.
 // - It comes from one of the store's drawers that the payer uses, one of its bank (transfer)
 //   accounts, or the owner's own money.
+// - It follows its money in Kas, recorded first in the same command (money payouts.ts): exactly
+//   that amount, from that account, by the same person. Its cancel follows the money's cancel.
 // - A cancelled payment stays as history and is never cancelled again. One paid from a drawer is
 //   not cancelled once a later count of that drawer was settled: the owner already put that book
 //   right, and the drawer's side (money.supplier_payment_voided) would be refused.
@@ -14,9 +16,15 @@ import type { Kysely } from 'kysely';
 import type { OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { CASH_ACCOUNT, DRAWER_KIND, paymentAccountIdOf } from '../../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  DRAWER_KIND,
+  MONEY_ENTRY_ENTITY,
+  paymentAccountIdOf,
+} from '../../money/constants.js';
 import {
   isDrawerAccount,
+  payoutEntryMatches,
   requireDrawerUse,
   settledCountAfter,
   usableAccount,
@@ -27,6 +35,7 @@ import { PURCHASING_BILL_ENTITY, PURCHASING_PAYMENT_ENTITY, OWNER_FUNDS } from '
 import { PURCHASING_REFUSALS, alreadyRecorded, requireSupplier } from '../rules.js';
 import type { PurchasingDatabase } from '../schema.js';
 import type { PaymentDetails } from './applier.js';
+import { payoutAccountOf } from './payout.js';
 
 type Rule = OpRule<PurchasingDatabase>;
 type Ctx = Parameters<Rule>[1];
@@ -95,6 +104,20 @@ async function requireSource(ctx: Ctx, op: SignedOperation, source: string): Pro
   await requireDrawerUse(ctx as unknown as DrawerCtx, op, source);
 }
 
+/** The ledger's side of this payment, recorded first (money payouts.ts): as given, or cancelled. */
+async function requireMoney(
+  db: Db,
+  op: SignedOperation,
+  expected: { readonly amount: number; readonly account: string } | { readonly voided: true },
+): Promise<void> {
+  const moneyDb = db as unknown as Kysely<MoneyDatabase>;
+  if (await payoutEntryMatches(moneyDb, op, { kind: 'supplier_paid', ...expected })) return;
+  throw refuse('moneyNotRecorded', {
+    code: 'VALIDATION_FAILED',
+    details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+  });
+}
+
 export const supplierPaidRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const taken = await db
@@ -107,6 +130,7 @@ export const supplierPaidRule: Rule = async (op, ctx) => {
   await requireSupplier(db, op, payload.supplierId);
   if (payload.billId !== null) await requireBill(db, op, payload.billId, payload.supplierId);
   await requireSource(ctx, op, payload.source);
+  await requireMoney(db, op, { amount: payload.amount, account: payoutAccountOf(payload.source) });
 };
 
 export const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
@@ -138,4 +162,5 @@ export const supplierPaymentVoidedRule: Rule = async (op, { db }) => {
       details: { entityType: PURCHASING_PAYMENT_ENTITY, entityId: op.entityId },
     });
   }
+  await requireMoney(db, op, { voided: true });
 };

@@ -31,6 +31,7 @@ import {
   type CashMoveKind,
   type CategoryKind,
   isCashOut,
+  PAYOUT_DIRECTION,
   paymentAccountIdOf,
   referenceRequired,
   type MoneyAccountKind,
@@ -38,7 +39,7 @@ import {
 } from './constants.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
-import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
+import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -78,6 +79,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notCheckable',
     'alreadyChecked',
     'payoutNotFound',
+    'payoutNotAllowed',
     'notADrawer',
     'drawerNotYours',
     'sameDrawer',
@@ -735,6 +737,35 @@ async function requireNoLaterSettledCount(
   }
 }
 
+/**
+ * Whether the ledger's side a record follows is there (payouts.ts): the entry under the record's own
+ * id, of the payout's kind, by the record's author, for exactly `amount` through `account`, still
+ * standing; or, for a record being cancelled, cancelled first. Pay's and purchasing's rules require
+ * it, so no record says money moved that did not.
+ */
+export async function payoutEntryMatches(
+  db: Db,
+  op: SignedOperation,
+  expected:
+    | { readonly kind: PayoutKind; readonly amount: number; readonly account: string }
+    | { readonly kind: PayoutKind; readonly voided: true },
+): Promise<boolean> {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['kind', 'amount', 'account', 'createdBy', 'voidedBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (entry?.kind !== expected.kind) return false;
+  if ('voided' in expected) return entry.voidedBy !== null;
+  return (
+    entry.voidedBy === null &&
+    entry.createdBy === op.userId &&
+    entry.account === expected.account &&
+    Number(entry.amount) === expected.amount
+  );
+}
+
 export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
   async function requireDocument(db: Db, op: SignedOperation, document: MoneyDocument) {
     const source = sources[document.kind];
@@ -1241,9 +1272,13 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
   };
 
-  /** The record behind a payout, in this store, as its module's `find` reads it. */
-  async function payoutOf(db: Db, op: SignedOperation, kind: PayoutKind) {
-    const record = await payouts[kind].find(db as unknown as Kysely<never>, {
+  /** The record a payout follows, in this store, as its module's `find` reads it. */
+  async function payoutOf(
+    db: Db,
+    op: SignedOperation,
+    recordFirst: NonNullable<MoneyPayoutSource['recordFirst']>,
+  ) {
+    const record = await recordFirst.find(db as unknown as Kysely<never>, {
       tenantId: op.tenantId,
       storeId: storeOf(op),
       id: op.entityId,
@@ -1258,11 +1293,57 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   }
 
   /**
-   * Money moved for another module's record (a supplier payment, a kasbon, a month's pay): only
-   * exactly as that record says (the account, the amount), by the same person, once, from a drawer
-   * only they may use. The drawer may
-   * go below zero here: the server records cash as it really moved, and the paying command stops it
-   * on a device that sees the drawer.
+   * Which account a payout moves, alone: a drawer its author uses, a bank account this store uses
+   * (into one only by the owners, as no count checks it), or an account its kind names, such as the
+   * owner's capital for a supplier, with the permission that account needs.
+   */
+  async function requirePayoutAccount(
+    ctx: Parameters<Rule>[1],
+    op: SignedOperation,
+    kind: PayoutKind,
+    account: string,
+  ): Promise<void> {
+    const other = payouts[kind].otherAccounts ?? {};
+    if (Object.hasOwn(other, account)) {
+      const permissionId = other[account] ?? null;
+      if (permissionId !== null && !(await ctx.holdsPermission(op.userId, permissionId))) {
+        throw refuse('payoutNotAllowed', {
+          code: 'PERMISSION_DENIED',
+          details: { permissionId, account },
+        });
+      }
+      return;
+    }
+    const accountKind = await requireAccount(ctx.db, op, account);
+    if (isDrawerKind(accountKind)) {
+      await requireDrawerUse(ctx, op, account);
+      return;
+    }
+    if (accountKind !== 'transfer') {
+      throw refuse('accountNotUsable', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'account', issue: 'a drawer or a bank account', account },
+      });
+    }
+    if (
+      PAYOUT_DIRECTION[kind] === 'in' &&
+      !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))
+    ) {
+      throw refuse('accountMoneyNotAllowed', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
+      });
+    }
+  }
+
+  /**
+   * Money moved for another module's record (a supplier payment, a kasbon, a month's pay), recorded
+   * before that record (payouts.ts), so it stands on its own: once, through an account its author
+   * may use, and money out within their limit for the kind. The record then requires it exactly.
+   * A month's pay and an installment held back from it go the other way: the record first, and the
+   * ledger's side only exactly as it says (the account, the amount), by the same person.
+   * The drawer may go below zero here: the server records cash as it really moved, and the paying
+   * command stops it on a device that sees the drawer.
    */
   const payoutRule =
     (kind: PayoutKind): Rule =>
@@ -1270,7 +1351,15 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       const { db } = ctx;
       const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
       await requireFreshEntry(db, op);
-      const record = await payoutOf(db, op, kind);
+      const { recordFirst } = payouts[kind];
+      if (recordFirst?.follows(account) !== true) {
+        await requirePayoutAccount(ctx, op, kind, account);
+        if (PAYOUT_DIRECTION[kind] === 'out') {
+          await requireWithinLimit(op, ctx, payouts[kind].permission, amount);
+        }
+        return;
+      }
+      const record = await payoutOf(db, op, recordFirst);
       if (
         record.voided ||
         record.account !== account ||
@@ -1286,8 +1375,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     };
 
   /**
-   * The ledger's side of a cancelled record, once the record itself is cancelled. As a cash move's
-   * void, not once a count of the drawer after it was settled.
+   * The ledger's side of a record being cancelled, before the record (which then requires it), or
+   * after it for a month's pay. As a cash move's void, not once a count of the drawer after it was
+   * settled.
    */
   const payoutVoidedRule =
     (kind: PayoutKind): Rule =>
@@ -1307,14 +1397,15 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       if (entry.voidedBy !== null) {
         throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
       }
-      if (!(await payoutOf(db, op, kind)).voided) {
+      // Only a drawer is counted: money through a bank or the owner is cancelled any time.
+      const account = entry.account ?? CASH_ACCOUNT;
+      const { recordFirst } = payouts[kind];
+      if (recordFirst?.follows(account) === true && !(await payoutOf(db, op, recordFirst)).voided) {
         throw refuse('payoutNotFound', {
           code: 'INVALID_TRANSITION',
           details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
         });
       }
-      // Only a drawer is counted: money through a bank or the owner is cancelled any time.
-      const account = entry.account ?? CASH_ACCOUNT;
       if (await isDrawerAccount(db, op, account)) {
         await requireNoLaterSettledCount(db, op, account, Number(entry.createdAt));
       }

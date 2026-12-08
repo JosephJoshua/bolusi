@@ -52,7 +52,8 @@
     "notOnReturn": "Sparepart ini tidak ada di retur ini.",
     "moreThanOut": "Jumlahnya melebihi sparepart yang masih di supplier.",
     "creditNotAllowed": "Hanya yang mencatat tagihan supplier yang dapat mengkreditkan sparepart retur.",
-    "creditMissing": "Nota kredit ini tidak cocok dengan penyelesaian kredit di retur ini."
+    "creditMissing": "Nota kredit ini tidak cocok dengan penyelesaian kredit di retur ini.",
+    "moneyNotRecorded": "Pembayaran ini hanya dapat disimpan bersama uangnya di Kas."
   },
   "stage": {
     "draft": "Draf",

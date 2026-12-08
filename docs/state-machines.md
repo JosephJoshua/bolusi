@@ -184,9 +184,13 @@ Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
 voided until a later count of its drawer is settled. A count records what was
-counted; an owner's adjustment settles that count once. Kasbon, its repayments
-and a month's pay each post with their pay record under the same id and are
-voided as a pair.
+counted; an owner's adjustment settles that count once. Kasbon, its repayments,
+a month's pay and a supplier payment each post with their record under the same
+id and are voided as a pair. The money goes first and its record's rule requires
+it (same amount, account and author; a cancel needs the money's cancel), so a
+record pushed alone is refused; the money alone is held to the record's
+permission and limit. A month's pay and the installment held back from it go
+the other way: the record first, and the money only as it says.
 
 **QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
 check records the payment as the system device), `cancelled` by the counter

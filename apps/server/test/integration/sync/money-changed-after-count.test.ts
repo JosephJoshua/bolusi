@@ -219,10 +219,15 @@ test('a kasbon given from the drawer, dated before a count it reached the server
   await s.pushPc([count(0x51, T0 + 600_000)]);
   await s.pushPhone([
     {
+      ...money('money.kasbon_granted', 0x52, T0 + 1_000, { amount: 40_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+    {
       type: 'pay.advance_granted',
       entityType: 'pay_advance',
       entityId: id(0x52),
       timestamp: T0 + 1_000,
+      schemaVersion: 2,
       payload: {
         userId: staff,
         amount: 40_000,
@@ -231,7 +236,6 @@ test('a kasbon given from the drawer, dated before a count it reached the server
         installment: 10_000,
       },
     },
-    money('money.kasbon_granted', 0x52, T0 + 1_000, { amount: 40_000, account: 'cash' }),
   ]);
   expect(await flagged()).toEqual([id(0x52)]);
 });
