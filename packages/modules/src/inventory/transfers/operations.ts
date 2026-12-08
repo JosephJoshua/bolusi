@@ -4,7 +4,7 @@
 // stock itself moves in inventory's movement ops, next to each of these in the same save.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zUuidV7 } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
@@ -151,6 +151,8 @@ export const TRANSFER_OPERATIONS: Readonly<
   },
   [INVENTORY_OP.transferArrivalVoided]: {
     schemaVersion: 1,
+    // Closes the parts taken back out of stock before it (inventory.receipt_reversed).
+    unit: entityUnit('close'),
     payload: transferArrivalVoidedPayload,
     otherStore: field('fromStoreId'),
     reversal: 'Final: the parts are counted in again as a new arrival when they really come.',

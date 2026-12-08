@@ -160,6 +160,10 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
       return byType.get(type)?.otherStore?.(payload) ?? null;
     },
 
+    unitOf(type) {
+      return byType.get(type)?.unit;
+    },
+
     checkRule: (op, ctx) => registry.checkOpRule(op, ctx),
 
     resolve(type, schemaVersion) {

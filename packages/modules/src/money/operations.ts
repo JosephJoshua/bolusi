@@ -5,7 +5,7 @@
 // tenant-scoped, so every store's devices know them. Payloads are strict; money is integer IDR.
 import { z } from 'zod';
 
-import type { OperationConcerns, OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationConcerns, type OperationDeclaration } from '@bolusi/core';
 import { zMediaRef, zMoneyIdr, zUuid } from '@bolusi/schemas';
 
 import {
@@ -258,10 +258,13 @@ export function createMoneyOperations(
             minPushVersion: 2,
             payloadByVersion: { 1: paymentVoidedPayload },
           };
+    // Each moves money only beside its record (core op-units.ts): a month's pay can pay nothing.
+    const unit = kind === 'salary_paid' ? {} : { unit: entityUnit('part') };
     return {
       [recordType]: {
         ...entry,
         ...version,
+        ...unit,
         payload,
         reversal: reversal.record,
         rule: rules.payoutRule(kind),
@@ -270,6 +273,7 @@ export function createMoneyOperations(
       },
       [voidType]: {
         ...voidVersion,
+        ...unit,
         payload: paymentVoidedPayload,
         reversal: reversal.voided,
         apply: payoutVoidedApplier(kind),

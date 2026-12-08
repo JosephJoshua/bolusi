@@ -37,6 +37,7 @@ import {
   seedWorld,
   testEntityTypeOf,
   testOtherStoreOf,
+  testUnitOf,
   testCheckRule,
   testPermissionOf,
   testScopeOf,
@@ -206,6 +207,7 @@ function threadTestDeps(
     checkRule: testCheckRule,
     permissionOf: testPermissionOf((type) => knownTypes.has(type)),
     otherStoreOf: testOtherStoreOf,
+    unitOf: testUnitOf,
     entityTypeOf: testEntityTypeOf((type) => knownTypes.has(type)),
     resolve: (type) =>
       knownTypes.has(type) ? { kind: 'known', validate: () => true } : { kind: 'unknown' },

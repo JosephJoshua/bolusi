@@ -3,7 +3,7 @@
 // it while staff work there. Every change is an owner's or a manager's decision.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../shared/optional-text.js';
@@ -136,8 +136,9 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ENTITY,
   },
   [PAY_OP.advanceGranted]: {
-    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: advanceGrantedPayload,
     payloadByVersion: { 1: advanceGrantedPayload },
     minPushVersion: 2,
@@ -149,8 +150,9 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ADVANCE_ENTITY,
   },
   [PAY_OP.advanceVoided]: {
-    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: voidedPayload,
     payloadByVersion: { 1: voidedPayload },
     minPushVersion: 2,
@@ -162,8 +164,9 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ADVANCE_ENTITY,
   },
   [PAY_OP.advanceSettled]: {
-    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: advanceSettledPayload,
     payloadByVersion: { 1: advanceSettledPayload },
     minPushVersion: 2,
@@ -175,8 +178,9 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_REPAYMENT_ENTITY,
   },
   [PAY_OP.repaymentVoided]: {
-    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: voidedPayload,
     payloadByVersion: { 1: voidedPayload },
     minPushVersion: 2,

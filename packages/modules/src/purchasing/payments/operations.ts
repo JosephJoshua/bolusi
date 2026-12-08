@@ -4,7 +4,7 @@
 // the money leaving, and the payment requires it.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -50,8 +50,9 @@ export const PAYMENT_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<PurchasingDatabase>>
 > = {
   [PURCHASING_OP.supplierPaid]: {
-    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: supplierPaidPayload,
     payloadByVersion: { 1: supplierPaidPayload },
     minPushVersion: 2,
@@ -63,8 +64,9 @@ export const PAYMENT_OPERATIONS: Readonly<
     entityType: PURCHASING_PAYMENT_ENTITY,
   },
   [PURCHASING_OP.supplierPaymentVoided]: {
-    // v2: follows its money, recorded first (rules.ts `requireMoney`).
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
     schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: supplierPaymentVoidedPayload,
     payloadByVersion: { 1: supplierPaymentVoidedPayload },
     minPushVersion: 2,

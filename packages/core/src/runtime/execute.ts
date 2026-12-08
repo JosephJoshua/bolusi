@@ -46,6 +46,7 @@ import { DomainError } from '../errors/domain-error.js';
 // runtime (verbatimModuleSyntax keeps it honest).
 import type { OperationScope } from '../module/define-module.js';
 import type { OperationRegistry } from '../module/registry.js';
+import { findUnits } from '../module/op-units.js';
 import {
   appendLocalOps,
   type AppendContext,
@@ -574,6 +575,16 @@ export class CommandRuntime {
     }
     for (const permission of opPermissions) {
       await this.#requirePermission(identity, permission, command.name, 'command', invocation);
+    }
+    // Ops that stand only together (module/op-units.ts) are emitted together: the server refuses a
+    // unit missing its part or its close, so a command that writes half of one is a defect.
+    const half = findUnits(handlerResult.ops, (type) => this.#operations.unitFor(type)).find(
+      (unit) => !unit.complete,
+    );
+    if (half !== undefined) {
+      throw new Error(
+        `${command.name} emitted ${handlerResult.ops[half.start]!.type} without the rest of its unit`,
+      );
     }
 
     // Steps 4–6 — completion + atomic append + projection.

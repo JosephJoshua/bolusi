@@ -5,12 +5,17 @@ import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import { MAX_PUSH_OPS, type SignedOperation } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
-import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import {
+  processPushBatch,
+  UNIT_INCOMPLETE_REASON,
+  UNIT_REFUSED_REASON,
+} from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
@@ -95,10 +100,13 @@ async function store(seed: number) {
       newId: base.newOpLogId,
     }),
   };
-  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+  const answer = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
     const ops = specs.map((spec) => chain.append(spec));
-    const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
-    expect(result.results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+    return (await processPushBatch(deps, await provenIdentity(db, world), ops)).results;
+  };
+  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+    const results = await answer(world, chain, specs);
+    expect(results).toEqual(specs.map(() => expect.objectContaining({ status: 'accepted' })));
   };
   return {
     /** A second cash drawer, as an owner set it up (a decision, so seeded here). */
@@ -132,6 +140,12 @@ async function store(seed: number) {
     },
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
+    /** The phone's push, answered op by op, whatever the server said. */
+    answerPhone: (specs: OpSpec[]) => answer(phone, phoneChain, specs),
+    /** Signs the phone's next ops without pushing them, to push in batches of the test's own. */
+    signPhone: (specs: OpSpec[]) => specs.map((spec) => phoneChain.append(spec)),
+    pushSigned: async (ops: SignedOperation[]) =>
+      (await processPushBatch(deps, await provenIdentity(db, phone), ops)).results,
   };
 }
 
@@ -240,22 +254,17 @@ test('a kasbon given from the drawer, dated before a count it reached the server
   expect(await flagged()).toEqual([id(0x52)]);
 });
 
-// `money:no_record`: money a kasbon, a repayment or a supplier payment moved that came with no record
-// of it (refused, or never sent) stands alone in Kas, so the owner is asked to look at it.
-async function withoutRecord(): Promise<string[]> {
-  const rows = await db
-    .selectFrom('conflicts')
-    .select(['entityId', 'severity', 'status'])
-    .where('conflictKey', '=', MONEY_CONFLICT_KEY.noRecord)
-    .orderBy('entityId')
-    .execute();
-  expect(rows.every((row) => row.severity === 'significant' && row.status === 'surfaced')).toBe(
-    true,
-  );
-  return rows.map((row) => row.entityId);
+// Units (core module/op-units.ts): the money a kasbon or a supplier payment moves stands only with
+// its record, so the server takes the two whole or refuses both, never one of them.
+async function entries(): Promise<string[]> {
+  const rows = await db.selectFrom('moneyEntries').select('id').orderBy('id').execute();
+  return rows.map((row) => row.id);
 }
 
-test('kasbon money with its kasbon is not flagged; money that came alone is, and so is its cancel', async () => {
+const statuses = (results: readonly { readonly status: string }[]) =>
+  results.map((result) => result.status);
+
+test('kasbon money with its kasbon is taken; money pushed alone is refused, and so is its cancel', async () => {
   const s = await store(7106);
   const staff = id(0x60);
   await s.staff(staff);
@@ -281,10 +290,25 @@ test('kasbon money with its kasbon is not flagged; money that came alone is, and
     ...money('money.kasbon_granted_voided', n, T0 + 2_000, { reason: 'Salah catat' }),
     schemaVersion: 2,
   });
-  await s.pushPhone([kasbon(0x61), grant(0x61), kasbon(0x62)]);
-  expect(await withoutRecord()).toEqual([id(0x62)]);
-  // Its cancel came with the kasbon's own; the other's cancel came alone.
-  await s.pushPhone([
+  const answers = await s.answerPhone([
+    kasbon(0x61),
+    grant(0x61),
+    kasbon(0x62),
+    cashOut(0x63, T0 + 1_500),
+    kasbon(0x64),
+    grant(0x64),
+  ]);
+  expect(statuses(answers)).toEqual([
+    'accepted',
+    'accepted',
+    'rejected',
+    'accepted',
+    'accepted',
+    'accepted',
+  ]);
+  expect(answers[2]).toMatchObject({ code: 'RULE_VIOLATED', reason: UNIT_INCOMPLETE_REASON });
+  expect(await entries()).toEqual([id(0x61), id(0x63), id(0x64)]);
+  const cancels = await s.answerPhone([
     cancel(0x61),
     {
       type: 'pay.advance_voided',
@@ -294,25 +318,93 @@ test('kasbon money with its kasbon is not flagged; money that came alone is, and
       schemaVersion: 2,
       payload: { reason: 'Salah catat' },
     },
-    cancel(0x62),
+    cashOut(0x65, T0 + 2_500),
+    cancel(0x64),
   ]);
-  // One flag per money change: the money and its cancel are two.
-  const flaggedOps = await db
-    .selectFrom('conflicts')
-    .select('opAId')
-    .where('conflictKey', '=', MONEY_CONFLICT_KEY.noRecord)
-    .execute();
-  expect(flaggedOps).toHaveLength(2);
-  expect(await withoutRecord()).toEqual([id(0x62), id(0x62)]);
+  // The second kasbon's cancel came without its record: refused, while the first went in with its.
+  expect(statuses(cancels)).toEqual(['accepted', 'accepted', 'accepted', 'rejected']);
+  expect(cancels[3]).toMatchObject({ reason: UNIT_INCOMPLETE_REASON });
 });
 
-test('supplier money that came without its supplier payment is flagged', async () => {
+test('supplier money pushed without its supplier payment is refused, and moves nothing', async () => {
   const s = await store(7107);
-  await s.pushPhone([
+  const answers = await s.answerPhone([
     {
       ...money('money.supplier_paid', 0x70, T0 + 1_000, { amount: 250_000, account: 'cash' }),
       schemaVersion: 2,
     },
   ]);
-  expect(await withoutRecord()).toEqual([id(0x70)]);
+  expect(answers).toEqual([
+    expect.objectContaining({ status: 'rejected', reason: UNIT_INCOMPLETE_REASON }),
+  ]);
+  expect(await entries()).toEqual([]);
 });
+
+test('kasbon money whose kasbon is refused is refused with it, and the drawer is untouched', async () => {
+  const s = await store(7108);
+  // Nobody works here under this id, so the kasbon's rule refuses it after its money was judged.
+  const stranger = id(0x80);
+  const answers = await s.answerPhone([
+    {
+      ...money('money.kasbon_granted', 0x81, T0 + 1_000, { amount: 40_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0x81),
+      timestamp: T0 + 1_000,
+      schemaVersion: 2,
+      payload: {
+        userId: stranger,
+        amount: 40_000,
+        account: 'cash',
+        reason: 'Sekolah',
+        installment: 10_000,
+      },
+    },
+    // A cash out after the unit, in the same push, still goes in on its own.
+    cashOut(0x82, T0 + 3_000),
+  ]);
+  expect(statuses(answers)).toEqual(['rejected', 'rejected', 'accepted']);
+  expect(answers[0]).toMatchObject({ code: 'RULE_VIOLATED' });
+  expect((answers[0] as { reason: string }).reason).toContain(UNIT_REFUSED_REASON);
+  expect(await entries()).toEqual([id(0x82)]);
+  // Both refusals spent their chain positions: the phone's next op links on and is taken.
+  expect(statuses(await s.answerPhone([cashOut(0x83, T0 + 4_000)]))).toEqual(['accepted']);
+});
+
+test('a full push that ends inside a unit sends it again whole in the next push', async () => {
+  const s = await store(7109);
+  const staff = id(0x90);
+  await s.staff(staff);
+  const counts = Array.from({ length: MAX_PUSH_OPS - 1 }, (_, n) =>
+    money('money.cash_counted', 0x1000 + n, T0 + 1_000 + n, { counted: 0, note: '' }),
+  );
+  const ops = s.signPhone([
+    ...counts,
+    {
+      ...money('money.kasbon_granted', 0x91, T0 + 5_000, { amount: 40_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0x91),
+      timestamp: T0 + 5_000,
+      schemaVersion: 2,
+      payload: {
+        userId: staff,
+        amount: 40_000,
+        account: 'cash',
+        reason: 'Sekolah',
+        installment: 10_000,
+      },
+    },
+  ]);
+  const first = await s.pushSigned(ops.slice(0, MAX_PUSH_OPS));
+  expect(statuses(first.slice(0, -1)).every((status) => status === 'accepted')).toBe(true);
+  expect(first.at(-1)).toMatchObject({ status: 'rejected', code: 'CHAIN_GAP' });
+  const second = await s.pushSigned(ops.slice(MAX_PUSH_OPS - 1));
+  expect(statuses(second)).toEqual(['accepted', 'accepted']);
+}, 120_000);

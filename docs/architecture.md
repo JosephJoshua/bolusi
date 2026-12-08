@@ -231,8 +231,8 @@ document's balance is a sum (negative while paid ahead). A module that charges
 customers registers a document source (`money/documents.ts`) in
 `packages/modules/src/index.ts`; the charge rule asks it for the exact amount.
 
-The server judges each pushed op alone, not a command's ops as a group, so each
-money rule is safe on its own: a charge equals the document's price, a refund by
+The server judges each pushed op by its own rule, so each money rule is safe on
+its own: a charge equals the document's price, a refund by
 the counter returns at most the overpayment through the account it came in by
 (payments cover the bill in the order they came in, `overpaidByAccount`), nobody
 refunds more than was paid, and lowering a bill, voiding a payment or settling a
@@ -240,9 +240,13 @@ cash difference are owners'. Settling a cash difference always names its count.
 Money another module's record moves (a kasbon, a repayment, a supplier payment,
 and their cancels) is recorded first under the record's id and stands alone;
 the record's rule then requires that entry exactly (`payoutEntryMatches`), so a
-record never says money moved that did not (`money/payouts.ts`). Money whose
-record was refused or never came stands alone; the server flags it for owners
-in Perlu dicek as "Uang tanpa catatan" (`sync/money-record-conflicts.ts`).
+record never says money moved that did not (`money/payouts.ts`). The money and
+its record form a unit (`core module/op-units.ts`): ops whose types declare
+`unit` and share its id, pushed next to each other, are accepted whole or
+refused together (`oplog/pipeline.ts`), so no money stands without its record.
+A voided delivery or Kiriman arrival is the same: its parts leave stock only
+with the void. A full push that ends inside a unit answers it as a gap, and the
+device sends it whole at the start of the next push.
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).
