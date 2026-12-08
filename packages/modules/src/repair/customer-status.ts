@@ -31,6 +31,7 @@ const STEP_OF_EVENT: Readonly<Record<string, RepairStatusStep>> = {
   [REPAIR_OP.ticketCancelled]: 'cancelled',
   [REPAIR_OP.deviceReturned]: 'returned',
   [REPAIR_OP.deviceReleased]: 'released',
+  [REPAIR_OP.deviceLost]: 'lost',
 };
 
 /** Postgres hands `bigint` columns back as strings. */
@@ -128,7 +129,11 @@ export async function readCustomerStatus(
   const steps: { step: RepairStatusStep; at: number }[] = [];
   for (const event of events) {
     if (undone.has(event.id)) continue;
-    const step = STEP_OF_EVENT[event.kind];
+    // A cancel taken back (Buka lagi) returns to where the servisan stood before it.
+    const step =
+      event.kind === REPAIR_OP.ticketReopened
+        ? (JSON.parse(event.detailJson) as { outcome: RepairStatusStep }).outcome
+        : STEP_OF_EVENT[event.kind];
     if (step === undefined || steps[steps.length - 1]?.step === step) continue;
     steps.push({ step, at: num(event.at) });
   }

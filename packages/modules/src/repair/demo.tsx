@@ -58,7 +58,13 @@ import {
   type RepairOutcome,
 } from './constants.js';
 import { normalizePhone } from './contact.js';
-import { partsInWork, ticketMoneyTarget, uncollectedDays, undoableHandover } from './flows.js';
+import {
+  partsInWork,
+  reopenTarget,
+  ticketMoneyTarget,
+  uncollectedDays,
+  undoableHandover,
+} from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
@@ -1143,8 +1149,12 @@ export function demoRepairRuntime(
     const lifecycle =
       kind === 'repair.device_returned' ||
       kind === 'repair.handover_reversed' ||
-      kind === 'repair.device_released';
-    if (current.location === 'released') throw REPAIR_REFUSALS.refuse('released');
+      kind === 'repair.device_released' ||
+      kind === 'repair.device_lost' ||
+      kind === 'repair.ticket_reopened';
+    if (current.location === 'released' || current.location === 'lost') {
+      throw REPAIR_REFUSALS.refuse(current.location);
+    }
     const anyStage = kind === 'repair.cancel_fee_changed' || kind === 'repair.part_grades_checked';
     if (!lifecycle && !anyStage) {
       if (current.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
@@ -1832,6 +1842,43 @@ export function demoRepairRuntime(
         { reason: String(input['reason']) },
       );
     },
+    markDeviceLost: (input) => {
+      const t = find(String(input['ticketId']));
+      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      const settlement = input['settlement'];
+      return update(
+        t.id,
+        'repair.device_lost',
+        { location: 'lost' },
+        typeof settlement === 'string'
+          ? { reason: String(input['reason']), settlement }
+          : { reason: String(input['reason']) },
+      );
+    },
+    // Back to where the servisan stood before its cancel, as the applier works it out.
+    reopenCancelled: (input) => {
+      const t = find(String(input['ticketId']));
+      if (t.location === 'returned') throw REPAIR_REFUSALS.refuse('returned');
+      if (t.outcome !== 'cancelled') throw REPAIR_REFUSALS.refuse('notCancelled');
+      if (t.returnedAt !== null) throw REPAIR_REFUSALS.refuse('handedOverBefore');
+      const outcome = reopenTarget(t);
+      const repairedAt = t.events.filter((event) => event.kind === 'repair.marked_repaired').at(-1);
+      return update(
+        t.id,
+        'repair.ticket_reopened',
+        {
+          outcome,
+          outcomeNote: null,
+          readyAt: outcome === 'repaired' ? (repairedAt?.at ?? HARNESS_NOW) : null,
+          cancelFee: null,
+          cancelStandardFee: null,
+          cancelledBy: null,
+          cancelledByName: null,
+          cancelledAt: null,
+        },
+        { outcome },
+      );
+    },
     // The demo keeps one record per servisan: the customer's name and number change on it.
     correctTicketDetails: (input) => {
       const t = find(String(input['ticketId']));
@@ -2210,6 +2257,14 @@ export function demoRepairRuntime(
     hasPermission: (id) => permitted.has(id),
     notify,
   });
+  // What a servisan's request depends on, as `ticketApprovalBasis` reads it: its status, where the
+  // phone is and its price. A cancel, HP hilang or a new price closes a request still waiting.
+  const ticketBasis = (input: Readonly<Record<string, unknown>>): string | null => {
+    const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
+    return t === undefined
+      ? null
+      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length].join('|');
+  };
   const approvals = demoApprovals({
     kinds: {
       // A kasbon above the Manajer's limit, asked of an owner.
@@ -2227,6 +2282,7 @@ export function demoRepairRuntime(
         commandPermission: P.quoteChange,
         amount: (input) => -Number(input['amount']),
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['changeQuote']!(input),
       },
       'repair.cancel': {
@@ -2237,6 +2293,7 @@ export function demoRepairRuntime(
           return Math.max(0, standard - Number(input['fee'] ?? standard));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['cancelTicket']!(input),
       },
       // A cancelled servisan's fee lowered before pickup, beyond a manager's limit.
@@ -2248,6 +2305,7 @@ export function demoRepairRuntime(
           return Math.max(0, standard - Number(input['fee']));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['changeCancelFee']!(input),
       },
       // The same once charged: the bill comes down to the fee, as the ledger takes it off.
@@ -2262,6 +2320,7 @@ export function demoRepairRuntime(
             : Math.max(0, money.charged - money.reduced - Number(input['fee']));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: async (input) => {
           const t = find(String(input['ticketId']));
           const money = ledger.documentMoney(t.id);
@@ -2286,6 +2345,7 @@ export function demoRepairRuntime(
           return Math.max(0, amountOwed(t) - (t.downPayment ?? 0));
         },
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: () => null,
         permit: true,
       },
@@ -2297,6 +2357,7 @@ export function demoRepairRuntime(
         amount: (input) =>
           Math.max(0, (find(String(input['ticketId'])).downPayment ?? 0) - Number(input['amount'])),
         targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
         apply: (input) => commands['correctDownPayment']!(input),
       },
       // A payment cancelled from Kas, asked about its servisan.

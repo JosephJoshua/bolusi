@@ -50,28 +50,44 @@ stateDiagram-v2
   handedOver --> cancelled: handover_reversed (cancelled one)
   repaired --> released: device_released (owner, past the store's days, reason + photo)
   cancelled --> released
+  cancelled --> received: ticket_reopened (owner, in store, never handed over, nothing charged)
+  cancelled --> in_repair: ticket_reopened (to the outcome before the cancel)
+  cancelled --> waiting_for_parts: ticket_reopened
+  cancelled --> repaired: ticket_reopened
+  received --> lost: device_lost (owner, in store or Tidak ditemukan, reason)
+  in_repair --> lost
+  waiting_for_parts --> lost
+  repaired --> lost
+  cancelled --> lost
 ```
 
 `handedOver` is `location = returned`; the outcome stays `repaired` or
 `cancelled`. **Lepas HP** (`location = released`) is final: an owner lets go
 of a finished phone that waited the store's not-collected days. Nothing is
-charged and a DP stays with the store; no step follows it. Every work step needs `location = in_store` and not cancelled
+charged and a DP stays with the store; no step follows it. **HP hilang**
+(`location = lost`) is final the same way, for a phone truly gone (stolen,
+handed to the wrong person), from any status while it is in the store; it keeps
+the outcome it had, and ends the Tidak ditemukan flag. **Buka lagi**
+(`repair.ticket_reopened`) takes a cancel back to the outcome before it, from
+history, clearing the cancel and its fee. Every work step needs `location = in_store` and not cancelled
 (`requireOpen`).
 
-| Step                    | Server rule demands                                                          | Screen offers it when                      |
-| ----------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
-| Ambil (claim)           | open; not already yours; v2 names whom it takes from                         | open, not yours, not repaired              |
-| Ganti teknisi           | open; new person holds `repair.work`                                         | open + assign                              |
-| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo          | same three outcomes                        |
-| Tunggu sparepart        | received or in repair                                                        | same                                       |
-| Selesai                 | in repair; an after photo since the last start; author holds it (takes over) | in repair                                  |
-| Ubah harga / usul harga | open; owner permission for anything lowering the bill                        | open; counter changes, technician proposes |
-| Batalkan                | open; never handed over before; fee not below the store's beyond limit       | open, never handed over                    |
-| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed     | same                                       |
-| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it      | same                                       |
-| Ubah biaya batal        | cancelled; fee not below what was charged                                    | cancelled + cancel permission              |
-| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only    | same (Belum diambil)                       |
-| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min               | the toast after that change                |
+| Step                    | Server rule demands                                                           | Screen offers it when                      |
+| ----------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
+| Ambil (claim)           | open; not already yours; v2 names whom it takes from                          | open, not yours, not repaired              |
+| Ganti teknisi           | open; new person holds `repair.work`                                          | open + assign                              |
+| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo           | same three outcomes                        |
+| Tunggu sparepart        | received or in repair                                                         | same                                       |
+| Selesai                 | in repair; an after photo since the last start; author holds it (takes over)  | in repair                                  |
+| Ubah harga / usul harga | open; owner permission for anything lowering the bill                         | open; counter changes, technician proposes |
+| Batalkan                | open; never handed over before; fee not below the store's beyond limit        | open, never handed over                    |
+| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed      | same                                       |
+| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it       | same                                       |
+| Ubah biaya batal        | cancelled; fee not below what was charged                                     | cancelled + cancel permission              |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only     | same (Belum diambil)                       |
+| HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason           | same                                       |
+| Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited | same                                       |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                | the toast after that change                |
 
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the

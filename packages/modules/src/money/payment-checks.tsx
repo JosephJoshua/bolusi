@@ -176,7 +176,7 @@ export function checkLine(
                   name: by.replace(/ /g, '\u00a0'),
                 }),
             entry.checkedAt === null ? null : formatDateTime(entry.checkedAt),
-          ]).join(' ·\u00a0'),
+          ]).join('\u00a0· '),
     state,
     answers:
       state === 'missing'

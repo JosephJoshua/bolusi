@@ -40,7 +40,9 @@
     "reviewAsked": "Ulasan diminta",
     "storeRemindersChanged": "Pengingat pelanggan diubah",
     "deviceReleased": "HP dilepas",
-    "storeLateDaysChanged": "Batas servisan terlambat diubah"
+    "storeLateDaysChanged": "Batas servisan terlambat diubah",
+    "deviceLost": "HP hilang",
+    "ticketReopened": "Servisan dibuka lagi"
   },
   "action": {
     "applyPrice": "Gunakan harga baru",
@@ -74,7 +76,9 @@
     "correctDetails": "Ubah data",
     "undoHandover": "Batalkan penyerahan",
     "changeCancelFee": "Ubah tagihan pembatalan",
-    "release": "Lepas HP"
+    "release": "Lepas HP",
+    "markLost": "Tandai HP hilang",
+    "reopenCancelled": "Buka lagi"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -389,7 +393,8 @@
     "repaired": "Selesai",
     "returned": "Sudah diambil",
     "waitingForParts": "Tunggu sparepart",
-    "released": "Dilepas"
+    "released": "Dilepas",
+    "lost": "Hilang"
   },
   "ticket": {
     "history": "Riwayat",
@@ -569,7 +574,8 @@
     "proposalDeclined": "Perubahan harga ini sudah ditolak dari perangkat lain.",
     "proposalPending": "Ada perubahan harga baru yang perlu dikonfirmasi sebelum HP diserahkan.",
     "changed": "Servisan ini baru diubah dari perangkat lain, jadi langkah ini tidak dapat dilanjutkan.",
-    "released": "HP ini baru saja dilepas dari perangkat lain."
+    "released": "HP ini baru saja dilepas dari perangkat lain.",
+    "lost": "HP ini baru saja ditandai hilang dari perangkat lain."
   },
   "fees": {
     "title": "Biaya pembatalan",
@@ -834,7 +840,9 @@
     "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
     "belowList": "Harga di bawah harga daftar. Harga hanya dapat diturunkan dengan diskon.",
     "released": "HP ini sudah dilepas.",
-    "notUncollected": "HP ini belum melewati batas hari tidak diambil."
+    "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
+    "lost": "HP ini sudah ditandai hilang.",
+    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan lewat Kas."
   },
   "paper": {
     "title": "Kertas nota",
@@ -961,14 +969,16 @@
       "repaired": "Siap diambil",
       "cancelled": "Dibatalkan",
       "returned": "Sudah diambil",
-      "released": "Tidak diambil"
+      "released": "Tidak diambil",
+      "lost": "HP hilang"
     },
     "hint": {
       "estimate": "Perkiraan selesai {date}",
       "ready": "HP Anda sudah dapat diambil. Mohon bawa nota.",
       "cancelled": "HP Anda dapat diambil di toko.",
       "returned": "Diambil {date}",
-      "released": "HP tidak diambil sampai batas waktu. Hubungi toko."
+      "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
+      "lost": "Hubungi toko untuk penyelesaiannya."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
@@ -1079,7 +1089,9 @@
   "history": {
     "technician": "Teknisi: {name}",
     "fee": "Tagihan pembatalan: {amount}",
-    "noFee": "Tagihan pembatalan: tanpa biaya"
+    "noFee": "Tagihan pembatalan: tanpa biaya",
+    "settlement": "Penyelesaian: {text}",
+    "reopenedTo": "Kembali ke: {status}"
   },
   "cancelFee": {
     "title": "Tagihan pembatalan",
@@ -1365,5 +1377,22 @@
     "days": "Belum selesai setelah (hari)",
     "intro": "Servisan yang menunggu sparepart tidak dihitung.",
     "hint": "Isi 1 sampai 60 hari."
+  },
+  "lost": {
+    "title": "HP pelanggan hilang",
+    "submit": "Tandai hilang",
+    "explain": "Servisan ditutup karena HP hilang. Tidak ada biaya yang ditagih, dan langkah ini tidak dapat dibatalkan.",
+    "reason": "Alasan",
+    "reasonHint": "Contoh: dicuri, atau diserahkan ke orang yang salah",
+    "settlement": "Penyelesaian dengan pelanggan (opsional)",
+    "settlementHint": "Contoh: diganti HP setara, uang DP dikembalikan",
+    "downPayment": "Ada DP {amount}. Kembalikan uang pelanggan lewat Kas.",
+    "done": "Servisan ditutup: HP hilang."
+  },
+  "reopen": {
+    "title": "Buka lagi servisan?",
+    "explain": "Servisan kembali ke {status}.",
+    "explainFee": "Tagihan pembatalan {amount} dihapus dan servisan kembali ke {status}.",
+    "done": "Servisan dibuka lagi."
   }
 }

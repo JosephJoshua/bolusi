@@ -1,6 +1,7 @@
 // The decisions behind the repair phone screens: which actions a ticket offers, and how an intake
 // draft becomes an `openTicket` input. Both are checked against the real runtime, so a button the
 // screens show never leads to a refusal the commands would give.
+import { limitOfAllowance } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
@@ -80,8 +81,10 @@ function abilitiesOf(harness: RepairHarness, userId: string) {
     deviceId: harness.deviceId,
     userId,
   };
-  return repairAbilities((id) =>
-    harness.runtime.commands.enforcementPoint.hasPermission(identity, id),
+  const point = harness.runtime.commands.enforcementPoint;
+  return repairAbilities(
+    (id) => point.hasPermission(identity, id),
+    (id) => limitOfAllowance(point.allowance(identity, id)),
   );
 }
 
@@ -201,6 +204,10 @@ async function perform(
       return harness.run('undoHandover', { ticketId, reason: 'Salah servisan' }, userId);
     case 'changeCancelFee':
       return harness.run('changeCancelFee', { ticketId, fee: 7_000, reason: 'Biaya cek' }, userId);
+    case 'reopenCancelled':
+      return harness.run('reopenCancelled', { ticketId }, userId);
+    case 'markLost':
+      return harness.run('markDeviceLost', { ticketId, reason: 'Dicuri' }, userId);
   }
 }
 
@@ -260,6 +267,8 @@ describe('ticket actions', () => {
       'handover',
       'correctDetails',
       'undoHandover',
+      'reopenCancelled',
+      'markLost',
       'cancel',
     ];
     // start, resume and reopen are one command under three names; one of them offered covers all.

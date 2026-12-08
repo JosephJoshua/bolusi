@@ -3,9 +3,10 @@
  * a price change and deciding a technician's proposal. Each runs one command, stays put with the
  * refusal shown when it fails, and calls `onDone` when it lands.
  */
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, t } from '@bolusi/i18n';
 import {
   color,
+  ConfirmSheet,
   Fact,
   FactGrid,
   Icon,
@@ -34,13 +35,20 @@ import { WORK_PHOTOS_MAX, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
-import { type BulkOutcome, type BulkRow, type DiscardGuard } from '../../screen-kit/index.js';
+import {
+  type ActionRunner,
+  type BulkOutcome,
+  type BulkRow,
+  type DiscardGuard,
+} from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
+  useMarkLost,
   useReleaseDevice,
+  useReopenCancelled,
   useUndoHandover,
   useWaitForParts,
   useWorkPhotos,
@@ -489,6 +497,115 @@ export function ReleaseDeviceStep({
         </TileGrid>
       </View>
     </FlowScreen>
+  );
+}
+
+// ── HP hilang (owners) ────────────────────────────────────────────────────────────────────────
+
+/** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
+export function MarkLostStep({
+  chrome,
+  ticketId,
+  downPayment,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.lost',
+}: StepProps & {
+  /** The DP the servisan holds, which goes back through Kas; null when none. */
+  readonly downPayment: number | null;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
+  const discard = useDiscardConfirm({
+    dirty: stale === null && lost.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.lost.title')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.lost.submit')}
+      primaryVariant="destructive"
+      onPrimary={submit}
+      primaryDisabled={!complete}
+      primaryHint={tn('repair.hint.reason')}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {tn('repair.lost.explain')}
+      </Text>
+      {lost.downPaymentNote === null ? null : (
+        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.downPayment`}>
+          {lost.downPaymentNote}
+        </Text>
+      )}
+      <TextInput
+        label={tn('repair.lost.reason')}
+        placeholder={tn('repair.lost.reasonHint')}
+        value={reason}
+        onChangeText={setReason}
+        multiline
+        testID={`${testID}.reason`}
+      />
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.lost.settlement')}
+          placeholder={tn('repair.lost.settlementHint')}
+          value={settlement}
+          onChangeText={setSettlement}
+          multiline
+          testID={`${testID}.settlement`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+// ── Buka lagi (owners) ────────────────────────────────────────────────────────────────────────
+
+/**
+ * Take a cancel back, once confirmed over the servisan's page: the bill it removes and the status
+ * it returns to. Not destructive, so the answer is a plain primary; a refusal shows on the page.
+ */
+export function ReopenCancelledSheet({
+  ticket,
+  runner,
+  onDone,
+  onCancel,
+  testID = 'repair.reopenCancelled',
+}: {
+  readonly ticket: TicketDetailRow;
+  readonly runner: ActionRunner;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { explain, submit } = useReopenCancelled(ticket, onDone, runner);
+  return (
+    <ConfirmSheet
+      title={tn('repair.reopen.title')}
+      message={explain}
+      confirmLabel={tn('repair.action.reopenCancelled')}
+      tone="primary"
+      onConfirm={() => {
+        onCancel();
+        submit();
+      }}
+      cancelLabel={t('core.action.back')}
+      onCancel={onCancel}
+      testID={testID}
+    />
   );
 }
 

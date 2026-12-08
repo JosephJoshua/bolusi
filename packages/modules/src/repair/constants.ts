@@ -81,6 +81,16 @@ export const REPAIR_OP = {
    * servisan for good; nothing more is charged, and a down payment stays with the store.
    */
   deviceReleased: 'repair.device_released',
+  /**
+   * HP hilang: an owner closes a servisan whose phone is truly gone (stolen, handed to the wrong
+   * person). Final like Lepas HP: nothing is charged, and the servisan says how it was settled.
+   */
+  deviceLost: 'repair.device_lost',
+  /**
+   * Buka lagi: an owner takes a cancel back while the phone is in the store and nothing was charged.
+   * The servisan returns to where it stood before the cancel, without the cancel or its fee.
+   */
+  ticketReopened: 'repair.ticket_reopened',
   /** The counter corrects what intake wrote down about the phone or the customer. */
   ticketDetailsCorrected: 'repair.ticket_details_corrected',
   intakeOptionsChanged: 'repair.intake_options_changed',
@@ -158,7 +168,10 @@ export const REPAIR_PERMISSION = {
   setUncollectedDays: 'repair.set_uncollected_days',
   /** Store-scoped: open a warranty claim after the warranty ended, or charge for one (owners). */
   warrantyException: 'repair.warranty_exception',
-  /** Store-scoped: give up on a phone nobody collected (Lepas HP). Owners only. */
+  /**
+   * Store-scoped: give up on a phone nobody collected (Lepas HP), or close a servisan whose phone
+   * was lost (HP hilang). Owners only.
+   */
   releaseDevice: 'repair.release_device',
   /** Tenant-scoped: edit the price list every store quotes from. */
   managePrices: 'repair.manage_prices',
@@ -195,9 +208,10 @@ export const LATE_OUTCOMES = ['received', 'in_repair'] as const satisfies readon
 
 /**
  * Where the device is. "Cancelled, still in store" is outcome=cancelled + location=in_store;
- * `released` is a finished phone nobody collected that an owner let go of (Lepas HP).
+ * `released` is a finished phone nobody collected that an owner let go of (Lepas HP); `lost` is a phone
+ * an owner closed as gone (HP hilang).
  */
-export const DEVICE_LOCATIONS = ['in_store', 'returned', 'released'] as const;
+export const DEVICE_LOCATIONS = ['in_store', 'returned', 'released', 'lost'] as const;
 export type DeviceLocation = (typeof DEVICE_LOCATIONS)[number];
 
 /**

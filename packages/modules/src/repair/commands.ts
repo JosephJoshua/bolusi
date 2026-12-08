@@ -1160,6 +1160,49 @@ export async function releaseDeviceHandler(
   };
 }
 
+export const markDeviceLostInput = z
+  .object({
+    ticketId: z.string().min(1),
+    reason: zRequiredText(500),
+    settlement: zRequiredText(500).optional(),
+  })
+  .strict();
+export type MarkDeviceLostInput = z.input<typeof markDeviceLostInput>;
+
+/**
+ * HP hilang: an owner closes a servisan whose phone is truly gone, with why and, when settled, how
+ * the customer was. It charges nothing (repair.device_lost).
+ */
+export async function markDeviceLostHandler(
+  input: z.output<typeof markDeviceLostInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const payload =
+    input.settlement === undefined
+      ? { reason: input.reason }
+      : { reason: input.reason, settlement: input.settlement };
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.deviceLost, payload)],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const reopenCancelledInput = z.object({ ticketId: z.string().min(1) }).strict();
+export type ReopenCancelledInput = z.input<typeof reopenCancelledInput>;
+
+/** Buka lagi: an owner takes a cancel back (when: `ticketReopenedRule`). */
+export async function reopenCancelledHandler(
+  input: z.output<typeof reopenCancelledInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.ticketReopened, {})],
+    result: { ticketId: ticket.id },
+  };
+}
+
 export const correctTicketDetailsInput = z
   .object({
     ticketId: z.string().min(1),
@@ -1388,6 +1431,10 @@ export async function correctDownPaymentHandler(
   // After pickup the DP is part of the bill the customer paid; and money already handed back
   // would be paid out a second time if the payments were simply re-recorded.
   if (ticket.location === 'returned') throw REPAIR_REFUSALS.refuseOnDevice('returned', { details });
+  // Let go of or lost, the servisan is settled for good; money back goes through Kas.
+  if (ticket.location === 'released' || ticket.location === 'lost') {
+    throw REPAIR_REFUSALS.refuseOnDevice('closedDownPayment', { details });
+  }
   if ((ticket.downPayment ?? 0) === input.amount) throw nothingChanged('amount');
   const money = await ticketMoney(ctx, ticket.id);
   if (money.entries.some((entry) => entry.kind === 'refund_paid')) {
