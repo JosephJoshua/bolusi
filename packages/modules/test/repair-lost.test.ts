@@ -241,11 +241,7 @@ describe('a request still waiting on a servisan that closes', () => {
   test('the demo closes it the same way', async () => {
     const rt = demoRepairRuntime('storeOwner');
     const waitingOn = async (ticketId: string) =>
-      (
-        (await rt.approvals.query('approvalRequests', { targetId: ticketId })) as {
-          rows: { id: string; status: string }[];
-        }
-      ).rows;
+      (await rt.approvals.query('approvalRequests', { targetId: ticketId })).rows;
     const [discount] = await waitingOn('t-1');
     expect(discount?.status).toBe('waiting');
     await rt.run('markDeviceLost', { ticketId: 't-1', reason: 'Dicuri' });
