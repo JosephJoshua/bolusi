@@ -240,7 +240,9 @@ cash difference are owners'. Settling a cash difference always names its count.
 Money another module's record moves (a kasbon, a repayment, a supplier payment,
 and their cancels) is recorded first under the record's id and stands alone;
 the record's rule then requires that entry exactly (`payoutEntryMatches`), so a
-record never says money moved that did not (`money/payouts.ts`).
+record never says money moved that did not (`money/payouts.ts`). Money whose
+record was refused or never came stands alone; the server flags it for owners
+in Perlu dicek as "Uang tanpa catatan" (`sync/money-record-conflicts.ts`).
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).

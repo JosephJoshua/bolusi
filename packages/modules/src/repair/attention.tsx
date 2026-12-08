@@ -160,10 +160,11 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * store costs their nota does not back, counts that lowered stock, and servisan whose first price
- * came in below the price list. Each is checked off the same way.
+ * store costs their nota does not back, kasbon or supplier money with no record of it, counts that
+ * lowered stock, and servisan whose first price came in below the price list. Each is checked off
+ * the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'price', 'order'] as const;
+export const FLAGGED_KINDS = ['cash', 'nota', 'noRecord', 'stock', 'price', 'order'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -347,6 +348,24 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
   };
 }
 
+/**
+ * Kasbon or supplier money whose record never came (refused, or not sent): the money as a cash row
+ * reads it, with where its record should be, in warning colour.
+ */
+function noRecordRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // A cancel keeps its entry's kind, so a supplier payment's cancel reads as one too.
+  const supplier = change.entry.kind === 'supplier_paid';
+  return {
+    ...row,
+    line: {
+      ...row.line,
+      note: tn(supplier ? 'repair.attention.noRecord.purchasing' : 'repair.attention.noRecord.pay'),
+      noteWarns: true,
+    },
+  };
+}
+
 function stockRow({ conflictId, movement }: LoweredCount, readAt: number): FlaggedRow {
   const counted = movement.counted ?? 0;
   return {
@@ -454,9 +473,10 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, price, order] = await Promise.all([
+  const [cash, nota, noRecord, stock, price, order] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.noRecord),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
@@ -468,6 +488,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   const groups: FlaggedGroup[] = [
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
+    {
+      kind: 'noRecord',
+      rows: byTime((noRecord ?? []).map((change) => noRecordRow(change, now))),
+    },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
@@ -774,6 +798,7 @@ export const ATTENTION_SECTIONS = [
   'wrongGrades',
   'cash',
   'nota',
+  'noRecord',
   'stock',
   'price',
   'margins',
@@ -789,6 +814,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
+  noRecord: { title: 'repair.attention.noRecord.title', id: 'noRecord' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },

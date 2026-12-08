@@ -82,6 +82,11 @@ export const MONEY_CONFLICT_KEY = {
    * nota's total, or the nota is dated well before the cost ("nota tidak cocok").
    */
   notaMismatch: 'money.nota_mismatch',
+  /**
+   * Money a kasbon, a repayment or a supplier payment moved (or its cancel) that came with no record
+   * of it: its record was refused or never arrived, so the money stands alone ("tanpa catatan").
+   */
+  noRecord: 'money.no_record',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

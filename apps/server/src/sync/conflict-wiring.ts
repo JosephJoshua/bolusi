@@ -48,6 +48,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { SystemSigner } from '../oplog/system-op.js';
 import { INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
+import { MONEY_WITHOUT_RECORD } from './money-record-conflicts.js';
 import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import { REPAIR_BELOW_LIST } from './repair-conflicts.js';
 
@@ -167,6 +168,9 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
     registry,
     invariantChecks: [
       NOTES_EDIT_AFTER_ARCHIVE,
+      // Before the count check: one op carries one Rule-2 flag, and money with no record of why it
+      // moved is the graver of the two.
+      MONEY_WITHOUT_RECORD,
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
       REPAIR_BELOW_LIST,
