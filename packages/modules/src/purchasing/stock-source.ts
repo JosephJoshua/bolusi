@@ -30,6 +30,16 @@ export const purchaseReceiptSource: StockSourceTarget = {
       itemId,
     );
   },
+  async voidedBy({ db, tenantId, storeId, sourceId }) {
+    const receipt = await (db as Kysely<PurchasingDatabase>)
+      .selectFrom('purchasingReceipts')
+      .select('voidedBy')
+      .where('id', '=', sourceId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .executeTakeFirst();
+    return receipt?.voidedBy ?? null;
+  },
   async check({ op, sourceId, itemId, qty, db }) {
     const row = await (db as Kysely<PurchasingDatabase>)
       .selectFrom('purchasingReceipts as r')

@@ -16,6 +16,7 @@ import {
   stockCountedApplier,
   stockReceivedApplier,
   stockReturnedApplier,
+  receiptReversedApplier,
   stockSentApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
@@ -39,6 +40,7 @@ import {
   OUTSIDE_STOCK_SINK_KINDS,
   PART_USE_KINDS,
   STOCK_PLACES,
+  VOIDABLE_SOURCE_KINDS,
   STOCK_SOURCE_KINDS,
 } from './constants.js';
 import type { PartUseTargets } from './part-use.js';
@@ -54,6 +56,7 @@ import {
   stockCountedRule,
   stockReceivedRule,
   stockReturnedRule,
+  receiptReversedRule,
   stockSentRule,
   stockMovedRule,
   movedFromRusakRule,
@@ -187,6 +190,21 @@ export const stockReturnedPayload = z
     place: z.enum(STOCK_PLACES),
     sink: z
       .object({ kind: z.enum(OUTSIDE_STOCK_SINK_KINDS), id: zUuidV7, label: zSinkLabel })
+      .strict(),
+  })
+  .strict();
+
+/** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
+export const receiptReversedPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    source: z
+      .object({
+        kind: z.enum(VOIDABLE_SOURCE_KINDS),
+        id: zUuidV7,
+        label: z.string().min(1).max(60),
+      })
       .strict(),
   })
   .strict();
@@ -340,6 +358,16 @@ export function inventoryOperations(
       apply: stockReturnedApplier,
       rule: stockReturnedRule(sinks),
       permission: INVENTORY_PERMISSION.returnParts,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.receiptReversed]: {
+      schemaVersion: 1,
+      payload: receiptReversedPayload,
+      reversal: 'Final: the parts are received again as a new delivery or arrival.',
+      apply: receiptReversedApplier,
+      rule: receiptReversedRule({ ...sources, ...TRANSFER_STOCK_SOURCES }),
+      permission: INVENTORY_PERMISSION.voidReceipt,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },

@@ -31,9 +31,10 @@ import {
   overWarning,
   transferHistory,
   transferLead,
+  voidableArrival,
 } from '../transfers/view.js';
 import { STAGE_ICON } from './stage.js';
-import { ReceiveTransferDialog, SettleDialog } from './transfer-dialogs.js';
+import { ReceiveTransferDialog, SettleDialog, VoidArrivalDialog } from './transfer-dialogs.js';
 
 export interface TransferPaneProps {
   readonly transferId: string;
@@ -43,7 +44,7 @@ export interface TransferPaneProps {
   readonly onClearNotice: () => void;
 }
 
-type Task = 'none' | 'receive' | 'settle' | 'cancel';
+type Task = 'none' | 'receive' | 'settle' | 'cancel' | 'voidArrival';
 
 export function TransferPane({
   transferId,
@@ -181,6 +182,7 @@ export function TransferPane({
     const { steps, settleQuietly } = transferLead(row, runtime);
     const warning = overWarning(row);
     const history = transferHistory(row);
+    const voidable = voidableArrival(row, runtime);
     return (
       <>
         {warning === null ? null : (
@@ -251,6 +253,19 @@ export function TransferPane({
           </Section>
         )}
 
+        {voidable === null ? null : (
+          // Apart and centred at the end, as an order's final moves.
+          <div className="flex justify-center">
+            <Button
+              label={ti('inventory.transfer.voidArrival.action')}
+              variant="dangerText"
+              onClick={() => start('voidArrival')}
+              disabled={runner.busy}
+              data-testid={`${testId}.voidArrival`}
+            />
+          </div>
+        )}
+
         {steps.includes('cancel') ? (
           <div>
             <Button
@@ -282,6 +297,20 @@ export function TransferPane({
             }}
           />
         );
+      case 'voidArrival': {
+        const arrival = voidableArrival(row, runtime);
+        return arrival === null ? null : (
+          <VoidArrivalDialog
+            transfer={row}
+            arrival={arrival}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone('inventory.transfer.done.arrivalVoided');
+            }}
+          />
+        );
+      }
       case 'settle':
         return (
           <SettleDialog

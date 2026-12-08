@@ -55,6 +55,8 @@ export const PURCHASING_OP = {
   orderPlaced: 'purchasing.order_placed',
   orderCancelled: 'purchasing.order_cancelled',
   orderReceived: 'purchasing.order_received',
+  /** An owner voided a delivery recorded by mistake; its parts leave stock again. */
+  receiptVoided: 'purchasing.receipt_voided',
   notaPhotographed: 'purchasing.nota_photographed',
   supplierWordsKept: 'purchasing.supplier_words_kept',
   billRecorded: 'purchasing.bill_recorded',

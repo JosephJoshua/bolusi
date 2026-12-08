@@ -434,7 +434,14 @@ describe('settling a return', () => {
 });
 
 describe('what returned parts cost', () => {
-  const base = { qty: 0, place: 'stock', fromPlace: null, counted: null, unitCost: null } as const;
+  const base = {
+    qty: 0,
+    place: 'stock',
+    fromPlace: null,
+    counted: null,
+    unitCost: null,
+    useId: null,
+  } as const;
   const at = (n: number) => ({ id: `m${String(n)}`, at: n });
 
   test('parts back from a supplier come in at the average, not as a purchase waiting for its price', () => {

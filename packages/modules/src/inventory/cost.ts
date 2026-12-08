@@ -11,7 +11,8 @@
 // whose price the server records: the sender's average when they left (transfers/sources.ts). A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
 // + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
 // average yet, its price becomes the average. A receipt with no price yet adds stock at the average,
-// and says so: the average is then not complete.
+// and says so: the average is then not complete. A receipt an owner voided, and the movement that
+// took its parts back out, move stock only: the average is as if it never came.
 import {
   placeQty,
   RESTOCK_SOURCE_KINDS,
@@ -36,6 +37,8 @@ export interface CostMovement {
   readonly unitCost: number | null;
   /** For a receipt: where it came from. The store's own parts coming back come in at the average. */
   readonly useKind: string | null;
+  /** The source's or use's id: a voided receipt's reversal names the receipt it takes back out. */
+  readonly useId: string | null;
 }
 
 function restocks(movement: CostMovement): boolean {
@@ -66,6 +69,10 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
   const move = (movement: CostMovement) => {
     for (const place of STOCK_PLACES) held.set(place, held.get(place)! + placeQty(movement, place));
   };
+  // Receipts an owner voided, by source id: their parts come and go without touching the average.
+  const voided = new Set(
+    ordered.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
+  );
   let average: number | null = null;
   let unpriced = 0;
   const at = new Map<string, number | null>();
@@ -80,11 +87,14 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
       case 'put_back':
       case 'sent':
       case 'moved':
+      case 'reversed':
         move(movement);
         break;
       case 'received': {
         const onHand = total();
-        if (restocks(movement) && movement.unitCost === null) {
+        if (movement.useId !== null && voided.has(movement.useId)) {
+          // Voided: as if it never came.
+        } else if (restocks(movement) && movement.unitCost === null) {
           // Parts back from a transfer or a return, or a supplier's replacement: at the average.
         } else if (movement.unitCost === null) {
           unpriced += 1;

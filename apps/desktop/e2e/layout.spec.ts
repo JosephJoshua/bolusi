@@ -839,6 +839,51 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByTestId('inventory.desk.search').fill('');
 
+    // A delivery recorded by mistake: the owner voids the newest one still standing, with why.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Diterima sebagian' })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.order.voidReceipt').scrollIntoViewIfNeeded();
+    await check(`void-receipt-offered-${size}`);
+    await page.getByTestId('purchasing.desk.order.voidReceipt').click();
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah pesanan');
+    await check(`void-receipt-${size}`);
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
+
+    // A Kiriman counted in here by mistake: received, then its arrival voided.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kiriman', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('inventory.desk.transfers.table')
+      .getByRole('row')
+      .filter({ hasText: 'Dalam perjalanan' })
+      .filter({ hasText: 'Dari' })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.transfer.receive').click();
+    await page.getByTestId('inventory.desk.receiveTransfer.submit').click();
+    await page.getByTestId('inventory.desk.transfer.voidArrival').scrollIntoViewIfNeeded();
+    await check(`void-arrival-offered-${size}`);
+    await page.getByTestId('inventory.desk.transfer.voidArrival').click();
+    await page.getByTestId('inventory.desk.voidArrival.reason').fill('Salah toko');
+    await check(`void-arrival-${size}`);
+    await page.getByTestId('inventory.desk.voidArrival.submit').click();
+    await expect(page.getByTestId('inventory.desk.transfer.timeline')).toContainText('Dibatalkan');
+    await check(`void-arrival-done-${size}`);
+
     // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();

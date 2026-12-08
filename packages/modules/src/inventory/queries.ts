@@ -1262,8 +1262,10 @@ export async function itemCostHandler(
   qctx: Qctx,
 ): Promise<QueryPage<ItemCostRow>> {
   const { rows, fold } = await costedMovements(qctx, input.itemId);
+  // A receipt an owner voided is no longer what the part cost.
+  const voided = new Set(rows.flatMap((row) => (row.kind === 'reversed' ? [row.useId] : [])));
   const receipts = rows
-    .filter((row) => row.kind === 'received')
+    .filter((row) => row.kind === 'received' && !voided.has(row.useId))
     .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
     .slice(0, COST_RECEIPTS_SHOWN)
     .map((row) => ({

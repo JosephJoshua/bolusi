@@ -8,6 +8,7 @@ import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { PURCHASING_REFUSALS } from './rules.js';
 import type { DemoInventoryRuntime } from '../inventory/demo.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate } from './payments/balances.js';
@@ -194,7 +195,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     order.lines.map((line) => ({
       ...line,
       received: receipts
-        .filter((receipt) => receipt.orderId === order.id)
+        .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
         .flatMap((receipt) => receipt.lines)
         .filter((got) => got.itemId === line.itemId)
         .reduce((sum, got) => sum + got.qty, 0),
@@ -412,6 +413,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       userId: actor().userId,
       userName: actor().name,
       note,
+      voidedAt: null,
+      voidedByName: null,
+      voidReason: null,
       lines: lines.map((line) => ({
         itemId: line.itemId,
         qty: line.qty,
@@ -507,7 +511,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         throw new DomainError('PERMISSION_DENIED', {});
       }
       const rows: ReceiptCostRow[] = receipts
-        .filter((r) => r.orderId === input['orderId'])
+        .filter((r) => r.orderId === input['orderId'] && r.voidedAt === null)
         .sort((a, b) => b.at - a.at)
         .flatMap((receipt) =>
           receipt.lines.map((line) => ({
@@ -685,6 +689,31 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       return Promise.resolve({
         receiptId: receive(order, lines, clock(), (input['note'] as string | null) ?? null),
       });
+    },
+    voidReceipt: (input) => {
+      if (!actor().permissions.includes(INVENTORY_PERMISSION.voidReceipt)) {
+        throw new DomainError('PERMISSION_DENIED', {});
+      }
+      const order = find(input['orderId']);
+      const index = receipts.findIndex((r) => r.id === input['receiptId']);
+      const receipt = receipts[index];
+      if (receipt === undefined) throw invalid('receiptId', 'unknown');
+      if (receipt.voidedAt !== null) {
+        throw PURCHASING_REFUSALS.refuse('receiptVoided', { code: 'VALIDATION_FAILED' });
+      }
+      for (const line of receipt.lines) {
+        inventory.reverseDemoStock(line.itemId, line.qty, {
+          id: receipt.id,
+          label: order.orderNumber,
+        });
+      }
+      receipts[index] = {
+        ...receipt,
+        voidedAt: clock(),
+        voidedByName: actor().name,
+        voidReason: (input['reason'] as string | null | undefined) ?? null,
+      };
+      return Promise.resolve({ receiptId: receipt.id });
     },
   };
 

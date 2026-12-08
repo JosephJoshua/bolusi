@@ -115,6 +115,8 @@ import {
   cancelTransferInput,
   receiveTransferHandler,
   receiveTransferInput,
+  voidTransferArrivalHandler,
+  voidTransferArrivalInput,
   sendTransferHandler,
   sendTransferInput,
   settleTransferHandler,
@@ -191,6 +193,14 @@ export const INVENTORY_PERMISSIONS = {
     isDangerous: true,
     decision: true,
     description: "Can move damaged parts out of Rusak and back into the store's stock.",
+  },
+  [INVENTORY_PERMISSION.voidReceipt]: {
+    scope: 'store',
+    // Taking received parts back out of stock could hide where they went.
+    isDangerous: true,
+    decision: true,
+    description:
+      'Can void a received supplier delivery or Kiriman arrival, taking its parts back out of stock.',
   },
   [INVENTORY_PERMISSION.returnParts]: {
     scope: 'store',
@@ -329,6 +339,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.receive,
         input: receiveTransferInput,
         handler: receiveTransferHandler,
+      },
+      voidTransferArrival: {
+        permission: INVENTORY_PERMISSION.voidReceipt,
+        input: voidTransferArrivalInput,
+        handler: voidTransferArrivalHandler,
       },
       cancelTransfer: {
         permission: INVENTORY_PERMISSION.transfer,

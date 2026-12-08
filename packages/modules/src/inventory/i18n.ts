@@ -212,6 +212,7 @@ export const INVENTORY_KEYS = [
   'inventory.movement.countedSame',
   'inventory.movement.taken',
   'inventory.movement.received',
+  'inventory.movement.receiptVoided',
   'inventory.movement.putBack',
   'inventory.stepper.decrease',
   'inventory.stepper.increase',
@@ -688,6 +689,20 @@ export const INVENTORY_KEYS = [
   'inventory.opname.scan.photoMismatch',
   'inventory.opname.scan.zoomIn',
   'inventory.opname.scan.zoomOut',
+  'inventory.opType.transferArrivalVoided',
+  'inventory.opType.receiptReversed',
+  'inventory.refusal.stockMovedOn',
+  'inventory.refusal.notVoided',
+  'inventory.refusal.alreadyVoided',
+  'inventory.transfer.detail.arrivalVoided',
+  'inventory.transfer.detail.voidedBy',
+  'inventory.transfer.voidArrival.action',
+  'inventory.transfer.voidArrival.title',
+  'inventory.transfer.voidArrival.hint',
+  'inventory.transfer.voidArrival.reason',
+  'inventory.transfer.voidArrival.reasonFirst',
+  'inventory.transfer.voidArrival.confirm',
+  'inventory.transfer.done.arrivalVoided',
 ] as const;
 
 export type InventoryKey = (typeof INVENTORY_KEYS)[number];

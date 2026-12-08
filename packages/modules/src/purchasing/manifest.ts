@@ -56,6 +56,8 @@ import {
   editSupplierInput,
   receiveOrderHandler,
   receiveOrderInput,
+  voidReceiptHandler,
+  voidReceiptInput,
 } from './commands.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_MODULE_ID, PURCHASING_PERMISSION, PURCHASING_TABLE } from './constants.js';
@@ -161,6 +163,11 @@ export const purchasingModuleManifest = {
       permission: INVENTORY_PERMISSION.receive,
       input: receiveOrderInput,
       handler: receiveOrderHandler,
+    },
+    voidReceipt: {
+      permission: INVENTORY_PERMISSION.voidReceipt,
+      input: voidReceiptInput,
+      handler: voidReceiptHandler,
     },
     addNotaPhoto: { permission: P.buy, input: addNotaPhotoInput, handler: addNotaPhotoHandler },
     recordBill: { permission: P.bills, input: recordBillInput, handler: recordBillHandler },

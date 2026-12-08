@@ -238,9 +238,26 @@ export function receiptEntry(receipt: ReceiptRow): {
   readonly detail: string;
 } {
   const count = receipt.lines.reduce((sum, line) => sum + line.qty, 0);
+  const voided =
+    receipt.voidedAt === null
+      ? []
+      : [
+          receipt.voidedByName === null
+            ? tp('purchasing.bill.voided', { date: formatDateTime(receipt.voidedAt) })
+            : tp('purchasing.bill.voidedBy', {
+                name: receipt.voidedByName,
+                date: formatDateTime(receipt.voidedAt),
+              }),
+          ...(receipt.voidReason === null ? [] : [receipt.voidReason]),
+        ];
   return {
     key: receipt.id,
-    title: tp('purchasing.order.receiptTitle', { count }),
+    title: tp(
+      receipt.voidedAt === null
+        ? 'purchasing.order.receiptTitle'
+        : 'purchasing.order.receiptVoidedTitle',
+      { count },
+    ),
     meta: [formatDateTime(receipt.at), receipt.userName]
       .filter((part): part is string => part !== null)
       .join(' · '),
@@ -249,8 +266,21 @@ export function receiptEntry(receipt: ReceiptRow): {
         tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
       ),
       ...(receipt.note === null ? [] : [receipt.note]),
+      ...voided,
     ].join('\n'),
   };
+}
+
+/**
+ * The delivery "Batalkan penerimaan terakhir" voids: the newest that still stands, for whoever may
+ * void one (owners). Older ones are voided in turn, newest first. Null when there is none.
+ */
+export function voidableReceipt(
+  order: Pick<OrderDetailRow, 'receipts'>,
+  who: { hasPermission(permissionId: string): boolean },
+): ReceiptRow | null {
+  if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return null;
+  return order.receipts.find((receipt) => receipt.voidedAt === null) ?? null;
 }
 
 /** Suppliers as a form offers them: the name, and the number orders go to. */

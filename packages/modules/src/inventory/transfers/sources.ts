@@ -166,7 +166,20 @@ async function arrivalCost({
 export const TRANSFER_STOCK_SOURCES: Readonly<
   Record<'transfer_arrival' | 'transfer_cancel' | 'transfer_settlement', StockSourceTarget>
 > = {
-  transfer_arrival: { check: (input) => arrivalLine(input), systemCost: arrivalCost },
+  transfer_arrival: {
+    check: (input) => arrivalLine(input),
+    systemCost: arrivalCost,
+    async voidedBy({ db, tenantId, storeId, sourceId }) {
+      const arrival = await (db as Db)
+        .selectFrom('inventoryTransferArrivals')
+        .select('voidedBy')
+        .where('id', '=', sourceId)
+        .where('tenantId', '=', tenantId)
+        .where('storeId', '=', storeId)
+        .executeTakeFirst();
+      return arrival?.voidedBy ?? null;
+    },
+  },
   transfer_cancel: { check: (input) => sentLine(input, true) },
   transfer_settlement: { check: (input) => settlementLine(input, 'back') },
 };

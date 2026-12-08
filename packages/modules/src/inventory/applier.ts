@@ -464,6 +464,24 @@ export const stockReceivedApplier: Applier = async (db, op) => {
   });
 };
 
+/** A voided delivery's or arrival's parts back out of stock, filed under the same source. */
+export const receiptReversedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{
+    itemId: string;
+    qty: number;
+    source: { kind: string; id: string; label: string };
+  }>(op);
+  await insertMovement(db, op, {
+    itemId: payload.itemId,
+    kind: 'reversed',
+    place: 'stock',
+    qty: -payload.qty,
+    counted: null,
+    use: payload.source,
+    note: null,
+  });
+};
+
 export const stockCostedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{ itemId: string; unitCost: number }>(op);
   // The latest price stands: the fold runs a movement's prices in order, so a fix replaces a typo.

@@ -26,7 +26,9 @@
     "rusakRestored": "Sparepart dikembalikan dari Rusak",
     "stockReturned": "Sparepart diretur ke supplier",
     "minimumSet": "Stok minimum diubah",
-    "openingCostSet": "Harga modal awal diisi"
+    "openingCostSet": "Harga modal awal diisi",
+    "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
+    "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -69,7 +71,10 @@
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
     "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
-    "openingCostTaken": "Sparepart ini sudah punya harga beli di toko ini."
+    "openingCostTaken": "Sparepart ini sudah punya harga beli di toko ini.",
+    "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
+    "notVoided": "Penerimaan ini belum dibatalkan.",
+    "alreadyVoided": "Penerimaan ini sudah dibatalkan."
   },
   "list": {
     "title": "Barang",
@@ -195,7 +200,8 @@
     "toRusak": "Dipindah ke Rusak",
     "fromRusak": "Dikembalikan dari Rusak ke stok",
     "putBackRusak": "Dikembalikan rusak dari {use}",
-    "rusakChange": "{change} Rusak"
+    "rusakChange": "{change} Rusak",
+    "receiptVoided": "Penerimaan {source} dibatalkan"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -429,7 +435,9 @@
       "line": "{name} × {qty}",
       "backCount": "{count} kembali ke stok",
       "lostCount": "{count} hilang",
-      "entry": "{label}: {count} sparepart"
+      "entry": "{label}: {count} sparepart",
+      "arrivalVoided": "Dibatalkan",
+      "voidedBy": "Dibatalkan {name}, {date}"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -489,7 +497,8 @@
       "sent": "Sparepart dikirim.",
       "received": "Barang masuk ke stok.",
       "cancelled": "Kiriman dibatalkan.",
-      "settled": "Kiriman diselesaikan."
+      "settled": "Kiriman diselesaikan.",
+      "arrivalVoided": "Penerimaan kiriman dibatalkan."
     },
     "discard": {
       "title": "Keluar tanpa mengirim?",
@@ -513,6 +522,14 @@
         "stage": "Status",
         "sent": "Tanggal kirim"
       }
+    },
+    "voidArrival": {
+      "action": "Batalkan penerimaan terakhir",
+      "title": "Batalkan penerimaan kiriman?",
+      "hint": "Sparepart dari penerimaan ini keluar lagi dari stok toko ini, dan kiriman menunggu sparepart tersebut lagi.",
+      "reason": "Alasan",
+      "reasonFirst": "Tulis alasan terlebih dahulu.",
+      "confirm": "Batalkan penerimaan"
     }
   },
   "pick": {

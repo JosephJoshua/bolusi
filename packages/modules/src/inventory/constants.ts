@@ -134,6 +134,10 @@ export const INVENTORY_OP = {
   opnameStockAdjusted: 'inventory.opname_stock_adjusted',
   /** The owner set this store's minimum stock of a part, or put it back to the suggested one. */
   minimumSet: 'inventory.minimum_set',
+  /** An owner voided a Kiriman arrival recorded by mistake (owners). */
+  transferArrivalVoided: 'inventory.transfer_arrival_voided',
+  /** A voided delivery's or arrival's parts taken back out of stock, one part per op. */
+  receiptReversed: 'inventory.receipt_reversed',
 } as const;
 
 /**
@@ -183,6 +187,11 @@ export const INVENTORY_PERMISSION = {
    * loss limit, counted at average cost.
    */
   approveOpname: 'inventory.approve_opname',
+  /**
+   * "Batalkan penerimaan barang": void a supplier delivery or Kiriman arrival recorded by mistake,
+   * taking its parts back out of stock (owners).
+   */
+  voidReceipt: 'inventory.void_receipt',
 } as const;
 
 /** What a movement was. */
@@ -193,6 +202,7 @@ export const MOVEMENT_KINDS = [
   'received',
   'sent',
   'moved',
+  'reversed',
 ] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
 
@@ -249,6 +259,13 @@ export const STOCK_SOURCE_KINDS = [
   ...TRANSFER_STOCK_SOURCE_KINDS,
 ] as const;
 export type StockSourceKind = (typeof STOCK_SOURCE_KINDS)[number];
+
+/**
+ * Receipts an owner can void (a delivery or a Kiriman arrival recorded by mistake): their parts
+ * leave stock again in an `inventory.receipt_reversed` movement filed under the same source.
+ */
+export const VOIDABLE_SOURCE_KINDS = ['purchase_receipt', 'transfer_arrival'] as const;
+export type VoidableSourceKind = (typeof VOIDABLE_SOURCE_KINDS)[number];
 
 /**
  * Sources that bring the store's own parts back, or a supplier's like-for-like replacement for

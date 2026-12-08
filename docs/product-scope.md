@@ -637,6 +637,14 @@ Agreed with the owner on 2026-10-28; first part built 2026-10-31.
   owner (whoever reads costs) on the part, phone or PC, while the part has no
   buy price in the store; it is set on the first count that found stock and
   starts the average (2026-12-08).
+- **Voiding a delivery (2026-12-08):** an owner ("Batalkan penerimaan barang",
+  owners only) can void a delivery or Kiriman arrival recorded by mistake, with
+  a reason, phone or PC: "Batalkan penerimaan terakhir" on the order or
+  transfer takes the newest one that still stands. Its parts leave stock again,
+  the average cost is worked out as if it never came, the order or transfer
+  waits for those parts again, and the history keeps it marked as cancelled.
+  Refused while the parts are no longer all in stock (used, counted down or
+  sent on); the parts are then corrected by a count or a return instead.
 - **Cost of a servisan's parts:** under "Sparepart", people with "Lihat harga
   beli" see "Modal sparepart": each part at the average when it was taken, less
   any put back at the average then, and a total once every part has a price. A part without one shows

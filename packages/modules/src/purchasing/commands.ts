@@ -8,7 +8,12 @@ import { DomainError, type CommandContext, type CommandHandlerResult } from '@bo
 import { zMediaRef } from '@bolusi/schemas';
 
 import { MAX_UNIT_COST } from '../inventory/constants.js';
-import { stockCostedOp, stockReceivedOp, type OpDraft } from '../inventory/commands.js';
+import {
+  receiptReversedOp,
+  stockCostedOp,
+  stockReceivedOp,
+  type OpDraft,
+} from '../inventory/commands.js';
 import {
   MAX_LINE_NAME,
   MAX_LINE_QTY,
@@ -436,4 +441,48 @@ export async function receiveOrderHandler(
     );
   }
   return { ops, result: { receiptId } };
+}
+
+export const voidReceiptInput = z
+  .object({
+    orderId: z.string().min(1),
+    receiptId: z.string().min(1),
+    /** Why it is voided: required, as a bill's void is. */
+    reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE),
+  })
+  .strict();
+export type VoidReceiptInput = z.input<typeof voidReceiptInput>;
+
+/**
+ * Void a delivery recorded by mistake (owners): it stays on the order, marked, its parts leave this
+ * store's stock again, and the order waits for them. The rules refuse it once the parts moved on.
+ */
+export async function voidReceiptHandler(
+  input: z.output<typeof voidReceiptInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ receiptId: string }>> {
+  const order = await loadOrder(ctx, input.orderId);
+  const receipt = order.receipts.find((row) => row.id === input.receiptId);
+  if (receipt === undefined) {
+    throw new DomainError('ENTITY_NOT_FOUND', {
+      entityType: PURCHASING_RECEIPT_ENTITY,
+      entityId: input.receiptId,
+    });
+  }
+  if (receipt.voidedAt !== null) throw invalid('receiptId', 'already voided');
+  const source = { kind: 'purchase_receipt' as const, id: receipt.id, label: order.orderNumber };
+  return {
+    ops: [
+      ctx.op({
+        type: PURCHASING_OP.receiptVoided,
+        entityType: PURCHASING_RECEIPT_ENTITY,
+        entityId: receipt.id,
+        payload: { reason: input.reason },
+      }),
+      ...receipt.lines.map((line) =>
+        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
+      ),
+    ],
+    result: { receiptId: receipt.id },
+  };
 }

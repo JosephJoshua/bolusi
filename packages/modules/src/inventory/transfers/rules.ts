@@ -13,10 +13,12 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { requireDeviceNumber } from '../../shared/device-number.js';
 import {
   INVENTORY_ITEM_ENTITY,
+  INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_ENTITY,
   type SettlementOutcome,
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
+import { requireReversible } from '../rules.js';
 import type { InventoryDatabase } from '../schema.js';
 import { loadTransferState, settlementFits, transferActions, type TransferState } from './state.js';
 import type { OpRule } from '@bolusi/core';
@@ -159,6 +161,46 @@ export const transferReceivedRule: Rule = async (op, { db }) => {
       });
     }
   }
+};
+
+/**
+ * An owner of the receiving store voids an arrival recorded by mistake, once, while all its parts
+ * are still here. The transfer then waits for them again.
+ */
+export const transferArrivalVoidedRule: Rule = async (op, { db }) => {
+  const arrival = await db
+    .selectFrom('inventoryTransferArrivals')
+    .select(['transferId', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (arrival === undefined) {
+    throw refuse('transferNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (arrival.voidedAt !== null) {
+    throw refuse('alreadyVoided', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'arrivalId', issue: 'already voided' },
+    });
+  }
+  const state = await loadTransferState(db, op.tenantId, arrival.transferId);
+  if (state === undefined) throw notFound(arrival.transferId);
+  requireOtherStore(state, 'fromStoreId', payloadOf<{ fromStoreId: string }>(op).fromStoreId);
+  const lines = await db
+    .selectFrom('inventoryTransferArrivalLines')
+    .select(['itemId', 'qty'])
+    .where('tenantId', '=', op.tenantId)
+    .where('arrivalId', '=', op.entityId)
+    .execute();
+  await requireReversible(
+    db,
+    op,
+    lines.map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),
+  );
 };
 
 export const transferCancelledRule: Rule = async (op, { db }) => {

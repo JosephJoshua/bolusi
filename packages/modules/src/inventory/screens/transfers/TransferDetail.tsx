@@ -35,7 +35,7 @@ import {
 import { ti, type InventoryKey } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
 import { TRANSFER_STAGE_CHIP, otherStoreText } from '../../transfers/form.js';
-import type { TransferDetailRow } from '../../transfers/queries.js';
+import type { TransferArrivalRow, TransferDetailRow } from '../../transfers/queries.js';
 import type { TransferLineState } from '../../transfers/state.js';
 import {
   lineProgress,
@@ -44,6 +44,7 @@ import {
   sentLine,
   transferHistory,
   transferLead,
+  voidableArrival,
 } from '../../transfers/view.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -53,6 +54,8 @@ export interface TransferDetailProps {
   readonly onBack: () => void;
   readonly onReceive: (transfer: TransferDetailRow) => void;
   readonly onSettle: (transfer: TransferDetailRow) => void;
+  /** Void the newest arrival here that still stands, recorded by mistake (owners). */
+  readonly onVoidArrival: (transfer: TransferDetailRow, arrival: TransferArrivalRow) => void;
   /** What the last step did ("Sparepart dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -67,6 +70,7 @@ export function TransferDetail({
   onBack,
   onReceive,
   onSettle,
+  onVoidArrival,
   notice,
   onClearNotice,
   hideBack = false,
@@ -185,6 +189,7 @@ export function TransferDetail({
   function renderTransfer(row: TransferDetailRow): React.JSX.Element {
     const stage = TRANSFER_STAGE_CHIP[row.stage];
     const history = transferHistory(row);
+    const voidable = voidableArrival(row, runtime);
     return (
       <View testID={`${testID}.content`}>
         <Columns
@@ -241,15 +246,26 @@ export function TransferDetail({
           }
         />
 
-        {steps.includes('cancel') ? (
+        {steps.includes('cancel') || voidable !== null ? (
           <View style={styles.cancel}>
-            <TextButton
-              label={ti('inventory.transfer.action.cancel')}
-              tone="danger"
-              onPress={() => setConfirmCancel(true)}
-              disabled={runner.busy}
-              testID={`${testID}.cancel`}
-            />
+            {voidable === null ? null : (
+              <TextButton
+                label={ti('inventory.transfer.voidArrival.action')}
+                tone="danger"
+                onPress={() => onVoidArrival(row, voidable)}
+                disabled={runner.busy}
+                testID={`${testID}.voidArrival`}
+              />
+            )}
+            {steps.includes('cancel') ? (
+              <TextButton
+                label={ti('inventory.transfer.action.cancel')}
+                tone="danger"
+                onPress={() => setConfirmCancel(true)}
+                disabled={runner.busy}
+                testID={`${testID}.cancel`}
+              />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -302,5 +318,5 @@ const styles = StyleSheet.create({
   short: { color: color.warning },
   over: { color: color.danger },
   // Kept apart and centred at the end, like cancelling a servisan: never read as the next step.
-  cancel: { marginTop: space['2xl'], alignItems: 'center' },
+  cancel: { marginTop: space['2xl'], alignItems: 'center', gap: space.sm },
 });

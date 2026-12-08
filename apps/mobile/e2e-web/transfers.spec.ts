@@ -62,6 +62,29 @@ test('parts sent here are received into stock', async ({ page }) => {
   await shoot(page, 'phone-04-received');
 });
 
+test('an owner voids an arrival recorded by mistake, and the transfer waits again', async ({
+  page,
+}) => {
+  await openTransfers(page);
+  await rowWith(page, 'Dalam perjalanan').click();
+  await tap(page, 'inventory.transfer.receive');
+  await page.getByText('Masukkan ke stok', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
+  const action = page.getByTestId('inventory.transfer.voidArrival').first();
+  await action.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-10-void-offered');
+  await action.click();
+  await page.getByTestId('inventory.voidArrival.reason.field').first().fill('Salah toko');
+  await shoot(page, 'phone-11-void-arrival');
+  await page.getByTestId('inventory.voidArrival.primary').last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Penerimaan kiriman dibatalkan.',
+  );
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
+  await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-12-void-done');
+});
+
 test('an owner sends parts to another store', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.new');

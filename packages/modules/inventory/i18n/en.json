@@ -26,7 +26,9 @@
     "rusakRestored": "Parts moved back from Rusak",
     "stockReturned": "Parts returned to supplier",
     "minimumSet": "Minimum stock changed",
-    "openingCostSet": "Opening cost set"
+    "openingCostSet": "Opening cost set",
+    "transferArrivalVoided": "Transfer arrival voided",
+    "receiptReversed": "Voided receipt taken out of stock"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -69,7 +71,10 @@
     "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
     "adjustmentMismatch": "The adjustment does not match the count.",
     "notCounted": "An opening cost is only for counted stock.",
-    "openingCostTaken": "This part already has a buy price at this store."
+    "openingCostTaken": "This part already has a buy price at this store.",
+    "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
+    "notVoided": "This receipt has not been voided.",
+    "alreadyVoided": "This receipt has already been voided."
   },
   "list": {
     "title": "Items",
@@ -195,7 +200,8 @@
     "toRusak": "Moved to Rusak",
     "fromRusak": "Moved from Rusak back to stock",
     "putBackRusak": "Put back damaged from {use}",
-    "rusakChange": "{change} Rusak"
+    "rusakChange": "{change} Rusak",
+    "receiptVoided": "Receipt on {source} voided"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -429,7 +435,9 @@
       "line": "{name} × {qty}",
       "backCount": "{count} back in stock",
       "lostCount": "{count} lost",
-      "entry": "{label}: {count} parts"
+      "entry": "{label}: {count} parts",
+      "arrivalVoided": "Voided",
+      "voidedBy": "Voided by {name}, {date}"
     },
     "outcome": {
       "back": "Back in stock",
@@ -489,7 +497,8 @@
       "sent": "Parts sent.",
       "received": "Added to stock.",
       "cancelled": "Transfer cancelled.",
-      "settled": "Transfer settled."
+      "settled": "Transfer settled.",
+      "arrivalVoided": "Transfer arrival voided."
     },
     "discard": {
       "title": "Leave without sending?",
@@ -513,6 +522,14 @@
         "stage": "Status",
         "sent": "Sent on"
       }
+    },
+    "voidArrival": {
+      "action": "Void last arrival",
+      "title": "Void this arrival?",
+      "hint": "Its parts leave this store’s stock again, and the transfer waits for them again.",
+      "reason": "Reason",
+      "reasonFirst": "Write a reason first.",
+      "confirm": "Void arrival"
     }
   },
   "pick": {

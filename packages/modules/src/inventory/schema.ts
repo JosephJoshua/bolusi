@@ -164,6 +164,10 @@ export interface InventoryTransferArrivalsTable {
   note: string | null;
   userId: string;
   at: number;
+  /** Set when an owner voided it: its parts left stock again (`inventory.receipt_reversed`). */
+  voidedBy: string | null;
+  voidedAt: number | null;
+  voidReason: string | null;
 }
 
 export interface InventoryTransferArrivalLinesTable {

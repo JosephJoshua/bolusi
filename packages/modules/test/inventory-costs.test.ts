@@ -98,6 +98,7 @@ describe('the average cost fold', () => {
     counted: null,
     unitCost: null,
     useKind: null,
+    useId: null,
     ...extra,
   });
 
@@ -589,7 +590,7 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
   });
 
   test('the fold: a priced count starts the average, a later delivery mixes in', () => {
-    const base = { place: 'stock', fromPlace: null, useKind: null } as const;
+    const base = { place: 'stock', fromPlace: null, useKind: null, useId: null } as const;
     const fold = foldCost([
       { ...base, id: 'a', at: 1, kind: 'counted', qty: 5, counted: 5, unitCost: 100 },
       { ...base, id: 'b', at: 2, kind: 'taken', qty: -1, counted: null, unitCost: null },

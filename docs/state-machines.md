@@ -151,6 +151,12 @@ step stay with whoever buys.
 - **Harga modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
   refused once the part has any cost there.
+- **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids the
+  newest standing delivery with a reason (`purchasing.receipt_voided` plus one
+  `inventory.receipt_reversed` per part). It stays in the history, no longer
+  counts toward the order's stage, and its price leaves the average (the fold
+  treats it as never priced). Refused (`stockMovedOn`) while the store holds
+  fewer than it brought, then or now.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
@@ -168,6 +174,10 @@ settlement). The receiving store receives; only the sending owner settles
 `over` transfers are listed in Perlu dicek for whoever settles them.
 An arrival is priced by the server at the sender's average when the part left
 (`transfers/sources.ts` `arrivalCost`, written by `sync/stock-pricing.ts`).
+An owner of the receiving store can void an arrival with a reason
+(`inventory.transfer_arrival_voided` plus `inventory.receipt_reversed`): it no
+longer counts as arrived, so the transfer goes back to `sent` or `partial`, and
+its parts leave stock; refused once they moved on, as a delivery's void.
 
 ## Stock opname
 

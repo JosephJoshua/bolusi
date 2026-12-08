@@ -5,7 +5,7 @@ import { formatDate, formatDateTime } from '@bolusi/i18n';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { stillToCome, transferSteps, type TransferStep } from './form.js';
-import type { TransferDetailRow } from './queries.js';
+import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
 import type { TransferLineState } from './state.js';
 
 /**
@@ -102,6 +102,20 @@ export function transferLead(
   };
 }
 
+/**
+ * The arrival "Batalkan penerimaan terakhir" voids: the newest that still stands at this store, for
+ * whoever may void one (owners). Older ones are voided in turn. Null when there is none.
+ */
+export function voidableArrival(
+  transfer: TransferDetailRow,
+  reader: { hasPermission(permissionId: string): boolean },
+): TransferArrivalRow | null {
+  if (transfer.direction !== 'in' || !reader.hasPermission(INVENTORY_PERMISSION.voidReceipt)) {
+    return null;
+  }
+  return transfer.arrivals.find((arrival) => arrival.voidedAt === null) ?? null;
+}
+
 export interface HistoryEntry {
   readonly key: string;
   readonly title: string;
@@ -131,12 +145,31 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       ...(note === null ? [] : [note]),
     ].join('\n');
   for (const arrival of row.arrivals) {
+    const voided = arrival.voidedAt !== null;
+    const voidedLine =
+      arrival.voidedAt === null
+        ? null
+        : [
+            ti('inventory.transfer.detail.voidedBy', {
+              name: arrival.voidedByName ?? '',
+              date: formatDateTime(arrival.voidedAt),
+            }),
+            ...(arrival.voidReason === null ? [] : [arrival.voidReason]),
+          ].join('\n');
     entries.push({
       at: arrival.at,
       key: arrival.id,
-      title: title(ti('inventory.transfer.detail.arrival'), arrival.lines),
+      title: title(
+        ti(
+          voided ? 'inventory.transfer.detail.arrivalVoided' : 'inventory.transfer.detail.arrival',
+        ),
+        arrival.lines,
+      ),
       meta: meta(arrival.at, arrival.userName),
-      detail: detail(arrival.lines, arrival.note),
+      detail: [
+        detail(arrival.lines, arrival.note),
+        ...(voidedLine === null ? [] : [voidedLine]),
+      ].join('\n'),
     });
   }
   for (const settlement of row.settlements) {

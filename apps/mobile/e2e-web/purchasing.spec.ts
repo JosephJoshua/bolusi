@@ -72,6 +72,33 @@ test('receiving what came moves the order on and says the stock grew', async ({ 
   await shoot(page, '04b-received-costs');
 });
 
+test('an owner voids a delivery recorded by mistake, with a reason', async ({ page }) => {
+  await openBuying(page);
+  await rowWith(page, 'Dipesan').click();
+  // It came today; that delivery is the one recorded by mistake.
+  await tap(page, 'purchasing.order.receive');
+  await page.getByTestId('purchasing.receive.primary').last().click();
+  await expect(page.getByTestId('purchasing.order.stage')).toContainText('Diterima');
+  const action = page.getByTestId('purchasing.order.voidReceipt').first();
+  await action.scrollIntoViewIfNeeded();
+  await shoot(page, 'void-receipt-offered');
+  await action.click();
+  await expect(page.getByText('Batalkan penerimaan barang?')).toBeVisible();
+  // Nothing is voided without a reason.
+  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await page.getByTestId('purchasing.voidReceipt.reason.field').first().fill('Salah pesanan');
+  await shoot(page, 'void-receipt-step');
+  await page.getByTestId('purchasing.voidReceipt.primary').last().click();
+
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Penerimaan barang dibatalkan.',
+  );
+  await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
+  await page.getByTestId('purchasing.order.receipts').first().scrollIntoViewIfNeeded();
+  await expect(page.getByText(/Dibatalkan: \d+ barang/)).toBeVisible();
+  await shoot(page, 'void-receipt-done');
+});
+
 test('a Kasir counts a delivery in without seeing what it cost', async ({ page }) => {
   await openItems(page, 'counter');
   await tap(page, 'items.sections.orders');

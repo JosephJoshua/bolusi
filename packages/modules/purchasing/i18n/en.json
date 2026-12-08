@@ -16,7 +16,8 @@
     "returnSent": "Return to supplier recorded",
     "returnSettled": "Return outcome recorded",
     "supplierCredited": "Supplier credit recorded",
-    "supplierWordsKept": "Supplier’s nota wording kept"
+    "supplierWordsKept": "Supplier’s nota wording kept",
+    "receiptVoided": "Delivery receipt voided"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -53,7 +54,9 @@
     "moreThanOut": "That is more than is still with the supplier.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
-    "moneyNotRecorded": "This payment is saved only together with its money in Kas."
+    "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
+    "receiptNotFound": "This delivery is not in this store.",
+    "receiptVoided": "This delivery has already been voided."
   },
   "stage": {
     "draft": "Draft",
@@ -111,7 +114,8 @@
     "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
     "costUnpriced": "{count} parts have no price yet",
-    "returnOver": "Return the extra"
+    "returnOver": "Return the extra",
+    "receiptVoidedTitle": "Voided: {count} items"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -250,7 +254,8 @@
     "billSaved": "Bill saved.",
     "billVoided": "Bill voided.",
     "paid": "Payment recorded.",
-    "paymentVoided": "Payment cancelled."
+    "paymentVoided": "Payment cancelled.",
+    "receiptVoided": "Delivery voided."
   },
   "desk": {
     "col": {
@@ -477,5 +482,11 @@
     "pickPart": "Pick a part",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}"
+  },
+  "receiptVoid": {
+    "action": "Void last delivery",
+    "title": "Void this delivery?",
+    "hint": "Its items leave stock again, and the order waits for them again.",
+    "confirm": "Void delivery"
   }
 }

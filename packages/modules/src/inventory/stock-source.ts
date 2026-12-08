@@ -40,6 +40,11 @@ export interface StockSourceTarget {
    * the server never prices this source.
    */
   systemCost?(input: SystemCostInput): Promise<number | null>;
+  /**
+   * Who voided this receipt (an owner taking a delivery recorded by mistake back out), or null while
+   * it stands. Absent: this source is never voided.
+   */
+  voidedBy?(input: Omit<SystemCostInput, 'itemId'>): Promise<string | null>;
 }
 
 export interface SystemCostInput {

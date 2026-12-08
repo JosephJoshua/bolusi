@@ -27,15 +27,16 @@ import {
   orderDates,
   receiptEntry,
   showsReceived,
+  voidableReceipt,
 } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
+import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { opensBills } from '../constants.js';
 import { billDraftFromOrder } from '../bills/bill-form.js';
 import { BillDialog, OrderBillsSection } from './bills.js';
-import { OrderDialog, ReceiveDialog } from './dialogs.js';
+import { OrderDialog, ReceiveDialog, VoidReceiptDialog } from './dialogs.js';
 import { ReturnDialog } from './returns.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { overReturnFor } from '../over-orders.js';
@@ -55,6 +56,7 @@ export interface OrderPaneProps {
 type Task =
   | { readonly kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill' }
   | { readonly kind: 'price'; readonly line: ReceiptCostRow }
+  | { readonly kind: 'voidReceipt'; readonly receipt: ReceiptRow }
   | { readonly kind: 'return'; readonly draft: ReturnDraft };
 
 export function OrderPane({
@@ -240,6 +242,7 @@ export function OrderPane({
   function renderBody(row: OrderDetailRow): React.JSX.Element {
     const actions = offeredOrderActions(row.stage, runtime);
     const placed = showsReceived(row.stage);
+    const voidable = voidableReceipt(row, runtime);
     return (
       <>
         {row.note === null && !cameOver(row.lines) ? null : (
@@ -328,7 +331,7 @@ export function OrderPane({
           />
         ) : null}
 
-        {row.receipts.length === 0 || !seesCosts ? null : (
+        {!seesCosts || row.receipts.every((receipt) => receipt.voidedAt !== null) ? null : (
           <OrderCostsSection
             orderId={row.id}
             onPrice={(line) => {
@@ -343,6 +346,21 @@ export function OrderPane({
           <Section title={tp('purchasing.order.receipts')} testId={`${testId}.receipts`}>
             <Timeline entries={row.receipts.map(receiptEntry)} testId={`${testId}.timeline`} />
           </Section>
+        )}
+
+        {voidable === null ? null : (
+          <div className="flex justify-center">
+            <Button
+              label={tp('purchasing.receiptVoid.action')}
+              variant="dangerText"
+              onClick={() => {
+                say(null);
+                setTaskState({ kind: 'voidReceipt', receipt: voidable });
+              }}
+              disabled={runner.busy}
+              data-testid={`${testId}.voidReceipt`}
+            />
+          </div>
         )}
 
         {actions.includes('cancel') ? (
@@ -375,6 +393,18 @@ export function OrderPane({
             onDone={() => {
               setTask('none');
               setDone('purchasing.done.priced');
+            }}
+          />
+        );
+      case 'voidReceipt':
+        return (
+          <VoidReceiptDialog
+            order={row}
+            receipt={task.receipt}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone('purchasing.done.receiptVoided');
             }}
           />
         );

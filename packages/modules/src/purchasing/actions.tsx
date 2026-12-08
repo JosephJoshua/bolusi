@@ -11,7 +11,7 @@ import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { PURCHASING_PERMISSION } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import { draftOf, orderInput, receiveInput, type OrderDraft } from './order-form.js';
-import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from './queries.js';
+import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from './queries.js';
 import {
   returnInput,
   returnProblem,
@@ -196,6 +196,39 @@ export function useVoidBill(
     save: () => {
       void runner
         .run(() => runtime.run('voidBill', { billId: bill.id, reason }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Voids a delivery received by mistake, with why: its parts leave stock and the order waits again. */
+export function useVoidReceipt(
+  order: OrderDetailRow,
+  receipt: ReceiptRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 (2)"). */
+  readonly summary: string;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  return {
+    runner,
+    reason,
+    setReason,
+    summary: receipt.lines
+      .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
+      .join(', '),
+    save: () => {
+      void runner
+        .run(() => runtime.run('voidReceipt', { orderId: order.id, receiptId: receipt.id, reason }))
         .then((result) => {
           if (result !== undefined) onDone();
         });

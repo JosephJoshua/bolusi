@@ -69,6 +69,10 @@ export interface ReceiptRow {
     readonly name: string;
     readonly qty: number;
   }[];
+  /** Set once an owner voided it: its parts left stock again and the order no longer counts it. */
+  readonly voidedAt: number | null;
+  readonly voidedByName: string | null;
+  readonly voidReason: string | null;
 }
 
 export interface OrderDetailRow extends OrderRow {
@@ -170,12 +174,15 @@ export async function linesOf(
     .orderBy('orderId')
     .orderBy('position')
     .execute();
+  // A delivery an owner voided no longer counts: the order waits for its parts again.
   const received = await qctx.db
-    .selectFrom('purchasingReceiptLines')
-    .select(['orderId', 'itemId', (eb) => eb.fn.sum<number | string>('qty').as('received')])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('orderId', 'in', orderIds)
-    .groupBy(['orderId', 'itemId'])
+    .selectFrom('purchasingReceiptLines as l')
+    .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
+    .select(['l.orderId', 'l.itemId', (eb) => eb.fn.sum<number | string>('l.qty').as('received')])
+    .where('l.tenantId', '=', qctx.tenantId)
+    .where('l.orderId', 'in', orderIds)
+    .where('r.voidedAt', 'is', null)
+    .groupBy(['l.orderId', 'l.itemId'])
     .execute();
   const arrived = new Map(
     received.map((row) => [`${row.orderId}:${row.itemId}`, Number(row.received)]),
@@ -387,7 +394,10 @@ export async function getOrderHandler(
           .orderBy('receiptId')
           .orderBy('position')
           .execute();
-  const people = await userNames(qctx.db, [row.createdBy, ...receipts.map((r) => r.userId)]);
+  const people = await userNames(qctx.db, [
+    row.createdBy,
+    ...receipts.flatMap((r) => (r.voidedBy === null ? [r.userId] : [r.userId, r.voidedBy])),
+  ]);
   const notaPhotos = await qctx.db
     .selectFrom('purchasingNotaPhotos')
     .select(['mediaId', 'addedAt', 'mediaSha256', 'mediaMime'])
@@ -437,6 +447,9 @@ export async function getOrderHandler(
               name: names.get(line.itemId) ?? '',
               qty: Number(line.qty),
             })),
+          voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
+          voidedByName: receipt.voidedBy === null ? null : (people.get(receipt.voidedBy) ?? null),
+          voidReason: receipt.voidReason,
         })),
         notaPhotos: notaPhotos.map((photo) => ({
           mediaId: photo.mediaId,
@@ -498,6 +511,7 @@ export async function orderCostsHandler(
     .where('r.storeId', '=', qctx.storeId)
     .where('m.storeId', '=', qctx.storeId)
     .where('r.orderId', '=', input.orderId)
+    .where('r.voidedAt', 'is', null)
     .orderBy('r.at', 'desc')
     .orderBy('r.id', 'desc')
     .orderBy('l.position')

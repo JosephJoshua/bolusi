@@ -57,6 +57,9 @@ export const inventoryTransferArrivalsTable: ProjectionTableManifest = {
     note: 'text',
     user_id: 'text',
     at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+    void_reason: 'text',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
@@ -180,6 +183,9 @@ export const transferReceivedApplier: Applier = async (db, op) => {
       note: payload.note,
       userId: op.userId,
       at: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+      voidReason: null,
     })
     .execute();
   await db
@@ -194,6 +200,17 @@ export const transferReceivedApplier: Applier = async (db, op) => {
         qty: line.qty,
       })),
     )
+    .execute();
+};
+
+/** An arrival voided by an owner: it stays on the transfer, marked, and no longer counts. */
+export const transferArrivalVoidedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ reason: string | null }>(op);
+  await db
+    .updateTable('inventoryTransferArrivals')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: payload.reason })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
     .execute();
 };
 

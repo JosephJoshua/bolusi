@@ -334,6 +334,47 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x604),
         payload: { itemId: part, unitCost: 185_000 },
       },
+      // A second delivery recorded by mistake, voided by an owner: its part leaves stock again.
+      {
+        type: 'purchasing.order_received',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { orderId: order, note: null, lines: [{ itemId: part, qty: 1 }] },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x608),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'purchase_receipt',
+            id: id(0x607),
+            label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.receipt_voided',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { reason: 'Salah pesanan' },
+      },
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x609),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'purchase_receipt',
+            id: id(0x607),
+            label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
       // One of them set aside as damaged, and an owner bringing it back.
       {
         type: 'inventory.stock_damaged',
@@ -547,6 +588,23 @@ function journey(world: ChainWorld): OpSpec[] {
         type: 'inventory.stock_received',
         entityType: 'inventory_movement',
         entityId: id(0x722),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
+        },
+      },
+      // Recorded at the wrong store: an owner here voids it and its part leaves stock again.
+      {
+        type: 'inventory.transfer_arrival_voided',
+        entityType: 'inventory_transfer_arrival',
+        entityId: arrival,
+        payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
+      },
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x723),
         payload: {
           itemId: part,
           qty: 1,

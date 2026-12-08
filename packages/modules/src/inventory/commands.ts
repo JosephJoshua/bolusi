@@ -31,6 +31,7 @@ import {
   PART_USE_KINDS,
   countNeedsReason,
   type StockSourceKind,
+  type VoidableSourceKind,
 } from './constants.js';
 
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME, zPartFit } from './operations.js';
@@ -688,6 +689,27 @@ export function stockReceivedOp(
       source: received.source,
       ...(received.place === undefined ? {} : { place: received.place }),
     },
+  });
+}
+
+/** A voided receipt's parts back out of stock: one part, as it came in, filed under the receipt. */
+export function receiptReversedOp(
+  ctx: CommandContext,
+  reversed: {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly source: {
+      readonly kind: VoidableSourceKind;
+      readonly id: string;
+      readonly label: string;
+    };
+  },
+): OpDraft {
+  return ctx.op({
+    type: INVENTORY_OP.receiptReversed,
+    entityType: INVENTORY_MOVEMENT_ENTITY,
+    entityId: ctx.newId(),
+    payload: { itemId: reversed.itemId, qty: reversed.qty, source: reversed.source },
   });
 }
 

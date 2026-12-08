@@ -3,7 +3,7 @@
  * delivery. A draft is finished and placed from here; a placed order is received and sent to the
  * supplier on WhatsApp; either can be cancelled. What arrived stays in stock whatever happens next.
  */
-import { t } from '@bolusi/i18n';
+import { formatDateTime, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -17,6 +17,7 @@ import {
   space,
   Text,
   TextButton,
+  TextInput,
   Timeline,
   type,
   Rows,
@@ -27,11 +28,12 @@ import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
+  FlowScreen,
   QueryView,
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { useOrderActions } from '../actions.js';
+import { useOrderActions, useVoidReceipt } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
@@ -41,12 +43,13 @@ import {
   orderDates,
   receiptEntry,
   showsReceived,
+  voidableReceipt,
 } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
+import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
-import { opensBills } from '../constants.js';
+import { MAX_PURCHASING_NOTE, opensBills } from '../constants.js';
 import { OrderBills } from './OrderBills.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
@@ -63,6 +66,8 @@ export interface OrderDetailProps {
   readonly onPrice: (line: ReceiptCostRow) => void;
   /** Send back to the supplier what came in over the order. */
   readonly onReturnOver: (order: OrderDetailRow) => void;
+  /** Void the newest delivery that still stands, recorded by mistake (owners). */
+  readonly onVoidReceipt: (order: OrderDetailRow, receipt: ReceiptRow) => void;
   /** What the last step did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
@@ -81,6 +86,7 @@ export function OrderDetail({
   onOpenBill,
   onPrice,
   onReturnOver,
+  onVoidReceipt,
   notice,
   onClearNotice,
   hideBack = false,
@@ -251,6 +257,7 @@ export function OrderDetail({
     const draft = row.stage === 'draft';
     // A placed order's nota is billed by whoever reads bills; a draft has nothing to bill yet.
     const billable = opensBills(runtime) && !draft;
+    const voidable = voidableReceipt(row, runtime);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet what came in sits beside the order instead of under it. */}
@@ -339,7 +346,7 @@ export function OrderDetail({
               ) : null}
               {row.receipts.length === 0 ? null : (
                 <>
-                  {seesCosts ? (
+                  {seesCosts && row.receipts.some((receipt) => receipt.voidedAt === null) ? (
                     <OrderCosts
                       orderId={row.id}
                       onPrice={onPrice}
@@ -359,15 +366,26 @@ export function OrderDetail({
           }
         />
 
-        {actions.includes('cancel') ? (
+        {actions.includes('cancel') || voidable !== null ? (
           <View style={styles.cancel}>
-            <TextButton
-              label={tp(draft ? 'purchasing.action.deleteDraft' : 'purchasing.action.cancel')}
-              tone="danger"
-              onPress={() => setConfirmCancel(true)}
-              disabled={runner.busy}
-              testID={`${testID}.cancel`}
-            />
+            {voidable === null ? null : (
+              <TextButton
+                label={tp('purchasing.receiptVoid.action')}
+                tone="danger"
+                onPress={() => onVoidReceipt(row, voidable)}
+                disabled={runner.busy}
+                testID={`${testID}.voidReceipt`}
+              />
+            )}
+            {actions.includes('cancel') ? (
+              <TextButton
+                label={tp(draft ? 'purchasing.action.deleteDraft' : 'purchasing.action.cancel')}
+                tone="danger"
+                onPress={() => setConfirmCancel(true)}
+                disabled={runner.busy}
+                testID={`${testID}.cancel`}
+              />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -375,7 +393,63 @@ export function OrderDetail({
   }
 }
 
+export interface VoidReceiptStepProps {
+  readonly chrome: ScreenChrome;
+  readonly order: OrderDetailRow;
+  readonly receipt: ReceiptRow;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}
+
+/** Batalkan penerimaan: a delivery recorded by mistake, with why. It stays in the history. */
+export function VoidReceiptStep({
+  chrome,
+  order,
+  receipt,
+  onDone,
+  onCancel,
+  testID = 'purchasing.voidReceipt',
+}: VoidReceiptStepProps): React.JSX.Element {
+  const { runner, reason, setReason, summary, save } = useVoidReceipt(order, receipt, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.receiptVoid.title')}
+      onBack={onCancel}
+      primaryLabel={tp('purchasing.receiptVoid.confirm')}
+      primaryVariant="destructive"
+      onPrimary={save}
+      primaryDisabled={reason.trim() === ''}
+      primaryHint={tp('purchasing.bill.voidReasonFirst')}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.stepValue}>
+        {wholeParts([order.orderNumber, formatDateTime(receipt.at)])}
+      </Text>
+      <Text style={styles.meta}>{summary}</Text>
+      <Text style={[styles.meta, styles.stepHint]}>{tp('purchasing.receiptVoid.hint')}</Text>
+      <View style={styles.stepReason}>
+        <TextInput
+          label={tp('purchasing.bill.voidReason')}
+          value={reason}
+          onChangeText={setReason}
+          multiline
+          maxLength={MAX_PURCHASING_NOTE}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
 const styles = StyleSheet.create({
+  stepValue: { ...type.bodyBold, color: color.text },
+  stepHint: { marginTop: space.md },
+  stepReason: { marginTop: space.lg },
   // The supplier wraps rather than squeezing; a stage chip that does not fit beside it moves under it.
   summaryTop: {
     flexDirection: 'row',
@@ -399,5 +473,10 @@ const styles = StyleSheet.create({
   lineName: { ...type.body, color: color.text, flex: 1 },
   lineQty: { ...type.bodySm, color: color.textMuted, ...numeric },
   over: { color: color.warning },
-  cancel: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  cancel: {
+    marginTop: space['2xl'],
+    alignItems: 'flex-start',
+    marginLeft: -space.sm,
+    gap: space.sm,
+  },
 });
