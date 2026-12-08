@@ -687,8 +687,12 @@ Designed so a later warehouse is just another place stock moves between.
   held as supplier credit, recorded only by whoever records bills). Parts back
   from a return or a cancelled transfer come in at the average buy price.
   Owners by default; a role can be given the switch.
-- **Next:** parts arriving from another store carry the sender's average buy
-  price; until then an arrival counts as a delivery with no price yet.
+- **Cost of an arrival (2026-12-08):** parts arriving from another store come
+  in at the sender's average buy price when they were sent; nobody types it.
+  The receiving store's devices may hold no costs, so the server records it
+  (signed by the system device) when it accepts the arrival. While the sender
+  had no cost for the part, or the server has no system key, the arrival
+  counts as a delivery with no price yet.
 
 ## Stock opname (2026-11-28)
 

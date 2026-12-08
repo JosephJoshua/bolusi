@@ -7,7 +7,8 @@
 // phone, then by id. A count sets what is on hand in its place and keeps the average. A take, a
 // put-back, a send to another store or a supplier, or a move between places moves stock at the
 // average (a count priced as Harga modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
-// replaced) unless a price was typed for them. A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
+// replaced) unless a price was typed for them. Parts arriving from another store are a receipt
+// whose price the server records: the sender's average when they left (transfers/sources.ts). A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
 // + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
 // average yet, its price becomes the average. A receipt with no price yet adds stock at the average,
 // and says so: the average is then not complete.

@@ -1,7 +1,8 @@
 // Stock the server prices itself (owner decision 2026-12-08): a supplier delivery counted in after
 // its bill was entered gets the bill's price. Whoever receives it may hold no costs or bills (a
 // Kasir's phone, least-privilege sync), so the device can't price it, and a bill save prices only
-// what had arrived by then. So when the server accepts a received movement, it asks the movement's
+// what had arrived by then. A Kiriman arrival is the same: it comes in at the sending store's
+// average when the parts left, which the receiving store's devices may not hold. So when the server accepts a received movement, it asks the movement's
 // source what a piece cost (`serverStockCost`, the same landed cost a bill save writes) and records
 // it as `inventory.stock_costed`, signed by the business's system device, in the push transaction,
 // as conflict detection writes its flags. The op is judged by the stock_costed rule first, as the

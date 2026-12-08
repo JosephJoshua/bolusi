@@ -166,6 +166,8 @@ Folded per part: sent − arrived − back − written off + found. Stage:
 settlement). The receiving store receives; only the sending owner settles
 `missing` (back on the shelf or written off) and `over` (arrived after all).
 `over` transfers are listed in Perlu dicek for whoever settles them.
+An arrival is priced by the server at the sender's average when the part left
+(`transfers/sources.ts` `arrivalCost`, written by `sync/stock-pricing.ts`).
 
 ## Stock opname
 

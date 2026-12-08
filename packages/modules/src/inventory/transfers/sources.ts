@@ -9,7 +9,8 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { SettlementOutcome, StockSinkKind } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
-import type { StockSourceTarget } from '../stock-source.js';
+import type { StockSourceTarget, SystemCostInput } from '../stock-source.js';
+import { costedItems } from '../use-costs.js';
 import { loadTransferState } from './state.js';
 
 const { refuse } = INVENTORY_REFUSALS;
@@ -123,11 +124,49 @@ async function settlementLine(
   return { label: row.transferNumber };
 }
 
+/**
+ * What a piece of an arrival cost: the sending store's average when the part left it, as a cancel
+ * brings it back at. Read where the sender's costs are held (the server); null where they are not,
+ * or while the sender had no cost for it.
+ */
+async function arrivalCost({
+  db,
+  tenantId,
+  storeId,
+  sourceId,
+  itemId,
+}: SystemCostInput): Promise<number | null> {
+  const arrival = await (db as Db)
+    .selectFrom('inventoryTransferArrivals as a')
+    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
+    .select(['t.id as transferId', 't.storeId as fromStoreId'])
+    .where('a.id', '=', sourceId)
+    .where('a.tenantId', '=', tenantId)
+    .where('a.storeId', '=', storeId)
+    .executeTakeFirst();
+  if (arrival === undefined) return null;
+  const sent = await (db as Db)
+    .selectFrom('inventoryMovements')
+    .select('id')
+    .where('tenantId', '=', tenantId)
+    .where('storeId', '=', arrival.fromStoreId)
+    .where('kind', '=', 'sent')
+    .where('useKind', '=', 'transfer')
+    .where('useId', '=', arrival.transferId)
+    .where('itemId', '=', itemId)
+    .executeTakeFirst();
+  if (sent === undefined) return null;
+  const sender = await costedItems(db as never, { tenantId, storeId: arrival.fromStoreId }, [
+    itemId,
+  ]);
+  return sender.get(itemId)?.fold.at.get(sent.id) ?? null;
+}
+
 /** Parts coming in from a transfer: at the receiving store, or back at the sender. */
 export const TRANSFER_STOCK_SOURCES: Readonly<
   Record<'transfer_arrival' | 'transfer_cancel' | 'transfer_settlement', StockSourceTarget>
 > = {
-  transfer_arrival: { check: (input) => arrivalLine(input) },
+  transfer_arrival: { check: (input) => arrivalLine(input), systemCost: arrivalCost },
   transfer_cancel: { check: (input) => sentLine(input, true) },
   transfer_settlement: { check: (input) => settlementLine(input, 'back') },
 };

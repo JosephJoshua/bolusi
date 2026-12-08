@@ -371,8 +371,8 @@ clients share one bucket. Set it to the proxy's address in production; a request
 it is keyed by the rightmost forwarded address that is not a trusted proxy.
 
 `SYSTEM_KEY_DIR` enables server conflict detection and the server's own stock
-prices (a delivery counted in after its bill gets the bill's price,
-`sync/stock-pricing.ts`). It contains one mode-0600
+prices (a delivery counted in after its bill gets the bill's price, and a Kiriman
+arrival the sender's average when sent; `sync/stock-pricing.ts`). It contains one mode-0600
 `system-device-<tenantId>.key` per tenant: a base64 Ed25519 private key created by
 tenant provisioning. Unset means detection is off. When enabled, missing/invalid
 keys can fail colliding pushes; provision every served tenant before enabling it.

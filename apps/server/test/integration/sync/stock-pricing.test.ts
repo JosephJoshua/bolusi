@@ -122,6 +122,7 @@ async function store(seed: number, withKey = true) {
   return {
     pc,
     system,
+    deps,
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
   };
@@ -280,4 +281,107 @@ test('without a system key the delivery stays unpriced, as before', async () => 
     `PO-${formatTicketNumber(s.pc.deviceId, 1)}`;
   await s.pushPhone(specs);
   expect(await db.selectFrom('inventoryCosts').selectAll().execute()).toEqual([]);
+});
+
+test('a Kiriman arrival comes in at the sending store’s average when it was sent', async () => {
+  const s = await store(7503);
+  // Store B of the same business, its own phone, the owner working at both.
+  const storeB = id(0xb0);
+  await db
+    .insertInto('stores')
+    .values({ id: storeB, tenantId: s.pc.tenantId, name: 'Toko B', createdAt: 1_726_000_000_000n })
+    .execute();
+  await db
+    .insertInto('userStores')
+    .values({ userId: s.pc.userId, storeId: storeB, tenantId: s.pc.tenantId })
+    .execute();
+  const b: ChainWorld = {
+    ...makeWorld(7503 + 300, serverCryptoPort),
+    tenantId: s.pc.tenantId,
+    storeId: storeB,
+    userId: s.pc.userId,
+  };
+  const bChain = new ChainBuilder(b, serverCryptoPort, T0);
+  await seedDevice(db, b, { lastSeq: 1, lastHash: bChain.genesis().hash });
+
+  const count = id(0x60);
+  const transfer = id(0x61);
+  const transferNumber = `TR-${formatTicketNumber(s.pc.deviceId, 1)}`;
+  await s.pushPc([
+    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: count,
+      timestamp: T0 + 1,
+      payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
+    },
+    {
+      type: 'inventory.opening_cost_set',
+      entityType: 'inventory_cost',
+      entityId: count,
+      timestamp: T0 + 2,
+      payload: { itemId: SCREEN, unitCost: 120_000 },
+    },
+    {
+      type: 'inventory.transfer_sent',
+      entityType: 'inventory_transfer',
+      entityId: transfer,
+      timestamp: T0 + 3,
+      payload: {
+        transferNumber,
+        toStoreId: storeB,
+        note: null,
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 4 }],
+      },
+    },
+    {
+      type: 'inventory.stock_sent',
+      entityType: 'inventory_movement',
+      entityId: id(0x62),
+      timestamp: T0 + 3,
+      payload: {
+        itemId: SCREEN,
+        qty: 4,
+        sink: { kind: 'transfer', id: transfer, label: transferNumber, toStoreId: storeB },
+      },
+    },
+  ]);
+  const arrival = id(0x63);
+  const ops = [
+    {
+      type: 'inventory.transfer_received',
+      entityType: 'inventory_transfer_arrival',
+      entityId: arrival,
+      timestamp: T0 + 1_000,
+      payload: {
+        transferId: transfer,
+        fromStoreId: s.pc.storeId,
+        note: null,
+        lines: [{ itemId: SCREEN, qty: 4 }],
+      },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x64),
+      timestamp: T0 + 1_000,
+      payload: {
+        itemId: SCREEN,
+        qty: 4,
+        source: { kind: 'transfer_arrival', id: arrival, label: transferNumber },
+      },
+    },
+  ].map((spec) => bChain.append(spec));
+  const result = await processPushBatch(s.deps, await provenIdentity(db, b), ops);
+  expect(result.results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
+
+  const costs = await db
+    .selectFrom('inventoryCosts')
+    .select(['movementId', 'unitCost', 'userId', 'storeId'])
+    .where('storeId', '=', storeB)
+    .execute();
+  expect(costs).toEqual([
+    { movementId: id(0x64), unitCost: '120000', userId: SYSTEM_USER, storeId: storeB },
+  ]);
 });
