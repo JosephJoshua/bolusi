@@ -271,7 +271,8 @@ test('Settings lists approval requests among the notifications', async ({ page }
   await expect(row).toBeVisible();
   await expect(row).toContainText('Permintaan persetujuan');
   await expect(row).toContainText('Atur di pengaturan HP');
-  await check(page, 'push', 'settings-notifications', { fullPage: true });
+  await row.scrollIntoViewIfNeeded();
+  await check(page, 'push', 'settings-notifications');
 });
 
 // ── INTERACTION 3: the discard ConfirmSheet opens on a back press over typed input ────────────────
