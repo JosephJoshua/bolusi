@@ -70,7 +70,11 @@ async function store(seed: number) {
   return { world, builder, push: (specs: OpSpec[]) => push(world, builder, specs) };
 }
 
+/** Each push is one command's ops: one stamp for all of them (core module/op-units.ts). */
+let stamp = NOW - 500_000;
+
 async function push(world: ChainWorld, builder: ChainBuilder, specs: OpSpec[]) {
+  stamp += 1_000;
   const deps = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
   const pipeline: OplogPipelineDeps = {
     forTenant: deps.forTenant,
@@ -80,7 +84,7 @@ async function push(world: ChainWorld, builder: ChainBuilder, specs: OpSpec[]) {
     registry: deps.opRegistry,
     projections: deps.projections,
   };
-  const ops = specs.map((spec) => builder.append(spec));
+  const ops = specs.map((spec) => builder.append({ timestamp: stamp, ...spec }));
   return (await processPushBatch(pipeline, await provenIdentity(db, world), ops)).results;
 }
 
