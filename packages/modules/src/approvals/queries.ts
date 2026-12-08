@@ -11,6 +11,7 @@ import { zUuid } from '@bolusi/schemas';
 
 import { userNames } from '../shared/user-names.js';
 import { APPROVAL_PERMISSION, type ApprovalStatus } from './constants.js';
+import { decisionLimit, decisionPermissions, requestStands } from './deciders.js';
 import type { ApprovalKind, ApprovalKinds } from './kinds.js';
 import type { ApprovalRequestsTable, ApprovalsDatabase } from './schema.js';
 
@@ -92,18 +93,10 @@ async function rowsOf(
     if (status === 'waiting' || (status === 'approved' && permit)) {
       // Closed exactly when approving would be refused as changed: another basis or amount. An
       // approved permit whose record moved on was used.
-      const now =
-        kind === undefined || parsed?.success !== true
-          ? null
-          : {
-              basis: await kind.basis(asNever(qctx), scopeOf(qctx), parsed.data as never),
-              amount: await kind.amount(asNever(qctx), scopeOf(qctx), parsed.data as never),
-            };
-      const stands =
-        now !== null &&
-        now.basis !== null &&
-        now.basis === row.basis &&
-        now.amount === Number(row.amount);
+      const stands = await requestStands(asNever(qctx), scopeOf(qctx), kind, input, {
+        basis: row.basis,
+        amount: row.amount,
+      });
       if (status === 'waiting' && !stands) status = 'closed';
       if (status === 'approved') openPermit = stands;
     }
@@ -112,8 +105,7 @@ async function rowsOf(
       status === 'waiting' &&
       !mine &&
       kind !== undefined &&
-      qctx.hasPermission(kind.permission) &&
-      qctx.hasPermission(kind.commandPermission);
+      decisionPermissions(kind).every((permission) => qctx.hasPermission(permission));
     const counted =
       !canDecide || kind?.counted === undefined || parsed?.success !== true
         ? Number(row.amount)
@@ -139,7 +131,7 @@ async function rowsOf(
       openPermit,
       canDecide,
       counted,
-      limitedBy: kind === undefined ? null : (kind.limitPermission ?? kind.permission),
+      limitedBy: kind === undefined ? null : decisionLimit(kind),
     });
   }
   return out;
