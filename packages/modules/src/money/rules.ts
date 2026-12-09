@@ -40,6 +40,7 @@ import {
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type { MoneyDocument, MoneyDocumentSource, MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
+import { isOpenCheck, type OpenCheckFacts } from './count-checks.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -92,6 +93,10 @@ export const MONEY_REFUSALS = defineRefusals(
     'cashOutNeedsApproval',
     'receiptRequired',
     'accountMoneyNotAllowed',
+    'checkedByOwner',
+    'receiptUsed',
+    'checkSkipped',
+    'checkNotFollowed',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -291,6 +296,109 @@ export async function countExpected(
     )
     .executeTakeFirst();
   return Number(row?.balance ?? 0);
+}
+
+/** A drawer's latest count, as a new count of it is judged against. */
+interface LatestCount extends OpenCheckFacts {
+  readonly id: string;
+  readonly counted: number;
+}
+
+/** The latest count of `drawer` made at or before `at`, other than `exceptId`; null for none. */
+async function latestCount(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  at: number,
+  exceptId: string,
+): Promise<LatestCount | null> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount', 'reason', 'createdAt', 'firstCounted', 'relatedEntryId'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'cash_counted')
+    .where((eb) =>
+      drawer === CASH_ACCOUNT
+        ? eb.or([eb('drawer', '=', CASH_ACCOUNT), eb('drawer', 'is', null)])
+        : eb('drawer', '=', drawer),
+    )
+    .where('createdAt', '<=', at)
+    .where('id', '!=', exceptId)
+    .orderBy('createdAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  if (row === undefined) return null;
+  const createdAt = Number(row.createdAt);
+  const counted = Number(row.amount);
+  const settled = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'cash_adjusted')
+    .where('relatedEntryId', '=', row.id)
+    .executeTakeFirst();
+  return {
+    id: row.id,
+    counted,
+    note: row.reason,
+    createdAt,
+    firstCounted: row.firstCounted === null ? null : Number(row.firstCounted),
+    checkedCount: row.relatedEntryId,
+    difference: counted - (await countExpected(db, storeId, drawer, { id: row.id, createdAt })),
+    settled: settled !== undefined,
+  };
+}
+
+/**
+ * A blind count is saved when it is checked, and the count saved after it names it, so leaving the
+ * form never hides the figure first checked (a Kasir typing 0 to see the book, then the book's
+ * figure). A count while the drawer's check is still open must follow it; one that follows names
+ * the drawer's latest count, keeps its figure (as `firstCounted` where it differs), and, still off,
+ * says why. A first figure is only ever a check's.
+ */
+async function requireCheckFollowed(db: Db, op: SignedOperation, drawer: string): Promise<void> {
+  const { counted, note, firstCounted, checkedCount } = payloadOf<{
+    counted: number;
+    note: string;
+    firstCounted?: number | null;
+    checkedCount?: string | null;
+  }>(op);
+  const store = storeOf(op);
+  const latest = await latestCount(db, store, drawer, op.timestamp, op.entityId);
+  const notFollowed = () =>
+    refuse('checkNotFollowed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'checkedCount', entityId: checkedCount ?? null },
+    });
+  if ((checkedCount ?? null) === null) {
+    if ((firstCounted ?? null) !== null) throw notFollowed();
+    if (latest !== null && isOpenCheck(latest, op.timestamp)) {
+      throw refuse('checkSkipped', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'checkedCount', entityId: latest.id },
+      });
+    }
+    return;
+  }
+  if (
+    latest === null ||
+    latest.id !== checkedCount ||
+    latest.checkedCount !== null ||
+    latest.firstCounted !== null ||
+    (firstCounted ?? counted) !== latest.counted
+  ) {
+    throw notFollowed();
+  }
+  const expected = await countExpected(db, store, drawer, {
+    id: op.entityId,
+    createdAt: op.timestamp,
+  });
+  if (counted !== expected && note.trim() === '') {
+    throw refuse('checkNotFollowed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'note', issue: 'a count still off after its check says why' },
+    });
+  }
 }
 
 /** A document's money record, as `overpaidByAccount` reads it. */
@@ -590,8 +698,8 @@ export async function cashedOut(
  * Cash out for the owner, a store cost or a bank deposit is held to the drawer's limit over a store
  * day: what this person took out of that drawer as that kind that day, this one with it, so
  * splitting a sum into smaller ones does not get past it. The day is the op's own, stretched to the
- * day the server received it, so a clock set back counts today's too. Above it, a store owner
- * records it themselves (proven by their approval PIN on a shared device), or approved the counter's
+ * day the server received it, so a clock set back counts today's too. A store owner records any
+ * cash-out themselves, proven by their approval PIN on a shared device. Above it, an owner approved the counter's
  * request for exactly this record beforehand (`MONEY_APPROVAL_KIND.cashOut`, a permit on the entry
  * id): asked by this same person, the same kind, from the same drawer, and no more than they approved.
  */
@@ -606,6 +714,10 @@ async function requireCashOutAllowed(
   },
 ): Promise<void> {
   if (!isCashOut(move.kind)) return;
+  // A store owner takes cash out on their own power, within the limit or above it: on a shared
+  // device that is a decision, proven by their approval PIN, so nobody who has the counter takes
+  // "Ambil untuk pemilik" in the owner's name.
+  if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
   const limit = await drawerCashOutLimit(ctx.db, storeOf(op), move.drawer);
   const received = ctx.receivedAt ?? op.timestamp;
   const earlier = await cashedOut(ctx.db, storeOf(op), {
@@ -639,7 +751,6 @@ async function requireCashOutAllowed(
     );
   });
   if (permitted) return;
-  if (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.manageAccounts)) return;
   throw refuse('cashOutNeedsApproval', {
     code: 'PERMISSION_DENIED',
     details: {
@@ -648,6 +759,41 @@ async function requireCashOutAllowed(
       limit,
       today: earlier,
     },
+  });
+}
+
+/** What a store cost's receipt photo is known by: its media id, and the hash of its bytes. */
+interface ReceiptRef {
+  readonly mediaId: string;
+  readonly sha256: string;
+}
+
+/**
+ * A nota backs one store cost: the same photo (by its id, or the same bytes under another id) on a
+ * cost of this store that still stands is refused, so one nota does not pay for two costs. Matched
+ * in the entry's canonical JSON, where both are written as `"key":"value"`; an id and a hex hash
+ * hold no LIKE wildcard.
+ */
+async function requireReceiptUnused(db: Db, op: SignedOperation, receipt: ReceiptRef) {
+  const used = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'cash_moved')
+    .where('subKind', '=', 'expense')
+    .where('voidedBy', 'is', null)
+    .where('id', '!=', op.entityId)
+    .where((eb) =>
+      eb.or([
+        eb('receiptJson', 'like', `%"mediaId":"${receipt.mediaId}"%`),
+        eb('receiptJson', 'like', `%"sha256":"${receipt.sha256}"%`),
+      ]),
+    )
+    .executeTakeFirst();
+  if (used === undefined) return;
+  throw refuse('receiptUsed', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'receipt', issue: 'already on another store cost', entityId: used.id },
   });
 }
 
@@ -1060,7 +1206,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const { outcome } = payloadOf<{ outcome: string | null }>(op);
     const entry = await db
       .selectFrom('moneyEntries')
-      .select(['kind', 'subKind', 'account', 'voidedBy', 'provider', 'checkedOutcome', 'createdBy'])
+      .select([
+        'kind',
+        'subKind',
+        'account',
+        'voidedBy',
+        'provider',
+        'checkedOutcome',
+        'checkedBy',
+        'createdBy',
+      ])
       .where('id', '=', op.entityId)
       .where('storeId', '=', storeOf(op))
       .executeTakeFirst();
@@ -1091,6 +1246,20 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       throw refuse('ownEntry', {
         code: 'PERMISSION_DENIED',
         details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'their own entry' },
+      });
+    }
+    // An owner's tick stands until an owner changes it: a Manajer given Cocokkan mutasi does not
+    // turn a payment the owner found missing back into a matched one.
+    if (
+      entry.checkedOutcome !== null &&
+      entry.checkedBy !== null &&
+      entry.checkedBy !== op.userId &&
+      (await isOwner(ctx, entry.checkedBy)) &&
+      !(await isOwner(ctx, op.userId))
+    ) {
+      throw refuse('checkedByOwner', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'checked by an owner' },
       });
     }
   };
@@ -1245,6 +1414,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'receipt', issue: 'a store cost carries a photo of its receipt' },
       });
     }
+    if (kind === 'expense') await requireReceiptUnused(db, op, receipt as ReceiptRef);
     if (kind === 'deposit') {
       // Into a bank account: QRIS and card machines only take customers' payments.
       if (account === null || (await requireAccount(db, op, account)) !== 'transfer') {
@@ -1278,7 +1448,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   /** A count is of one of the store's drawers, by someone who uses it. */
   const cashCountedRule: Rule = async (op, ctx) => {
     await requireFreshEntry(ctx.db, op);
-    await requireDrawer(ctx, op, payloadOf<{ drawer?: string }>(op).drawer ?? CASH_ACCOUNT);
+    const drawer = payloadOf<{ drawer?: string }>(op).drawer ?? CASH_ACCOUNT;
+    await requireDrawer(ctx, op, drawer);
+    await requireCheckFollowed(ctx.db, op, drawer);
   };
 
   /**

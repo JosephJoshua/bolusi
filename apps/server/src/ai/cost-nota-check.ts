@@ -2,7 +2,8 @@
 // Joseph 2026-12-01). A Kasir records a cost with a photo of its nota; once both the cost and the
 // photo have reached the server, the server reads the photo once (the same receipt reading the Kas
 // form uses, kept in `ai_reads`) and compares it with what was recorded. A cost larger than the
-// nota's total, or a nota dated well before the cost, is flagged for the owner in Perlu dicek as a
+// nota's total, a nota dated well before the cost, or a nota that could not be read clearly (no
+// total read for sure: "Nota tidak terbaca") is flagged for the owner in Perlu dicek as a
 // significant conflict that carries what the nota says. Nothing is refused or changed: the owner
 // looks and decides.
 //
@@ -62,17 +63,42 @@ export interface CostNotaCheckDeps extends AnnounceDeps {
   readonly blobStore: BlobStore;
 }
 
-/** What a nota says against the cost it was attached to; null when it backs the cost. */
+/** What the owner is shown of a nota: its total and its date, each null where it was not read. */
+export interface NotaFacts {
+  readonly totalRp: number | null;
+  readonly date: string | null;
+}
+
+/**
+ * What a nota says against the cost it was attached to; null when it backs the cost. A total the
+ * model was unsure of is not passed on as the nota's.
+ */
 export function notaMismatch(
   reading: ReceiptReading,
   cost: { readonly amount: number; readonly createdAt: number },
-): { readonly totalRp: number | null; readonly date: string | null } | null {
+): NotaFacts | null {
   // A total the model could not read clearly says nothing about the amount.
-  const over = reading.sure && reading.totalRp !== null && cost.amount > reading.totalRp;
+  const total = reading.sure ? reading.totalRp : null;
+  const over = total !== null && cost.amount > total;
   const old =
     reading.date !== null &&
     storeDayNumber(cost.createdAt) - dayNumber(reading.date) > NOTA_OLD_DAYS;
-  return over || old ? { totalRp: reading.totalRp, date: reading.date } : null;
+  return over || old ? { totalRp: total, date: reading.date } : null;
+}
+
+/**
+ * Whether the owner looks at a cost's nota, and what it says: one that does not back the cost, and
+ * one that could not be read (no reading, or no total read for sure), which then shows the owner
+ * "Nota tidak terbaca" with no total. Null only for a nota read clearly that backs the cost.
+ */
+export function notaFlag(
+  reading: ReceiptReading | null,
+  cost: { readonly amount: number; readonly createdAt: number },
+): NotaFacts | null {
+  if (reading === null) return { totalRp: null, date: null };
+  const mismatch = notaMismatch(reading, cost);
+  if (mismatch !== null) return mismatch;
+  return reading.sure && reading.totalRp !== null ? null : { totalRp: null, date: reading.date };
 }
 
 function dayNumber(day: string): number {
@@ -91,6 +117,8 @@ interface Candidate {
   readonly createdAt: number;
   readonly createdBy: string;
   readonly mediaId: string;
+  /** A photo the model can take; any other is flagged unread without asking it. */
+  readonly readable: boolean;
 }
 
 /**
@@ -161,7 +189,6 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
     .limit(BATCH)
     .execute();
   if (rows.length === 0) return [];
-  // A photo the model cannot take (a video) is settled unread at once, so it never blocks the batch.
   const taken = await db
     .insertInto('costNotaChecks')
     .values(
@@ -169,7 +196,7 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
         tenantId,
         entryId: row.entryId,
         mediaId: row.mediaId,
-        outcome: READABLE_MIME.has(row.mimeType) ? 'reading' : 'unread',
+        outcome: 'reading',
         checkedAt: String(now),
       })),
     )
@@ -178,7 +205,7 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
     .execute();
   const mine = new Set(taken.map((row) => row.entryId));
   return rows
-    .filter((row) => mine.has(row.entryId) && READABLE_MIME.has(row.mimeType))
+    .filter((row) => mine.has(row.entryId))
     .map((row) => ({
       entryId: row.entryId,
       storeId: row.storeId,
@@ -186,6 +213,7 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
       createdAt: Number(row.createdAt),
       createdBy: row.createdBy,
       mediaId: row.mediaId,
+      readable: READABLE_MIME.has(row.mimeType),
     }));
 }
 
@@ -197,11 +225,9 @@ async function checkOne(
   cost: Candidate,
 ): Promise<void> {
   const reading = await readNota(deps, ai, keyStore, tenantId, cost);
-  const nota = reading === null ? null : notaMismatch(reading, cost);
+  const nota = notaFlag(reading, cost);
   if (nota === null) {
-    await deps.forTenant(tenantId, (db) =>
-      settle(db, cost.entryId, reading === null ? 'unread' : 'matches', deps.now()),
-    );
+    await deps.forTenant(tenantId, (db) => settle(db, cost.entryId, 'matches', deps.now()));
     return;
   }
 
@@ -278,6 +304,8 @@ async function readNota(
   tenantId: string,
   cost: Candidate,
 ): Promise<ReceiptReading | null> {
+  // A photo the model cannot take (not an image it reads) is unread, at no cost.
+  if (!cost.readable) return null;
   const found = await deps.forTenant(tenantId, async (db) => {
     const kept = await db
       .selectFrom('aiReads')
@@ -335,7 +363,7 @@ async function readNota(
 async function settle(
   db: TenantDb,
   entryId: string,
-  outcome: 'matches' | 'flagged' | 'unread',
+  outcome: 'matches' | 'flagged',
   now: number,
 ): Promise<void> {
   await db

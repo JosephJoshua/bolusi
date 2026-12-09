@@ -56,6 +56,7 @@ export const REPAIR_KEYS = [
   'repair.attention.notaMismatch.date',
   'repair.attention.notaMismatch.photo',
   'repair.attention.notaMismatch.photoHint',
+  'repair.attention.notaMismatch.unread',
   'repair.attention.fact.notaTotal',
   'repair.attention.fact.notaDate',
   'repair.attention.belowList.title',

@@ -304,7 +304,8 @@ function notaDay(day: string): number {
 
 /**
  * A store cost its nota does not back: the cost as a cash row reads it, with what is wrong under
- * it ("Total nota Rp 40.000", "Nota tanggal 09/09/2024") and the nota's facts in the opened record.
+ * it ("Total nota Rp 40.000", "Nota tanggal 09/09/2024", or "Nota tidak terbaca" for one the server
+ * could not read for sure) and the nota's facts in the opened record.
  */
 function notaRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
@@ -336,9 +337,10 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
     ...row,
     photo: change.entry.receipt,
     // What went wrong, said with how far off it is, in warning colour.
+    // Flagged with nothing found wrong: the server could not read the nota for sure.
     line: {
       ...row.line,
-      note: wrong.length === 0 ? null : wrong.join(' · '),
+      note: wrong.length === 0 ? tn('repair.attention.notaMismatch.unread') : wrong.join(' · '),
       noteWarns: true,
     },
     // What the row already says is not said again; the rest of the nota is.

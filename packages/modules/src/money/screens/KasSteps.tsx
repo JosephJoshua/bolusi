@@ -164,9 +164,14 @@ export function CountCashStep({
   chrome,
   onDone,
   onCancel,
+  now,
   testID = 'money.count',
   onRegisterDiscardGuard,
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+}: StepProps & {
+  /** The screen's clock: a check left open today is taken up again. */
+  readonly now: () => number;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
   const {
     runner,
     form,
@@ -179,7 +184,7 @@ export function CountCashStep({
     submit,
     dirty,
     recount,
-  } = useCashCount(onDone);
+  } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
 
   return (

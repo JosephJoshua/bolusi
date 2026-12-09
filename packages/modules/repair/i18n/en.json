@@ -1171,7 +1171,8 @@
       "total": "Nota total {amount}, {gap} apart",
       "date": "Nota dated {date}, {days} days before it was recorded",
       "photo": "Nota photo",
-      "photoHint": "Nota photo · tap to enlarge"
+      "photoHint": "Nota photo · tap to enlarge",
+      "unread": "Receipt could not be read"
     },
     "belowList": {
       "title": "Priced below the list",

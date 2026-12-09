@@ -366,7 +366,7 @@ export function KasHistory({
                         .join('\n')}
                       detailWide
                       value={line.amount}
-                      tone={line.voided ? 'struck' : 'text'}
+                      tone={line.voided ? 'struck' : line.neutral ? 'muted' : 'text'}
                       onPress={
                         entry.receipt !== null
                           ? () => {

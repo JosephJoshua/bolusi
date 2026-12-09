@@ -20,6 +20,7 @@ import {
 } from './constants.js';
 import type { PayKey } from './i18n.js';
 import type { KasbonStatement, PayStatement, PayTerms } from './queries.js';
+import { formerStillListed } from './leavers.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 
 /** What this person may see and do with pay here; for showing actions, the rules decide. */
@@ -144,6 +145,8 @@ export interface PayRow {
   readonly paid: PayoutFigures | null;
   /** Kasbon asked of an owner for this person and still waiting, in total. */
   readonly asked: number;
+  /** No longer active: listed only while something is owed or they left recently ("Tidak aktif"). */
+  readonly former: boolean;
 }
 
 export interface PayBoard {
@@ -192,18 +195,35 @@ function askedFor(waiting: readonly WaitingKasbon[], userId: string): number {
   return waiting.filter((row) => row.userId === userId).reduce((sum, row) => sum + row.amount, 0);
 }
 
+/**
+ * Gaji's people: those paid here now, then those who left while they are still owed or owe (their
+ * last salary and commission, kasbon), or left recently, each marked no longer active.
+ */
 export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard> {
   const people = await payeesOf(rt);
+  const former = (await rt.formerStaff()).filter((person) => person.id !== rt.userId);
   const can = payAbilities((id) => rt.hasPermission(id));
-  const userIds = people.map((person) => person.id);
+  const userIds = [...people, ...former].map((person) => person.id);
   const waiting = await readWaitingKasbon(rt);
+  const leftIds = new Set(former.map((person) => person.id));
   if (can.view) {
     const board = (await rt.query('payPeople', { userIds, at })).rows[0]!;
     const byId = new Map(board.people.map((row) => [row.userId, row]));
+    const listed = former.filter((person) => {
+      const row = byId.get(person.id);
+      return (
+        row !== undefined &&
+        formerStillListed(
+          row.lastPayRecord,
+          { kasbon: row.kasbon?.balance ?? 0, commission: row.commissionOwed },
+          at,
+        )
+      );
+    });
     return {
       month: board.month,
       storeCommission: board.storeCommission,
-      rows: people.map((person) => {
+      rows: [...people, ...listed].map((person) => {
         const row = byId.get(person.id);
         return {
           person,
@@ -215,17 +235,20 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
           paidThisMonth: row?.paidThisMonth ?? false,
           paid: row?.paid ?? null,
           asked: askedFor(waiting, person.id),
+          former: leftIds.has(person.id),
         };
       }),
     };
   }
   const balances = (await rt.query('kasbonBalances', { userIds })).rows;
   const byId = new Map(balances.map((row) => [row.userId, row]));
+  // Kasbon alone: someone who left is listed while they still owe it.
+  const listed = former.filter((person) => (byId.get(person.id)?.balance ?? 0) > 0);
   const now = new Date(at);
   return {
     month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
     storeCommission: null,
-    rows: people.map((person) => ({
+    rows: [...people, ...listed].map((person) => ({
       person,
       terms: null,
       percent: null,
@@ -235,6 +258,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       paidThisMonth: false,
       paid: null,
       asked: askedFor(waiting, person.id),
+      former: leftIds.has(person.id),
     })),
   };
 }
@@ -275,8 +299,15 @@ export function usePersonPay(userId: string, now: () => number) {
     can,
     name: runtime.nameOf(userId),
     waiting: shown,
-    /** "Beri kasbon" is offered, except while one for this person waits on the owner. */
-    offersKasbon: can.kasbon && pay.status === 'ready' && shown.length === 0,
+    /**
+     * "Beri kasbon" is offered, except while one for this person waits on the owner, and never to
+     * someone who left (they hold no `pay.own` any more): their kasbon is only settled.
+     */
+    offersKasbon:
+      can.kasbon &&
+      pay.status === 'ready' &&
+      shown.length === 0 &&
+      runtime.colleagueHasPermission(userId, PAY_PERMISSION.own),
     withdraw,
     /** Asks to take back the reader's own waiting kasbon; undefined when there is none. */
     askWithdraw:

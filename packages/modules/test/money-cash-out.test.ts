@@ -73,6 +73,57 @@ describe('cash out above the drawer limit', () => {
   });
 });
 
+describe("a cash-out in an owner's name", () => {
+  test('on a shared device needs their approval PIN, within the limit too; a cashier needs none', async () => {
+    h = await openRepairHarness(9631, undefined, { decisionProven: () => false });
+    await float(h, 2_000_000);
+    for (const kind of ['withdrawal', 'expense']) {
+      await refused(
+        h.money('moveCash', take(kind, 100_000), h.storeOwnerId),
+        'platform.refusal.decisionNeedsPin',
+      );
+    }
+    // A cashier's own cash-out within the limit is no decision.
+    await h.money('moveCash', take('withdrawal', 100_000), h.cashierId);
+  });
+
+  test('proven, an owner takes out any amount, and a cashier still only to the day’s limit', async () => {
+    h = await openRepairHarness(9632);
+    await float(h, 2_000_000);
+    await h.money('moveCash', take('withdrawal', 900_000), h.storeOwnerId);
+    await h.money('moveCash', take('withdrawal', DEFAULT_CASH_OUT_LIMIT), h.cashierId);
+    await refused(
+      h.money('moveCash', take('withdrawal', 1), h.cashierId),
+      'money.refusal.cashOutNeedsApproval',
+    );
+  });
+});
+
+describe('a store cost’s nota backs one cost', () => {
+  test('the same photo, or the same bytes under another id, is refused on a second cost while the first stands', async () => {
+    h = await openRepairHarness(9633);
+    await float(h, 2_000_000);
+    const receipt = h.photo(7);
+    const { entryId } = (await h.money(
+      'moveCash',
+      take('expense', 50_000, { receipt }),
+      h.cashierId,
+    )) as { entryId: string };
+    await refused(
+      h.money('moveCash', take('expense', 50_000, { receipt }), h.cashierId),
+      'money.refusal.receiptUsed',
+    );
+    const copy = { ...h.photo(8), sha256: receipt.sha256 };
+    await refused(
+      h.money('moveCash', take('expense', 50_000, { receipt: copy }), h.storeOwnerId),
+      'money.refusal.receiptUsed',
+    );
+    // Its cost cancelled, the nota may back the cost it was really for.
+    await h.money('voidCashMove', { entryId, reason: 'Salah jumlah' }, h.storeOwnerId);
+    await h.money('moveCash', take('expense', 40_000, { receipt }), h.cashierId);
+  });
+});
+
 describe('the limit is for a day of cash-outs', () => {
   const DAY = 86_400_000;
 

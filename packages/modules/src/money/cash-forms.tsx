@@ -10,9 +10,11 @@ import { useActionRunner, usePaperPages, useToast } from '../screen-kit/index.js
 import {
   cashCountView,
   cashMoveCheck,
+  countToSave,
   drawerSourceLabel,
   NEW_CASH_COUNT,
   recountCash,
+  resumeCount,
   seesExpected,
   settleState,
   type CashCountForm,
@@ -54,14 +56,27 @@ function countsBlind(runtime: MoneyRuntime): boolean {
   );
 }
 
-/** Counting the drawer: an amount that is off is checked once, and then needs a note. */
-export function useCashCount(onDone: () => void) {
+/**
+ * Counting the drawer: an amount that is off is checked once, and then needs a note. A blind count
+ * is saved the moment it is checked, so backing out never hides that figure from the owner: the
+ * count saved next names it, and a check left open today opens again as checked.
+ */
+export function useCashCount(onDone: () => void, now: () => number) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
   const [form, setForm] = useState<CashCountForm>(NEW_CASH_COUNT);
   const [note, setNote] = useState('');
+  // A check left open earlier today is taken up once, as the drawer's counts arrive.
+  const resumed = useRef<string | null>(null);
+  const counts = drawer.status === 'ready' ? drawer.data.counts : null;
+  useEffect(() => {
+    if (counts === null || resumed.current === cash.ref) return;
+    resumed.current = cash.ref;
+    const open = resumeCount(counts, now());
+    if (open !== null) setForm((typed) => (typed === NEW_CASH_COUNT ? open : typed));
+  }, [counts, cash.ref, now]);
   const view = cashCountView(
     form,
     drawer.status === 'ready' ? drawer.data.expected : null,
@@ -69,25 +84,38 @@ export function useCashCount(onDone: () => void) {
   );
   const { amount } = view;
   const noteMissing = view.noteRequired && note.trim() === '';
+  const save = (count: {
+    readonly counted: number;
+    readonly note: string;
+    readonly checkedCount: string | null;
+    readonly firstCounted: number | null;
+  }) => runner.run(() => runtime.run('countCash', { ...count, drawer: cash.ref }));
   const submit = (): void => {
     if (amount === null) return;
     if (view.next === 'check') {
-      setForm({ ...form, checked: true });
+      // The first check is saved as the drawer's count before its difference shows; a recount's
+      // check only shows it, and is saved with its note next.
+      if (form.check !== null) {
+        setForm({ ...form, checked: true });
+        return;
+      }
+      void save({ counted: amount, note: '', checkedCount: null, firstCounted: null }).then(
+        (result) => {
+          if (result === undefined) return;
+          setForm({ ...form, checked: true, check: { id: result.entryId, counted: amount } });
+        },
+      );
       return;
     }
     if (noteMissing) return;
-    void runner
-      .run(() =>
-        runtime.run('countCash', {
-          counted: amount,
-          firstCounted: form.firstCounted,
-          note,
-          drawer: cash.ref,
-        }),
-      )
-      .then((result) => {
-        if (result !== undefined) onDone();
-      });
+    const follows = countToSave(form, amount, note);
+    if (follows === null) {
+      onDone();
+      return;
+    }
+    void save({ counted: amount, note, ...follows }).then((result) => {
+      if (result !== undefined) onDone();
+    });
   };
   const recount = (): void => setForm(recountCash(form));
   return {
@@ -102,7 +130,8 @@ export function useCashCount(onDone: () => void) {
     view,
     amount,
     noteMissing,
-    dirty: form.counted !== '' || note.trim() !== '',
+    // A saved check is on record: leaving loses only what was typed after it.
+    dirty: (form.counted !== '' && !(form.checked && form.check !== null)) || note.trim() !== '',
     submit,
   };
 }

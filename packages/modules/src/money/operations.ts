@@ -177,12 +177,23 @@ const cashCountedV1Fields = {
 };
 export const cashCountedPayloadV1 = z.object(cashCountedV1Fields).strict();
 
+const cashCountedV2Fields = {
+  ...cashCountedV1Fields,
+  firstCounted: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable(),
+};
 /**
  * v2: a blind count checked against the drawer and counted again keeps its first checked figure,
  * so the owner sees both; null for a count made once.
  */
+export const cashCountedPayloadV2 = z.object(cashCountedV2Fields).strict();
+
+/**
+ * v3: a blind count is saved when it is checked against the drawer, so leaving the form never
+ * takes the figure away. The count saved after it (counted again, or the difference explained)
+ * names it in `checkedCount`, and its `firstCounted` is that check's figure where it differs.
+ */
 export const cashCountedPayload = z
-  .object({ ...cashCountedV1Fields, firstCounted: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable() })
+  .object({ ...cashCountedV2Fields, checkedCount: zUuid.nullable() })
   .strict();
 
 const cashAdjustedV1Fields = {
@@ -443,9 +454,11 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashCounted]: {
       ...entry,
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: cashCountedPayload,
-      payloadByVersion: { 1: cashCountedPayloadV1 },
+      payloadByVersion: { 1: cashCountedPayloadV1, 2: cashCountedPayloadV2 },
+      // An app that keeps a checked count only on screen could hide it, so none is accepted again.
+      minPushVersion: 3,
       reversal: 'Not reversible: the drawer was counted. Count again for a new figure.',
       rule: rules.cashCountedRule,
       permission: MONEY_PERMISSION.countCash,

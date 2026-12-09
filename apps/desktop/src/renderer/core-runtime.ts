@@ -159,6 +159,7 @@ export function createCoreRepairRuntime(deps: {
     limitOf,
     newId,
     staff: () => call('pay.staff'),
+    formerStaff: () => call('pay.formerStaff'),
     own: (at) => call('pay.own', at),
   };
 

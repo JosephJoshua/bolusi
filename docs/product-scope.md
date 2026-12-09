@@ -903,6 +903,9 @@ with BPJS and PPh 21 comes later and builds on these records.
   changes after a payout comes off or onto the next one.
 - **Leaving:** the last payout takes what it can; only the owner writes off the
   rest of a kasbon, with a reason.
+  Someone deactivated is still paid if this store's pay records show they
+  worked here, and stays in Gaji, marked "Nonaktif", while kasbon or commission
+  is owed or for 60 days after their last pay record. No new kasbon for them.
 - **Who sees it:** pay records are owners' (a role switch for others). Each
   employee sees only their own statement, "Gaji saya" (Pengaturan on the phone,
   the person menu on the PC): read live from the server as that person, never

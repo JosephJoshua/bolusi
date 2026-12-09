@@ -32,6 +32,35 @@ test('the counter counts blind, counts again, and the first figure is saved', as
   await shoot(page, 'history-first-count');
 });
 
+test('a count checked and left is saved: opened again, it shows the same figure to count again', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.count');
+  await fill(page, 'money.count.counted', '0');
+  await tap(page, 'money.count.primary');
+  await expect(page.getByTestId('money.count.recount')).toBeVisible();
+  // Backed out once the drawer's figure showed: nothing typed is lost, so no question is asked.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('money.kas.count')).toBeVisible();
+  await tap(page, 'money.kas.count');
+  // Opened again: the 0 stays, the difference shows, and it may only be counted again.
+  await expect(page.getByTestId('money.count.countedValue')).toContainText('Rp 0');
+  await expect(page.getByTestId('money.count.recount')).toBeVisible();
+  await shoot(page, 'count-taken-up-again');
+  await tap(page, 'money.count.recount');
+  await fill(page, 'money.count.counted', '2000');
+  await tap(page, 'money.count.primary');
+  await fill(page, 'money.count.note', 'Uang kecil di laci belakang');
+  await tap(page, 'money.count.primary');
+  await tap(page, 'money.kas.history');
+  // The owner sees the 0 first checked, on its own and with the count after it.
+  await expect(page.getByTestId('money.history')).toContainText('Hitungan pertama Rp 0');
+  await shoot(page, 'history-check-kept');
+});
+
 test('the owner sees the first count beside the difference and when settling it', async ({
   page,
 }) => {

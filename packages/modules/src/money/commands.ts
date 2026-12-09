@@ -472,6 +472,8 @@ export const countCashInput = z
     drawer: zAccountRef.default(CASH_ACCOUNT),
     /** A blind count counted again: the first figure checked against the drawer. */
     firstCounted: z.number().int().min(0).max(MAX_AMOUNT).nullable().default(null),
+    /** The blind count saved at its check that this count follows (`money.cash_counted` v3). */
+    checkedCount: zUuid.nullable().default(null),
   })
   .strict();
 export type CountCashInput = z.input<typeof countCashInput>;

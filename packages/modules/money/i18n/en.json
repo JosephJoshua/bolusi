@@ -72,12 +72,19 @@
     "notCheckable": "This payment needs no check against the statement.",
     "alreadyChecked": "This payment is already marked that way.",
     "ownEntry": "Someone else checks this payment against the statement.",
-    "payoutNotAllowed": "You may not record this money."
+    "payoutNotAllowed": "You may not record this money.",
+    "checkedByOwner": "An owner checked this payment. Only an owner can change it.",
+    "receiptUsed": "This receipt photo is already on another cost. Take a photo of the right receipt.",
+    "checkSkipped": "This drawer was already checked today. Open Count drawer again to carry on.",
+    "checkNotFollowed": "This count does not match the drawer’s latest count. Count the cash again."
   },
   "method": {
     "cash": "Cash",
     "cashIn": "Cash · {drawer}",
-    "ownerFunds": "Owner’s own money"
+    "ownerFunds": "Owner’s own money",
+    "fromSalary": "Taken off pay",
+    "writtenOff": "Written off by the owner",
+    "otherAccount": "Another account"
   },
   "pay": {
     "amount": "Amount",

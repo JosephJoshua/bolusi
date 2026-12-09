@@ -215,8 +215,12 @@ Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
 voided until a later count of its drawer is settled. A count records what was
-counted (a blind count counted again keeps its first checked figure,
-`first_counted`, for the owner); an owner's adjustment settles that count once. Kasbon, its repayments,
+counted. A blind count is saved when it is checked; while that check is off,
+unexplained and unsettled, the next count of the drawer that store day must name
+it (`checkedCount`, kept in `related_entry_id`) and keeps its figure as
+`first_counted` where it differs, so leaving the form never hides it. An owner's
+adjustment settles a count once. Only an owner changes a payment tick an owner
+made. Kasbon, its repayments,
 a month's pay and a supplier payment each post with their record under the same
 id and are voided as a pair. The money goes first and its record's rule requires
 it (same amount, account and author; a cancel needs the money's cancel), so a

@@ -2477,6 +2477,7 @@ export function demoRepairRuntime(
       limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
     }),
     staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
       listeners.add(listener);

@@ -257,7 +257,7 @@ export function KasPage({ now, open, visiting = false }: KasPageProps): React.JS
         />
       )}
 
-      {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} /> : null}
+      {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} now={now} /> : null}
       {task?.kind === 'move' ? (
         <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />
       ) : null}
@@ -794,7 +794,9 @@ function History({
               className={
                 line.voided
                   ? 'tabular text-body text-text-muted line-through'
-                  : 'tabular text-body font-semibold text-text'
+                  : line.neutral
+                    ? 'tabular text-body text-text-muted'
+                    : 'tabular text-body font-semibold text-text'
               }
             >
               {line.amount}

@@ -72,7 +72,8 @@
     "toPay": "Take-home pay",
     "noKasbon": "No kasbon",
     "asked": "Waiting for the owner: kasbon {amount}",
-    "askedChip": "Waiting for the owner"
+    "askedChip": "Waiting for the owner",
+    "former": "Inactive"
   },
   "person": {
     "salary": "Monthly salary",

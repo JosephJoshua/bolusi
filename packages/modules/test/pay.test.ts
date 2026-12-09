@@ -884,3 +884,101 @@ describe('where kasbon moves', () => {
     await h.pay('voidRepayment', { id: repaymentId, reason: 'Salah' }, h.storeOwnerId);
   });
 });
+
+describe('someone who left is still paid what they are owed', () => {
+  /** A payout as a pushed op, judged with `active` deciding who holds `pay.own` now. */
+  function payout(h: RepairHarness, userId: string, salary: number, id: string) {
+    return {
+      id,
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      deviceId: h.deviceId,
+      userId: h.storeOwnerId,
+      timestamp: h.now(),
+      type: 'pay.salary_paid',
+      entityType: 'pay_payout',
+      entityId: id,
+      schemaVersion: 1,
+      payload: {
+        userId,
+        month: monthOf(h.now()),
+        salary,
+        commission: 0,
+        deduction: 0,
+        repaymentId: null,
+        paid: salary,
+        account: 'cash',
+        note: null,
+      },
+    } as unknown as SignedOperation;
+  }
+  // The technician was deactivated: they hold nothing any more, everyone else as before.
+  const inactive = (h: RepairHarness) => ({
+    holdsPermission: (userId: string) => Promise.resolve(userId !== h.technicianId),
+  });
+
+  test('a last payout to a deactivated technician with pay records here is accepted', async () => {
+    const h = await harness(9401);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 2_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    await expect(
+      h.checkRule(
+        payout(h, h.technicianId, 2_000_000, '01920000-0000-7000-8000-0000000a1001'),
+        undefined,
+        inactive(h),
+      ),
+    ).resolves.toBeUndefined();
+    // Still held to their terms.
+    await expectRefused(
+      h.checkRule(
+        payout(h, h.technicianId, 2_000_001, '01920000-0000-7000-8000-0000000a1002'),
+        undefined,
+        inactive(h),
+      ),
+      'VALIDATION_FAILED',
+      'pay.refusal.salaryAboveTerms',
+    );
+  });
+
+  test('nobody who never had pay here is paid once they hold nothing', async () => {
+    const h = await harness(9402);
+    await expectRefused(
+      h.checkRule(
+        payout(h, h.technicianId, 0, '01920000-0000-7000-8000-0000000a1003'),
+        undefined,
+        inactive(h),
+      ),
+      'VALIDATION_FAILED',
+      'pay.refusal.notStaff',
+    );
+  });
+
+  test('Gaji reads when each person last had pay here', async () => {
+    const h = await harness(9403);
+    const before = h.now();
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.technicianId,
+        amount: 500_000,
+        account: 'cash',
+        reason: 'Sewa kos',
+        installment: 250_000,
+      },
+      h.storeOwnerId,
+    );
+    const board = (
+      await h.payQuery(
+        'payPeople',
+        { userIds: [h.technicianId, h.technician2Id], at: h.now() },
+        h.storeOwnerId,
+      )
+    ).rows[0] as { people: { userId: string; lastPayRecord: number | null }[] };
+    const last = new Map(board.people.map((row) => [row.userId, row.lastPayRecord]));
+    expect(last.get(h.technicianId)).toBeGreaterThanOrEqual(before);
+    expect(last.get(h.technician2Id)).toBeNull();
+  });
+});

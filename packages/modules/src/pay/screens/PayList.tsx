@@ -207,12 +207,15 @@ const PayListRow = memo(function PayListRow({
   const asked = row.asked > 0 ? tpay('pay.board.asked', { amount: formatMoney(row.asked) }) : null;
   const amount = can.view ? takeHome(row) : null;
   const paid = can.view && row.paidThisMonth ? tpay('pay.board.paid') : null;
+  // Gone from the store, still listed while their last pay or kasbon is settled.
+  const former = row.former ? tpay('pay.board.former') : null;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={[
         row.person.name,
+        former,
         paid,
         amount === null ? null : `${tpay('pay.board.toPay')} ${formatMoney(amount)}`,
         pay,
@@ -245,9 +248,12 @@ const PayListRow = memo(function PayListRow({
         </View>
       )}
       {kasbon === null ? null : <Text style={styles.meta}>{kasbon}</Text>}
-      {paid === null ? null : (
+      {paid === null && former === null ? null : (
         <View style={styles.chipRow}>
-          <Chip label={paid} icon="check" tone="success" />
+          {former === null ? null : (
+            <Chip label={former} icon="former" testID={`${testID}.former`} />
+          )}
+          {paid === null ? null : <Chip label={paid} icon="check" tone="success" />}
         </View>
       )}
       {asked === null ? null : (
@@ -261,7 +267,7 @@ const PayListRow = memo(function PayListRow({
 });
 
 const styles = StyleSheet.create({
-  chipRow: { flexDirection: 'row' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   asked: { ...type.bodySm, color: color.warning, flexShrink: 1 },
   askedRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   parts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },

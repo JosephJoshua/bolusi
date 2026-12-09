@@ -48,6 +48,7 @@ import {
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
+import { lastPayRecord } from './leavers.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
 
@@ -99,6 +100,23 @@ async function requireStaff(ctx: Parameters<Rule>[1], userId: string): Promise<v
     code: 'VALIDATION_FAILED',
     details: { field: 'userId', issue: 'does not work at this store' },
   });
+}
+
+/**
+ * Someone paid here: working at this store now (`pay.own`), or gone from it with pay records here,
+ * whose last salary, commission and kasbon are still settled ("the last payout takes what it
+ * can"). A person no longer active holds no permission, so the store's records say they worked
+ * here; the payout's own figures are still held to their terms, commission and kasbon.
+ */
+async function requirePayee(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  userId: string,
+): Promise<void> {
+  if (await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false })) return;
+  const db = ctx.db as unknown as CommissionDb;
+  if ((await lastPayRecord(db, scopeOf(op), userId, op.timestamp)) !== null) return;
+  await requireStaff(ctx, userId);
 }
 
 function requireOther(op: SignedOperation, userId: string): void {
@@ -443,7 +461,7 @@ export const paidRule: Rule = async (op, ctx) => {
   }>(op);
   await requireNew(db, 'payPayouts', op);
   requireOther(op, payload.userId);
-  await requireStaff(ctx, payload.userId);
+  await requirePayee(ctx, op, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
   if (!payableMonth(payload.month, op.timestamp)) {
     throw refuse('monthOutOfRange', {

@@ -72,7 +72,8 @@
     "toPay": "Gaji bersih",
     "noKasbon": "Tidak ada kasbon",
     "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
-    "askedChip": "Menunggu pemilik"
+    "askedChip": "Menunggu pemilik",
+    "former": "Nonaktif"
   },
   "person": {
     "salary": "Gaji per bulan",

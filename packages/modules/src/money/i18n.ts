@@ -477,6 +477,13 @@ export const MONEY_KEYS = [
   'money.profitLine.salaries',
   'money.profitLine.stock',
   'money.profitLine.cash',
+  'money.method.fromSalary',
+  'money.method.writtenOff',
+  'money.method.otherAccount',
+  'money.refusal.checkedByOwner',
+  'money.refusal.receiptUsed',
+  'money.refusal.checkSkipped',
+  'money.refusal.checkNotFollowed',
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];

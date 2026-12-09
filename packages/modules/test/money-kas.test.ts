@@ -33,12 +33,14 @@ import {
   differenceToSettle,
   drawerMoves,
   cashCountView,
+  countToSave,
   historyLine,
   historyPlaceOptions,
   historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
   recountCash,
+  resumeCount,
   seesExpected,
   settleState,
   splitOpenBalances,
@@ -106,6 +108,7 @@ function count(overrides: Partial<CashCountRow>): CashCountRow {
     countedAt: 0,
     settled: 0,
     firstCounted: null,
+    checkedCount: null,
     ...overrides,
   };
 }
@@ -169,12 +172,15 @@ describe('counts', () => {
     expect(settleState([{ ...moved, settled: -6_000 }], opened).open).toBe(false);
   });
 
-  test("today's count is one made since local midnight", () => {
-    const now = new Date(2026, 9, 28, 18, 0).getTime();
-    expect(dayStart(now)).toBe(new Date(2026, 9, 28).getTime());
-    const yesterday = count({ id: 'y', countedAt: new Date(2026, 9, 27, 21, 0).getTime() });
+  test("today's count is one made since the store's midnight (WIT), whatever the device's zone", () => {
+    // 28/10 18:00 WIT is 09:00 UTC; the store day began at 27/10 15:00 UTC.
+    const now = Date.UTC(2026, 9, 28, 9, 0);
+    expect(dayStart(now)).toBe(Date.UTC(2026, 9, 27, 15, 0));
+    // 23:30 WIT on the 27th: yesterday in the store, though it is the 27th in UTC too.
+    const yesterday = count({ id: 'y', countedAt: Date.UTC(2026, 9, 27, 14, 30) });
     expect(countToday([yesterday], now)).toBeNull();
-    const today = count({ id: 't', countedAt: new Date(2026, 9, 28, 17, 0).getTime() });
+    // 00:30 WIT on the 28th is still the 27th in UTC, and today in the store.
+    const today = count({ id: 't', countedAt: Date.UTC(2026, 9, 27, 15, 30) });
     expect(countToday([today, yesterday], now)?.id).toBe('t');
   });
 });
@@ -502,8 +508,34 @@ describe('history', () => {
       firstCount: null,
       amount: formatMoney(150_000),
       signed: 150_000,
+      neutral: false,
       voided: false,
     });
+  });
+
+  test('kasbon taken off pay or written off reads as such, plain, and is no money in', () => {
+    const fromPay = entry({ kind: 'kasbon_settled', account: 'salaries', amount: 500_000 });
+    const writtenOff = entry({ kind: 'kasbon_settled', account: 'expense', amount: 200_000 });
+    expect(historyLine(fromPay, [qris], [], C)).toMatchObject({
+      label: 'money.kas.kasbonSettled',
+      details: ['B7B-0001', 'Dipotong dari gaji'],
+      amount: formatMoney(500_000),
+      neutral: true,
+    });
+    expect(historyLine(writtenOff, [qris], [], C).details).toContain('Dihapus pemilik');
+    expect(historyLine(writtenOff, [qris], [], C).neutral).toBe(true);
+    // Paid back in cash is money in the drawer, as before.
+    const inCash = entry({ kind: 'kasbon_settled', account: 'cash', amount: 100_000 });
+    expect(historyLine(inCash, [qris], [], C).neutral).toBe(false);
+    // Never counted as money in, never as a drawer move.
+    expect(moneyIn([fromPay, writtenOff]).total).toBe(0);
+    expect(drawerMoves([fromPay, writtenOff], 'cash', C)).toEqual([]);
+  });
+
+  test('an account this device does not know never reads as its id', () => {
+    const line = historyLine(entry({ account: 'account:gone', amount: 1 }), [], [], C);
+    expect(line.details).toContain('Akun lain');
+    expect(line.details.join(' ')).not.toContain('account:');
   });
 
   test('money that left the drawer or the bill reads negative', () => {
@@ -627,10 +659,12 @@ describe('history', () => {
     expect(line.label).toBe('money.opType.paymentVoided');
   });
 
-  test('the day before and after start at local midnight', () => {
-    const day = new Date(2026, 9, 28).getTime();
-    expect(shiftDay(day, -1)).toBe(new Date(2026, 9, 27).getTime());
-    expect(shiftDay(day, 1)).toBe(new Date(2026, 9, 29).getTime());
+  test("the day before and after start at the store's midnight (WIT)", () => {
+    const day = Date.UTC(2026, 9, 27, 15, 0);
+    expect(shiftDay(day, -1)).toBe(Date.UTC(2026, 9, 26, 15, 0));
+    expect(shiftDay(day, 1)).toBe(Date.UTC(2026, 9, 28, 15, 0));
+    // From any moment of the day, not only its start.
+    expect(shiftDay(day + 5 * 3_600_000, 1)).toBe(Date.UTC(2026, 9, 28, 15, 0));
   });
 
   test('a payment or a cash move still standing can be cancelled, each by whoever may', () => {
@@ -745,15 +779,56 @@ describe('the blind count', () => {
     ).toBe(false);
   });
 
-  test('counted again, the first checked figure is kept for the owner', () => {
-    const first = { ...NEW_CASH_COUNT, counted: '95000', checked: true };
-    expect(NEW_CASH_COUNT.firstCounted).toBeNull();
-    expect(recountCash(first)).toEqual({
-      counted: '',
-      checked: false,
-      recounted: true,
+  test('counted again, the check saved at Cek stays on the form for the count saved next', () => {
+    const check = { id: 'k', counted: 95_000 };
+    const first = { ...NEW_CASH_COUNT, counted: '95000', checked: true, check };
+    expect(NEW_CASH_COUNT.check).toBeNull();
+    expect(recountCash(first)).toEqual({ counted: '', checked: false, recounted: true, check });
+    // The recount names the check and keeps its figure where it differs.
+    expect(countToSave(recountCash(first), 100_000, '')).toEqual({
+      checkedCount: 'k',
       firstCounted: 95_000,
     });
+    // Not counted again: the difference explained, under the check's own figure.
+    expect(countToSave(first, 95_000, 'Uang kembalian salah')).toEqual({
+      checkedCount: 'k',
+      firstCounted: null,
+    });
+    // A check that came out right with nothing typed beside it is already the count.
+    expect(countToSave({ ...first, counted: '100000' }, 95_000, '')).toBeNull();
+    // Seen up front, no check: one count, saved as it is.
+    expect(countToSave({ ...NEW_CASH_COUNT, counted: '95000' }, 95_000, 'x')).toEqual({
+      checkedCount: null,
+      firstCounted: null,
+    });
+  });
+
+  test('a check left open today opens again as checked, so leaving the form hides nothing', () => {
+    // 28/10 18:00 WIT.
+    const now = Date.UTC(2026, 9, 28, 9, 0);
+    const open = count({ id: 'k', counted: 0, difference: -500_000, countedAt: now - 60_000 });
+    expect(resumeCount([open], now)).toEqual({
+      counted: '0',
+      checked: true,
+      recounted: false,
+      check: { id: 'k', counted: 0 },
+    });
+    // Its figure is locked and the difference shows; it may be counted again once.
+    expect(cashCountView(resumeCount([open], now)!, 500_000, true)).toMatchObject({
+      locked: true,
+      difference: -500_000,
+      mayRecount: true,
+    });
+    // Nothing to take up: a right check, one explained, settled, followed, a recount, yesterday's.
+    expect(resumeCount([{ ...open, difference: 0 }], now)).toBeNull();
+    expect(resumeCount([{ ...open, note: 'Kurang' }], now)).toBeNull();
+    expect(resumeCount([{ ...open, settled: -500_000 }], now)).toBeNull();
+    expect(
+      resumeCount([count({ id: 'f', checkedCount: 'k', difference: -1 }), open], now),
+    ).toBeNull();
+    expect(resumeCount([{ ...open, firstCounted: 1 }], now)).toBeNull();
+    expect(resumeCount([{ ...open, countedAt: Date.UTC(2026, 9, 27, 14, 0) }], now)).toBeNull();
+    expect(resumeCount([], now)).toBeNull();
   });
 
   test('a count that is off needs a reason once its difference shows, a right one does not', () => {
@@ -973,14 +1048,13 @@ describe('Posisi kas lines', () => {
     ]);
   });
 
-  test('a period ends with today and starts its days back at midnight', () => {
-    const now = new Date(2026, 10, 28, 15, 30).getTime();
-    expect(periodRange('today', now)).toEqual({
-      from: new Date(2026, 10, 28).getTime(),
-      to: new Date(2026, 10, 29).getTime(),
-    });
-    expect(periodRange('week', now).from).toBe(new Date(2026, 10, 22).getTime());
-    expect(periodRange('month', now).from).toBe(new Date(2026, 9, 30).getTime());
+  test("a period ends with today and starts its days back at the store's midnight (WIT)", () => {
+    // 28/11 15:30 WIT.
+    const now = Date.UTC(2026, 10, 28, 6, 30);
+    const wit = (month: number, day: number) => Date.UTC(2026, month, day) - 9 * 3_600_000;
+    expect(periodRange('today', now)).toEqual({ from: wit(10, 28), to: wit(10, 29) });
+    expect(periodRange('week', now).from).toBe(wit(10, 22));
+    expect(periodRange('month', now).from).toBe(wit(9, 30));
   });
 });
 

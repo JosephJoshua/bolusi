@@ -78,9 +78,16 @@ function ReasonField({
 // ── Tutup kas ──────────────────────────────────────────────────────────────────────────────────
 
 /** Count the drawer; the difference shows before saving and is kept for an owner to settle. */
-export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
+export function CountCashDialog({
+  onDone,
+  onClose,
+  now,
+}: TaskProps & {
+  /** The page's clock: a check left open today is taken up again. */
+  readonly now: () => number;
+}): React.JSX.Element {
   const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit, recount } =
-    useCashCount(onDone);
+    useCashCount(onDone, now);
   const testId = 'money.desk.count';
 
   return (

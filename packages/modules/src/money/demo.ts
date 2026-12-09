@@ -320,6 +320,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .filter((e) => e.kind === 'cash_adjusted' && e.relatedEntryId === count.id)
             .reduce((sum, e) => sum + e.amount, 0),
           firstCounted: count.firstCounted,
+          checkedCount: count.relatedEntryId,
         };
       });
     return { expected: cashNow(ref), counts };
@@ -570,6 +571,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             reason: String(input['note'] ?? ''),
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
             firstCounted: (input['firstCounted'] as number | null | undefined) ?? null,
+            relatedEntryId: (input['checkedCount'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
         }

@@ -1171,7 +1171,8 @@
       "total": "Total nota {amount}, selisih {gap}",
       "date": "Nota tanggal {date}, {days} hari sebelum dicatat",
       "photo": "Foto nota",
-      "photoHint": "Foto nota · ketuk untuk memperbesar"
+      "photoHint": "Foto nota · ketuk untuk memperbesar",
+      "unread": "Nota tidak terbaca"
     },
     "belowList": {
       "title": "Harga di bawah daftar",

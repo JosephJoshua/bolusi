@@ -1005,12 +1005,18 @@ describe('money: a drawer limited to some roles', () => {
       })
       .execute();
     const document = { kind: 'repair.ticket', id: TICKET, label: 'ABC-0001' };
-    const entry = (n: number, type: string, payload: Record<string, unknown>) =>
+    const entry = (
+      n: number,
+      type: string,
+      payload: Record<string, unknown>,
+      schemaVersion?: number,
+    ) =>
       builder.append({
         type,
         entityType: 'money_entry',
         entityId: `01920000-0000-7000-8000-0000000e0d0${n}`,
         payload,
+        ...(schemaVersion === undefined ? {} : { schemaVersion }),
       });
     const intoAccessories = entry(1, 'money.payment_received', {
       document,
@@ -1019,12 +1025,14 @@ describe('money: a drawer limited to some roles', () => {
       reference: null,
       tendered: null,
     });
-    const countAccessories = entry(2, 'money.cash_counted', {
-      counted: 0,
-      note: '',
-      drawer: `account:${accessories}`,
-    });
-    const countMain = entry(3, 'money.cash_counted', { counted: 0, note: '' });
+    const v3 = { firstCounted: null, checkedCount: null };
+    const countAccessories = entry(
+      2,
+      'money.cash_counted',
+      { counted: 0, note: '', drawer: `account:${accessories}`, ...v3 },
+      3,
+    );
+    const countMain = entry(3, 'money.cash_counted', { counted: 0, note: '', ...v3 }, 3);
 
     const result = await push(world, [intoAccessories, countAccessories, countMain]);
 

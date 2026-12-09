@@ -205,6 +205,7 @@ interface EntryPayload {
   readonly category?: string | null;
   readonly receipt?: object | null;
   readonly firstCounted?: number | null;
+  readonly checkedCount?: string | null;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -265,7 +266,8 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       reference: payload.reference ?? null,
       reason: payload.reason ?? payload.note ?? null,
       tendered: payload.tendered ?? null,
-      relatedEntryId: payload.countId ?? payload.replaces ?? null,
+      // The count an adjustment settles, the payment one replaces, the check a count follows.
+      relatedEntryId: payload.countId ?? payload.replaces ?? payload.checkedCount ?? null,
       drawer,
       createdBy: op.userId,
       createdAt: op.timestamp,

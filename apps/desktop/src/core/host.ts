@@ -1394,6 +1394,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'pay.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(payFor(userId).run)(knownName(payModule.commands, name), input, commandFrom(from)),
     'pay.staff': (userId: string) => payFor(userId).staff(),
+    'pay.formerStaff': (userId: string) => payFor(userId).formerStaff(),
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Price categories and what each customer buys at.

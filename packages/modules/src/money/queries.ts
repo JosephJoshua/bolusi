@@ -328,6 +328,8 @@ export interface CashCountRow {
   readonly settled: number;
   /** Counted blind and again: the first figure checked against the drawer; null otherwise. */
   readonly firstCounted: number | null;
+  /** The blind count saved at its check that this one follows; null for any other count. */
+  readonly checkedCount: string | null;
 }
 
 export interface CashDrawer {
@@ -437,6 +439,7 @@ async function cashDrawerHandler(
       countedAt: Number(count.createdAt),
       settled,
       firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
+      checkedCount: count.relatedEntryId,
     });
   }
   return {

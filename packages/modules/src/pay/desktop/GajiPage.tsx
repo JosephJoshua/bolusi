@@ -32,6 +32,7 @@ import {
   Percent,
   Plus,
   Users,
+  UserX,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -326,6 +327,11 @@ function payColumns(can: PayAbilities): Column[] {
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+          {row.former ? (
+            <span className="mt-1 flex" data-testid={`pay.desk.table.former.${row.person.id}`}>
+              <Chip label={tpay('pay.board.former')} icon={UserX} />
+            </span>
+          ) : null}
           {row.paidThisMonth ? (
             <span className="mt-1 flex" data-testid={`pay.desk.table.paid.${row.person.id}`}>
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />

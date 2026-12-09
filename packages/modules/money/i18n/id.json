@@ -72,12 +72,19 @@
     "notCheckable": "Pembayaran ini tidak perlu dicocokkan dengan mutasi.",
     "alreadyChecked": "Pembayaran ini sudah ditandai demikian.",
     "ownEntry": "Pembayaran ini harus dicocokkan oleh orang lain.",
-    "payoutNotAllowed": "Anda tidak memiliki izin mencatat uang ini."
+    "payoutNotAllowed": "Anda tidak memiliki izin mencatat uang ini.",
+    "checkedByOwner": "Pembayaran ini sudah dicek pemilik. Hanya pemilik yang dapat mengubahnya.",
+    "receiptUsed": "Foto nota ini sudah digunakan untuk biaya lain. Foto nota yang sesuai.",
+    "checkSkipped": "Laci kas ini sudah dicek hari ini. Buka Tutup kas lagi untuk melanjutkan.",
+    "checkNotFollowed": "Hitungan ini tidak sesuai dengan hitungan terakhir laci kas. Hitung kas lagi."
   },
   "method": {
     "cash": "Tunai",
     "cashIn": "Tunai · {drawer}",
-    "ownerFunds": "Uang pribadi pemilik"
+    "ownerFunds": "Uang pribadi pemilik",
+    "fromSalary": "Dipotong dari gaji",
+    "writtenOff": "Dihapus pemilik",
+    "otherAccount": "Akun lain"
   },
   "pay": {
     "amount": "Jumlah",
