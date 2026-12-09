@@ -564,6 +564,55 @@ export function createUsersRouter(deps: ServerDeps) {
         }),
       )
 
+      // ---- GET /v1/users/:userId/unsynced-devices: asked before deactivating someone ----
+      // The store devices that may still hold their work not yet sent: every active shared device
+      // of their stores with no live connection now, and when it last sent changes. The server
+      // cannot see into an offline device, so this is all it can honestly say (owner decision
+      // 2026-12-09); such work, once it arrives, waits in the owner's Perlu dicek (held-work.ts).
+      .get('/:userId/unsynced-devices', (c) =>
+        withIdentityErrors(c, async () => {
+          const targetUserId = c.req.param('userId');
+          if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
+          const devices = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            const stores = await targetStoreIds(db, targetUserId);
+            if (stores.length === 0) return [];
+            // Asking is no decision yet: who may deactivate them there may ask, without the PIN.
+            for (const storeId of stores) {
+              const allowed = await hasPermission(db, {
+                userId: acting.userId,
+                tenantId: acting.tenantId,
+                storeId,
+                permissionId: PERM.userDeactivate,
+              });
+              if (!allowed) throw new ApiError('PERMISSION_DENIED');
+            }
+            const rows = await db
+              .selectFrom('devices')
+              .select(['id', 'name', 'lastSyncAt', 'lastSeenAt'])
+              .where('storeId', 'in', stores)
+              .where('status', '=', 'active')
+              .where('kind', '=', 'member')
+              .where('personalUserId', 'is', null)
+              .execute();
+            return rows
+              .filter((row) => !deps.realtimeHub.isConnected(row.id))
+              .map((row) => {
+                const seen = [row.lastSyncAt, row.lastSeenAt]
+                  .filter((at) => at !== null)
+                  .map(Number);
+                return {
+                  deviceId: row.id,
+                  name: row.name,
+                  lastContactAt: seen.length === 0 ? null : Math.max(...seen),
+                };
+              })
+              .sort((a, b) => (a.lastContactAt ?? 0) - (b.lastContactAt ?? 0));
+          });
+          return c.json({ devices });
+        }),
+      )
+
       // ---- POST /v1/users/:userId/reactivate (§5.4) ----
       .post('/:userId/reactivate', (c) =>
         withIdentityErrors(c, async () => {

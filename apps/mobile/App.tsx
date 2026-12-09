@@ -2189,6 +2189,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         onCreate={staff.onCreate}
                         onUpdate={staff.onUpdate}
                         onSetActive={staff.onSetActive}
+                        unsyncedDevices={staff.unsyncedDevices}
                         onMakePin={
                           props.canReset
                             ? (userId) => {
@@ -2402,6 +2403,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       approvalHere ? approvalOpen.requestId : undefined
                                     }
                                     onOpenedRequest={() => setApprovalOpen(null)}
+                                    heldWork={props.staff?.heldWork}
                                   />
                                 </ShellTabsProvider>
                               </View>

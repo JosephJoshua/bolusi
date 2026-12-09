@@ -325,7 +325,11 @@ key.
   (`judgeHeldOps`) with the author as they were at the store: every other rule
   still applies, a decision needs its own proof and is refused, and the device's
   chain head does not move. The device that made them pulls them back and marks
-  them synced again (core pull `reinstate`). Refused
+  them synced again (core pull `reinstate`). Before deactivating someone the
+  owner is told which of their stores' shared devices are not connected now,
+  with when each last synced (`GET /v1/users/:id/unsynced-devices`): the server
+  cannot see what an offline device holds, so this is a warning, not a block.
+  Refused
   positions leave gaps in a device's logged chain that `refused_operations`
   (seq and hash) accounts for. Each refusal carries a reason the module
   declares (`defineRefusals`), with its own copy in every language.

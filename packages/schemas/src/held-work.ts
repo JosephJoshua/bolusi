@@ -50,3 +50,11 @@ export const zHeldWorkDecided = z.object({
   refused: z.array(z.object({ id: zUuid, type: z.string(), reason: z.string() })),
 });
 export type HeldWorkDecided = z.infer<typeof zHeldWorkDecided>;
+
+/** Asked before deactivating someone: store devices with no live connection now (routes/users.ts). */
+export const zUnsyncedDevicesResponse = z.object({
+  devices: z.array(
+    z.object({ deviceId: zUuid, name: z.string().nullable(), lastContactAt: zMsEpoch.nullable() }),
+  ),
+});
+export type UnsyncedDevicesResponse = z.infer<typeof zUnsyncedDevicesResponse>;

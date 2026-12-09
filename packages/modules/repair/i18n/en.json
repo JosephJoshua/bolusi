@@ -1125,6 +1125,29 @@
     "transfersOver": "Transfers to check",
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
+    "heldWork": {
+      "title": "Records from deactivated staff",
+      "count": "{count} records",
+      "unnamedDevice": "Unnamed device",
+      "left": "Deactivated {time}",
+      "kind": {
+        "repair": "{count} repairs",
+        "money": "{count} money",
+        "stock": "{count} stock",
+        "other": "{count} other"
+      },
+      "made": "Made on {device} before {name} was deactivated.",
+      "ask": "Accept these records into the store’s data?",
+      "accept": "Accept",
+      "decline": "Decline",
+      "declineAsk": "Decline {name}’s records?",
+      "declineBody": "These records stay out of the store’s data and cannot be accepted later.",
+      "accepted": "{name}’s records accepted.",
+      "noneAccepted": "None of {name}’s records could be accepted.",
+      "declined": "{name}’s records declined.",
+      "stillRefused": "{count} records are still refused because they break the store’s rules.",
+      "failed": "Could not be sent. Check the internet and try again."
+    },
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {

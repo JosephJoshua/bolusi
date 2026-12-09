@@ -7,7 +7,12 @@
 //
 // No queue: staff changes are online only, so a network fault is `offline` right away and the owner
 // tries again, rather than a change that lands hours later on a device they no longer watch.
-import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import {
+  PERSON_SESSION_HEADER,
+  zHeldWorkDecided,
+  zHeldWorkResponse,
+  zUnsyncedDevicesResponse,
+} from '@bolusi/schemas';
 import {
   ApprovalPinError,
   StaffAdminError,
@@ -164,6 +169,37 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
         ownPhone?: unknown;
       };
       return { set: json.set === true, ownPhone: json.ownPhone === true };
+    },
+
+    async unsyncedDevices({ actingUserId, userId }) {
+      const json = zUnsyncedDevicesResponse.safeParse(
+        await call(actingUserId, 'GET', `/v1/users/${userId}/unsynced-devices`),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data.devices.map((device) => ({
+        id: device.deviceId,
+        name: device.name,
+        lastContactAt: device.lastContactAt,
+      }));
+    },
+
+    async heldWork({ actingUserId }) {
+      const json = zHeldWorkResponse.safeParse(await call(actingUserId, 'GET', '/v1/held-work'));
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data.groups;
+    },
+
+    async decideHeldWork({ actingUserId, deviceId, userId, storeId, decision }) {
+      const json = zHeldWorkDecided.safeParse(
+        await call(actingUserId, 'POST', '/v1/held-work/decide', {
+          deviceId,
+          userId,
+          storeId,
+          decision,
+        }),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return json.data;
     },
 
     async clearApprovalPin({ actingUserId, targetUserId, pin }) {

@@ -1217,6 +1217,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'staff.updateRole': (userId: string, roleId: string, change: RoleChange) =>
       staffFor(userId).onUpdateRole(roleId, change),
     'staff.deleteRole': (userId: string, roleId: string) => staffFor(userId).onDeleteRole(roleId),
+    'staff.unsyncedDevices': (userId: string, memberId: string) =>
+      staffFor(userId).unsyncedDevices(memberId),
+    'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
+    'heldWork.decide': (
+      userId: string,
+      group: Parameters<StaffControls['heldWork']['decide']>[0],
+      decision: 'accept' | 'decline',
+    ) => staffFor(userId).heldWork.decide(group, decision),
 
     // ── Perangkat (online only; the server's list and its revoke, as the signed-in owner) ───────
     'devices.list': (userId: string) => devicesFor(userId).load(),

@@ -31,7 +31,11 @@ export const ALL = Object.values(REPAIR_PERMISSION);
 export class FakeCore {
   state: CoreState;
   readonly calls: { method: string; args: unknown[] }[] = [];
-  answers: Record<string, (...args: unknown[]) => unknown> = {};
+  answers: Record<string, (...args: unknown[]) => unknown> = {
+    // The server's lists a signed-in owner's screens read: none waiting unless a test says so.
+    'heldWork.list': () => [],
+    'staff.unsyncedDevices': () => [],
+  };
   private readonly listeners = new Set<() => void>();
   /** The seeded repair data the core's repair calls answer from; a test can change it directly. */
   readonly demo = demoRepairRuntime('owner', { volume: 'sample' });

@@ -6,7 +6,8 @@ import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
-import { tn } from '@bolusi/modules/repair/screens';
+import { tn, type HeldWorkPort } from '@bolusi/modules/repair/screens';
+import type { HeldWorkGroup } from '@bolusi/schemas';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -44,7 +45,9 @@ function Places({
   onOther,
   openRequestId,
   onOpenedRequest,
+  heldWork,
 }: {
+  readonly heldWork?: HeldWorkPort;
   readonly harness: RepairHarness;
   readonly userId: string;
   readonly refused?: number;
@@ -74,6 +77,7 @@ function Places({
           }}
           onOpenSyncStatus={vi.fn()}
           openRequestId={openRequestId}
+          heldWork={heldWork}
           {...(onOpenedRequest === undefined ? {} : { onOpenedRequest })}
         />
       ) : null}
@@ -100,6 +104,7 @@ async function mount(
     readonly onOther?: (target: AttentionTarget) => void;
     readonly openRequestId?: string;
     readonly onOpenedRequest?: () => void;
+    readonly heldWork?: HeldWorkPort;
   } = {},
 ) {
   ensureRepairCatalog();
@@ -213,5 +218,88 @@ describe('Perlu dicek', () => {
     expect(await waitUntil(() => missed.mock.calls.length === 1)).toBe(true);
     expect(counter.query('repair.ticket.approval.primary')).toBeNull();
     expect(counter.query('attention.empty')).not.toBeNull();
+  });
+});
+
+describe('Catatan dari staf nonaktif', () => {
+  const GROUP: HeldWorkGroup = {
+    deviceId: '00000000-0000-4000-8000-0000000000d1',
+    deviceName: 'HP Kasir Depan',
+    userId: '00000000-0000-4000-8000-0000000000a1',
+    userName: 'Selfina',
+    storeId: '00000000-0000-4000-8000-0000000000c1',
+    leftAt: NOW - 3_600_000,
+    changes: [
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        type: 'repair.ticket_opened',
+        entityType: 'repair_ticket',
+        entityId: '00000000-0000-4000-8000-000000000001',
+        at: NOW - 7_200_000,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000002',
+        type: 'money.payment_received',
+        entityType: 'money_payment',
+        entityId: '00000000-0000-4000-8000-000000000002',
+        at: NOW - 5_400_000,
+      },
+    ],
+  };
+  const ROW = `attention.heldWork.${GROUP.userId}`;
+
+  function port(): HeldWorkPort & { readonly decide: ReturnType<typeof vi.fn> } {
+    let groups: readonly HeldWorkGroup[] = [GROUP];
+    return {
+      list: vi.fn(() => Promise.resolve(groups)),
+      decide: vi.fn(
+        (_group: Pick<HeldWorkGroup, 'deviceId' | 'userId' | 'storeId'>, decision: string) => {
+          groups = [];
+          return Promise.resolve(
+            decision === 'accept'
+              ? { accepted: 2, declined: 0, refused: [] }
+              : { accepted: 0, declined: 2, refused: [] },
+          );
+        },
+      ),
+    };
+  }
+
+  test('a former staff member’s changes show instead of "nothing waiting", and are taken in', async () => {
+    h = await openRepairScreenHarness(7305);
+    const held = port();
+    const screen = await mount(h, h.storeOwnerId, { heldWork: held });
+    expect(await waitUntil(() => screen.query(ROW) !== null)).toBe(true);
+    expect(screen.query('attention.empty')).toBeNull();
+    const label = String(screen.all(ROW)[0]!.props['accessibilityLabel']);
+    expect(label).toContain('Selfina');
+    expect(label).toContain(tn('repair.attention.heldWork.count', { count: 2 }));
+    expect(label).toContain('1 servisan');
+    expect(label).toContain('1 uang');
+
+    await press(screen, ROW);
+    const changes = text(screen, 'attention.heldWork.open.changes');
+    expect(changes).toContain('Servisan diterima');
+    expect(changes).toContain('Pembayaran');
+    await press(screen, 'attention.heldWork.accept');
+    expect(held.decide).toHaveBeenCalledExactlyOnceWith(GROUP, 'accept');
+    expect(await waitUntil(() => screen.query('attention.empty') !== null)).toBe(true);
+    expect(screen.query(ROW)).toBeNull();
+  });
+
+  test('turning them down asks first, then sends the decline for THAT person and device', async () => {
+    h = await openRepairScreenHarness(7306);
+    const held = port();
+    const screen = await mount(h, h.storeOwnerId, { heldWork: held });
+    expect(await waitUntil(() => screen.query(ROW) !== null)).toBe(true);
+    await press(screen, ROW);
+    await press(screen, 'attention.heldWork.decline');
+    expect(held.decide).not.toHaveBeenCalled();
+    expect(text(screen, 'attention.heldWork.declineAsk')).toContain(
+      tn('repair.attention.heldWork.declineAsk', { name: 'Selfina' }),
+    );
+    await press(screen, 'attention.heldWork.declineAsk.confirm');
+    expect(held.decide).toHaveBeenCalledExactlyOnceWith(GROUP, 'decline');
+    expect(await waitUntil(() => screen.query(ROW) === null)).toBe(true);
   });
 });

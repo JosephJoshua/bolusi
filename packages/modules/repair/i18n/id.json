@@ -1125,6 +1125,29 @@
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
+    "heldWork": {
+      "title": "Catatan dari staf nonaktif",
+      "count": "{count} catatan",
+      "unnamedDevice": "Perangkat tanpa nama",
+      "left": "Nonaktif {time}",
+      "kind": {
+        "repair": "{count} servisan",
+        "money": "{count} uang",
+        "stock": "{count} stok",
+        "other": "{count} lainnya"
+      },
+      "made": "Dibuat di {device} sebelum {name} dinonaktifkan.",
+      "ask": "Terima catatan ini ke data toko?",
+      "accept": "Terima",
+      "decline": "Tolak",
+      "declineAsk": "Tolak catatan {name}?",
+      "declineBody": "Catatan ini tidak masuk ke data toko dan tidak dapat diterima lagi.",
+      "accepted": "Catatan {name} diterima.",
+      "noneAccepted": "Tidak ada catatan {name} yang dapat diterima.",
+      "declined": "Catatan {name} ditolak.",
+      "stillRefused": "{count} catatan tetap ditolak karena tidak memenuhi aturan toko.",
+      "failed": "Belum dapat dikirim. Periksa internet lalu coba lagi."
+    },
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
     "col": {
