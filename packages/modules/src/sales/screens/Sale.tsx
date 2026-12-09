@@ -1,0 +1,841 @@
+/**
+ * The Jual place on the phone: find an item, tap it into the cart, take the payment. The list is
+ * Cek harga's (a product a time, each colour with its stock) priced at the picked customer's
+ * category; a tap adds one, a product's colour is tapped on its own. "Bayar" opens the cart with
+ * the payment under it, and the done step says the change. The rules live in `useSale`.
+ */
+import { formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  AppShell,
+  border,
+  Button,
+  color,
+  ConfirmSheet,
+  List,
+  ListRow,
+  type ListState,
+  numeric,
+  OutcomeState,
+  QuantityStepper,
+  radius,
+  Rows,
+  SearchField,
+  space,
+  Text,
+  TextButton,
+  TextInput,
+  touch,
+  type,
+  ValueText,
+} from '@bolusi/ui';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { ti } from '../../inventory/i18n.js';
+import { stockText } from '../../inventory/labels.js';
+import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
+import { useSettledValue, type PlaceStep } from '../../screen-kit/index.js';
+import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import {
+  FlowScreen,
+  Section,
+  type PlaceHeader,
+  type ScreenChrome,
+} from '../../screen-kit/screens/views.js';
+import { MAX_SALE_LINES } from '../constants.js';
+import { tsales } from '../i18n.js';
+import {
+  qtyInCart,
+  saleHintKey,
+  useSale,
+  useNewCustomer,
+  useSaleCustomers,
+  type CartPick,
+  type Sale,
+} from '../sale.js';
+
+export interface SaleSurfaceProps {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  /** Published while a step is open, so hardware back closes it; null on the list. */
+  readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  readonly testID?: string | undefined;
+}
+
+type SaleStep = 'list' | 'customer' | 'checkout';
+
+export function SaleSurface({
+  chrome,
+  place,
+  onRegisterStep,
+  testID = 'sales.sell',
+}: SaleSurfaceProps): React.JSX.Element {
+  const sale = useSale();
+  const [view, setView] = useState<SaleStep>('list');
+  const shown: SaleStep = sale.done !== null ? 'checkout' : view;
+  const toList = (): void => setView('list');
+
+  useEffect(() => {
+    if (shown === 'list') {
+      onRegisterStep?.(null);
+      return;
+    }
+    onRegisterStep?.({
+      back: () => (sale.done !== null ? sale.startNew() : setView('list')),
+      listBeside: false,
+    });
+  }, [shown, onRegisterStep, sale.done, sale.startNew]);
+
+  if (shown === 'customer') {
+    return (
+      <CustomerStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.customer`} />
+    );
+  }
+  if (sale.done !== null) {
+    return (
+      <DoneStep
+        chrome={chrome}
+        sale={sale}
+        onNew={() => {
+          sale.startNew();
+          toList();
+        }}
+        testID={`${testID}.done`}
+      />
+    );
+  }
+  if (shown === 'checkout') {
+    return (
+      <CheckoutStep chrome={chrome} sale={sale} onBack={toList} testID={`${testID}.checkout`} />
+    );
+  }
+  return (
+    <SaleList
+      chrome={chrome}
+      place={place}
+      sale={sale}
+      onPickCustomer={() => setView('customer')}
+      onPay={() => setView('checkout')}
+      testID={testID}
+    />
+  );
+}
+
+function SaleList({
+  chrome,
+  place,
+  sale,
+  onPickCustomer,
+  onPay,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  readonly sale: Sale;
+  readonly onPickCustomer: () => void;
+  readonly onPay: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [text, setText] = useState('');
+  const typed = text.trim();
+  const settled = useSettledValue(typed);
+  const searchText = typed === '' ? '' : settled;
+  const [paging, setPaging] = useState({ key: '', pages: 1 });
+  const pages = paging.key === searchText ? paging.pages : 1;
+  const [retry, setRetry] = useState(0);
+  const check = usePriceCheck(searchText, pages, sale.categoryId, retry);
+
+  const state = useMemo((): ListState<CheckedProduct> => {
+    const query = check.query;
+    switch (query.status) {
+      case 'loading':
+        return { kind: 'loading' };
+      case 'unauthorized':
+        return {
+          kind: 'unauthorized',
+          unauthorized: {
+            title: t('core.errors.PERMISSION_DENIED'),
+            hint: t('core.unauthorized.askOwner'),
+            backLabel: t('sync.status.screenTitle'),
+            onBack: place.onOpenSyncStatus,
+          },
+        };
+      case 'error':
+        return {
+          kind: 'error',
+          error: {
+            title: translateErrorCode(query.code),
+            errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
+            retryLabel: t('core.action.retry'),
+            onRetry: () => setRetry((n) => n + 1),
+          },
+        };
+      case 'ready':
+        if (query.data.length === 0) {
+          return {
+            kind: 'empty',
+            empty: {
+              title: searchText === '' ? t('core.status.empty') : t('core.status.noMatches'),
+            },
+          };
+        }
+        return { kind: 'ready', items: query.data };
+    }
+  }, [check.query, searchText, place.onOpenSyncStatus]);
+
+  return (
+    <AppShell
+      title={place.title}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      bottomAction={<CartBar sale={sale} onPay={onPay} testID={`${testID}.cart`} />}
+      testID={testID}
+    >
+      {place.sections}
+      <View style={styles.tools}>
+        <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
+        <ListSearchBar
+          value={text}
+          onChangeText={setText}
+          placeholder={tsales('sales.sell.search')}
+          clearLabel={t('core.action.clearSearch')}
+          actions={[]}
+          // A lookup at the counter; the items download from Barang.
+          download={null}
+          narrowed={false}
+          testID={testID}
+        />
+        {sale.full ? (
+          <Text style={styles.warning} testID={`${testID}.full`}>
+            {tsales('sales.sell.full', { max: MAX_SALE_LINES })}
+          </Text>
+        ) : null}
+      </View>
+      <List
+        key={searchText}
+        state={state}
+        keyExtractor={(product) => product.key}
+        onEndReached={
+          check.hasMore ? () => setPaging({ key: searchText, pages: pages + 1 }) : undefined
+        }
+        renderRow={(product) => (
+          <ProductRow
+            product={product}
+            marked={sale.categoryId}
+            inCart={(itemId) => qtyInCart(sale, itemId)}
+            onAdd={sale.add}
+            testID={`${testID}.row.${product.key}`}
+          />
+        )}
+        edgeToEdge
+        testID={`${testID}.items`}
+      />
+    </AppShell>
+  );
+}
+
+/** Who the sale is for: Umum by default, a named customer at their category once picked. */
+function CustomerLine({
+  sale,
+  onPick,
+  testID,
+}: {
+  readonly sale: Sale;
+  readonly onPick: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const name = sale.customer?.name ?? tsales('sales.sell.anyone');
+  return (
+    <Pressable
+      onPress={onPick}
+      accessibilityRole="button"
+      accessibilityLabel={`${tsales('sales.sell.customer')}: ${name}. ${tsales(
+        sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
+      )}`}
+      style={({ pressed }) => [styles.customer, pressed ? styles.pressed : null]}
+      testID={testID}
+    >
+      <View style={styles.customerText}>
+        <Text style={styles.customerLabel}>{tsales('sales.sell.customer')}</Text>
+        <ValueText lines={2} style={styles.customerName}>
+          {name}
+        </ValueText>
+        {sale.customer !== null && sale.hasCategories && sale.categoryName !== '' ? (
+          <Text style={styles.customerCategory} testID={`${testID}.category`}>
+            {tsales('sales.sell.buysAt', { category: sale.categoryName })}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={styles.customerAction}>
+        {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The bottom bar: what is in the cart and its total, and the way to pay. */
+function CartBar({
+  sale,
+  onPay,
+  testID,
+}: {
+  readonly sale: Sale;
+  readonly onPay: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const empty = sale.lines.length === 0;
+  return (
+    <View style={styles.cartBar} testID={testID}>
+      <View style={styles.cartText}>
+        <Text style={styles.cartPieces} testID={`${testID}.pieces`}>
+          {empty
+            ? tsales('sales.sell.cartEmpty')
+            : tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
+        </Text>
+        {empty ? null : (
+          <Text style={styles.cartTotal} testID={`${testID}.total`}>
+            {sale.total === null ? '…' : formatMoney(sale.total)}
+          </Text>
+        )}
+      </View>
+      <Button
+        label={tsales('sales.sell.toPay')}
+        onPress={onPay}
+        disabled={empty}
+        testID={`${testID}.pay`}
+      />
+    </View>
+  );
+}
+
+/**
+ * One product: its name and what it fits, the price in the customer's category, and the stock. A
+ * lone item is tapped as a whole; a product's colours each tap on their own.
+ */
+const ProductRow = memo(function ProductRow({
+  product,
+  marked,
+  inCart,
+  onAdd,
+  testID,
+}: {
+  readonly product: CheckedProduct;
+  readonly marked: string | null;
+  readonly inCart: (itemId: string) => number;
+  readonly onAdd: (pick: CartPick) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const details = [product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ');
+  const price = product.prices?.find((one) => one.categoryId === marked)?.price ?? null;
+  const lone = product.options === null;
+  const loneCount = lone ? inCart(product.key) : 0;
+  const body = (
+    <>
+      <View style={styles.top}>
+        <View style={styles.names}>
+          <ValueText lines={3} style={styles.name}>
+            {product.name}
+          </ValueText>
+          {details === '' ? null : (
+            <ValueText lines={2} style={styles.details}>
+              {details}
+            </ValueText>
+          )}
+        </View>
+        <View style={styles.priceBox}>
+          <Text
+            style={[styles.price, price === null ? styles.priceNone : null]}
+            testID={`${testID}.price`}
+          >
+            {price === null ? tsales('sales.sell.noPriceShort') : formatMoney(price)}
+          </Text>
+          {lone ? (
+            <Text
+              style={[
+                styles.stock,
+                product.onHand < 0
+                  ? styles.stockBelow
+                  : product.onHand === 0
+                    ? styles.stockOut
+                    : null,
+              ]}
+            >
+              {tsales('sales.sell.stock', { stock: stockText(product.onHand) })}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      {lone && loneCount > 0 ? (
+        <Text style={styles.inCart} testID={`${testID}.inCart`}>
+          {tsales('sales.sell.inCart', { count: loneCount })}
+        </Text>
+      ) : null}
+    </>
+  );
+  if (lone) {
+    return (
+      <Pressable
+        onPress={() => onAdd({ itemId: product.key, name: product.name, onHand: product.onHand })}
+        accessibilityRole="button"
+        accessibilityLabel={tsales('sales.sell.add', { name: product.name })}
+        style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+        testID={testID}
+      >
+        {body}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={styles.row} testID={testID}>
+      {body}
+      <View style={styles.options}>
+        {(product.options ?? []).map((option) => {
+          const count = inCart(option.id);
+          const name = `${product.name} ${option.label}`;
+          return (
+            <Pressable
+              key={option.id}
+              onPress={() => onAdd({ itemId: option.id, name, onHand: option.onHand })}
+              accessibilityRole="button"
+              accessibilityLabel={tsales('sales.sell.add', { name })}
+              style={({ pressed }) => [
+                styles.option,
+                count > 0 ? styles.optionPicked : null,
+                pressed ? styles.pressed : null,
+              ]}
+              testID={`${testID}.option.${option.id}`}
+            >
+              <Text style={[styles.optionLabel, option.onHand <= 0 ? styles.stockOut : null]}>
+                {option.label}
+              </Text>
+              <Text style={[styles.optionStock, option.onHand <= 0 ? styles.stockOut : null]}>
+                {count > 0
+                  ? tsales('sales.sell.inCart', { count })
+                  : tsales('sales.sell.stock', { stock: stockText(option.onHand) }) +
+                    (option.ownPrice === null ? '' : ` · ${formatMoney(option.ownPrice)}`)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+});
+
+function CustomerStep({
+  chrome,
+  sale,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [text, setText] = useState('');
+  const settled = useSettledValue(text.trim());
+  const customers = useSaleCustomers(text.trim() === '' ? '' : settled);
+  const rows = customers.status === 'ready' ? customers.data : [];
+  const [adding, setAdding] = useState(false);
+  const form = useNewCustomer(sale, onDone);
+  if (adding) {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={tsales('sales.customers.newTitle')}
+        onBack={() => {
+          form.reset();
+          setAdding(false);
+        }}
+        primaryLabel={tsales('sales.customers.save')}
+        onPrimary={form.save}
+        primaryDisabled={!form.ready}
+        busy={form.runner.busy}
+        errorCode={form.runner.errorCode}
+        onClearError={form.runner.clearError}
+        testID={`${testID}.new`}
+      >
+        <View style={styles.fields}>
+          <TextInput
+            label={tsales('sales.customers.name')}
+            value={form.name}
+            onChangeText={form.setName}
+            maxLength={200}
+            autoCapitalize="words"
+            autoFocus
+            testID={`${testID}.new.name`}
+          />
+          <TextInput
+            label={tsales('sales.customers.phone')}
+            value={form.phone}
+            onChangeText={form.setPhone}
+            keyboardType="phone-pad"
+            maxLength={40}
+            errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
+            testID={`${testID}.new.phone`}
+          />
+          <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
+        </View>
+      </FlowScreen>
+    );
+  }
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.customers.title')}
+      onBack={onDone}
+      busy={false}
+      errorCode={customers.status === 'error' ? customers.code : null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <SearchField
+        placeholder={tsales('sales.customers.search')}
+        accessibilityLabel={t('core.action.search')}
+        clearLabel={t('core.action.clearSearch')}
+        value={text}
+        onChangeText={setText}
+        testID={`${testID}.search`}
+      />
+      {form.canAdd ? (
+        <View style={styles.add}>
+          <TextButton
+            label={tsales('sales.customers.add')}
+            icon="add"
+            edge="start"
+            onPress={() => {
+              // What was searched for and not found is most likely the new customer's name.
+              if (text.trim() !== '' && !/\d/.test(text)) form.setName(text.trim());
+              else if (/\d/.test(text)) form.setPhone(text.trim());
+              setAdding(true);
+            }}
+            testID={`${testID}.add`}
+          />
+        </View>
+      ) : null}
+      <Rows style={styles.pickList}>
+        {text.trim() === '' ? (
+          <ListRow
+            primaryText={tsales('sales.customers.anyone')}
+            selected={sale.customer === null}
+            onPress={() => {
+              sale.setCustomer(null);
+              onDone();
+            }}
+            testID={`${testID}.anyone`}
+          />
+        ) : null}
+        {rows.map((row) => (
+          <ListRow
+            key={row.id}
+            primaryText={row.name}
+            secondaryText={row.phone ?? undefined}
+            secondaryAside={
+              row.atUmum ? undefined : <Text style={styles.rowCategory}>{row.categoryName}</Text>
+            }
+            selected={sale.customer?.id === row.id}
+            onPress={() => {
+              sale.setCustomer(row);
+              onDone();
+            }}
+            testID={`${testID}.${row.id}`}
+          />
+        ))}
+      </Rows>
+      {customers.status === 'ready' && rows.length === 0 && text.trim() !== '' ? (
+        <Text style={styles.muted} testID={`${testID}.none`}>
+          {tsales('sales.customers.none')}
+        </Text>
+      ) : null}
+    </FlowScreen>
+  );
+}
+
+function CheckoutStep({
+  chrome,
+  sale,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [clearing, setClearing] = useState(false);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.checkout.title')}
+      onBack={onBack}
+      primaryLabel={tsales('sales.checkout.save')}
+      onPrimary={sale.submit}
+      primaryDisabled={!sale.ready}
+      primaryHint={tsales(saleHintKey(sale))}
+      busy={sale.runner.busy}
+      errorCode={sale.runner.errorCode}
+      onClearError={sale.runner.clearError}
+      overlay={
+        <>
+          <ChangeCheckSheet check={sale.changeCheck} testID={testID} />
+          {clearing ? (
+            <ConfirmSheet
+              title={tsales('sales.discard.saleTitle')}
+              message={tsales('sales.discard.saleMessage')}
+              confirmLabel={tsales('sales.discard.saleConfirm')}
+              tone="destructive"
+              onConfirm={() => {
+                setClearing(false);
+                sale.startNew();
+                onBack();
+              }}
+              cancelLabel={tsales('sales.discard.saleKeep')}
+              onCancel={() => setClearing(false)}
+              testID={`${testID}.clear`}
+            />
+          ) : null}
+        </>
+      }
+      testID={testID}
+    >
+      <Section
+        first
+        title={tsales('sales.checkout.items')}
+        action={
+          <TextButton
+            label={tsales('sales.checkout.addMore')}
+            icon="add"
+            onPress={onBack}
+            edge="end"
+            testID={`${testID}.addMore`}
+          />
+        }
+        testID={`${testID}.items`}
+      >
+        <Rows>
+          {sale.lines.map((line) => (
+            <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+              <View style={styles.lineTop}>
+                <View style={styles.names}>
+                  <ValueText lines={3} style={styles.lineName}>
+                    {line.name}
+                  </ValueText>
+                  {line.unitPrice === null ? null : (
+                    <Text style={[styles.details, styles.each]}>
+                      {tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                    </Text>
+                  )}
+                </View>
+                <Text style={styles.lineAmount} testID={`${testID}.line.${line.itemId}.amount`}>
+                  {line.amount === null ? '' : formatMoney(line.amount)}
+                </Text>
+              </View>
+              <View style={styles.lineQty}>
+                <QuantityStepper
+                  label={tsales('sales.checkout.qtyOf', { name: line.name })}
+                  labelShown={false}
+                  value={line.qty}
+                  onChange={(qty) => sale.setQty(line.itemId, qty)}
+                  min={1}
+                  decreaseLabel={ti('inventory.stepper.decrease')}
+                  increaseLabel={ti('inventory.stepper.increase')}
+                  testID={`${testID}.line.${line.itemId}.qty`}
+                />
+                <TextButton
+                  label={tsales('sales.checkout.remove')}
+                  accessibilityLabel={`${tsales('sales.checkout.remove')} ${line.name}`}
+                  tone="danger"
+                  onPress={() => sale.remove(line.itemId)}
+                  edge="end"
+                  testID={`${testID}.line.${line.itemId}.remove`}
+                />
+              </View>
+              {line.unitPrice === null ? (
+                <Text style={styles.warning}>
+                  {tsales('sales.checkout.noPrice', { category: sale.categoryName })}
+                </Text>
+              ) : null}
+              {line.qty > Math.max(line.onHand, 0) ? (
+                <Text style={styles.warning} testID={`${testID}.line.${line.itemId}.overStock`}>
+                  {tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </Rows>
+        <View style={styles.totalRow} testID={`${testID}.total`}>
+          <Text style={styles.totalLabel}>{tsales('sales.checkout.total')}</Text>
+          <Text style={styles.totalAmount}>
+            {sale.total === null ? '…' : formatMoney(sale.total)}
+          </Text>
+        </View>
+      </Section>
+      {sale.total !== null && sale.total > 0 ? (
+        <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
+          <PaymentLines
+            lines={sale.payment.lines}
+            entry={sale.payment.entry}
+            accounts={sale.accounts}
+            onChange={sale.payment.setLines}
+            newKey={sale.payment.newKey}
+            testID={`${testID}.pay`}
+          />
+        </Section>
+      ) : null}
+      {sale.lines.length > 0 ? (
+        <View style={styles.clear}>
+          <TextButton
+            label={tsales('sales.checkout.clear')}
+            tone="danger"
+            onPress={() => setClearing(true)}
+            edge="start"
+            testID={`${testID}.clearCart`}
+          />
+        </View>
+      ) : null}
+    </FlowScreen>
+  );
+}
+
+function DoneStep({
+  chrome,
+  sale,
+  onNew,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly onNew: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const done = sale.done!;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.sell.title')}
+      onBack={onNew}
+      primaryLabel={tsales('sales.done.new')}
+      onPrimary={onNew}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <OutcomeState
+        tone="success"
+        icon="check"
+        title={tsales('sales.done.title')}
+        message={tsales('sales.done.summary', {
+          number: done.saleNumber,
+          amount: formatMoney(done.total),
+        })}
+        testID={`${testID}.outcome`}
+      >
+        <View style={styles.change} testID={`${testID}.change`}>
+          {done.change > 0 ? (
+            <>
+              <Text style={styles.changeLabel}>{tsales('sales.done.change')}</Text>
+              <Text style={styles.changeAmount}>{formatMoney(done.change)}</Text>
+            </>
+          ) : (
+            <Text style={styles.changeLabel}>{tsales('sales.done.exact')}</Text>
+          )}
+        </View>
+      </OutcomeState>
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  tools: { marginBottom: space.sm, gap: space.sm },
+  warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },
+  muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
+  customer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: touch.min,
+    paddingVertical: space.xs,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  customerText: { flex: 1 },
+  customerLabel: { ...type.caption, color: color.textMuted },
+  customerName: { ...type.bodyBold, color: color.text },
+  customerCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
+  customerAction: { ...type.bodyBold, color: color.primary },
+  pressed: { opacity: 0.7 },
+  cartBar: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  cartText: { flex: 1 },
+  cartPieces: { ...type.bodySm, color: color.textMuted },
+  cartTotal: { ...type.heading, color: color.text, ...numeric },
+  row: {
+    minHeight: touch.rowMin,
+    gap: space.sm,
+    marginHorizontal: -space.lg,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    backgroundColor: color.surface,
+  },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  names: { flex: 1, gap: space.xs },
+  name: { ...type.bodyBold, color: color.text },
+  details: { ...type.bodySm, color: color.textMuted },
+  priceBox: { alignItems: 'flex-end', flexShrink: 0, gap: 2 },
+  price: { ...type.heading, color: color.text, ...numeric, textAlign: 'right' },
+  priceNone: { ...type.bodySm, color: color.textMuted },
+  stock: { ...type.bodySm, color: color.text, ...numeric, textAlign: 'right' },
+  stockOut: { color: color.textMuted },
+  stockBelow: { color: color.danger, fontWeight: '700' },
+  inCart: { ...type.bodySm, color: color.primary, fontWeight: '600' },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  option: {
+    minHeight: touch.min,
+    minWidth: 88,
+    paddingVertical: space.xs,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: border.hairline,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+    justifyContent: 'center',
+  },
+  optionPicked: { borderColor: color.primary, borderWidth: border.focus },
+  optionLabel: { ...type.bodyBold, color: color.text },
+  optionStock: { ...type.caption, color: color.textMuted, ...numeric },
+  pickList: { marginHorizontal: -space.lg, marginTop: space.sm },
+  add: { marginTop: space.sm },
+  fields: { gap: space.lg },
+  rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
+  line: { paddingVertical: space.md, gap: space.sm },
+  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  lineName: { ...type.bodyBold, color: color.text },
+  lineAmount: { ...type.bodyBold, color: color.text, ...numeric, textAlign: 'right' },
+  lineQty: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  each: numeric,
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    paddingTop: space.md,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+  },
+  totalLabel: { ...type.bodyBold, color: color.text },
+  totalAmount: { ...type.heading, color: color.text, ...numeric },
+  clear: { marginTop: space.lg },
+  change: { alignItems: 'center', gap: space.xs, marginTop: space.md },
+  changeLabel: { ...type.body, color: color.textMuted },
+  changeAmount: { ...type.display, color: color.text, ...numeric },
+});

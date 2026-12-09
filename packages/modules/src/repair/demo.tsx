@@ -179,6 +179,7 @@ export const DEMO_REPAIR_ROLES = {
       M.countCash,
       PAY_PERMISSION.own,
       SALES_PERMISSION.read,
+      SALES_PERMISSION.sell,
     ],
   },
   technician: {
@@ -220,6 +221,7 @@ export const DEMO_REPAIR_ROLES = {
       PAY_PERMISSION.advances,
       SALES_PERMISSION.read,
       SALES_PERMISSION.setCustomerCategory,
+      SALES_PERMISSION.sell,
     ],
     /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
@@ -2596,6 +2598,24 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         productOf: inventory.demoProductOf,
         notify,
+        customers: () => [
+          ...new Map(
+            tickets.map((t) => [
+              t.customerId,
+              {
+                id: t.customerId,
+                name: t.customerName,
+                phone: t.customerPhone,
+                createdAt: t.createdAt,
+              },
+            ]),
+          ).values(),
+        ],
+        sell: (sale) => {
+          for (const line of sale.lines) {
+            inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
+          }
+        },
       }),
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,

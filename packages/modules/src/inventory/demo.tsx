@@ -355,6 +355,14 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoLoweredCounts: readonly string[];
   /** The product an item is an option of, or null: its sell prices follow the product's. */
   readonly demoProductOf: (itemId: string) => string | null;
+  /** Pieces sold over the counter out of stock, as the sale's `item_sold` does. */
+  readonly sellDemoStock: (
+    itemId: string,
+    qty: number,
+    sale: { id: string; label: string },
+  ) => void;
+  /** An item's name, for a sale's line. */
+  readonly demoItemName: (itemId: string) => string;
 };
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
@@ -1278,6 +1286,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],
     demoProductOf: (itemId: string) => items.find((p) => p.id === itemId)?.productId ?? null,
+    sellDemoStock: (itemId: string, qty: number, sale: { id: string; label: string }) => {
+      record(itemId, 'sold', -qty, { useKind: 'sale', useId: sale.id, useLabel: sale.label });
+    },
+    demoItemName: (itemId: string) => find(itemId).name,
   };
   return runtime as unknown as DemoInventoryRuntime;
 }

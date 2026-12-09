@@ -15,6 +15,25 @@ export interface DemoSalesDeps {
   /** The product an item is an option of: an option sells at the product's prices. */
   readonly productOf?: ((itemId: string) => string | null) | undefined;
   readonly notify: () => void;
+  /** The store's customers, for the sale's customer pick. */
+  readonly customers?: (() => readonly DemoCustomer[]) | undefined;
+  /** A sale's pieces out of stock and its money into the drawer. */
+  readonly sell?: ((sale: DemoSale) => void) | undefined;
+}
+
+export interface DemoCustomer {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+  readonly createdAt: number;
+}
+
+export interface DemoSale {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly total: number;
+  readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
+  readonly payments: readonly { readonly account: string; readonly amount: number }[];
 }
 
 interface DraftRow {
@@ -33,6 +52,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     { id: 'c-grosir', name: 'Grosir', isUmum: false, bonLimit: 5_000_000 },
   ];
   let minted = 0;
+  let sales = 0;
+  /** Customers added at the till, before the demo's own. */
+  const added: DemoCustomer[] = [];
+  /** Every third customer buys at Reseller, as a shop's regular resellers would. */
+  const categoryOf = (customerId: string): string => {
+    let hash = 0;
+    for (const char of customerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
+    return hash % 3 === 0 ? 'c-reseller' : deps.tenantId;
+  };
   // Sell prices by `item:category`: the business's list, and this store's own.
   const list = new Map<string, number>();
   const store = new Map<string, number>();
@@ -107,9 +135,68 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'saleCustomers') {
+        const text = String(input['text'] ?? '').toLowerCase();
+        const all = [...added, ...(deps.customers?.() ?? [])].sort(
+          (a, b) => b.createdAt - a.createdAt,
+        );
+        const found = all.filter(
+          (row) =>
+            text === '' ||
+            row.name.toLowerCase().includes(text) ||
+            (row.phone ?? '').includes(text),
+        );
+        return Promise.resolve({
+          rows: found.slice(0, Number(input['limit'] ?? 20)).map((row) => ({
+            id: row.id,
+            name: row.name,
+            phone: row.phone,
+            // New customers start at Umum.
+            categoryId: added.includes(row) ? deps.tenantId : categoryOf(row.id),
+          })),
+          nextCursor: null,
+        });
+      }
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
+      if (name === 'addSaleCustomer') {
+        const customer = {
+          id: `cust-new-${String(added.length + 1)}`,
+          name: String(input['name']),
+          phone: (input['phone'] as string | null) ?? null,
+          createdAt: Date.now(),
+        };
+        added.push(customer);
+        deps.notify();
+        return Promise.resolve({ customerId: customer.id });
+      }
+      if (name === 'recordSale') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const customerId = input['customerId'] as string | null;
+        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
+        const lines = input['lines'] as readonly { itemId: string; qty: number }[];
+        const total = lines.reduce(
+          (sum, line) =>
+            sum +
+            line.qty *
+              (pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0),
+          0,
+        );
+        sales += 1;
+        const sale = {
+          id: `sale-${String(sales)}`,
+          saleNumber: `J-DEMO-${String(sales)}`,
+          total,
+          lines,
+          payments: input['payments'] as DemoSale['payments'],
+        };
+        deps.sell?.(sale);
+        deps.notify();
+        return Promise.resolve({ saleId: sale.id, saleNumber: sale.saleNumber, total });
+      }
       type PriceRow = { categoryId: string; price: number | null };
       if (name === 'setPrices') {
         const itemId = input['itemId'] as string;

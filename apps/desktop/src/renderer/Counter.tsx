@@ -27,7 +27,7 @@ import {
   recordsCosts,
   tm,
 } from '@bolusi/modules/money/desktop';
-import { SalesRuntimeProvider } from '@bolusi/modules/sales/desktop';
+import { opensSale, SalePage, SalesRuntimeProvider, tsales } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
   OwnPayDialog,
@@ -98,6 +98,7 @@ import {
   ClipboardList,
   Package,
   Settings,
+  ShoppingBag,
   ShoppingCart,
   Tags,
   Wallet,
@@ -128,6 +129,8 @@ type Page =
   | { readonly kind: 'intake'; readonly claim?: IntakeDraft }
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
+  // Selling over the counter: the items, the cart and the payment.
+  | { readonly kind: 'sell' }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -394,6 +397,9 @@ function CounterPages({
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
   const showsKas = (places.counter || visiting) && opensKas(money);
+  // Jual, for whoever may sell, wherever the store keeps a counter.
+  const showsSale =
+    places.counter && !visiting && sales !== null && inventory !== undefined && opensSale(sales);
   // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
   const showsPay = pay !== null && opensPay(pay) && !visiting;
@@ -614,6 +620,17 @@ function CounterPages({
                   },
                 ]
               : []),
+            ...(showsSale
+              ? [
+                  {
+                    key: 'sell',
+                    label: tsales('sales.sell.title'),
+                    icon: ShoppingBag,
+                    active: page.kind === 'sell',
+                    onSelect: () => go({ kind: 'sell' }),
+                  },
+                ]
+              : []),
             // Servisan, with its price list: a shop's alone.
             ...(showsRepair
               ? [
@@ -636,6 +653,7 @@ function CounterPages({
                           (page.kind === 'purchasing' && !showsPurchasing) ||
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
+                          (page.kind === 'sell' && !showsSale) ||
                           (page.kind === 'opname' && !showsOpname),
                         onSelect: () => go({ kind: 'board' }),
                       },
@@ -847,6 +865,12 @@ function CounterPages({
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (
         partsPage
+      ) : page.kind === 'sell' && showsSale && inventory !== undefined && sales !== null ? (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <SalesRuntimeProvider runtime={sales}>
+            <SalePage place={{ title: tsales('sales.sell.title'), trail: [] }} />
+          </SalesRuntimeProvider>
+        </InventoryRuntimeProvider>
       ) : page.kind === 'priceCheck' &&
         showsPriceCheck &&
         inventory !== undefined &&

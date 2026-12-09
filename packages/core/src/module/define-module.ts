@@ -155,8 +155,9 @@ export interface OperationDeclaration<DB> {
    */
   readonly unit?: OperationUnit;
   /**
-   * The kinds of store this one type is written in, narrower than its module's `places`: a Gudang's
-   * harga kirim. The server refuses it written anywhere else. Absent: the module's places.
+   * The kinds of store this one type is written in, where it differs from its module's `places`: a
+   * Gudang's harga kirim, or a customer added at a Gudang's till though Servisan is a shop's alone.
+   * The server refuses it written anywhere else. Absent: the module's places.
    */
   readonly places?: readonly StoreKind[];
   /**

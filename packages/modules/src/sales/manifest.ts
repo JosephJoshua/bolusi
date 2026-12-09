@@ -3,13 +3,20 @@
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
 import {
+  salesSaleLinesTable,
+  salesSalesTable,
   salesCustomerBonLimitsTable,
   salesCustomerCategoriesTable,
   salesPriceCategoriesTable,
   salesPricesTable,
   salesStorePricesTable,
 } from './applier.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
 import {
+  addSaleCustomerHandler,
+  addSaleCustomerInput,
+  recordSaleHandler,
+  recordSaleInput,
   setCustomerBonLimitHandler,
   setCustomerBonLimitInput,
   setCustomerCategoryHandler,
@@ -23,7 +30,15 @@ import {
 } from './commands.js';
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
-import { customerTermsQuery, itemPricesQuery, priceCategoriesQuery } from './queries.js';
+import {
+  customerTermsQuery,
+  itemPricesQuery,
+  nextSaleNumberQuery,
+  priceCategoriesQuery,
+  saleCustomersQuery,
+  saleItemsQuery,
+  saleQuery,
+} from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -66,6 +81,11 @@ export const SALES_PERMISSIONS = {
     decision: true,
     description: "Can set the store's own sell prices apart from the business's list.",
   },
+  [SALES_PERMISSION.sell]: {
+    scope: 'store',
+    isDangerous: false,
+    description: "Can sell goods at the counter, at the customer's category prices.",
+  },
 } as const;
 
 const P = SALES_PERMISSION;
@@ -84,12 +104,20 @@ export const salesModuleManifest = {
       [SALES_TABLE.customerBonLimits]: salesCustomerBonLimitsTable,
       [SALES_TABLE.prices]: salesPricesTable,
       [SALES_TABLE.storePrices]: salesStorePricesTable,
+      [SALES_TABLE.sales]: salesSalesTable,
+      [SALES_TABLE.saleLines]: salesSaleLinesTable,
     },
   },
 
   permissions: SALES_PERMISSIONS,
 
   commands: {
+    // A customer added at the till joins the list Servisan keeps, under the same permission.
+    addSaleCustomer: {
+      permission: REPAIR_PERMISSION.intake,
+      input: addSaleCustomerInput,
+      handler: addSaleCustomerHandler,
+    },
     setPriceCategories: {
       permission: P.manageCategories,
       input: setPriceCategoriesInput,
@@ -115,12 +143,21 @@ export const salesModuleManifest = {
       input: setStorePricesInput,
       handler: setStorePricesHandler,
     },
+    recordSale: {
+      permission: P.sell,
+      input: recordSaleInput,
+      handler: recordSaleHandler,
+    },
   },
 
   queries: {
     priceCategories: priceCategoriesQuery,
     customerTerms: customerTermsQuery,
     itemPrices: itemPricesQuery,
+    nextSaleNumber: nextSaleNumberQuery,
+    saleItems: saleItemsQuery,
+    sale: saleQuery,
+    saleCustomers: saleCustomersQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;
 

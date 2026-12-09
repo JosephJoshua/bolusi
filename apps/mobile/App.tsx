@@ -39,7 +39,8 @@ import {
 import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
-import { managesPriceCategories, tsales } from '@bolusi/modules/sales/screens';
+import { managesPriceCategories, opensSale, tsales } from '@bolusi/modules/sales/screens';
+import { SellHome } from './src/screens/sales/SellHome.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import {
   DownloadProvider,
@@ -1064,6 +1065,14 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   const showsAttention = props.repair !== undefined && opensAttention(props.repair);
+  // Jual, for whoever may sell, wherever the store keeps a counter.
+  const showsSell =
+    places.counter &&
+    !visiting &&
+    salesRuntime !== null &&
+    itemsRuntime !== undefined &&
+    moneyRuntime !== null &&
+    opensSale(salesRuntime);
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = props.overview !== undefined && !visiting;
   const showsVisitKas = visiting && moneyRuntime !== null && opensKas(moneyRuntime);
@@ -1075,6 +1084,7 @@ export default function App(props: AppProps): React.JSX.Element {
     : [
         ...(showsBeranda ? (['beranda'] as const) : []),
         ...(showsAttention ? (['attention'] as const) : []),
+        ...(showsSell ? (['sell'] as const) : []),
         ...(showsRepair ? (['repair'] as const) : []),
         ...(showsKas ? (['kas'] as const) : []),
         ...(showsItems ? (['items'] as const) : []),
@@ -1152,15 +1162,22 @@ export default function App(props: AppProps): React.JSX.Element {
     setItemsOpenedBy(currentUser.id);
   }
   const itemsOpened = currentUser !== null && itemsOpenedBy === currentUser.id;
+  // Jual too, so a cart is still there after a look at another place.
+  const [sellOpenedBy, setSellOpenedBy] = useState<string | null>(null);
+  if (tab === 'sell' && currentUser !== null && sellOpenedBy !== currentUser.id) {
+    setSellOpenedBy(currentUser.id);
+  }
+  const sellOpened = currentUser !== null && sellOpenedBy === currentUser.id;
   /**
    * The home surface's back/leave with tabs. On Servisan it is repair's own. On another tab, back
    * closes that place's open step or returns to Servisan (never an app exit from a later tab), and
    * leaving home still asks about a half-done intake on the hidden Servisan, after showing it.
    */
   const repairNavRef = useRef<SurfaceNav | null>(null);
-  const placeNavRef = useRef<Readonly<Record<'kas' | 'items', SurfaceNav | null>>>({
+  const placeNavRef = useRef<Readonly<Record<'kas' | 'items' | 'sell', SurfaceNav | null>>>({
     kas: null,
     items: null,
+    sell: null,
   });
   const tabRef = useRef<HomeTab>(tab);
   const backTabRef = useRef<HomeTab>(backTab);
@@ -1230,6 +1247,15 @@ export default function App(props: AppProps): React.JSX.Element {
     (nav: SurfaceNav | null): void => {
       placeNavRef.current = { ...placeNavRef.current, kas: nav };
       setKasTabs(placeTabsShow(nav));
+      syncHomeNav();
+    },
+    [syncHomeNav],
+  );
+  const [sellTabs, setSellTabs] = useState(true);
+  const registerSellNav = useCallback(
+    (nav: SurfaceNav | null): void => {
+      placeNavRef.current = { ...placeNavRef.current, sell: nav };
+      setSellTabs(placeTabsShow(nav));
       syncHomeNav();
     },
     [syncHomeNav],
@@ -2259,7 +2285,9 @@ export default function App(props: AppProps): React.JSX.Element {
                             ? repairTabs
                             : tab === 'kas'
                               ? kasTabs
-                              : itemsTabs;
+                              : tab === 'sell'
+                                ? sellTabs
+                                : itemsTabs;
                       const tabs =
                         tabsShow && homeTabs.length > 1 ? (
                           <TabBar
@@ -2313,6 +2341,25 @@ export default function App(props: AppProps): React.JSX.Element {
                                     onOpenSyncStatus={openSyncStatus}
                                     openRequestId={approvalOpen?.requestId}
                                     onOpenedRequest={() => setApprovalOpen(null)}
+                                  />
+                                </ShellTabsProvider>
+                              </View>
+                            ) : null}
+                            {showsSell &&
+                            sellOpened &&
+                            salesRuntime !== null &&
+                            itemsRuntime !== undefined &&
+                            moneyRuntime !== null ? (
+                              <View style={tab === 'sell' ? FILL : HIDDEN}>
+                                <ShellTabsProvider tabs={bottomTabs('sell')}>
+                                  <SellHome
+                                    sales={salesRuntime}
+                                    inventory={itemsRuntime}
+                                    money={moneyRuntime}
+                                    syncChip={homeSyncChip}
+                                    avatar={homeAvatar}
+                                    onOpenSyncStatus={openSyncStatus}
+                                    onRegisterSurfaceNav={registerSellNav}
                                   />
                                 </ShellTabsProvider>
                               </View>
@@ -2529,7 +2576,7 @@ function sameMediaRef(a: NoteDraft['mediaRef'], b: NoteDraft['mediaRef']): boole
 }
 
 /** The home surface's tabs, shown when the person may see Kas. */
-type HomeTab = 'beranda' | 'attention' | 'repair' | 'kas' | 'items';
+type HomeTab = 'beranda' | 'attention' | 'sell' | 'repair' | 'kas' | 'items';
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 /** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
@@ -2539,6 +2586,8 @@ function homeTabItem(key: HomeTab, showsDrawer: boolean): TabBarTab<HomeTab> {
       return { key, label: t('auth.charts.title'), icon: 'beranda' };
     case 'attention':
       return { key, label: tn('repair.attention.title'), icon: 'attention' };
+    case 'sell':
+      return { key, label: tsales('sales.sell.title'), icon: 'sell' };
     case 'repair':
       return { key, label: tn('repair.board.title'), icon: 'repair' };
     case 'kas':

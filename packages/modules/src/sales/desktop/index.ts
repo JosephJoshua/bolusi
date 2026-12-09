@@ -4,3 +4,5 @@ export { SalesRuntimeProvider, useSalesRuntime, type SalesRuntime } from '../run
 export { managesPriceCategories } from '../category-settings.js';
 export { PriceCategoriesSettings, type PriceCategoriesSettingsProps } from './PriceCategories.js';
 export { SALES_PERMISSION } from '../constants.js';
+export { SalePage, type SalePageProps } from './SalePage.js';
+export { opensSale } from '../sale-access.js';

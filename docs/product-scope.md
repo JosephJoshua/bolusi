@@ -1019,6 +1019,17 @@ checked by the server, and the whole sale works offline.
   device's drawer. Carts can be held on the device; deleting one needs no approval,
   and leftovers show at Tutup kas. Sales happen on the PC and on phones, and the
   Jakarta Gudang sells to outside konter on the same screen.
+  As built (step 3, first part): a "Jual" place on the phone (tab) and the PC
+  (sidebar) wherever the store keeps a counter; a pure Gudang refuses sale ops on
+  the server. One sale is one command: the sale with its lines at the customer's
+  category price, each item out of stock, the charge, the payments into the
+  device's drawer, then "settled". The server checks every price against the
+  lists as of the sale (a price changed later does not refuse it) and that the
+  sale is charged and paid in full. Selling past the stock warns on the line; the
+  stock below zero shows in Perlu dicek. Whoever may register a customer (Kasir,
+  Manajer) adds one from the sale's customer pick, also at a selling Gudang; a
+  phone number already on the list picks that customer. Still to come: QRIS by QR for a sale, held
+  carts, receipts, discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

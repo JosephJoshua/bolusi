@@ -886,6 +886,8 @@ export const INVENTORY_KEYS = [
   'inventory.request.done.withdrawn',
   'inventory.request.discard.title',
   'inventory.request.discard.message',
+  'inventory.movement.sold',
+  'inventory.opType.itemSold',
   'inventory.opType.barcodeAssigned',
   'inventory.refusal.barcodeNotShops',
   'inventory.refusal.hasBarcode',

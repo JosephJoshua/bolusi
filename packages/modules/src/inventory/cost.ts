@@ -88,6 +88,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
       case 'sent':
       case 'moved':
       case 'reversed':
+      case 'sold':
         move(movement);
         break;
       case 'received': {

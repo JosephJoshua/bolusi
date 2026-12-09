@@ -36,6 +36,7 @@
     "stockRequestAnswered": "Permintaan dikirim",
     "stockRequestDeclined": "Permintaan ditolak",
     "stockRequestWithdrawn": "Permintaan dibatalkan",
+    "itemSold": "Barang terjual",
     "barcodeAssigned": "Barcode toko diberikan"
   },
   "refusal": {
@@ -217,7 +218,8 @@
     "fromRusak": "Dikembalikan dari Rusak ke stok",
     "putBackRusak": "Dikembalikan rusak dari {use}",
     "rusakChange": "{change} Rusak",
-    "receiptVoided": "Penerimaan {source} dibatalkan"
+    "receiptVoided": "Penerimaan {source} dibatalkan",
+    "sold": "Terjual, {sale}"
   },
   "stepper": {
     "decrease": "Kurangi",

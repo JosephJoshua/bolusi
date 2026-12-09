@@ -9,12 +9,26 @@
 // - Only a category still on the list can be given; Umum is given as null.
 // - Sell prices are set for items on the business's list, and only for categories on the
 //   category list (Umum by the business's id). A store's own prices are only its own.
+// - A sale is rung up at its customer's category (Umum when anonymous), each item at exactly that
+//   category's price here: prices are never typed. A sale made offline before a price or the
+//   customer's category changed still stands, judged as it was when it was made. Its number is the
+//   device's own, used once. It is settled only once charged its total and paid in full.
+// - Stock leaves for a sale only as the sale lists it, by whoever sold it.
+import type { Kysely } from 'kysely';
+
 import type { SignedOperation } from '@bolusi/schemas';
 import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
+
+import type { StockSourceTarget } from '../inventory/stock-source.js';
+import { documentBalance, documentTotal } from '../money/rules.js';
+import { requireDeviceNumber } from '../shared/device-number.js';
+import { SALE_NUMBER_PREFIX, SALES_DOCUMENT_KIND, SALES_SALE_ENTITY } from './constants.js';
+import { loadPrices, sellPrice } from './pricing.js';
 
 import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  SaleRecordedPayload,
   StorePricesSetPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
@@ -32,6 +46,19 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'needsPhone',
   'itemNotFound',
   'otherStore',
+  'saleRecordedTwice',
+  'saleNumberNotThisDevice',
+  'saleNumberUsed',
+  'wrongCategory',
+  'itemArchived',
+  'noPrice',
+  'wrongPrice',
+  'wrongTotal',
+  'saleNotFound',
+  'alreadySettled',
+  'notCharged',
+  'notPaid',
+  'notOnSale',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -211,4 +238,223 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   await requireItems(db, op, prices);
   await requireCategories(db, op, prices);
+};
+
+// ── sales ──────────────────────────────────────────────────────────────────────────────────────
+
+/** The category a customer bought at when `at`: the last change before it, else Umum. */
+async function categoryAt(
+  db: Db,
+  op: SignedOperation,
+  customerId: string,
+): Promise<{ categoryId: string; changedSince: boolean }> {
+  const rows = await db
+    .selectFrom('salesCustomerCategories')
+    .select(['categoryId', 'setAt'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('customerId', '=', customerId)
+    .orderBy('setAt')
+    .orderBy('id')
+    .execute();
+  let categoryId: string | null = null;
+  let changedSince = false;
+  for (const row of rows) {
+    if (Number(row.setAt) <= op.timestamp) categoryId = row.categoryId;
+    else changedSince = true;
+  }
+  if (categoryId === null) return { categoryId: op.tenantId, changedSince };
+  // A category since taken off the list sells at Umum, as the counter now shows it.
+  const listed = await db
+    .selectFrom('salesPriceCategories')
+    .select('archived')
+    .where('id', '=', categoryId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (listed === undefined || Number(listed.archived) === 1) {
+    return { categoryId: op.tenantId, changedSince: true };
+  }
+  return { categoryId, changedSince };
+}
+
+export const saleRecordedRule: Rule = async (op, { db }) => {
+  const payload = payloadOf<SaleRecordedPayload>(op);
+  const taken = await db
+    .selectFrom('salesSales')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (taken !== undefined) {
+    throw refuse('saleRecordedTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'already recorded' },
+    });
+  }
+  await requireDeviceNumber(db, op, {
+    number: payload.saleNumber,
+    prefix: SALE_NUMBER_PREFIX,
+    table: 'sales_sales',
+    column: 'sale_number',
+    notThisDevice: () =>
+      refuse('saleNumberNotThisDevice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'saleNumber', issue: 'not minted by this device' },
+      }),
+    used: () =>
+      refuse('saleNumberUsed', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'saleNumber', issue: 'already used' },
+      }),
+  });
+
+  // The customer's category as it stood when the sale was made; anonymous buys at Umum.
+  let expected = { categoryId: op.tenantId, changedSince: false };
+  if (payload.customerId !== null) {
+    await requireCustomer(db, { ...op, entityId: payload.customerId });
+    expected = await categoryAt(db, op, payload.customerId);
+  }
+  if (payload.categoryId !== expected.categoryId && !expected.changedSince) {
+    throw refuse('wrongCategory', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'categoryId', issue: `expected ${expected.categoryId}` },
+    });
+  }
+
+  const itemIds = payload.lines.map((line) => line.itemId);
+  const items = new Map(
+    (
+      await db
+        .selectFrom('inventoryItems')
+        .select(['id', 'archived', 'updatedAt'])
+        .where('tenantId', '=', op.tenantId)
+        .where('id', 'in', itemIds)
+        .execute()
+    ).map((row) => [row.id, row]),
+  );
+  for (const itemId of itemIds) {
+    const item = items.get(itemId);
+    if (item === undefined) {
+      throw refuse('itemNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { field: 'lines', entityId: itemId },
+      });
+    }
+    // Sold before it was taken off the list (by the phone's time) still counts: it left the shelf.
+    if (Number(item.archived) === 1 && Number(item.updatedAt) <= op.timestamp) {
+      throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
+    }
+  }
+
+  // Each item at its category's price here. A price set after the sale was made cannot say what
+  // the sale saw, so the sale stands as rung up.
+  const prices = await loadPrices(db, { tenantId: op.tenantId, storeId: op.storeId }, itemIds);
+  const pricedSince = prices.lastSetAt > op.timestamp || expected.changedSince;
+  for (const line of payload.lines) {
+    if (pricedSince) break;
+    const price = sellPrice(prices, line.itemId, payload.categoryId, op.tenantId);
+    if (price === null) {
+      throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
+    }
+    if (line.unitPrice !== price) {
+      throw refuse('wrongPrice', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(price)}` },
+      });
+    }
+  }
+  const total = payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  if (total !== payload.total) {
+    throw refuse('wrongTotal', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'total', issue: `expected ${String(total)}` },
+    });
+  }
+};
+
+interface SaleRow {
+  readonly saleNumber: string;
+  readonly total: number;
+  readonly soldBy: string;
+  readonly settledAt: number | null;
+}
+
+async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise<SaleRow> {
+  const sale = await db
+    .selectFrom('salesSales')
+    .select(['saleNumber', 'total', 'soldBy', 'settledAt'])
+    .where('id', '=', saleId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (sale !== undefined) {
+    return {
+      saleNumber: sale.saleNumber,
+      total: Number(sale.total),
+      soldBy: sale.soldBy,
+      settledAt: sale.settledAt === null ? null : Number(sale.settledAt),
+    };
+  }
+  throw refuse('saleNotFound', {
+    code: 'ENTITY_NOT_FOUND',
+    details: { entityType: SALES_SALE_ENTITY, entityId: saleId },
+  });
+}
+
+/**
+ * Settled once charged its total and paid in full. The charge and payments are the ops just before
+ * this one (`recordSaleHandler`), each judged on its own: one refused leaves a balance, so this is
+ * refused too, and the sale shows as not paid.
+ */
+export const saleSettledRule: Rule = async (op, { db }) => {
+  const sale = await requireSale(db, op, op.entityId);
+  if (sale.settledAt !== null) {
+    throw refuse('alreadySettled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
+    });
+  }
+  const money = db as unknown as Parameters<typeof documentTotal>[0];
+  const document = { kind: SALES_DOCUMENT_KIND, id: op.entityId };
+  const store = op.storeId ?? '';
+  const charged =
+    (await documentTotal(money, store, document, 'charge_recorded')) -
+    (await documentTotal(money, store, document, 'charge_reduced'));
+  if (charged < sale.total) {
+    throw refuse('notCharged', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'charge', issue: `expected ${String(sale.total)}` },
+    });
+  }
+  if ((await documentBalance(money, store, document)) > 0) {
+    throw refuse('notPaid', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'payments', issue: 'the sale is not paid in full' },
+    });
+  }
+};
+
+/**
+ * Stock leaves for a sale as the sale lists it: this item, in this quantity, sold by the same
+ * person. Wired into inventory's outside sinks at the composition root.
+ */
+export const saleStockSink: StockSourceTarget = {
+  async check(input) {
+    const db = input.db as Kysely<SalesDatabase>;
+    const sale = await requireSale(db, input.op, input.sourceId);
+    const line = await db
+      .selectFrom('salesSaleLines')
+      .select('qty')
+      .where('saleId', '=', input.sourceId)
+      .where('tenantId', '=', input.op.tenantId)
+      .where('itemId', '=', input.itemId)
+      .executeTakeFirst();
+    if (line === undefined || Number(line.qty) !== input.qty || sale.soldBy !== input.op.userId) {
+      throw refuse('notOnSale', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'qty', entityId: input.itemId },
+      });
+    }
+    return { label: sale.saleNumber };
+  },
 };

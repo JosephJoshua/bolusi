@@ -50,6 +50,8 @@ export function movementTitle(movement: MovementRow): string {
         : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });
     case 'reversed':
       return ti('inventory.movement.receiptVoided', { source: movement.useLabel ?? '' });
+    case 'sold':
+      return ti('inventory.movement.sold', { sale: movement.useLabel ?? '' });
   }
 }
 

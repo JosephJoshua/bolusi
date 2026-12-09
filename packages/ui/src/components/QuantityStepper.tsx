@@ -13,6 +13,11 @@ import { Icon } from './Icon.js';
 export interface QuantityStepperProps {
   /** Already-localized, above the control. */
   readonly label: string;
+  /**
+   * False where the row already says what is counted (a cart line under its item's name): the
+   * label then only names the field for a screen reader.
+   */
+  readonly labelShown?: boolean | undefined;
   readonly value: number;
   readonly onChange: (value: number) => void;
   readonly min?: number | undefined;
@@ -62,6 +67,7 @@ const styles = StyleSheet.create({
 
 export function QuantityStepper({
   label,
+  labelShown = true,
   value,
   onChange,
   min = 0,
@@ -83,7 +89,7 @@ export function QuantityStepper({
   const canIncrease = value < max;
   return (
     <View testID={testID}>
-      <Text style={styles.label}>{label}</Text>
+      {labelShown ? <Text style={styles.label}>{label}</Text> : null}
       <View style={styles.row}>
         <Pressable
           accessibilityRole="button"

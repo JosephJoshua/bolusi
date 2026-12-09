@@ -14,3 +14,4 @@ export type {
   SetPriceCategoriesInput,
 } from './commands.js';
 export type { CustomerTermsRow, PriceCategoryRow } from './queries.js';
+export { opensSale } from './sale-access.js';

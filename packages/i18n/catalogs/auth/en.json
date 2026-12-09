@@ -465,6 +465,8 @@
       "stockOpnameApproveHint": "Set stock to what was counted, within the stock loss limit",
       "salesView": "See sell prices",
       "salesViewHint": "Sell prices, price categories, and each customer’s category",
+      "salesSell": "Sell goods",
+      "salesSellHint": "Sell at the counter at the customer’s category price",
       "salesCustomerCategory": "Change customer category",
       "salesCustomerCategoryHint": "Put a customer in Reseller, Grosir or another category",
       "payKasbon": "Kasbon",

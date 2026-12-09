@@ -73,7 +73,10 @@ export const ticketSearchSource: SearchSource<RepairDatabase> = {
   },
 };
 
-function customerRows(db: Db, scope: SearchScope) {
+/** Customers need only their own table, so any module that holds it can search them. */
+type CustomersDb = Pick<RepairDatabase, 'repairCustomers'>;
+
+function customerRows(db: ReadonlyProjectionDb<CustomersDb>, scope: SearchScope) {
   return db
     .selectFrom('repairCustomers')
     .select(['id', 'name', 'phone', 'createdAt'])
@@ -87,7 +90,7 @@ function customerDocument(row: CustomerSearchRow): SearchDocument {
   return { id: row.id, text: [row.name], phones: [row.phone], rank: Number(row.createdAt) };
 }
 
-export const customerSearchSource: SearchSource<RepairDatabase> = {
+const customerSource: SearchSource<CustomersDb> = {
   name: 'repair.customers',
   tables: [REPAIR_TABLE.customers],
   entityTypes: [REPAIR_CUSTOMER_ENTITY],
@@ -105,3 +108,13 @@ export const customerSearchSource: SearchSource<RepairDatabase> = {
     return { documents, checked: ids };
   },
 };
+
+/**
+ * Customers by name or phone, for any module whose database holds the customer table. The source
+ * reads only that table, so it serves every such database.
+ */
+export function customerSearchFor<DB extends CustomersDb>(): SearchSource<DB> {
+  return customerSource as unknown as SearchSource<DB>;
+}
+
+export const customerSearchSource = customerSearchFor<RepairDatabase>();
