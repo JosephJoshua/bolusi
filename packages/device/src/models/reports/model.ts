@@ -2,6 +2,7 @@
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { builtInLabel } from '@bolusi/modules/repair';
 import type {
   ReportColumn,
   ReportColumnId,
@@ -125,6 +126,8 @@ export interface ReportTableModel {
   readonly columns: readonly ReportColumnModel[];
   readonly rows: readonly ReportRowModel[];
   readonly total: ReportRowModel | null;
+  /** Why the total has no cost: a part sold or used with no buy price yet. */
+  readonly note: string | null;
 }
 
 export interface ReportModel {
@@ -170,7 +173,9 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
   if (!column.compares || now === null || before === null || now === before) return null;
   if (column.unit === 'permille') {
     const points = Math.abs(now - before);
-    return `${now > before ? '▲' : '▼'}\u00a0${t('auth.reports.points', { points: percent(points).replace('%', '') })}`;
+    // Points always carry their tenth, so "1,0 poin" sits beside "0,1 poin" alike.
+    const text = (points / 10).toFixed(1).replace('.', ',');
+    return `${now > before ? '▲' : '▼'}\u00a0${t('auth.reports.points', { points: text })}`;
   }
   const arrow = now > before ? '▲' : '▼';
   if (column.unit === 'rupiah' && (before <= 0 || now < 0)) {
@@ -181,11 +186,24 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
   return `${arrow}\u00a0${formatNumber(ratio)}%`;
 }
 
-function rowModel(row: ReportRow, columns: readonly ReportColumn[]): ReportRowModel {
+/** A row's name: a term the app words, a repair type built into the app, or the business's own. */
+function rowLabel(table: ReportTableId, row: ReportRow): string {
+  if (row.term !== undefined) return t(`auth.reports.row.${row.term}`);
+  if (table === 'repairTypes' && row.label === '') {
+    return builtInLabel('repairTypes', row.key) ?? row.key;
+  }
+  return row.label;
+}
+
+function rowModel(
+  table: ReportTableId,
+  row: ReportRow,
+  columns: readonly ReportColumn[],
+): ReportRowModel {
   const figures = columns.slice(1);
   return {
     key: row.key,
-    label: row.term === undefined ? row.label : t(`auth.reports.row.${row.term}`),
+    label: rowLabel(table, row),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
       return {
@@ -208,6 +226,12 @@ export function reportRangeText(from: string, to: string): string {
   return `${aiDayName(from)}\u2060–\u2060${end}`;
 }
 
+/** A table whose total cost is unknown while its money taken is: a part has no buy price yet. */
+function unpricedTotal(table: ReportRes['tables'][number]): boolean {
+  const cost = table.columns.findIndex((column) => column.id === 'cost') - 1;
+  return cost >= 0 && table.total !== null && table.total.values[cost] === null;
+}
+
 export function reportModel(res: ReportRes): ReportModel {
   return {
     report: res.report,
@@ -228,8 +252,9 @@ export function reportModel(res: ReportRes): ReportModel {
         asOf: table.snapshot ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
         label: label!,
         columns: figures,
-        rows: table.rows.map((row) => rowModel(row, table.columns)),
-        total: table.total === null ? null : rowModel(table.total, table.columns),
+        rows: table.rows.map((row) => rowModel(table.id, row, table.columns)),
+        total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
+        note: unpricedTotal(table) ? t('auth.reports.unpriced') : null,
       };
     }),
   };

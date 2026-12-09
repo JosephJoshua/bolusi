@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
-export const REPORTS = ['stores', 'money'] as const;
+export const REPORTS = ['stores', 'sales', 'repairs', 'money'] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
@@ -31,11 +31,27 @@ export const REPORT_COLUMNS = [
   'late30',
   'late60',
   'lateMore',
+  'item',
+  'category',
+  'sold',
+  'cost',
+  'technician',
+  'repairType',
+  'cancelled',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
 /** Every table a report can show; each names its title (`reports.table.<id>`). */
-export const REPORT_TABLES = ['stores', 'methods', 'owed', 'suppliers'] as const;
+export const REPORT_TABLES = [
+  'stores',
+  'methods',
+  'owed',
+  'suppliers',
+  'items',
+  'categories',
+  'technicians',
+  'repairTypes',
+] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
 
 /** Rows the app names itself (`reports.row.<term>`): the total, payment methods, ages. */
@@ -49,6 +65,9 @@ export const REPORT_TERMS = [
   'age.upTo60',
   'age.upTo90',
   'age.over90',
+  'others',
+  'noTechnician',
+  'noCategory',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
