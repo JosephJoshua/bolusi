@@ -71,6 +71,7 @@ import { demoPrices } from './price-demo.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
 import { catalogKeys } from './device-models.js';
+import type { DetailChange } from './applier.js';
 import { DEMO_OVER_RECEIPT_ID, demoPurchasingRuntime } from '../purchasing/demo.js';
 import {
   PURCHASING_CONFLICT_KEY,
@@ -535,259 +536,314 @@ function demoRepairTypes(
   return 'types' in recorded ? recorded.types : [];
 }
 
+/** The demo's flagged servisan changes, by the history entry the server flagged (Perlu dicek). */
+export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
+export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
+
+/**
+ * The history entries behind two flags: a priced servisan finished with no repair type, and the
+ * phone case taken off a servisan's accessories while it was in the store.
+ */
+function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
+  return tickets.map((t) => {
+    if (t.id === 't-9') {
+      const at = t.readyAt ?? t.createdAt;
+      return {
+        ...t,
+        events: [
+          ...t.events,
+          {
+            id: DEMO_FINISHED_UNTYPED_EVENT,
+            kind: 'repair.marked_repaired',
+            actorId: 'u-budi',
+            actorName: NAMES.get('u-budi') ?? null,
+            technicianName: null,
+            at,
+            detail: { note: '' },
+          },
+        ],
+      };
+    }
+    if (t.id === 't-2') {
+      return {
+        ...t,
+        peripherals: t.peripherals.filter((option) => option.item !== 'case'),
+        events: [
+          ...t.events,
+          {
+            id: DEMO_ACCESSORY_REMOVED_EVENT,
+            kind: 'repair.ticket_details_corrected',
+            actorId: 'u-siti',
+            actorName: NAMES.get('u-siti') ?? null,
+            technicianName: null,
+            at: t.createdAt + 2 * HOUR,
+            detail: {
+              changes: [{ field: 'peripherals', removed: [{ item: 'case', label: null }] }],
+              reason: 'Casing dibawa pulang pelanggan',
+            },
+          },
+        ],
+      };
+    }
+    return t;
+  });
+}
+
 function seedTickets(): TicketDetailRow[] {
-  return [
-    ticket({
-      id: 't-1',
-      number: 'K7Q-0012',
-      customer: 'Yohanis Wenda',
-      phone: '0812-4455-6677',
-      brand: 'Samsung',
-      model: 'Galaxy A14',
-      color: 'Hitam',
-      complaint: 'Layar retak, sentuhan tidak responsif di bagian atas',
-      outcome: 'received',
-      technicianId: null,
-      lines: [line('part', 'LCD A14 original', 650_000), line('labour', 'Pasang LCD', 100_000)],
-      repairTypes: ['screen'],
-      hoursAgo: 2,
-    }),
-    ticket({
-      id: 't-2',
-      number: 'K7Q-0011',
-      customer: 'Maria Kogoya',
-      phone: '0813-9988-1122',
-      brand: 'Oppo',
-      model: 'A57',
-      color: 'Biru',
-      complaint: 'Tidak bisa mengisi daya',
-      outcome: 'in_repair',
-      technicianId: 'u-budi',
-      lines: [
-        line('part', 'Konektor charger', 85_000),
-        line('labour', 'Servis konektor', 50_000),
-        line('part', 'Baterai', 180_000, {
-          status: 'proposed',
-          reason: 'Baterai kembung, harus diganti',
-          createdBy: 'u-budi',
-        }),
-      ],
-      repairTypes: ['chargingPort', 'battery'],
-      hoursAgo: 20,
-      extraPhotos: [photoRow('before:m1'), photoRow('before:m2')],
-      downPayment: 50_000,
-    }),
-    ticket({
-      id: 't-3',
-      number: 'K7Q-0010',
-      customer: 'Petrus Yikwa',
-      phone: null,
-      brand: 'Xiaomi',
-      model: 'Redmi Note 12',
-      color: 'Hijau',
-      complaint: 'Mati total setelah jatuh ke air',
-      outcome: 'waiting_for_parts',
-      technicianId: 'u-yosua',
-      lines: [line('labour', 'Cek mesin', 50_000)],
-      repairTypes: ['noPower', 'waterDamage'],
-      hoursAgo: 48,
-      extraPhotos: [photoRow('before:m3')],
-    }),
-    ticket({
-      id: 't-4',
-      number: 'K7Q-0009',
-      customer: 'Ester Mandowen',
-      phone: '0821-3344-5566',
-      brand: 'Vivo',
-      model: 'Y21',
-      color: 'Putih',
-      complaint: 'Speaker tidak bunyi',
-      outcome: 'repaired',
-      technicianId: 'u-budi',
-      lines: [line('part', 'Speaker Y21', 75_000), line('labour', 'Pasang speaker', 40_000)],
-      repairTypes: ['audio'],
-      hoursAgo: 70,
-      extraPhotos: [photoRow('before:m4'), photoRow('after:m5')],
-      downPayment: 100_000,
-    }),
-    ticket({
-      id: 't-5',
-      number: 'K7Q-0008',
-      customer: 'Daniel Tabuni',
-      phone: '0852-1122-3344',
-      brand: 'Realme',
-      model: 'C55',
-      color: 'Hitam',
-      complaint: 'Kamera belakang buram',
-      outcome: 'cancelled',
-      technicianId: 'u-budi',
-      lines: [line('part', 'Kamera C55', 220_000), line('labour', 'Pasang kamera', 50_000)],
-      repairTypes: ['camera'],
-      hoursAgo: 90,
-      extraPhotos: [photoRow('before:m6')],
-      downPayment: 100_000,
-      // The DP came in partly by QRIS, so part of what goes back goes back through it.
-      refunds: [
-        { account: 'cash', name: null, amount: 20_000 },
-        {
-          account: 'account:01920000-0000-7000-8000-00000000a001',
-          name: 'QRIS BCA',
-          amount: 30_000,
+  return withFlaggedChanges(
+    [
+      ticket({
+        id: 't-1',
+        number: 'K7Q-0012',
+        customer: 'Yohanis Wenda',
+        phone: '0812-4455-6677',
+        brand: 'Samsung',
+        model: 'Galaxy A14',
+        color: 'Hitam',
+        complaint: 'Layar retak, sentuhan tidak responsif di bagian atas',
+        outcome: 'received',
+        technicianId: null,
+        lines: [line('part', 'LCD A14 original', 650_000), line('labour', 'Pasang LCD', 100_000)],
+        repairTypes: ['screen'],
+        hoursAgo: 2,
+      }),
+      ticket({
+        id: 't-2',
+        number: 'K7Q-0011',
+        customer: 'Maria Kogoya',
+        phone: '0813-9988-1122',
+        brand: 'Oppo',
+        model: 'A57',
+        color: 'Biru',
+        complaint: 'Tidak bisa mengisi daya',
+        outcome: 'in_repair',
+        technicianId: 'u-budi',
+        lines: [
+          line('part', 'Konektor charger', 85_000),
+          line('labour', 'Servis konektor', 50_000),
+          line('part', 'Baterai', 180_000, {
+            status: 'proposed',
+            reason: 'Baterai kembung, harus diganti',
+            createdBy: 'u-budi',
+          }),
+        ],
+        repairTypes: ['chargingPort', 'battery'],
+        hoursAgo: 20,
+        extraPhotos: [photoRow('before:m1'), photoRow('before:m2')],
+        downPayment: 50_000,
+      }),
+      ticket({
+        id: 't-3',
+        number: 'K7Q-0010',
+        customer: 'Petrus Yikwa',
+        phone: null,
+        brand: 'Xiaomi',
+        model: 'Redmi Note 12',
+        color: 'Hijau',
+        complaint: 'Mati total setelah jatuh ke air',
+        outcome: 'waiting_for_parts',
+        technicianId: 'u-yosua',
+        lines: [line('labour', 'Cek mesin', 50_000)],
+        repairTypes: ['noPower', 'waterDamage'],
+        hoursAgo: 48,
+        extraPhotos: [photoRow('before:m3')],
+      }),
+      ticket({
+        id: 't-4',
+        number: 'K7Q-0009',
+        customer: 'Ester Mandowen',
+        phone: '0821-3344-5566',
+        brand: 'Vivo',
+        model: 'Y21',
+        color: 'Putih',
+        complaint: 'Speaker tidak bunyi',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('part', 'Speaker Y21', 75_000), line('labour', 'Pasang speaker', 40_000)],
+        repairTypes: ['audio'],
+        hoursAgo: 70,
+        extraPhotos: [photoRow('before:m4'), photoRow('after:m5')],
+        downPayment: 100_000,
+      }),
+      ticket({
+        id: 't-5',
+        number: 'K7Q-0008',
+        customer: 'Daniel Tabuni',
+        phone: '0852-1122-3344',
+        brand: 'Realme',
+        model: 'C55',
+        color: 'Hitam',
+        complaint: 'Kamera belakang buram',
+        outcome: 'cancelled',
+        technicianId: 'u-budi',
+        lines: [line('part', 'Kamera C55', 220_000), line('labour', 'Pasang kamera', 50_000)],
+        repairTypes: ['camera'],
+        hoursAgo: 90,
+        extraPhotos: [photoRow('before:m6')],
+        downPayment: 100_000,
+        // The DP came in partly by QRIS, so part of what goes back goes back through it.
+        refunds: [
+          { account: 'cash', name: null, amount: 20_000 },
+          {
+            account: 'account:01920000-0000-7000-8000-00000000a001',
+            name: 'QRIS BCA',
+            amount: 30_000,
+          },
+        ],
+        cancel: {
+          fee: 50_000,
+          standardFee: 50_000,
+          by: 'u-andi',
+          reason: 'Pelanggan tidak jadi, harga kamera terlalu mahal.',
+          hoursAgo: 30,
         },
-      ],
-      cancel: {
-        fee: 50_000,
-        standardFee: 50_000,
-        by: 'u-andi',
-        reason: 'Pelanggan tidak jadi, harga kamera terlalu mahal.',
-        hoursAgo: 30,
-      },
-    }),
-    ticket({
-      id: 't-6',
-      number: 'K7Q-0007',
-      customer: 'Lince Wakerkwa',
-      phone: null,
-      brand: 'Samsung',
-      model: 'Galaxy A05',
-      color: 'Hijau',
-      complaint: 'Tombol power macet',
-      outcome: 'cancelled',
-      technicianId: 'u-budi',
-      lines: [line('labour', 'Servis tombol power', 60_000)],
-      repairTypes: ['buttons'],
-      hoursAgo: 120,
-      extraPhotos: [photoRow('before:m7')],
-      location: 'returned',
-      returnedBy: 'u-siti',
-      cancel: {
-        fee: 0,
-        standardFee: 50_000,
-        by: 'u-yosua',
-        reason: 'Sparepart tidak tersedia. Biaya dibebaskan karena kami yang tidak bisa servis.',
-        hoursAgo: 100,
-      },
-    }),
-    // Repaired more than two months ago and never collected: flagged on the board.
-    ticket({
-      id: 't-7',
-      number: 'K7Q-0006',
-      customer: 'Markus Yikwa',
-      phone: '0813-4455-6677',
-      brand: 'Oppo',
-      model: 'A57',
-      color: 'Hitam',
-      complaint: 'Baterai cepat habis',
-      outcome: 'repaired',
-      technicianId: 'u-budi',
-      lines: [line('part', 'Baterai A57', 180_000), line('labour', 'Ganti baterai', 50_000)],
-      repairTypes: ['battery'],
-      grades: { battery: 'kw' },
-      hoursAgo: 75 * 24,
-      readyHoursAgo: 72 * 24,
-      extraPhotos: [photoRow('before:m8'), photoRow('after:m9')],
-    }),
-    // Went home with a new screen about ten days ago: still under warranty, so it can be claimed.
-    ticket({
-      id: 't-8',
-      number: 'K7Q-0005',
-      customer: 'Yakob Tabuni',
-      phone: '0812-7788-9900',
-      brand: 'Xiaomi',
-      model: 'Redmi Note 12',
-      color: 'Biru',
-      complaint: 'Layar pecah',
-      outcome: 'repaired',
-      technicianId: 'u-budi',
-      lines: [line('part', 'LCD Redmi Note 12', 550_000), line('labour', 'Pasang LCD', 75_000)],
-      repairTypes: ['screen'],
-      hoursAgo: 300,
-      extraPhotos: [photoRow('before:m10'), photoRow('after:m11')],
-      location: 'returned',
-      returnedBy: 'u-siti',
-    }),
-    // Taken home last week before it was paid: on the Kas unpaid list.
-    ticket({
-      id: 't-9',
-      number: 'K7Q-0004',
-      customer: 'Yulianus Wenda',
-      phone: '0812-9988-7766',
-      brand: 'Samsung',
-      model: 'Galaxy A34',
-      color: 'Hitam',
-      complaint: 'Port cas longgar',
-      outcome: 'repaired',
-      technicianId: 'u-budi',
-      lines: [line('part', 'Konektor cas', 350_000), line('labour', 'Ganti konektor', 100_000)],
-      hoursAgo: 9 * 24,
-      readyHoursAgo: 7 * 24,
-      location: 'returned',
-      returnedBy: 'u-siti',
-      // Picked up this morning: recent enough that an owner can still take the handover back.
-      returnedHoursAgo: 2,
-      extraPhotos: [photoRow('before:m12'), photoRow('after:m13')],
-    }),
-    // Yohanis came in three months ago with another phone: a regular, as his servisan shows.
-    ticket({
-      id: 't-10',
-      number: 'K7Q-0001',
-      customer: 'Yohanis Wenda',
-      customerId: 'c-t-1',
-      phone: '0812-4455-6677',
-      brand: 'Oppo',
-      model: 'A57',
-      color: 'Hijau',
-      complaint: 'Baterai cepat habis',
-      outcome: 'repaired',
-      technicianId: 'u-budi',
-      lines: [line('part', 'Baterai A57', 250_000), line('labour', 'Ganti baterai', 50_000)],
-      repairTypes: ['battery'],
-      hoursAgo: 90 * 24,
-      readyHoursAgo: 89 * 24,
-      location: 'returned',
-      returnedBy: 'u-siti',
-      returnedHoursAgo: 88 * 24,
-      extraPhotos: [photoRow('before:m14'), photoRow('after:m15')],
-    }),
-    // Done five days ago and still waiting: its customer is due the first reminder.
-    ticket({
-      id: 't-11',
-      number: 'K7Q-0003',
-      customer: 'Agustina Rumbiak',
-      phone: '0821-6655-4433',
-      brand: 'Samsung',
-      model: 'Galaxy A24',
-      color: 'Ungu',
-      complaint: 'Layar berkedip',
-      outcome: 'repaired',
-      technicianId: 'u-yosua',
-      lines: [
-        line('part', 'Fleksibel LCD A24', 120_000),
-        line('labour', 'Pasang fleksibel', 60_000),
-      ],
-      repairTypes: ['screen'],
-      hoursAgo: 6 * 24,
-      readyHoursAgo: 5 * 24,
-      extraPhotos: [photoRow('before:m16'), photoRow('after:m17')],
-    }),
-    // In work five days, past the store's three: on the Terlambat list.
-    ticket({
-      id: 't-12',
-      number: 'K7Q-0002',
-      customer: 'Markus Wenda',
-      phone: '0813-4455-6677',
-      brand: 'Oppo',
-      model: 'A57',
-      color: 'Biru',
-      complaint: 'Tidak bisa mengisi daya',
-      outcome: 'in_repair',
-      technicianId: 'u-yosua',
-      lines: [line('part', 'Konektor cas A57', 60_000), line('labour', 'Ganti konektor', 50_000)],
-      repairTypes: ['chargingPort'],
-      hoursAgo: 5 * 24 + 4,
-      extraPhotos: [photoRow('before:m18')],
-    }),
-  ].map(withTotals);
+      }),
+      ticket({
+        id: 't-6',
+        number: 'K7Q-0007',
+        customer: 'Lince Wakerkwa',
+        phone: null,
+        brand: 'Samsung',
+        model: 'Galaxy A05',
+        color: 'Hijau',
+        complaint: 'Tombol power macet',
+        outcome: 'cancelled',
+        technicianId: 'u-budi',
+        lines: [line('labour', 'Servis tombol power', 60_000)],
+        repairTypes: ['buttons'],
+        hoursAgo: 120,
+        extraPhotos: [photoRow('before:m7')],
+        location: 'returned',
+        returnedBy: 'u-siti',
+        cancel: {
+          fee: 0,
+          standardFee: 50_000,
+          by: 'u-yosua',
+          reason: 'Sparepart tidak tersedia. Biaya dibebaskan karena kami yang tidak bisa servis.',
+          hoursAgo: 100,
+        },
+      }),
+      // Repaired more than two months ago and never collected: flagged on the board.
+      ticket({
+        id: 't-7',
+        number: 'K7Q-0006',
+        customer: 'Markus Yikwa',
+        phone: '0813-4455-6677',
+        brand: 'Oppo',
+        model: 'A57',
+        color: 'Hitam',
+        complaint: 'Baterai cepat habis',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('part', 'Baterai A57', 180_000), line('labour', 'Ganti baterai', 50_000)],
+        repairTypes: ['battery'],
+        grades: { battery: 'kw' },
+        hoursAgo: 75 * 24,
+        readyHoursAgo: 72 * 24,
+        extraPhotos: [photoRow('before:m8'), photoRow('after:m9')],
+      }),
+      // Went home with a new screen about ten days ago: still under warranty, so it can be claimed.
+      ticket({
+        id: 't-8',
+        number: 'K7Q-0005',
+        customer: 'Yakob Tabuni',
+        phone: '0812-7788-9900',
+        brand: 'Xiaomi',
+        model: 'Redmi Note 12',
+        color: 'Biru',
+        complaint: 'Layar pecah',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('part', 'LCD Redmi Note 12', 550_000), line('labour', 'Pasang LCD', 75_000)],
+        repairTypes: ['screen'],
+        hoursAgo: 300,
+        extraPhotos: [photoRow('before:m10'), photoRow('after:m11')],
+        location: 'returned',
+        returnedBy: 'u-siti',
+      }),
+      // Taken home last week before it was paid: on the Kas unpaid list.
+      ticket({
+        id: 't-9',
+        number: 'K7Q-0004',
+        customer: 'Yulianus Wenda',
+        phone: '0812-9988-7766',
+        brand: 'Samsung',
+        model: 'Galaxy A34',
+        color: 'Hitam',
+        complaint: 'Port cas longgar',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('part', 'Konektor cas', 350_000), line('labour', 'Ganti konektor', 100_000)],
+        hoursAgo: 9 * 24,
+        readyHoursAgo: 7 * 24,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        // Picked up this morning: recent enough that an owner can still take the handover back.
+        returnedHoursAgo: 2,
+        extraPhotos: [photoRow('before:m12'), photoRow('after:m13')],
+      }),
+      // Yohanis came in three months ago with another phone: a regular, as his servisan shows.
+      ticket({
+        id: 't-10',
+        number: 'K7Q-0001',
+        customer: 'Yohanis Wenda',
+        customerId: 'c-t-1',
+        phone: '0812-4455-6677',
+        brand: 'Oppo',
+        model: 'A57',
+        color: 'Hijau',
+        complaint: 'Baterai cepat habis',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('part', 'Baterai A57', 250_000), line('labour', 'Ganti baterai', 50_000)],
+        repairTypes: ['battery'],
+        hoursAgo: 90 * 24,
+        readyHoursAgo: 89 * 24,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        returnedHoursAgo: 88 * 24,
+        extraPhotos: [photoRow('before:m14'), photoRow('after:m15')],
+      }),
+      // Done five days ago and still waiting: its customer is due the first reminder.
+      ticket({
+        id: 't-11',
+        number: 'K7Q-0003',
+        customer: 'Agustina Rumbiak',
+        phone: '0821-6655-4433',
+        brand: 'Samsung',
+        model: 'Galaxy A24',
+        color: 'Ungu',
+        complaint: 'Layar berkedip',
+        outcome: 'repaired',
+        technicianId: 'u-yosua',
+        lines: [
+          line('part', 'Fleksibel LCD A24', 120_000),
+          line('labour', 'Pasang fleksibel', 60_000),
+        ],
+        repairTypes: ['screen'],
+        hoursAgo: 6 * 24,
+        readyHoursAgo: 5 * 24,
+        extraPhotos: [photoRow('before:m16'), photoRow('after:m17')],
+      }),
+      // In work five days, past the store's three: on the Terlambat list.
+      ticket({
+        id: 't-12',
+        number: 'K7Q-0002',
+        customer: 'Markus Wenda',
+        phone: '0813-4455-6677',
+        brand: 'Oppo',
+        model: 'A57',
+        color: 'Biru',
+        complaint: 'Tidak bisa mengisi daya',
+        outcome: 'in_repair',
+        technicianId: 'u-yosua',
+        lines: [line('part', 'Konektor cas A57', 60_000), line('labour', 'Ganti konektor', 50_000)],
+        repairTypes: ['chargingPort'],
+        hoursAgo: 5 * 24 + 4,
+        extraPhotos: [photoRow('before:m18')],
+      }),
+    ].map(withTotals),
+  );
 }
 
 const CUSTOMERS = [
@@ -1907,7 +1963,7 @@ export function demoRepairRuntime(
             : undefined;
       const device = input['device'] as
         { brand: string; model: string; color?: string; imei?: string | null } | undefined;
-      const changes: { field: string; from?: string | null; to?: string | null }[] = [];
+      const changes: DetailChange[] = [];
       const note = (field: string, from: string | null, to: string | null): void => {
         if (from !== to) changes.push({ field, from, to });
       };
@@ -1932,7 +1988,11 @@ export function demoRepairRuntime(
         peripherals !== undefined &&
         JSON.stringify(peripherals) !== JSON.stringify(t.peripherals)
       ) {
-        changes.push({ field: 'peripherals' });
+        const kept = new Set(peripherals.map((option) => option.item));
+        const removed = t.peripherals.filter((option) => !kept.has(option.item));
+        changes.push(
+          removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
+        );
       }
       if (changes.length === 0) throw REPAIR_REFUSALS.refuse('nothingChanged');
       const phoneChanged = changes.some((c) => ['brand', 'model', 'imei'].includes(c.field));
@@ -2263,6 +2323,24 @@ export function demoRepairRuntime(
         entryId: 't-3',
         detectedAt: now - 5 * 60 * 60 * 1000,
         conflictKey: REPAIR_CONFLICT_KEY.belowList,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A priced servisan finished with no repair type, which the list never judged.
+      {
+        entryId: 't-9',
+        opAId: DEMO_FINISHED_UNTYPED_EVENT,
+        detectedAt: now - 3 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.noRepairType,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-budi'],
+      },
+      // The phone case taken off a servisan's accessories while it was in the store.
+      {
+        entryId: 't-2',
+        opAId: DEMO_ACCESSORY_REMOVED_EVENT,
+        detectedAt: now - 4 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.accessoryRemoved,
         entityType: REPAIR_TICKET_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },

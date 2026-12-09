@@ -51,7 +51,7 @@ import {
   type WorkPhotoStage,
 } from './constants.js';
 import { catalogKeys } from './device-models.js';
-import type { RecordedRepairType } from './intake-options.js';
+import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { RepairDatabase } from './schema.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
@@ -1543,6 +1543,19 @@ export interface DetailChange {
   /** Absent for the screen lock, whose code the history never shows. */
   readonly from?: string | null;
   readonly to?: string | null;
+  /** The accessories a change of the list took off it, as intake recorded them. */
+  readonly removed?: readonly { readonly item: string; readonly label: string | null }[];
+}
+
+/** The accessories a correction's history entry says it took off the servisan; none for others. */
+export function removedAccessories(
+  detail: unknown,
+): readonly { readonly item: string; readonly label: string | null }[] {
+  const changes = (detail as { changes?: unknown } | null)?.changes;
+  if (!Array.isArray(changes)) return [];
+  return (changes as readonly DetailChange[]).flatMap((change) =>
+    change.field === 'peripherals' ? (change.removed ?? []) : [],
+  );
 }
 
 /** What a correction of intake's record sets, as its op carries it. */
@@ -1601,7 +1614,13 @@ async function correctDetails(
   const peripherals =
     correction.peripherals === undefined ? undefined : canonicalJson(correction.peripherals);
   if (peripherals !== undefined && peripherals !== ticket.peripheralsJson) {
-    changes.push({ field: 'peripherals' });
+    const kept = new Set((correction.peripherals ?? []).map((option) => option.item));
+    const removed = (JSON.parse(ticket.peripheralsJson) as unknown[])
+      .map(recordedOption)
+      .filter((option) => !kept.has(option.item));
+    changes.push(
+      removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
+    );
   }
   // Without a move, the servisan's own customer is renamed: the rule allowed it only for a
   // customer this servisan alone names.

@@ -48,7 +48,14 @@ import {
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
-import { readBelowList, type BelowListTicket } from './below-list-flags.js';
+import {
+  readAccessoryRemovals,
+  readBelowList,
+  readNoRepairType,
+  type AccessoryRemoval,
+  type BelowListTicket,
+  type NoRepairTypeTicket,
+} from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
@@ -172,10 +179,20 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand, and servisan whose first price came in below the price list. Each is checked off
- * the same way.
+ * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand,
+ * servisan whose first price came in below the price list, servisan finished with a price and no
+ * repair type, and accessories taken off a servisan's list. Each is checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'rusak', 'price', 'order'] as const;
+export const FLAGGED_KINDS = [
+  'cash',
+  'nota',
+  'stock',
+  'rusak',
+  'price',
+  'noRepairType',
+  'accessory',
+  'order',
+] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -476,6 +493,66 @@ function priceRow(
 }
 
 /**
+ * A priced servisan finished with no repair type: what it was for and its price, the servisan, then
+ * who finished it and when. Nothing the list asks to weigh it against, so the owner reads the job.
+ */
+function noRepairTypeRow(
+  { conflictId, ticket, finishedBy, finishedAt }: NoRepairTypeTicket,
+  readAt: number,
+): FlaggedRow {
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at: finishedAt,
+    line: {
+      what: ticket.complaint.trim() === '' ? ticket.ticketNumber : ticket.complaint,
+      value: formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      note: null,
+      meta: metaLine(finishedBy, finishedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.finishedAt'), value: wholeDateTime(finishedAt) },
+      ...(finishedBy === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: finishedBy }]),
+    ],
+  };
+}
+
+/**
+ * Accessories taken off a servisan's list: which, warning-coloured as what went wrong would be, the
+ * servisan, the reason given, then who removed them and when.
+ */
+function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
+  const { conflictId, ticket, removed, by, at, reason } = removal;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, removed].filter((part) => part !== '').join(' · '),
+    at,
+    line: {
+      what: removed === '' ? ticket.ticketNumber : removed,
+      value: null,
+      on: ticketLine(ticket),
+      note: reason,
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.removedAt'), value: wholeDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
+/**
  * A delivery that came in above the order: the parts over and by how many, the order and its
  * supplier, the receiver's note, then who received it and when. Each part's ordered and arrived
  * counts are in the opened record.
@@ -523,12 +600,14 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, rusak, price, order] = await Promise.all([
+  const [cash, nota, stock, rusak, price, noRepairType, accessory, order] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readIntoRusak(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
+    readNoRepairType(rt, rt.conflicts),
+    readAccessoryRemovals(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
       : null,
@@ -541,6 +620,14 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
     { kind: 'rusak', rows: byTime((rusak ?? []).map((move) => rusakRow(move, now))) },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
+    {
+      kind: 'noRepairType',
+      rows: byTime((noRepairType ?? []).map((ticket) => noRepairTypeRow(ticket, now))),
+    },
+    {
+      kind: 'accessory',
+      rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
+    },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
   ];
   return groups.filter((group) => group.rows.length > 0);
@@ -863,7 +950,9 @@ export const ATTENTION_SECTIONS = [
   'stock',
   'rusak',
   'price',
+  'noRepairType',
   'margins',
+  'accessory',
   'order',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
@@ -879,6 +968,8 @@ export const ATTENTION_SECTION_COPY: Readonly<
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
+  noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
+  accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
 };

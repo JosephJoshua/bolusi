@@ -6,7 +6,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, sheetUp, shoot as check, test } from './qa';
 
 const shoot = (page: Page, name: string) => check(page, 'attention', name);
 
@@ -109,6 +109,46 @@ test('an owner sees a count that lowered stock, with who counted and why, and ma
   await expect(page.getByTestId('attention.loweredCounts')).toHaveCount(0);
   // The flagged cash is its own: still waiting.
   await expect(page.getByTestId('attention.countChanges')).toBeVisible();
+});
+
+test('an owner checks a priced servisan finished with no repair type, then marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.noRepairTypes');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Harga tanpa jenis perbaikan');
+  const row = page.getByTestId('attention.noRepairType.t-9');
+  await expect(row).toContainText('Port cas longgar');
+  await expect(row).toContainText('Budi Santoso');
+  await shoot(page, 'phone-no-repair-type');
+  await row.click();
+  await expect(page.getByTestId('attention.noRepairTypes.open')).toBeVisible();
+  await sheetUp(page, 'attention.noRepairTypes.open');
+  await shoot(page, 'phone-no-repair-type-open');
+  await page.getByTestId('attention.noRepairTypes.check').click();
+  await expect(page.getByTestId('attention.noRepairTypes')).toHaveCount(0);
+});
+
+test('an owner sees which accessory was taken off a servisan, by whom and why, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.accessoryRemoveds');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Kelengkapan dihapus');
+  const row = page.getByTestId('attention.accessoryRemoved.t-2');
+  await expect(row).toContainText('Casing');
+  await expect(row).toContainText('Casing dibawa pulang pelanggan');
+  await expect(row).toContainText('Siti Rahayu');
+  await shoot(page, 'phone-accessory-removed');
+  await row.click();
+  await sheetUp(page, 'attention.accessoryRemoveds.open');
+  await shoot(page, 'phone-accessory-removed-open');
+  await page.getByTestId('attention.accessoryRemoveds.check').click();
+  await expect(page.getByTestId('attention.accessoryRemoveds')).toHaveCount(0);
 });
 
 test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async ({

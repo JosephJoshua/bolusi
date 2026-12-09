@@ -49,7 +49,11 @@ import type { SystemSigner } from '../oplog/system-op.js';
 import { INVENTORY_INTO_RUSAK, INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
 import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
-import { REPAIR_BELOW_LIST } from './repair-conflicts.js';
+import {
+  REPAIR_ACCESSORY_REMOVED,
+  REPAIR_BELOW_LIST,
+  REPAIR_NO_REPAIR_TYPE,
+} from './repair-conflicts.js';
 
 /** The production `detectConflicts` closure shape — what the pipeline's optional dep expects. */
 export type DetectConflictsFn = (
@@ -172,7 +176,11 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
       INVENTORY_INTO_RUSAK,
+      // One op carries one flag: a correction that leaves the price below the list and removes an
+      // accessory is flagged below the list, the graver of the two.
       REPAIR_BELOW_LIST,
+      REPAIR_ACCESSORY_REMOVED,
+      REPAIR_NO_REPAIR_TYPE,
       PURCHASING_ORDER_OVER,
     ],
     systemIdentity,

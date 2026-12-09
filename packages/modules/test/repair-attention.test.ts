@@ -169,6 +169,60 @@ describe('a delivery that came in over its order', () => {
   });
 });
 
+describe('a priced servisan finished with no repair type', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('reads as the job and its price, then who finished it', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const group = attention.flagged.find((row) => row.kind === 'noRepairType');
+    expect(group?.rows).toHaveLength(1);
+    const row = group!.rows[0]!;
+    expect(row.entityId).toBe('t-9');
+    expect(row.line.what).toBe('Port cas longgar');
+    expect(row.line.value?.replace(/\u00A0/g, ' ')).toBe('Rp 450.000');
+    expect(row.line.meta).toMatch(/^Budi Santoso · /);
+    expect(row.facts.map((fact) => fact.label)).toEqual(['Selesai', 'Oleh']);
+    expect(attentionGroups(attention, DEMO_NOW).map((g) => g.section)).toContain('noRepairType');
+  });
+
+  test('nobody who cannot mark it checked is shown it', async () => {
+    for (const role of ['counter', 'technician'] as const) {
+      const attention = await readAttention(demoRepairRuntime(role), DEMO_NOW);
+      expect(attention.flagged.find((row) => row.kind === 'noRepairType')).toBeUndefined();
+    }
+  });
+});
+
+describe('an accessory taken off a servisan', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('reads as what was removed, why, and who removed it', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const group = attention.flagged.find((row) => row.kind === 'accessory');
+    expect(group?.rows).toHaveLength(1);
+    const row = group!.rows[0]!;
+    expect(row.entityId).toBe('t-2');
+    expect(row.line.what).toBe('Casing');
+    expect(row.line.note).toBe('Casing dibawa pulang pelanggan');
+    expect(row.line.meta).toMatch(/^Siti Rahayu · /);
+    expect(row.facts.map((fact) => fact.label)).toEqual(['Dihapus', 'Oleh']);
+    expect(attentionGroups(attention, DEMO_NOW).map((g) => g.section)).toContain('accessory');
+  });
+
+  test('nobody who cannot mark it checked is shown it', async () => {
+    for (const role of ['counter', 'technician'] as const) {
+      const attention = await readAttention(demoRepairRuntime(role), DEMO_NOW);
+      expect(attention.flagged.find((row) => row.kind === 'accessory')).toBeUndefined();
+    }
+  });
+});
+
 describe('a cash-out asked of a store owner', () => {
   test('is answered in Perlu dicek itself, naming its kind, drawer and amount', async () => {
     const rt = demoRepairRuntime('counter');

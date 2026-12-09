@@ -6,8 +6,10 @@
 import {
   REPAIR_CONFLICT_KEY,
   REPAIR_OP,
+  accessoriesRemoved,
   changeBelowList,
   firstPriceBelowList,
+  pricedWithoutRepairType,
 } from '@bolusi/modules/repair';
 
 import type { InvariantCheck } from './conflict-detection.js';
@@ -28,4 +30,39 @@ export const REPAIR_BELOW_LIST: InvariantCheck = {
     op.type === REPAIR_OP.quoteChanged
       ? firstPriceBelowList(db as unknown as RepairDb, op)
       : changeBelowList(db as unknown as RepairDb, op),
+};
+
+/**
+ * `repair:no_repair_type`: a Selesai on a priced servisan with no repair type (owner decision
+ * 2026-12-09). Repair types are optional, so the list's floor never judged its price; an owner checks
+ * it. A servisan reopened and finished again while its flag still waits is not flagged twice.
+ */
+export const REPAIR_NO_REPAIR_TYPE: InvariantCheck = {
+  name: 'repair:no_repair_type',
+  appliesTo: [REPAIR_OP.markedRepaired],
+  conflictKey: REPAIR_CONFLICT_KEY.noRepairType,
+  severity: 'significant',
+  fires: async (db, op) => {
+    if (!(await pricedWithoutRepairType(db as unknown as RepairDb, op))) return false;
+    const waiting = await db
+      .selectFrom('conflicts')
+      .select('id')
+      .where('conflictKey', '=', REPAIR_CONFLICT_KEY.noRepairType)
+      .where('entityId', '=', op.entityId)
+      .where('status', 'in', ['detected', 'surfaced'])
+      .executeTakeFirst();
+    return waiting === undefined;
+  },
+};
+
+/**
+ * `repair:accessory_removed`: Ubah data took an accessory off a servisan's intake list, so the
+ * handover no longer asks for it (owner decision 2026-12-09). An owner checks who removed what.
+ */
+export const REPAIR_ACCESSORY_REMOVED: InvariantCheck = {
+  name: 'repair:accessory_removed',
+  appliesTo: [REPAIR_OP.ticketDetailsCorrected],
+  conflictKey: REPAIR_CONFLICT_KEY.accessoryRemoved,
+  severity: 'significant',
+  fires: (db, op) => accessoriesRemoved(db as unknown as RepairDb, op),
 };

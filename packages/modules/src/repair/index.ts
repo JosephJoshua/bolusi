@@ -7,7 +7,13 @@ export * from './options-editor.js';
 export * from './screen-lock.js';
 export type * from './schema.js';
 export * from './search.js';
-export { REPAIR_REFUSALS, changeBelowList, firstPriceBelowList } from './rules.js';
+export {
+  REPAIR_REFUSALS,
+  accessoriesRemoved,
+  changeBelowList,
+  firstPriceBelowList,
+  pricedWithoutRepairType,
+} from './rules.js';
 export { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 // The module's translator, for device code that names a servisan outside the screens (sync problems).
 export { registerRepairCatalog, tn } from './i18n.js';
