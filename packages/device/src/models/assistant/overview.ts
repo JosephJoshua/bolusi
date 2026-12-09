@@ -2,6 +2,7 @@
 // said in plain words against the period before ("Rp 1.200.000 lebih banyak dari Senin lalu"), with
 // its chart and a second figure where the card has one. Both apps draw these. NODE-SAFE.
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { AI_REST_ROW_KEY } from '@bolusi/schemas';
 import type {
   MeasureRes,
   OverviewCard,
@@ -31,10 +32,15 @@ export interface OverviewCardModel {
    * rugi).
    */
   readonly place: OverviewPlace | null;
+  /** For `price`: the part with no buy price yet that most pieces wait on, to price first. */
+  readonly part: { readonly id: string; readonly name: string } | null;
 }
 
-/** Where a card opens: Kas, the board (or its Terlambat list), Barang (or Hampir habis), bills. */
-export type OverviewPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills';
+/**
+ * Where a card opens: Kas, the board (or its Terlambat list), Barang (or Hampir habis), bills, or
+ * the part whose buy price Laba rugi still waits on.
+ */
+export type OverviewPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills' | 'price';
 
 function placeOf(card: OverviewCard): OverviewPlace | null {
   const warned = (card.aside?.total ?? 0) > 0;
@@ -52,8 +58,16 @@ function placeOf(card: OverviewCard): OverviewPlace | null {
     case 'owed':
       return 'bills';
     case 'profit':
-      return null;
+      return firstPart(card) === null ? null : 'price';
   }
+}
+
+/** The part with no buy price that most pieces wait on (the server lists them largest first). */
+function firstPart(card: OverviewCard): { id: string; name: string } | null {
+  const row = card.aside?.by === 'item' ? card.aside.rows[0] : undefined;
+  return row === undefined || row.key === '' || row.key === AI_REST_ROW_KEY
+    ? null
+    : { id: row.key, name: row.label };
 }
 
 /** A month's result in words: "Laba Rp 4.500.000" or "Rugi Rp 300.000". */
@@ -238,6 +252,7 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
                 compare: capitalized(than(period, card.previous)),
               },
         place: here ? placeOf(card) : null,
+        part: here && card.id === 'profit' ? firstPart(card) : null,
       };
     }),
   };

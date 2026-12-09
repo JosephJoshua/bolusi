@@ -131,9 +131,13 @@ function profitCard(
       unit: 'count',
       from,
       to: today,
-      by: 'total',
+      by: 'item',
       stores: stores.map((store) => ({ ...store })),
-      rows: [{ key: '', label: 'Total', value: 2 }],
+      // Largest first, as the server lists them: the first is the one the card offers to price.
+      rows: [
+        { key: 'i-1', label: 'LCD iPhone 11', value: 1 },
+        { key: 'i-3', label: 'Konektor cas Type-C', value: 1 },
+      ],
       total: 2,
     },
   };

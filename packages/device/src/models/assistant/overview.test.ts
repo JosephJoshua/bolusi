@@ -54,8 +54,12 @@ test("only this device's store opens its lists, narrowed to what a warning count
     costs: 'kas',
     used: 'low',
     owed: 'bills',
-    // Laba rugi has no list of its own.
-    profit: null,
+    // Laba rugi opens the part whose buy price it still waits on.
+    profit: 'price',
+  });
+  expect(here.cards.find((card) => card.id === 'profit')!.part).toStrictEqual({
+    id: 'i-1',
+    name: 'LCD iPhone 11',
   });
   // Abepura is another store.
   const abepura = every.stores.find((store) => store.name === 'Toko Abepura');
@@ -81,7 +85,9 @@ test('Laba rugi reads as a result for the month, beside the whole of last month'
     text: 'Laba belum lengkap: 2 sparepart belum ada harga beli',
     warning: true,
   });
+  // Every store together: the parts are not all on this device, so nothing opens.
   expect(profit.place).toBeNull();
+  expect(profit.part).toBeNull();
   // One store reads line by line, costs with their sign.
   const sentani = every.stores.find((store) => store.name === 'Toko Sentani')!;
   const one = overviewModel(demoOverview('week', sentani.id), 'week');

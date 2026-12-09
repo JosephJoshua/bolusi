@@ -607,9 +607,10 @@ async function unpricedParts(db: TenantDb, args: MeasureArgs): Promise<readonly 
   const profits = await storeProfits(db, args.storeIds, args);
   const sums = new Map<string, number>();
   for (const [storeId, one] of profits) {
-    if (one.unpriced === 0) continue;
-    const key = args.by === 'store' ? storeId : '';
-    sums.set(key, (sums.get(key) ?? 0) + one.unpriced);
+    for (const [itemId, pieces] of one.unpricedItems) {
+      const key = args.by === 'store' ? storeId : args.by === 'item' ? itemId : '';
+      sums.set(key, (sums.get(key) ?? 0) + pieces);
+    }
   }
   return [...sums].map(([key, value]) => ({ key, value }));
 }
@@ -756,7 +757,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   'inventory.unpriced': {
     unit: 'count',
     permission: INVENTORY_PERMISSION.readCost,
-    breakdowns: ['total', 'store'],
+    breakdowns: ['total', 'store', 'item'],
     filters: [],
     run: unpricedParts,
   },

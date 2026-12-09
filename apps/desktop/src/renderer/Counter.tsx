@@ -336,6 +336,7 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
+  const [openPart, setOpenPart] = useState<{ readonly itemId: string } | undefined>(undefined);
   const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
     sortable: PART_SORTABLE,
   });
@@ -429,7 +430,7 @@ function CounterPages({
     }
   };
   // A Beranda card of this PC's store opens the list its figure comes from.
-  const openFromBeranda = (place: OverviewPlace): void => {
+  const openFromBeranda = (place: OverviewPlace, partId: string | null): void => {
     switch (place) {
       case 'kas':
         go({ kind: 'kas' });
@@ -452,6 +453,10 @@ function CounterPages({
       case 'bills':
         setOrdersFilter('bills');
         go({ kind: 'purchasing' });
+        return;
+      case 'price':
+        if (partId !== null) setOpenPart({ itemId: partId });
+        go({ kind: 'parts' });
         return;
     }
   };
@@ -504,6 +509,7 @@ function CounterPages({
             view={partsList}
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
+            openPart={openPart}
             place={
               itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
             }

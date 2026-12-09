@@ -159,7 +159,9 @@ It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, ow
 by default) and the measure's own read permission: supplier bills and debts carry buy prices, so they need
 "Tagihan supplier" (owners by default). Naming another store is refused. Laba rugi (`money.profit`) and
 the parts it could not price (`inventory.unpriced`) show what parts cost, so they need "Lihat harga
-beli" (owners by default). Not in the catalog yet: staff pay.
+beli" (owners by default). On Beranda, one store's Laba rugi card on that store's own device offers
+"Isi harga beli" for the unpriced part most pieces wait on, opening it in Stok. Not in the catalog
+yet: staff pay.
 
 `POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
 to four catalog queries (never SQL), the server counts each as the person (a query they may

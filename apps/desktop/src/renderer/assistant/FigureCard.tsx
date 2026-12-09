@@ -18,6 +18,7 @@ export function FigureCard({
   comparison = null,
   aside = null,
   legend = null,
+  className,
 }: {
   readonly figure: AssistantFigure;
   /** Beranda: the figure against the period before, in words. */
@@ -32,6 +33,8 @@ export function FigureCard({
   readonly action?: React.ReactNode;
   /** Overrides the card's own test id, as Beranda names each saved chart. */
   readonly testId?: string;
+  /** How the card sits in its row, for a page that lays cards out itself. */
+  readonly className?: string;
 }): React.JSX.Element {
   // A month of days reads as columns; its rows wait behind "Rincian per hari".
   const [dayRows, setDayRows] = useState(false);
@@ -42,6 +45,7 @@ export function FigureCard({
         'flex flex-col gap-1 rounded-md border border-border bg-surface p-4',
         // A day chart takes the whole row, so its columns have room.
         figure.days !== null && 'col-span-full',
+        className,
       )}
       data-testid={testId ?? `${TEST_ID}.figure`}
     >
@@ -124,7 +128,8 @@ export function FigureCard({
           />
         </div>
       ) : (
-        <ul className="mt-1 divide-y divide-border border-t border-border">
+        // A wide card keeps its rows to a readable width, so each label stays near its amount.
+        <ul className="mt-1 max-w-xl divide-y divide-border border-t border-border">
           {rows.map((row) => (
             <li key={row.key} className="flex items-baseline gap-3 py-1.5">
               <span

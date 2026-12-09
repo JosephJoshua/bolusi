@@ -2045,6 +2045,11 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   ]);
   const unpriced = await ask('store', undefined, 'inventory.unpriced');
   expect(unpriced.body.rows).toStrictEqual([{ key: storeB, label: 'Sentani', value: 1 }]);
+  // By part: the one Beranda offers to price.
+  const unpricedParts = await ask('item', undefined, 'inventory.unpriced');
+  expect(unpricedParts.body.rows).toStrictEqual([
+    { key: pin, label: 'Konektor cas Type-C', value: 1 },
+  ]);
 
   // Beranda: the month whatever the period, beside the whole of October.
   const res = await h.app.request('http://srv.test/v1/ai/overview', {

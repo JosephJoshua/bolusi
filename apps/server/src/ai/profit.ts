@@ -27,6 +27,8 @@ export interface StoreProfit {
   readonly lines: Readonly<Record<ProfitLine, number>>;
   /** Pieces counted in the days whose cost is not known yet, so their line is not complete. */
   readonly unpriced: number;
+  /** The same pieces by part: the parts whose buy price an owner still has to fill in. */
+  readonly unpricedItems: ReadonlyMap<string, number>;
 }
 
 export interface ProfitRange {
@@ -77,17 +79,20 @@ export async function storeProfits(
   storeIds: readonly string[],
   range: ProfitRange,
 ): Promise<Map<string, StoreProfit>> {
-  const profits = new Map<string, { lines: Record<ProfitLine, number>; unpriced: number }>(
-    storeIds.map((id) => [id, { lines: emptyLines(), unpriced: 0 }]),
-  );
+  const profits = new Map<
+    string,
+    { lines: Record<ProfitLine, number>; unpriced: number; unpricedItems: Map<string, number> }
+  >(storeIds.map((id) => [id, { lines: emptyLines(), unpriced: 0, unpricedItems: new Map() }]));
   if (storeIds.length === 0) return profits;
   const add = (storeId: string, line: ProfitLine, amount: number) => {
     const profit = profits.get(storeId);
     if (profit !== undefined) profit.lines[line] += amount;
   };
-  const unpriced = (storeId: string, pieces: number) => {
+  const unpriced = (storeId: string, itemId: string, pieces: number) => {
     const profit = profits.get(storeId);
-    if (profit !== undefined) profit.unpriced += pieces;
+    if (profit === undefined || pieces === 0) return;
+    profit.unpriced += pieces;
+    profit.unpricedItems.set(itemId, (profit.unpricedItems.get(itemId) ?? 0) + pieces);
   };
   const stores = [...storeIds];
   const from = String(range.fromMs);
@@ -213,18 +218,18 @@ export async function storeProfits(
   const folds = await foldsOf(db, tenantId, needed);
 
   for (const [storeId, items] of folds) {
-    for (const { rows, fold } of items.values()) {
+    for (const [itemId, { rows, fold }] of items) {
       const stock = rows.length === 0 ? NO_STOCK_PROFIT : stockProfitOfItem(rows, fold, range);
       add(storeId, 'parts', stock.used);
       add(storeId, 'stock', stock.counted);
-      unpriced(storeId, stock.unpriced);
+      unpriced(storeId, itemId, stock.unpriced);
     }
   }
 
   for (const row of settled) {
     const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
     const qty = Number(row.qty);
-    if (average === null) unpriced(row.storeId, qty);
+    if (average === null) unpriced(row.storeId, row.itemId, qty);
     else add(row.storeId, 'stock', (row.outcome === 'lost' ? -qty : qty) * average);
   }
 
@@ -234,7 +239,7 @@ export async function storeProfits(
   for (const row of creditLines) {
     const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
     const before = creditCost.get(row.settlementId);
-    if (average === null) unpriced(row.storeId, Number(row.qty));
+    if (average === null) unpriced(row.storeId, row.itemId, Number(row.qty));
     creditCost.set(
       row.settlementId,
       average === null || before === null ? null : (before ?? 0) + Number(row.qty) * average,
@@ -248,7 +253,7 @@ export async function storeProfits(
   for (const row of arrived) {
     const average = averageAt(folds, row.senderId, row.itemId, row.sentId);
     const qty = Number(row.qty);
-    if (average === null || row.unitCost === null) unpriced(row.senderId, qty);
+    if (average === null || row.unitCost === null) unpriced(row.senderId, row.itemId, qty);
     else add(row.senderId, 'shipped', qty * (Number(row.unitCost) - average));
   }
 

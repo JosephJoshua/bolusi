@@ -749,6 +749,19 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.card.open.open').click();
     await expect(page.getByTestId('repair.desk.board')).toBeVisible();
     await check(`beranda-opened-${size}`);
+    // Laba rugi waits on a buy price: its card opens that part in Stok, where the price is filled in.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Beranda', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
+    await expect(page.getByTestId('desktop.beranda.card.profit.open')).toHaveText(
+      'Isi harga beli LCD iPhone 11',
+    );
+    await page.getByTestId('desktop.beranda.card.profit.open').click();
+    // The demo's figures name parts this PC's demo stock does not hold, so the pane says so.
+    await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
     // The latest evening summary on Beranda opens in Tanya AI.
     await page
       .getByRole('navigation')

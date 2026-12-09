@@ -71,13 +71,19 @@ type View =
   /** A product list exported from Olsera, brought in at once (reached from adding an item). */
   | { readonly kind: 'olsera' };
 
+/** What another place may open in Stok: one view of the list, or one part's page. */
+export type StockShow = PartFilter | { readonly part: string };
+
 export interface PartsSurfaceProps {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
-  /** Another place asks for one stock view (Perlu dicek: stock below zero), from the list. */
-  readonly showStock?: PlaceOpen<PartFilter> | null | undefined;
+  /**
+   * Another place asks for one stock view (Perlu dicek: stock below zero), from the list, or one
+   * part's page (Beranda: a part whose buy price Laba rugi waits on).
+   */
+  readonly showStock?: PlaceOpen<StockShow> | null | undefined;
 }
 
 /** The part a view is about, which its toasts stay with. */
@@ -121,6 +127,10 @@ export function PartsSurface({
   // Asked for one view: the list, narrowed to it alone, after anything half-typed is answered for.
   usePlaceOpen(showStock, (stock) => {
     const show = (): void => {
+      if (typeof stock === 'object') {
+        setView({ kind: 'part', itemId: stock.part });
+        return;
+      }
       setFilter({ ...NO_FILTER, stock });
       setView({ kind: 'list' });
     };

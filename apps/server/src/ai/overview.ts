@@ -26,6 +26,8 @@ interface CardDef {
   readonly compares: boolean;
   /** A second figure the card states beside the first. */
   readonly aside?: AiMeasure;
+  /** How the second figure splits, when its rows are what to act on (the parts to price). */
+  readonly asideBy?: AiBreakdown;
   /**
    * A card counted by the month whatever the period: this month so far, beside the whole of last
    * month (Laba rugi: a store's month is what an owner judges it by).
@@ -76,6 +78,7 @@ const CARDS: readonly CardDef[] = [
     oneStoreBy: 'line',
     compares: true,
     aside: 'inventory.unpriced',
+    asideBy: 'item',
     monthly: true,
   },
 ];
@@ -177,7 +180,7 @@ export async function overviewCards(
         ? null
         : await count({
             measure: card.aside,
-            by: 'total',
+            by: card.asideBy ?? 'total',
             from: cardDays.from,
             to: cardDays.to,
             ...stores,

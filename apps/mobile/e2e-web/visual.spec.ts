@@ -640,6 +640,10 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Modal sparepart');
   await check(page, 'screens', 'beranda-profit-store');
+  // Its warning names the part to price first, and opens it in Barang.
+  await expect(page.getByTestId('beranda-open-profit')).toHaveText('Isi harga beli LCD iPhone 11');
+  await page.getByTestId('beranda-open-profit').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-price');
   await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
   await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-open');

@@ -883,7 +883,8 @@
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
       "low": "Lihat yang hampir habis",
-      "bills": "Buka Tagihan supplier"
+      "bills": "Buka Tagihan supplier",
+      "price": "Isi harga beli {part}"
     },
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",

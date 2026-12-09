@@ -883,7 +883,8 @@
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what runs low",
-      "bills": "Open supplier bills"
+      "bills": "Open supplier bills",
+      "price": "Enter the buy price of {part}"
     },
     "servisan": "{count} repairs",
     "overdue": "{amount} past due",
