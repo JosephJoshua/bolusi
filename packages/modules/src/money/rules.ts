@@ -81,6 +81,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'ownEntry',
     'payoutNotFound',
     'payoutNotAllowed',
+    'wrongBook',
     'notADrawer',
     'drawerNotYours',
     'sameDrawer',
@@ -469,13 +470,22 @@ async function overdrawnAccounts(
 }
 
 async function entryExists(db: Db, id: string): Promise<boolean> {
-  const row = await db
+  const shared = await db
     .selectFrom('moneyEntries')
     .select('id')
     .where('id', '=', id)
     .executeTakeFirst();
-  return row !== undefined;
+  if (shared !== undefined) return true;
+  const owners = await db
+    .selectFrom('moneyOwnerEntries')
+    .select('id')
+    .where('id', '=', id)
+    .executeTakeFirst();
+  return owners !== undefined;
 }
+
+/** Which book a payout lives in (payouts.ts): Kas, or the owners' own. */
+export type PayoutBook = 'shared' | 'owner';
 
 // ── the rules ──────────────────────────────────────────────────────────────────────────────────
 
@@ -820,12 +830,19 @@ export async function payoutEntryMatches(
     | { readonly kind: PayoutKind; readonly amount: number; readonly account: string }
     | { readonly kind: PayoutKind; readonly voided: true },
 ): Promise<boolean> {
-  const entry = await db
-    .selectFrom('moneyEntries')
-    .select(['kind', 'amount', 'account', 'createdBy', 'voidedBy'])
-    .where('id', '=', op.entityId)
-    .where('storeId', '=', storeOf(op))
-    .executeTakeFirst();
+  const entry =
+    (await db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'amount', 'account', 'createdBy', 'voidedBy'])
+      .where('id', '=', op.entityId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst()) ??
+    (await db
+      .selectFrom('moneyOwnerEntries')
+      .select(['kind', 'amount', 'account', 'createdBy', 'voidedBy'])
+      .where('id', '=', op.entityId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst());
   if (entry?.kind !== expected.kind) return false;
   if ('voided' in expected) return entry.voidedBy !== null;
   return (
@@ -1416,6 +1433,29 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   }
 
   /**
+   * A kind kept in the owners' book (payouts.ts) moves a drawer's money only in Kas, and anything
+   * else only in the owners' book, so what the owners paid from a bank never reaches a store device.
+   */
+  async function requireBook(
+    db: Db,
+    op: SignedOperation,
+    kind: PayoutKind,
+    book: PayoutBook,
+    account: string,
+  ): Promise<void> {
+    const wanted: PayoutBook =
+      payouts[kind].ownerBook === true && !(await isDrawerAccount(db, op, account))
+        ? 'owner'
+        : 'shared';
+    if (wanted !== book) {
+      throw refuse('wrongBook', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'account', issue: `kept in the ${wanted} book`, account },
+      });
+    }
+  }
+
+  /**
    * Money moved for another module's record (a supplier payment, a kasbon, a month's pay), recorded
    * before that record (payouts.ts), so it stands on its own: once, through an account its author
    * may use, and money out within their limit for the kind. The record then requires it exactly.
@@ -1425,7 +1465,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    * command stops it on a device that sees the drawer.
    */
   const payoutRule =
-    (kind: PayoutKind): Rule =>
+    (kind: PayoutKind, book: PayoutBook = 'shared'): Rule =>
     async (op, ctx) => {
       const { db } = ctx;
       const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
@@ -1433,6 +1473,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       const { recordFirst } = payouts[kind];
       if (recordFirst?.follows(account) !== true) {
         await requirePayoutAccount(ctx, op, kind, account);
+        await requireBook(db, op, kind, book, account);
         if (PAYOUT_DIRECTION[kind] === 'out') {
           await requireWithinLimit(op, ctx, payouts[kind].permission, amount);
         }
@@ -1459,10 +1500,10 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    * settled.
    */
   const payoutVoidedRule =
-    (kind: PayoutKind): Rule =>
+    (kind: PayoutKind, book: PayoutBook = 'shared'): Rule =>
     async (op, { db }) => {
       const entry = await db
-        .selectFrom('moneyEntries')
+        .selectFrom(book === 'owner' ? 'moneyOwnerEntries' : 'moneyEntries')
         .select(['kind', 'account', 'voidedBy', 'createdAt'])
         .where('id', '=', op.entityId)
         .where('storeId', '=', storeOf(op))

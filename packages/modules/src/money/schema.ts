@@ -85,6 +85,25 @@ export interface MoneyLinesTable {
   at: number;
 }
 
+/**
+ * A payout in the owners' book: through a bank account or the owner's own money, for a record only
+ * the owners read (payouts.ts). Its lines are in `money_owner_lines`, shaped as `money_lines`.
+ */
+export interface MoneyOwnerEntriesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** The `PayoutKind`. */
+  kind: string;
+  account: string;
+  amount: number;
+  createdBy: string;
+  createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+  voidReason: string | null;
+}
+
 /** One of the business's category lists: `expense` or `income`. */
 export interface MoneyCategoriesTable {
   tenantId: string;
@@ -100,4 +119,6 @@ export interface MoneyDatabase {
   moneyEntries: MoneyEntriesTable;
   moneyLines: MoneyLinesTable;
   moneyCategories: MoneyCategoriesTable;
+  moneyOwnerEntries: MoneyOwnerEntriesTable;
+  moneyOwnerLines: MoneyLinesTable;
 }

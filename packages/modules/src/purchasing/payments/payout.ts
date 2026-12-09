@@ -15,4 +15,6 @@ export const supplierPaymentPayout: MoneyPayoutSource = {
   permission: PURCHASING_PERMISSION.paySuppliers,
   voidPermission: PURCHASING_PERMISSION.paySuppliers,
   otherAccounts: { [SYSTEM_ACCOUNT.ownerCapital]: null },
+  // Only the owners read the payment, so what they paid from a bank stays off store devices too.
+  ownerBook: true,
 };

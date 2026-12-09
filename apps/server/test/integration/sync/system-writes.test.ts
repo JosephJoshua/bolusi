@@ -575,10 +575,9 @@ test('the sender notes how a Kiriman travels; the receiving store sees it but ca
 test('a store pays its Gudang for what came in, beside the money; a shop is no Gudang', async () => {
   const pay = (paymentId: string, gudangId: string): OpSpec[] => [
     {
-      type: 'money.gudang_paid',
-      entityType: 'money_entry',
+      type: 'money.owner_gudang_paid',
+      entityType: 'money_owner_entry',
       entityId: paymentId,
-      schemaVersion: 2,
       timestamp: T0 + 2_000,
       payload: { amount: 300_000, account: 'owner_capital' },
     },
@@ -609,10 +608,9 @@ test('a payment to a shop is refused with its money', async () => {
   const shop = await kiriman(7508);
   const answers = await shop.pushBAll([
     {
-      type: 'money.gudang_paid',
-      entityType: 'money_entry',
+      type: 'money.owner_gudang_paid',
+      entityType: 'money_owner_entry',
       entityId: id(0x71),
-      schemaVersion: 2,
       timestamp: T0 + 2_000,
       payload: { amount: 300_000, account: 'owner_capital' },
     },

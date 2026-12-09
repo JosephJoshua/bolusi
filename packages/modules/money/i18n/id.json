@@ -22,7 +22,11 @@
     "salaryPaidVoided": "Pembayaran gaji dibatalkan",
     "paymentChecked": "Pembayaran dicocokkan",
     "gudangPaid": "Bayar ke Gudang",
-    "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan"
+    "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan",
+    "ownerSupplierPaid": "Bayar supplier (pemilik)",
+    "ownerSupplierPaymentVoided": "Pembayaran supplier dibatalkan (pemilik)",
+    "ownerGudangPaid": "Bayar ke Gudang (pemilik)",
+    "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -61,6 +65,7 @@
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
     "cashOutNeedsApproval": "Uang keluar di atas batas harian laci ini perlu persetujuan pemilik toko.",
     "payoutNotFound": "Uang ini hanya dapat dicatat sesuai catatan gajinya.",
+    "wrongBook": "Pembayaran dari rekening bank atau uang pribadi pemilik dicatat di catatan pemilik, bukan di Kas toko.",
     "receiptRequired": "Biaya toko perlu foto nota.",
     "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank.",
     "providerConfirmed": "Pembayaran yang dikonfirmasi penyedia hanya dicatat oleh server.",

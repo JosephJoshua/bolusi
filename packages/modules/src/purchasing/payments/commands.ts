@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../../money/kas.js';
-import { MONEY_ENTRY_ENTITY, MONEY_OP } from '../../money/constants.js';
+import { payoutBookOps } from '../../money/payout-book.js';
 import { drawerForMoveQuery } from '../../money/queries.js';
 import { MONEY_REFUSALS } from '../../money/rules.js';
 import { zOptionalText } from '../../shared/optional-text.js';
@@ -60,12 +60,14 @@ export async function paySupplierHandler(
     }
   }
   const paymentId = ctx.newId();
+  // Paid from a drawer it shows in Kas; from a bank or the owner's own money only in the owners' book.
+  const book = await payoutBookOps(ctx, 'supplier_paid', payoutAccountOf(input.source));
   // The ledger's side first, whichever account it is paid from, so Kas and the books see it; the
   // payment's rule requires it.
   const ops = [
     ctx.op({
-      type: MONEY_OP.supplierPaid,
-      entityType: MONEY_ENTRY_ENTITY,
+      type: book.record,
+      entityType: book.entityType,
       entityId: paymentId,
       payload: { amount: input.amount, account: payoutAccountOf(input.source) },
     }),
@@ -106,11 +108,13 @@ export async function voidSupplierPaymentHandler(
       entityId: input.paymentId,
     });
   }
+  const book = await payoutBookOps(ctx, 'supplier_paid', payoutAccountOf(payment.source));
+
   const payload = { reason: input.reason };
   const ops = [
     ctx.op({
-      type: MONEY_OP.supplierPaymentVoided,
-      entityType: MONEY_ENTRY_ENTITY,
+      type: book.voided,
+      entityType: book.entityType,
       entityId: payment.id,
       payload,
     }),

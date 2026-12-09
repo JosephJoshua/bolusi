@@ -15,6 +15,7 @@ import {
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
   MONEY_MODULE_ID,
+  MONEY_OWNER_ENTRY_ENTITY,
   type EntryKind,
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
@@ -103,6 +104,31 @@ export const moneyLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const moneyOwnerEntriesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    kind: 'text',
+    account: 'text',
+    amount: 'integer',
+    created_by: 'text',
+    created_at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+    void_reason: 'text',
+  },
+  primaryKey: ['id'],
+  entityType: MONEY_OWNER_ENTRY_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const moneyOwnerLinesTable: ProjectionTableManifest = {
+  ...moneyLinesTable,
+  entityType: MONEY_OWNER_ENTRY_ENTITY,
+};
+
 export const moneyCategoriesTable: ProjectionTableManifest = {
   columns: {
     tenant_id: 'text',
@@ -141,10 +167,11 @@ async function insertLines(
   document: MoneyDocument | null,
   idPrefix: string,
   at: number = op.timestamp,
+  table: 'moneyLines' | 'moneyOwnerLines' = 'moneyLines',
 ): Promise<void> {
   if (postings.length === 0) return;
   await db
-    .insertInto('moneyLines')
+    .insertInto(table)
     .values(
       postings.map((p, n) => ({
         id: `${idPrefix}:${n}`,
@@ -321,6 +348,65 @@ export const cashMoveVoidedApplier = voidedApplier('cash_moved', 'entry');
  */
 export const payoutVoidedApplier = (kind: PayoutKind): ProjectionApplier<MoneyDatabase> =>
   voidedApplier(kind, 'entry');
+
+/** A payout into the owners' book (payouts.ts): the entry and its lines, as a shared one's. */
+export const ownerPayoutApplier =
+  (kind: PayoutKind): ProjectionApplier<MoneyDatabase> =>
+  async (db, op) => {
+    const { amount, account } = payloadOf<{ amount: number; account: string }>(op);
+    await db
+      .insertInto('moneyOwnerEntries')
+      .values({
+        id: op.entityId,
+        tenantId: op.tenantId,
+        storeId: storeIdOf(op),
+        kind,
+        account,
+        amount,
+        createdBy: op.userId,
+        createdAt: op.timestamp,
+        voidedBy: null,
+        voidedAt: null,
+        voidReason: null,
+      })
+      .execute();
+    const postings = postingsFor({ kind, amount, account, subKind: null });
+    await insertLines(db, op, postings, null, op.entityId, op.timestamp, 'moneyOwnerLines');
+  };
+
+/** That payout cancelled: marked, and its lines reversed as of the payout, as a shared one's. */
+export const ownerPayoutVoidedApplier =
+  (kind: PayoutKind): ProjectionApplier<MoneyDatabase> =>
+  async (db, op) => {
+    const { reason } = payloadOf<{ reason: string }>(op);
+    const entry = await db
+      .selectFrom('moneyOwnerEntries')
+      .selectAll()
+      .where('id', '=', op.entityId)
+      .where('storeId', '=', storeIdOf(op))
+      .executeTakeFirst();
+    if (entry === undefined || entry.voidedBy !== null || entry.kind !== kind) return;
+    await db
+      .updateTable('moneyOwnerEntries')
+      .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
+      .where('id', '=', op.entityId)
+      .execute();
+    const postings = postingsFor({
+      kind,
+      amount: Number(entry.amount),
+      account: entry.account,
+      subKind: null,
+    });
+    await insertLines(
+      db,
+      op,
+      reversalOf(postings),
+      null,
+      `${op.entityId}:void`,
+      Number(entry.createdAt),
+      'moneyOwnerLines',
+    );
+  };
 
 /**
  * A payment or a bank deposit ticked off against the statement: the latest check stands, and a

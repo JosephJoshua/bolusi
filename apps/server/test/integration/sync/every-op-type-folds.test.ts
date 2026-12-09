@@ -287,6 +287,11 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
       payload,
     });
+    const ownerPayoutOp = (
+      type: string,
+      entityId: string,
+      payload: Record<string, unknown>,
+    ): OpSpec => ({ type, entityType: 'money_owner_entry', entityId, payload });
     const payment = {
       supplierId: supplier,
       billId: id(0x610),
@@ -447,7 +452,15 @@ function journey(world: ChainWorld): OpSpec[] {
       payOp('purchasing.supplier_paid', id(0x620), { ...payment, source: 'cash' }),
       payoutOp('money.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
       payOp('purchasing.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
-      payoutOp('money.supplier_paid', id(0x621), {
+      // From the owner's own money: the owners' book, and cancelled there too.
+      ownerPayoutOp('money.owner_supplier_paid', id(0x623), {
+        amount: payment.amount,
+        account: 'owner_capital',
+      }),
+      payOp('purchasing.supplier_paid', id(0x623), { ...payment, source: 'owner', billId: null }),
+      ownerPayoutOp('money.owner_supplier_payment_voided', id(0x623), { reason: 'Salah ketik' }),
+      payOp('purchasing.supplier_payment_voided', id(0x623), { reason: 'Salah ketik' }),
+      ownerPayoutOp('money.owner_supplier_paid', id(0x621), {
         amount: payment.amount,
         account: 'owner_capital',
       }),
@@ -471,6 +484,30 @@ function journey(world: ChainWorld): OpSpec[] {
         type: 'purchasing.gudang_payment_voided',
         entityType: 'purchasing_gudang_payment',
         entityId: id(0x622),
+        payload: { gudangId: GUDANG_STORE, reason: 'Salah ketik' },
+      },
+      // And from the owner's own money, in the owners' book, then cancelled.
+      ownerPayoutOp('money.owner_gudang_paid', id(0x624), {
+        amount: 50_000,
+        account: 'owner_capital',
+      }),
+      {
+        type: 'purchasing.gudang_paid',
+        entityType: 'purchasing_gudang_payment',
+        entityId: id(0x624),
+        payload: {
+          gudangId: GUDANG_STORE,
+          amount: 50_000,
+          source: 'owner',
+          reference: null,
+          note: null,
+        },
+      },
+      ownerPayoutOp('money.owner_gudang_payment_voided', id(0x624), { reason: 'Salah ketik' }),
+      {
+        type: 'purchasing.gudang_payment_voided',
+        entityType: 'purchasing_gudang_payment',
+        entityId: id(0x624),
         payload: { gudangId: GUDANG_STORE, reason: 'Salah ketik' },
       },
       // Two sent back to the supplier: one refused back into stock, one credited on the bill.

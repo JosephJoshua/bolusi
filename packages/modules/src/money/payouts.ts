@@ -11,6 +11,10 @@
 // person), so no record says money moved that did not. A cancel goes the same way: the ledger's
 // side first, then the record, which requires it. One exception: a kasbon installment held back
 // from pay, and the month's pay itself, are recorded first, and their ledger side checks them.
+// A kind whose record only the owners read (a supplier or Gudang payment) keeps its money through a
+// bank account or the owner's own money in the owners' book (`ownerBook`): store devices, which
+// hold Kas, never see what the owners paid from the bank. Out of a drawer it stays in Kas, which
+// counts the drawer.
 // The module list hands each payout kind's source in, as it does document sources (documents.ts),
 // so dependencies point down.
 import type { Kysely } from 'kysely';
@@ -45,6 +49,11 @@ export interface MoneyPayoutSource {
   readonly permission: string;
   /** Who may cancel the ledger's side: the permission that cancels the record. */
   readonly voidPermission: string;
+  /**
+   * Its record is the owners' alone: money through anything but a drawer goes to the owners' book,
+   * read with `money.record_account_money`, and the shared book refuses it.
+   */
+  readonly ownerBook?: true;
   /**
    * Accounts besides drawers and bank accounts this kind moves, each with the permission it also
    * needs (null: the kind's own permission is enough), such as the owner's capital for a supplier.

@@ -740,6 +740,12 @@ Agreed with the owner on 2026-12-09.
   pays from Kas, a bank or their own money (as a supplier payment) and may cancel
   a payment with a reason. The server refuses paying a store that is not a
   Gudang.
+- **Owners' book (owner decision 2026-12-09):** a supplier or Gudang payment
+  from a bank account or the owner's own money is kept in an owner-only book
+  (`money_owner_entries`/`money_owner_lines`, read with
+  `money.record_account_money`), so store devices never hold it. A payment from
+  a drawer stays in Kas. The server refuses either in the other book. Owners
+  still see these payments in Kas history and the account's money out.
 - **Agreed, being built:** Permintaan
   barang from Hampir habis to the Gudang or another store, which the sender
   turns into a Kiriman (partly, if need be); nothing moves until it is sent.
