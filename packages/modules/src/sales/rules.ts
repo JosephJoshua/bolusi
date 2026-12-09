@@ -467,7 +467,8 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       details: { field: 'total', issue: `expected ${String(total)}` },
     });
   }
-  if (payload.discount !== null) await requireDiscountAllowed(op, ctx, payload.discount.amount);
+  // An op from before discounts carries none at all.
+  if (payload.discount != null) await requireDiscountAllowed(op, ctx, payload.discount.amount);
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
