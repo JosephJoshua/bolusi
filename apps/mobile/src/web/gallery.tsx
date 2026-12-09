@@ -40,7 +40,9 @@ import {
   space,
   type,
 } from '@bolusi/ui';
-import { useEffect, useReducer, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import type { RepairRuntime } from '@bolusi/modules/repair/screens';
+import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import { StyleSheet, View } from 'react-native';
 
 import App from '../../App.js';
@@ -438,6 +440,26 @@ function AppMode({
   const [deviceInfo, setDeviceInfo] = useState(() =>
     demoDeviceAt(typeof window === 'undefined' ? '' : window.location.search),
   );
+  // `?visits=1`: the owner works at two more stores and can open them from here (a store visit).
+  const [visit, setVisit] = useState<{ store: VisitStore; repair: RepairRuntime } | null>(null);
+  const stores = useMemo((): StoreVisits | undefined => {
+    if (repairRole === undefined || !/[?&]visits=1\b/.test(window.location.search))
+      return undefined;
+    return {
+      home: { id: 'store-home', name: DEMO_DEVICE_INFO.storeName },
+      visiting: visit?.store ?? null,
+      others: () => Promise.resolve(DEMO_OTHER_STORES),
+      visit: (store) => {
+        if (store.id === DEMO_UNREACHABLE_STORE) return Promise.resolve('offline');
+        setVisit({ store, repair: demoRepairRuntime(repairRole, { busyAttention: true }) });
+        return Promise.resolve('opened');
+      },
+      leave: () => {
+        setVisit(null);
+        return Promise.resolve();
+      },
+    };
+  }, [repairRole, visit]);
   const [camera] = useState(() => previewPermission(false));
   const [notifications] = useState(() => previewPermission(true));
   const onSubmitPin = (userId: string): Promise<boolean> => {
@@ -457,7 +479,8 @@ function AppMode({
       clock={harnessClock}
       session={current}
       notes={notes}
-      repair={repair}
+      repair={visit?.repair ?? repair}
+      stores={stores}
       locked={false}
       sync={demoSyncInput()}
       onSyncNow={noop}
@@ -490,6 +513,14 @@ function AppMode({
     />
   );
 }
+
+/** The other stores the demo owner may open; the last one cannot be reached, to show that case. */
+const DEMO_UNREACHABLE_STORE = 'store-biak';
+const DEMO_OTHER_STORES: readonly VisitStore[] = [
+  { id: 'store-sentani', name: 'Servis Ponsel Maju Sentani' },
+  { id: 'store-abepura', name: 'Servis Ponsel Maju Abepura Kotaraja' },
+  { id: DEMO_UNREACHABLE_STORE, name: 'Servis Ponsel Maju Biak' },
+];
 
 /** A permission the browser preview grants on the first ask; `refused` starts it blocked for good. */
 function previewPermission(refused: boolean): PermissionPort {

@@ -262,6 +262,17 @@ const source = {
         show: 'Terapkan',
         clearFilters: 'Reset',
       },
+      stores: {
+        switch: 'Ganti toko',
+        pick: 'Pilih toko',
+        here: 'Toko perangkat ini',
+        visitHint: 'Toko lain hanya untuk persetujuan dan pengecekan.',
+        visiting: 'Anda melihat {store}.',
+        back: 'Kembali',
+        offline: 'Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.',
+        failed: 'Toko ini belum dapat dibuka. Coba lagi.',
+        opening: 'Membuka…',
+      },
     },
     auth: {
       switcher: {
@@ -1672,6 +1683,17 @@ export const resources = {
           filter: 'Filter',
           show: 'Apply',
           clearFilters: 'Reset',
+        },
+        stores: {
+          switch: 'Switch store',
+          pick: 'Choose a store',
+          here: 'This device’s store',
+          visitHint: 'Other stores: approvals and checks only.',
+          visiting: 'You are viewing {store}.',
+          back: 'Back',
+          offline: 'Not connected to the internet. Other stores open once connected.',
+          failed: 'This store could not be opened. Try again.',
+          opening: 'Opening…',
         },
       },
       auth: {

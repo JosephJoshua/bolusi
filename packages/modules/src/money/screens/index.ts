@@ -7,7 +7,7 @@ export {
   type MoneyRuntime,
   type MoneyStore,
 } from '../runtime.js';
-export { KasBoard, type KasBoardProps } from './Kas.js';
+export { KasBoard, KasVisitBoard, type KasBoardProps, type KasVisitBoardProps } from './Kas.js';
 export {
   CountCashStep,
   MoveCashStep,
@@ -20,7 +20,7 @@ export type { CashCountRow, OpenBalanceRow } from '../queries.js';
 export type { NamedBalance } from '../kas.js';
 export { targetOf, type MoneyTarget } from '../kas.js';
 export { KasHistory, VoidPaymentStep } from './KasHistory.js';
-export { KasPositions } from './KasPositions.js';
+export { KasPositions, KasPositionsBody } from './KasPositions.js';
 export { PaymentChecksStep, type PaymentChecksStepProps } from './PaymentChecks.js';
 export { PaymentMethodForm, PaymentMethodList, PaymentMethodsSurface } from './PaymentMethods.js';
 export { MoneyCategoriesSurface } from './MoneyCategories.js';

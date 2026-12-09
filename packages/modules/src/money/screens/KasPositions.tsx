@@ -44,6 +44,34 @@ export function KasPositions({
   onBack,
   testID = 'money.positions',
 }: KasPositionsProps): React.JSX.Element {
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tm('money.positions.title')}
+      onBack={onBack}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <KasPositionsBody now={now} onBack={onBack} testID={testID} />
+    </FlowScreen>
+  );
+}
+
+/**
+ * The positions themselves, with their period: the Posisi kas step's body, and the body of another
+ * store's Kas (a store visit), where they are the first thing an owner looks for.
+ */
+export function KasPositionsBody({
+  now,
+  onBack,
+  testID,
+}: {
+  readonly now: () => number;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
   const { period, setPeriod, query } = useMoneyPositions(now, nonce);
   const lines =
@@ -65,15 +93,7 @@ export function KasPositions({
   );
 
   return (
-    <FlowScreen
-      chrome={chrome}
-      title={tm('money.positions.title')}
-      onBack={onBack}
-      busy={false}
-      errorCode={null}
-      onClearError={() => undefined}
-      testID={testID}
-    >
+    <View>
       {/* The period moves only the in and out lines: a drawer's cash is always now. */}
       <Text style={styles.label}>{tm('money.positions.period')}</Text>
       <SegmentedControl
@@ -109,7 +129,7 @@ export function KasPositions({
           )
         }
       </QueryView>
-    </FlowScreen>
+    </View>
   );
 }
 

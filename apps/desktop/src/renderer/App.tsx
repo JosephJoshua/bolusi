@@ -1,7 +1,12 @@
 // What the window shows: opening the data, registering the PC, choosing who is here and their PIN,
 // then the counter. Which one is a pure function of the core's state (the phone's `resolveZone`), so
 // a lock or a blocked PC can never leave someone's work on screen.
-import { SignInAgainContext } from '@bolusi/modules/screen-kit';
+import {
+  SignInAgainContext,
+  type StoreVisits,
+  type VisitOutcome,
+  type VisitStore,
+} from '@bolusi/modules/screen-kit';
 import {
   derivePinAuthState,
   retryAfterDecision,
@@ -366,7 +371,22 @@ function LiveCounter({
     permissions: session.permissions,
     colleaguePermissions: session.colleaguePermissions,
     limits: session.limits,
+    // Another store open is another runtime too: every screen reads that store from then on.
+    visiting: session.stores?.visiting?.id ?? null,
   });
+  // The store switch (a store visit): the core opens and closes it as this person.
+  const storesJson = JSON.stringify(session.stores);
+  const stores = useMemo((): StoreVisits | undefined => {
+    const view = JSON.parse(storesJson) as SessionView['stores'];
+    if (view === null) return undefined;
+    return {
+      home: view.home,
+      visiting: view.visiting,
+      others: () => Promise.resolve(view.others),
+      visit: (store) => client.call<VisitOutcome>('stores.visit', userId, store.id),
+      leave: () => client.call<void>('stores.leave', userId),
+    };
+  }, [storesJson, client, userId]);
   const users = session.users;
   const approval = useApprovalPin(client, session, userId);
   const decision = useDecisionPrompt({
@@ -560,6 +580,8 @@ function LiveCounter({
     <SignInAgainContext.Provider value={signInAgain}>
       <RepairRuntimeProvider runtime={runtime}>
         <Counter
+          key={stores?.visiting?.id ?? 'home'}
+          stores={stores}
           storeName={storeName}
           storeKind={state.deviceInfo?.storeKind ?? 'store'}
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
@@ -750,6 +772,12 @@ function useSettingsAccess(
   ]);
 }
 
+/** The other stores the demo's main owner may open. */
+const DEMO_OTHER_STORES: readonly VisitStore[] = [
+  { id: 'store-sentani', name: 'Servis Ponsel Maju Sentani' },
+  { id: 'store-abepura', name: 'Servis Ponsel Maju Abepura Kotaraja' },
+];
+
 function demoNameOf(userId: string): string | null {
   return DEMO_PEOPLE.find((person) => person.userId === userId)?.name ?? null;
 }
@@ -782,6 +810,27 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
       )) as RepairRuntime['run'];
     return { ...demo, run };
   }, [person, capture, approval]);
+  // The main owner works at two more stores and opens them from here (a store visit).
+  const [visit, setVisit] = useState<{
+    readonly store: VisitStore;
+    readonly runtime: RepairRuntime;
+  } | null>(null);
+  const stores = useMemo((): StoreVisits | undefined => {
+    if (person.role !== 'owner') return undefined;
+    return {
+      home: { id: 'store-home', name: DEMO_STORE.name },
+      visiting: visit?.store ?? null,
+      others: () => Promise.resolve(DEMO_OTHER_STORES),
+      visit: (store) => {
+        setVisit({ store, runtime: demoRuntimeFor(person, capture) });
+        return Promise.resolve('opened');
+      },
+      leave: () => {
+        setVisit(null);
+        return Promise.resolve();
+      },
+    };
+  }, [person, capture, visit]);
   const demoAssistant = useMemo(() => createDemoAssistantControls(), []);
   // The demo has no core to keep the language: it switches the window, until the next load.
   const [, setDemoLocale] = useState(getLocale);
@@ -800,9 +849,10 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     [person, approval],
   );
   return (
-    <RepairRuntimeProvider runtime={runtime}>
+    <RepairRuntimeProvider runtime={visit?.runtime ?? runtime}>
       <Counter
-        key={person.userId}
+        key={`${person.userId}:${visit?.store.id ?? 'home'}`}
+        stores={stores}
         storeName={DEMO_STORE.name}
         storeKind={DEMO_STORE.kind}
         person={{
@@ -819,7 +869,10 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         menuItems={DEMO_PEOPLE.filter((other) => other.userId !== person.userId).map((other) => ({
           key: other.userId,
           label: other.name,
-          onSelect: () => setPerson(other),
+          onSelect: () => {
+            setVisit(null);
+            setPerson(other);
+          },
         }))}
         restoredDraft={draft}
         onDraftChange={setDraft}

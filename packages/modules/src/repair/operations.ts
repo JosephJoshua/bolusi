@@ -1078,6 +1078,8 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_STORE_LATE_ENTITY,
   },
   [REPAIR_OP.priceSaved]: {
+    // Perlu dicek's margin check sets the price, from another store too (a store visit).
+    anyStore: true,
     schemaVersion: 1,
     payload: priceSavedPayload,
     reversal: 'Reversed by saving the row again as it was; servisan keep the prices they quoted.',
@@ -1101,6 +1103,8 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     scope: 'tenant',
   },
   [REPAIR_OP.storePricesSet]: {
+    // Perlu dicek's margin check sets the price, from another store too (a store visit).
+    anyStore: true,
     schemaVersion: 1,
     payload: storePricesSetPayload,
     reversal: 'Reversed by setting the earlier prices again, or null to follow the list.',

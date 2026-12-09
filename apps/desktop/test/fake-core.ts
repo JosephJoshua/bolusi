@@ -134,6 +134,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     canBlockDevices: true,
     tenantAdmin: true,
     makesDecisions: true,
+    stores: null,
     permissions: [],
     colleaguePermissions: {},
     limits: {},

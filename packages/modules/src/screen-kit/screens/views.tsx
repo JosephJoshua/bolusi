@@ -116,6 +116,8 @@ export function ActionErrorBanner({
 export interface ScreenChrome {
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
+  /** A lasting state of the whole place, in the banner slot (another store open). */
+  readonly banner?: ReactNode;
 }
 
 /**
@@ -242,7 +244,9 @@ export function FlowScreen({
             onPress={onClearNotice}
             testID={`${testID}.notice`}
           />
-        ) : undefined
+        ) : (
+          chrome.banner
+        )
       }
       bottomAction={
         staleNow !== null ? (

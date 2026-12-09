@@ -57,6 +57,8 @@ import type { CashCountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
 import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
+import { MONEY_PERMISSION } from '../constants.js';
+import { KasPositionsBody } from './KasPositions.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 
 export interface KasBoardProps {
@@ -497,6 +499,7 @@ const styles = StyleSheet.create({
   lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
   links: { marginTop: space.md },
+  visitPositions: { marginTop: space.lg },
 });
 
 /** The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas. */
@@ -506,6 +509,7 @@ function KasLinks({
   onPositions,
   checks,
   onChecks,
+  leading = false,
   testID,
 }: {
   readonly onMove: (() => void) | undefined;
@@ -514,6 +518,8 @@ function KasLinks({
   /** Payments an owner still has to find on the statement: listed only while some wait. */
   readonly checks: PaymentChecksCount | null;
   readonly onChecks: (() => void) | undefined;
+  /** First on the screen, right under the header: no gap above. */
+  readonly leading?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
   const bleed = useBleed();
@@ -526,7 +532,7 @@ function KasLinks({
     return null;
   }
   return (
-    <View style={styles.links}>
+    <View style={leading ? undefined : styles.links}>
       <Rows style={bleedMargins(bleed)}>
         {checks === null ? null : (
           <ListRow
@@ -585,5 +591,56 @@ function KasLinks({
         )}
       </Rows>
     </View>
+  );
+}
+
+export interface KasVisitBoardProps {
+  readonly chrome: ScreenChrome;
+  readonly now: () => number;
+  readonly onChecks: () => void;
+  readonly testID?: string | undefined;
+}
+
+/**
+ * Kas of another store opened from this device (a store visit): the payments its owner still has
+ * to find on the statement, then where its money sits, shown in place. No drawer: counting and
+ * moving that store's cash is done on its own devices.
+ */
+export function KasVisitBoard({
+  chrome,
+  now,
+  onChecks,
+  testID = 'money.kas',
+}: KasVisitBoardProps): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const checks = usePaymentChecks(1, 0);
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const mayRead = runtime.hasPermission(MONEY_PERMISSION.read);
+  const open = toCheck !== null && toCheck.open > 0 ? toCheck : null;
+  return (
+    <AppShell
+      scrollable
+      title={tm('money.kas.title')}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      banner={chrome.banner}
+      testID={testID}
+    >
+      <KasLinks
+        onMove={undefined}
+        onHistory={undefined}
+        onPositions={undefined}
+        checks={open}
+        onChecks={onChecks}
+        leading
+        testID={testID}
+      />
+      {mayRead ? (
+        <View style={open === null ? undefined : styles.visitPositions}>
+          {/* Drawn only for readers of money, so its refused state (and its way back) never shows. */}
+          <KasPositionsBody now={now} onBack={() => undefined} testID={`${testID}.positions`} />
+        </View>
+      ) : null}
+    </AppShell>
   );
 }
