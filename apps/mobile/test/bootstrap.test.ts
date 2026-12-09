@@ -501,6 +501,7 @@ describe('module registration (04 §1/§3/§4; 02 §3.2 "startup failure, not a 
       'repair.set_uncollected_days',
       'repair.warranty_exception',
       'repair.work',
+      'sales.discount',
       'sales.manage_categories',
       'sales.read',
       'sales.sell',
