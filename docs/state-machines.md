@@ -82,7 +82,7 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 | Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                 | same                                       |
 | Selesai                 | in repair; an after photo since the last start; author holds it (takes over)                       | in repair                                  |
 | Ubah harga / usul harga | open; owner permission for anything lowering the bill                                              | open; counter changes, technician proposes |
-| Batalkan                | open; never handed over; fee below the store's (a repaired phone's price) counts against the limit | open, never handed over                    |
+| Batalkan                | open; never handed over; fee below the store's (a finished phone's price) counts against the limit | open, never handed over                    |
 | Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
 | Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                        | same                                       |
 | Ubah biaya batal        | cancelled; fee not below what was charged                                                          | cancelled + cancel permission              |
@@ -91,14 +91,20 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 | Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                      | same                                       |
 | Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                                     | the toast after that change                |
 
+A phone is finished for a cancel's limit from its Selesai until an undo takes
+that Selesai back, even when its work is started again (`finishedRepair`).
+
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the
 latest Cek HP missed it), **Kualitas lain** (a part in a grade the customer did
 not agree to). The server also flags, in Perlu dicek until an owner marks them
 checked (`sync/repair-conflicts.ts`): **Harga di bawah daftar** (a price below
 the price list's), **Harga tanpa jenis perbaikan** (Selesai on a priced
-servisan with no repair type, which the list never judged; once while one
-waits), and **Kelengkapan dihapus** (Ubah data took an accessory off intake's
+servisan with no repair type, which the list never judged, or the first price
+of a finished one; once while one waits), **Biaya pembatalan lebih rendah** (a
+cancel or Ubah biaya charging less than the store's fee in force when it was
+cancelled, or than a finished servisan's price, while the store's fee recorded
+beside it does not show that cut; once while one waits), and **Kelengkapan dihapus** (Ubah data took an accessory off intake's
 list, so the handover no longer asks for it; who removed what is in the
 history). Tunggu sparepart may name the part awaited from Barang: the servisan
 shows it while it waits, and its technician gets a `part` push when it comes into

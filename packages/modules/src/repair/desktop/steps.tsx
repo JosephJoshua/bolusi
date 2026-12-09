@@ -35,12 +35,7 @@ import {
   type BulkOutcome,
   type BulkRow,
 } from '../../screen-kit/index.js';
-import {
-  WORK_PHOTOS_MAX,
-  type RepairOutcome,
-  type SlipKind,
-  type WorkPhotoStage,
-} from '../constants.js';
+import { WORK_PHOTOS_MAX, type SlipKind, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import {
@@ -514,7 +509,7 @@ export function RepairTypesDialog({
 export function CancelDialog({
   ticketId,
   stale,
-  outcome,
+  finished,
   workStarted,
   price,
   claimOf,
@@ -524,8 +519,8 @@ export function CancelDialog({
   onAsked,
   onClose,
 }: StepDialogProps & {
-  /** Where the servisan stands: a repaired phone is cancelled down from its price. */
-  readonly outcome: RepairOutcome;
+  /** Whether it was finished (`finishedRepair`): it is then cancelled down from its price. */
+  readonly finished: boolean;
   readonly workStarted: boolean;
   /** The agreed repair price, which the store's fee never goes above. */
   readonly price: number;
@@ -542,7 +537,7 @@ export function CancelDialog({
   const [fee, setFee] = useState<number | null | undefined>(undefined);
   const changing = fee !== undefined;
   const cancel = useCancelTicket(
-    { ticketId, outcome, workStarted, price, claimOf, downPayment, discounted },
+    { ticketId, finished, workStarted, price, claimOf, downPayment, discounted },
     { fee, reason },
     { onDone, onAsked },
   );

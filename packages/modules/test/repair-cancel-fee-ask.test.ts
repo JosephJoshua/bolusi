@@ -9,6 +9,7 @@ import type { CancelBasis } from '../src/repair/queries.js';
 
 const ticket = (discount = 0): CancelFeeTicket => ({
   id: 't-1',
+  outcome: 'cancelled',
   workStarted: false,
   claimOfTicketId: null,
   quoteTotal: 0,
@@ -37,7 +38,7 @@ const limits = { cancel: 50_000, refund: 30_000 };
 /** Cancelled from unfinished work, at the store's fee `standard`. */
 const fees = (standard: number): CancelBasis => ({
   standard,
-  cancelledFrom: 'received',
+  finished: false,
   quoteTotal: 0,
 });
 const uncharged = { charged: 0, reduced: 0 };
@@ -94,7 +95,7 @@ test('a repaired phone cancelled counts a lower fee from its price, so a cut the
   // Cancelled from repaired at 750.000, now at the store's 50.000 fee: 40.000 is 710.000 below it.
   const repaired: CancelBasis = {
     standard: 50_000,
-    cancelledFrom: 'repaired',
+    finished: true,
     quoteTotal: 750_000,
   };
   expect(cancelFeeRequest(ticket(), uncharged, 750_000, 50_000, limits, repaired)).toEqual({

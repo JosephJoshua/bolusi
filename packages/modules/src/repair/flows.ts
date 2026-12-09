@@ -704,6 +704,33 @@ export function reopenTarget(
   return outcome ?? (ticket.workStarted ? 'in_repair' : 'received');
 }
 
+/**
+ * Whether a servisan was finished: it is repaired, or its history holds a Selesai no undo took back.
+ * A finished phone was to be paid its price, so a cancel (and a later Ubah biaya) is measured from
+ * that price wherever it stands now: reopening the work first must not make the store's fee the
+ * base. The rule, an approval request and each step read it here.
+ */
+export function finishedRepair(ticket: {
+  readonly outcome: RepairOutcome;
+  readonly events: readonly {
+    readonly id: string;
+    readonly kind: string;
+    readonly detail: Readonly<Record<string, unknown>>;
+  }[];
+}): boolean {
+  if (ticket.outcome === 'repaired') return true;
+  const undone = new Set(
+    ticket.events.flatMap((event) =>
+      event.kind === 'repair.change_reverted' && Array.isArray(event.detail['undoes'])
+        ? (event.detail['undoes'] as string[])
+        : [],
+    ),
+  );
+  return ticket.events.some(
+    (event) => event.kind === 'repair.marked_repaired' && !undone.has(event.id),
+  );
+}
+
 /** Mirrors the handover-undo rule's window, counted from the first handover. */
 export function undoableHandover(
   ticket: Pick<TicketDetailRow, 'returnedAt'>,
