@@ -136,10 +136,13 @@ export interface PlaceHeader {
  * One full-screen step of a flow (design-system §3.10: flows, not modals): a back arrow, the body,
  * the refused-action banner and one primary action at the bottom. A step whose choices are its rows
  * (picking a technician) has no primary action. A step that asks a yes/no question (did the customer
- * agree?) puts the question over both answers, the "no" beside the primary as its equal.
+ * agree?) puts the question over both answers, the "no" beside the primary as its equal. Its header
+ * keeps only the sync chip beside the title, so a long step title keeps the row: the account menu
+ * waits on the record or list the step came from, unless the step asks for it (`account`).
  */
 export function FlowScreen({
   chrome,
+  account = false,
   title,
   onBack,
   primaryLabel,
@@ -163,6 +166,11 @@ export function FlowScreen({
   children,
 }: {
   readonly chrome: ScreenChrome;
+  /**
+   * Keep the account menu in the header: a step staff hand over in the middle of (intake), where a
+   * colleague switches in without leaving it.
+   */
+  readonly account?: boolean | undefined;
   readonly title: string;
   readonly onBack: () => void;
   readonly primaryLabel?: string | undefined;
@@ -218,7 +226,7 @@ export function FlowScreen({
       onBack={onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
+      avatar={account ? chrome.avatar : null}
       overlay={overlay}
       help={
         help === undefined

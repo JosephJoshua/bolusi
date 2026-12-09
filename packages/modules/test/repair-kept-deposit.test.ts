@@ -275,6 +275,8 @@ describe('HP hilang', () => {
     // The server judges the loss as one that may change the charge.
     const lostOp = (await h.ownOps()).at(-1)!;
     expect(lostOp.type).toBe('repair.device_lost');
-    expect(await closedChargeFollowUp.subjectOf(db(h), lostOp)).toBe(ticketId);
+    expect(await closedChargeFollowUp.subjectsOf(db(h), lostOp)).toEqual([
+      { storeId: lostOp.storeId, subject: ticketId },
+    ]);
   });
 });

@@ -111,8 +111,9 @@
     "overHint": "Barang datang lebih dari pesanan. Retur ke supplier, atau simpan dan catat di tagihan.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
-    "receiptTitle": "Diterima: {count} sparepart",
-    "receiptLine": "{name} × {qty}",
+    "receiptTitle": "Diterima: {count}\u00a0barang",
+    "receiptLine": "{name}\u00a0×\u00a0{qty}",
+    "items": "{count}\u00a0barang",
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
     "costMissing": "Belum diisi",
@@ -490,9 +491,11 @@
     "overReason": "Lebih dari pesanan {order}"
   },
   "receiptVoid": {
-    "action": "Batalkan penerimaan terakhir",
+    "choice": "{when} · {count}\u00a0barang",
+    "which": "Pilih penerimaan",
+    "pickFirst": "Pilih penerimaan terlebih dahulu.",
     "title": "Batalkan penerimaan",
-    "hint": "Stok berkurang {count} dan pesanan kembali menunggu sparepart ini.",
+    "hint": "Stok berkurang {count}\u00a0barang dan pesanan kembali menunggu barang ini.",
     "confirm": "Batalkan penerimaan"
   },
   "sheet": {

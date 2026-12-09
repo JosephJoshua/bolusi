@@ -11,6 +11,7 @@ import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { inStockUnit, payloadLines } from '../inventory/rules.js';
 import {
   notaPhotographedApplier,
   supplierWordsKeptApplier,
@@ -221,6 +222,8 @@ export const PURCHASING_OPERATIONS: Readonly<
   },
   [PURCHASING_OP.orderReceived]: {
     schemaVersion: 1,
+    // Closes its parts coming into stock (inventory.stock_received), and stands only with each line.
+    unit: inStockUnit('purchase_receipt', payloadLines),
     payload: orderReceivedPayload,
     reversal: 'Corrected by a stock count, or later by a return to the supplier.',
     apply: orderReceivedApplier,

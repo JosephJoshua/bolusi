@@ -40,6 +40,7 @@ import {
   MAX_UNIT_COST,
   RETURN_SINK_KINDS,
   PART_USE_KINDS,
+  RECORDED_WITH_STOCK_SOURCE_KINDS,
   STOCK_PLACES,
   VOIDABLE_SOURCE_KINDS,
   STOCK_SOURCE_KINDS,
@@ -80,6 +81,17 @@ import { SALE_PLACES, SALE_SINK_KIND, SALES_PERMISSION } from '../sales/constant
 const receiptOfReversal: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly source?: { readonly id?: unknown } }).source?.id;
   return typeof id === 'string' ? id : null;
+};
+
+/**
+ * The record parts come into stock with, when it stands only with them (a delivery, an arrival, a
+ * cancelled Kiriman): their unit closes with it. Parts from any other source stand on their own.
+ */
+const recordOfReceipt: OperationUnit['key'] = (op) => {
+  const kind = (op.payload as { readonly source?: { readonly kind?: unknown } }).source?.kind;
+  return (RECORDED_WITH_STOCK_SOURCE_KINDS as readonly unknown[]).includes(kind)
+    ? receiptOfReversal(op)
+    : null;
 };
 
 export const MAX_PART_NAME = 200;
@@ -326,6 +338,8 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.stockReceived]: {
       schemaVersion: 1,
+      // Comes into stock only beside the record it names, when that stands only with it.
+      unit: { key: recordOfReceipt, role: 'part' },
       payload: stockReceivedPayload,
       reversal: 'Corrected by a count, or later by a return to the supplier.',
       apply: stockReceivedApplier,

@@ -28,8 +28,11 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'stockMovedOn',
   'notReversed',
   'alreadyVoided',
-  // Rusak (rules.ts movedFromRusakRule).
+  // A delivery, Kiriman arrival or cancel standing without its stock (rules.ts requireInStock).
+  'notInStock',
+  // Rusak (rules.ts requireHeld).
   'moreThanInRusak',
+  'moreThanInStock',
   // Transfers between stores (transfers/rules.ts).
   'transferNotFound',
   'transferMismatch',

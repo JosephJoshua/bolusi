@@ -146,15 +146,21 @@ Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
 nota photos and counts a delivery in; prices, nota reading and every other order
 step stay with whoever buys.
 
+- **A delivery and its stock:** `purchasing.order_received` and each part's
+  `inventory.stock_received` are one unit, and the server refuses it unless every
+  line of the delivery is in stock (`inStockUnit`, `notInStock`). A Kiriman
+  arrival and a cancelled Kiriman stand only with their stock the same way.
 - **Price of a delivery:** a buyer types it, a bill save writes its landed
-  cost, or, for a delivery counted in after its bill, the server records the
-  bill's price itself (`apps/server/src/sync/stock-pricing.ts`, signed by the
-  system device; `stockCostedRule` accepts the system author only at that price).
+  cost, or the server records the bill's price itself for a delivery still
+  unpriced, whichever of delivery and bill reaches it last
+  (`packages/modules/src/system-writes.ts` `stockPricingFollowUp`, signed by the
+  system device; `stockCostedRule` accepts the system author only at that price,
+  and only where none is set).
 - **Modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
   refused once the part has any cost there.
-- **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids the
-  newest standing delivery with a reason: one `inventory.receipt_reversed` per
+- **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids any
+  standing delivery whose parts are all still in stock, with a reason: one `inventory.receipt_reversed` per
   part first, then `purchasing.receipt_voided`, whose rule requires every
   reversal (`notReversed`) and a reason. The reversals and the void are one
   unit: the server takes them together or refuses them all. It stays in the history, no longer
@@ -177,7 +183,9 @@ settlement). The receiving store receives; only the sending owner settles
 `missing` (back on the shelf or written off) and `over` (arrived after all).
 `over` transfers are listed in Perlu dicek for whoever settles them.
 An arrival is priced by the server at the sender's average when the part left
-(`transfers/sources.ts` `arrivalCost`, written by `sync/stock-pricing.ts`).
+(`transfers/sources.ts` `arrivalCost`, written by `packages/modules/src/system-writes.ts`
+`stockPricingFollowUp`), on arrival or, while still unpriced, once the sender's
+part gets a price.
 An owner of the receiving store can void an arrival with a reason
 (`inventory.receipt_reversed` first, then `inventory.transfer_arrival_voided`): it no
 longer counts as arrived, so the transfer goes back to `sent` or `partial`, and

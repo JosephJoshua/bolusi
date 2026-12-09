@@ -19,7 +19,7 @@ import {
   receiptMakesOrderOver,
   type OrderDetailRow,
 } from '../src/purchasing/index.js';
-import { receiveHint } from '../src/purchasing/order-form.js';
+import { receiveHint, showsReceived, unpricedCount } from '../src/purchasing/order-form.js';
 import { loadOrderPages, type PurchasingRuntime } from '../src/purchasing/runtime.js';
 import { whatsAppAppUrl } from '../src/shared/whatsapp.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -363,6 +363,26 @@ describe('an order from draft to received', () => {
       h.purchasing('receiveOrder', { orderId, lines: [{ itemId: lcd, qty: 1 }] }, h.storeOwnerId),
       'VALIDATION_FAILED',
     );
+  });
+});
+
+describe('how an order counts what came', () => {
+  test('lines say how many came once anything arrived, and still after every delivery was voided', () => {
+    const receipt = { voidedAt: 1 } as OrderDetailRow['receipts'][number];
+    expect(showsReceived({ stage: 'draft', receipts: [] })).toBe(false);
+    expect(showsReceived({ stage: 'ordered', receipts: [] })).toBe(false);
+    expect(showsReceived({ stage: 'ordered', receipts: [receipt] })).toBe(true);
+    expect(showsReceived({ stage: 'partial', receipts: [] })).toBe(true);
+  });
+
+  test('the pieces still without a buy price are counted as each row reads them', () => {
+    expect(
+      unpricedCount([
+        { qty: 2, unitCost: null },
+        { qty: 3, unitCost: 320_000 },
+        { qty: 1, unitCost: null },
+      ]),
+    ).toBe(3);
   });
 });
 

@@ -168,13 +168,35 @@ function ordered(deviceId: string): OpSpec[] {
   ];
 }
 
-const received = (n: number, at: number, lines: { itemId: string; qty: number }[]): OpSpec => ({
-  type: 'purchasing.order_received',
-  entityType: 'purchasing_receipt',
-  entityId: id(n),
-  timestamp: at,
-  payload: { orderId: ORDER, note: null, lines },
-});
+/** A delivery as the receive command writes it, at one stamp: the receipt, then its stock. */
+const received = (
+  deviceId: string,
+  n: number,
+  at: number,
+  lines: { itemId: string; qty: number }[],
+): OpSpec[] => [
+  {
+    type: 'purchasing.order_received',
+    entityType: 'purchasing_receipt',
+    entityId: id(n),
+    timestamp: at,
+    payload: { orderId: ORDER, note: null, lines },
+  },
+  ...lines.map((line, i): OpSpec => ({
+    type: 'inventory.stock_received',
+    entityType: 'inventory_movement',
+    entityId: id(0x1000 + n * 8 + i),
+    timestamp: at,
+    payload: {
+      ...line,
+      source: {
+        kind: 'purchase_receipt',
+        id: id(n),
+        label: `PO-${formatTicketNumber(deviceId, 1)}`,
+      },
+    },
+  })),
+];
 
 async function flagged(): Promise<string[]> {
   const rows = await db
@@ -190,16 +212,16 @@ async function flagged(): Promise<string[]> {
 test('a delivery that brings more than was ordered is accepted and flagged', async () => {
   const s = await store(7301);
   await s.pushPc(ordered(s.pc.deviceId));
-  await s.pushPc([received(0x40, T0 + 1_000, [{ itemId: SCREEN, qty: 3 }])]);
+  await s.pushPc(received(s.pc.deviceId, 0x40, T0 + 1_000, [{ itemId: SCREEN, qty: 3 }]));
   expect(await flagged()).toEqual([id(0x40)]);
 });
 
 test('two phones receiving the same box offline: the one that tips it over is flagged', async () => {
   const s = await store(7302);
   await s.pushPc(ordered(s.pc.deviceId));
-  await s.pushPc([received(0x50, T0 + 1_000, [{ itemId: SCREEN, qty: 2 }])]);
+  await s.pushPc(received(s.pc.deviceId, 0x50, T0 + 1_000, [{ itemId: SCREEN, qty: 2 }]));
   expect(await flagged()).toEqual([]);
-  await s.pushPhone([received(0x51, T0 + 1_100, [{ itemId: SCREEN, qty: 2 }])]);
+  await s.pushPhone(received(s.pc.deviceId, 0x51, T0 + 1_100, [{ itemId: SCREEN, qty: 2 }]));
   expect(await flagged()).toEqual([id(0x51)]);
 });
 
@@ -207,11 +229,11 @@ test('deliveries up to the order, or of other parts on an order already over, ar
   const s = await store(7303);
   await s.pushPc(ordered(s.pc.deviceId));
   await s.pushPc([
-    received(0x60, T0 + 1_000, [{ itemId: SCREEN, qty: 1 }]),
-    received(0x61, T0 + 2_000, [{ itemId: SCREEN, qty: 1 }]),
+    ...received(s.pc.deviceId, 0x60, T0 + 1_000, [{ itemId: SCREEN, qty: 1 }]),
+    ...received(s.pc.deviceId, 0x61, T0 + 2_000, [{ itemId: SCREEN, qty: 1 }]),
   ]);
   expect(await flagged()).toEqual([]);
-  await s.pushPc([received(0x62, T0 + 3_000, [{ itemId: SCREEN, qty: 1 }])]);
-  await s.pushPc([received(0x63, T0 + 4_000, [{ itemId: BATTERY, qty: 1 }])]);
+  await s.pushPc(received(s.pc.deviceId, 0x62, T0 + 3_000, [{ itemId: SCREEN, qty: 1 }]));
+  await s.pushPc(received(s.pc.deviceId, 0x63, T0 + 4_000, [{ itemId: BATTERY, qty: 1 }]));
   expect(await flagged()).toEqual([id(0x62)]);
 });

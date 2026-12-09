@@ -7,8 +7,12 @@
 // A type joins a unit by declaring `unit` (define-module.ts): the id its unit shares, and whether
 // it is a part or the op that closes it. A unit is a run of adjacent ops of one command, of such
 // types and sharing that id, in any order, and it is complete when it holds at least one part and
-// one close. A command
-// must emit complete units (runtime/execute.ts), and the server refuses an incomplete one.
+// one close. Ops of other types the command wrote between them (a delivery's price between its
+// parts) are carried in the run: judged on their own, never ending the unit. A command must emit
+// complete units (runtime/execute.ts), and the server refuses an incomplete one, or one its close's
+// `whole` check finds short (a delivery missing one of its lines in stock).
+import type { Kysely } from 'kysely';
+
 import type { SignedOperation } from '@bolusi/schemas';
 
 export interface OperationUnit {
@@ -19,13 +23,27 @@ export interface OperationUnit {
   key(op: { readonly entityId: string; readonly payload: unknown }): string | null;
   /** A unit needs at least one `part` and one `close`. */
   readonly role: 'part' | 'close';
+  /**
+   * On a close: whether its unit holds every part it needs, judged by the server once each op of
+   * the unit passed its own rule and was folded (a delivery has each of its lines in stock). Throws
+   * a rule refusal when one is missing; the whole unit is then refused.
+   */
+  whole?(
+    close: SignedOperation,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+    db: Kysely<any>,
+  ): Promise<void>;
 }
 
-/** A run of ops forming one unit: `ops[start..end]`, both inclusive. */
+/**
+ * A run of ops forming one unit: `ops[start..end]`, both inclusive. `carried` are the indices
+ * inside it of ops that are not of the unit (another type the same command wrote between them).
+ */
 export interface UnitSpan {
   readonly start: number;
   readonly end: number;
   readonly complete: boolean;
+  readonly carried: readonly number[];
 }
 
 type UnitOp = Pick<SignedOperation, 'type' | 'entityId' | 'payload'>;
@@ -49,28 +67,42 @@ export function findUnits<Op extends UnitOp>(
   unitFor: (type: string) => OperationUnit | undefined,
   adjacent: (previous: Op, next: Op) => boolean = () => true,
 ): UnitSpan[] {
+  interface Open {
+    start: number;
+    end: number;
+    key: string;
+    part: boolean;
+    close: boolean;
+    carried: number[];
+  }
   const spans: UnitSpan[] = [];
-  let open: { start: number; key: string; part: boolean; close: boolean } | null = null;
-  const shut = (end: number) => {
-    if (open !== null) spans.push({ start: open.start, end, complete: open.part && open.close });
+  let open: Open | null = null as Open | null;
+  const shut = () => {
+    if (open !== null) {
+      const { start, end, part, close, carried } = open;
+      spans.push({ start, end, complete: part && close, carried: carried.filter((i) => i < end) });
+    }
     open = null;
   };
   ops.forEach((op, index) => {
+    const previous = ops[index - 1];
+    if (open !== null && (previous === undefined || !adjacent(previous, op))) shut();
     const unit = unitFor(op.type);
     const key = unit === undefined ? null : keyOf(unit, op);
     if (unit === undefined || key === null) {
-      shut(index - 1);
+      // Kept only if more of the open unit follows it in the same command.
+      open?.carried.push(index);
       return;
     }
-    const previous = ops[index - 1];
-    if (open === null || open.key !== key || previous === undefined || !adjacent(previous, op)) {
-      shut(index - 1);
-      open = { start: index, key, part: false, close: false };
+    if (open === null || open.key !== key) {
+      shut();
+      open = { start: index, end: index, key, part: false, close: false, carried: [] };
     }
+    open.end = index;
     if (unit.role === 'part') open.part = true;
     else open.close = true;
   });
-  shut(ops.length - 1);
+  shut();
   return spans;
 }
 
