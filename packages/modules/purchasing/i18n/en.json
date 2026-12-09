@@ -543,6 +543,9 @@
     "save": "Make {count} order drafts",
     "footer": "Nothing goes to suppliers yet. Quantities can be changed on the drafts.",
     "done": "{count} order drafts made.",
-    "leadShort": "Enough to reach minimum stock, less what is already ordered."
+    "leadShort": "Enough to reach minimum stock, less what is already ordered.",
+    "toDraft": "Added to draft {number}",
+    "saveInto": "Save to {count} draft orders",
+    "doneInto": "{count} draft orders saved."
   }
 }

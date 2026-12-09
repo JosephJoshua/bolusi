@@ -35,6 +35,23 @@ export interface RestockGroup {
   readonly supplierId: string;
   readonly supplierName: string;
   readonly lines: readonly RestockLine[];
+  /** A draft not yet sent to this supplier: the parts are added to it rather than to a new one. */
+  readonly draft: { readonly orderId: string; readonly orderNumber: string } | null;
+}
+
+/** Under a supplier's name when its parts go onto a draft already started ("Ditambahkan ke draf …"). */
+export function restockGroupCaption(group: RestockGroup): string | null {
+  return group.draft === null
+    ? null
+    : tp('purchasing.restock.toDraft', { number: group.draft.orderNumber });
+}
+
+/** The save button: "Buat 2 draf pesanan", or "Simpan ke 2 draf pesanan" when one is added to. */
+export function restockSaveLabel(plan: RestockPlan | null): string {
+  const count = plan?.groups.length ?? 0;
+  return plan?.groups.some((group) => group.draft !== null) === true
+    ? tp('purchasing.restock.saveInto', { count })
+    : tp('purchasing.restock.save', { count });
 }
 
 export interface RestockPlan {
@@ -77,16 +94,38 @@ async function restockPlan(
     if (group.lines.length < MAX_ORDER_LINES) group.lines.push(restock);
     groups.set(part.supplierId, group);
   }
+  // The newest draft to each supplier, if any: listed newest first.
+  const drafts = new Map<string, { orderId: string; orderNumber: string }>();
+  if (groups.size > 0) {
+    const open = await purchasing.query('listOrders', {
+      filter: 'open',
+      stages: ['draft'],
+      supplierIds: [...groups.keys()],
+      limit: 100,
+    });
+    for (const order of open.rows) {
+      if (!drafts.has(order.supplierId)) {
+        drafts.set(order.supplierId, { orderId: order.id, orderNumber: order.orderNumber });
+      }
+    }
+  }
   return {
     groups: [...groups.entries()]
-      .map(([supplierId, group]) => ({ supplierId, ...group }))
+      .map(([supplierId, group]) => ({
+        supplierId,
+        ...group,
+        draft: drafts.get(supplierId) ?? null,
+      }))
       .sort((a, b) => a.supplierName.localeCompare(b.supplierName)),
     unknown,
   };
 }
 
-/** Makes one order draft per supplier group; `onDone` gets how many it made. */
-export function useMakeRestockDrafts(onDone: (count: number) => void): {
+/**
+ * Puts each supplier group on an order draft: the one already started for that supplier, adding to
+ * a part it has, or a new one. `onDone` gets what to say about it.
+ */
+export function useMakeRestockDrafts(onDone: (done: string) => void): {
   readonly runner: ActionRunner;
   readonly make: (groups: readonly RestockGroup[]) => void;
 } {
@@ -97,21 +136,52 @@ export function useMakeRestockDrafts(onDone: (count: number) => void): {
     make: (groups) => {
       void runner
         .run(async () => {
-          let made = 0;
+          let added = false;
           for (const group of groups) {
-            await runtime.run('draftOrder', {
-              supplierId: group.supplierId,
-              note: null,
-              lines: group.lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+            const lines = group.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+            const draft =
+              group.draft === null
+                ? undefined
+                : (await runtime.query('getOrder', { orderId: group.draft.orderId })).rows[0];
+            if (draft === undefined || draft.status !== 'draft') {
+              await runtime.run('draftOrder', {
+                supplierId: group.supplierId,
+                note: null,
+                lines,
+                place: false,
+              });
+              continue;
+            }
+            await runtime.run('editOrder', {
+              orderId: draft.id,
+              supplierId: draft.supplierId,
+              note: draft.note,
+              lines: mergeLines(draft.lines, lines),
               place: false,
             });
-            made += 1;
+            added = true;
           }
-          return made;
+          return tp(added ? 'purchasing.restock.doneInto' : 'purchasing.restock.done', {
+            count: groups.length,
+          });
         })
-        .then((made) => {
-          if (made !== undefined) onDone(made);
+        .then((done) => {
+          if (done !== undefined) onDone(done);
         });
     },
   };
+}
+
+/** A draft's lines with the restock's added: more of a part it has, the rest after, within its limit. */
+export function mergeLines(
+  had: readonly { readonly itemId: string; readonly qty: number }[],
+  more: readonly { readonly itemId: string; readonly qty: number }[],
+): { itemId: string; qty: number }[] {
+  const lines = had.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+  for (const line of more) {
+    const same = lines.find((one) => one.itemId === line.itemId);
+    if (same !== undefined) same.qty += line.qty;
+    else if (lines.length < MAX_ORDER_LINES) lines.push({ ...line });
+  }
+  return lines;
 }

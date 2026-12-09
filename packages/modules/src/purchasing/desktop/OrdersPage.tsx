@@ -645,11 +645,11 @@ export function OrdersPage({
       ) : task === 'restock' ? (
         <RestockDialog
           onClose={() => setTask('none')}
-          onDone={(count) => {
+          onDone={(done) => {
             setTask('none');
             // The drafts wait among the running orders, to check and send.
             onFilterChange('open');
-            toast?.({ message: tp('purchasing.restock.done', { count }) });
+            toast?.({ message: done });
           }}
         />
       ) : null}

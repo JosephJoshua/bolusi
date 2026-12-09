@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import type { RestockPartRow } from '../src/purchasing/restock.js';
+import { mergeLines } from '../src/purchasing/restock-form.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -91,5 +92,26 @@ describe('restockParts', () => {
     const h = await openRepairHarness(7802);
     open.push(h);
     await expect(h.purchasingQuery('restockParts', { itemIds: [] }, h.cashierId)).rejects.toThrow();
+  });
+});
+
+describe('adding to a draft already started', () => {
+  test('a part it has gets more; the others go after it', () => {
+    expect(
+      mergeLines(
+        [
+          { itemId: 'a', qty: 2 },
+          { itemId: 'b', qty: 1 },
+        ],
+        [
+          { itemId: 'b', qty: 3 },
+          { itemId: 'c', qty: 5 },
+        ],
+      ),
+    ).toEqual([
+      { itemId: 'a', qty: 2 },
+      { itemId: 'b', qty: 4 },
+      { itemId: 'c', qty: 5 },
+    ]);
   });
 });

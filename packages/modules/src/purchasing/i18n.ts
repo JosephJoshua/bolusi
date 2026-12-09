@@ -477,6 +477,9 @@ export const PURCHASING_KEYS = [
   'purchasing.restock.save',
   'purchasing.restock.footer',
   'purchasing.restock.done',
+  'purchasing.restock.toDraft',
+  'purchasing.restock.saveInto',
+  'purchasing.restock.doneInto',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];

@@ -8,6 +8,8 @@ import { tp } from '../i18n.js';
 import { discardCopy } from './dialogs.js';
 import {
   restockCaption,
+  restockGroupCaption,
+  restockSaveLabel,
   useMakeRestockDrafts,
   useRestockPlan,
   type RestockLine,
@@ -18,8 +20,8 @@ export function RestockDialog({
   onDone,
 }: {
   readonly onClose: () => void;
-  /** Gets how many drafts were made. */
-  readonly onDone: (count: number) => void;
+  /** Gets what to say about the drafts saved. */
+  readonly onDone: (done: string) => void;
 }): React.JSX.Element {
   const query = useRestockPlan(0);
   const { runner, make } = useMakeRestockDrafts(onDone);
@@ -34,7 +36,7 @@ export function RestockDialog({
       dirty={false}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={tp('purchasing.restock.save', { count })}
+      submitLabel={restockSaveLabel(plan)}
       onSubmit={() => plan !== null && make(plan.groups)}
       submitDisabled={count === 0}
       hint={
@@ -56,6 +58,14 @@ export function RestockDialog({
                 title={group.supplierName}
                 testId={`${testId}.group.${group.supplierId}`}
               >
+                {restockGroupCaption(group) === null ? null : (
+                  <p
+                    className="-mt-1 text-small text-text-muted"
+                    data-testid={`${testId}.group.${group.supplierId}.draft`}
+                  >
+                    {restockGroupCaption(group)}
+                  </p>
+                )}
                 <Lines lines={group.lines} testId={`${testId}.group.${group.supplierId}`} />
               </Section>
             ))}
