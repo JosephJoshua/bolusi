@@ -47,6 +47,10 @@ export interface TransferArrivalRow {
     readonly name: string;
     readonly qty: number;
   }[];
+  /** Set once an owner of the receiving store voided it: it no longer counts as arrived. */
+  readonly voidedAt: number | null;
+  readonly voidedByName: string | null;
+  readonly voidReason: string | null;
 }
 
 export interface TransferSettlementRow {
@@ -216,7 +220,9 @@ export async function getTransferHandler(
   const names = await userNames(qctx.db, [
     head.sentBy,
     head.cancelledBy,
-    ...arrivals.map((row) => row.userId),
+    ...arrivals.flatMap((row) =>
+      row.voidedBy === null ? [row.userId] : [row.userId, row.voidedBy],
+    ),
     ...settlements.map((row) => row.userId),
   ]);
   const row: TransferDetailRow = {
@@ -239,6 +245,9 @@ export async function getTransferHandler(
           name: itemName.get(line.itemId) ?? '',
           qty: Number(line.qty),
         })),
+      voidedAt: arrival.voidedAt === null ? null : Number(arrival.voidedAt),
+      voidedByName: arrival.voidedBy === null ? null : (names.get(arrival.voidedBy) ?? null),
+      voidReason: arrival.voidReason,
     })),
     settlements: settlements.map((settlement) => ({
       id: settlement.id,

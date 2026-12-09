@@ -9,6 +9,8 @@ import { mulberry32, noblePort, randomBytes as prngBytes, opRowOf } from '@bolus
 import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
 
 import {
+  AUTH_PERMISSION,
+  authModule,
   assemblePermissionRegistry,
   bytesToBase64,
   bytesToHex,
@@ -91,7 +93,7 @@ export interface RepairHarness {
     op: SignedOperation,
     withinLimit?: (userId: string, permissionId: string, amount: number) => Promise<boolean>,
     /** Who holds what instead, and the server's clock (none: judged as a device does). */
-    extra?: Partial<Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt'>>,
+    extra?: Partial<Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt' | 'bySystem'>>,
   ) => Promise<void>;
   readonly tenantId: string;
   readonly storeId: string;
@@ -276,6 +278,8 @@ export async function openRepairHarness(
       payModule as unknown as ModulePermissionManifest,
       salesModule as unknown as ModulePermissionManifest,
       platformModule as unknown as ModulePermissionManifest,
+      // Its permissions only: who is an owner (core auth/staff.ts OWNER_POWER_PERMISSIONS).
+      authModule as unknown as ModulePermissionManifest,
     ]),
     {
       load: () =>
@@ -325,6 +329,8 @@ export async function openRepairHarness(
                   ...Object.values(S),
                   PLATFORM_PERMISSION.manageSearchWords,
                   PLATFORM_PERMISSION.readSearchWords,
+                  // An owner's power over people (core auth/staff.ts OWNER_POWER_PERMISSIONS).
+                  AUTH_PERMISSION.userCreate,
                 ],
                 'tenant',
               ),
@@ -345,6 +351,7 @@ export async function openRepairHarness(
                 P.setUncollectedDays,
                 P.warrantyException,
                 P.releaseDevice,
+                AUTH_PERMISSION.userCreate,
                 // Categories are the business owner's alone (a tenant-wide permission).
                 ...Object.values(I).filter((id) => id !== I.manageCategories),
                 ...Object.values(M).filter(

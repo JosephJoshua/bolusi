@@ -1,10 +1,12 @@
 // One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
-// damaged parts to Rusak and back, and archiving or restoring the item. The screens only draw them.
+// damaged parts to Rusak and back, archiving or restoring the item, and its Modal awal. The screens only draw them.
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import { countNeedsReason } from './constants.js';
+import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../shared/rupiah.js';
+
+import { countNeedsReason, MAX_UNIT_COST } from './constants.js';
 import { ti } from './i18n.js';
 import { itemDetails, type ItemDetailRow, type ItemRow } from './queries.js';
 import { useInventoryRuntime } from './runtime.js';
@@ -167,6 +169,49 @@ export function useArchiveItem(onDone: (archived: boolean) => void): {
         .run(() => runtime.run('editItem', { itemId: row.id, archived, ...itemDetails(row) }))
         .then((result) => {
           if (result !== undefined) onDone(archived);
+        });
+    },
+  };
+}
+
+export interface OpeningCostForm {
+  readonly runner: ActionRunner;
+  /** The typed amount, grouped as rupiah. */
+  readonly text: string;
+  readonly setText: (text: string) => void;
+  /** The amount, or null while nothing usable is typed. */
+  readonly unitCost: number | null;
+  /** A save was tried with no amount. */
+  readonly missing: boolean;
+  readonly save: () => void;
+}
+
+/** Modal awal: what the part's counted stock cost a piece, for an owner to type once. */
+export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [digits, setDigits] = useState('');
+  const [missing, setMissing] = useState(false);
+  const unitCost = parseRupiah(digits, MAX_UNIT_COST);
+  return {
+    runner,
+    text: rupiahFieldText(digits, MAX_UNIT_COST),
+    setText: (next) => {
+      if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
+      setDigits(next.replace(/\D/g, ''));
+      setMissing(false);
+    },
+    unitCost,
+    missing,
+    save: () => {
+      if (unitCost === null) {
+        setMissing(true);
+        return;
+      }
+      void runner
+        .run(() => runtime.run('setOpeningCost', { itemId, unitCost }))
+        .then((result) => {
+          if (result !== undefined) onDone();
         });
     },
   };

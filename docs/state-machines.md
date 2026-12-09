@@ -50,28 +50,44 @@ stateDiagram-v2
   handedOver --> cancelled: handover_reversed (cancelled one)
   repaired --> released: device_released (owner, past the store's days, reason + photo)
   cancelled --> released
+  cancelled --> received: ticket_reopened (owner, in store, never handed over, nothing charged)
+  cancelled --> in_repair: ticket_reopened (to the outcome before the cancel)
+  cancelled --> waiting_for_parts: ticket_reopened
+  cancelled --> repaired: ticket_reopened
+  received --> lost: device_lost (owner, in store or Tidak ditemukan, reason)
+  in_repair --> lost
+  waiting_for_parts --> lost
+  repaired --> lost
+  cancelled --> lost
 ```
 
 `handedOver` is `location = returned`; the outcome stays `repaired` or
 `cancelled`. **Lepas HP** (`location = released`) is final: an owner lets go
 of a finished phone that waited the store's not-collected days. Nothing is
-charged and a DP stays with the store; no step follows it. Every work step needs `location = in_store` and not cancelled
+charged and a DP stays with the store; no step follows it. **HP hilang**
+(`location = lost`) is final the same way, for a phone truly gone (stolen,
+handed to the wrong person), from any status while it is in the store; it keeps
+the outcome it had, and ends the Tidak ditemukan flag. **Buka lagi**
+(`repair.ticket_reopened`) takes a cancel back to the outcome before it, from
+history, clearing the cancel and its fee. Every work step needs `location = in_store` and not cancelled
 (`requireOpen`).
 
-| Step                    | Server rule demands                                                          | Screen offers it when                      |
-| ----------------------- | ---------------------------------------------------------------------------- | ------------------------------------------ |
-| Ambil (claim)           | open; not already yours; v2 names whom it takes from                         | open, not yours, not repaired              |
-| Ganti teknisi           | open; new person holds `repair.work`                                         | open + assign                              |
-| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo          | same three outcomes                        |
-| Tunggu sparepart        | received or in repair                                                        | same                                       |
-| Selesai                 | in repair; an after photo since the last start; author holds it (takes over) | in repair                                  |
-| Ubah harga / usul harga | open; owner permission for anything lowering the bill                        | open; counter changes, technician proposes |
-| Batalkan                | open; never handed over before; fee not below the store's beyond limit       | open, never handed over                    |
-| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed     | same                                       |
-| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it      | same                                       |
-| Ubah biaya batal        | cancelled; fee not below what was charged                                    | cancelled + cancel permission              |
-| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only    | same (Belum diambil)                       |
-| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min               | the toast after that change                |
+| Step                    | Server rule demands                                                           | Screen offers it when                      |
+| ----------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
+| Ambil (claim)           | open; not already yours; v2 names whom it takes from                          | open, not yours, not repaired              |
+| Ganti teknisi           | open; new person holds `repair.work`                                          | open + assign                              |
+| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo           | same three outcomes                        |
+| Tunggu sparepart        | received or in repair                                                         | same                                       |
+| Selesai                 | in repair; an after photo since the last start; author holds it (takes over)  | in repair                                  |
+| Ubah harga / usul harga | open; owner permission for anything lowering the bill                         | open; counter changes, technician proposes |
+| Batalkan                | open; never handed over before; fee not below the store's beyond limit        | open, never handed over                    |
+| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed      | same                                       |
+| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it       | same                                       |
+| Ubah biaya batal        | cancelled; fee not below what was charged                                     | cancelled + cancel permission              |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only     | same (Belum diambil)                       |
+| HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason           | same                                       |
+| Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited | same                                       |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                | the toast after that change                |
 
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the
@@ -91,13 +107,16 @@ stateDiagram-v2
   waiting --> approved: approved (not the asker, within limit; runs the action)
   waiting --> rejected: rejected (not the asker)
   waiting --> withdrawn: withdrawn (asker only)
+  approved --> withdrawn: permit not used yet (asker only)
   waiting --> closed: target changed (derived on read)
 ```
 
 Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon. One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
-moved on reads as closed and the server refuses answering it.
+moved on reads as closed and the server refuses answering it. A permit (cash out,
+Bayar nanti) decides nothing when approved; its asker can still take it back
+until it is used (`openPermit`), so an unused cash-out leaves Kas.
 
 ## Buying, bills and returns
 
@@ -109,13 +128,15 @@ stateDiagram-v2
   ordered --> partial: a delivery, something still to come
   partial --> received: everything came
   ordered --> received
-  partial --> over: a line came over its quantity
+  partial --> over: everything came, a line over its quantity
+  ordered --> over
   ordered --> cancelled: nothing more to wait for
   partial --> cancelled
 ```
 
-`partial`, `received` and `over` are folded from deliveries; two phones
-receiving offline never clash. A delivery recorded before a cancel still counts.
+`partial`, `received` and `over` are folded from deliveries (`orderStage`); two
+phones receiving offline never clash. An order stays `partial` while anything is
+still to come, even when another line already came over (`cameOver` flags it). A delivery recorded before a cancel still counts.
 A delivery that brings a part above the order is flagged by the server
 (`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
 order offers "Retur kelebihan", a return prefilled with the extra.
@@ -123,6 +144,21 @@ Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
 nota photos and counts a delivery in; prices, nota reading and every other order
 step stay with whoever buys.
 
+- **Price of a delivery:** a buyer types it, a bill save writes its landed
+  cost, or, for a delivery counted in after its bill, the server records the
+  bill's price itself (`apps/server/src/sync/stock-pricing.ts`, signed by the
+  system device; `stockCostedRule` accepts the system author only at that price).
+- **Modal awal:** counted stock with no cost in its store gets one price
+  from whoever reads costs, on its first count (`inventory.opening_cost_set`);
+  refused once the part has any cost there.
+- **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids the
+  newest standing delivery with a reason: one `inventory.receipt_reversed` per
+  part first, then `purchasing.receipt_voided`, whose rule requires every
+  reversal (`notReversed`) and a reason. The reversals and the void are one
+  unit: the server takes them together or refuses them all. It stays in the history, no longer
+  counts toward the order's stage, and its price leaves the average (the fold
+  treats it as never priced) and no longer blocks Modal awal. Refused
+  (`stockMovedOn`) while the store holds fewer than it brought, then or now.
 - **Bill:** `open` → `void` (owner). Payments on a voided bill become the
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
@@ -138,6 +174,12 @@ Folded per part: sent − arrived − back − written off + found. Stage:
 settlement). The receiving store receives; only the sending owner settles
 `missing` (back on the shelf or written off) and `over` (arrived after all).
 `over` transfers are listed in Perlu dicek for whoever settles them.
+An arrival is priced by the server at the sender's average when the part left
+(`transfers/sources.ts` `arrivalCost`, written by `sync/stock-pricing.ts`).
+An owner of the receiving store can void an arrival with a reason
+(`inventory.receipt_reversed` first, then `inventory.transfer_arrival_voided`): it no
+longer counts as arrived, so the transfer goes back to `sent` or `partial`, and
+its parts leave stock; refused once they moved on, as a delivery's void.
 
 ## Stock opname
 
@@ -151,7 +193,9 @@ stateDiagram-v2
   submitted --> approved: approved within stock loss limit, not by a counter (owners excepted)
 ```
 
-A count made offline before submit still lands while `submitted`. Approval posts
+A count made offline before submit still lands while `submitted`. The loss is
+valued at average cost; a store device without costs saves a Manajer's approval
+and the server judges the limit (a refusal shows under sync problems). Approval posts
 one `stock_adjusted` per changed part; an approved opname missing some shows as
 "belum diterapkan" in Perlu dicek.
 
@@ -161,9 +205,14 @@ Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
 ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
 voided until a later count of its drawer is settled. A count records what was
-counted; an owner's adjustment settles that count once. Kasbon, its repayments
-and a month's pay each post with their pay record under the same id and are
-voided as a pair.
+counted (a blind count counted again keeps its first checked figure,
+`first_counted`, for the owner); an owner's adjustment settles that count once. Kasbon, its repayments,
+a month's pay and a supplier payment each post with their record under the same
+id and are voided as a pair. The money goes first and its record's rule requires
+it (same amount, account and author; a cancel needs the money's cancel), so a
+record pushed alone is refused; the money alone is held to the record's
+permission and limit. A month's pay and the installment held back from it go
+the other way: the record first, and the money only as it says.
 
 **QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
 check records the payment as the system device), `cancelled` by the counter

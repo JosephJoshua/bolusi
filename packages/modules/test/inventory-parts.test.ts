@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { countLowersStock } from '../src/inventory/rules.js';
+import { canTakeParts, canUseParts } from '../src/repair/flows.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -556,6 +557,33 @@ describe('when parts may move', () => {
     await h.run('markWaitingForParts', { ticketId: s.ticketId, note: 'LCD salah' }, h.technicianId);
     await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use: s.use }, h.technicianId);
     expect(await onHand(h, lcd)).toBe(2);
+  });
+
+  test('a part taken before a start was undone can still go back, but no new one is taken', async () => {
+    const h = await harness(6403);
+    const lcd = await addItem(h, 'LCD', 3);
+    const s = await inWork(h);
+    await h.runInventory('takePart', { itemId: lcd, qty: 2, use: s.use }, h.technicianId);
+    await h.run(
+      'undoChange',
+      { ticketId: s.ticketId, change: 'repair.work_started' },
+      h.technicianId,
+    );
+    await expectRefused(
+      h.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, h.cashierId),
+      'INVALID_TRANSITION',
+      'repair.refusal.partsNotInWork',
+    );
+    // The screens offer the same: putting back, not taking.
+    const row = (await h.query('getTicket', { ticketId: s.ticketId }, h.ownerId)).rows[0];
+    const cashier = (id: string) => h.hasPermission(h.cashierId, id);
+    expect(canUseParts(row, h.cashierId, cashier)).toBe(true);
+    expect(canTakeParts(row, h.cashierId, cashier)).toBe(false);
+    // The counter puts one back, an owner the other.
+    await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use: s.use }, h.cashierId);
+    await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use: s.use }, h.storeOwnerId);
+    expect(await onHand(h, lcd)).toBe(3);
+    expect(await out(h, s, lcd)).toBe(0);
   });
 
   test('nobody, not even an owner, draws parts for a servisan before work starts', async () => {

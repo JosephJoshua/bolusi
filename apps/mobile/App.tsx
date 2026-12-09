@@ -126,7 +126,10 @@ import {
   type MutablePushCategory,
 } from '@bolusi/device/models/settings/model';
 import { channelId } from './src/bootstrap/notifications.js';
-import { openNotificationSettings } from './src/push/notification-settings.js';
+import {
+  openAppNotificationSettings,
+  openNotificationSettings,
+} from './src/push/notification-settings.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -169,6 +172,7 @@ import {
   managesCategories,
   managesPaymentMethods,
   opensKas,
+  recordsCosts,
   type CostPrefill,
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
@@ -312,6 +316,8 @@ export interface AppProps {
   readonly canUnlock: boolean;
   /** May the signed-in person decide conflicts (`platform.conflict_acknowledge`)? Absent: no. */
   readonly canDecideConflicts?: boolean | undefined;
+  /** May the signed-in person decide some kind of approval request? Absent: no. */
+  readonly canDecideApprovals?: boolean | undefined;
   /**
    * The device directory as owner-unlock targets (task 186b), each with a caller-derived `lockedOut`
    * flag. Loaded on demand when the Unlock screen opens (the effect below), so the owner sees the
@@ -689,11 +695,15 @@ export default function App(props: AppProps): React.JSX.Element {
     readonly tap: number;
   } | null>(null);
   const summaryTaps = useRef(0);
+  // An approval request's notification opens Perlu dicek on that request, once per tap.
+  const [approvalOpen, setApprovalOpen] = useState<{ readonly requestId: string } | null>(null);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
       if (day !== undefined) summaryTaps.current += 1;
       setSummaryOpen(day === undefined ? null : { day, tap: summaryTaps.current });
+      const requestId = pushRoute.approvalRequestId;
+      setApprovalOpen(requestId === undefined ? null : { requestId });
       setRoute(pushRoute.route);
     }
   }, [pushRoute]);
@@ -997,6 +1007,8 @@ export default function App(props: AppProps): React.JSX.Element {
   // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
   const showsDrawer = moneyRuntime !== null && opensKas(moneyRuntime);
   const showsKas = showsDrawer || (payRuntime !== null && opensPay(payRuntime));
+  // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
+  const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
   // "Gaji saya": for everyone paid here, where the device can ask the server.
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
@@ -1053,6 +1065,13 @@ export default function App(props: AppProps): React.JSX.Element {
       setHomeTab({ userId: currentUser?.id ?? '', tab: next, returnTo }),
     [currentUser],
   );
+  // A tapped approval notification shows Perlu dicek, which opens the request; someone who
+  // cannot answer requests here stays where their day starts.
+  useEffect(() => {
+    if (approvalOpen === null) return;
+    if (showsAttention) selectTab('attention');
+    else setApprovalOpen(null);
+  }, [approvalOpen, showsAttention, selectTab]);
   // Back from a place another one opened goes back to that one (Perlu dicek); else the first place.
   const backTab: HomeTab =
     homeTab.returnTo !== null && homeTabs.includes(homeTab.returnTo) ? homeTab.returnTo : startTab;
@@ -1575,18 +1594,23 @@ export default function App(props: AppProps): React.JSX.Element {
                       <SettingsScreen
                         locale={props.locale}
                         onSelectLocale={props.onSelectLocale}
-                        onOpenNotificationSettings={(category: MutablePushCategory) =>
-                          openNotificationSettings(channelId(category))
+                        onOpenNotificationSettings={(category: MutablePushCategory | null) =>
+                          category === null
+                            ? openAppNotificationSettings()
+                            : openNotificationSettings(channelId(category))
                         }
-                        // Data that needs an owner's decision is for whoever can decide it; the
-                        // evening summary is told to owners who ask Tanya AI.
+                        // Data that needs an owner's decision, and a request waiting for a decision,
+                        // are for whoever can decide them; the evening summary is told to owners who
+                        // ask Tanya AI.
                         notificationCategories={MUTABLE_PUSH_CATEGORIES.filter((category) =>
                           category === 'conflict'
                             ? props.canDecideConflicts === true
-                            : category !== 'summary' ||
-                              (props.assistant !== undefined &&
-                                props.repair !== undefined &&
-                                landsOnBeranda(props.repair)),
+                            : category === 'approval'
+                              ? props.canDecideApprovals === true
+                              : category !== 'summary' ||
+                                (props.assistant !== undefined &&
+                                  props.repair !== undefined &&
+                                  landsOnBeranda(props.repair)),
                         )}
                         device={props.deviceInfo}
                         currentUser={currentUser}
@@ -1875,7 +1899,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         // saved: a store cost on Kas, a supplier order on Barang's Belanja, a
                         // message to a customer in WhatsApp.
                         draftOpeners={{
-                          ...(showsKas
+                          ...(recordsCost
                             ? {
                                 'money.cost': (draft, from) => {
                                   askNonce.current += 1;
@@ -2192,6 +2216,8 @@ export default function App(props: AppProps): React.JSX.Element {
                                   avatar={homeAvatar}
                                   onOpen={openFromAttention}
                                   onOpenSyncStatus={openSyncStatus}
+                                  openRequestId={approvalOpen?.requestId}
+                                  onOpenedRequest={() => setApprovalOpen(null)}
                                 />
                               </ShellTabsProvider>
                             </View>

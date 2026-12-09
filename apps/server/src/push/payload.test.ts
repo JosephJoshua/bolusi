@@ -7,6 +7,7 @@ import { pushChannelId } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import {
+  composeApproval,
   composeConflict,
   composeDevice,
   composeSync,
@@ -23,6 +24,7 @@ beforeAll(() => {
 
 const CONFLICT_ID = '018f4e2a-1111-7abc-8def-000000000001';
 const DEVICE_ID = '018f4e2a-2222-7abc-8def-000000000002';
+const REQUEST_ID = '018f4e2a-3333-7abc-8def-000000000003';
 
 /** Serialize what actually goes on the wire: the recipient token + the composed push. */
 function wire(push: ComposedPush): string {
@@ -115,6 +117,8 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push ยง4; security-guide ย
       composeConflict(CONFLICT_ID, 'en'),
       composeDevice(DEVICE_ID, 'id'),
       composeDevice(DEVICE_ID, 'en'),
+      composeApproval(REQUEST_ID, 'id'),
+      composeApproval(REQUEST_ID, 'en'),
     ]) {
       expect(validateComposedPush(push).success).toBe(true);
     }
@@ -146,6 +150,29 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push ยง4; security-guide ย
       title: 'leaked',
     } as unknown as ComposedPush);
     expect(zComposedPush.safeParse(syncWithTitle).success).toBe(false);
+
+    // What an approval asks (an amount, a reason) never rides along with its request id.
+    const approvalWithAmount = auditView({
+      data: {
+        category: 'approval',
+        route: 'approvals',
+        params: { requestId: REQUEST_ID, amount: 500_000 },
+      },
+      title: 't',
+      body: 'b',
+      channelId: 'bolusi.approval',
+    } as unknown as ComposedPush);
+    expect(zComposedPush.safeParse(approvalWithAmount).success).toBe(false);
+  });
+
+  test('approval carries exactly route "approvals", params {requestId}, channelId "bolusi.approval"', () => {
+    const push = composeApproval(REQUEST_ID, 'id');
+    expect(push.data).toEqual({
+      category: 'approval',
+      route: 'approvals',
+      params: { requestId: REQUEST_ID },
+    });
+    expect((push as { channelId: string }).channelId).toBe(pushChannelId('approval'));
   });
 
   test("SEC-RT-03 (push leg): business-data ceiling โ€” an entity's distinctive strings never reach the wire", () => {

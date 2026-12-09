@@ -35,12 +35,14 @@
     "storePricesSet": "Store prices changed",
     "priceMarginSet": "Minimum margin changed",
     "priceCostKept": "Price kept",
-    "pricePartSet": "Margin part set",
+    "pricePartSet": "Margin reference part changed",
     "pickupReminded": "Customer reminded",
     "reviewAsked": "Review asked for",
     "storeRemindersChanged": "Customer reminders changed",
     "deviceReleased": "Phone released",
-    "storeLateDaysChanged": "Late-work limit changed"
+    "storeLateDaysChanged": "Late-work limit changed",
+    "deviceLost": "Phone lost",
+    "ticketReopened": "Servisan reopened"
   },
   "action": {
     "applyPrice": "Apply price change",
@@ -74,7 +76,9 @@
     "correctDetails": "Edit details",
     "undoHandover": "Undo handover",
     "changeCancelFee": "Change cancellation bill",
-    "release": "Release phone"
+    "release": "Release phone",
+    "markLost": "Mark phone lost",
+    "reopenCancelled": "Reopen"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -304,8 +308,8 @@
     "released": "Photo when released"
   },
   "price": {
-    "amount": "Amount (Rp)",
-    "discountAmount": "Discount (Rp)",
+    "amount": "Amount",
+    "discountAmount": "Discount",
     "paid": "Paid",
     "decisionNote": "Note (optional)",
     "description": "Description",
@@ -338,7 +342,7 @@
     "refundDue": "To give back",
     "refundVia": "Give back by {method}",
     "refundCash": "Give back in cash",
-    "newTotal": "Total becomes {from} → {to}",
+    "newTotal": "Total {from} → {to}",
     "reduced": "Bill reduced",
     "billed": "Bill",
     "givenBack": "Given back",
@@ -389,7 +393,8 @@
     "repaired": "Repaired",
     "returned": "Returned",
     "waitingForParts": "Waiting for parts",
-    "released": "Released"
+    "released": "Released",
+    "lost": "Lost"
   },
   "ticket": {
     "history": "History",
@@ -569,7 +574,8 @@
     "proposalDeclined": "This price change was already declined on another device.",
     "proposalPending": "A new price change needs confirming. Check it before handing the phone back.",
     "changed": "This repair was just changed on another device, so this step can’t go on.",
-    "released": "This phone was just released on another device."
+    "released": "This phone was just released on another device.",
+    "lost": "This phone was just marked lost on another device."
   },
   "fees": {
     "title": "Cancellation fees",
@@ -628,8 +634,8 @@
       "customer": "Customer copy"
     },
     "terms": {
-      "intake": "This receipt must be presented to collect the device.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\nThe store is not liable for a device not collected within 30 days of notification.",
-      "handover": "The customer must inspect the device before leaving the store.\nThe warranty covers only the same fault and parts, on presentation of this slip.\nThe warranty is void if the seal is broken, the device was exposed to water or dropped, or it was opened by another party."
+      "intake": "This receipt must be presented to collect the phone.\nThe cost is an estimate. Any additional cost will be confirmed first.\nThe store is not liable for any loss of data.\nThe store is not liable for a phone not collected within 30 days of notification.",
+      "handover": "The customer must inspect the phone before leaving the store.\nThe warranty covers only the same fault and parts, on presentation of this slip.\nThe warranty is void if the seal is broken, the phone was exposed to water or dropped, or it was opened by another party."
     },
     "refund": "Still to give back",
     "refundVia": "Refunded by {method}",
@@ -676,8 +682,8 @@
     "correctTitle": "Change down payment",
     "change": "Change",
     "save": "Save down payment",
-    "amount": "Down payment (Rp)",
-    "newAmount": "Correct down payment (Rp)",
+    "amount": "Down payment",
+    "newAmount": "Correct down payment",
     "current": "Recorded down payment",
     "ofTotal": "Total {amount}",
     "reason": "Reason for the change",
@@ -725,6 +731,7 @@
     "copied": "Number copied",
     "copyPhone": "Copy phone number",
     "currency": "Rp",
+    "amountColumn": "Amount (Rp)",
     "done": {
       "handover": "Handed back to the customer."
     },
@@ -833,7 +840,9 @@
     "priceGrade": "This part grade is not in the repair settings.",
     "belowList": "The price is below the price list. A price comes down only with a discount.",
     "released": "This phone was already released.",
-    "notUncollected": "This phone has not waited past the uncollected days yet."
+    "notUncollected": "This phone has not waited past the uncollected days yet.",
+    "lost": "This phone is already marked lost.",
+    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas."
   },
   "paper": {
     "title": "Slip paper",
@@ -960,14 +969,16 @@
       "repaired": "Ready to collect",
       "cancelled": "Cancelled",
       "returned": "Collected",
-      "released": "Not collected"
+      "released": "Not collected",
+      "lost": "Phone lost"
     },
     "hint": {
       "estimate": "Expected by {date}",
       "ready": "Your phone is ready to collect. Please bring the slip.",
       "cancelled": "You can collect your phone at the store.",
       "returned": "Collected {date}",
-      "released": "The phone was not collected in time. Please contact the store."
+      "released": "The phone was not collected in time. Please contact the store.",
+      "lost": "Please contact the store to settle this."
     },
     "pending": {
       "title": "Needs your approval",
@@ -1078,7 +1089,9 @@
   "history": {
     "technician": "Technician: {name}",
     "fee": "Cancellation bill: {amount}",
-    "noFee": "Cancellation bill: no charge"
+    "noFee": "Cancellation bill: no charge",
+    "settlement": "Settled: {text}",
+    "reopenedTo": "Back to: {status}"
   },
   "cancelFee": {
     "title": "Cancellation bill",
@@ -1270,7 +1283,7 @@
       "newPrice": "New price",
       "apply": "Apply",
       "done": "{count} prices changed. Check, then save.",
-      "skipped": "{count} prices were left as they were because they would go to Rp 0 or below.",
+      "skipped": "{count} prices were left as they were because they would go to {zero} or below.",
       "hintList": "Applies to the prices the list shows now, and saves them at once.",
       "saved": "{count} prices changed.",
       "hintStore": "Applies to this store’s prices shown now, and saves them at once."
@@ -1364,6 +1377,23 @@
     "days": "Not finished after (days)",
     "intro": "Work waiting for a part is not counted.",
     "hint": "Enter 1 to 60 days."
+  },
+  "lost": {
+    "title": "Customer’s phone lost",
+    "submit": "Mark lost",
+    "explain": "The servisan is closed because the phone is lost. Nothing is charged, and this cannot be undone.",
+    "reason": "Reason",
+    "reasonHint": "For example: stolen, or handed to the wrong person",
+    "settlement": "How the customer was settled (optional)",
+    "settlementHint": "For example: replaced with a similar phone, down payment returned",
+    "downPayment": "A down payment of {amount} was paid. Give the customer money back through Kas.",
+    "done": "Servisan closed: phone lost."
+  },
+  "reopen": {
+    "title": "Reopen servisan?",
+    "explain": "The servisan goes back to {status}.",
+    "explainFee": "The cancellation bill of {amount} is removed and the servisan goes back to {status}.",
+    "done": "Servisan reopened."
   },
   "sheet": {
     "phone": "Phone no.",

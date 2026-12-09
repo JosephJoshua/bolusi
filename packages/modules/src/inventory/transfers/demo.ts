@@ -4,6 +4,7 @@
 import { DomainError } from '@bolusi/core';
 
 import type { MovementKind, SettlementOutcome } from '../constants.js';
+import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { MovementRow } from '../queries.js';
 import type { TransferDetailRow, TransferRow } from './queries.js';
 import { excessLines, lineState, transferActions, transferStage } from './state.js';
@@ -45,6 +46,7 @@ interface DemoTransfer {
     by: Who;
     note: string | null;
     lines: { itemId: string; qty: number }[];
+    voided?: { at: number; by: Who; reason: string | null };
   }[];
   readonly settlements: {
     id: string;
@@ -64,7 +66,10 @@ export interface DemoTransfersOptions {
     readonly transfer: string;
     readonly receive: string;
     readonly settle: string;
+    readonly voidReceipt: string;
   };
+  /** What this store has of a part now, so a void never leaves stock below zero. */
+  readonly onHand: (itemId: string) => number;
   /** A shelf movement, as the inventory demo records one. */
   readonly record: (
     itemId: string,
@@ -137,7 +142,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         { itemId: line.itemId, name: line.name, listed: line.qty, sent: line.sent },
         {
           arrived: total(
-            t.arrivals.flatMap((a) => a.lines),
+            t.arrivals.filter((a) => a.voided === undefined).flatMap((a) => a.lines),
             line.itemId,
           ),
           back: by('back', line.itemId),
@@ -190,6 +195,9 @@ export function demoTransfers(options: DemoTransfersOptions) {
         userName: a.by.name,
         note: a.note,
         lines: a.lines.map((line) => ({ ...line, name: nameOf(line.itemId) })),
+        voidedAt: a.voided?.at ?? null,
+        voidedByName: a.voided?.by.name ?? null,
+        voidReason: a.voided?.reason ?? null,
       })),
       settlements: newest(t.settlements).map((s) => ({
         id: s.id,
@@ -363,7 +371,32 @@ export function demoTransfers(options: DemoTransfersOptions) {
       for (const line of asked) {
         record(line.itemId, 'received', line.qty, {
           useKind: 'transfer_arrival',
-          useId: t.id,
+          useId: arrival.id,
+          useLabel: t.number,
+        });
+      }
+      return { arrivalId: arrival.id };
+    },
+    voidTransferArrival: (input) => {
+      const who = require(allow.voidReceipt);
+      const t = find(input['transferId']);
+      const arrival = t.arrivals.find((one) => one.id === input['arrivalId']);
+      if (arrival === undefined || t.to !== DEMO_STORE_ID) throw invalid('arrivalId', 'unknown');
+      if (arrival.voided !== undefined) {
+        throw INVENTORY_REFUSALS.refuse('alreadyVoided', { code: 'VALIDATION_FAILED' });
+      }
+      if (arrival.lines.some((line) => options.onHand(line.itemId) < line.qty)) {
+        throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
+      }
+      arrival.voided = {
+        at: Date.now(),
+        by: who,
+        reason: (input['reason'] as string | null | undefined) ?? null,
+      };
+      for (const line of arrival.lines) {
+        record(line.itemId, 'reversed', -line.qty, {
+          useKind: 'transfer_arrival',
+          useId: arrival.id,
           useLabel: t.number,
         });
       }

@@ -76,6 +76,8 @@ export interface PushHarness extends TestHarness {
     deviceId: string;
     userId?: string | null;
     token?: string;
+    /** The device is this user's own phone, so a push for them reaches it. */
+    personal?: boolean;
   }): Promise<void>;
   /** Insert/replace a `user_prefs` row (owner handle). */
   seedUserPrefs(row: { userId: string; tenantId: string; locale: string }): Promise<void>;
@@ -198,6 +200,13 @@ export async function makePushHarness(): Promise<PushHarness> {
     seedDeviceInTenant: (seed, tenant) => insertDevice(seed, tenant.tenantId, tenant.storeId),
     seedStore,
     async seedPushToken(row) {
+      if (row.personal === true && row.userId != null) {
+        await db
+          .updateTable('devices')
+          .set({ personalUserId: row.userId })
+          .where('id', '=', row.deviceId)
+          .execute();
+      }
       await db
         .insertInto('pushTokens')
         .values({

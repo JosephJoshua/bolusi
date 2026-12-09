@@ -1,7 +1,7 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
-import { formatDate, formatMoney } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useRef, useState } from 'react';
 
@@ -12,6 +12,7 @@ import {
   cashMoveCheck,
   drawerSourceLabel,
   NEW_CASH_COUNT,
+  recountCash,
   seesExpected,
   settleState,
   type CashCountForm,
@@ -21,10 +22,12 @@ import {
 export type { CostPrefill };
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import {
+  CASH_ACCOUNT,
   CASH_MOVE_KINDS,
   MAX_AMOUNT,
   MONEY_PERMISSION,
   hasCategory,
+  isCashOut,
   type CashMoveKind,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
@@ -74,17 +77,26 @@ export function useCashCount(onDone: () => void) {
     }
     if (noteMissing) return;
     void runner
-      .run(() => runtime.run('countCash', { counted: amount, note, drawer: cash.ref }))
+      .run(() =>
+        runtime.run('countCash', {
+          counted: amount,
+          firstCounted: form.firstCounted,
+          note,
+          drawer: cash.ref,
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
+  const recount = (): void => setForm(recountCash(form));
   return {
     runner,
     cash,
     drawer,
     form,
     setForm,
+    recount,
     note,
     setNote,
     view,
@@ -168,7 +180,22 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     to: to?.ref ?? null,
     category,
   });
-  const ask = cashOutAsk(runtime, { kind, amount }, cash.current);
+  // What this person already took out of this drawer as this kind today: the limit is for the day.
+  const drawerRef = cash.current?.ref ?? CASH_ACCOUNT;
+  const takenToday = useMoneyQuery(
+    async (rt) =>
+      isCashOut(kind)
+        ? ((await rt.query('cashedOutToday', { kind, drawer: drawerRef, at: Date.now() })).rows[0]
+            ?.total ?? 0)
+        : 0,
+    `cashedOutToday:${kind}:${drawerRef}`,
+  );
+  const ask = cashOutAsk(
+    runtime,
+    { kind, amount },
+    cash.current,
+    takenToday.status === 'ready' ? takenToday.data : 0,
+  );
   const blocked = ask.asking && !ask.mayAsk;
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
@@ -372,6 +399,7 @@ export function useSettleCount(count: CashCountRow, onDone: () => void) {
   const drawer = useDrawer(cash.ref);
   const [reason, setReason] = useState('');
   const { live, open } = settleState(drawer.status === 'ready' ? drawer.data.counts : null, count);
+  const counter = runtime.nameOf(live.countedBy);
   const submit = (): void => {
     if (reason.trim() === '' || !open) return;
     void runner
@@ -387,7 +415,17 @@ export function useSettleCount(count: CashCountRow, onDone: () => void) {
     setReason,
     live,
     open,
-    counter: runtime.nameOf(live.countedBy),
+    counter,
+    /** Who counted and when, the name and the date each kept whole. */
+    countedBy:
+      counter === null
+        ? keepNumbersWhole(formatDateTime(live.countedAt))
+        : tm('money.settle.countedBy', {
+            name: counter.replace(/ /g, '\u00A0'),
+            time: keepNumbersWhole(formatDateTime(live.countedAt)),
+          }),
+    /** What still stops settling, said by the disabled button on the phone and the PC. */
+    hint: !open ? tm('money.settle.closed') : reason.trim() === '' ? tm('money.settle.hint') : null,
     submit,
   };
 }

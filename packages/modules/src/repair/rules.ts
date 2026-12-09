@@ -171,12 +171,20 @@ export const REPAIR_REFUSALS = defineRefusals(
     'reviewAlreadyAsked',
     'released',
     'notUncollected',
+    'lost',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
-  // entries such a correction writes by money's own rules. Batalkan takes back only the change its
+  // entries such a correction writes by money's own rules; on a servisan let go of or lost, money
+  // back goes through Kas instead. Batalkan takes back only the change its
   // toast named, so a later one on the servisan refuses it before anything is sent.
-  ['nothingChanged', 'returned', 'downPaymentRefunded', 'undoChangedSince'] as const,
+  [
+    'nothingChanged',
+    'returned',
+    'downPaymentRefunded',
+    'undoChangedSince',
+    'closedDownPayment',
+  ] as const,
 );
 type RepairRefusal = Parameters<typeof REPAIR_REFUSALS.refuse>[0];
 const { refuse } = REPAIR_REFUSALS;
@@ -546,18 +554,24 @@ const OUTCOME_REFUSAL: Readonly<Record<RepairOutcome, RepairRefusal>> = {
   cancelled: 'cancelled',
 };
 
-/** A phone still in the store: not handed back, and not let go of (Lepas HP). */
+/** A phone still in the store: not handed back, let go of (Lepas HP) or lost (HP hilang). */
 export function requireInStore(ticket: TicketState, event: string): void {
   if (ticket.location === 'returned') {
     throw invalidTransition(ticket, event, 'returned', 'the device has already been returned');
   }
-  requireNotReleased(ticket, event);
+  requireNotClosed(ticket, event);
 }
 
-/** Lepas HP is final: nothing about the servisan, its fee or its payments changes afterwards. */
-export function requireNotReleased(ticket: TicketState, event: string): void {
+/**
+ * Lepas HP and HP hilang are final: nothing about the servisan, its fee or its payments changes
+ * afterwards.
+ */
+export function requireNotClosed(ticket: TicketState, event: string): void {
   if (ticket.location === 'released') {
     throw invalidTransition(ticket, event, 'released', 'the phone was released');
+  }
+  if (ticket.location === 'lost') {
+    throw invalidTransition(ticket, event, 'lost', 'the phone was lost');
   }
 }
 
@@ -1526,9 +1540,11 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   }
 };
 
+/** A proposal is decided only while the servisan is open, as applying it is. */
 export const quoteProposalDeclinedRule: Rule = async (op, { db }) => {
   const { lineId } = payloadOf<Payload<typeof quoteProposalDeclinedPayload>>(op);
   const ticket = await loadTicket(db, op);
+  requireOpen(ticket, op.type);
   requireProposal(ticket, await findLine(db, op, lineId), lineId, op.type);
 };
 
@@ -1563,7 +1579,7 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
     });
   }
   // Every version: an older payload carries no reason, so it hands over only a paid phone.
-  await requirePaid(op, ctx);
+  await requirePaid(op, ctx, ticket);
   // Before v3 there was no checklist to judge.
   if (op.schemaVersion >= 3) await requireHandoverChecks(db, op);
 };
@@ -1588,12 +1604,50 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
 };
 
 /**
+ * HP hilang (owner decision 2026-12-08): an owner closes a servisan whose phone is truly gone, while
+ * the store still holds it on record: in the store, or flagged "Tidak ditemukan" by a Cek HP (which
+ * leaves it in the store). Whatever its status; nothing is charged.
+ */
+export const deviceLostRule: Rule = async (op, ctx) => {
+  requireInStore(await loadTicket(ctx.db, op), op.type);
+};
+
+/** A limited role (a Manajer) never covers this: only an unlimited canceller, an owner. */
+const OWNERS_ONLY = Number.MAX_SAFE_INTEGER;
+
+/**
+ * Buka lagi (owner decision 2026-12-08): an owner takes a cancel back while the phone is still in the
+ * store, never handed over, and nothing was charged for the cancel. Owners only: a Manajer's cancel is
+ * limited, and so is taking one back.
+ */
+export const ticketReopenedRule: Rule = async (op, ctx) => {
+  const ticket = await loadTicket(ctx.db, op);
+  requireInStore(ticket, op.type);
+  if (ticket.outcome !== 'cancelled') {
+    throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
+  }
+  if (ticket.returnedAt !== null) {
+    throw invalidTransition(ticket, op.type, 'handedOverBefore', 'it was handed over before');
+  }
+  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, OWNERS_ONLY);
+  const charged = await documentTotal(
+    ctx.db as unknown as Kysely<never>,
+    storeOf(op),
+    { kind: REPAIR_DOCUMENT_KIND, id: op.entityId },
+    'charge_recorded',
+  );
+  if (charged > 0) {
+    throw invalidTransition(ticket, op.type, 'feeBelowCharged', 'the cancel is already charged');
+  }
+};
+
+/**
  * What a cancelled servisan costs, changed afterwards (owner decision), before or after pickup. A
  * fee below the store's counts against a limited role's (a manager's) cancel limit, as at cancel.
  */
 export const cancelFeeChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireNotReleased(ticket, op.type);
+  requireNotClosed(ticket, op.type);
   if (ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
   }
@@ -1826,11 +1880,18 @@ async function requireHandoverChecks(db: Db, op: SignedOperation): Promise<void>
  * (`returnDeviceHandler`), and the server judges each on its own: a refused charge or payment
  * leaves a balance, so this is refused too.
  */
-async function requirePaid(op: SignedOperation, ctx: Parameters<Rule>[1]): Promise<void> {
+async function requirePaid(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  ticket: TicketState,
+): Promise<void> {
   const unpaidReason =
     payloadOf<Partial<Payload<typeof deviceReturnedPayload>>>(op).unpaidReason ?? null;
-  const { owed, balance } = await ticketLedger(ctx.db, op);
+  const { owed, balance, expected, charged } = await ticketLedger(ctx.db, op);
   if (!owed && balance <= 0) return;
+  // A cancel that crossed an offline paid handover refuses its charge, not the money or the phone:
+  // paid at least the fee, it leaves, and Kas shows the rest as owed back.
+  if (ticket.outcome === 'cancelled' && balance + expected - charged <= 0) return;
   if (unpaidReason === null) {
     throw refuse('notPaid', {
       code: 'VALIDATION_FAILED',
@@ -2049,7 +2110,7 @@ export const downPaymentReceivedRule: Rule = async (op, { db }) => {
  */
 export const downPaymentCorrectedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
-  requireNotReleased(ticket, op.type);
+  requireNotClosed(ticket, op.type);
   const { amount } = payloadOf<Payload<typeof downPaymentCorrectedPayload>>(op);
   const row = await ctx.db
     .selectFrom('repairTickets')
@@ -2161,9 +2222,7 @@ export const phonesCheckedRule: Rule = async (op, { db }) => {
  */
 export const pickupRemindedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
-  if (ticket.location === 'returned') {
-    throw invalidTransition(ticket, op.type, 'returned', 'already returned');
-  }
+  requireInStore(ticket, op.type);
   if (ticket.outcome !== 'repaired' && ticket.outcome !== 'cancelled') {
     throw invalidTransition(ticket, op.type, 'notFinished', 'not ready to collect');
   }

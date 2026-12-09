@@ -10,7 +10,7 @@ import {
   type QueryContext,
   type QueryPage,
 } from '@bolusi/core';
-import { zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
+import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import type { MoneyCategory } from './categories.js';
 import {
@@ -30,6 +30,7 @@ import {
 import type { MoneyDocumentSources } from './documents.js';
 import {
   accountVisibleTo,
+  cashedOut,
   cashOutLimitOf,
   centralStoreIds,
   countExpected,
@@ -175,6 +176,8 @@ export interface MoneyEntryRow {
   readonly category: string | null;
   /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
   readonly receipt: MediaRef | null;
+  /** A cash count counted blind and again: the first figure checked; null for everything else. */
+  readonly firstCounted: number | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -235,6 +238,7 @@ function entryRow(
     documentLabel: (row['documentLabel'] as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
     receipt: receiptOf(row['receiptJson']),
+    firstCounted: num(row['firstCounted']),
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -322,6 +326,8 @@ export interface CashCountRow {
   readonly countedAt: number;
   /** The owner's adjustments that settled it. */
   readonly settled: number;
+  /** Counted blind and again: the first figure checked against the drawer; null otherwise. */
+  readonly firstCounted: number | null;
 }
 
 export interface CashDrawer {
@@ -430,6 +436,7 @@ async function cashDrawerHandler(
       countedBy: count.createdBy,
       countedAt: Number(count.createdAt),
       settled,
+      firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
     });
   }
   return {
@@ -450,6 +457,30 @@ export const drawerForMoveQuery = {
   ...cashDrawerQuery,
   name: 'drawerForMove',
   permission: MONEY_PERMISSION.moveCash,
+} as const;
+
+/**
+ * What the reader took out of a drawer today as one kind of cash-out, so the form asks a store owner
+ * by the day's total, as the rule judges it (rules.ts `requireCashOutAllowed`).
+ */
+export const cashedOutTodayQuery = {
+  name: 'cashedOutToday',
+  permission: MONEY_PERMISSION.moveCash,
+  input: z.object({ kind: z.string().min(1), drawer: z.string().min(1), at: zMsEpoch }).strict(),
+  handler: async (
+    input: { readonly kind: string; readonly drawer: string; readonly at: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly total: number }>> => {
+    const day = storeDayBounds(input.at);
+    const total = await cashedOut(qctx.db, storeOf(qctx), {
+      userId: qctx.userId,
+      kind: input.kind,
+      drawer: input.drawer,
+      from: day.start,
+      before: day.end,
+    });
+    return { rows: [{ total }], nextCursor: null };
+  },
 } as const;
 
 /** The drawer a count of this store was of, read by an adjustment's command to name it. */

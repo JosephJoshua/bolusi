@@ -195,7 +195,7 @@ test('conflict targets every active device of the conflict store; carries channe
   });
 });
 
-test('device targets only registered users holding auth.device_read; a null-user device gets none', async () => {
+test('device targets only phones whose person holds auth.device_read; a shared phone nobody is signed in on gets none', async () => {
   const owner = await h.seedDevice('dev-owner');
   const staff = await h.seedDeviceInTenant('dev-staff', {
     tenantId: owner.tenantId,
@@ -213,12 +213,14 @@ test('device targets only registered users holding auth.device_read; a null-user
     deviceId: owner.deviceId,
     userId: owner.userId,
     token: tOwner,
+    personal: true,
   });
   await h.seedPushToken({
     tenantId: owner.tenantId,
     deviceId: staff.deviceId,
     userId: staff.userId,
     token: tStaff,
+    personal: true,
   });
   await h.seedPushToken({
     tenantId: owner.tenantId,
@@ -337,12 +339,14 @@ test('the evening summary is told once a day at closing, to owners who ask Tanya
     deviceId: owner.deviceId,
     userId: owner.userId,
     token: tOwner,
+    personal: true,
   });
   await h.seedPushToken({
     tenantId: owner.tenantId,
     deviceId: manager.deviceId,
     userId: manager.userId,
     token: expoToken('summary-manager-tok'),
+    personal: true,
   });
   const where = { tenantId: owner.tenantId, storeId: owner.storeId };
   await h.grantPermissions({ ...where, userId: owner.userId }, [

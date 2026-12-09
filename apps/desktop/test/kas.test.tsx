@@ -159,10 +159,8 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.count.submit').textContent).toBe('Simpan hitungan');
     // QA round F: a count that is off is saved with a reason, for the owner who settles it.
     expect(byTestId('money.desk.count.submit')).toHaveProperty('disabled', true);
-    expect(screen.getByLabelText('Alasan selisih')).toBeTruthy();
-    expect(byTestId('money.desk.count').textContent).toContain(
-      'Tulis alasan selisih terlebih dahulu.',
-    );
+    expect(screen.getByLabelText('Alasan')).toBeTruthy();
+    expect(byTestId('money.desk.count').textContent).toContain('Tulis alasan terlebih dahulu.');
     fireEvent.change(byTestId('money.desk.count.note'), { target: { value: 'Uang kembalian' } });
     fireEvent.click(byTestId('money.desk.count.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
@@ -204,7 +202,9 @@ describe('Kas on the PC', () => {
     fireEvent.change(byTestId('money.desk.settle.reason'), { target: { value: 'Uang receh' } });
     fireEvent.click(byTestId('money.desk.settle.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.differences')).toBeNull());
-    expect(byTestId('money.desk.kas.moves').textContent).toContain('Selisih kas diselesaikan');
+    expect(byTestId('money.desk.kas.moves').textContent?.replace(/\u00a0/g, ' ')).toContain(
+      'Selisih kas diselesaikan',
+    );
   });
 
   it('takes cash out of the drawer only with a reason, and a store cost with its receipt', async () => {
@@ -290,7 +290,7 @@ describe('Kas on the PC', () => {
     const inBefore = Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''));
     expect(owed.textContent).toContain('Yulianus Wenda');
     // The code and "Sejak …" each stay whole on screen.
-    expect(owed.textContent).toContain('K7Q-\u20600004 ·\u00A0Sejak\u00A0');
+    expect(owed.textContent).toContain('K7Q-\u20600004\u00A0· Sejak\u00A0');
     fireEvent.click(byTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     expect(text('money.desk.receive.owed')).toBe('Rp450.000');
@@ -580,7 +580,7 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    await within(table).findAllByText('Pembayaran diterima');
+    await within(table).findAllByText('Pembayaran');
     fireEvent.click(byTestId('money.desk.history.previous'));
     await waitFor(() =>
       expect(byTestId('money.desk.history.day').textContent).not.toBe('Hari ini'),

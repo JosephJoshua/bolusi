@@ -20,7 +20,7 @@ import {
   type ProjectionRegistry,
   type ReadScopeRegistry,
 } from '@bolusi/core';
-import { ALL_MODULES } from '@bolusi/modules';
+import { ALL_MODULES, SERVER_FOLLOW_UPS } from '@bolusi/modules';
 import type { Context } from 'hono';
 
 import { dbAuthDirectory, type AuthDirectory } from './auth/directory.js';
@@ -59,6 +59,7 @@ import {
   type DetectConflictsFn,
   type SystemKeyStore,
 } from './sync/conflict-wiring.js';
+import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
 import { LocalDiskBlobStore } from './media/blob-store.js';
@@ -157,6 +158,10 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
 
     otherStoreOf(type, payload) {
       return byType.get(type)?.otherStore?.(payload) ?? null;
+    },
+
+    unitOf(type) {
+      return byType.get(type)?.unit;
     },
 
     checkRule: (op, ctx) => registry.checkOpRule(op, ctx),
@@ -285,6 +290,9 @@ export interface ServerDeps {
    *  v0 default, because no `SystemKeyStore` is configured (conflict-wiring.ts). Built from
    *  SERVER_MODULES + the injected key store when one is present. */
   readonly detectConflicts?: DetectConflictsFn;
+  /** Records the server writes itself, signed by the system device (sync/system-writes.ts). Built
+   *  with the system key store; `undefined` without one, and nothing is written on push. */
+  readonly systemWrites?: SystemWritesFn;
   /** The outward-facing push sender (api/04-push §7). Default in production is `ExpoPushSender`,
    *  built from `EXPO_ACCESS_TOKEN` and injected by main.ts (`pushPortFromConfig`); the field
    *  default here is `unconfiguredPushPort` (throws on use, never a silent no-op — task 134); tests
@@ -336,6 +344,9 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** Tell approval requests whose push a restart dropped (push/fanout.ts sweep); production only,
+   *  since tests run the sweep by hand. */
+  readonly approvalPushSweep?: boolean;
   /** The AI gateway (ai/gateway.ts). Absent ⇒ no provider key is set and AI features are off. */
   readonly ai?: AiGateway;
   /**
@@ -440,6 +451,20 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
           newId: newOpLogId,
         }));
 
+  const opRegistry = overrides.opRegistry ?? serverOpRegistry;
+  const systemWrites =
+    overrides.systemWrites ??
+    (overrides.systemKeyStore === undefined
+      ? undefined
+      : buildSystemWrites({
+          followUps: SERVER_FOLLOW_UPS,
+          keyStore: overrides.systemKeyStore,
+          registry: opRegistry,
+          crypto: serverCrypto,
+          now,
+          newId: newOpLogId,
+        }));
+
   const resolved: ServerDeps = {
     now,
     newRequestId: overrides.newRequestId ?? (() => uuidv7(now())),
@@ -459,7 +484,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     secureCookies: overrides.secureCookies ?? false,
     serverCrypto,
     newOpLogId,
-    opRegistry: overrides.opRegistry ?? serverOpRegistry,
+    opRegistry,
     readScope: overrides.readScope ?? serverModuleRegistry.operations,
     projections: overrides.projections ?? serverModuleRegistry.projections,
     pokeHub: overrides.pokeHub ?? new InProcessPokeHub(),
@@ -477,11 +502,13 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
       photo: readPhoneModelPhoto,
     },
     ...(detectConflicts === undefined ? {} : { detectConflicts }),
+    ...(systemWrites === undefined ? {} : { systemWrites }),
     ...(overrides.systemKeyStore === undefined ? {} : { systemKeyStore: overrides.systemKeyStore }),
     ...(overrides.appUpdates === undefined ? {} : { appUpdates: overrides.appUpdates }),
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
+    ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.ai === undefined ? {} : { ai: overrides.ai }),
     ...(overrides.onStub !== undefined ? { onStub: overrides.onStub } : {}),
     ...(overrides.webDir !== undefined ? { webDir: overrides.webDir } : {}),

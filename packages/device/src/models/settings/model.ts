@@ -37,7 +37,7 @@ export function localeNameKey(locale: Locale): string {
  * api/04-push §3's v0 categories that produce a VISIBLE notification, and therefore a channel a
  * user can mute. `sync` is absent by construction: it is a data-only wake with no title and no body.
  */
-export const MUTABLE_PUSH_CATEGORIES = ['conflict', 'device', 'summary'] as const;
+export const MUTABLE_PUSH_CATEGORIES = ['conflict', 'device', 'summary', 'approval'] as const;
 
 export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
 
@@ -45,10 +45,10 @@ export type MutablePushCategory = (typeof MUTABLE_PUSH_CATEGORIES)[number];
 export type PushMuteState = Readonly<Record<MutablePushCategory, boolean>>;
 
 export function defaultMuteState(): PushMuteState {
-  // Nothing is muted by default: a conflict needing the owner's decision, a device anomaly and the
-  // owner's evening summary are rare and worth the interruption; each can be muted in the phone's
-  // own settings.
-  return { conflict: false, device: false, summary: false };
+  // Nothing is muted by default: a conflict needing the owner's decision, a device anomaly, the
+  // owner's evening summary and a request waiting for their decision are worth the interruption;
+  // each can be muted in the phone's own settings.
+  return { conflict: false, device: false, summary: false, approval: false };
 }
 
 /**

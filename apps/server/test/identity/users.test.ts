@@ -975,3 +975,37 @@ test('deactivating someone blocks their personal phone, and only theirs, so it e
   expect(me.status).toBe(401);
   expect(((await me.json()) as { error: { code: string } }).error.code).toBe('DEVICE_REVOKED');
 });
+
+test('a store named twice on create or edit is refused as invalid, not a server error', async () => {
+  const { tenantId, s1, ownerId } = await tenant();
+  const control = await seedControlSession(h, { tenantId, userId: ownerId });
+  const staffRole = await roleIdOf(h, tenantId, 'staff');
+
+  const created = await h.app.request('http://srv.test/v1/users', {
+    method: 'POST',
+    headers: bearer(control),
+    body: JSON.stringify({
+      name: 'Twice',
+      loginIdentifier: null,
+      password: null,
+      storeIds: [s1, s1],
+      roleIds: [staffRole],
+      pinVerifier: null,
+    }),
+  });
+  expect(created.status).toBe(422);
+
+  const staff = await seedUser(h, { tenantId, name: 'Staff', storeIds: [s1], roleKeys: ['staff'] });
+  const edited = await h.app.request(`http://srv.test/v1/users/${staff}`, {
+    method: 'PATCH',
+    headers: bearer(control),
+    body: JSON.stringify({ storeIds: [s1, s1] }),
+  });
+  expect(edited.status).toBe(422);
+  const stores = await h.idb.db
+    .selectFrom('userStores')
+    .select('storeId')
+    .where('userId', '=', staff)
+    .execute();
+  expect(stores).toStrictEqual([{ storeId: s1 }]);
+});

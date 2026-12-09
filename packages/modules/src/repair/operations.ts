@@ -28,6 +28,8 @@ import {
   cancelFeeChangedApplier,
   handoverReversedApplier,
   deviceReleasedApplier,
+  deviceLostApplier,
+  ticketReopenedApplier,
   changeRevertedApplier,
   ticketDetailsCorrectedApplier,
   downPaymentChangedApplier,
@@ -96,6 +98,8 @@ import {
   cancelFeeChangedRule,
   handoverReversedRule,
   deviceReleasedRule,
+  deviceLostRule,
+  ticketReopenedRule,
   changeRevertedRule,
   ticketDetailsCorrectedRule,
   downPaymentCorrectedRule,
@@ -517,6 +521,20 @@ export const deviceReleasedPayload = z
   .object({ reason: z.string().trim().min(1).max(500), photo: zMediaRef })
   .strict();
 
+/** Why an owner closed a servisan as lost, and how the customer was settled, when it was. */
+export const deviceLostPayload = z
+  .object({
+    reason: z.string().trim().min(1).max(500),
+    settlement: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+
+/**
+ * Buka lagi: nothing to say but that the cancel is taken back. Where the servisan returns to is
+ * worked out from its history when the op folds.
+ */
+export const ticketReopenedPayload = z.object({}).strict();
+
 /**
  * What intake wrote down, corrected while the phone is in the store: only the parts that changed.
  * `customer` is the name and number the servisan names from now on. With `customerId` the
@@ -692,6 +710,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     schemaVersion: 2,
     payload: ticketClaimedPayload,
     payloadByVersion: { 1: emptyPayload },
+    minPushVersion: 2,
     reversal: 'Reversed by repair.technician_assigned to someone else.',
     apply: ticketClaimedApplier,
     rule: ticketClaimedRule,
@@ -726,6 +745,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     schemaVersion: 2,
     payload: emptyPayload,
     payloadByVersion: { 1: emptyPayload },
+    minPushVersion: 2,
     reversal: NO_UNDO,
     apply: workStartedApplier,
     rule: workStartedRule,
@@ -750,6 +770,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     schemaVersion: 2,
     payload: notePayload,
     payloadByVersion: { 1: notePayload },
+    minPushVersion: 2,
     reversal: 'Reversed by repair.work_started (reopening) while the device is still in store.',
     apply: markedRepairedApplier,
     rule: markedRepairedRule,
@@ -809,6 +830,8 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     schemaVersion: 2,
     payload: ticketRepairTypesChangedPayload,
     payloadByVersion: { 1: ticketRepairTypesChangedPayloadV1 },
+    // v1 names no part grade.
+    minPushVersion: 2,
     reversal: 'Reversed by another repair.ticket_repair_types_changed with the previous types.',
     apply: ticketRepairTypesChangedApplier,
     rule: ticketRepairTypesChangedRule,
@@ -871,6 +894,31 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_TICKET_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
+  [REPAIR_OP.deviceLost]: {
+    schemaVersion: 1,
+    payload: deviceLostPayload,
+    reversal: 'Final: the phone is gone. The history keeps why and how the customer was settled.',
+    apply: deviceLostApplier,
+    rule: deviceLostRule,
+    // Closing a customer's phone as lost is the owners' alone (owner decision 2026-12-08), the same
+    // switch as letting one go (Lepas HP).
+    permission: REPAIR_PERMISSION.releaseDevice,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
+  },
+  [REPAIR_OP.ticketReopened]: {
+    schemaVersion: 1,
+    payload: ticketReopenedPayload,
+    reversal: 'Reversed by cancelling the servisan again (repair.ticket_cancelled).',
+    apply: ticketReopenedApplier,
+    rule: ticketReopenedRule,
+    // Taking a cancel back is the canceller's switch; the rule holds it to owners (no limit).
+    permission: REPAIR_PERMISSION.cancel,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
+  },
   [REPAIR_OP.cancelFeeChanged]: {
     schemaVersion: 1,
     payload: cancelFeeChangedPayload,
@@ -902,6 +950,8 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
       2: intakeOptionsChangedPayloadV2,
       3: intakeOptionsChangedPayloadV3,
     },
+    // An older list's items lack what later versions added, so saving it would drop that.
+    minPushVersion: 4,
     reversal: 'Reversed by saving the previous list again; tickets keep the labels they recorded.',
     apply: intakeOptionsChangedApplier,
     rule: intakeOptionsChangedRule,

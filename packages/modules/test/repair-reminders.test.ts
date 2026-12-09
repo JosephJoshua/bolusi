@@ -146,6 +146,20 @@ describe('pickup reminders', () => {
     await expectCode(remind(h, ticketId), 'INVALID_TRANSITION');
   });
 
+  test('a reminder is refused for a phone let go of (Lepas HP)', async () => {
+    const h = await harness(7105);
+    await h.run('setUncollectedDays', { days: 1 }, h.storeOwnerId);
+    const { ticketId } = await openTicket(h);
+    await repair(h, ticketId, 1);
+    h.advance(2 * DAY);
+    await h.run(
+      'releaseDevice',
+      { ticketId, reason: 'Tidak diambil', photo: h.photo(5) },
+      h.storeOwnerId,
+    );
+    await expectCode(remind(h, ticketId), 'INVALID_TRANSITION');
+  });
+
   test('the history names each reminder', async () => {
     const h = await harness(7104);
     const { ticketId } = await openTicket(h);

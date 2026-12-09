@@ -299,3 +299,75 @@ test('a plain enrolment does NOT charge the revoke budget', async () => {
   );
   expect(res.status).toBe(201);
 });
+
+// ── replacing obeys every restriction the standalone revoke has ─────────────────────────────────
+
+test("a store owner cannot replace a peer owner's own phone; the main owner can", async () => {
+  // The revoke endpoint refuses this (an owner's phone is the main owner's to block). Replacement
+  // revokes too, so it must not be a second door around that rule.
+  const { p, control, storeId } = await setup();
+  const sam = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Sam',
+    storeIds: [storeId],
+    roleKeys: ['store_owner'],
+  });
+  const tia = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Tia',
+    storeIds: [storeId],
+    roleKeys: ['store_owner'],
+  });
+  await h.idb.db
+    .insertInto('userPinVerifiers')
+    .values({
+      userId: sam,
+      tenantId: p.tenantId,
+      algo: 'argon2id',
+      salt: Buffer.alloc(16, 1).toString('base64'),
+      params: { m: 32768, t: 3, p: 1 } as never,
+      hash: Buffer.alloc(32, 2).toString('base64'),
+      asOfTimestamp: 1n,
+      asOfDeviceId: '00000000-0000-0000-0000-000000000000',
+      asOfSeq: 0n,
+    })
+    .execute();
+  const samPhone = enrollBody(storeId, { personalUserId: sam });
+  expect((await enroll(h, control, samPhone, uuidv7(h.clock.now()))).status).toBe(201);
+
+  const tiaControl = await seedControlSession(h, { tenantId: p.tenantId, userId: tia });
+  const attempt = enrollBody(storeId, { replacesDeviceId: samPhone.deviceId });
+  const res = await enroll(h, tiaControl, attempt, uuidv7(h.clock.now()));
+  expect(res.status).toBe(403);
+  expect((await deviceRow(samPhone.deviceId))?.status).toBe('active');
+  expect(await deviceRow(attempt.deviceId)).toBeUndefined();
+
+  const byMain = enrollBody(storeId, { replacesDeviceId: samPhone.deviceId });
+  expect((await enroll(h, control, byMain, uuidv7(h.clock.now()))).status).toBe(201);
+  expect((await deviceRow(samPhone.deviceId))?.status).toBe('revoked');
+});
+
+test("the server's own signer cannot be replaced: 404, and it stays active", async () => {
+  const { p, control, storeId } = await setup();
+  const systemId = uuidv7(h.clock.now());
+  await h.idb.db
+    .insertInto('devices')
+    .values({
+      id: systemId,
+      tenantId: p.tenantId,
+      storeId: null,
+      kind: 'system',
+      name: 'server',
+      signingKeyPublic: `pk-${systemId}`,
+      tokenHash: null,
+      enrolledAt: BigInt(h.clock.now()),
+      enrolledBy: null,
+      status: 'active',
+    })
+    .execute();
+  const attempt = enrollBody(storeId, { replacesDeviceId: systemId });
+  const res = await enroll(h, control, attempt, uuidv7(h.clock.now()));
+  expect(res.status).toBe(404);
+  expect((await deviceRow(systemId))?.status).toBe('active');
+  expect(await deviceRow(attempt.deviceId)).toBeUndefined();
+});

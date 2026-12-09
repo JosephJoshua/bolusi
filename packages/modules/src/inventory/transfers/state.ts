@@ -151,10 +151,13 @@ export async function loadTransferStates(
   }
   const arrived = sums(
     await db
-      .selectFrom('inventoryTransferArrivalLines')
-      .select(['transferId', 'itemId', 'qty'])
-      .where('tenantId', '=', tenantId)
-      .where('transferId', 'in', ids)
+      .selectFrom('inventoryTransferArrivalLines as l')
+      .innerJoin('inventoryTransferArrivals as a', 'a.id', 'l.arrivalId')
+      .select(['l.transferId', 'l.itemId', 'l.qty'])
+      .where('l.tenantId', '=', tenantId)
+      .where('l.transferId', 'in', ids)
+      // An arrival an owner voided no longer counts: the transfer waits for its parts again.
+      .where('a.voidedAt', 'is', null)
       .execute(),
   );
   const settled = await db

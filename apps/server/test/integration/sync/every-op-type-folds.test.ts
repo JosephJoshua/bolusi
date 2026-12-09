@@ -13,7 +13,8 @@ import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
-import type { MediaRef } from '@bolusi/schemas';
+import { findUnits } from '@bolusi/core';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
@@ -47,6 +48,38 @@ function forTenantOn(handle: Kysely<DB>): ForTenant {
 }
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
+
+/**
+ * Signs the journey as a device would: the ops of one unit (core module/op-units.ts) come from one
+ * command, so they carry its one stamp.
+ */
+function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation[] {
+  const unitOf = resolveDeps({ forTenant: appForTenant }).opRegistry.unitOf;
+  const follows = new Set<number>();
+  const units = findUnits(
+    specs.map((spec) => ({
+      type: spec.type,
+      entityId: spec.entityId ?? '',
+      payload: spec.payload ?? {},
+    })),
+    unitOf,
+  );
+  for (const unit of units) {
+    for (let index = unit.start + 1; index <= unit.end; index += 1) follows.add(index);
+  }
+  const ops: SignedOperation[] = [];
+  specs.forEach((spec, index) => {
+    const previous = ops[index - 1];
+    ops.push(
+      builder.append(
+        follows.has(index) && previous !== undefined
+          ? { ...spec, timestamp: previous.timestamp }
+          : spec,
+      ),
+    );
+  });
+  return ops;
+}
 
 function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
   // A few hours after the journey: a handover undo is held to the day by when the server got it.
@@ -107,6 +140,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const customer = id(1);
   const ticket = id(2);
   const cancelledTicket = id(3);
+  const lostTicket = id(0x2e0);
   const note = id(4);
   const screen = {
     item: 'screen',
@@ -188,6 +222,13 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       movement(1, 'inventory.stock_counted', { itemId: part, counted: 3, expected: 0, note: null }),
+      // Harga modal awal on that count: the part has no buy price here yet.
+      {
+        type: 'inventory.opening_cost_set',
+        entityType: 'inventory_cost',
+        entityId: id(0x301),
+        payload: { itemId: part, unitCost: 150_000 },
+      },
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
       movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
       {
@@ -225,10 +266,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId,
       payload,
     });
+    // v2: the money side is recorded first, and the payment requires it.
     const payOp = (type: string, entityId: string, payload: Record<string, unknown>): OpSpec => ({
       type,
       entityType: 'purchasing_payment',
       entityId,
+      schemaVersion: 2,
       payload,
     });
     const payoutOp = (
@@ -239,6 +282,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type,
       entityType: 'money_entry',
       entityId,
+      schemaVersion: 2,
       payload,
     });
     const payment = {
@@ -323,6 +367,47 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x604),
         payload: { itemId: part, unitCost: 185_000 },
       },
+      // A second delivery recorded by mistake, voided by an owner: its part leaves stock again.
+      {
+        type: 'purchasing.order_received',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { orderId: order, note: null, lines: [{ itemId: part, qty: 1 }] },
+      },
+      {
+        type: 'inventory.stock_received',
+        entityType: 'inventory_movement',
+        entityId: id(0x608),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'purchase_receipt',
+            id: id(0x607),
+            label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x609),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: {
+            kind: 'purchase_receipt',
+            id: id(0x607),
+            label: `PO-${formatTicketNumber(world.deviceId, 1)}`,
+          },
+        },
+      },
+      {
+        type: 'purchasing.receipt_voided',
+        entityType: 'purchasing_receipt',
+        entityId: id(0x607),
+        payload: { reason: 'Salah pesanan' },
+      },
       // One of them set aside as damaged, and an owner bringing it back.
       {
         type: 'inventory.stock_damaged',
@@ -356,15 +441,15 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       billOp('purchasing.bill_voided', id(0x611), { reason: 'Nota dobel' }),
       // Paid from the drawer and cancelled (each with the ledger's side), then from the owner.
-      payOp('purchasing.supplier_paid', id(0x620), { ...payment, source: 'cash' }),
       payoutOp('money.supplier_paid', id(0x620), { amount: payment.amount, account: 'cash' }),
-      payOp('purchasing.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
+      payOp('purchasing.supplier_paid', id(0x620), { ...payment, source: 'cash' }),
       payoutOp('money.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
-      payOp('purchasing.supplier_paid', id(0x621), { ...payment, source: 'owner', billId: null }),
+      payOp('purchasing.supplier_payment_voided', id(0x620), { reason: 'Salah ketik' }),
       payoutOp('money.supplier_paid', id(0x621), {
         amount: payment.amount,
         account: 'owner_capital',
       }),
+      payOp('purchasing.supplier_paid', id(0x621), { ...payment, source: 'owner', billId: null }),
       // Two sent back to the supplier: one refused back into stock, one credited on the bill.
       {
         type: 'purchasing.return_sent',
@@ -541,6 +626,23 @@ function journey(world: ChainWorld): OpSpec[] {
           qty: 1,
           source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
         },
+      },
+      // Recorded at the wrong store: its part leaves stock again and an owner here voids it.
+      {
+        type: 'inventory.receipt_reversed',
+        entityType: 'inventory_movement',
+        entityId: id(0x723),
+        payload: {
+          itemId: part,
+          qty: 1,
+          source: { kind: 'transfer_arrival', id: arrival, label: 'TR-B0B-0001' },
+        },
+      },
+      {
+        type: 'inventory.transfer_arrival_voided',
+        entityType: 'inventory_transfer_arrival',
+        entityId: arrival,
+        payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
       },
     ];
   };
@@ -774,6 +876,7 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_intake_options',
       entityId: world.tenantId,
       storeId: null,
+      schemaVersion: 4,
       payload: {
         list: 'checks',
         items: [
@@ -787,7 +890,7 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_intake_options',
       entityId: world.tenantId,
       storeId: null,
-      schemaVersion: 2,
+      schemaVersion: 4,
       payload: {
         list: 'repairTypes',
         items: [
@@ -915,9 +1018,9 @@ function journey(world: ChainWorld): OpSpec[] {
     onTicket('repair.slip_printed', { slip: 'intake' }),
     onTicket('repair.part_grades_checked', {}),
     onTicket('repair.status_link_made', statusLink(world, ticket)),
-    onTicket('repair.ticket_claimed', {}),
+    { ...onTicket('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
     onTicket('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
-    onTicket('repair.work_started', {}),
+    { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     {
       ...onTicket('repair.ticket_repair_types_changed', {
         repairTypes: [
@@ -982,9 +1085,9 @@ function journey(world: ChainWorld): OpSpec[] {
     { ...onTicket('repair.work_paused', { note: 'Tunggu sparepart' }), id: id(0x2f0) },
     onTicket('repair.change_reverted', { undoes: [id(0x2f0)] }),
     onTicket('repair.work_paused', { note: 'Tunggu sparepart' }),
-    onTicket('repair.work_started', {}),
+    { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
-    onTicket('repair.marked_repaired', { note: '' }),
+    { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),
     onTicket('repair.ticket_details_corrected', {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
@@ -1088,7 +1191,10 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
-    money('money.cash_counted', 0x409, { counted: 30_000, note: '' }),
+    {
+      ...money('money.cash_counted', 0x409, { counted: 30_000, note: '', firstCounted: 25_000 }),
+      schemaVersion: 2,
+    },
     {
       ...money('money.cash_adjusted', 0x40a, {
         amount: -10_000,
@@ -1182,8 +1288,16 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { salary: 2_000_000, commissionPercent: null },
     },
     {
+      type: 'money.kasbon_granted',
+      entityType: 'money_entry',
+      schemaVersion: 2,
+      entityId: id(0x800),
+      payload: { amount: 500_000, account: 'cash' },
+    },
+    {
       type: 'pay.advance_granted',
       entityType: 'pay_advance',
+      schemaVersion: 2,
       entityId: id(0x800),
       payload: {
         userId: ASKER,
@@ -1194,32 +1308,30 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
-      type: 'money.kasbon_granted',
-      entityType: 'money_entry',
-      entityId: id(0x800),
-      payload: { amount: 500_000, account: 'cash' },
-    },
-    {
-      type: 'pay.advance_settled',
-      entityType: 'pay_repayment',
-      entityId: id(0x801),
-      payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
-    },
-    {
       type: 'money.kasbon_settled',
       entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x801),
       payload: { amount: 50_000, account: 'cash' },
     },
     {
-      type: 'pay.repayment_voided',
+      type: 'pay.advance_settled',
       entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x801),
-      payload: { reason: 'Salah catat' },
+      payload: { userId: ASKER, amount: 50_000, via: 'cash', payoutId: null, note: null },
     },
     {
       type: 'money.kasbon_settled_voided',
       entityType: 'money_entry',
+      schemaVersion: 2,
+      entityId: id(0x801),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'pay.repayment_voided',
+      entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x801),
       payload: { reason: 'Salah catat' },
     },
@@ -1248,12 +1360,14 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'pay.advance_settled',
       entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { userId: ASKER, amount: 100_000, via: 'salary', payoutId: id(0x802), note: null },
     },
     {
       type: 'money.kasbon_settled',
       entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { amount: 100_000, account: 'salaries' },
     },
@@ -1272,12 +1386,14 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'pay.repayment_voided',
       entityType: 'pay_repayment',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { reason: 'Salah orang' },
     },
     {
       type: 'money.kasbon_settled_voided',
       entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x803),
       payload: { reason: 'Salah orang' },
     },
@@ -1288,14 +1404,16 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { userId: ASKER, amount: -10_000, reason: 'Kembali dalam garansi' },
     },
     {
-      type: 'pay.advance_voided',
-      entityType: 'pay_advance',
+      type: 'money.kasbon_granted_voided',
+      entityType: 'money_entry',
+      schemaVersion: 2,
       entityId: id(0x800),
       payload: { reason: 'Batal' },
     },
     {
-      type: 'money.kasbon_granted_voided',
-      entityType: 'money_entry',
+      type: 'pay.advance_voided',
+      entityType: 'pay_advance',
+      schemaVersion: 2,
       entityId: id(0x800),
       payload: { reason: 'Batal' },
     },
@@ -1396,6 +1514,28 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_ticket',
       entityId: cancelledTicket,
       payload: { fee: 20_000, reason: 'Sudah dicek' },
+    },
+    // An owner takes the cancel back (Buka lagi), then the customer cancels again for good.
+    {
+      type: 'repair.ticket_reopened',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      payload: {},
+    },
+    {
+      type: 'repair.ticket_cancelled',
+      entityType: 'repair_ticket',
+      entityId: cancelledTicket,
+      schemaVersion: 2,
+      payload: { reason: 'Pelanggan batal lagi', fee: 0, standardFee: 0 },
+    },
+    // A third phone is stolen from the shelf: an owner closes it as lost (HP hilang).
+    opened(lostTicket, formatTicketNumber(world.deviceId, 3), id(0x2e1)),
+    {
+      type: 'repair.device_lost',
+      entityType: 'repair_ticket',
+      entityId: lostTicket,
+      payload: { reason: 'Dicuri dari rak', settlement: 'Diganti HP bekas setara' },
     },
 
     // auth (the genesis `auth.device_enrolled` is pushed first, by the test)
@@ -1557,7 +1697,7 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       detectedAt: 1_726_000_000_000n,
     })
     .execute();
-  const ops = [builder.genesis(), ...journey(world).map((spec) => builder.append(spec))];
+  const ops = [builder.genesis(), ...signAsCommands(builder, journey(world))];
 
   const identity = await provenIdentity(db, world);
   const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1));
@@ -1593,6 +1733,13 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       downPayment: null,
       repairTypesJson: '[]',
     },
+    {
+      ticketNumber: formatTicketNumber(world.deviceId, 3),
+      outcome: 'received',
+      location: 'lost',
+      downPayment: null,
+      repairTypesJson: '[]',
+    },
   ]);
   const notes = await db.selectFrom('notes').select('archived').execute();
   expect(notes).toEqual([{ archived: true }]);
@@ -1606,4 +1753,11 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     WHERE account = 'receivable' AND document_id = ${id(2)}
   `.execute(db);
   expect(Number(owed.rows[0]!.balance)).toBe(0);
+  // Each photo is noted under the change that names it, for who may download it (media/reads.ts).
+  const intakePhotos = await db
+    .selectFrom('mediaReads')
+    .select('mediaId')
+    .where('opType', '=', 'repair.ticket_opened')
+    .execute();
+  expect(intakePhotos.length).toBeGreaterThan(0);
 });

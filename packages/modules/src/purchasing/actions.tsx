@@ -1,6 +1,7 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
+import { formatDateTime, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -9,9 +10,9 @@ import { useInventoryRuntime } from '../inventory/runtime.js';
 import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { PURCHASING_PERMISSION } from './constants.js';
-import type { PurchasingKey } from './i18n.js';
+import { tp, type PurchasingKey } from './i18n.js';
 import { draftOf, orderInput, receiveInput, type OrderDraft } from './order-form.js';
-import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from './queries.js';
+import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from './queries.js';
 import {
   returnInput,
   returnProblem,
@@ -203,6 +204,50 @@ export function useVoidBill(
   };
 }
 
+/** Voids a delivery received by mistake, with why: its parts leave stock and the order waits again. */
+export function useVoidReceipt(
+  order: OrderDetailRow,
+  receipt: ReceiptRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  /** Which delivery: the order's number and when it came ("PO-W4M-0003 · 21/07/2026 03.01"). */
+  readonly reference: string;
+  /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
+  readonly summary: string;
+  /** What voiding it does, in one sentence. */
+  readonly consequence: string;
+  /** A save waits for the reason. */
+  readonly ready: boolean;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  return {
+    runner,
+    reason,
+    setReason,
+    reference: joinFactsWhole([order.orderNumber, formatDateTime(receipt.at)]),
+    summary: receipt.lines
+      .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
+      .join(', '),
+    consequence: tp('purchasing.receiptVoid.hint', {
+      count: receipt.lines.reduce((sum, line) => sum + line.qty, 0),
+    }),
+    ready: reason.trim() !== '',
+    save: () => {
+      void runner
+        .run(() => runtime.run('voidReceipt', { orderId: order.id, receiptId: receipt.id, reason }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
 export interface SupplierForm {
   readonly runner: ActionRunner;
   readonly name: string;
@@ -221,11 +266,16 @@ export interface SupplierForm {
   readonly changed: boolean;
   /** Adds the supplier, or saves it with `archived`. */
   readonly save: (archived: boolean) => void;
+  /** The confirm before archiving it, naming the supplier as it was saved. */
+  readonly archiveCopy: { readonly title: string; readonly message: string };
 }
 
+/**
+ * `onDone` gets the saved supplier and what happened in words: saved, archived or back in use.
+ */
 export function useSupplierForm(
   supplier: SupplierRow | undefined,
-  onDone: (supplierId: string) => void,
+  onDone: (supplierId: string, notice: string) => void,
 ): SupplierForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
@@ -248,6 +298,8 @@ export function useSupplierForm(
     details,
     changed,
     save: (archived) => {
+      // Read before saving: a store that changes the row in place has already moved it after.
+      const was = supplier?.archived ?? false;
       void runner
         .run(async () =>
           supplier === undefined
@@ -256,8 +308,22 @@ export function useSupplierForm(
                 .supplierId,
         )
         .then((supplierId) => {
-          if (supplierId !== undefined) onDone(supplierId);
+          if (supplierId === undefined) return;
+          onDone(
+            supplierId,
+            tp(
+              archived === was
+                ? 'purchasing.done.supplierSaved'
+                : archived
+                  ? 'purchasing.done.supplierArchived'
+                  : 'purchasing.done.supplierRestored',
+            ),
+          );
         });
+    },
+    archiveCopy: {
+      title: tp('purchasing.supplier.archiveTitle', { name: supplier?.name ?? '' }),
+      message: tp('purchasing.supplier.archiveMessage'),
     },
   };
 }

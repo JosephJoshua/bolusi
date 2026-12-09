@@ -81,7 +81,7 @@ import {
   discountsStanding,
   amountOwed,
   besideFact,
-  FINAL_ACTIONS,
+  finalActions,
   canSetRepairTypes,
   canTakeParts,
   canUseParts,
@@ -144,6 +144,8 @@ import {
   CancelStep,
   UndoHandoverStep,
   ReleaseDeviceStep,
+  MarkLostStep,
+  ReopenCancelledSheet,
   ChangeCancelFeeStep,
   DownPaymentStep,
   WaitForPartsStep,
@@ -363,6 +365,20 @@ export function TicketDetail({
           }}
         />
       );
+    case 'markLost':
+      return (
+        <MarkLostStep
+          {...stepProps}
+          downPayment={ticket?.downPayment ?? null}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.lost.done'));
+          }}
+        />
+      );
+    // Confirmed in a sheet over the page (below), not a step of its own.
+    case 'reopenCancelled':
+      break;
     case 'changeCancelFee':
       if (ticket === undefined) break;
       return (
@@ -596,8 +612,10 @@ export function TicketDetail({
   const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
   const primary = cancelAsked === undefined ? (layout.next ?? undefined) : undefined;
   const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
-  // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya".
-  const finals = [...FINAL_ACTIONS].filter((action) => actions.includes(action));
+  // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya";
+  // HP hilang only in "Lainnya".
+  const finals = finalActions(actions, 'menu');
+  const pageFinals = finalActions(actions, 'page');
   // Writes the message and opens WhatsApp on the customer's number; the person checks it and sends.
   // A phone opens the app itself, so a phone without WhatsApp says so instead of landing in a
   // browser; the web preview keeps the wa.me link.
@@ -674,7 +692,15 @@ export function TicketDetail({
       banner={banner}
       pageBanner={rejectedBanner ?? undefined}
       overlay={
-        moreOpen && ticket !== undefined ? (
+        step.kind === 'reopenCancelled' && ticket !== undefined ? (
+          <ReopenCancelledSheet
+            ticket={ticket}
+            runner={runner}
+            onCancel={closeStep}
+            onDone={() => setDone(tn('repair.reopen.done'))}
+            testID={`${testID}.reopenCancelled`}
+          />
+        ) : moreOpen && ticket !== undefined ? (
           <Sheet
             title={tn('repair.action.more')}
             closeLabel={t('core.action.close')}
@@ -1192,12 +1218,12 @@ export function TicketDetail({
           }
         />
 
-        {finals.length === 0 ? null : (
+        {pageFinals.length === 0 ? null : (
           <View style={styles.cancel}>
             {/* Red text, kept apart at the end as one group: final for the repair, or taking a
                 handover back, so it never looks like the next step. The step it opens says what
                 it means. */}
-            {finals.map((action) => (
+            {pageFinals.map((action) => (
               <TextButton
                 key={action}
                 label={tn(actionKey(action, row.technicianId))}

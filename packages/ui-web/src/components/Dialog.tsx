@@ -22,10 +22,12 @@ export interface DialogProps {
   readonly testId?: string | undefined;
 }
 
+// Centred, a dialog keeps clear of the window's 40 px top bar at the smallest window (1024 x 520)
+// and scrolls its body inside instead.
 const WIDTH = {
-  sm: 'max-h-[min(88vh,820px)] w-[calc(100vw-48px)] max-w-[420px]',
-  md: 'max-h-[min(88vh,820px)] w-[calc(100vw-48px)] max-w-[560px]',
-  lg: 'max-h-[min(88vh,820px)] w-[calc(100vw-48px)] max-w-[760px]',
+  sm: 'max-h-[min(calc(100vh-96px),820px)] w-[calc(100vw-48px)] max-w-[420px]',
+  md: 'max-h-[min(calc(100vh-96px),820px)] w-[calc(100vw-48px)] max-w-[560px]',
+  lg: 'max-h-[min(calc(100vh-96px),820px)] w-[calc(100vw-48px)] max-w-[760px]',
   xl: 'h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
 };
 
@@ -41,6 +43,8 @@ export function Dialog({
   children,
   testId,
 }: DialogProps): React.JSX.Element {
+  // A dialog that only asks (a confirm) has no body: its question ends at the footer.
+  const hasBody = children !== undefined && children !== null;
   return (
     <RadixDialog.Root
       open={open}
@@ -62,7 +66,7 @@ export function Dialog({
             WIDTH[size],
           )}
         >
-          <div className="flex items-start gap-4 px-6 pb-2 pt-5">
+          <div className={clsx('flex items-start gap-4 px-6 pt-5', hasBody ? 'pb-2' : 'pb-5')}>
             <div className="min-w-0 flex-1">
               <RadixDialog.Title className="text-title font-bold text-text">
                 {title}
@@ -84,17 +88,19 @@ export function Dialog({
             </RadixDialog.Close>
           </div>
           {banner === undefined || banner === null ? null : (
-            <div className="px-6 pt-2">{banner}</div>
+            <div className={clsx('px-6 pt-2', !hasBody && 'pb-4')}>{banner}</div>
           )}
           {/* A window-filling dialog lays its body out itself, each pane scrolling on its own. */}
-          <div
-            className={clsx(
-              'min-h-0 flex-1 px-6 py-4',
-              size === 'xl' ? 'flex flex-col' : 'overflow-y-auto',
-            )}
-          >
-            {children}
-          </div>
+          {hasBody ? (
+            <div
+              className={clsx(
+                'min-h-0 flex-1 px-6 py-4',
+                size === 'xl' ? 'flex flex-col' : 'overflow-y-auto',
+              )}
+            >
+              {children}
+            </div>
+          ) : null}
           {footer === undefined ? null : (
             <div className="flex items-center justify-end gap-3 border-t border-border px-6 py-4">
               {footer}

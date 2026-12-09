@@ -165,7 +165,7 @@ export function SyncStatusScreen({
   };
   const rejectedHidden = input.rejected.length - rejectedShown;
   // One filled action (design guide §2): checking refused changes when there are some, sending when
-  // work waits, and otherwise none. "Kirim sekarang" then stays as a quiet link under the freshness
+  // work waits, and otherwise none. "Sinkronkan sekarang" then stays as a quiet link under the freshness
   // line, where pressing it to check the connection still makes sense.
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
   const markHandled = (): void => onMarkRejectedHandled?.(input.rejected.map((row) => row.opId));

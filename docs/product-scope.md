@@ -238,7 +238,9 @@ silent edits, and each one names who did it and what it was before.
   approved that very record first. Staff tap "Minta persetujuan" instead; once
   approved, Kas offers to record exactly the approved kind, amount and drawer
   (and a deposit's bank account), once, and only to the person who asked
-  (2026-12-01). A Manajer cannot approve it.
+  (2026-12-01). A Manajer cannot approve it. The limit is per store day (WIT)
+  (2026-12-08): what one person took out of that drawer as that kind that day,
+  the new one with it, so splitting a sum does not get past it.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -337,6 +339,21 @@ Agreed with the owner after reviewing what the repair release still lacks.
   days count from when it was last marked repaired, or cancelled. Once flagged, an
   owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
   final, nothing charged, a DP stays with the store (`repair.device_released`).
+  The server then charges that DP to its own revenue account ("DP hangus",
+  `kept_deposit_revenue`), so it counts as income instead of money paid ahead; a
+  DP an owner gives back or cancels later takes the charge down with it. A lost
+  phone's DP is owed back and goes back through Kas. A repair's price and a cancel
+  fee count as income when they are charged at handover.
+- **Lost phones and cancels taken back (Joseph, 2026-12-08):** an owner closes a
+  servisan whose phone is truly gone ("HP hilang": stolen, handed to the wrong
+  person) while it is in the store or flagged "Tidak ditemukan": a required reason
+  and an optional note of how the customer was settled, no photo, final like Lepas
+  HP, nothing charged (`repair.device_lost`, location `lost`, the Lepas HP
+  permission). An owner (cancel without a limit) may take a cancel back ("Buka
+  lagi") while the phone is in the store and was never handed over: it returns to
+  where it stood before the cancel, without the cancel or its fee
+  (`repair.ticket_reopened`). A cancel keeps its confirm and gets no Batalkan
+  toast: Buka lagi is its formal reversal.
 - **Part grade (Joseph, 2026-11-28):** a repair type that fits a part asks which
   grade the customer agrees to (the owner's "Kualitas sparepart" list, default
   Original, OEM and KW, matching the Kualitas values of parts), at intake and when
@@ -451,6 +468,8 @@ book for repairs and starts the store's money ledger.
   in). The difference is kept for the owners, and only an owner settles it.
   Only the latest count is settled (a later count finds an unsettled difference
   again), and for exactly the difference it shows when the owner settles. A
+  blind count that came out off may be counted once more; the first checked
+  figure is saved with it and shown to the owner as Hitungan pertama. A
   count made before a settlement and synced after already includes it. On the
   phone this lives in a Kas tab beside Servisan, for whoever counts the drawer
   or reads the store's money.
@@ -618,7 +637,19 @@ Agreed with the owner on 2026-10-28; first part built 2026-10-31.
   when read from the deliveries and stock moves in time order. A count keeps the
   average; a delivery into empty or minus stock sets it to its price; a price
   filled in later changes the average from that delivery on, including the cost
-  of parts already used on servisan.
+  of parts already used on servisan. Stock that was counted rather than bought
+  (a new item with shelf stock, a correction) gets "Modal awal" from an
+  owner (whoever reads costs) on the part, phone or PC, while the part has no
+  buy price in the store; it is set on the first count that found stock and
+  starts the average (2026-12-08).
+- **Voiding a delivery (2026-12-08):** an owner ("Batalkan penerimaan barang",
+  owners only) can void a delivery or Kiriman arrival recorded by mistake, with
+  a reason, phone or PC: "Batalkan penerimaan terakhir" under "Lainnya" on the
+  order or transfer takes the newest one that still stands. Its parts leave stock again,
+  the average cost is worked out as if it never came, the order or transfer
+  waits for those parts again, and the history keeps it marked as cancelled.
+  Refused while the parts are no longer all in stock (used, counted down or
+  sent on); the parts are then corrected by a count or a return instead.
 - **Cost of a servisan's parts:** under "Sparepart", people with "Lihat harga
   beli" see "Modal sparepart": each part at the average when it was taken, less
   any put back at the average then, and a total once every part has a price. A part without one shows
@@ -654,7 +685,11 @@ Designed so a later warehouse is just another place stock moves between.
   nota's price plus the part's share of the ongkir, spread by value (by pieces
   when every part is free), weighted across several bills. Recording, editing or
   voiding a bill reprices the deliveries; a part no open bill names keeps its
-  price. A price typed at a delivery stands until a bill for it changes.
+  price. A price typed at a delivery stands until a bill for it changes. A
+  delivery counted in after its bill (by a Kasir, whose phone holds no bills)
+  gets the bill's price from the server, recorded by the business's system
+  device (2026-12-08); a server without a system key leaves it unpriced until
+  the bill is saved again.
 - **Rusak:** damaged parts are a separate place per store, out of usable
   stock but in its value. Whoever counts may move parts there with a reason, a
   technician may put a part back as Rusak, and only owners move them back.
@@ -665,8 +700,12 @@ Designed so a later warehouse is just another place stock moves between.
   held as supplier credit, recorded only by whoever records bills). Parts back
   from a return or a cancelled transfer come in at the average buy price.
   Owners by default; a role can be given the switch.
-- **Next:** parts arriving from another store carry the sender's average buy
-  price; until then an arrival counts as a delivery with no price yet.
+- **Cost of an arrival (2026-12-08):** parts arriving from another store come
+  in at the sender's average buy price when they were sent; nobody types it.
+  The receiving store's devices may hold no costs, so the server records it
+  (signed by the system device) when it accepts the arrival. While the sender
+  had no cost for the part, or the server has no system key, the arrival
+  counts as a delivery with no price yet.
 
 ## Stock opname (2026-11-28)
 
@@ -793,7 +832,9 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Kasbon:** an owner or Manajer gives it from a drawer they use or a bank
   account, with a reason and a monthly installment; never to themselves. It is
   one balance per person. The person may repay into Kas any time; only an
-  owner records a repayment into a bank account or cancels a repayment.
+  owner records a repayment into a bank account or cancels a repayment. A
+  Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
+  new kasbon, not the kasbon alone; above it an owner approves.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.

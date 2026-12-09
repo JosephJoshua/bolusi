@@ -1,7 +1,7 @@
-// Pay's say over the money its records move (money payouts.ts): the money rules ask it, on the
-// device and on the server, whether the kasbon, repayment or payout behind the ledger's side is
-// there and what it says. So Kas shows a kasbon leaving the drawer, an installment coming back and a
-// month's pay going out, and nobody moves money that way without the pay record behind it.
+// Pay's say over the money its records move (money payouts.ts): who may move it, and for a month's
+// pay and the installment held back from it, the record the ledger's side must match. A kasbon and
+// a repayment are recorded after their money, and pay's rules require it (rules.ts). So Kas shows a
+// kasbon leaving the drawer, an installment coming back and a month's pay going out.
 import type { Kysely } from 'kysely';
 
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -24,60 +24,56 @@ export function repaymentAccountOf(via: string): string {
 
 export const kasbonGrantedPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.advances,
-  async find(db, { tenantId, storeId, id }) {
-    const row = await asPay(db)
-      .selectFrom('payAdvances')
-      .select(['amount', 'account', 'createdBy', 'voidedAt'])
-      .where('id', '=', id)
-      .where('tenantId', '=', tenantId)
-      .where('storeId', '=', storeId)
-      .executeTakeFirst();
-    if (row === undefined) return null;
-    return {
-      amount: Number(row.amount),
-      account: row.account,
-      userId: row.createdBy,
-      voided: row.voidedAt !== null,
-    };
-  },
+  voidPermission: PAY_PERMISSION.manage,
 };
 
 export const kasbonSettledPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.advances,
-  async find(db, { tenantId, storeId, id }) {
-    const row = await asPay(db)
-      .selectFrom('payRepayments')
-      .select(['amount', 'via', 'createdBy', 'voidedAt'])
-      .where('id', '=', id)
-      .where('tenantId', '=', tenantId)
-      .where('storeId', '=', storeId)
-      .executeTakeFirst();
-    if (row === undefined) return null;
-    return {
-      amount: Number(row.amount),
-      account: repaymentAccountOf(row.via),
-      userId: row.createdBy,
-      voided: row.voidedAt !== null,
-    };
+  voidPermission: PAY_PERMISSION.manage,
+  // Written off is the owners' (pay's `writeOffAdvance`).
+  otherAccounts: { [SYSTEM_ACCOUNT.expense]: PAY_PERMISSION.manage },
+  // Held back from pay: recorded with its payout first, which the rule holds it to.
+  recordFirst: {
+    follows: (account) => account === SYSTEM_ACCOUNT.salaries,
+    async find(db, { tenantId, storeId, id }) {
+      const row = await asPay(db)
+        .selectFrom('payRepayments')
+        .select(['amount', 'via', 'createdBy', 'voidedAt'])
+        .where('id', '=', id)
+        .where('tenantId', '=', tenantId)
+        .where('storeId', '=', storeId)
+        .executeTakeFirst();
+      if (row === undefined) return null;
+      return {
+        amount: Number(row.amount),
+        account: repaymentAccountOf(row.via),
+        userId: row.createdBy,
+        voided: row.voidedAt !== null,
+      };
+    },
   },
 };
 
 export const salaryPaidPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.pay,
-  async find(db, { tenantId, storeId, id }) {
-    const row = await asPay(db)
-      .selectFrom('payPayouts')
-      .select(['paid', 'account', 'createdBy', 'voidedAt'])
-      .where('id', '=', id)
-      .where('tenantId', '=', tenantId)
-      .where('storeId', '=', storeId)
-      .executeTakeFirst();
-    if (row === undefined) return null;
-    return {
-      amount: Number(row.paid),
-      account: row.account,
-      userId: row.createdBy,
-      voided: row.voidedAt !== null,
-    };
+  voidPermission: PAY_PERMISSION.pay,
+  recordFirst: {
+    follows: () => true,
+    async find(db, { tenantId, storeId, id }) {
+      const row = await asPay(db)
+        .selectFrom('payPayouts')
+        .select(['paid', 'account', 'createdBy', 'voidedAt'])
+        .where('id', '=', id)
+        .where('tenantId', '=', tenantId)
+        .where('storeId', '=', storeId)
+        .executeTakeFirst();
+      if (row === undefined) return null;
+      return {
+        amount: Number(row.paid),
+        account: row.account,
+        userId: row.createdBy,
+        voided: row.voidedAt !== null,
+      };
+    },
   },
 };

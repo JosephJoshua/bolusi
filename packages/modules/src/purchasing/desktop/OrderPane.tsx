@@ -8,12 +8,13 @@ import {
   Chip,
   ConfirmDialog,
   IconButton,
+  Menu,
   Section,
   StatePanel,
   Timeline,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { SearchX, Send, X } from 'lucide-react';
+import { Ellipsis, SearchX, Send, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -25,17 +26,19 @@ import {
   STAGE_CHIP,
   offeredOrderActions,
   orderDates,
-  receiptEntry,
+  orderHistory,
+  orderMoreMoves,
+  orderMoveLabel,
   showsReceived,
 } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
+import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCostsSection, PriceDialog } from './costs.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { opensBills } from '../constants.js';
 import { billDraftFromOrder } from '../bills/bill-form.js';
 import { BillDialog, OrderBillsSection } from './bills.js';
-import { OrderDialog, ReceiveDialog } from './dialogs.js';
+import { OrderDialog, ReceiveDialog, VoidReceiptDialog } from './dialogs.js';
 import { ReturnDialog } from './returns.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { overReturnFor } from '../over-orders.js';
@@ -55,6 +58,7 @@ export interface OrderPaneProps {
 type Task =
   | { readonly kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill' }
   | { readonly kind: 'price'; readonly line: ReceiptCostRow }
+  | { readonly kind: 'voidReceipt'; readonly receipt: ReceiptRow }
   | { readonly kind: 'return'; readonly draft: ReturnDraft };
 
 export function OrderPane({
@@ -168,6 +172,7 @@ export function OrderPane({
 
   function renderHeader(row: OrderDetailRow): React.JSX.Element {
     const actions = offeredOrderActions(row.stage, runtime);
+    const more = orderMoreMoves(row, runtime);
     const chip = STAGE_CHIP[row.stage];
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
@@ -180,13 +185,38 @@ export function OrderPane({
               <RecordNumber value={row.orderNumber} muted testId={`${testId}.number`} />
             </p>
           </div>
-          <IconButton
-            icon={X}
-            label={tp('purchasing.desk.close')}
-            className="-mr-2 shrink-0"
-            onClick={onClose}
-            data-testid={`${testId}.close`}
-          />
+          {/* The rarer moves ("Lainnya") wait quietly beside close, as on a servisan. */}
+          <div className="-mr-2 flex shrink-0 items-center gap-1">
+            {more.length === 0 ? null : (
+              <Menu
+                trigger={
+                  <IconButton
+                    icon={Ellipsis}
+                    label={tp('purchasing.action.more')}
+                    disabled={runner.busy}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={more.map((move) => ({
+                  key: move.key,
+                  label: orderMoveLabel(move),
+                  tone: 'danger' as const,
+                  onSelect: () => {
+                    say(null);
+                    if (move.key === 'voidReceipt') {
+                      setTaskState({ kind: 'voidReceipt', receipt: move.receipt });
+                    } else setTask('cancel');
+                  },
+                }))}
+              />
+            )}
+            <IconButton
+              icon={X}
+              label={tp('purchasing.desk.close')}
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -328,7 +358,7 @@ export function OrderPane({
           />
         ) : null}
 
-        {row.receipts.length === 0 || !seesCosts ? null : (
+        {!seesCosts || row.receipts.every((receipt) => receipt.voidedAt !== null) ? null : (
           <OrderCostsSection
             orderId={row.id}
             onPrice={(line) => {
@@ -341,7 +371,7 @@ export function OrderPane({
 
         {row.receipts.length === 0 ? null : (
           <Section title={tp('purchasing.order.receipts')} testId={`${testId}.receipts`}>
-            <Timeline entries={row.receipts.map(receiptEntry)} testId={`${testId}.timeline`} />
+            <Timeline entries={orderHistory(row.receipts)} testId={`${testId}.timeline`} />
           </Section>
         )}
 
@@ -375,6 +405,18 @@ export function OrderPane({
             onDone={() => {
               setTask('none');
               setDone('purchasing.done.priced');
+            }}
+          />
+        );
+      case 'voidReceipt':
+        return (
+          <VoidReceiptDialog
+            order={row}
+            receipt={task.receipt}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setDone('purchasing.done.receiptVoided');
             }}
           />
         );

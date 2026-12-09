@@ -1,13 +1,17 @@
 // The technician's and the counter's small ticket steps, the same on the phone and the PC: before
 // photos to start work, after photos (and a note) to mark it repaired, waiting for parts, and an
 // owner taking back a handover recorded by mistake. Each app only draws the form.
+import { formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import { useActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import type { WorkPhotoStage } from './constants.js';
-import type { RepairKey } from './i18n.js';
+import { reopenTarget } from './flows.js';
+import { tn, type RepairKey } from './i18n.js';
+import { statusLabel } from './labels.js';
+import type { TicketDetailRow } from './queries.js';
 import { useRepairRuntime } from './runtime.js';
 
 /** What each work-photo step is called and asks for. */
@@ -117,4 +121,83 @@ export function useReleaseDevice(ticketId: string, onDone: () => void) {
     dirty: reason.trim() !== '' || photo !== null,
     submit,
   };
+}
+
+/** What HP hilang says of a DP the servisan holds: it goes back through Kas. Null when none. */
+export function lostDownPaymentNote(downPayment: number | null): string | null {
+  return downPayment === null || downPayment <= 0
+    ? null
+    : tn('repair.lost.downPayment', { amount: formatMoney(downPayment) });
+}
+
+/**
+ * HP hilang (owners): close a servisan whose phone is gone, with why and, when settled, how the
+ * customer was. Nothing is charged; a DP it holds goes back through Kas, as the step says.
+ */
+export function useMarkLost(ticketId: string, downPayment: number | null, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const [settlement, setSettlement] = useState('');
+  const complete = reason.trim() !== '';
+  const submit = (): void => {
+    if (!complete) return;
+    const settled = settlement.trim();
+    void runner
+      .run(() =>
+        runtime.run(
+          'markDeviceLost',
+          settled === '' ? { ticketId, reason } : { ticketId, reason, settlement: settled },
+        ),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    reason,
+    setReason,
+    settlement,
+    setSettlement,
+    complete,
+    dirty: reason.trim() !== '' || settlement.trim() !== '',
+    downPaymentNote: lostDownPaymentNote(downPayment),
+    submit,
+  };
+}
+
+/** What Buka lagi's confirm says: the cancellation bill it removes, if any, and where it returns. */
+export function reopenExplain(
+  ticket: Pick<TicketDetailRow, 'events' | 'workStarted' | 'cancelFee'>,
+): string {
+  const status = statusLabel(reopenTarget(ticket));
+  const fee = ticket.cancelFee ?? 0;
+  return fee > 0
+    ? tn('repair.reopen.explainFee', { amount: formatMoney(fee), status })
+    : tn('repair.reopen.explain', { status });
+}
+
+/**
+ * Buka lagi (owners): take a cancel back, once confirmed. The confirm names the bill it removes and
+ * the status the servisan returns to. A confirm drawn over the page passes the page's runner, so a
+ * refusal shows there.
+ */
+export function useReopenCancelled(
+  ticket: Pick<TicketDetailRow, 'id' | 'events' | 'workStarted' | 'cancelFee'>,
+  onDone: () => void,
+  pageRunner?: ActionRunner,
+) {
+  const runtime = useRepairRuntime();
+  const own = useActionRunner();
+  const runner = pageRunner ?? own;
+  const explain = reopenExplain(ticket);
+  const submit = (): void => {
+    void runner
+      .run(() => runtime.run('reopenCancelled', { ticketId: ticket.id }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return { runner, explain, submit };
 }

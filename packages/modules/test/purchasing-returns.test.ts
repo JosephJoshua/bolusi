@@ -180,6 +180,26 @@ describe('sending parts back', () => {
     );
     await expect(h.checkRule(fresh({}))).resolves.toBeUndefined();
   });
+  test('the server refuses more out of Rusak than it held then, whatever the device checked', async () => {
+    const h = await harness(7604);
+    const { supplierId, itemId } = await setUp(h);
+    await send(h, supplierId, [{ itemId, qty: 2 }]);
+    const moved = (await h.ownOps()).find((op) => op.type === 'inventory.stock_returned')!;
+    // Rusak's 2 went back to stock first, as another phone may have done offline.
+    await h.db.deleteFrom('inventoryMovements').where('id', '=', moved.entityId).execute();
+    await h.runInventory('moveFromRusak', { itemId, qty: 2, note: 'Masih bagus' }, h.storeOwnerId);
+    const restored = (await h.ownOps()).at(-1)!;
+    const late = {
+      ...moved,
+      entityId: '01900000-0000-7000-8000-0000000006ab',
+      timestamp: restored.timestamp + 1,
+    } as SignedOperation;
+    await expectRefused(
+      h.checkRule(late),
+      'VALIDATION_FAILED',
+      'inventory.refusal.moreThanInRusak',
+    );
+  });
 });
 
 describe('settling a return', () => {
@@ -414,7 +434,14 @@ describe('settling a return', () => {
 });
 
 describe('what returned parts cost', () => {
-  const base = { qty: 0, place: 'stock', fromPlace: null, counted: null, unitCost: null } as const;
+  const base = {
+    qty: 0,
+    place: 'stock',
+    fromPlace: null,
+    counted: null,
+    unitCost: null,
+    useId: null,
+  } as const;
   const at = (n: number) => ({ id: `m${String(n)}`, at: n });
 
   test('parts back from a supplier come in at the average, not as a purchase waiting for its price', () => {

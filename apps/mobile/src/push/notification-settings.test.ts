@@ -26,7 +26,7 @@ vi.mock('react-native', () => ({
   },
 }));
 
-import { openNotificationSettings } from './notification-settings.js';
+import { openAppNotificationSettings, openNotificationSettings } from './notification-settings.js';
 
 beforeEach(() => {
   mocks.sendIntent.mockReset();
@@ -60,6 +60,28 @@ describe('openNotificationSettings — the platform branch (api/04-push §5; D18
     expect(mocks.openURL).toHaveBeenCalledTimes(1);
     expect(mocks.openURL).toHaveBeenCalledWith('app-settings:');
     // No Android intent on iOS — the branch is real.
+    expect(mocks.sendIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe('openAppNotificationSettings — every kind on one screen', () => {
+  test("ANDROID → the app's notification settings intent, addressed to our app only", async () => {
+    mocks.os.value = 'android';
+
+    await openAppNotificationSettings();
+
+    expect(mocks.sendIntent).toHaveBeenCalledWith('android.settings.APP_NOTIFICATION_SETTINGS', [
+      { key: 'android.provider.extra.APP_PACKAGE', value: 'com.bolusi.app' },
+    ]);
+    expect(mocks.openURL).not.toHaveBeenCalled();
+  });
+
+  test('iOS → the same app settings URL as a single kind', async () => {
+    mocks.os.value = 'ios';
+
+    await openAppNotificationSettings();
+
+    expect(mocks.openURL).toHaveBeenCalledWith('app-settings:');
     expect(mocks.sendIntent).not.toHaveBeenCalled();
   });
 });

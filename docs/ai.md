@@ -29,7 +29,9 @@ is the Claude Doc "AI assistant and AI features: design proposal".
 All model calls go through the gateway in `apps/server/src/ai`. The owner's limits
 are monthly, in rupiah, for the business (default Rp 500.000), a store, a person
 or a feature; months start at midnight WIT. Each call reserves its worst-case cost
-under a per-business lock and settles at the provider's token counts. Scans keep
+under a per-business lock and settles at the provider's token counts; a call cut
+off by a stop or timeout, or one that wrote before failing, settles at its prompt
+and the words written so far. Scans keep
 20% of the business limit for themselves. Past 80% of any limit a feature uses
 its cheaper models; at 100% it stops until the owner raises the limit.
 
@@ -307,7 +309,7 @@ conversation (`POST /v1/ai/summary/open`), one per person per store day, so
 follow-up questions read it. Its first turn is counted again each time it opens and
 is said in fixed words, never by a model. Tanya AI offers "Ringkasan hari ini" on
 the phone's start and the PC's side list. At 22:00 WIT the server tells the owners'
-phones (people who ask Tanya AI and read supplier bills) once per business per day
+phones (where the person now is one who asks Tanya AI and reads supplier bills) once per business per day
 (`ai/summary-push.ts`, claimed in `ai_summary_pushes`); the push carries the day
 only, and a tap opens that day's summary. Owners can mute it in the phone's own
 notification settings. Beranda (phone and PC) leads with the latest one as a card,

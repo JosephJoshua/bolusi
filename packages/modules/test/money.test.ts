@@ -2,6 +2,7 @@
 // refunds, voids, the drawer and its counts, and the owner-only limits that keep cash from going
 // missing. Every record must leave the books balanced.
 import { sql } from 'kysely';
+import type { SignedOperation } from '@bolusi/schemas';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
@@ -894,6 +895,32 @@ describe('the drawer', () => {
     await expectBalancedBooks(h);
   });
 
+  test('a blind count counted again keeps the first checked figure for the owner', async () => {
+    h = await openRepairHarness(9621);
+    await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+    const { entryId: countId } = (await h.money(
+      'countCash',
+      { counted: 98_000, firstCounted: 90_000, note: 'Dihitung ulang' },
+      h.cashierId,
+    )) as { entryId: string };
+    const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+    expect(counts[0]).toMatchObject({ id: countId, counted: 98_000, firstCounted: 90_000 });
+    const entries = (
+      await h.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h.storeOwnerId)
+    ).rows as { id: string; firstCounted: number | null }[];
+    expect(entries.find((row) => row.id === countId)?.firstCounted).toBe(90_000);
+    // A count saved at once, or seen up front, has no first figure.
+    const { entryId: plain } = (await h.money(
+      'countCash',
+      { counted: 98_000, note: '' },
+      h.cashierId,
+    )) as { entryId: string };
+    const after = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+    expect(after.find((count: { id: string }) => count.id === plain)).toMatchObject({
+      firstCounted: null,
+    });
+  });
+
   test('only the latest count is settled: a later count finds the same difference again', async () => {
     h = await openRepairHarness(511);
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
@@ -1145,6 +1172,66 @@ describe('owners tick non-cash payments off against the statement', () => {
   }
   const open = async (harness: RepairHarness) =>
     (await harness.moneyQuery('paymentChecks', {}, harness.storeOwnerId)).rows as MoneyEntryRow[];
+
+  test('whoever took a payment does not tick it off themselves, unless they are an owner', async () => {
+    const harness = await openRepairHarness(523);
+    h = harness;
+    const document = await openTicket(harness);
+    const transfer = (await harness.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA 123' },
+      harness.storeOwnerId,
+    )) as { accountId: string };
+    const take = async (userId: string) =>
+      (
+        (await harness.money(
+          'receivePayments',
+          { document, payments: [{ account: `account:${transfer.accountId}`, amount: 10_000 }] },
+          userId,
+        )) as { entryIds: string[] }
+      ).entryIds[0]!;
+    const managers = await take(harness.managerId);
+    // A Manajer an owner gave Cocokkan mutasi, judged as the server judges their push.
+    const check = (userId: string) =>
+      ({
+        id: '01920000-0000-7000-8000-00000000c4ec',
+        tenantId: harness.tenantId,
+        storeId: harness.storeId,
+        deviceId: harness.deviceId,
+        userId,
+        timestamp: harness.now(),
+        type: 'money.payment_checked',
+        entityType: 'money_entry',
+        entityId: managers,
+        schemaVersion: 1,
+        payload: { outcome: 'matched' },
+      }) as unknown as SignedOperation;
+    const givenChecks = {
+      holdsPermission: (_userId: string, permissionId: string) =>
+        Promise.resolve(permissionId === 'money.check_payments'),
+    };
+    await expectRefused(
+      harness.checkRule(check(harness.managerId), undefined, givenChecks),
+      'PERMISSION_DENIED',
+      'ownEntry',
+    );
+    await expect(
+      harness.checkRule(check(harness.cashierId), undefined, givenChecks),
+    ).resolves.toBeUndefined();
+    // Someone else checks it.
+    await harness.money(
+      'checkPayment',
+      { entryId: managers, outcome: 'matched' },
+      harness.storeOwnerId,
+    );
+    // An owner's own claim is theirs to check.
+    const owners = await take(harness.storeOwnerId);
+    await harness.money(
+      'checkPayment',
+      { entryId: owners, outcome: 'matched' },
+      harness.storeOwnerId,
+    );
+  });
 
   test('a transfer waits on the list until an owner finds it; a missing one stays flagged', async () => {
     h = await openRepairHarness(520);

@@ -8,6 +8,7 @@ import { useCancelTransfer } from '../../transfers/actions.js';
 import {
   AppShell,
   Banner,
+  BottomActions,
   Button,
   Card,
   Chip,
@@ -28,6 +29,7 @@ import { StyleSheet, View } from 'react-native';
 import { useDoneNote, useJustReplaced } from '../../../screen-kit/index.js';
 import {
   ActionErrorBanner,
+  MoreSheet,
   QueryView,
   Section,
   type ScreenChrome,
@@ -35,7 +37,7 @@ import {
 import { ti, type InventoryKey } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
 import { TRANSFER_STAGE_CHIP, otherStoreText } from '../../transfers/form.js';
-import type { TransferDetailRow } from '../../transfers/queries.js';
+import type { TransferArrivalRow, TransferDetailRow } from '../../transfers/queries.js';
 import type { TransferLineState } from '../../transfers/state.js';
 import {
   lineProgress,
@@ -44,6 +46,7 @@ import {
   sentLine,
   transferHistory,
   transferLead,
+  transferMoreMoves,
 } from '../../transfers/view.js';
 import { useStores } from '../../transfers/stores.js';
 
@@ -53,6 +56,8 @@ export interface TransferDetailProps {
   readonly onBack: () => void;
   readonly onReceive: (transfer: TransferDetailRow) => void;
   readonly onSettle: (transfer: TransferDetailRow) => void;
+  /** Void the newest arrival here that still stands, recorded by mistake (owners). */
+  readonly onVoidArrival: (transfer: TransferDetailRow, arrival: TransferArrivalRow) => void;
   /** What the last step did ("Sparepart dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -67,6 +72,7 @@ export function TransferDetail({
   onBack,
   onReceive,
   onSettle,
+  onVoidArrival,
   notice,
   onClearNotice,
   hideBack = false,
@@ -78,6 +84,7 @@ export function TransferDetail({
   const stores = useStores();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const query = useInventoryQuery(
     async (rt) => (await rt.query('getTransfer', { transferId })).rows[0],
@@ -88,6 +95,7 @@ export function TransferDetail({
   const steps = lead?.steps ?? [];
   const primary = lead?.primary ?? null;
   const primaryHeld = useJustReplaced(primary);
+  const more = transfer === undefined ? [] : transferMoreMoves(transfer, runtime);
   const shownNotice = done ?? notice;
   const say = (key: InventoryKey | null): void => {
     onClearNotice();
@@ -138,25 +146,54 @@ export function TransferDetail({
         )
       }
       bottomAction={
-        transfer === undefined || primary === null ? undefined : (
-          <Button
-            label={ti(
-              primary === 'receive'
-                ? 'inventory.transfer.action.receive'
-                : 'inventory.transfer.action.settle',
-            )}
-            onPress={() => {
-              if (primaryHeld) return;
-              if (primary === 'receive') onReceive(transfer);
-              else onSettle(transfer);
-            }}
-            disabled={runner.busy}
-            testID={`${testID}.${primary}`}
+        transfer === undefined || (primary === null && more.length === 0) ? undefined : (
+          <BottomActions
+            primary={
+              primary === null ? undefined : (
+                <Button
+                  label={ti(
+                    primary === 'receive'
+                      ? 'inventory.transfer.action.receive'
+                      : 'inventory.transfer.action.settle',
+                  )}
+                  onPress={() => {
+                    if (primaryHeld) return;
+                    if (primary === 'receive') onReceive(transfer);
+                    else onSettle(transfer);
+                  }}
+                  disabled={runner.busy}
+                  testID={`${testID}.${primary}`}
+                />
+              )
+            }
+            more={
+              more.length === 0 ? undefined : (
+                <Button
+                  label={ti('inventory.transfer.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={runner.busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
           />
         )
       }
       overlay={
-        confirmCancel && transfer !== undefined ? (
+        moreOpen && transfer !== undefined ? (
+          <MoreSheet
+            title={ti('inventory.transfer.action.more')}
+            moves={more.map((move) => ({
+              key: move.key,
+              label: ti('inventory.transfer.voidArrival.action'),
+              danger: true,
+              onPress: () => onVoidArrival(transfer, move.arrival),
+            }))}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
+        ) : confirmCancel && transfer !== undefined ? (
           <ConfirmSheet
             title={ti('inventory.transfer.cancel.title')}
             message={ti('inventory.transfer.cancel.message')}

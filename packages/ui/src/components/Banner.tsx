@@ -117,6 +117,12 @@ export interface BannerProps {
   readonly actionLabel?: string | undefined;
   readonly onAction?: (() => void) | undefined;
   /**
+   * A quieter move about the message (a danger `TextButton` taking a request back), on its own
+   * line under the words, starting at their edge, so the words keep the banner's width. A banner
+   * with one takes no other action, tap or dismiss.
+   */
+  readonly footer?: ReactNode;
+  /**
    * `info` ONLY — dismissible for the session. Ignored for `warning`/`danger`: a danger banner
    * exposes no dismiss affordance while its cause persists (§3.6), and that is enforced here
    * rather than trusted to every caller.
@@ -165,6 +171,14 @@ const styles = StyleSheet.create({
     ...type.caption,
     marginLeft: space.sm,
   },
+  withFooter: { flexDirection: 'column', alignItems: 'stretch' },
+  line: { flexDirection: 'row', alignItems: 'center' },
+  // Under the message's first letter: past the icon and the message's own margin.
+  footer: {
+    flexDirection: 'row',
+    marginLeft: size.iconInline + space.sm,
+    marginBottom: -space.sm,
+  },
   dot: {
     width: size.bannerDot,
     height: size.bannerDot,
@@ -187,6 +201,7 @@ export function Banner({
   onPress,
   actionLabel,
   onAction,
+  footer,
   onDismiss,
   collapsed = false,
   onToggleCollapse,
@@ -227,6 +242,19 @@ export function Banner({
       ) : null}
     </>
   );
+
+  if (footer !== undefined && footer !== null) {
+    return (
+      <View
+        testID={testID}
+        accessibilityRole="alert"
+        style={[styles.base, styles.withFooter, { backgroundColor: bg }]}
+      >
+        <View style={styles.line}>{summary}</View>
+        <View style={styles.footer}>{footer}</View>
+      </View>
+    );
+  }
 
   return (
     <View testID={testID} accessibilityRole="alert" style={[styles.base, { backgroundColor: bg }]}>

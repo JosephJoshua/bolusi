@@ -15,7 +15,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
-import { inventoryModule } from '../src/index.js';
+import { inventoryModule, serverStockCost } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
 import {
@@ -541,7 +541,7 @@ describe('settling what did not arrive', () => {
     expect(last.lines.map((line) => line.outcome).sort()).toEqual(['arrived', 'found']);
     const rows = transferHistory(row).filter((entry) => entry.key.startsWith(`${last.id}:`));
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.title).toMatch(/^Ternyata sampai: .*2/);
+    expect(rows[0]!.title).toMatch(/^Sampai belakangan: .*2/);
   });
 });
 
@@ -695,5 +695,60 @@ describe('how a part on a transfer reads', () => {
     expect(receiveCaption(line({}), 3)).toBe('Dikirim 3');
     expect(receiveCaption(line({}), 2)).toBe('Dikirim 3 · 1 belum sampai');
     expect(receiveCaption(line({ arrived: 1, missing: 2 }), 2)).toBe('Masih ditunggu 2');
+  });
+});
+
+describe('what an arrival cost', () => {
+  test('the server prices it at the sending store’s average when it was sent', async () => {
+    const { a, b, sync } = await twoStores(7390);
+    const lcd = await addItem(a, 'LCD Redmi Note 10 + frame', 10);
+    await a.runInventory('setOpeningCost', { itemId: lcd, unitCost: 120_000 }, a.ownerId);
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }] },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 4 }], note: null },
+      b.storeOwnerId,
+    );
+    const arrived = await lastOp(b, 'inventory.stock_received');
+    const scope = { tenantId: b.tenantId, storeId: b.storeId };
+    // The receiving phone holds no costs of the sender: nothing to price there.
+    expect(await serverStockCost(b.db, scope, arrived.entityId)).toBeNull();
+
+    // The server holds both stores' records, the sender's costs among them.
+    let seq = 10_000;
+    for (const op of await a.ownOps()) {
+      const declared = inventoryModule.operations[op.type];
+      if (op.storeId === null || declared?.otherStore?.(op.payload) === b.storeId) continue;
+      await b.deliverPulled(op, seq++);
+    }
+    expect(await serverStockCost(b.db, scope, arrived.entityId)).toEqual({
+      itemId: lcd,
+      unitCost: 120_000,
+    });
+    const system = {
+      ...arrived,
+      type: 'inventory.stock_costed',
+      entityType: 'inventory_cost',
+      userId: '01920000-0000-7000-8000-00000000c0de',
+      payload: { itemId: lcd, unitCost: 120_000 },
+    } as SignedOperation;
+    const nobody = { holdsPermission: () => Promise.resolve(false) };
+    await expect(b.checkRule(system, undefined, { ...nobody, bySystem: true })).resolves.toBe(
+      undefined,
+    );
+    await expectRefused(
+      b.checkRule(
+        { ...system, payload: { itemId: lcd, unitCost: 1 } } as SignedOperation,
+        undefined,
+        { ...nobody, bySystem: true },
+      ),
+      'PERMISSION_DENIED',
+      'inventory.refusal.costNotYours',
+    );
   });
 });

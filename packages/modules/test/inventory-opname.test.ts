@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
 
 import type { OpnameReview, OpnameSheet } from '../src/inventory/opname/queries.js';
 import { lossValue, stockAt, type StoreMovement } from '../src/inventory/opname/state.js';
@@ -16,8 +17,11 @@ afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
 
-async function harness(seed: number): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed);
+async function harness(
+  seed: number,
+  readHere?: (permissionId: string) => boolean,
+): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed, undefined, readHere === undefined ? {} : { readHere });
   open.push(h);
   return h;
 }
@@ -435,6 +439,61 @@ describe('stock opname', () => {
       { opnameId: opname.opnameId, missingAsZero: false, note: null },
       h.ownerId,
     );
+  });
+
+  test('on a store device without costs, a Manajer approves and the server judges the loss', async () => {
+    let costsHere = true;
+    const h = await harness(8108, (read) => read !== 'inventory.read_cost' || costsHere);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 0);
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: lcd, qty: 5 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 5, unitCost: 150_000 }] },
+      h.storeOwnerId,
+    );
+    // One missing at Rp 150.000: within the manager's limit.
+    const { opnameId } = await start(h);
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 4 }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    // The server holds the costs and judges the approval: within the limit it stands, past it not.
+    const managerLimit = (_userId: string, _permissionId: string, amount: number) =>
+      Promise.resolve(amount <= MANAGER_LIMITS.stockLoss);
+    const template = (await h.ownOps()).at(-1)!;
+    const approval = {
+      ...template,
+      type: 'inventory.opname_approved',
+      entityType: 'inventory_opname',
+      entityId: opnameId,
+      userId: h.managerId,
+      payload: { missingAsZero: false, note: null, adjusted: 1 },
+    } as SignedOperation;
+    await expect(h.checkRule(approval, managerLimit)).resolves.toBeUndefined();
+    await h.db.updateTable('inventoryCosts').set({ unitCost: 300_000 }).execute();
+    await expectRefused(
+      h.checkRule(approval, managerLimit),
+      'PERMISSION_DENIED',
+      'inventory.refusal.overStockLossLimit',
+    );
+    // The store device holds no costs (least-privilege sync): it cannot value the loss, so it
+    // leaves that to the server, and the Manajer's approval is saved.
+    costsHere = false;
+    await h.db.deleteFrom('inventoryCosts').execute();
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.managerId,
+    );
+    expect(await onHand(h, lcd)).toBe(4);
   });
 
   test('only the approver posts adjustments, each matching its count', async () => {

@@ -17,7 +17,7 @@ import {
 // never changes the layout these tests measure. Restarts within the file keep it.
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 
-import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { expectCleanLayout, type LayoutRule } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'layout');
@@ -34,7 +34,7 @@ test.afterEach(async () => {
   await app.close().catch(() => undefined);
 });
 
-async function check(name: string): Promise<void> {
+async function check(name: string, allow: readonly LayoutRule[] = []): Promise<void> {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
   await expectCleanLayout(
@@ -44,6 +44,7 @@ async function check(name: string): Promise<void> {
       fontScale: 1,
       minTarget: 24,
       primaryFill: themeVariables()['--b-primary'] ?? '',
+      skip: allow,
     },
     name,
   );
@@ -168,6 +169,11 @@ for (const [width, height] of [
         await page.getByTestId('money.desk.move.amount').fill('800000');
         await expect(page.getByTestId('money.desk.move.receipt')).toBeHidden();
         await expect(page.getByTestId('money.desk.move.askHint')).toContainText('500.000');
+        // Picking a category scrolled the dialog down: back to the amount, which leads it.
+        await page
+          .getByTestId('money.desk.move')
+          .getByText('Jumlah', { exact: true })
+          .evaluate((label) => label.scrollIntoView({ block: 'nearest' }));
         await check(`kas-ask-${size}`);
         // Leaving it typed in asks first.
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
@@ -300,6 +306,16 @@ for (const [width, height] of [
     await expect(page.getByTestId('money.desk.checks')).toContainText('Setor ke bank');
     await check(`checks-deposit-${size}`);
     await page.getByTestId('money.desk.kas.tabs.today').click();
+    // A count counted again: the owner sees its first figure beside the difference and in settling.
+    const differences = page.getByTestId('money.desk.kas.differences');
+    await expect(differences).toContainText('Hitungan pertama Rp\u00a0170.000');
+    await differences.scrollIntoViewIfNeeded();
+    await check(`kas-first-count-${size}`);
+    await page.getByTestId('money.desk.kas.settle').click();
+    await expect(page.getByTestId('money.desk.settle.firstCounted')).toContainText('170.000');
+    await check(`settle-first-count-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('money.desk.settle.firstCounted')).toHaveCount(0);
     // The owner's price list is a sheet to type or paste into.
     await page
       .getByRole('navigation')
@@ -814,7 +830,82 @@ for (const [width, height] of [
     await check(`minimum-${size}`);
     await page.keyboard.press('Escape');
 
-    // Perlu dicek at a busy store's volume: thirteen requests, seven late cash records, some ticked.
+    // Counted stock with no buy price: the owner gives it its opening cost (Modal awal).
+    await page.getByTestId('inventory.desk.views').getByText('Semua').first().click();
+    await page.getByTestId('inventory.desk.search').fill('Kaca kamera belakang');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /Kaca kamera belakang/ })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.part.cost.setOpening').scrollIntoViewIfNeeded();
+    await check(`part-opening-${size}`);
+    await page.getByTestId('inventory.desk.part.cost.setOpening').click();
+    await expect(page.getByTestId('inventory.desk.opening')).toBeVisible();
+    await check(`opening-cost-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('inventory.desk.search').fill('');
+
+    // A delivery recorded by mistake: the owner voids the newest one still standing, with why,
+    // from "Lainnya" beside close; cancelling stays the one red link at the end.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Diterima sebagian' })
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
+    await check(`void-receipt-offered-${size}`);
+    await page.getByTestId('purchasing.desk.order.more').click();
+    const voidItem = page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' });
+    await expect(voidItem).toBeVisible();
+    await check(`void-receipt-more-${size}`);
+    await voidItem.click();
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah pesanan');
+    await check(`void-receipt-${size}`);
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
+
+    // A Kiriman counted in here by mistake: received, then its arrival voided.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kiriman', exact: true })
+      .first()
+      .click();
+    await page
+      .getByTestId('inventory.desk.transfers.table')
+      .getByRole('row')
+      .filter({ hasText: 'Dalam perjalanan' })
+      .filter({ hasText: 'Dari' })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.transfer.receive').click();
+    await page.getByTestId('inventory.desk.receiveTransfer.submit').click();
+    const toast = page.getByTestId('toast');
+    await expect(toast).toContainText('Barang masuk ke stok.');
+    await page.getByTestId('inventory.desk.transfer.history').scrollIntoViewIfNeeded();
+    await check(`void-arrival-offered-${size}`);
+    await page.getByTestId('inventory.desk.transfer.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' }).click();
+    // Opening the task leaves the receive's toast behind.
+    await expect(toast).toHaveCount(0);
+    await page.getByTestId('inventory.desk.voidArrival.reason').fill('Salah toko');
+    await check(`void-arrival-${size}`);
+    await page.getByTestId('inventory.desk.voidArrival.submit').click();
+    const timeline = page.getByTestId('inventory.desk.transfer.timeline');
+    await expect(timeline).toContainText('Penerimaan dibatalkan');
+    await expect(timeline).toContainText('Alasan: Salah toko');
+    await expect(timeline).toContainText('Dibatalkan');
+    await check(`void-arrival-done-${size}`);
+
+    // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();
     await page.getByTestId('desktop.person').click();
@@ -847,5 +938,158 @@ for (const [width, height] of [
     await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
     await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
     await check(`payment-checks-found-${size}`);
+  });
+}
+
+/** The approved store cost the demo's counter has still to record. */
+const APPROVED_CASH_OUT = '01920000-0000-7000-8000-00000000ca01';
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`requests no longer needed are taken back at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    // A busy store: the counter's store cost above the limit waits for an owner too.
+    await page.evaluate(() => {
+      window.localStorage.clear();
+      window.localStorage.setItem('bolusi.demo.attention', 'busy=1');
+    });
+    await page.reload();
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    const nav = (place: string) =>
+      page
+        .getByRole('navigation')
+        .getByRole('button', { name: place, exact: true })
+        .first()
+        .click();
+
+    // The counter's approved store cost, not needed after all: taken back after a confirm.
+    await nav('Kas');
+    const cashOuts = page.getByTestId('money.desk.kas.cashOuts');
+    await expect(cashOuts).toContainText('Servis AC toko');
+    await cashOuts.scrollIntoViewIfNeeded();
+    // Amounts keep one right edge: "Catat" sits on the moves' line under the amount.
+    const amountEdge = async (entryId: string) => {
+      const box = await page
+        .getByTestId(`money.desk.kas.cashOuts.${entryId}`)
+        .getByText(/^Rp/)
+        .first()
+        .boundingBox();
+      return (box?.x ?? 0) + (box?.width ?? 0);
+    };
+    const record = await page
+      .getByTestId(`money.desk.kas.cashOuts.${APPROVED_CASH_OUT}.record`)
+      .boundingBox();
+    expect(
+      Math.abs((record?.x ?? 0) + (record?.width ?? 0) - (await amountEdge(APPROVED_CASH_OUT))),
+    ).toBeLessThan(2);
+    await check(`kas-cashout-approved-${size}`);
+    await page.getByTestId(`money.desk.kas.cashOuts.${APPROVED_CASH_OUT}.withdraw`).click();
+    const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
+    await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
+    await expect(withdrawConfirm).toContainText(
+      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
+    );
+    await check(`kas-cashout-withdraw-${size}`);
+    await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
+    await expect(cashOuts).not.toContainText('Servis AC toko');
+    await expect(page.getByText(/^Permintaan Rp.750\.000 ditarik\.$/)).toBeVisible();
+
+    // One still waiting for the owner can be taken back too.
+    await expect(cashOuts).toContainText('Ganti kaca etalase');
+    await cashOuts.scrollIntoViewIfNeeded();
+    await check(`kas-cashout-waiting-${size}`);
+    await cashOuts.locator('[data-testid$=".withdraw"]').first().click();
+    await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
+      'Permintaan dibatalkan dan tidak perlu diputuskan pemilik.',
+    );
+    await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.cancel').click();
+    await expect(cashOuts).toContainText('Ganti kaca etalase');
+
+    // A Manajer's kasbon above their limit waits for an owner, and whoever asked takes it back.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Maria Kogoya' }).click();
+    await nav('Gaji');
+    await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
+    await page.getByRole('button', { name: 'Beri kasbon', exact: true }).first().click();
+    await page.getByTestId('pay.desk.kasbon.amount').fill('2000000');
+    await page.getByTestId('pay.desk.kasbon.installment').fill('500000');
+    await page.getByTestId('pay.desk.kasbon.reason').fill('Sewa kamar');
+    await page.getByTestId('pay.desk.kasbon.submit').click();
+    await expect(page.getByTestId('pay.desk.person.asked')).toBeVisible();
+    // The row says only that one waits; the amount is in the banner. No second kasbon meanwhile.
+    await expect(page.locator('[data-testid^="pay.desk.table.asked."]').first()).toHaveText(
+      'Menunggu pemilik',
+    );
+    const giveKasbon = page
+      .getByTestId('pay.desk.person')
+      .getByRole('button', { name: 'Beri kasbon', exact: true });
+    await expect(giveKasbon).toHaveCount(0);
+    // Taking the request back is a danger text button set apart under the banner's words
+    // (design guide §2, destructive actions), not an action stranded under its text.
+    await check(`gaji-kasbon-asked-${size}`, ['stranded-action']);
+    await page.getByTestId('pay.desk.person.withdraw').click();
+    await expect(page.getByTestId('pay.desk.person.withdrawConfirm')).toContainText(
+      /Tarik permintaan kasbon Rp.2\.000\.000\?/,
+    );
+    await check(`gaji-kasbon-withdraw-${size}`, ['stranded-action']);
+    await page.getByTestId('pay.desk.person.withdrawConfirm.confirm').click();
+    await expect(page.getByTestId('pay.desk.person.asked')).toHaveCount(0);
+    await expect(giveKasbon).toBeVisible();
+
+    // An owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount. Each
+    // demo person starts a fresh store, where the counter's waits again.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.attention').click();
+    const requests = page.getByTestId('repair.desk.attention.requests');
+    await requests.waitFor();
+    // Among the busy store's discounts, found by what was asked.
+    await page.getByTestId('repair.desk.attention.search').fill('kaca etalase');
+    await requests.getByText('Ambil uang dari laci').first().click();
+    const answer = page.getByTestId('approvals.desk.dialog');
+    await expect(answer.getByRole('heading', { name: 'Ambil uang dari laci' })).toBeVisible();
+    await expect(answer).toContainText('Dari laci kas');
+    await expect(answer).toContainText('800.000');
+    await expect(answer).toContainText('Hari ini');
+    // Clear of the window's top bar, even at 1024 x 520.
+    expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
+    await check(`perlu-dicek-cashout-${size}`);
+    await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
+    await expect(answer).toHaveCount(0);
+    await expect(requests.getByText('Ambil uang dari laci')).toHaveCount(0);
+
+    // An owner archives a supplier: a red move apart from the form's buttons, asked first.
+    await nav('Belanja');
+    await page.getByTestId('purchasing.desk.openSuppliers').click();
+    const supplierRow = page.getByTestId('purchasing.desk.suppliers.row.sup-2');
+    await expect(supplierRow).toBeVisible();
+    await check(`supplier-archive-before-${size}`);
+    await supplierRow.click();
+    await expect(page.getByTestId('purchasing.desk.supplierForm.archive')).toBeVisible();
+    await check(`supplier-form-before-${size}`);
+    await page.getByTestId('purchasing.desk.supplierForm.archive').click();
+    const archiveConfirm = page.getByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    await expect(archiveConfirm).toContainText('Arsipkan Mitra Ponsel Jayapura?');
+    await expect(archiveConfirm).toContainText('Riwayat pesanan tetap tersimpan.');
+    await check(`supplier-form-after-${size}`);
+    await archiveConfirm.getByRole('button', { name: 'Arsipkan', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.supplierForm')).toHaveCount(0);
+    await expect(supplierRow).toHaveCount(0);
+    await expect(page.getByText('Supplier diarsipkan.')).toBeVisible();
+    await check(`supplier-archive-after-${size}`);
   });
 }

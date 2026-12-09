@@ -81,6 +81,7 @@ const STATUS_ICON: Readonly<Record<TicketStatus, IconName>> = {
   cancelled: 'remove',
   returned: 'check',
   released: 'ban',
+  lost: 'ban',
 };
 
 export function StatusChip({

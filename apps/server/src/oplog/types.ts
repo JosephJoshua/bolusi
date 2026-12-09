@@ -1,6 +1,12 @@
 // Shared types for the server op-acceptance pipeline (05 §8–9, 10-db §3). No HTTP here — the
 // pipeline is a pure function of deps + batch (task 16 wires it to POST /v1/sync/push).
-import type { CryptoPort, OperationScope, OpRuleContext, ProjectionRegistry } from '@bolusi/core';
+import type {
+  CryptoPort,
+  OperationScope,
+  OperationUnit,
+  OpRuleContext,
+  ProjectionRegistry,
+} from '@bolusi/core';
 import type { DB, ForTenant, TenantDb } from '@bolusi/db-server';
 import type { RejectionCode, SignedOperation } from '@bolusi/schemas';
 
@@ -55,6 +61,8 @@ export interface OpRegistry {
    * read from its already validated payload; null when the type reaches only its own store.
    */
   otherStoreOf(type: string, payload: unknown): string | null;
+  /** The unit ops of this type are accepted in (`OperationDeclaration.unit`), if any. */
+  unitOf(type: string): OperationUnit | undefined;
   /**
    * Run the op type's declared rule (core module/op-rules.ts) against the server's records. Throws
    * the rule's DomainError when the op must not be accepted. The module registry's own entry point,
@@ -100,6 +108,17 @@ export interface OplogPipelineDeps {
     tenantId: string,
     accepted: readonly SignedOperation[],
   ) => Promise<DetectConflictsResult>;
+  /**
+   * Records the server writes itself (sync/system-writes.ts): run after the acceptance loop inside
+   * the push transaction, over the ops just accepted; each op it writes is already in the log and
+   * is folded through `fold` before the next. Absent (no system key store) ⇒ nothing is written.
+   */
+  readonly systemWrites?: (
+    db: TenantDb,
+    tenantId: string,
+    accepted: readonly SignedOperation[],
+    fold: (op: SignedOperation) => Promise<void>,
+  ) => Promise<void>;
   /**
    * Fired once per SURFACED (significant) conflict, AFTER the transaction commits (03 §7). `deps.ts`
    * binds it to push category `conflict` by default (task 134); absent ⇒ no delivery.

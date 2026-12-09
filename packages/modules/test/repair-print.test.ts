@@ -229,7 +229,7 @@ describe('handover slip', () => {
     const text = allText(handoverSlip(typed, { ...ctx, handedOverByName: null, signature: null }));
     expect(text).toMatch(/Jenis servisan\s+: Ganti layar, Kena air/);
     expect(text).toContain('GARANSI');
-    expect(text).toMatch(/Ganti layar\s+: s\/d 31\/10\/2026/);
+    expect(text).toMatch(/Ganti layar\s+: sampai 31\/10\/2026/);
     expect(text).toMatch(/Kena air\s+: tanpa garansi/);
 
     const cancelled = allText(
@@ -258,7 +258,7 @@ describe('handover slip', () => {
     });
     const text = allText(handoverSlip(claim, { ...ctx, handedOverByName: null, signature: null }));
     expect(text).toMatch(/Klaim dari\s+: K7Q-0005/);
-    expect(text).toMatch(/Ganti layar\s+: s\/d 31\/10\/2026/);
+    expect(text).toMatch(/Ganti layar\s+: sampai 31\/10\/2026/);
     expect(allText(intakeSlip(claim, ctx))).toMatch(/Klaim dari\s+: K7Q-0005/);
   });
 

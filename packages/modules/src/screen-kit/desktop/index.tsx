@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
+import { useToastScope } from '../toast.js';
 
 /** A refused action, in the dialog or pane it came from. */
 export function ActionError({
@@ -136,6 +137,7 @@ export function TaskDialog({
   hint,
   summary,
   secondary,
+  remove,
   size = 'sm',
   children,
   testId,
@@ -165,10 +167,24 @@ export function TaskDialog({
         readonly testId: string;
       }
     | undefined;
+  /**
+   * A move that takes the record away (Arsipkan): red text at the start of the buttons' line, apart
+   * from Kembali and the task's own button. It asks first itself.
+   */
+  readonly remove?:
+    | {
+        readonly label: string;
+        readonly onClick: () => void;
+        readonly disabled?: boolean | undefined;
+        readonly testId: string;
+      }
+    | undefined;
   readonly size?: 'sm' | 'md' | 'lg' | 'xl';
   readonly children: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
+  // A task is a screen of its own: opening it drops the toast the page showed.
+  useToastScope(`task:${testId}`, { over: true });
   const [asking, setAsking] = useState(false);
   const requestClose = (): void => (dirty ? setAsking(true) : onClose());
   return (
@@ -190,6 +206,17 @@ export function TaskDialog({
           // The hint takes the rest of the line beside the buttons, or a line of its own over them
           // when that would leave it a narrow column.
           <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2">
+            {remove === undefined ? null : (
+              <Button
+                label={remove.label}
+                variant="dangerText"
+                edge="start"
+                className="mr-auto"
+                onClick={remove.onClick}
+                disabled={runner.busy || (remove.disabled ?? false)}
+                data-testid={remove.testId}
+              />
+            )}
             {summary === undefined || summary === null ? null : (
               <div className="shrink-0" data-testid={`${testId}.summary`}>
                 {summary}

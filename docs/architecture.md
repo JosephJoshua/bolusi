@@ -155,6 +155,11 @@ fails a build, a boot or a test rather than waiting for review:
   phone writes nothing more. When the set shrinks, the device drops those pulled ops
   and re-folds; when it grows, it catches up on the older ones. `null` is for records
   every device needs (sign-in, PIN, device).
+- Photos and videos follow the same reads: each accepted op notes the media it names
+  (`media_reads`), and `GET /v1/media/:id` and Tanya AI's paper reads serve an item
+  only to a reader that may read one of those op types (the device's read set, plus the
+  signed-in person's extra when the download sends their `bps_` session), or to the
+  device that uploaded it before any op names it (`apps/server/src/media/reads.ts`).
 - Someone who may read more than the device holds (an owner on the counter PC) gets
   the rest only while signed in: the server checks their PIN (`POST
 /v1/sync/person-session`, a `bps_` token bound to device and person), and their
@@ -231,12 +236,22 @@ document's balance is a sum (negative while paid ahead). A module that charges
 customers registers a document source (`money/documents.ts`) in
 `packages/modules/src/index.ts`; the charge rule asks it for the exact amount.
 
-The server judges each pushed op alone, not a command's ops as a group, so each
-money rule is safe on its own: a charge equals the document's price, a refund by
+The server judges each pushed op by its own rule, so each money rule is safe on
+its own: a charge equals the document's price, a refund by
 the counter returns at most the overpayment through the account it came in by
 (payments cover the bill in the order they came in, `overpaidByAccount`), nobody
 refunds more than was paid, and lowering a bill, voiding a payment or settling a
 cash difference are owners'. Settling a cash difference always names its count.
+Money another module's record moves (a kasbon, a repayment, a supplier payment,
+and their cancels) is recorded first under the record's id and stands alone;
+the record's rule then requires that entry exactly (`payoutEntryMatches`), so a
+record never says money moved that did not (`money/payouts.ts`). The money and
+its record form a unit (`core module/op-units.ts`): ops whose types declare
+`unit` and share its id, pushed next to each other, are accepted whole or
+refused together (`oplog/pipeline.ts`), so no money stands without its record.
+A voided delivery or Kiriman arrival is the same: its parts leave stock only
+with the void. A full push that ends inside a unit answers it as a gap, and the
+device sends it whole at the start of the next push.
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).
@@ -250,7 +265,8 @@ under. A callback or a device's status check makes the server read the payment
 back from Xendit, then record it as a `money.payment_received` signed by the
 tenant's system device, with the charge id as its entry id, so one QR records at
 most one payment. Devices pull it like any other payment. Test-mode payments
-carry a `test:` reference.
+carry a `test:` reference, and only a test business (`QRIS_TEST_TENANTS`) may
+connect a Xendit test key, make a test-mode QR or have Xendit pay one.
 
 A QR lives 10 minutes, and a bill has at most one open QR: the server refuses a
 second (`QRIS_CHARGE_OPEN`), and while one is open the counter takes no other
@@ -323,6 +339,31 @@ key.
   It was deferred because current creation tags the DB before enrollment. Add a
   migration when a real upgrade needs it, not to satisfy a historical task entry.
 
+## Push notifications
+
+The server composes every push in `apps/server/src/push/payload.ts` and chooses
+recipients in `fanout.ts`. A payload carries a category and ids (or a store day)
+only, never amounts, names or reasons, since it shows on a lock screen. Each
+visible category has its own Android channel, `bolusi.<category>`, which the phone
+creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
+
+- `sync`: data-only wake for devices with no live connection, at most one a minute.
+- `conflict`: every device of the conflict's store.
+- `device` and `summary`: devices whose current person holds `auth.device_read`, or
+  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md).
+- `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,
+  to devices of its store whose current person can decide it as Perlu dicek reads
+  it (approvals `decisionNeeds`: the decision's and command's permission, within
+  their limit for what approving counts, not the asker). Withdrawn, decided or
+  changed by then, it is told to nobody. A tap opens Perlu dicek on the request.
+  Each request is claimed in `approval_pushes` before it is told, and a sweep every
+  30 s tells any request from the last day whose timer a restart dropped, so it is
+  told once. The PC has no push.
+
+A device's current person is the owner of a personal phone, or on a shared device
+whoever holds a live person session there (signed in, online). A push token's
+registrant is not used: on a shared device that is whoever registered it last.
+
 ## Server configuration
 
 `apps/server/.env.example` lists configuration names. `DATABASE_URL` selects the
@@ -340,7 +381,9 @@ limits key by the socket address, which behind a proxy is the proxy's, so all
 clients share one bucket. Set it to the proxy's address in production; a request from
 it is keyed by the rightmost forwarded address that is not a trusted proxy.
 
-`SYSTEM_KEY_DIR` enables server conflict detection. It contains one mode-0600
+`SYSTEM_KEY_DIR` enables server conflict detection and the server's own stock
+prices (a delivery counted in after its bill gets the bill's price, and a Kiriman
+arrival the sender's average when sent; `sync/stock-pricing.ts`). It contains one mode-0600
 `system-device-<tenantId>.key` per tenant: a base64 Ed25519 private key created by
 tenant provisioning. Unset means detection is off. When enabled, missing/invalid
 keys can fail colliding pushes; provision every served tenant before enabling it.
@@ -349,7 +392,9 @@ Signers are cached, so restart after changing keys. See
 
 `PAYMENT_SECRETS_KEY` (32 bytes, base64) and `PUBLIC_URL` together turn on QRIS
 through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the
-server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. Losing the secrets key means
+server is reachable under bolusi.id); it also needs `SYSTEM_KEY_DIR`. `QRIS_TEST_TENANTS` (comma-separated
+tenant ids) names the test businesses allowed Xendit test keys; unset, every
+business needs a live key. Losing the secrets key means
 reconnecting every Xendit account.
 
 `AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY` and `AI_DEEPSEEK_API_KEY` turn on AI through

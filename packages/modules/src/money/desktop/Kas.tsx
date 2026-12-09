@@ -4,15 +4,7 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  formatSignedMoney,
-  formatTime,
-  joinFactsWhole,
-  t,
-} from '@bolusi/i18n';
+import { formatDate, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -58,6 +50,7 @@ import {
   cashOutLine,
   useOpenCashOuts,
   useRecordCashOut,
+  useWithdrawCashOut,
   type CashOutRequest,
 } from '../cash-out.js';
 
@@ -68,8 +61,11 @@ import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
   accountLabel,
+  countedLine,
   dayStart,
   differenceText,
+  factsLine,
+  firstCountLine,
   historyLine,
   historyPlaceOptions,
   historyPlaces,
@@ -390,11 +386,17 @@ function Today({
                       {differenceText(difference.difference)}
                     </span>
                     <span className="break-words text-small text-text-muted">
-                      {joinFactsWhole([
-                        formatDateTime(difference.countedAt),
-                        runtime.nameOf(difference.countedBy) ?? '',
-                      ])}
+                      {countedLine(difference.countedAt, runtime.nameOf(difference.countedBy))}
                     </span>
+                    {/* A recount's first figure on a line of its own, never part of the facts. */}
+                    {difference.firstCounted === null ? null : (
+                      <span
+                        className="text-small text-text-muted"
+                        data-testid={`${testId}.difference.${difference.id}.firstCounted`}
+                      >
+                        {firstCountLine(difference.firstCounted)}
+                      </span>
+                    )}
                   </div>
                   {may.settle ? (
                     <Button
@@ -418,8 +420,8 @@ function Today({
                 {moves.map(({ entry, label, about, delta }) => (
                   <Line
                     key={entry.id}
-                    label={about === null ? tm(label) : `${tm(label)} · ${about}`}
-                    detail={[formatTime(entry.createdAt), entry.reason].filter(Boolean).join(' · ')}
+                    label={factsLine([tm(label), about])}
+                    detail={factsLine([formatTime(entry.createdAt), entry.reason])}
                     value={formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
@@ -751,6 +753,15 @@ function History({
                   className="text-small text-text-muted"
                 />
               )}
+              {/* A recount's first figure on a line of its own, never part of the facts. */}
+              {line.firstCount === null ? null : (
+                <span
+                  className="block text-small text-text-muted"
+                  data-testid={`${testId}.firstCounted.${entry.id}`}
+                >
+                  {line.firstCount}
+                </span>
+              )}
             </span>
           );
         },
@@ -976,34 +987,85 @@ function ReceiptViewer({
 function CashOutRequests(): React.JSX.Element | null {
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
+  // One no longer needed is taken back, waiting or approved and not recorded yet.
+  const withdraw = useWithdrawCashOut();
+  const busy = record.runner.busy || withdraw.runner.busy;
   const testId = 'money.desk.kas.cashOuts';
+  const errorCode = record.runner.errorCode ?? withdraw.runner.errorCode;
+  const clearError = (): void => {
+    record.runner.clearError();
+    withdraw.runner.clearError();
+  };
+  const confirms = (
+    <>
+      <ConfirmDialog
+        open={record.confirming !== null}
+        title={record.copy.title}
+        message={record.copy.body}
+        confirmLabel={record.copy.confirm}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        onConfirm={record.confirm}
+        onCancel={record.cancel}
+        testId={`${testId}.confirm`}
+      />
+      <ConfirmDialog
+        open={withdraw.confirming !== null}
+        title={withdraw.copy.title}
+        message={withdraw.copy.message}
+        confirmLabel={withdraw.copy.confirm}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={withdraw.confirm}
+        onCancel={withdraw.cancel}
+        testId={`${testId}.withdrawConfirm`}
+      />
+    </>
+  );
   if (cashOuts.approved.length === 0 && cashOuts.waiting.length === 0) {
-    return record.runner.errorCode === null ? null : (
-      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
-    );
+    return errorCode === null ? null : <ActionError errorCode={errorCode} onDismiss={clearError} />;
   }
+  const withdrawButton = (request: CashOutRequest) => (
+    <Button
+      label={ta('approvals.action.withdraw')}
+      variant="dangerText"
+      size="sm"
+      edge="start"
+      disabled={busy}
+      onClick={() => withdraw.ask(request)}
+      data-testid={`${testId}.${request.entryId}.withdraw`}
+    />
+  );
+  // Amounts keep one right edge. Under each row's words, its moves share a line: taking it back at
+  // the start, set apart from "Catat" at the end.
   const row = (request: CashOutRequest, action: ReactNode) => {
     const line = cashOutLine(request);
     return (
       <li
         key={request.id}
-        className="flex items-start gap-4 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
+        className="flex flex-col gap-1 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
         data-testid={`${testId}.${request.entryId}`}
       >
-        <div className="min-w-0 flex-1">
-          <p className="text-body text-text">{tm(line.label)}</p>
-          <p className="break-words text-small text-text-muted">{line.detail}</p>
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-body text-text">{tm(line.label)}</p>
+            <p className="break-words text-small text-text-muted">{line.detail}</p>
+          </div>
+          <span className="tabular shrink-0 text-body font-semibold text-text">
+            {formatMoney(request.amount)}
+          </span>
         </div>
-        <span className="tabular shrink-0 text-body font-semibold text-text">
-          {formatMoney(request.amount)}
-        </span>
-        {action}
+        <div className="flex items-center justify-between gap-4">
+          {withdrawButton(request)}
+          {action}
+        </div>
       </li>
     );
   };
   return (
     <div className="flex flex-col gap-6" data-testid={testId}>
-      <ActionError errorCode={record.runner.errorCode} onDismiss={record.runner.clearError} />
+      <ActionError errorCode={errorCode} onDismiss={clearError} />
       {cashOuts.approved.length === 0 ? null : (
         <Section title={tm('money.cashOut.approvedTitle')}>
           <Card>
@@ -1014,7 +1076,7 @@ function CashOutRequests(): React.JSX.Element | null {
                   <Button
                     label={tm('money.cashOut.record')}
                     size="sm"
-                    disabled={record.runner.busy}
+                    disabled={busy}
                     onClick={() => record.ask(request)}
                     data-testid={`${testId}.${request.entryId}.record`}
                   />,
@@ -1033,17 +1095,7 @@ function CashOutRequests(): React.JSX.Element | null {
           </Card>
         </Section>
       )}
-      <ConfirmDialog
-        open={record.confirming !== null}
-        title={record.copy.title}
-        message={record.copy.body}
-        confirmLabel={record.copy.confirm}
-        cancelLabel={t('core.action.cancel')}
-        closeLabel={t('core.action.close')}
-        onConfirm={record.confirm}
-        onCancel={record.cancel}
-        testId={`${testId}.confirm`}
-      />
+      {confirms}
     </div>
   );
 }

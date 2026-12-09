@@ -539,6 +539,23 @@ describe('proving the signed-in person to the server on an online call', () => {
     expect(h.opens).toHaveLength(1);
   });
 
+  test('a photo of an extra read carries the open session, and never opens one', async () => {
+    const h = harness();
+    expect(h.access.readingSession()).toBeNull();
+    await h.access.begin(owner);
+    await h.access.sync();
+    expect(h.access.readingSession()).toBe('bps_1');
+    await h.access.end();
+    expect(h.access.readingSession()).toBeNull();
+
+    // Nothing extra to read: the device's own reads cover them, so nothing is sent or opened.
+    h.serverGrants([]);
+    await h.access.begin(staff);
+    await h.access.sync();
+    expect(h.access.readingSession()).toBeNull();
+    expect(h.opens).toHaveLength(1);
+  });
+
   test('nobody else is ever proven: another user, nobody signed in, or after sign-out', async () => {
     const h = harness();
     expect(await h.access.sessionFor('owner-1')).toBeNull();

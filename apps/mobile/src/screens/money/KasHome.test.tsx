@@ -29,6 +29,9 @@ import { FontScaleProvider } from '@bolusi/ui';
 import { __windowMetrics } from '../../../test/doubles/react-native.js';
 import { KasHome } from './KasHome.js';
 
+/** Text as read, a kept-whole phrase's no-break spaces as plain ones. */
+const plain = (shown: string): string => shown.replace(/\u00a0/g, ' ');
+
 let h: RepairHarness | null = null;
 afterEach(async () => {
   await h?.close();
@@ -117,8 +120,8 @@ describe('the drawer', () => {
     expect(text(screen, 'money.count.primary')).toContain('Simpan hitungan');
     // QA round F: a count that is off is saved with a reason, for the owner who settles it.
     expect(screen.all('money.count.primary')[0]!.props['disabled']).toBe(true);
-    expect(text(screen, 'money.count')).toContain('Tulis alasan selisih terlebih dahulu.');
-    expect(text(screen, 'money.count')).toContain('Alasan selisih');
+    expect(text(screen, 'money.count')).toContain('Tulis alasan terlebih dahulu.');
+    expect(text(screen, 'money.count')).toContain('Alasan');
     type(screen, 'money.count.note', 'Uang kembalian kurang');
     await settle();
     await press(screen, 'money.count.primary');
@@ -212,8 +215,8 @@ describe('the drawer', () => {
     await press(screen, 'money.move.primary');
 
     expect(await drawerFigure(h)).toBe('Rp\u00A080.000');
-    expect(text(screen, 'money.kas.moves')).toContain('Biaya toko');
-    expect(text(screen, 'money.kas.moves')).toContain('Bensin & transportasi');
+    expect(plain(text(screen, 'money.kas.moves'))).toContain('Biaya toko');
+    expect(plain(text(screen, 'money.kas.moves'))).toContain('Bensin & transportasi');
     expect(text(screen, 'money.kas.moves')).toContain('Bensin');
     expect(text(screen, 'money.kas.moves')).toContain('\u2212Rp\u00A020.000');
   });
@@ -231,8 +234,8 @@ describe('the drawer', () => {
     await press(screen, 'money.move.primary');
 
     expect(await drawerFigure(h)).toBe('Rp\u00A0115.000');
-    expect(text(screen, 'money.kas.moves')).toContain('Uang masuk lain');
-    expect(text(screen, 'money.kas.moves')).toContain('Jual barang bekas');
+    expect(plain(text(screen, 'money.kas.moves'))).toContain('Uang masuk lain');
+    expect(plain(text(screen, 'money.kas.moves'))).toContain('Jual barang bekas');
     expect(text(screen, 'money.kas.moves')).toContain('+Rp\u00A015.000');
   });
 
@@ -408,8 +411,8 @@ describe('the drawer', () => {
       h.storeOwnerId,
     );
     const screen = await mount(h, h.cashierId);
-    expect(text(screen, 'money.kas.moves')).toContain('Selisih kas diselesaikan');
-    expect(text(screen, 'money.kas.moves')).toContain('Salah kembalian');
+    expect(plain(text(screen, 'money.kas.moves'))).toContain('Selisih kas diselesaikan');
+    expect(plain(text(screen, 'money.kas.moves'))).toContain('Salah kembalian');
     expect(text(screen, 'money.kas.moves')).toContain('\u2212Rp\u00A05.000');
     expect(await drawerFigure(h)).toBe('Rp\u00A095.000');
   });
@@ -442,7 +445,7 @@ describe('what customers owe', () => {
     expect(owed).toBe('Rp\u00A0750.000');
     // The customer, not only the servisan number, is who the counter looks for.
     expect(text(screen, `money.kas.owed.${ticketId}`)).toMatch(
-      /^Yohanis Wenda.*-\u2060\d{4} ·\u00A0Sejak\u00A0/,
+      /^Yohanis Wenda.*-\u2060\d{4}\u00A0· Sejak\u00A0/,
     );
 
     await press(screen, `money.kas.owed.${ticketId}`);
@@ -695,7 +698,7 @@ describe('money back and lowered bills', () => {
     expect(text(screen, `money.kas.turnedDown.${request!.id}`)).toContain('Kurangi tagihan');
     expect(text(screen, `money.kas.turnedDown.${request!.id}`)).toContain('Harga sudah pas');
     // Said with whose servisan it was, so two answers are told apart.
-    expect(text(screen, `money.kas.turnedDown.${request!.id}`)).toContain('Yohanis Wenda');
+    expect(plain(text(screen, `money.kas.turnedDown.${request!.id}`))).toContain('Yohanis Wenda');
 
     await press(screen, `money.kas.owed.${ticketId}`);
     await press(screen, 'money.receive.reduce');
@@ -740,8 +743,8 @@ describe('Riwayat', () => {
     expect(text(screen, 'money.history.day')).toBe('Hari ini');
     expect(screen.all('money.history.next')[0]!.props['disabled']).toBe(true);
     const row = `money.history.entry.${entryId}`;
-    expect(text(screen, row)).toContain('Pembayaran diterima');
-    expect(text(screen, row)).toContain('Yohanis Wenda');
+    expect(text(screen, row)).toContain('Pembayaran');
+    expect(plain(text(screen, row))).toContain('Yohanis Wenda');
     expect(text(screen, row)).toContain('Tunai');
 
     await press(screen, row);
@@ -754,7 +757,7 @@ describe('Riwayat', () => {
 
     // Back on the day's records: the payment is still there, cancelled, and no longer pressable.
     expect(text(screen, row)).toContain('Pembayaran dibatalkan');
-    expect(text(screen, row)).toContain('Salah metode');
+    expect(plain(text(screen, row))).toContain('Salah metode');
     await press(screen, 'money.history.back');
     expect(text(screen, 'money.kas.expected')).toBe('Rp\u00A00');
   });
@@ -909,7 +912,7 @@ describe('Riwayat', () => {
     expect(request).toMatchObject({ kind: 'money.voidPayment', reason: 'Tercatat dua kali' });
     // Back in Riwayat the payment says it waits, and is not asked about twice.
     await settle();
-    expect(text(screen, `money.history.entry.${entryId}`)).toContain('Menunggu persetujuan');
+    expect(plain(text(screen, `money.history.entry.${entryId}`))).toContain('Menunggu persetujuan');
     await expect(press(screen, `money.history.entry.${entryId}`)).rejects.toThrow(/no onPress/);
     // Once the owner answers, "an owner was asked" goes rather than sit above the answer.
     expect(screen.query('money.history.notice')).not.toBeNull();

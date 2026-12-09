@@ -124,6 +124,44 @@ describe('download scope matrix (api/03 §2)', () => {
   });
 });
 
+describe('download is limited to who may read a change naming it (audit 2026-12-07)', () => {
+  test('another device of the store gets it only once a change it may read names it', async () => {
+    const uploader = await h.seedDevice('dl-read-up');
+    const other = await h.seedDeviceInTenant('dl-read-other', uploader);
+    const photo = async (seed: string) =>
+      h.seedCompleteMedia({
+        tenantId: uploader.tenantId,
+        storeId: uploader.storeId,
+        deviceId: uploader.deviceId,
+        userId: uploader.userId,
+        bytes: buildImage(300, 'image/jpeg', seed),
+        seed,
+      });
+    const named = async (mediaId: string, opType: string) =>
+      h.db
+        .insertInto('mediaReads')
+        .values({ tenantId: uploader.tenantId, mediaId, opType })
+        .execute();
+
+    // Nothing names it yet: the uploader alone.
+    const fresh = await photo('dl-read-fresh');
+    expect((await h.app.request(downloadReq(fresh.mediaId, uploader.auth))).status).toBe(200);
+    expect((await h.app.request(downloadReq(fresh.mediaId, other.auth))).status).toBe(404);
+
+    // Named by a change read with a permission nobody at this store holds (a cost's nota photo).
+    const owners = await photo('dl-read-owners');
+    await named(owners.mediaId, 'money.cash_moved');
+    expect((await h.app.request(downloadReq(owners.mediaId, other.auth))).status).toBe(404);
+    // A session that proves nobody adds nothing.
+    const forged = downloadReq(owners.mediaId, other.auth, { 'X-Person-Session': 'bps_nobody' });
+    expect((await h.app.request(forged)).status).toBe(404);
+
+    // Also named by a change every device reads: now it is the store's.
+    await named(owners.mediaId, 'platform.conflict_detected');
+    expect((await h.app.request(downloadReq(owners.mediaId, other.auth))).status).toBe(200);
+  });
+});
+
 describe('download headers & conditional', () => {
   test('headers: Content-Type/Length, ETag, immutable Cache-Control; bytes hash-match', async () => {
     const ctx = await h.seedDevice('dl-hdr');

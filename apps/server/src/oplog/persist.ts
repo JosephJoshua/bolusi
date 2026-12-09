@@ -55,6 +55,24 @@ function operationRow(input: OperationInsert) {
 
 export async function insertOperationRow(db: TenantDb, input: OperationInsert): Promise<void> {
   await db.insertInto('operations').values(operationRow(input)).execute();
+  await recordMediaReads(db, input.op);
+}
+
+// A media ref's id inside a payload, wherever the module put it (06 §3.2 `mediaRef.mediaId`).
+const MEDIA_ID = /"mediaId":"([0-9a-f-]{36})"/g;
+
+/**
+ * Notes each media item the op names, under the op's type, so the item is downloaded or read by AI
+ * only by whoever may read that type (media/reads.ts).
+ */
+async function recordMediaReads(db: TenantDb, op: SignedOperation): Promise<void> {
+  const ids = new Set([...JSON.stringify(op.payload).matchAll(MEDIA_ID)].map((m) => m[1]!));
+  if (ids.size === 0) return;
+  await db
+    .insertInto('mediaReads')
+    .values([...ids].map((mediaId) => ({ tenantId: op.tenantId, mediaId, opType: op.type })))
+    .onConflict((oc) => oc.doNothing())
+    .execute();
 }
 
 /**
@@ -74,5 +92,6 @@ export async function insertOperationRowUnlessIdTaken(
     .onConflict((oc) => oc.constraint(OPERATIONS_PK_CONSTRAINT).doNothing())
     .returning('id')
     .executeTakeFirst();
+  if (row !== undefined) await recordMediaReads(db, input.op);
   return row !== undefined;
 }

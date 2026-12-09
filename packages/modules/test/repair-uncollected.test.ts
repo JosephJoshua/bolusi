@@ -16,6 +16,7 @@ import {
   paidHandover,
   type RepairHarness,
 } from './support/repair-harness.js';
+import { judgedStore } from './support/judged-store.js';
 
 const DAY = 86_400_000;
 
@@ -261,3 +262,52 @@ describe('Lepas HP: an owner lets go of a phone nobody collected', () => {
     );
   });
 });
+
+for (const unpaid of [false, true]) {
+  test(`a handover ${unpaid ? 'left unpaid' : 'paid'} offline after Lepas HP charges nothing`, async () => {
+    const {
+      first: counter,
+      second: owner,
+      server,
+      push,
+      pull,
+      refused,
+    } = await judgedStore(unpaid ? 5330 : 5320, open);
+    await owner.run('setUncollectedDays', { days: 1 }, owner.storeOwnerId);
+    await push(owner);
+    await pull(counter);
+    const ticketId = await openTicket(counter);
+    await repair(counter, ticketId, 20);
+    await push(counter);
+    await pull(owner);
+    counter.advance(2 * DAY);
+    owner.advance(2 * DAY);
+    const handover = (await paidHandover(counter, ticketId)) as Record<string, unknown>;
+    if (unpaid) Object.assign(handover, { payments: [], unpaidReason: 'Bayar nanti' });
+    await counter.run(
+      'returnDevice',
+      handover as never,
+      unpaid ? counter.ownerId : counter.cashierId,
+    );
+    await owner.run(
+      'releaseDevice',
+      { ticketId, reason: 'Tidak diambil', photo: owner.photo(31) },
+      owner.storeOwnerId,
+    );
+    await push(owner);
+    await push(counter);
+    expect(refused).toEqual([
+      'money.charge_recorded:money.refusal.notChargeable',
+      'repair.device_returned:repair.refusal.released',
+    ]);
+    expect(await ticket(server, ticketId)).toMatchObject({ location: 'released' });
+    const money = await server.moneyQuery(
+      'documentMoney',
+      { kind: 'repair.ticket', id: ticketId },
+      server.ownerId,
+    );
+    expect(money.rows[0]).toMatchObject({ charged: 0 });
+    // No debt for a phone the store let go of.
+    expect((await server.moneyQuery('openBalances', {}, server.storeOwnerId)).rows).toEqual([]);
+  });
+}

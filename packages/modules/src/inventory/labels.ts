@@ -48,6 +48,8 @@ export function movementTitle(movement: MovementRow): string {
       return movement.useKind === 'transfer_settlement'
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })
         : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });
+    case 'reversed':
+      return ti('inventory.movement.receiptVoided', { source: movement.useLabel ?? '' });
   }
 }
 

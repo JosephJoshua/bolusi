@@ -5,8 +5,12 @@ import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  bleedMargins,
   Button,
   CountBadge,
+  ListRow,
+  Rows,
+  Sheet,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -17,10 +21,11 @@ import {
   type,
   Text,
 } from '@bolusi/ui';
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Children, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
+import { useToastScope } from '../toast.js';
 
 /**
  * Render a read's loading, unauthorized and error states, and `ready` through `children`. A missing
@@ -198,6 +203,8 @@ export function FlowScreen({
   readonly testID: string;
   readonly children: ReactNode;
 }): React.JSX.Element {
+  // A step is a screen of its own: opening it drops the toast the record behind it showed.
+  useToastScope(`step:${testID}`, { over: true });
   const staleNow = busy || stale === undefined ? null : stale;
   return (
     <AppShell
@@ -252,31 +259,27 @@ export function FlowScreen({
                 {question}
               </Text>
             )}
-            <View style={styles.answers}>
+            <Answers>
               {secondary === undefined ? null : (
-                <View style={styles.answer}>
-                  <Button
-                    label={secondary.label}
-                    onPress={secondary.onPress}
-                    variant="secondary"
-                    disabled={secondary.disabled === true || busy}
-                    fill
-                    testID={secondary.testID}
-                  />
-                </View>
-              )}
-              <View style={styles.answer}>
                 <Button
-                  label={primaryLabel}
-                  onPress={onPrimary}
-                  variant={primaryVariant ?? 'primary'}
-                  disabled={primaryDisabled === true || busy}
-                  busy={busy}
-                  fill={secondary !== undefined}
-                  testID={`${testID}.primary`}
+                  label={secondary.label}
+                  onPress={secondary.onPress}
+                  variant="secondary"
+                  disabled={secondary.disabled === true || busy}
+                  fill
+                  testID={secondary.testID}
                 />
-              </View>
-            </View>
+              )}
+              <Button
+                label={primaryLabel}
+                onPress={onPrimary}
+                variant={primaryVariant ?? 'primary'}
+                disabled={primaryDisabled === true || busy}
+                busy={busy}
+                fill={secondary !== undefined}
+                testID={`${testID}.primary`}
+              />
+            </Answers>
           </View>
         )
       }
@@ -291,6 +294,30 @@ export function FlowScreen({
         {children}
       </View>
     </AppShell>
+  );
+}
+
+/**
+ * The bottom answers: side by side in equal halves while every label fits its half on one line,
+ * else each across the full width, the primary last, so no label wraps into a taller button.
+ */
+function Answers({ children }: { readonly children: ReactNode }): React.JSX.Element {
+  const [width, setWidth] = useState(0);
+  const cells = Children.toArray(children);
+  // Each cell is at least half the row: two whose labels fit share it equally, and one that needs
+  // more pushes the other to a row of its own, where both grow to the full width.
+  const half = cells.length < 2 || width === 0 ? undefined : Math.floor((width - space.md) / 2);
+  return (
+    <View
+      style={styles.answers}
+      onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
+    >
+      {cells.map((cell, index) => (
+        <View key={index} style={[styles.answer, half === undefined ? null : { minWidth: half }]}>
+          {cell}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -347,8 +374,9 @@ const styles = StyleSheet.create({
   hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm, textAlign: 'center' },
   inert: { opacity: 0.45 },
   question: { ...type.bodyBold, color: color.text, marginBottom: space.md, textAlign: 'center' },
-  answers: { flexDirection: 'row', gap: space.md },
-  answer: { flex: 1 },
+  answers: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  // Its label's one-line width, never squeezed: a label that does not fit moves the answer down.
+  answer: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   section: { marginTop: space['2xl'] },
   // The action goes under the title, at the end, when both do not fit on one line (a large font),
   // so neither breaks mid-phrase beside the other.
@@ -366,3 +394,55 @@ const styles = StyleSheet.create({
   sectionAction: { marginRight: -space.sm, marginLeft: 'auto', flexShrink: 1 },
   sectionTitle: { ...type.heading, color: color.text, flexShrink: 1 },
 });
+
+/** Rows in a sheet reach its edges; their text lines up with the sheet's title. */
+const SHEET_BLEED = { left: space.lg, right: space.lg };
+
+export interface MoreMove {
+  readonly key: string;
+  /** Already-localized. */
+  readonly label: string;
+  /** A correction or a cancel: red, and listed after the plain moves. */
+  readonly danger?: boolean | undefined;
+  readonly onPress: () => void;
+}
+
+/**
+ * "Lainnya": a record's rarer moves in a sheet, one row each, opened from the button beside the next
+ * step (`BottomActions` `more`). Choosing one closes the sheet first.
+ */
+export function MoreSheet({
+  title,
+  moves,
+  onClose,
+  testID,
+}: {
+  readonly title: string;
+  readonly moves: readonly MoreMove[];
+  readonly onClose: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const ordered = [
+    ...moves.filter((move) => move.danger !== true),
+    ...moves.filter((move) => move.danger === true),
+  ];
+  return (
+    <Sheet title={title} closeLabel={t('core.action.close')} onClose={onClose} testID={testID}>
+      <Rows style={bleedMargins(SHEET_BLEED)}>
+        {ordered.map((move) => (
+          <ListRow
+            key={move.key}
+            primaryText={move.label}
+            onPress={() => {
+              onClose();
+              move.onPress();
+            }}
+            danger={move.danger === true}
+            bleed={SHEET_BLEED}
+            testID={`${testID}.${move.key}`}
+          />
+        ))}
+      </Rows>
+    </Sheet>
+  );
+}

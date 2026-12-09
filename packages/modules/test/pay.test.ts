@@ -383,7 +383,7 @@ describe('kasbon', () => {
     await expectRefused(
       h.pay('giveAdvance', input, h.managerId),
       'PERMISSION_DENIED',
-      'pay.refusal.overLimit',
+      'money.refusal.overLimit',
     );
     // Within the limit is the Manajer's own decision.
     await h.pay('giveAdvance', { ...input, amount: 1_000_000 }, h.managerId);
@@ -400,6 +400,33 @@ describe('kasbon', () => {
     expect(
       (await h.payQuery('kasbon', { userId: h.technicianId }, h.managerId)).rows[0],
     ).toMatchObject({ balance: 2_500_000, installment: 1_000_000 });
+  });
+});
+
+describe('the kasbon limit', () => {
+  test('is for what the person owes after it, so kasbon in pieces is refused', async () => {
+    const h = await harness(9206);
+    const give = (amount: number) =>
+      h.pay(
+        'giveAdvance',
+        { userId: h.technicianId, amount, account: 'cash', reason: 'x', installment: amount },
+        h.managerId,
+      );
+    await give(600_000);
+    await expectRefused(give(600_000), 'PERMISSION_DENIED', 'pay.refusal.overLimit');
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 300_000, account: 'cash', note: null },
+      h.managerId,
+    );
+    // Paid down, there is room again.
+    await give(600_000);
+    // An owner decides above the limit.
+    await h.pay(
+      'giveAdvance',
+      { userId: h.technicianId, amount: 600_000, account: 'cash', reason: 'x', installment: 1 },
+      h.storeOwnerId,
+    );
   });
 });
 
@@ -690,24 +717,97 @@ describe('in Kas', () => {
     await expectRefused(kasbon(h, 150_000), 'VALIDATION_FAILED', 'money.refusal.moveAboveDrawer');
   });
 
-  test('money moves for a kasbon only as the kasbon says', async () => {
+  test('a kasbon and a repayment are recorded only after their money, and cancelled the same way', async () => {
     const h = await harness(9404);
     await kasbon(h, 300_000);
-    const op = await lastOp(h, 'money.kasbon_granted');
-    await expectRefused(h.checkRule(op), 'VALIDATION_FAILED', 'money.refusal.alreadyRecorded');
+    const grant = await lastOp(h, 'pay.advance_granted');
+    const grantMoney = await lastOp(h, 'money.kasbon_granted');
     await expectRefused(
-      h.checkRule({ ...op, entityId: '0191e000-0000-7000-8000-0000000c0de2' }),
-      'ENTITY_NOT_FOUND',
-      'money.refusal.payoutNotFound',
-    );
-    await h.db.deleteFrom('moneyLines').where('entryId', '=', op.entityId).execute();
-    await h.db.deleteFrom('moneyEntries').where('id', '=', op.entityId).execute();
-    await expectRefused(
-      h.checkRule({ ...op, payload: { amount: 30_000, account: 'cash' } } as SignedOperation),
+      h.checkRule(grantMoney),
       'VALIDATION_FAILED',
-      'money.refusal.payoutNotFound',
+      'money.refusal.alreadyRecorded',
     );
-    await expect(h.checkRule(op)).resolves.toBeUndefined();
+    const fresh = (n: number) =>
+      `0191e000-0000-7000-8000-0000000c0d${n.toString(16).padStart(2, '0')}`;
+    // Pushed alone, as a modified app could, a kasbon with no money behind it is refused.
+    await expectRefused(
+      h.checkRule({ ...grant, entityId: fresh(1) }),
+      'VALIDATION_FAILED',
+      'pay.refusal.moneyNotRecorded',
+    );
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 100_000, account: 'cash', note: null },
+      h.managerId,
+    );
+    const repay = await lastOp(h, 'pay.advance_settled');
+    const repayMoney = await lastOp(h, 'money.kasbon_settled');
+    // A repayment that brought no cash in would clear the kasbon for free.
+    await expectRefused(
+      h.checkRule({ ...repay, entityId: fresh(2) }),
+      'VALIDATION_FAILED',
+      'pay.refusal.moneyNotRecorded',
+    );
+    // Its money alone stands: cash into the drawer.
+    await expect(h.checkRule({ ...repayMoney, entityId: fresh(3) })).resolves.toBeUndefined();
+    await h.pay('voidRepayment', { id: repay.entityId, reason: 'x' }, h.storeOwnerId);
+    // Cancelled while its money still stands out of the drawer: refused.
+    const voidGrant = { ...grant, type: 'pay.advance_voided', payload: { reason: 'x' } };
+    await expectRefused(
+      h.checkRule(voidGrant as SignedOperation),
+      'VALIDATION_FAILED',
+      'pay.refusal.moneyNotRecorded',
+    );
+    await h.pay('voidAdvance', { id: grant.entityId, reason: 'x' }, h.storeOwnerId);
+    expect(
+      (await h.payQuery('kasbon', { userId: h.technicianId }, h.storeOwnerId)).rows[0],
+    ).toMatchObject({ balance: 0 });
+  });
+
+  test('money for a kasbon alone is held to the giver’s limit, and a write-off to the owners', async () => {
+    const h = await harness(9405);
+    await kasbon(h, 300_000);
+    const grantMoney = await lastOp(h, 'money.kasbon_granted');
+    const alone = { ...grantMoney, entityId: '0191e000-0000-7000-8000-0000000c0e01' };
+    await expectRefused(
+      h.checkRule(alone, () => Promise.resolve(false)),
+      'PERMISSION_DENIED',
+      'money.refusal.overLimit',
+    );
+    await h.pay(
+      'repayAdvance',
+      { userId: h.technicianId, amount: 100_000, account: 'cash', note: null },
+      h.managerId,
+    );
+    // A repayment for more than its money brought in, or by someone else.
+    const repay = await lastOp(h, 'pay.advance_settled');
+    await h.db.deleteFrom('payRepayments').where('id', '=', repay.entityId).execute();
+    for (const forgery of [
+      forged(repay, { amount: 150_000 }, repay.entityId),
+      { ...repay, userId: h.storeOwnerId },
+    ]) {
+      await expectRefused(
+        h.checkRule(forgery),
+        'VALIDATION_FAILED',
+        'pay.refusal.moneyNotRecorded',
+      );
+    }
+    await expect(h.checkRule(repay)).resolves.toBeUndefined();
+    await h.pay('writeOffAdvance', { userId: h.technicianId, reason: 'Keluar' }, h.storeOwnerId);
+    const writeOff = await lastOp(h, 'money.kasbon_settled');
+    const notOwner = {
+      holdsPermission: (_userId: string, permissionId: string) =>
+        Promise.resolve(permissionId !== 'pay.manage'),
+    };
+    await expectRefused(
+      h.checkRule(
+        { ...writeOff, entityId: '0191e000-0000-7000-8000-0000000c0e02' },
+        undefined,
+        notOwner,
+      ),
+      'PERMISSION_DENIED',
+      'money.refusal.payoutNotAllowed',
+    );
   });
 });
 
@@ -753,7 +853,7 @@ describe('where kasbon moves', () => {
     await expectRefused(
       h.pay('repayAdvance', repay, h.managerId),
       'PERMISSION_DENIED',
-      'pay.refusal.bankOwners',
+      'money.refusal.accountMoneyNotAllowed',
     );
     await h.pay('repayAdvance', repay, h.storeOwnerId);
   });

@@ -465,7 +465,7 @@ function DrawerDialog({
         value={form.cashOutLimit}
         onChange={form.setCashOutLimit}
         max={MAX_AMOUNT}
-        prefix="Rp"
+        prefix={tm('money.pay.currency')}
         error={form.tried && form.limitMissing ? tm('money.drawers.limitRequired') : undefined}
         data-testid={`${testId}.cashOutLimit`}
       />

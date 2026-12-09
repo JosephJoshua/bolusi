@@ -3,7 +3,8 @@
 //
 // - Parts come off the shelf only for a servisan being worked on (in repair or waiting for parts,
 //   in the store), by its technician or by someone who assigns work (the counter, an owner). A take
-//   names who and when. Waiting for parts counts as in work, so a wrong part can still go back.
+//   names who and when. Waiting for parts counts as in work, so a wrong part can still go back, and
+//   so does a received one whose start was taken back with parts still out.
 // - A part goes back only while that servisan is still being worked on; the stock rule caps it at
 //   what the servisan took.
 // - Once the servisan is repaired, cancelled or handed back, only an owner (inventory.correct_use)
@@ -85,17 +86,22 @@ export const repairPartUse: PartUseTarget = {
         details: { entityType: REPAIR_TICKET_ENTITY, entityId: useId },
         message: `ticket ${ticket.ticketNumber} is ${ticket.outcome}/${ticket.location}`,
       });
-    if (ticket.outcome === 'received') throw notInWork();
     // In work when the phone made it, though not now: it stands, for whoever could take it then.
     const wasInWork =
       !partsInWork(ticket) &&
       (await inWorkAt(db as Kysely<RepairDatabase>, op, useId, op.timestamp));
-    if (ticket.outcome === 'cancelled' && op.type === INVENTORY_OP.itemTaken && !wasInWork) {
+    const received = ticket.outcome === 'received';
+    if (
+      (received || ticket.outcome === 'cancelled') &&
+      op.type === INVENTORY_OP.itemTaken &&
+      !wasInWork
+    ) {
       throw notInWork();
     }
     // Correcting a servisan no longer in work is the owner's decision; within work their power only
-    // stands in for the technician's, which decides nothing.
-    if (!partsInWork(ticket) && !wasInWork) {
+    // stands in for the technician's, which decides nothing. A start taken back (Batalkan) leaves
+    // the servisan received with what it took still out: that goes back as it would in work.
+    if (!partsInWork(ticket) && !wasInWork && !received) {
       if (await holdsPermission(op.userId, INVENTORY_PERMISSION.correctUse)) return label;
       throw notInWork();
     }

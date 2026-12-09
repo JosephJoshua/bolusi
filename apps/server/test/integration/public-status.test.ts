@@ -201,9 +201,9 @@ async function pushServisan(
         tendered: null,
       },
     },
-    onTicket('repair.ticket_claimed', {}),
+    { ...onTicket('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
     onTicket('repair.work_photos_added', { stage: 'before', photos: [photo(2)] }),
-    onTicket('repair.work_started', {}),
+    { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     onTicket('repair.quote_change_proposed', {
       lineId: id(0x201),
       kind: 'part',

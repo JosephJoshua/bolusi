@@ -6,6 +6,12 @@ export {
   type ApprovalKinds,
   type ApprovalTarget,
 } from './kinds.js';
+export {
+  decisionLimit,
+  decisionNeeds,
+  decisionPermissions,
+  type DecisionNeeds,
+} from './deciders.js';
 export { createApprovalsModule, type ApprovalsModule } from './manifest.js';
 export type { ApprovalRow } from './queries.js';
 export { APPROVAL_REFUSALS } from './rules.js';

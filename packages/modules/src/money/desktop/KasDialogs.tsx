@@ -5,7 +5,7 @@ import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney, keepNumbersWhole } from '@bolusi/i18n';
+import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
@@ -18,7 +18,8 @@ import {
   CASH_MOVE_LABEL,
   accountLabel,
   differenceText,
-  RECOUNT_CASH,
+  differenceTone,
+  settleSum,
   type NamedBalance,
 } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
@@ -78,7 +79,7 @@ function ReasonField({
 
 /** Count the drawer; the difference shows before saving and is kept for an owner to settle. */
 export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
-  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit } =
+  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit, recount } =
     useCashCount(onDone);
   const testId = 'money.desk.count';
 
@@ -97,7 +98,7 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
         view.mayRecount
           ? {
               label: tm('money.count.recount'),
-              onClick: () => setForm(RECOUNT_CASH),
+              onClick: recount,
               // Counting again needs no reason: the reason is for the count that is saved.
               disabled: false,
               testId: `${testId}.recount`,
@@ -132,7 +133,7 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
             <AmountLine
               label={tm('money.count.difference')}
               value={differenceText(view.difference)}
-              tone={view.difference < 0 ? 'danger' : 'text'}
+              tone={differenceTone(view.difference)}
               strong
               testId={`${testId}.difference`}
             />
@@ -166,9 +167,8 @@ export function MoveCashDialog({
   const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
   const testId = 'money.desk.move';
 
-  // What the person checks; a draft from Tanya AI opens with it first, where it is in view.
-  const drafted = prefill !== undefined && prefill !== null;
-  // A store cost's receipt sits beside its amount, so it is in view at 1024 x 520.
+  // What the person checks leads, above the kinds and the long category list, so the amount and
+  // what the limit says of it are in view at 1024 x 520. A store cost's receipt sits beside them.
   const checked = (
     <div
       className={
@@ -186,7 +186,7 @@ export function MoveCashDialog({
         />
         {/* Above the limit the amount says, under it, who decides and what comes after. */}
         {ask.asking ? (
-          <p className="text-small text-text-muted" data-testid={`${testId}.askHint`}>
+          <p className="text-small font-semibold text-warning" data-testid={`${testId}.askHint`}>
             {cashMoveHint(move)}
           </p>
         ) : null}
@@ -248,7 +248,7 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
-      {drafted ? checked : null}
+      {checked}
       <div className="flex flex-col gap-2">
         <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
         <Segmented
@@ -322,7 +322,6 @@ export function MoveCashDialog({
           )}
         </div>
       ) : null}
-      {drafted ? null : checked}
     </MoneyDialog>
   );
 }
@@ -364,39 +363,46 @@ export function SettleCountDialog({
   onDone,
   onClose,
 }: TaskProps & { readonly count: CashCountRow }): React.JSX.Element {
-  const { runner, reason, setReason, live, open, counter, submit } = useSettleCount(count, onDone);
+  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+    count,
+    onDone,
+  );
+  const sum = settleSum(live);
   const testId = 'money.desk.settle';
 
   return (
     <MoneyDialog
       title={tm('money.settle.title')}
-      description={
-        counter === null
-          ? keepNumbersWhole(formatDateTime(live.countedAt))
-          : tm('money.settle.countedBy', {
-              name: counter,
-              time: keepNumbersWhole(formatDateTime(live.countedAt)),
-            })
-      }
+      description={countedBy}
       runner={runner}
       dirty={reason.trim() !== ''}
       onClose={onClose}
       submitLabel={tm('money.settle.save')}
       onSubmit={submit}
-      submitDisabled={reason.trim() === '' || !open}
-      hint={open ? null : tm('money.settle.closed')}
+      submitDisabled={hint !== null}
+      hint={hint}
       testId={testId}
     >
       <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
-        <AmountLine label={tm('money.kas.expected')} value={formatMoney(live.expected)} />
-        <AmountLine label={tm('money.count.counted')} value={formatMoney(live.counted)} />
-        <AmountLine
-          label={tm('money.count.difference')}
-          value={differenceText(live.difference)}
-          tone={live.difference < 0 ? 'danger' : 'text'}
-          strong
-          testId={`${testId}.difference`}
-        />
+        {sum.lines.map((line) => (
+          <AmountLine
+            key={line.key}
+            label={line.label}
+            value={line.value}
+            tone={line.tone}
+            strong={line.strong}
+            testId={line.key === 'difference' ? `${testId}.difference` : undefined}
+          />
+        ))}
+        {/* A recount's first figure, apart from the sum under a hairline. */}
+        {sum.firstCount === null ? null : (
+          <p
+            className="border-t border-border pt-2 text-small text-text-muted"
+            data-testid={`${testId}.firstCounted`}
+          >
+            {sum.firstCount}
+          </p>
+        )}
       </div>
       {live.note === null || live.note === '' ? null : (
         <p className="break-words text-body text-text-muted">{live.note}</p>

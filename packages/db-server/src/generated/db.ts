@@ -121,6 +121,12 @@ export interface AiTurns {
   today: string;
 }
 
+export interface ApprovalPushes {
+  requestId: string;
+  tenantId: string;
+  toldAt: Int8;
+}
+
 export interface ApprovalRequests {
   amount: Int8;
   basis: string;
@@ -410,6 +416,9 @@ export interface InventoryTransferArrivals {
   tenantId: string;
   transferId: string;
   userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface InventoryTransferLines {
@@ -485,6 +494,12 @@ export interface MediaChunks {
   tenantId: string;
 }
 
+export interface MediaReads {
+  mediaId: string;
+  opType: string;
+  tenantId: string;
+}
+
 export interface MoneyAccounts {
   active: number;
   cashOutLimit: Int8 | null;
@@ -521,6 +536,7 @@ export interface MoneyEntries {
   documentKind: string | null;
   documentLabel: string | null;
   drawer: string | null;
+  firstCounted: Int8 | null;
   id: string;
   kind: string;
   provider: string | null;
@@ -866,6 +882,9 @@ export interface PurchasingReceipts {
   storeId: string;
   tenantId: string;
   userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingReturnLines {
@@ -1389,6 +1408,7 @@ export interface DB {
   aiReads: AiReads;
   aiSummaryPushes: AiSummaryPushes;
   aiTurns: AiTurns;
+  approvalPushes: ApprovalPushes;
   approvalRequests: ApprovalRequests;
   authPermissionDenials: AuthPermissionDenials;
   authSessions: AuthSessions;
@@ -1418,6 +1438,7 @@ export interface DB {
   inventoryTransferSettlements: InventoryTransferSettlements;
   media: Media;
   mediaChunks: MediaChunks;
+  mediaReads: MediaReads;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;

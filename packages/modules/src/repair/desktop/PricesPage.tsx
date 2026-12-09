@@ -243,7 +243,10 @@ function StorePricesPage({
         <div className="px-6 pb-3" data-testid={`${testId}.adjust.skipped`}>
           <Banner
             tone="warning"
-            message={tn('repair.prices.adjust.skipped', { count: formatNumber(skipped) })}
+            message={tn('repair.prices.adjust.skipped', {
+              count: formatNumber(skipped),
+              zero: formatMoney(0),
+            })}
             onDismiss={() => setSkipped(0)}
             dismissLabel={t('core.action.close')}
           />
@@ -769,7 +772,10 @@ function PriceSheetPage({
         <div className="px-6 pb-3" data-testid={`${testId}.adjust.skipped`}>
           <Banner
             tone="warning"
-            message={tn('repair.prices.adjust.skipped', { count: formatNumber(skipped) })}
+            message={tn('repair.prices.adjust.skipped', {
+              count: formatNumber(skipped),
+              zero: formatMoney(0),
+            })}
             onDismiss={() => setSkipped(0)}
             dismissLabel={t('core.action.close')}
           />

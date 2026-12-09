@@ -21,7 +21,7 @@ import { useListFilterStep } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { EMPTY_ORDER, addLine, draftChanged, draftOf, type OrderDraft } from '../order-form.js';
-import type { OrderDetailRow, ReceiptCostRow, SupplierRow } from '../queries.js';
+import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from '../queries.js';
 import {
   EMPTY_BILL,
   addBillLine,
@@ -37,7 +37,7 @@ import { BillDetail, VoidBillStep } from './BillDetail.js';
 import { PayStep, VoidPaymentStep } from './PayStep.js';
 import { BillForm } from './BillForm.js';
 import { PriceStep } from './OrderCosts.js';
-import { OrderDetail } from './OrderDetail.js';
+import { OrderDetail, VoidReceiptStep } from './OrderDetail.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { overReturnFor } from '../over-orders.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
@@ -89,6 +89,7 @@ type View =
   | { readonly kind: 'formSupplier' }
   | { readonly kind: 'formSupplierPick' }
   | { readonly kind: 'receive'; readonly order: OrderDetailRow }
+  | { readonly kind: 'receiptVoid'; readonly order: OrderDetailRow; readonly receipt: ReceiptRow }
   | { readonly kind: 'price'; readonly orderId: string; readonly line: ReceiptCostRow }
   | { readonly kind: 'return'; readonly returnId: string }
   | { readonly kind: 'returnForm' }
@@ -267,6 +268,7 @@ export function PurchasingSurface({
           setView({ kind: 'form' });
           return;
         case 'receive':
+        case 'receiptVoid':
           setView({ kind: 'order', orderId: view.order.id });
           return;
         case 'price':
@@ -369,6 +371,7 @@ export function PurchasingSurface({
         onBack={() => setView({ kind: 'list' })}
         onEdit={(order) => write(draftOf(order), order.id)}
         onReceive={(order) => setView({ kind: 'receive', order })}
+        onVoidReceipt={(order, receipt) => setView({ kind: 'receiptVoid', order, receipt })}
         onPrice={(line) => setView({ kind: 'price', orderId: view.orderId, line })}
         onNewBill={(order) => writeBill({ orderId: order.id, from: billDraftFromOrder(order) })}
         onOpenBill={(billId) => openBill(billId)}
@@ -593,6 +596,16 @@ export function PurchasingSurface({
             onRegisterDiscardGuard={registerGuard}
           />
         );
+      case 'receiptVoid':
+        return (
+          <VoidReceiptStep
+            chrome={chrome}
+            order={view.order}
+            receipt={view.receipt}
+            onDone={() => openOrder(view.order.id, 'purchasing.done.receiptVoided')}
+            onCancel={() => setView({ kind: 'order', orderId: view.order.id })}
+          />
+        );
       case 'receive':
         return (
           <ReceiveStep
@@ -684,8 +697,8 @@ export function PurchasingSurface({
           <SupplierForm
             chrome={chrome}
             supplier={view.supplier}
-            onDone={() => {
-              setSupplierNotice(tp('purchasing.done.supplierSaved'));
+            onDone={(_supplierId, notice) => {
+              setSupplierNotice(notice);
               setView({ kind: 'suppliers' });
             }}
             onCancel={() => setView({ kind: 'suppliers' })}

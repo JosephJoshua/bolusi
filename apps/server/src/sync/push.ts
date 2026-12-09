@@ -43,6 +43,8 @@ export interface PushDeps {
   /** Conflict detection (01 §8.2), run inside the push transaction. `undefined` ⇒ disabled (no
    *  system key store configured — conflict-wiring.ts). Passed straight to the pipeline. */
   readonly detectConflicts?: OplogPipelineDeps['detectConflicts'];
+  /** Records the server writes itself (sync/system-writes.ts); `undefined` with no key store. */
+  readonly systemWrites?: OplogPipelineDeps['systemWrites'];
   /** Post-commit hook for surfaced conflicts (03 §7). deps.ts binds push delivery by default. */
   readonly onConflictSurfaced?: OplogPipelineDeps['onConflictSurfaced'];
   /** Post-commit hook for device anomalies (api/04-push §3). deps.ts binds push delivery. */
@@ -90,6 +92,7 @@ export async function runPush(
         // Threaded straight through: the pipeline runs detection inside the push transaction and
         // fires the hook post-commit. Both undefined by default (no key store) — detection off.
         ...(deps.detectConflicts === undefined ? {} : { detectConflicts: deps.detectConflicts }),
+        ...(deps.systemWrites === undefined ? {} : { systemWrites: deps.systemWrites }),
         ...(deps.onConflictSurfaced === undefined
           ? {}
           : { onConflictSurfaced: deps.onConflictSurfaced }),

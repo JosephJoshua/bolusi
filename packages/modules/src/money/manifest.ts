@@ -45,6 +45,7 @@ import { createMoneyOperations } from './operations.js';
 import type { MoneyPayoutSources } from './payouts.js';
 import {
   cashDrawerQuery,
+  cashedOutTodayQuery,
   createVoidCountQuery,
   documentMoneyQuery,
   drawersQuery,
@@ -241,6 +242,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
       cashDrawer: cashDrawerQuery,
+      cashedOutToday: cashedOutTodayQuery,
       drawers: drawersQuery,
       moneyCategories: moneyCategoriesQuery,
       moneyPositions: moneyPositionsQuery,

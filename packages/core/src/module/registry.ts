@@ -51,6 +51,7 @@ import type {
   OperationScope,
 } from './define-module.js';
 import type { OpRule, OpRuleContext } from './op-rules.js';
+import type { OperationUnit } from './op-units.js';
 
 /** A registration defect (04 §1/§3; 02 §3.2). Thrown at assembly — before the first command. */
 export class ModuleRegistryError extends Error {
@@ -118,6 +119,8 @@ export interface OperationRegistry {
    * none (⇒ it never produces a Conflict record). The server's Rule-1 detection reads this.
    */
   conflictFor(type: string): ConflictDeclaration | undefined;
+  /** The unit an op type's ops are recorded in (`OperationDeclaration.unit`), if any. */
+  unitFor(type: string): OperationUnit | undefined;
   /** Every registered op type, sorted. The T-14 denominator for any sweep over op types. */
   types(): readonly string[];
   readonly size: number;
@@ -202,6 +205,7 @@ export function registerModules<DB>(
   const readPermissions = new Map<string, string | null>();
   const entityTypes = new Map<string, string>();
   const rules = new Map<string, OpRule<DB>>();
+  const units = new Map<string, OperationUnit>();
   for (const module of modules) {
     for (const [type, declaration] of Object.entries(module.operations)) {
       schemaVersions.set(type, declaration.schemaVersion);
@@ -213,6 +217,7 @@ export function registerModules<DB>(
       // and a reader that had to remember that is how the two answers drift apart.
       scopes.set(type, declaration.scope ?? 'store');
       if (declaration.conflict !== undefined) conflicts.set(type, declaration.conflict);
+      if (declaration.unit !== undefined) units.set(type, declaration.unit);
     }
   }
 
@@ -236,6 +241,7 @@ export function registerModules<DB>(
     permissionFor: (type) => opPermissions.get(type),
     readPermissionFor: (type) => readPermissions.get(type),
     entityTypeFor: (type) => entityTypes.get(type),
+    unitFor: (type) => units.get(type),
     types: () => [...schemaVersions.keys()].sort(),
     get size() {
       return schemaVersions.size;

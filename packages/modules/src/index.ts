@@ -36,8 +36,11 @@
 // site. The cast lives ONCE here now, in the manifests' home, rather than per element in two apps.
 import { authModule, platformModule, type AnyModuleDefinition } from '@bolusi/core';
 
+import type { ApprovalKinds } from './approvals/kinds.js';
 import { createApprovalsModule, type ApprovalsModule } from './approvals/manifest.js';
 import { defineInventoryModule, type InventoryModule } from './inventory/index.js';
+import { systemStockCost } from './inventory/system-cost.js';
+import { TRANSFER_STOCK_SOURCES } from './inventory/transfers/sources.js';
 import { createMoneyApprovalKinds } from './money/approval-kinds.js';
 import { createMoneyModule } from './money/manifest.js';
 import { notesModule } from './notes/manifest.js';
@@ -57,21 +60,44 @@ import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
+import { keptDepositFollowUp, stockPricingFollowUp, type SystemFollowUp } from './system-writes.js';
 
 /**
  * The one `inventory` instance: stock rules ask the module that owns each use whether parts may be
  * drawn for it, each source whether parts came in from it, and each outside sink whether parts left
  * for it, so all are wired here, where every module is in reach.
  */
+const STOCK_SOURCES = {
+  purchase_receipt: purchaseReceiptSource,
+  return_replacement: returnReplacementSource,
+  return_refused: returnRefusedSource,
+};
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
-  {
-    purchase_receipt: purchaseReceiptSource,
-    return_replacement: returnReplacementSource,
-    return_refused: returnRefusedSource,
-  },
+  STOCK_SOURCES,
   { supplier_return: supplierReturnSink },
 );
+
+/**
+ * The price the server gives a received movement by itself (a delivery at its bill's price), with
+ * every source wired as the stock rules have them; null when there is none to give.
+ */
+export function serverStockCost(
+  db: Parameters<typeof systemStockCost>[0],
+  scope: Parameters<typeof systemStockCost>[2],
+  movementId: string,
+): ReturnType<typeof systemStockCost> {
+  return systemStockCost(db, { ...STOCK_SOURCES, ...TRANSFER_STOCK_SOURCES }, scope, movementId);
+}
+
+/** Every record the server writes itself after a push (system-writes.ts), in the order it runs them. */
+export const SERVER_FOLLOW_UPS: readonly SystemFollowUp[] = [
+  stockPricingFollowUp((db, scope, movementId) =>
+    serverStockCost(db as unknown as Parameters<typeof serverStockCost>[0], scope, movementId),
+  ),
+  keptDepositFollowUp,
+];
+export type { SystemFollowUp, SystemWrite } from './system-writes.js';
 
 export { purchasingModule, payModule, salesModule };
 
@@ -92,11 +118,13 @@ export const moneyModule = createMoneyModule(moneyDocumentSources, {
  * Approval requests, for the decisions each module lets an owner hand out. A module with such
  * decisions adds its kinds here.
  */
-export const approvalsModule: ApprovalsModule = createApprovalsModule({
+export const approvalKinds: ApprovalKinds = {
   ...repairApprovalKinds,
   ...createMoneyApprovalKinds(moneyDocumentSources),
   ...payApprovalKinds,
-});
+};
+
+export const approvalsModule: ApprovalsModule = createApprovalsModule(approvalKinds);
 
 /**
  * The modules every Bolusi build registers — the ONE list `SERVER_MODULES` and `CLIENT_MODULES`

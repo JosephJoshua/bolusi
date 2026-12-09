@@ -6,8 +6,10 @@
 //              tenant-wide op) AND that have no live realtime connection (the poke already covers
 //              connected devices, api/04-push §6), coalesced to ≤ 1 per device per 60 s.
 //   conflict → every active device of the conflict's store.
-//   device   → active devices whose REGISTERED USER holds `auth.device_read` (owner devices); a
-//              device with `user_id = null` gets none (10-db §8).
+//   device   → active devices whose CURRENT PERSON holds `auth.device_read` (owner devices): the
+//              owner of a personal phone, or whoever is signed in on a shared one (currentPeople).
+//   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
+//   approval → devices of the request's store whose current person can decide it (not the asker).
 //
 // Dispatch is POST-COMMIT, fire-and-forget (api/04-push §6): a sender that throws never fails the
 // triggering request, and a push failure is logged, never surfaced as a sync error. The trigger
@@ -16,13 +18,24 @@
 // is `deps.onConflictSurfaced`'s default (deps.ts), and `sendDeviceAlert` fires from BOTH the
 // revocation hook (app.ts → revocationHooks) and the anomaly hook (`deps.onDeviceAnomaly`, fired
 // post-commit by the push pipeline). They receive a `PushDeliveryDeps` built once in `resolveDeps`.
-import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { allowanceCovers, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
+import { approvalKinds } from '@bolusi/modules';
+import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import type { Kysely } from 'kysely';
 
-import { hasPermission } from '../auth/permissions.js';
+import type { AuthDirectory } from '../auth/directory.js';
+import { usableOnDevice } from '../auth/person-sessions.js';
+import {
+  allowanceWithDirectory,
+  evaluateWithDirectory,
+  hasPermission,
+  loadUserDirectory,
+} from '../auth/permissions.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
+  composeApproval,
   composeConflict,
   composeDevice,
   composeSummary,
@@ -210,8 +223,8 @@ export async function sendConflictSurfaced(
 
 /**
  * `device` alert (api/04-push §3): a device anomaly/revocation about `aboutDeviceId`. Targets active
- * devices whose registered user holds `auth.device_read` in that device's store scope — owner
- * devices; a `user_id = null` device gets none (10-db §8). The anomaly path calls this.
+ * devices whose current person holds `auth.device_read` in that device's store scope — owner
+ * devices; a shared device nobody is signed in on gets none. The anomaly path calls this.
  */
 export async function sendDeviceAlert(
   deps: PushDeliveryDeps,
@@ -219,7 +232,7 @@ export async function sendDeviceAlert(
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const eligible = await holderRecipients(db, params.tenantId, [DEVICE_READ]);
+      const eligible = await holderRecipients(db, params.tenantId, deps.now(), [DEVICE_READ]);
       return outgoing(eligible, (r) =>
         composeDevice(params.aboutDeviceId, resolveLocale(localeRow(r))),
       );
@@ -235,46 +248,102 @@ export async function sendDeviceAlert(
   }
 }
 
+/** A device with a token and the person it is for at the moment. */
+interface PersonRecipient extends Recipient {
+  readonly userId: string;
+  readonly storeId: string | null;
+}
+
 /**
- * Active devices whose REGISTERED user holds every one of `permissionIds` in that device's store
- * scope; a device with `user_id = null` gets none (10-db §8).
+ * Active devices with a token, each with the person it is for at the moment: the owner of a personal phone,
+ * or on a shared device whoever is signed in there (their live person session, the latest one).
+ * A shared device nobody is signed in on gets none. The token's registrant is not read: on a shared
+ * device that is whoever registered it last, who may have signed out since.
+ */
+async function currentPeople(
+  db: TenantDb,
+  now: number,
+  storeId?: string,
+): Promise<PersonRecipient[]> {
+  let q = db
+    .selectFrom('pushTokens as pt')
+    .innerJoin('devices as d', 'd.id', 'pt.deviceId')
+    .select([
+      'pt.deviceId as deviceId',
+      'pt.expoPushToken as token',
+      'd.storeId as storeId',
+      'd.personalUserId as personalUserId',
+    ])
+    .where('d.status', '=', 'active');
+  if (storeId !== undefined) q = q.where('d.storeId', '=', storeId);
+  const devices = await q.execute();
+  const shared = devices.filter((d) => d.personalUserId === null).map((d) => d.deviceId);
+  const sessions =
+    shared.length === 0
+      ? []
+      : await db
+          .selectFrom('personSessions')
+          .select(['deviceId', 'userId'])
+          .where('deviceId', 'in', shared)
+          .where('revokedAt', 'is', null)
+          .where('expiresAt', '>', String(now))
+          .orderBy('createdAt', 'desc')
+          .execute();
+  const signedIn = new Map<string, string>();
+  for (const session of sessions) {
+    if (!signedIn.has(session.deviceId)) signedIn.set(session.deviceId, session.userId);
+  }
+  const people: { deviceId: string; token: string; storeId: string | null; userId: string }[] = [];
+  for (const d of devices) {
+    const userId = d.personalUserId ?? signedIn.get(d.deviceId);
+    if (userId !== undefined) {
+      people.push({ deviceId: d.deviceId, token: d.token, storeId: d.storeId, userId });
+    }
+  }
+  const userIds = [...new Set(people.map((p) => p.userId))];
+  const prefs =
+    userIds.length === 0
+      ? []
+      : await db
+          .selectFrom('userPrefs')
+          .select(['userId', 'locale'])
+          .where('userId', 'in', userIds)
+          .execute();
+  const localeOf = new Map(prefs.map((p) => [p.userId, p.locale]));
+  return people.map((p) => ({ ...p, locale: localeOf.get(p.userId) ?? null }));
+}
+
+/**
+ * Active devices whose CURRENT person (`currentPeople`) holds every one of `permissionIds` in that
+ * device's store scope.
  */
 async function holderRecipients(
   db: TenantDb,
   tenantId: string,
+  now: number,
   permissionIds: readonly string[],
 ): Promise<Recipient[]> {
-  const candidates = await db
-    .selectFrom('pushTokens as pt')
-    .innerJoin('devices as d', 'd.id', 'pt.deviceId')
-    .leftJoin('userPrefs as up', 'up.userId', 'pt.userId')
-    .select([
-      'pt.deviceId as deviceId',
-      'pt.expoPushToken as token',
-      'pt.userId as userId',
-      'd.storeId as storeId',
-      'up.locale as locale',
-    ])
-    .where('d.status', '=', 'active')
-    .where('pt.userId', 'is not', null)
-    .execute();
   const eligible: Recipient[] = [];
-  for (const c of candidates) {
-    const userId = c.userId;
-    if (userId === null) continue; // guarded by SQL, re-checked for the type narrowing
+  for (const c of await currentPeople(db, now)) {
     let holds = true;
     for (const permissionId of permissionIds) {
       holds =
-        holds && (await hasPermission(db, { userId, tenantId, storeId: c.storeId, permissionId }));
+        holds &&
+        (await hasPermission(db, {
+          userId: c.userId,
+          tenantId,
+          storeId: c.storeId,
+          permissionId,
+        }));
     }
-    if (holds) eligible.push({ deviceId: c.deviceId, token: c.token, locale: c.locale });
+    if (holds) eligible.push(c);
   }
   return eligible;
 }
 
 /**
  * `summary` (docs/ai.md, "Evening summary"): the store day `day` is ready. Targets the owners'
- * devices: a registered user who may ask Tanya AI and reads supplier bills (the owner mark Beranda
+ * devices: a current person who may ask Tanya AI and reads supplier bills (the owner mark Beranda
  * lands on), in that device's store.
  */
 export async function sendSummaryReady(
@@ -283,7 +352,7 @@ export async function sendSummaryReady(
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) =>
-      outgoing(await holderRecipients(db, params.tenantId, SUMMARY_READERS), (r) =>
+      outgoing(await holderRecipients(db, params.tenantId, deps.now(), SUMMARY_READERS), (r) =>
         composeSummary(params.day, resolveLocale(localeRow(r))),
       ),
     );
@@ -296,6 +365,157 @@ export async function sendSummaryReady(
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+/** How long a new request waits before it is told, so one answered at once is never told. */
+export const APPROVAL_PUSH_DELAY_MS = 30_000;
+
+/**
+ * `approval` (docs/architecture.md, "Push notifications"): request `requestId` was accepted. Tells it
+ * after `APPROVAL_PUSH_DELAY_MS`, off the request path. A restart within the delay loses this timer,
+ * and the sweep (`sendDueApprovalPushes`) tells the request instead; each request is claimed before
+ * it is told, so it is told once.
+ */
+export function scheduleApprovalPush(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; requestId: string },
+): void {
+  deps.receiptScheduler.schedule(APPROVAL_PUSH_DELAY_MS, () => sendApprovalRequested(deps, params));
+}
+
+/**
+ * Tell a waiting request to the people who can decide it, as Perlu dicek reads it (approvals
+ * `decisionNeeds`): not the asker, holding the decision's and its command's permission at the
+ * request's store, within their limit for what approving counts, and working there. Only devices of
+ * that store whose current person is such a decider (`currentPeople`). A request no longer waiting,
+ * or whose record moved on, is told to nobody.
+ */
+export async function sendApprovalRequested(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; requestId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      // Claimed first, in the transaction that reads who to tell: the timer and the sweep, or two
+      // servers, never both tell it.
+      const claimed = await db
+        .insertInto('approvalPushes')
+        .values({ tenantId: params.tenantId, requestId: params.requestId, toldAt: deps.now() })
+        .onConflict((oc) => oc.columns(['tenantId', 'requestId']).doNothing())
+        .returning('requestId')
+        .executeTakeFirst();
+      if (claimed === undefined) return [];
+      const request = await db
+        .selectFrom('approvalRequests')
+        .select(['storeId', 'kind', 'inputJson', 'basis', 'amount', 'status', 'requestedBy'])
+        .where('id', '=', params.requestId)
+        .executeTakeFirst();
+      if (request === undefined) return [];
+      const scope = { tenantId: params.tenantId, storeId: request.storeId };
+      const needs = await decisionNeeds(
+        db as unknown as Kysely<never>,
+        scope,
+        approvalKinds,
+        request,
+      );
+      if (needs === null) return [];
+      const deciders: Recipient[] = [];
+      for (const c of await currentPeople(db, deps.now(), request.storeId)) {
+        if (c.userId === request.requestedBy) continue;
+        if (!(await usableOnDevice(db, { storeId: request.storeId }, c.userId))) continue;
+        const directory = await loadUserDirectory(db, params.tenantId, c.userId);
+        const query = { userId: c.userId, tenantId: params.tenantId, storeId: request.storeId };
+        const holds = needs.permissions.every(
+          (permissionId) => evaluateWithDirectory(directory, { ...query, permissionId }).allowed,
+        );
+        const covers = allowanceCovers(
+          allowanceWithDirectory(directory, { ...query, permissionId: needs.limitedBy }),
+          needs.counted,
+        );
+        if (holds && covers) deciders.push(c);
+      }
+      return outgoing(deciders, (r) =>
+        composeApproval(params.requestId, resolveLocale(localeRow(r))),
+      );
+    });
+    await dispatch(deps, params.tenantId, 'approval', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'approval',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** How far back the sweep looks for a request nobody was told about: past it, it is left to Perlu dicek. */
+export const APPROVAL_PUSH_LOOKBACK_MS = 24 * 60 * 60_000;
+
+export interface ApprovalSweepDeps {
+  readonly authDirectory: Pick<AuthDirectory, 'findEveningTenants'>;
+  readonly pushDelivery: PushDeliveryDeps;
+}
+
+/**
+ * Tell every request still waiting that the server took more than `APPROVAL_PUSH_DELAY_MS` ago and
+ * nobody was told about: its timer was lost to a restart. One business's trouble never stops the
+ * others.
+ */
+export async function sendDueApprovalPushes(deps: ApprovalSweepDeps): Promise<void> {
+  const delivery = deps.pushDelivery;
+  const now = delivery.now();
+  for (const tenantId of await deps.authDirectory.findEveningTenants()) {
+    try {
+      const due = await delivery.forTenant(tenantId, (db) =>
+        db
+          .selectFrom('approvalRequests as r')
+          .innerJoin('operations as o', (join) =>
+            join
+              .onRef('o.tenantId', '=', 'r.tenantId')
+              .onRef('o.entityId', '=', 'r.id')
+              .on('o.entityType', '=', APPROVAL_ENTITY)
+              .on('o.type', '=', APPROVAL_OP.requested),
+          )
+          .leftJoin('approvalPushes as p', (join) =>
+            join.onRef('p.tenantId', '=', 'r.tenantId').onRef('p.requestId', '=', 'r.id'),
+          )
+          .select('r.id')
+          .where('r.status', '=', 'waiting')
+          .where('p.requestId', 'is', null)
+          .where('o.receivedAt', '<=', String(now - APPROVAL_PUSH_DELAY_MS))
+          .where('o.receivedAt', '>=', String(now - APPROVAL_PUSH_LOOKBACK_MS))
+          .execute(),
+      );
+      for (const { id } of due) await sendApprovalRequested(delivery, { tenantId, requestId: id });
+    } catch (error) {
+      delivery.logger?.({
+        kind: 'dispatch_failed',
+        category: 'approval',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
+
+/** Sweeps every `APPROVAL_PUSH_DELAY_MS` until stopped; one sweep at a time. */
+export function startApprovalPushSweep(
+  deps: ApprovalSweepDeps,
+  everyMs = APPROVAL_PUSH_DELAY_MS,
+): () => void {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    sendDueApprovalPushes(deps)
+      .catch((error: unknown) => console.error('approval push sweep failed', error))
+      .finally(() => {
+        running = false;
+      });
+  }, everyMs);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /** `resolveLocale` takes `{ locale } | undefined`; a null projection value means "no pref". */

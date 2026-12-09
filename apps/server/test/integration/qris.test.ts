@@ -24,7 +24,7 @@ let world: World;
 /** The tenant's system key goes missing: no signer to record a payment with. */
 let signerMissing = false;
 
-const makeWorld = (options: { qris?: boolean } = {}) =>
+const makeWorld = (options: { qris?: boolean; testTenant?: boolean } = {}) =>
   makeQrisWorld({ ...options, xendit: new FakeXendit(), signerMissing: () => signerMissing });
 
 const { call, connect, chargeBody, callback, paymentOps, errorCode } = qrisCalls(() => world);
@@ -83,6 +83,18 @@ describe('connecting a QRIS account', () => {
     expect(await errorCode(response)).toBe('QRIS_KEY_REFUSED');
     const rows = await world.h.idb.db.selectFrom('qrisConnections').selectAll().execute();
     expect(rows).toEqual([]);
+  });
+
+  test('a Xendit test key is refused outside a test business, before Xendit hears of it', async () => {
+    await world.h.close();
+    world = await makeWorld({ testTenant: false });
+    const response = await connect();
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'QRIS_KEY_REFUSED', details: { reason: 'testKey' } },
+    });
+    expect(world.xendit.webhooks).toEqual([]);
+    expect(await world.h.idb.db.selectFrom('qrisConnections').selectAll().execute()).toEqual([]);
   });
 
   test('another store cannot see or connect this store’s account', async () => {
@@ -343,6 +355,20 @@ describe('recording the payment', () => {
     });
     expect(await response.json()).toMatchObject({ status: 'paid' });
     expect(await paymentOps()).toHaveLength(1);
+  });
+
+  test('outside a test business, a test-mode QR is neither paid by Xendit nor made', async () => {
+    // Connected while the business was a test one; it no longer is.
+    world.testTenants.clear();
+    const response = await call('POST', `/v1/money/qris/charges/${chargeId}/simulate`, {
+      as: world.ownerId,
+      decides: true,
+    });
+    expect(response.status).toBe(404);
+    expect(world.xendit.qrs.get('qr_1')?.payments).toEqual([]);
+    const another = await call('POST', '/v1/money/qris/charges', { body: chargeBody() });
+    expect(another.status).toBe(422);
+    expect(await paymentOps()).toEqual([]);
   });
 
   test('someone who cannot take payments cannot follow a charge', async () => {

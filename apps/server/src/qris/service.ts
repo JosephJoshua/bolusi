@@ -95,6 +95,11 @@ export interface QrisConfig {
   readonly xendit: XenditPort;
   /** This server's public origin, where Xendit posts payments (`https://api.example.com`). */
   readonly publicUrl: string;
+  /**
+   * The test businesses (`QRIS_TEST_TENANTS`): only they connect a Xendit test key or have Xendit
+   * pay a QR, since a test payment is recorded like any other and would mark a real servisan paid.
+   */
+  readonly testTenants: ReadonlySet<string>;
 }
 
 export interface QrisServiceDeps extends AnnounceDeps {
@@ -138,6 +143,15 @@ function providerError(error: unknown): never {
     throw new ApiError('QRIS_UNAVAILABLE');
   }
   throw error;
+}
+
+/** Xendit's test-mode secret keys start so; live keys start `xnd_production_`. */
+const TEST_KEY_PREFIX = 'xnd_development_';
+
+/** Test mode is for test businesses only: elsewhere a test payment would pass as real money. */
+function requireTestAllowed(ready: Ready, tenantId: string): void {
+  if (ready.qris.testTenants.has(tenantId)) return;
+  throw new ApiError('QRIS_KEY_REFUSED', { reason: 'testKey' });
 }
 
 /**
@@ -248,6 +262,7 @@ export async function connectAccount(
     await requireManages(db, acting, account);
     if (account.kind !== 'qris') throw new ApiError('NOT_FOUND');
   });
+  if (secretKey.startsWith(TEST_KEY_PREFIX)) requireTestAllowed(ready, acting.tenantId);
 
   // Outside the transaction: an answer from Xendit can take seconds.
   let hook;
@@ -259,6 +274,8 @@ export async function connectAccount(
   } catch (error) {
     providerError(error);
   }
+  // Xendit says which mode the key is in, whatever it looks like.
+  if (hook.environment === 'test') requireTestAllowed(ready, acting.tenantId);
 
   const connection: QrisConnection = {
     accountId,
@@ -564,6 +581,7 @@ export async function createCharge(
     if (refused !== null) throw new ApiError('CHANGE_REFUSED', { reason: refused.reason });
     const key = await connectionOf(ready, db, acting.tenantId, body.accountId);
     if (key === undefined) throw new ApiError('QRIS_NOT_CONNECTED');
+    if (key.environment === 'test') requireTestAllowed(ready, acting.tenantId);
     const other = await openChargeFor(db, storeId, body.document.id, body.id, ready.now());
     if (other !== undefined) throw new ApiError('QRIS_CHARGE_OPEN', { chargeId: other.id });
     await requireRecordable(ready, db, acting.tenantId);
@@ -849,8 +867,9 @@ export function startQrisSweep(deps: QrisSweepDeps, everyMs = SWEEP_EVERY_MS): (
 }
 
 /**
- * Test mode only: have Xendit pay the QR, as a customer's app would. Someone who manages the account
- * only: in a real store a cashier must not be able to mark a servisan paid with play money.
+ * Test mode in a test business only: have Xendit pay the QR, as a customer's app would. Someone who
+ * manages the account only: in a real store a cashier must not be able to mark a servisan paid with
+ * play money.
  */
 export async function simulateCharge(
   deps: QrisServiceDeps,
@@ -865,7 +884,9 @@ export async function simulateCharge(
     const account = await loadAccount(db, found.accountId);
     if (account === undefined) throw new ApiError('NOT_FOUND');
     await requireManages(db, acting, account);
-    if (found.environment !== 'test') throw new ApiError('NOT_FOUND');
+    if (found.environment !== 'test' || !ready.qris.testTenants.has(acting.tenantId)) {
+      throw new ApiError('NOT_FOUND');
+    }
     return found;
   });
   if (charge.paidAt === null) {

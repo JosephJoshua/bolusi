@@ -145,7 +145,7 @@ export interface SyncClient {
   /** (e) pull-to-refresh. */
   requestManual(): void;
   /**
-   * What became of the last "Kirim sekarang": still sending, or the bare error code its attempt
+   * What became of the last "Sinkronkan sekarang": still sending, or the bare error code its attempt
    * failed with (null once it got through), so the screen answers the press instead of waiting for
    * the next automatic try to say anything.
    */

@@ -8,6 +8,7 @@ import {
   AppShell,
   Banner,
   Button,
+  ConfirmSheet,
   ListRow,
   TextButton,
   TextInput,
@@ -130,7 +131,8 @@ export function SupplierList({
 export interface SupplierFormProps {
   readonly chrome: ScreenChrome;
   readonly supplier?: SupplierRow | undefined;
-  readonly onDone: (supplierId: string) => void;
+  /** Gets what happened in words: saved, archived or back in use. */
+  readonly onDone: (supplierId: string, notice: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
@@ -142,9 +144,21 @@ export function SupplierForm({
   onCancel,
   testID = 'purchasing.supplierForm',
 }: SupplierFormProps): React.JSX.Element {
-  const { runner, name, setName, phone, setPhone, note, setNote, details, changed, save } =
-    useSupplierForm(supplier, onDone);
+  const {
+    runner,
+    name,
+    setName,
+    phone,
+    setPhone,
+    note,
+    setNote,
+    details,
+    changed,
+    save,
+    archiveCopy,
+  } = useSupplierForm(supplier, onDone);
   const unchanged = supplier !== undefined && !changed;
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   return (
     <FlowScreen
@@ -160,6 +174,22 @@ export function SupplierForm({
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
+      overlay={
+        confirmArchive ? (
+          <ConfirmSheet
+            title={archiveCopy.title}
+            message={archiveCopy.message}
+            confirmLabel={tp('purchasing.supplier.archive')}
+            onConfirm={() => {
+              setConfirmArchive(false);
+              save(true);
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setConfirmArchive(false)}
+            testID={`${testID}.archiveSheet`}
+          />
+        ) : null
+      }
       testID={testID}
     >
       <View style={styles.fields}>
@@ -195,7 +225,10 @@ export function SupplierForm({
               supplier.archived ? 'purchasing.supplier.restore' : 'purchasing.supplier.archive',
             )}
             tone={supplier.archived ? 'primary' : 'danger'}
-            onPress={() => save(!supplier.archived)}
+            onPress={() => {
+              if (supplier.archived) save(false);
+              else setConfirmArchive(true);
+            }}
             disabled={runner.busy}
             testID={`${testID}.archive`}
           />

@@ -84,7 +84,7 @@ async function placeOrder(supplier: string, qty: string): Promise<void> {
   await screen.findByTestId('purchasing.desk.form');
   expect(byTestId('purchasing.desk.form.submit')).toHaveProperty('disabled', true);
   expect(byTestId('purchasing.desk.form.hint').textContent).toBe(
-    'Pilih supplier dan barang terlebih dahulu.',
+    'Pilih supplier dan sparepart terlebih dahulu.',
   );
   fireEvent.click(await screen.findByRole('radio', { name: new RegExp(supplier) }));
   // A USB scanner types the barcode and presses Enter: that adds the part it names.
@@ -136,7 +136,7 @@ describe('Belanja on the PC', () => {
     await waitFor(() =>
       expect(byTestId('purchasing.desk.order.stage').textContent).toBe('Diterima'),
     );
-    expect(screen.getByText('Barang diterima dan stok bertambah.')).toBeTruthy();
+    expect(screen.getByText('Barang masuk ke stok.')).toBeTruthy();
     expect(byTestId('purchasing.desk.order.receipts').textContent).toContain('Andi Pratama');
 
     // Done orders move to Selesai.
@@ -196,5 +196,34 @@ describe('Belanja on the PC', () => {
     fireEvent.click(byTestId('purchasing.desk.form.supplier.change'));
     const picked = await screen.findByRole('radio', { name: /CV Sinar Sorong/ });
     expect(picked.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('asks before archiving a supplier', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    fireEvent.click(await screen.findByTestId('purchasing.desk.openSuppliers'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.suppliers.row.sup-2'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplierForm.archive'));
+    const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    // It names the supplier and what archiving keeps.
+    expect(within(confirm).getByText('Arsipkan Mitra Ponsel Jayapura?')).toBeTruthy();
+    expect(within(confirm).getByText(/Riwayat pesanan tetap tersimpan\./)).toBeTruthy();
+
+    // Kept: nothing is archived and the supplier is still open to change.
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Batal' }));
+    await waitFor(() =>
+      expect(screen.queryByTestId('purchasing.desk.supplierForm.archiveConfirm')).toBeNull(),
+    );
+    expect(byTestId('purchasing.desk.supplierForm')).toBeTruthy();
+
+    fireEvent.click(byTestId('purchasing.desk.supplierForm.archive'));
+    const again = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    fireEvent.click(within(again).getByRole('button', { name: 'Arsipkan' }));
+    await waitFor(() => expect(screen.queryByTestId('purchasing.desk.supplierForm')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByTestId('purchasing.desk.suppliers.row.sup-2')).toBeNull(),
+    );
+    // Said as an archive, not as a save.
+    expect(await screen.findByText('Supplier diarsipkan.')).toBeTruthy();
   });
 });

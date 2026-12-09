@@ -4,7 +4,7 @@
     "centralAccountSaved": "Metode pembayaran pusat diubah",
     "chargeRecorded": "Tagihan dicatat",
     "chargeReduced": "Tagihan dikurangi",
-    "paymentReceived": "Pembayaran diterima",
+    "paymentReceived": "Pembayaran",
     "paymentVoided": "Pembayaran dibatalkan",
     "refundPaid": "Uang dikembalikan",
     "cashMoved": "Kas keluar/masuk",
@@ -25,7 +25,7 @@
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
     "documentNotFound": "Tagihan ini tidak ada di toko ini.",
-    "notChargeable": "Belum dapat ditagih karena servisan belum selesai.",
+    "notChargeable": "Belum dapat ditagih karena servisan belum selesai atau HP sudah dilepas.",
     "chargeMismatch": "Servisan ini sudah diubah di perangkat lain, jadi tagihan tidak dicatat.",
     "aboveCharged": "Potongan lebih besar dari tagihan.",
     "aboveOwed": "DP melebihi sisa yang harus dibayar.",
@@ -57,13 +57,15 @@
     "categoryNotUsable": "Kategori ini tidak tersedia untuk catatan ini.",
     "categoryListInvalid": "Daftar kategori tidak dapat disimpan. Periksa nama yang kosong atau sama.",
     "incomeNotAllowed": "Anda tidak memiliki izin mencatat uang masuk lain.",
-    "cashOutNeedsApproval": "Uang keluar di atas batas laci ini perlu persetujuan pemilik toko.",
-    "payoutNotFound": "Kas hanya dapat dikeluarkan sesuai pembayaran supplier yang dicatat pemilik.",
+    "cashOutNeedsApproval": "Uang keluar di atas batas harian laci ini perlu persetujuan pemilik toko.",
+    "payoutNotFound": "Uang ini hanya dapat dicatat sesuai catatan gajinya.",
     "receiptRequired": "Biaya toko perlu foto nota.",
     "accountMoneyNotAllowed": "Anda tidak memiliki izin mencatat uang lewat QRIS, EDC, atau bank.",
     "providerConfirmed": "Pembayaran yang dikonfirmasi penyedia hanya dicatat oleh server.",
     "notCheckable": "Pembayaran ini tidak perlu dicocokkan dengan mutasi.",
-    "alreadyChecked": "Pembayaran ini sudah ditandai demikian."
+    "alreadyChecked": "Pembayaran ini sudah ditandai demikian.",
+    "ownEntry": "Pembayaran ini harus dicocokkan oleh orang lain.",
+    "payoutNotAllowed": "Anda tidak memiliki izin mencatat uang ini."
   },
   "method": {
     "cash": "Tunai",
@@ -122,7 +124,7 @@
     "over": "Lebih {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
-    "receive": "Terima bayaran",
+    "receive": "Terima pembayaran",
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier",
@@ -144,14 +146,16 @@
   "count": {
     "counted": "Uang di laci",
     "difference": "Selisih",
+    "firstCountedWas": "Hitungan pertama {amount}",
+    "finalCounted": "Hitungan akhir",
     "note": "Catatan (opsional)",
     "check": "Cek hitungan",
     "recount": "Hitung ulang",
     "recountHint": "Ada selisih. Hitung sekali lagi jika ragu, atau simpan.",
     "save": "Simpan hitungan",
     "hint": "Hitung uang di laci, lalu isi jumlahnya.",
-    "reason": "Alasan selisih",
-    "reasonHint": "Tulis alasan selisih terlebih dahulu."
+    "reason": "Alasan",
+    "reasonHint": "Tulis alasan terlebih dahulu."
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",
@@ -172,8 +176,8 @@
     "hintCategory": "Pilih kategori.",
     "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
-    "askHint": "Melebihi batas laci {amount}. Perlu persetujuan pemilik.",
-    "askBlocked": "Melebihi batas laci {amount}. Minta pemilik toko mencatatnya.",
+    "askHint": "{kind} hari ini {total}, melebihi batas {amount}. Perlu persetujuan pemilik.",
+    "askBlocked": "{kind} hari ini {total}, melebihi batas {amount}. Minta pemilik toko mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
     "hintReceipt": "Ambil foto nota.",
@@ -336,6 +340,7 @@
       "notFound": "Data belum disinkronkan. Coba lagi sebentar.",
       "notConnected": "Metode ini belum terhubung ke Xendit.",
       "keyRefused": "Xendit menolak secret key ini. Periksa kunci dan izin QRIS-nya.",
+      "testKey": "Kunci uji coba Xendit hanya untuk usaha uji coba. Gunakan secret key live.",
       "amountRefused": "Xendit tidak menerima jumlah ini.",
       "unavailable": "Xendit belum dapat dihubungi. Coba lagi nanti.",
       "refused": "Pembayaran ini tidak dapat dicatat.",
@@ -456,7 +461,11 @@
     "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
     "recordReceiptBody": "Ambil uang dari laci.",
     "recordReceipt": "Foto nota",
-    "asked": "Permintaan dikirim ke pemilik toko."
+    "asked": "Permintaan dikirim ke pemilik.",
+    "fromNamed": "Laci: {drawer}",
+    "fromCash": "Dari laci kas",
+    "fromMain": "Dari laci utama",
+    "toAccount": "Ke rekening {account}"
   },
   "positions": {
     "title": "Posisi kas",

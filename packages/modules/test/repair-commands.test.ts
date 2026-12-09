@@ -565,6 +565,22 @@ describe('a price change waits for the customer', () => {
     expect(t.pendingProposals).toBe(0);
   });
 
+  test('a proposal on a cancelled servisan is no longer declined', async () => {
+    h = await openRepairHarness(39);
+    const { ticketId } = await open(h);
+    const { lineId } = (await h.run(
+      'proposeQuoteChange',
+      { ticketId, kind: 'labour', description: 'Bersih mesin', amount: 50_000, reason: 'Kotor' },
+      h.technicianId,
+    )) as { lineId: string };
+    await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 0 }, h.storeOwnerId);
+    await expectCode(
+      h.run('declineProposal', { ticketId, lineId, note: 'Tidak mau' }, h.cashierId),
+      'INVALID_TRANSITION',
+      'cancelled',
+    );
+  });
+
   test('an older phone (v1) cannot count a change the customer has not agreed to', async () => {
     h = await openRepairHarness(38);
     const { ticketId } = await open(h);

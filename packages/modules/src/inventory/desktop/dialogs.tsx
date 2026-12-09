@@ -6,7 +6,7 @@ import { ChipGrid, TextArea, TextField } from '@bolusi/ui-web';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
-import { useCountStock, useMoveRusak, type RusakMove } from '../item-actions.js';
+import { useCountStock, useMoveRusak, useOpeningCost, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
@@ -499,6 +499,46 @@ export function MinimumDialog({
         autoFocus
         error={form.error}
         data-testid={`${testId}.value`}
+      />
+    </TaskDialog>
+  );
+}
+
+/** Modal awal: what the part's counted stock cost a piece, while it has no buy price here. */
+export function OpeningCostDialog({
+  part,
+  onClose,
+  onDone,
+}: {
+  readonly part: Pick<ItemRow, 'id'>;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useOpeningCost(part.id, onDone);
+  const testId = 'inventory.desk.opening';
+  return (
+    <TaskDialog
+      title={ti('inventory.opening.title')}
+      runner={form.runner}
+      dirty={form.text !== ''}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.opening.save')}
+      onSubmit={form.save}
+      size="sm"
+      testId={testId}
+    >
+      <TextField
+        label={ti('inventory.opening.field')}
+        hint={ti('inventory.opening.note')}
+        prefix={ti('inventory.cost.currency')}
+        inputClassName="tabular text-right"
+        value={form.text}
+        onChange={(event) => form.setText(event.target.value)}
+        inputMode="numeric"
+        autoFocus
+        error={form.missing ? ti('inventory.opening.empty') : undefined}
+        data-testid={`${testId}.amount`}
       />
     </TaskDialog>
   );

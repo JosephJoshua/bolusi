@@ -167,6 +167,8 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
     registry,
     invariantChecks: [
       NOTES_EDIT_AFTER_ARCHIVE,
+      // Before the count check: one op carries one Rule-2 flag, and money with no record of why it
+      // moved is the graver of the two.
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
       REPAIR_BELOW_LIST,

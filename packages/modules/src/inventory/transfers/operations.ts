@@ -4,7 +4,7 @@
 // stock itself moves in inventory's movement ops, next to each of these in the same save.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zUuidV7 } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
@@ -20,12 +20,14 @@ import {
 } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 import {
+  transferArrivalVoidedApplier,
   transferCancelledApplier,
   transferReceivedApplier,
   transferSentApplier,
   transferSettledApplier,
 } from './applier.js';
 import {
+  transferArrivalVoidedRule,
   transferCancelledRule,
   transferReceivedRule,
   transferSentRule,
@@ -74,6 +76,14 @@ export const transferReceivedPayload = z
     fromStoreId: zUuidV7,
     note: zOptionalPayloadText(MAX_TRANSFER_NOTE),
     lines: zQtyLines,
+  })
+  .strict();
+
+export const transferArrivalVoidedPayload = z
+  .object({
+    /** The sending store, so it sees the transfer wait for these parts again. */
+    fromStoreId: zUuidV7,
+    reason: zOptionalPayloadText(MAX_TRANSFER_NOTE),
   })
   .strict();
 
@@ -136,6 +146,19 @@ export const TRANSFER_OPERATIONS: Readonly<
     apply: transferReceivedApplier,
     rule: transferReceivedRule,
     permission: P.receive,
+    read: P.read,
+    entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+  },
+  [INVENTORY_OP.transferArrivalVoided]: {
+    schemaVersion: 1,
+    // Closes the parts taken back out of stock before it (inventory.receipt_reversed).
+    unit: entityUnit('close'),
+    payload: transferArrivalVoidedPayload,
+    otherStore: field('fromStoreId'),
+    reversal: 'Final: the parts are counted in again as a new arrival when they really come.',
+    apply: transferArrivalVoidedApplier,
+    rule: transferArrivalVoidedRule,
+    permission: P.voidReceipt,
     read: P.read,
     entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   },

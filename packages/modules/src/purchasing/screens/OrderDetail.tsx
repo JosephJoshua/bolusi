@@ -7,6 +7,7 @@ import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  BottomActions,
   Button,
   Card,
   Chip,
@@ -17,6 +18,7 @@ import {
   space,
   Text,
   TextButton,
+  TextInput,
   Timeline,
   type,
   Rows,
@@ -27,11 +29,13 @@ import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
   ActionErrorBanner,
+  FlowScreen,
+  MoreSheet,
   QueryView,
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { useOrderActions } from '../actions.js';
+import { useOrderActions, useVoidReceipt } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
@@ -39,14 +43,17 @@ import {
   STAGE_CHIP,
   offeredOrderActions,
   orderDates,
-  receiptEntry,
+  orderHistory,
+  orderMoreMoves,
+  orderMoveLabel,
   showsReceived,
+  type OrderMove,
 } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
-import { cameOver, type OrderDetailRow, type ReceiptCostRow } from '../queries.js';
+import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
 import { OrderCosts } from './OrderCosts.js';
-import { opensBills } from '../constants.js';
+import { MAX_PURCHASING_NOTE, opensBills } from '../constants.js';
 import { OrderBills } from './OrderBills.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
@@ -63,6 +70,8 @@ export interface OrderDetailProps {
   readonly onPrice: (line: ReceiptCostRow) => void;
   /** Send back to the supplier what came in over the order. */
   readonly onReturnOver: (order: OrderDetailRow) => void;
+  /** Void the newest delivery that still stands, recorded by mistake (owners). */
+  readonly onVoidReceipt: (order: OrderDetailRow, receipt: ReceiptRow) => void;
   /** What the last step did ("Pesanan dipesan."), shown until dismissed. */
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
@@ -81,6 +90,7 @@ export function OrderDetail({
   onOpenBill,
   onPrice,
   onReturnOver,
+  onVoidReceipt,
   notice,
   onClearNotice,
   hideBack = false,
@@ -96,6 +106,7 @@ export function OrderDetail({
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const query = usePurchasingQuery(
     async (rt) => (await rt.query('getOrder', { orderId })).rows[0],
@@ -103,6 +114,7 @@ export function OrderDetail({
   );
   const order = query.status === 'ready' ? query.data : undefined;
   const actions = order === undefined ? [] : offeredOrderActions(order.stage, runtime);
+  const more = order === undefined ? [] : orderMoreMoves(order, runtime);
   const shownNotice = done ?? notice;
   const say = (key: PurchasingKey | null): void => {
     onClearNotice();
@@ -112,6 +124,11 @@ export function OrderDetail({
   const place = (row: OrderDetailRow): void => {
     say(null);
     actionsFor.place(row);
+  };
+
+  const perform = (row: OrderDetailRow, move: OrderMove): void => {
+    if (move.key === 'voidReceipt') onVoidReceipt(row, move.receipt);
+    else setConfirmCancel(true);
   };
 
   const cancel = (row: OrderDetailRow): void => {
@@ -193,28 +210,57 @@ export function OrderDetail({
         ) : undefined
       }
       bottomAction={
-        order === undefined || primary === null ? undefined : primary === 'place' ? (
-          <Button
-            label={tp('purchasing.action.place')}
-            onPress={() => place(order)}
-            busy={runner.busy}
-            disabled={runner.busy}
-            testID={`${testID}.place`}
-          />
-        ) : (
-          <Button
-            label={tp('purchasing.action.receive')}
-            // Ignored, not greyed, for that moment: the button does not flash.
-            onPress={() => {
-              if (!primaryHeld) onReceive(order);
-            }}
-            disabled={runner.busy}
-            testID={`${testID}.receive`}
+        order === undefined || (primary === null && more.length === 0) ? undefined : (
+          <BottomActions
+            primary={
+              primary === null ? undefined : primary === 'place' ? (
+                <Button
+                  label={tp('purchasing.action.place')}
+                  onPress={() => place(order)}
+                  busy={runner.busy}
+                  disabled={runner.busy}
+                  testID={`${testID}.place`}
+                />
+              ) : (
+                <Button
+                  label={tp('purchasing.action.receive')}
+                  // Ignored, not greyed, for that moment: the button does not flash.
+                  onPress={() => {
+                    if (!primaryHeld) onReceive(order);
+                  }}
+                  disabled={runner.busy}
+                  testID={`${testID}.receive`}
+                />
+              )
+            }
+            more={
+              more.length === 0 ? undefined : (
+                <Button
+                  label={tp('purchasing.action.more')}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={runner.busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
           />
         )
       }
       overlay={
-        confirmCancel && order !== undefined ? (
+        moreOpen && order !== undefined ? (
+          <MoreSheet
+            title={tp('purchasing.action.more')}
+            moves={more.map((move) => ({
+              key: move.key,
+              label: orderMoveLabel(move),
+              danger: true,
+              onPress: () => perform(order, move),
+            }))}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
+        ) : confirmCancel && order !== undefined ? (
           <ConfirmSheet
             title={tp(
               order.stage === 'draft' ? 'purchasing.cancel.draftTitle' : 'purchasing.cancel.title',
@@ -339,7 +385,7 @@ export function OrderDetail({
               ) : null}
               {row.receipts.length === 0 ? null : (
                 <>
-                  {seesCosts ? (
+                  {seesCosts && row.receipts.some((receipt) => receipt.voidedAt === null) ? (
                     <OrderCosts
                       orderId={row.id}
                       onPrice={onPrice}
@@ -348,10 +394,7 @@ export function OrderDetail({
                     />
                   ) : null}
                   <Section title={tp('purchasing.order.receipts')} testID={`${testID}.receipts`}>
-                    <Timeline
-                      entries={row.receipts.map(receiptEntry)}
-                      testID={`${testID}.timeline`}
-                    />
+                    <Timeline entries={orderHistory(row.receipts)} testID={`${testID}.timeline`} />
                   </Section>
                 </>
               )}
@@ -360,6 +403,7 @@ export function OrderDetail({
         />
 
         {actions.includes('cancel') ? (
+          // Apart and centred at the end; the rarer corrections wait under "Lainnya".
           <View style={styles.cancel}>
             <TextButton
               label={tp(draft ? 'purchasing.action.deleteDraft' : 'purchasing.action.cancel')}
@@ -375,7 +419,63 @@ export function OrderDetail({
   }
 }
 
+export interface VoidReceiptStepProps {
+  readonly chrome: ScreenChrome;
+  readonly order: OrderDetailRow;
+  readonly receipt: ReceiptRow;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}
+
+/** Batalkan penerimaan: a delivery recorded by mistake, with why. It stays in the history. */
+export function VoidReceiptStep({
+  chrome,
+  order,
+  receipt,
+  onDone,
+  onCancel,
+  testID = 'purchasing.voidReceipt',
+}: VoidReceiptStepProps): React.JSX.Element {
+  const form = useVoidReceipt(order, receipt, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.receiptVoid.title')}
+      onBack={onCancel}
+      primaryLabel={tp('purchasing.receiptVoid.confirm')}
+      primaryVariant="destructive"
+      onPrimary={form.save}
+      primaryDisabled={!form.ready}
+      primaryHint={tp('purchasing.bill.voidReasonFirst')}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.stepValue} testID={`${testID}.reference`}>
+        {form.reference}
+      </Text>
+      <Text style={styles.meta}>{form.summary}</Text>
+      <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
+      <View style={styles.stepReason}>
+        <TextInput
+          label={tp('purchasing.bill.voidReason')}
+          value={form.reason}
+          onChangeText={form.setReason}
+          multiline
+          maxLength={MAX_PURCHASING_NOTE}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
 const styles = StyleSheet.create({
+  stepValue: { ...type.bodyBold, color: color.text },
+  stepHint: { marginTop: space.md },
+  stepReason: { marginTop: space.lg },
   // The supplier wraps rather than squeezing; a stage chip that does not fit beside it moves under it.
   summaryTop: {
     flexDirection: 'row',
@@ -399,5 +499,5 @@ const styles = StyleSheet.create({
   lineName: { ...type.body, color: color.text, flex: 1 },
   lineQty: { ...type.bodySm, color: color.textMuted, ...numeric },
   over: { color: color.warning },
-  cancel: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  cancel: { marginTop: space['2xl'], alignItems: 'center' },
 });

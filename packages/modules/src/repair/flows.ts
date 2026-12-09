@@ -6,6 +6,7 @@ import { zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import { dayClock, reminderStep, type ReminderStep } from './reminders.js';
 import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
@@ -215,11 +216,12 @@ export const UNCOLLECTED_REFRESH_MS = 3_600_000;
 
 /**
  * Who has Perlu dicek: whoever may answer a request, since those are what it is first for. These
- * are the decision permissions of every request kind (repair's and the ledger's), and approving a
- * stock opname, which waits there for its approver.
+ * are the decision permissions of every request kind (repair's, the ledger's with a cash-out's,
+ * and a kasbon's), and approving a stock opname, which waits there for its approver.
  */
 export function opensAttention(reader: { hasPermission(permissionId: string): boolean }): boolean {
-  // Every request is on a servisan, answered from its page: no reading servisan, no page.
+  // Perlu dicek reads the servisan its requests are on; a kasbon and a cash-out are answered in
+  // it, the others on their servisan's page. No reading servisan, no Perlu dicek.
   if (!reader.hasPermission(REPAIR_PERMISSION.read)) return false;
   return [
     REPAIR_PERMISSION.discount,
@@ -228,6 +230,8 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
     MONEY_PERMISSION.refund,
     MONEY_PERMISSION.voidPayment,
     MONEY_PERMISSION.extendCredit,
+    MONEY_PERMISSION.manageAccounts,
+    PAY_PERMISSION.advances,
     INVENTORY_PERMISSION.approveOpname,
   ].some((id) => reader.hasPermission(id));
 }
@@ -406,9 +410,9 @@ export function defaultBoardView(can: RepairAbilities): BoardView {
 
 /**
  * One label for where a ticket stands: the outcome while the phone is in the store, else where it
- * went ("returned" to its owner, or "released" by an owner when nobody collected it).
+ * went ("returned" to its owner, "released" by an owner when nobody collected it, or "lost").
  */
-export type TicketStatus = RepairOutcome | 'returned' | 'released';
+export type TicketStatus = RepairOutcome | 'returned' | 'released' | 'lost';
 
 export function ticketStatus(ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>): TicketStatus {
   return ticket.location === 'in_store' ? ticket.outcome : ticket.location;
@@ -424,6 +428,7 @@ export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'dange
     // A cancel is settled, not a problem to act on: grey like a cancelled bill, not red.
     case 'cancelled':
     case 'released':
+    case 'lost':
     case 'received':
     case 'in_repair':
       return 'neutral';
@@ -457,11 +462,20 @@ export interface RepairAbilities {
   readonly setUncollectedDays: boolean;
   /** Open a warranty claim after the warranty ended, or charge for one (owners). */
   readonly warrantyException: boolean;
-  /** Let go of a phone nobody collected (Lepas HP, owners). */
+  /** Let go of a phone nobody collected (Lepas HP), or close one that was lost (owners). */
   readonly release: boolean;
+  /** Take a cancel back (Buka lagi): an owner, who cancels without a limit. */
+  readonly reopenCancelled: boolean;
 }
 
-export function repairAbilities(hasPermission: (id: string) => boolean): RepairAbilities {
+/**
+ * `limitOf` is `ModulePort.limitOf` (null when not limited, 0 when not held); without it, nothing
+ * that is the owners' alone by their missing limit is offered.
+ */
+export function repairAbilities(
+  hasPermission: (id: string) => boolean,
+  limitOf: (id: string) => number | null = () => 0,
+): RepairAbilities {
   const P = REPAIR_PERMISSION;
   return {
     read: hasPermission(P.read),
@@ -480,6 +494,7 @@ export function repairAbilities(hasPermission: (id: string) => boolean): RepairA
     setUncollectedDays: hasPermission(P.setUncollectedDays),
     warrantyException: hasPermission(P.warrantyException),
     release: hasPermission(P.releaseDevice),
+    reopenCancelled: hasPermission(P.cancel) && limitOf(P.cancel) === null,
   };
 }
 
@@ -519,19 +534,24 @@ export function canUseParts(
   userId: string,
   hasPermission: (id: string) => boolean,
 ): boolean {
-  if (!hasPermission(INVENTORY_PERMISSION.useParts) || ticket.outcome === 'received') return false;
+  if (!hasPermission(INVENTORY_PERMISSION.useParts)) return false;
   if (hasPermission(INVENTORY_PERMISSION.correctUse)) return true;
-  if (!partsInWork(ticket)) return false;
+  // A received one holds parts only when its start was taken back: those still go back.
+  if (!partsInWork(ticket) && ticket.outcome !== 'received') return false;
   return ticket.technicianId === userId || hasPermission(REPAIR_PERMISSION.assign);
 }
 
-/** Whether this user may take a new part for the ticket now: never once it is cancelled. */
+/** Whether this user may take a new part for the ticket now: never before work or once cancelled. */
 export function canTakeParts(
   ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'technicianId'>,
   userId: string,
   hasPermission: (id: string) => boolean,
 ): boolean {
-  return ticket.outcome !== 'cancelled' && canUseParts(ticket, userId, hasPermission);
+  return (
+    ticket.outcome !== 'cancelled' &&
+    ticket.outcome !== 'received' &&
+    canUseParts(ticket, userId, hasPermission)
+  );
 }
 
 /** The servisan as stock records it: parts taken for it carry its number. */
@@ -555,6 +575,8 @@ export type TicketAction =
   | 'undoHandover'
   | 'changeCancelFee'
   | 'release'
+  | 'markLost'
+  | 'reopenCancelled'
   | 'cancel';
 
 /**
@@ -613,8 +635,17 @@ export function ticketActions(
   }
   // What a cancel costs stays the canceller's to put right, before pickup or after: a customer who
   // paid on a phone that had not heard of the cancel is charged, or let off, here.
-  if (ticket.outcome === 'cancelled' && ticket.location !== 'released' && can.cancel) {
-    actions.push('changeCancelFee');
+  const closed = ticket.location === 'released' || ticket.location === 'lost';
+  if (ticket.outcome === 'cancelled' && !closed && can.cancel) actions.push('changeCancelFee');
+  // Buka lagi: an owner takes a cancel back while the phone is here and was never handed over (so
+  // nothing was charged), as ticketReopenedRule holds it to.
+  if (
+    ticket.outcome === 'cancelled' &&
+    ticket.location === 'in_store' &&
+    ticket.returnedAt === null &&
+    can.reopenCancelled
+  ) {
+    actions.push('reopenCancelled');
   }
   // Lepas HP: an owner lets go of a finished phone once it waited the store's days, as the server's
   // rule (deviceReleasedRule) holds it to.
@@ -625,10 +656,46 @@ export function ticketActions(
   ) {
     actions.push('release');
   }
+  // HP hilang: an owner closes a servisan whose phone is gone while the store holds it on record
+  // (deviceLostRule), whatever its status.
+  if (can.release && ticket.location === 'in_store') actions.push('markLost');
   return actions;
 }
 
-/** The actions kept apart at the end of a servisan, below everything: final, or taking one back. */
+/** The outcome each work step leaves a servisan in, as its applier writes it. */
+const OUTCOME_OF_EVENT: Readonly<Record<string, RepairOutcome>> = {
+  'repair.work_started': 'in_repair',
+  'repair.work_paused': 'waiting_for_parts',
+  'repair.marked_repaired': 'repaired',
+  'repair.ticket_cancelled': 'cancelled',
+};
+
+/**
+ * Where Buka lagi returns a cancelled servisan: its outcome just before its latest cancel, folded from
+ * its history as the applier does (`ticketReopenedApplier`). An undo or an earlier Buka lagi wrote
+ * the outcome it went back to; a cancel holds until a Buka lagi takes it back. A history the device
+ * holds only part of falls back on whether work ever started.
+ */
+export function reopenTarget(
+  ticket: Pick<TicketDetailRow, 'events' | 'workStarted'>,
+): RepairOutcome {
+  const cancels = ticket.events.filter((event) => event.kind === 'repair.ticket_cancelled');
+  const last = cancels.at(-1);
+  const before =
+    last === undefined ? ticket.events : ticket.events.slice(0, ticket.events.indexOf(last));
+  let outcome: RepairOutcome | null = null;
+  for (const event of before) {
+    const written =
+      event.kind === 'repair.change_reverted' || event.kind === 'repair.ticket_reopened'
+        ? (event.detail['outcome'] as RepairOutcome | undefined)
+        : OUTCOME_OF_EVENT[event.kind];
+    if (written === undefined) continue;
+    if (outcome === 'cancelled' && event.kind !== 'repair.ticket_reopened') continue;
+    outcome = written;
+  }
+  return outcome ?? (ticket.workStarted ? 'in_repair' : 'received');
+}
+
 /** Mirrors the handover-undo rule's window, counted from the first handover. */
 export function undoableHandover(
   ticket: Pick<TicketDetailRow, 'returnedAt'>,
@@ -637,11 +704,29 @@ export function undoableHandover(
   return ticket.returnedAt !== null && now - ticket.returnedAt <= HANDOVER_UNDO_WINDOW_MS;
 }
 
+/**
+ * Final moves, or taking a handover back: last and in red in "Lainnya" (phone) and "⋯" (PC), in this
+ * order, so HP hilang, the rarest, comes last.
+ */
 export const FINAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
   'release',
   'cancel',
   'undoHandover',
+  'markLost',
 ]);
+
+/** HP hilang waits in the menu only: the end of the page keeps one red link, not a stack of them. */
+const MENU_ONLY_FINALS: ReadonlySet<TicketAction> = new Set(['markLost']);
+
+/** The final moves offered, for the menu or for the end of the page. */
+export function finalActions(
+  actions: readonly TicketAction[],
+  place: 'menu' | 'page',
+): TicketAction[] {
+  return [...FINAL_ACTIONS].filter(
+    (action) => actions.includes(action) && (place === 'menu' || !MENU_ONLY_FINALS.has(action)),
+  );
+}
 
 /** Actions that change one fact, offered beside it (the technician, the price), never in a row. */
 export const CONTEXTUAL_ACTIONS: ReadonlySet<TicketAction> = new Set([
@@ -1133,7 +1218,9 @@ export type TicketStep =
         | 'correctDetails'
         | 'undoHandover'
         | 'changeCancelFee'
-        | 'release';
+        | 'release'
+        | 'markLost'
+        | 'reopenCancelled';
     }
   | { readonly kind: 'proposal'; readonly lineId: string };
 
@@ -1143,6 +1230,8 @@ export type StaleStep =
   | { readonly kind: 'returned' }
   /** An owner let the phone go (Lepas HP). */
   | { readonly kind: 'released' }
+  /** An owner closed the servisan as lost (HP hilang). */
+  | { readonly kind: 'lost' }
   | { readonly kind: 'proposalDecided'; readonly decision: 'applied' | 'declined' }
   | { readonly kind: 'proposalPending' }
   /** Anything else, such as another technician starting first or the ticket reopened. */
@@ -1161,6 +1250,8 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   undoHandover: ['undoHandover'],
   changeCancelFee: ['changeCancelFee'],
   release: ['release'],
+  markLost: ['markLost'],
+  reopenCancelled: ['reopenCancelled'],
   proposal: ['decidePrice'],
 };
 
@@ -1201,6 +1292,7 @@ export function staleStep(
     return { kind: 'returned' };
   }
   if (ticket.location === 'released') return { kind: 'released' };
+  if (ticket.location === 'lost') return { kind: 'lost' };
   if (line !== undefined && (line.status === 'applied' || line.status === 'declined')) {
     return { kind: 'proposalDecided', decision: line.status };
   }

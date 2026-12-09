@@ -582,18 +582,18 @@ describe('what leads on Status data', () => {
     );
   }
 
-  test('with nothing waiting there is no filled action; "Kirim sekarang" is a quiet link', () => {
+  test('with nothing waiting there is no filled action; "Sinkronkan sekarang" is a quiet link', () => {
     const screen = renderWith({});
     expect(screen.query(BAR)).toBeNull();
     expect(screen.get('sync-now.label').props['children']).toBe(t('sync.action.syncNow'));
   });
 
-  test('with work waiting, "Kirim sekarang" leads in the bottom bar', () => {
+  test('with work waiting, "Sinkronkan sekarang" leads in the bottom bar', () => {
     const screen = renderWith({ pendingOperationCount: 2 });
     expect(inBar(screen, 'sync-now')).toBe(true);
   });
 
-  test('with refused changes, "Tandai sudah diperiksa" leads and "Kirim sekarang" steps back', () => {
+  test('with refused changes, "Tandai sudah dicek" leads and "Sinkronkan sekarang" steps back', () => {
     const screen = renderWith({ rejected: REJECTED, pendingOperationCount: 2 });
     expect(inBar(screen, 'sync-rejected-handled')).toBe(true);
     expect(inBar(screen, 'sync-now')).toBe(false);

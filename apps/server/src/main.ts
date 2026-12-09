@@ -69,6 +69,7 @@ const app = createApp({
   secureCookies: config.secureCookies,
   pushPort,
   summaryPush: true,
+  approvalPushSweep: true,
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
   ...(systemKeyStore === undefined ? {} : { systemKeyStore }),
   ...(config.appUpdatesRepo === undefined

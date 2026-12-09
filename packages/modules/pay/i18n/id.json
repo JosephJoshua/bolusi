@@ -33,8 +33,9 @@
     "zeroAdjustment": "Masukkan jumlah selain nol.",
     "writeOffOwners": "Hanya pemilik yang dapat menghapus kasbon.",
     "otherStore": "Pengaturan ini milik toko lain.",
-    "overLimit": "Melebihi batas kasbon Anda. Minta persetujuan pemilik toko.",
-    "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank."
+    "overLimit": "Kasbon orang ini akan melebihi batas Anda. Minta persetujuan pemilik toko.",
+    "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
+    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas."
   },
   "place": {
     "title": "Gaji"
@@ -70,7 +71,8 @@
     "pickOne": "Pilih karyawan untuk melihat gajinya.",
     "toPay": "Gaji bersih",
     "noKasbon": "Tidak ada kasbon",
-    "asked": "Menunggu persetujuan pemilik: kasbon {amount}"
+    "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
+    "askedChip": "Menunggu pemilik"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -125,7 +127,7 @@
     "save": "Beri kasbon {amount}",
     "saveEmpty": "Beri kasbon",
     "ask": "Minta persetujuan",
-    "overLimit": "Melebihi batas kasbon Anda ({limit}). Perlu persetujuan pemilik.",
+    "overLimit": "Total kasbon orang ini akan melebihi batas Anda ({limit}). Perlu persetujuan pemilik.",
     "limit": "Batas kasbon Anda {limit}.",
     "missingPerson": "Pilih karyawan.",
     "missingAmount": "Isi jumlah kasbon.",
@@ -134,7 +136,7 @@
     "missingReason": "Tulis keperluannya.",
     "done": "Kasbon dicatat.",
     "doneFor": "Kasbon {amount} untuk {name} dicatat.",
-    "askedFor": "Permintaan kasbon {amount} untuk {name} dikirim ke pemilik toko.",
+    "askedFor": "Permintaan kasbon dikirim ke pemilik.",
     "installmentHintEmpty": "Dipotong dari gaji setiap bulan sampai lunas.",
     "current": "Sisa kasbon sekarang {amount}."
   },

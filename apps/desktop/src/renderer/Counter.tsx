@@ -20,7 +20,13 @@ import {
   ti,
   type TransferFilter,
 } from '@bolusi/modules/inventory/desktop';
-import { KasPage, MoneyRuntimeProvider, opensKas, tm } from '@bolusi/modules/money/desktop';
+import {
+  KasPage,
+  MoneyRuntimeProvider,
+  opensKas,
+  recordsCosts,
+  tm,
+} from '@bolusi/modules/money/desktop';
 import { SalesRuntimeProvider } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
@@ -681,7 +687,8 @@ function CounterPages({
           // Drafted work opens filled on its usual page, where it is checked and saved: a store
           // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.
           draftOpeners={{
-            ...(showsKas
+            // A drafted store cost opens on Kas's cost form: only for whoever records costs.
+            ...(recordsCosts(money)
               ? {
                   'money.cost': (draft, from) =>
                     go({

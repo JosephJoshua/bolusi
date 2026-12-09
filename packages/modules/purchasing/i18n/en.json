@@ -16,7 +16,8 @@
     "returnSent": "Return to supplier recorded",
     "returnSettled": "Return outcome recorded",
     "supplierCredited": "Supplier credit recorded",
-    "supplierWordsKept": "Supplier’s nota wording kept"
+    "supplierWordsKept": "Supplier’s nota wording kept",
+    "receiptVoided": "Delivery receipt voided"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -52,7 +53,10 @@
     "notOnReturn": "This part is not on this return.",
     "moreThanOut": "That is more than is still with the supplier.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
-    "creditMissing": "This credit note does not match a credited settlement of this return."
+    "creditMissing": "This credit note does not match a credited settlement of this return.",
+    "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
+    "receiptNotFound": "This delivery is not in this store.",
+    "receiptVoided": "This delivery has already been voided."
   },
   "stage": {
     "draft": "Draft",
@@ -78,7 +82,8 @@
     "cancel": "Cancel order",
     "deleteDraft": "Delete draft",
     "fillPrice": "Add price",
-    "fixPrice": "Change price"
+    "fixPrice": "Change price",
+    "more": "More"
   },
   "list": {
     "title": "Purchasing",
@@ -96,21 +101,24 @@
   "order": {
     "title": "Order",
     "lines": "Parts",
-    "receipts": "Received",
+    "receipts": "History",
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
     "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptTitle": "Received: {count} items",
-    "receiptLine": "{name} ({qty})",
+    "receiptTitle": "Received: {count} parts",
+    "receiptLine": "{name} × {qty}",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
-    "costUnpriced": "{count} parts have no price yet",
-    "returnOver": "Return the extra"
+    "costUnpriced": "{count} items have no buy price yet",
+    "returnOver": "Return the extra",
+    "receiptVoidedTitle": "Receipt voided",
+    "voidedBadge": "Voided",
+    "voidReason": "Reason: {reason}"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -158,7 +166,7 @@
       "later": "The nota is not read yet because the device is offline. The photo is kept on the order.",
       "again": "Read again",
       "add": "Add a page",
-      "budget": "This month’s AI budget is used up. Fill the counts and prices from the nota by hand.",
+      "budget": "This month’s AI limit is used up. Fill the counts and prices from the nota by hand.",
       "unavailable": "AI is not available right now. Try again later or fill it in by hand.",
       "denied": "Your role may not read notas with AI.",
       "empty": "This photo could not be read as a nota. Take it again closer and in good light.",
@@ -232,20 +240,25 @@
     "nameFirst": "Enter the supplier’s name first.",
     "save": "Save",
     "archive": "Archive",
+    "archiveTitle": "Archive {name}?",
+    "archiveMessage": "The supplier can no longer be picked for new orders. Order history is kept.",
     "restore": "Make active again"
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
     "drafted": "Draft saved.",
-    "received": "Parts received. The stock went up.",
+    "received": "Items added to stock.",
     "cancelled": "Order cancelled.",
     "supplierSaved": "Supplier saved.",
+    "supplierArchived": "Supplier archived.",
+    "supplierRestored": "Supplier back in use.",
     "priced": "Buy price saved.",
     "billRecorded": "Bill recorded.",
     "billSaved": "Bill saved.",
     "billVoided": "Bill voided.",
     "paid": "Payment recorded.",
-    "paymentVoided": "Payment cancelled."
+    "paymentVoided": "Payment cancelled.",
+    "receiptVoided": "Receipt voided."
   },
   "desk": {
     "col": {
@@ -320,7 +333,8 @@
     "voided": "Voided {date}",
     "voidedBy": "Voided by {name}, {date}",
     "statusVoid": "Voided",
-    "voidTitle": "Void bill",
+    "voidTitle": "Void this bill?",
+    "voidAction": "Void bill",
     "voidHint": "A voided bill stays in the history but no longer counts.",
     "voidReason": "Reason",
     "voidConfirm": "Void bill",
@@ -377,7 +391,7 @@
     "voided": "Cancelled: {reason}",
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
-    "voidTitle": "Cancel payment",
+    "voidTitle": "Cancel this payment?",
     "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
     "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment",
@@ -471,6 +485,12 @@
     "pickPart": "Pick a part",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}"
+  },
+  "receiptVoid": {
+    "action": "Void last delivery",
+    "title": "Void receipt",
+    "hint": "Stock goes down by {count} and the order waits for these parts again.",
+    "confirm": "Void delivery"
   },
   "sheet": {
     "orderedOn": "Ordered on",

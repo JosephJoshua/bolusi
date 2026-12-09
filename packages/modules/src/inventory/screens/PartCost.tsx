@@ -5,7 +5,7 @@
  * needs internet. Never "Rp 0" for a price nobody has typed.
  */
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { border, color, numeric, space, type, Text } from '@bolusi/ui';
+import { border, color, numeric, space, type, Text, TextButton } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,10 +20,13 @@ const RECEIPTS_SHOWN = 5;
 export function PartCost({
   itemId,
   onBack,
+  onSetOpening,
   testID,
 }: {
   readonly itemId: string;
   readonly onBack: () => void;
+  /** Opens Modal awal, offered while counted stock has no buy price here. */
+  readonly onSetOpening: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -31,8 +34,22 @@ export function PartCost({
     async (rt) => (await rt.query('itemCost', { itemId })).rows[0],
     `itemCost:${itemId}:${String(reloadNonce)}`,
   );
+  // Modal awal is the section's action, at the end of its title, while counted stock has no cost.
+  const opening = query.status === 'ready' && (query.data?.openingFrom ?? null) !== null;
   return (
-    <Section title={ti('inventory.cost.title')} testID={`${testID}.cost`}>
+    <Section
+      title={ti('inventory.cost.title')}
+      action={
+        opening ? (
+          <TextButton
+            label={ti('inventory.cost.setOpening')}
+            onPress={onSetOpening}
+            testID={`${testID}.cost.setOpening`}
+          />
+        ) : undefined
+      }
+      testID={`${testID}.cost`}
+    >
       <QueryView
         query={query}
         onBack={onBack}

@@ -44,9 +44,10 @@
     "staffPinsSummary": "Buka kunci atau buat PIN baru",
     "staffPinsLocked": "{count} PIN terkunci",
     "notificationsSummary": "Atur di pengaturan HP",
-    "notifyConflict": "Perlu keputusan pemilik",
+    "notifyConflict": "Perubahan yang perlu dicek",
     "notifyDevice": "Masalah perangkat toko",
     "notifySummary": "Ringkasan toko setiap malam",
+    "notifyApproval": "Permintaan dari karyawan",
     "deviceName": "Nama HP",
     "store": "Toko",
     "business": "Usaha",
@@ -137,7 +138,7 @@
   },
   "camera": {
     "shoot": "Ambil foto",
-    "retake": "Ulangi",
+    "retake": "Foto ulang",
     "use": "Gunakan foto",
     "switchCamera": "Ganti kamera",
     "starting": "Menyalakan kamera…",
@@ -240,7 +241,7 @@
     "clear": "Batal pilih",
     "checkAll": "Pilih semua",
     "checkRow": "Pilih {name}",
-    "refused": "{count} tidak bisa diubah:"
+    "refused": "{count} tidak dapat diubah:"
   },
   "list": {
     "sort": "Urutkan",

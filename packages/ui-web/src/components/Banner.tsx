@@ -20,6 +20,7 @@ export function Banner({
   icon,
   message,
   action,
+  footer,
   onDismiss,
   dismissLabel,
   className,
@@ -29,6 +30,8 @@ export function Banner({
   readonly icon?: LucideIcon | undefined;
   readonly message: string;
   readonly action?: ReactNode;
+  /** A quieter move about the message (taking a request back), on its own line under the words. */
+  readonly footer?: ReactNode;
   readonly onDismiss?: (() => void) | undefined;
   readonly dismissLabel?: string | undefined;
   readonly className?: string | undefined;
@@ -44,7 +47,14 @@ export function Banner({
       )}
     >
       <Icon size={20} aria-hidden className="mt-px shrink-0" />
-      <p className="min-w-0 flex-1">{message}</p>
+      {footer === undefined || footer === null ? (
+        <p className="min-w-0 flex-1">{message}</p>
+      ) : (
+        <div className="min-w-0 flex-1">
+          <p>{message}</p>
+          <div className="mt-1 flex">{footer}</div>
+        </div>
+      )}
       {action}
       {onDismiss === undefined ? null : (
         <Tooltip label={dismissLabel ?? ''} disabled={dismissLabel === undefined}>

@@ -163,6 +163,26 @@ test('the counter, without the switch, may not; nor may anyone read another stor
   expect(calls).toHaveLength(0);
 });
 
+test('a photo another device took is read only when a change the asker may read names it', async () => {
+  const { p, storeA, device, manager } = await setup();
+  const phone = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const mediaId = await photo(p.tenantId, storeA, phone.deviceId, manager);
+  // Not named by any change yet: only the phone that took it.
+  expect((await read(device.token, manager, mediaId)).status).toBe(404);
+  // Named by a supplier bill, which only owners read.
+  await h.idb.db
+    .insertInto('mediaReads')
+    .values({ tenantId: p.tenantId, mediaId, opType: 'purchasing.bill_recorded' })
+    .execute();
+  expect((await read(device.token, manager, mediaId)).status).toBe(404);
+  // Named by a store cost, which they do.
+  await h.idb.db
+    .insertInto('mediaReads')
+    .values({ tenantId: p.tenantId, mediaId, opType: 'money.cash_moved' })
+    .execute();
+  expect((await read(device.token, manager, mediaId)).status).toBe(200);
+});
+
 test('a used-up budget says which limit, and nothing is kept', async () => {
   const { p, storeA, device, manager } = await setup();
   const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);

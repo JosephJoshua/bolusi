@@ -3,7 +3,7 @@
 // it while staff work there. Every change is an owner's or a manager's decision.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../shared/optional-text.js';
@@ -136,8 +136,12 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_STORE_ENTITY,
   },
   [PAY_OP.advanceGranted]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
+    schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: advanceGrantedPayload,
+    payloadByVersion: { 1: advanceGrantedPayload },
+    minPushVersion: 2,
     reversal: 'Cancelled by pay.advance_voided.',
     apply: advanceGrantedApplier,
     rule: advanceGrantedRule,
@@ -146,8 +150,12 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ADVANCE_ENTITY,
   },
   [PAY_OP.advanceVoided]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
+    schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: voidedPayload,
+    payloadByVersion: { 1: voidedPayload },
+    minPushVersion: 2,
     reversal: 'Final: a kasbon cancelled by mistake is given again.',
     apply: advanceVoidedApplier,
     rule: advanceVoidedRule,
@@ -156,8 +164,12 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ADVANCE_ENTITY,
   },
   [PAY_OP.advanceSettled]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
+    schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: advanceSettledPayload,
+    payloadByVersion: { 1: advanceSettledPayload },
+    minPushVersion: 2,
     reversal: 'Cancelled by pay.repayment_voided.',
     apply: advanceSettledApplier,
     rule: advanceSettledRule,
@@ -166,8 +178,12 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_REPAYMENT_ENTITY,
   },
   [PAY_OP.repaymentVoided]: {
-    schemaVersion: 1,
+    // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
+    schemaVersion: 2,
+    unit: entityUnit('close'),
     payload: voidedPayload,
+    payloadByVersion: { 1: voidedPayload },
+    minPushVersion: 2,
     reversal: 'Final: a repayment cancelled by mistake is recorded again.',
     apply: repaymentVoidedApplier,
     rule: repaymentVoidedRule,

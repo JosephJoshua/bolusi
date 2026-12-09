@@ -416,9 +416,9 @@ export function manualSync(input: SyncStatusInput): ManualSync {
  *
  * - `reenroll`: the server forgot the device, and registering it again is the only way on.
  * - `markHandled`: refused changes wait to be checked, which only a person can do; the loop keeps
- *   sending by itself, so "Kirim sekarang" steps back.
+ *   sending by itself, so "Sinkronkan sekarang" steps back.
  * - `syncNow`: work is waiting to go up (or sending is blocked, with its reason beside it).
- * - `none`: nothing waits. "Kirim sekarang" stays as a quiet link, since pressing it is how
+ * - `none`: nothing waits. "Sinkronkan sekarang" stays as a quiet link, since pressing it is how
  *   someone checks the connection or pulls the newest data, but it does not lead.
  */
 export type SyncLead = 'reenroll' | 'markHandled' | 'syncNow' | 'none';
@@ -432,7 +432,7 @@ export function syncLead(input: SyncStatusInput, canMarkHandled: boolean): SyncL
 }
 
 /**
- * The last "Kirim sekarang" failure to show, or null: hidden while a new attempt runs, so the line
+ * The last "Sinkronkan sekarang" failure to show, or null: hidden while a new attempt runs, so the line
  * never says the connection failed beside "Sedang mengirim".
  */
 export function manualSyncErrorShown(input: SyncStatusInput): string | null {

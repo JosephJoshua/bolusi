@@ -26,7 +26,7 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
-import { costOnUse, foldCost } from './cost.js';
+import { costOnUse, foldCost, openingCount } from './cost.js';
 import {
   COST_RECEIPTS_SHOWN,
   type CategoryRow,
@@ -304,6 +304,12 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     unitCost?: number | null,
     at?: number,
   ) => string;
+  /** A voided delivery's parts back out; refused when the store no longer has them all. */
+  readonly reverseDemoStock: (
+    itemId: string,
+    qty: number,
+    source: { id: string; label: string },
+  ) => string;
   /** What a received movement cost a piece, or null while unpriced. */
   readonly demoCostOf: (movementId: string) => number | null;
   /** The counts that lowered stock, which the server would flag for the owner. */
@@ -552,7 +558,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         average: fold.average,
         unpriced: fold.unpriced,
         receipts: own
-          .filter((m) => m.kind === 'received')
+          .filter(
+            (m) =>
+              m.kind === 'received' &&
+              !own.some((r) => r.kind === 'reversed' && r.useId === m.useId),
+          )
           .sort((a, b) => b.at - a.at)
           .slice(0, COST_RECEIPTS_SHOWN)
           .map((m) => ({
@@ -562,6 +572,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
             unitCost: m.unitCost,
             label: m.useLabel,
           })),
+        openingFrom: openingCount(own, fold)?.id ?? null,
       };
       return page([cost]);
     },
@@ -890,6 +901,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       costs.set(movementId, Number(input['unitCost']));
       return { movementId };
     },
+    setOpeningCost: (input) => {
+      require(I.readCost);
+      const own = movements
+        .filter((m) => m.itemId === input['itemId'])
+        .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
+      const from = openingCount(own, foldCost(own));
+      if (from === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'itemId' });
+      costs.set(from.id, Number(input['unitCost']));
+      return { movementId: from.id };
+    },
     putBackPart: (input) => {
       const who = require(I.useParts);
       const item = find(String(input['itemId']));
@@ -939,7 +960,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     now,
     actor,
     require,
-    permissions: { transfer: I.transfer, receive: I.receive, settle: I.settleTransfer },
+    permissions: {
+      transfer: I.transfer,
+      receive: I.receive,
+      settle: I.settleTransfer,
+      voidReceipt: I.voidReceipt,
+    },
+    onHand,
     record,
     item: find,
     seedItems: [0, 11, 7, 18, 20, 13].map((at) => items[at]!.id),
@@ -1031,6 +1058,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       });
       if (unitCost !== null) costs.set(id, unitCost);
       return id;
+    },
+    reverseDemoStock: (itemId: string, qty: number, source: { id: string; label: string }) => {
+      if (onHand(itemId) < qty) {
+        throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
+      }
+      return record(itemId, 'reversed', -qty, {
+        useKind: 'purchase_receipt',
+        useId: source.id,
+        useLabel: source.label,
+      });
     },
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],

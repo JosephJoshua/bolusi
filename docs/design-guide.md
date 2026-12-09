@@ -40,7 +40,7 @@ competing hierarchy, not missing decoration.
   Corrections to a finished record (money back on a settled bill, a part taken
   after pickup) also wait under "Lainnya".
 - Status data leads with "Tandai sudah dicek" when changes were refused and with
-  "Kirim sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
+  "Sinkronkan sekarang" only when work waits; otherwise sending is a quiet link (`syncLead`).
   Refusal and error codes are for support, behind "Lihat detail untuk laporan"
   (`ErrorState` requires that link's label with any `errorCode`).
 - **Destructive actions** are danger `TextButton`s placed apart at the end
@@ -287,7 +287,8 @@ Feedback has four forms, the same on the phone and the PC:
   by itself after 5 seconds, with "Batalkan" (8 seconds) when the step can be taken
   back. Quick steps in a row stack, newest at the bottom, at most two, each with its
   own timer. A toast stays with the screen its step lands on and goes when the person
-  moves to another screen or another record: a screen that moves between records
+  moves to another screen or another record (opening a step, `FlowScreen`, or a
+  task dialog, `TaskDialog`, counts): a screen that moves between records
   in place (the people in Gaji, the parts in Barang) names the one shown with
   `useToastScope`. Once a newer step changes the same record, an earlier toast loses
   its "Batalkan" (pass the record ids as `subjects`). Every done message goes through

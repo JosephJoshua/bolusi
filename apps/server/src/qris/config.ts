@@ -17,5 +17,10 @@ export function qrisFromConfig(config: ServerConfig): QrisConfig | undefined {
   if (config.systemKeyDir === undefined) {
     throw new Error('QRIS through Xendit needs SYSTEM_KEY_DIR: its payments are signed records');
   }
-  return { sealer: createSecretSealer(paymentSecretsKey), xendit: createXenditClient(), publicUrl };
+  return {
+    sealer: createSecretSealer(paymentSecretsKey),
+    xendit: createXenditClient(),
+    publicUrl,
+    testTenants: new Set(config.qrisTestTenants ?? []),
+  };
 }

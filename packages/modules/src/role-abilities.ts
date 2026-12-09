@@ -271,6 +271,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   INVENTORY_PERMISSION.settleTransfer,
   // Damaged parts back into usable stock could hide a loss (owner decision 2026-11-28).
   INVENTORY_PERMISSION.restoreRusak,
+  // Taking a received delivery or Kiriman back out of stock (owner decision 2026-12-08).
+  INVENTORY_PERMISSION.voidReceipt,
   // What parts cost to buy and what the store owes its suppliers (owner decision 2026-11-25).
   PURCHASING_PERMISSION.bills,
   // Money leaving the business to suppliers (owner decision 2026-11-25).

@@ -52,6 +52,11 @@ tester.run('no-hardcoded-strings', rule, {
       code: `const el = <Input placeholder="Nama pelanggan" />;`,
       errors: [{ messageId: 'hardcoded' }],
     },
+    // a currency prefix drawn inside an amount field
+    {
+      code: `const el = <MoneyField prefix="Rp" />;`,
+      errors: [{ messageId: 'hardcoded' }],
+    },
     // alert() call argument
     {
       code: `alert('Catatan tersimpan');`,

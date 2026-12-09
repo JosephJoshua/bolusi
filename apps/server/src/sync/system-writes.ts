@@ -1,0 +1,122 @@
+// Records the server writes itself after it accepts a push (@bolusi/modules system-writes.ts): a
+// delivery priced from its bill, a Kiriman arrival at the sender's average, the DP a store keeps on
+// a phone that never went home. Whoever pushed may hold none of what these need (a Kasir's phone,
+// least-privilege sync), so the server works them out, signs them with the business's system
+// device and appends them in the push transaction, as conflict detection writes its flags. Each op
+// is judged by its own rule first, as the system author (`bySystem`), so the server writes only
+// what its own rules accept.
+//
+// Built only when a system key store is configured (deps.ts); without one nothing is written here.
+import type { OpRuleContext, CryptoPort } from '@bolusi/core';
+import type { DB, TenantDb } from '@bolusi/db-server';
+import type { SystemFollowUp } from '@bolusi/modules';
+import type { SignedOperation } from '@bolusi/schemas';
+import type { Kysely } from 'kysely';
+
+import { appendSystemOp } from '../oplog/system-op.js';
+import type { OpRegistry } from '../oplog/types.js';
+import { loadSystemIdentity, type SystemKeyStore } from './conflict-wiring.js';
+import type { SystemIdentity } from './conflict-detection.js';
+
+export type SystemWritesFn = (
+  db: TenantDb,
+  tenantId: string,
+  accepted: readonly SignedOperation[],
+  /** Folds an op the server wrote, so the next follow-up reads it. */
+  fold: (op: SignedOperation) => Promise<void>,
+) => Promise<void>;
+
+export interface SystemWritesDeps {
+  readonly followUps: readonly SystemFollowUp[];
+  readonly keyStore: SystemKeyStore;
+  readonly registry: OpRegistry;
+  readonly crypto: CryptoPort;
+  readonly now: () => number;
+  readonly newId: () => string;
+}
+
+/** The rule context for an op the server writes itself: nobody's permissions, the system's say. */
+function systemRuleContext(db: TenantDb, crypto: CryptoPort, now: number): OpRuleContext<DB> {
+  return {
+    db: db as unknown as OpRuleContext<DB>['db'],
+    bySystem: true,
+    receivedAt: now,
+    holdsPermission: () => Promise.resolve(false),
+    rolesOf: () => Promise.resolve([]),
+    withinLimit: () => Promise.resolve(false),
+    sha256: (data) => crypto.sha256(data),
+  };
+}
+
+interface Subject {
+  readonly storeId: string;
+  readonly subject: string;
+  /** The latest accepted op that named it: what the written op may not predate. */
+  readonly timestamp: number;
+  readonly template: SignedOperation;
+}
+
+export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
+  return async (db, tenantId, accepted, fold) => {
+    let identity: SystemIdentity | undefined;
+    const read = db as unknown as Kysely<never>;
+    for (const followUp of deps.followUps) {
+      const subjects = new Map<string, Subject>();
+      for (const op of accepted) {
+        if (op.storeId === null) continue;
+        const subject = await followUp.subjectOf(read, op);
+        if (subject === null) continue;
+        const key = `${op.storeId}:${subject}`;
+        const seen = subjects.get(key);
+        subjects.set(key, {
+          storeId: op.storeId,
+          subject,
+          timestamp: Math.max(op.timestamp, seen?.timestamp ?? 0),
+          template: op,
+        });
+      }
+      for (const { storeId, subject, timestamp, template } of subjects.values()) {
+        const write = await followUp.write(read, { tenantId, storeId }, subject);
+        if (write === null) continue;
+        identity ??= await loadSystemIdentity(db, tenantId, deps.keyStore);
+        const now = deps.now();
+        const content = {
+          storeId,
+          type: write.type,
+          entityType: write.entityType,
+          entityId: write.entityId ?? deps.newId(),
+          schemaVersion: write.schemaVersion,
+          payload: write.payload,
+          // Never before the record it follows, whatever the phone's clock said.
+          timestamp: Math.max(now, timestamp),
+        };
+        const candidate = {
+          ...template,
+          ...content,
+          id: deps.newId(),
+          userId: identity.systemUserId,
+          deviceId: identity.systemDeviceId,
+          source: 'system',
+        } as SignedOperation;
+        try {
+          await deps.registry.checkRule(candidate, systemRuleContext(db, deps.crypto, now));
+        } catch (error) {
+          // The rule and the follow-up read the same records, so this is a bug, not a verdict: the
+          // record stays as it was rather than failing the push that brought it.
+          console.error(`[system-writes] the rule refused the server's ${followUp.name} write`, {
+            tenantId,
+            subject,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          continue;
+        }
+        const { op } = await appendSystemOp(
+          db,
+          { crypto: deps.crypto, now: deps.now, newId: deps.newId },
+          { tenantId, ...identity, ...content },
+        );
+        await fold(op);
+      }
+    }
+  };
+}

@@ -58,3 +58,19 @@ export async function shoot(
     `${folder}/${name}`,
   );
 }
+
+/**
+ * Waits for a bottom sheet (`<testID>.sheet` of a `ConfirmSheet` or `Sheet`) to finish rising, so a
+ * screenshot shows it where it rests, not part-way up off the bottom of the screen.
+ */
+export async function sheetUp(page: Page, testID: string): Promise<void> {
+  const sheet = page.getByTestId(`${testID}.sheet`).first();
+  await sheet.waitFor();
+  const height = page.viewportSize()?.height ?? 0;
+  await base
+    .expect(async () => {
+      const box = await sheet.boundingBox();
+      base.expect(Math.abs((box?.y ?? 0) + (box?.height ?? 0) - height)).toBeLessThan(1);
+    })
+    .toPass({ timeout: 5_000 });
+}

@@ -320,7 +320,7 @@ export function BillPane({
                         />
                       ) : null}
                       <Button
-                        label={tp('purchasing.bill.voidTitle')}
+                        label={tp('purchasing.bill.voidAction')}
                         variant="dangerText"
                         onClick={() => setTask({ kind: 'void' })}
                         data-testid={`${testId}.void`}

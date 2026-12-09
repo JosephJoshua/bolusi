@@ -25,7 +25,7 @@ import { pushChannelId } from '@bolusi/schemas';
 import { z } from 'zod';
 
 /** v0 category set (api/04-push §3). Closed — new categories are additive `/v1` changes. */
-export const PUSH_CATEGORIES = ['sync', 'conflict', 'device', 'summary'] as const;
+export const PUSH_CATEGORIES = ['sync', 'conflict', 'device', 'summary', 'approval'] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
 /**
@@ -48,6 +48,13 @@ export type SummaryPushData = {
   readonly category: 'summary';
   readonly route: 'summary';
   readonly params: { readonly day: string };
+};
+
+/** A request waits for the recipient's decision: opens Perlu dicek on it. Its id, never what is asked. */
+export type ApprovalPushData = {
+  readonly category: 'approval';
+  readonly route: 'approvals';
+  readonly params: { readonly requestId: string };
 };
 
 /**
@@ -76,6 +83,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.summary';
+    }
+  | {
+      readonly data: ApprovalPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.approval';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -107,6 +120,11 @@ const zSummaryData = z.strictObject({
   route: z.literal('summary'),
   params: z.strictObject({ day: z.iso.date() }),
 });
+const zApprovalData = z.strictObject({
+  category: z.literal('approval'),
+  route: z.literal('approvals'),
+  params: z.strictObject({ requestId: z.uuid() }),
+});
 
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
@@ -130,6 +148,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.summary'),
+  }),
+  z.strictObject({
+    __kind: z.literal('approval'),
+    data: zApprovalData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.approval'),
   }),
 ]);
 
@@ -214,5 +239,15 @@ export function composeSummary(day: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.summary.title'),
     body: pushString(locale, 'push.summary.body'),
     channelId: pushChannelId('summary'),
+  };
+}
+
+/** `approval` — visible; a request waits for the recipient's decision, deep link to it in Perlu dicek. */
+export function composeApproval(requestId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'approval', route: 'approvals', params: { requestId } },
+    title: pushString(locale, 'push.approval.title'),
+    body: pushString(locale, 'push.approval.body'),
+    channelId: pushChannelId('approval'),
   };
 }

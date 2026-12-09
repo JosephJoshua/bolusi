@@ -2,7 +2,7 @@
 // store-scoped. Payloads are `.strict()` and carry nulls rather than absent keys.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import type { OperationDeclaration, OperationUnit } from '@bolusi/core';
 import { zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -16,6 +16,7 @@ import {
   stockCountedApplier,
   stockReceivedApplier,
   stockReturnedApplier,
+  receiptReversedApplier,
   stockSentApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
@@ -39,6 +40,7 @@ import {
   OUTSIDE_STOCK_SINK_KINDS,
   PART_USE_KINDS,
   STOCK_PLACES,
+  VOIDABLE_SOURCE_KINDS,
   STOCK_SOURCE_KINDS,
 } from './constants.js';
 import type { PartUseTargets } from './part-use.js';
@@ -50,9 +52,11 @@ import {
   itemPutBackRule,
   itemTakenRule,
   stockCostedRule,
+  openingCostSetRule,
   stockCountedRule,
   stockReceivedRule,
   stockReturnedRule,
+  receiptReversedRule,
   stockSentRule,
   stockMovedRule,
   movedFromRusakRule,
@@ -64,6 +68,12 @@ import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
+
+/** The receipt a reversal takes parts out of: its unit closes with that receipt's void. */
+const receiptOfReversal: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly source?: { readonly id?: unknown } }).source?.id;
+  return typeof id === 'string' ? id : null;
+};
 
 export const MAX_PART_NAME = 200;
 export const MAX_PART_CODE = 60;
@@ -186,6 +196,21 @@ export const stockReturnedPayload = z
     place: z.enum(STOCK_PLACES),
     sink: z
       .object({ kind: z.enum(OUTSIDE_STOCK_SINK_KINDS), id: zUuidV7, label: zSinkLabel })
+      .strict(),
+  })
+  .strict();
+
+/** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
+export const receiptReversedPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    source: z
+      .object({
+        kind: z.enum(VOIDABLE_SOURCE_KINDS),
+        id: zUuidV7,
+        label: z.string().min(1).max(60),
+      })
       .strict(),
   })
   .strict();
@@ -342,6 +367,18 @@ export function inventoryOperations(
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
+    [INVENTORY_OP.receiptReversed]: {
+      schemaVersion: 1,
+      // Leaves stock only beside the void of the receipt it names (core op-units.ts).
+      unit: { key: receiptOfReversal, role: 'part' },
+      payload: receiptReversedPayload,
+      reversal: 'Final: the parts are received again as a new delivery or arrival.',
+      apply: receiptReversedApplier,
+      rule: receiptReversedRule({ ...sources, ...TRANSFER_STOCK_SOURCES }),
+      permission: INVENTORY_PERMISSION.voidReceipt,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
     [INVENTORY_OP.minimumSet]: {
       schemaVersion: 1,
       payload: minimumSetPayload,
@@ -359,11 +396,22 @@ export function inventoryOperations(
       payload: stockCostedPayload,
       reversal: 'Corrected by another inventory.stock_costed for the same movement.',
       apply: stockCostedApplier,
-      rule: stockCostedRule,
-      // Whoever receives may price what they received; the rule asks more of anyone else.
+      rule: stockCostedRule(sources),
+      // Whoever receives counts it in; the rule asks who may price it (buyers, or cost readers).
       permission: INVENTORY_PERMISSION.receive,
       read: INVENTORY_PERMISSION.readCost,
       // No conflict record: one would show a cost's change to people who may not read it.
+      entityType: INVENTORY_COST_ENTITY,
+    },
+    [INVENTORY_OP.openingCostSet]: {
+      schemaVersion: 1,
+      payload: stockCostedPayload,
+      reversal: 'Final: the average then moves with each priced delivery after it.',
+      // Kept beside a count's movement as a delivery's price is, so the average folds both alike.
+      apply: stockCostedApplier,
+      rule: openingCostSetRule,
+      permission: INVENTORY_PERMISSION.readCost,
+      read: INVENTORY_PERMISSION.readCost,
       entityType: INVENTORY_COST_ENTITY,
     },
   };

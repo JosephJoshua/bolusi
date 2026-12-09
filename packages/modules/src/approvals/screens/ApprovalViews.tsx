@@ -122,6 +122,7 @@ export function ApprovalStep({
   description,
   subject,
   now = Date.now(),
+  askedAt,
   onDone,
   onCancel,
   testID = 'approvals.step',
@@ -134,13 +135,25 @@ export function ApprovalStep({
   readonly subject?: ApprovalSubject | undefined;
   /** The clock "6 menit lalu" is counted against. */
   readonly now?: number | undefined;
+  /** When it was asked, as the list that opened it says it ("Hari ini 03.00"); else how long ago. */
+  readonly askedAt?: string | undefined;
   /** Closes the step, with what happened in words. */
   readonly onDone: (notice: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, note, setNote, confirmWithdraw, setConfirmWithdraw, decides, beyond, act } =
-    useApprovalDecision(port, request, onDone);
+  const {
+    runner,
+    note,
+    setNote,
+    confirmWithdraw,
+    setConfirmWithdraw,
+    decides,
+    beyond,
+    withdraws,
+    withdrawCopy,
+    act,
+  } = useApprovalDecision(port, request, onDone);
   const kind = ta(approvalKindKey(request.kind));
   return (
     <FlowScreen
@@ -171,9 +184,9 @@ export function ApprovalStep({
       overlay={
         confirmWithdraw ? (
           <ConfirmSheet
-            title={ta('approvals.withdraw.title')}
-            message={ta('approvals.withdraw.message')}
-            confirmLabel={ta('approvals.action.withdraw')}
+            title={withdrawCopy.title}
+            message={withdrawCopy.message}
+            confirmLabel={withdrawCopy.confirm}
             onConfirm={() => {
               setConfirmWithdraw(false);
               act('withdrawRequest', 'approvals.done.withdrawn');
@@ -218,7 +231,7 @@ export function ApprovalStep({
         <Text style={styles.meta} testID={`${testID}.asked`}>
           {ta('approvals.step.askedBy', {
             name: request.requestedByName ?? '–',
-            time: formatRelative(Math.max(0, now - request.requestedAt)),
+            time: askedAt ?? formatRelative(Math.max(0, now - request.requestedAt)),
           })}
         </Text>
       </View>
@@ -232,7 +245,7 @@ export function ApprovalStep({
           />
         </View>
       ) : null}
-      {request.mine && request.status === 'waiting' ? (
+      {withdraws ? (
         <View style={styles.withdraw}>
           <TextButton
             label={ta('approvals.action.withdraw')}

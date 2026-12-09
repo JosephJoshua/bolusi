@@ -31,6 +31,7 @@ import {
   PART_USE_KINDS,
   countNeedsReason,
   type StockSourceKind,
+  type VoidableSourceKind,
 } from './constants.js';
 
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME, zPartFit } from './operations.js';
@@ -43,6 +44,7 @@ import {
   type CategoryRow,
   type ItemDetailRow,
   receivedStockQuery,
+  itemCostQuery,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
 
@@ -690,6 +692,27 @@ export function stockReceivedOp(
   });
 }
 
+/** A voided receipt's parts back out of stock: one part, as it came in, filed under the receipt. */
+export function receiptReversedOp(
+  ctx: CommandContext,
+  reversed: {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly source: {
+      readonly kind: VoidableSourceKind;
+      readonly id: string;
+      readonly label: string;
+    };
+  },
+): OpDraft {
+  return ctx.op({
+    type: INVENTORY_OP.receiptReversed,
+    entityType: INVENTORY_MOVEMENT_ENTITY,
+    entityId: ctx.newId(),
+    payload: { itemId: reversed.itemId, qty: reversed.qty, source: reversed.source },
+  });
+}
+
 /** What one piece of a received movement cost to buy, as the receiving module adds it beside it. */
 export function stockCostedOp(
   ctx: CommandContext,
@@ -701,6 +724,43 @@ export function stockCostedOp(
     entityId: costed.movementId,
     payload: { itemId: costed.itemId, unitCost: costed.unitCost },
   });
+}
+
+export const setOpeningCostInput = z
+  .object({
+    itemId: z.string().min(1),
+    unitCost: z.number().int().min(0).max(MAX_UNIT_COST),
+  })
+  .strict();
+export type SetOpeningCostInput = z.input<typeof setOpeningCostInput>;
+
+/**
+ * Modal awal: what counted stock with no cost yet cost a piece, set on the part's first count
+ * that found stock, so the average starts there and the parts taken since carry it.
+ */
+export async function setOpeningCostHandler(
+  input: z.output<typeof setOpeningCostInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ movementId: string }>> {
+  const cost = (await ctx.query(itemCostQuery, { itemId: input.itemId })).rows[0];
+  const movementId = cost?.openingFrom ?? null;
+  if (movementId === null) {
+    throw new DomainError('VALIDATION_FAILED', {
+      field: 'itemId',
+      issue: 'no counted stock without a cost',
+    });
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.openingCostSet,
+        entityType: INVENTORY_COST_ENTITY,
+        entityId: movementId,
+        payload: { itemId: input.itemId, unitCost: input.unitCost },
+      }),
+    ],
+    result: { movementId },
+  };
 }
 
 export const priceStockInput = z

@@ -1275,6 +1275,14 @@ test('an answer from a figure the person may no longer read is not shown again',
   expect((opened.body as { turns: unknown[] }).turns).toMatchObject([
     { question: 'Berapa servisan masuk hari ini?', answer: null, results: [], hidden: true },
   ]);
+  // A follow-up does not send the hidden answer to the model either.
+  calls = [];
+  expect((await askIn(device.token, manager, 'Per toko?', conversationId)).status).toBe(200);
+  const history = calls[0]!.messages
+    .flatMap((message) => message.parts.map((part) => ('text' in part ? part.text : '')))
+    .join('\n');
+  expect(history).toContain('Berapa servisan masuk hari ini?');
+  expect(history).not.toContain('Jawaban.');
 });
 
 async function transcribe(token: string, userId: string, body: Record<string, unknown>) {

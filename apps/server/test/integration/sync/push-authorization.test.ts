@@ -159,6 +159,7 @@ function startWork(builder: ChainBuilder, userId?: string) {
     type: 'repair.work_started',
     entityType: 'repair_ticket',
     entityId: TICKET,
+    schemaVersion: 2,
     payload: {},
     ...(userId === undefined ? {} : { userId }),
   });

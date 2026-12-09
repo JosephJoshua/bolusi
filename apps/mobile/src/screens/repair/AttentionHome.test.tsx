@@ -42,11 +42,15 @@ function Places({
   userId,
   refused = 0,
   onOther,
+  openRequestId,
+  onOpenedRequest,
 }: {
   readonly harness: RepairHarness;
   readonly userId: string;
   readonly refused?: number;
   readonly onOther?: (target: AttentionTarget) => void;
+  readonly openRequestId?: string;
+  readonly onOpenedRequest?: () => void;
 }): React.JSX.Element {
   const [shown, setShown] = useState<'attention' | 'repair'>('attention');
   const [open, setOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
@@ -69,6 +73,8 @@ function Places({
             setShown('repair');
           }}
           onOpenSyncStatus={vi.fn()}
+          openRequestId={openRequestId}
+          {...(onOpenedRequest === undefined ? {} : { onOpenedRequest })}
         />
       ) : null}
       {shown === 'repair' ? (
@@ -89,7 +95,12 @@ function Places({
 async function mount(
   harness: RepairHarness,
   userId: string,
-  props: { readonly refused?: number; readonly onOther?: (target: AttentionTarget) => void } = {},
+  props: {
+    readonly refused?: number;
+    readonly onOther?: (target: AttentionTarget) => void;
+    readonly openRequestId?: string;
+    readonly onOpenedRequest?: () => void;
+  } = {},
 ) {
   ensureRepairCatalog();
   registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
@@ -177,5 +188,30 @@ describe('Perlu dicek', () => {
     expect(text(owner, 'attention.list.refused')).toContain('2');
     await press(owner, 'attention.list.refused');
     expect(other).toHaveBeenCalledWith({ place: 'syncStatus' });
+  });
+
+  test('a tapped notification opens its request on the answer; one they cannot answer leaves the list', async () => {
+    h = await openRepairScreenHarness(7304);
+    const { requestId } = await askDiscount(h);
+    const opened = vi.fn();
+    const screen = await mount(h, h.storeOwnerId, {
+      openRequestId: requestId,
+      onOpenedRequest: opened,
+    });
+    expect(await waitUntil(() => screen.query('repair.ticket.approval.primary') !== null)).toBe(
+      true,
+    );
+    expect(opened).toHaveBeenCalledTimes(1);
+    screen.unmount();
+
+    // The counter's own request is not theirs to answer: Perlu dicek stays on its list.
+    const missed = vi.fn();
+    const counter = await mount(h, h.cashierId, {
+      openRequestId: requestId,
+      onOpenedRequest: missed,
+    });
+    expect(await waitUntil(() => missed.mock.calls.length === 1)).toBe(true);
+    expect(counter.query('repair.ticket.approval.primary')).toBeNull();
+    expect(counter.query('attention.empty')).not.toBeNull();
   });
 });

@@ -427,6 +427,7 @@ describe('average cost', () => {
       fromPlace: null,
       counted: null,
       useKind: 'purchase_receipt',
+      useId: null,
     };
     // Bought at 1.000, all used up, then bought at 3.000: the average is the new price. Read by
     // id instead, the dearer lot would come first and the cheaper one would set the average.
@@ -440,7 +441,12 @@ describe('average cost', () => {
   });
 
   test('a count without a figure (an older record) moves stock by its change', () => {
-    const base = { place: 'stock' as const, fromPlace: null, useKind: 'purchase_receipt' };
+    const base = {
+      place: 'stock' as const,
+      fromPlace: null,
+      useKind: 'purchase_receipt',
+      useId: null,
+    };
     const fold = foldCost([
       { ...base, id: 'a', at: 1, kind: 'counted', qty: 4, counted: null, unitCost: null },
       { ...base, id: 'b', at: 2, kind: 'received', qty: 4, counted: null, unitCost: 3_000 },
@@ -493,6 +499,7 @@ describe('average cost', () => {
             counted: null,
             unitCost: price,
             useKind: 'purchase_receipt',
+            useId: `rc${i}`,
           }));
           expect(foldCost(list).average).toBe(price);
         },

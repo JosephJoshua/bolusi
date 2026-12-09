@@ -139,26 +139,35 @@ describe('a push signed at a retired schemaVersion', () => {
   });
 
   test.each([
-    ['repair.ticket_opened', 3, 4],
-    ['repair.quote_changed', 1, 2],
-    ['repair.device_returned', 1, 3],
-    ['repair.device_returned', 2, 3],
-  ])('%s v%i is refused, naming v%i as the oldest accepted', async (type, version, floor) => {
-    const { world, builder } = await setupWorld(9300 + version, 'all');
-    const op = builder.append({
-      type,
-      schemaVersion: version,
-      entityType: 'repair_ticket',
-      entityId: TICKET,
-      payload: {},
-    });
+    ['repair.ticket_opened', 3, 4, 'repair_ticket'],
+    ['repair.quote_changed', 1, 2, 'repair_ticket'],
+    ['repair.device_returned', 1, 3, 'repair_ticket'],
+    ['repair.device_returned', 2, 3, 'repair_ticket'],
+    ['repair.ticket_claimed', 1, 2, 'repair_ticket'],
+    ['repair.work_started', 1, 2, 'repair_ticket'],
+    ['repair.marked_repaired', 1, 2, 'repair_ticket'],
+    ['repair.ticket_repair_types_changed', 1, 2, 'repair_ticket'],
+    ['repair.intake_options_changed', 1, 4, 'repair_intake_options'],
+    ['repair.intake_options_changed', 3, 4, 'repair_intake_options'],
+  ])(
+    '%s v%i is refused, naming v%i as the oldest accepted',
+    async (type, version, floor, entity) => {
+      const { world, builder } = await setupWorld(9300 + version, 'all');
+      const op = builder.append({
+        type,
+        schemaVersion: version,
+        entityType: entity,
+        entityId: TICKET,
+        payload: {},
+      });
 
-    const result = await push(world, [op]);
+      const result = await push(world, [op]);
 
-    expect(result.results[0]).toMatchObject({
-      status: 'rejected',
-      code: 'SCHEMA_INVALID',
-      reason: `${type} v${version} is no longer accepted; the oldest accepted is v${floor}`,
-    });
-  });
+      expect(result.results[0]).toMatchObject({
+        status: 'rejected',
+        code: 'SCHEMA_INVALID',
+        reason: `${type} v${version} is no longer accepted; the oldest accepted is v${floor}`,
+      });
+    },
+  );
 });

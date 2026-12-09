@@ -133,9 +133,10 @@ const BY_CODE: Readonly<Record<string, QrisFailure>> = {
 /** The api/00 §7 error envelope's code, mapped to what the counter can do about it. */
 async function failureOf(response: Response): Promise<QrisFailure> {
   const json = (await response.json().catch(() => null)) as {
-    readonly error?: { readonly code?: unknown };
+    readonly error?: { readonly code?: unknown; readonly details?: { readonly reason?: unknown } };
   } | null;
   const code = json?.error?.code;
+  if (code === 'QRIS_KEY_REFUSED' && json?.error?.details?.reason === 'testKey') return 'testKey';
   if (typeof code === 'string' && BY_CODE[code] !== undefined) return BY_CODE[code];
   if (response.status === 403) return 'denied';
   if (response.status === 404) return 'notFound';

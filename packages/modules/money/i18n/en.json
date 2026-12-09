@@ -4,7 +4,7 @@
     "centralAccountSaved": "Shared payment method changed",
     "chargeRecorded": "Bill recorded",
     "chargeReduced": "Bill lowered",
-    "paymentReceived": "Payment received",
+    "paymentReceived": "Payment",
     "paymentVoided": "Payment cancelled",
     "refundPaid": "Money given back",
     "cashMoved": "Cash in/out",
@@ -25,7 +25,7 @@
   "refusal": {
     "alreadyRecorded": "This record already exists.",
     "documentNotFound": "This bill isn’t in this store.",
-    "notChargeable": "Can’t bill yet. The repair isn’t finished.",
+    "notChargeable": "Can’t bill this. The repair isn’t finished or the phone was released.",
     "chargeMismatch": "This was changed on another device, so the bill wasn’t recorded.",
     "aboveCharged": "The reduction is more than the bill.",
     "aboveOwed": "The down payment is more than what is still owed.",
@@ -57,13 +57,15 @@
     "categoryNotUsable": "This category can’t be used for this record.",
     "categoryListInvalid": "The category list can’t be saved. Check for empty or repeated names.",
     "incomeNotAllowed": "You may not record other money in.",
-    "cashOutNeedsApproval": "Taking out more than this drawer’s limit needs the store owner’s approval.",
-    "payoutNotFound": "Cash leaves the drawer only as the owner’s supplier payment records it.",
+    "cashOutNeedsApproval": "Taking out more than this drawer’s daily limit needs the store owner’s approval.",
+    "payoutNotFound": "This money is recorded only as its pay record says.",
     "receiptRequired": "A store cost needs a photo of its receipt.",
     "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",
     "notCheckable": "This payment needs no check against the statement.",
-    "alreadyChecked": "This payment is already marked that way."
+    "alreadyChecked": "This payment is already marked that way.",
+    "ownEntry": "Someone else checks this payment against the statement.",
+    "payoutNotAllowed": "You may not record this money."
   },
   "method": {
     "cash": "Cash",
@@ -144,14 +146,16 @@
   "count": {
     "counted": "Cash in the drawer",
     "difference": "Difference",
+    "firstCountedWas": "First count {amount}",
+    "finalCounted": "Final count",
     "note": "Note (optional)",
     "check": "Check count",
     "recount": "Count again",
     "recountHint": "It is off. Count once more if unsure, or save.",
     "save": "Save count",
     "hint": "Count the drawer, then enter the amount.",
-    "reason": "Reason for the difference",
-    "reasonHint": "Write why it is off first."
+    "reason": "Reason",
+    "reasonHint": "Enter the reason first."
   },
   "move": {
     "drawerUntouched": "The cash in the drawer does not change.",
@@ -172,8 +176,8 @@
     "hintCategory": "Choose a category.",
     "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
-    "askHint": "Above the drawer limit of {amount}. Needs the owner’s approval.",
-    "askBlocked": "Above the drawer limit of {amount}. Ask the store owner to record it.",
+    "askHint": "{kind} today {total}, above the limit of {amount}. An owner must approve it.",
+    "askBlocked": "{kind} today {total}, above the limit of {amount}. Ask a store owner to record it.",
     "receipt": "Receipt photo",
     "receiptHint": "If there is no receipt, photograph what was bought.",
     "hintReceipt": "Take a photo of the receipt.",
@@ -336,6 +340,7 @@
       "notFound": "This has not synced yet. Try again in a moment.",
       "notConnected": "This method is not connected to Xendit.",
       "keyRefused": "Xendit refused this secret key. Check the key and its QRIS permission.",
+      "testKey": "A Xendit test key is only for a test business. Use a live secret key.",
       "amountRefused": "Xendit does not accept this amount.",
       "unavailable": "Xendit cannot be reached. Try again later.",
       "refused": "This payment cannot be recorded.",
@@ -456,7 +461,11 @@
     "rejectedNote": "{name} turned down a cash-out of {amount}: {note}",
     "recordReceiptBody": "Take the cash from the drawer.",
     "recordReceipt": "Photograph receipt",
-    "asked": "Request sent to the store owner."
+    "asked": "Request sent to the owner.",
+    "fromNamed": "Drawer: {drawer}",
+    "fromCash": "From the cash drawer",
+    "fromMain": "From the main drawer",
+    "toAccount": "Into {account}"
   },
   "positions": {
     "title": "Money position",

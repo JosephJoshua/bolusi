@@ -78,7 +78,7 @@ test('"Terakhir terhubung" ages while no new snapshot arrives', () => {
   expect(panel()).toContain('Terakhir terhubung 5 menit lalu');
 });
 
-test('a "Kirim sekarang" that did not get through says so in the panel', () => {
+test('a "Sinkronkan sekarang" that did not get through says so in the panel', () => {
   render(
     <TooltipProvider>
       <SyncStatusButton

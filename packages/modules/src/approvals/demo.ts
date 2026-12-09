@@ -21,6 +21,13 @@ export interface DemoApprovalKind {
   readonly targetType?: string;
   readonly targetName?: (input: Input) => string | null;
   readonly apply: (input: Input) => unknown;
+  /**
+   * What the request depends on, as the real kind's `basis`: once it moves (the servisan cancelled,
+   * lost or repriced), a waiting request closes and approving it is refused as changed.
+   */
+  readonly basis?: (input: Input) => string | null;
+  /** Approving decides nothing yet: the asker uses the approval later, and may take it back. */
+  readonly permit?: true;
 }
 
 export interface DemoActor {
@@ -38,6 +45,7 @@ interface DemoRequest {
   readonly requestedBy: string;
   readonly requestedByName: string;
   readonly requestedAt: number;
+  readonly basis: string | null;
   status: ApprovalStatus;
   decidedBy: string | null;
   decidedByName: string | null;
@@ -81,6 +89,7 @@ export function demoApprovals(options: {
       requestedBy: seed.by.userId,
       requestedByName: seed.by.name,
       requestedAt: seed.at,
+      basis: kindOf(seed.kind).basis?.(seed.input) ?? null,
       status: seed.approvedBy === undefined ? 'waiting' : 'approved',
       decidedBy: seed.approvedBy?.userId ?? null,
       decidedByName: seed.approvedBy?.name ?? null,
@@ -92,10 +101,17 @@ export function demoApprovals(options: {
   };
   for (const seed of options.seed ?? []) add(seed);
 
+  /** Whether what the request was asked against still stands. */
+  const stands = (request: DemoRequest): boolean => {
+    const basis = kindOf(request.kind).basis;
+    return basis === undefined || basis(request.input) === request.basis;
+  };
   const rowOf = (request: DemoRequest): ApprovalRow => {
     const me = actor();
     const kind = kindOf(request.kind);
     const mine = request.requestedBy === me.userId;
+    // Closed exactly when approving would be refused as changed, as the real module reads it.
+    const status = request.status === 'waiting' && !stands(request) ? 'closed' : request.status;
     return {
       id: request.id,
       kind: request.kind,
@@ -108,25 +124,25 @@ export function demoApprovals(options: {
       requestedBy: request.requestedBy,
       requestedByName: request.requestedByName,
       requestedAt: request.requestedAt,
-      status: request.status,
+      status,
       decidedBy: request.decidedBy,
       decidedByName: request.decidedByName,
       decidedAt: request.decidedAt,
       note: request.note,
       mine,
+      openPermit: request.status === 'approved' && kind.permit === true,
       canDecide:
-        request.status === 'waiting' &&
-        !mine &&
-        me.can(kind.permission) &&
-        me.can(kind.commandPermission),
+        status === 'waiting' && !mine && me.can(kind.permission) && me.can(kind.commandPermission),
       counted: request.amount,
       limitedBy: kind.limitPermission ?? kind.permission,
     };
   };
-  const find = (id: string): DemoRequest => {
+  const find = (id: string, open: 'waiting' | 'withdrawable' = 'waiting'): DemoRequest => {
     const request = requests.find((candidate) => candidate.id === id);
     if (request === undefined) throw APPROVAL_REFUSALS.refuse('requestNotFound');
-    if (request.status !== 'waiting') throw APPROVAL_REFUSALS.refuse('alreadyAnswered');
+    const taken = open === 'withdrawable' && rowOf(request).openPermit;
+    if (request.status !== 'waiting' && !taken) throw APPROVAL_REFUSALS.refuse('alreadyAnswered');
+    if (request.status === 'waiting' && !stands(request)) throw APPROVAL_REFUSALS.refuse('changed');
     return request;
   };
   const answer = (request: DemoRequest, status: ApprovalStatus, note: unknown): void => {
@@ -173,6 +189,7 @@ export function demoApprovals(options: {
               requests.some(
                 (r) =>
                   r.status === 'waiting' &&
+                  stands(r) &&
                   r.kind === kind &&
                   kindOf(kind).targetId(r.input) === target,
               )
@@ -203,7 +220,7 @@ export function demoApprovals(options: {
             return Promise.resolve({ requestId: request.id });
           }
           case 'withdrawRequest': {
-            const request = find(String(input['requestId']));
+            const request = find(String(input['requestId']), 'withdrawable');
             if (request.requestedBy !== me.userId) throw APPROVAL_REFUSALS.refuse('notYours');
             answer(request, 'withdrawn', null);
             return Promise.resolve({ requestId: request.id });

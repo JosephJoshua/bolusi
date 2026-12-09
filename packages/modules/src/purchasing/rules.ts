@@ -15,10 +15,12 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { requireReversed, requireVoidReason } from '../inventory/rules.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
 import {
   PURCHASING_ORDER_ENTITY,
+  PURCHASING_RECEIPT_ENTITY,
   PURCHASING_SUPPLIER_ENTITY,
   type OrderStatus,
 } from './constants.js';
@@ -36,6 +38,8 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'alreadyRecorded',
     'supplierNotFound',
     'orderNotFound',
+    'receiptNotFound',
+    'receiptVoided',
     'itemNotFound',
     'notDraft',
     'notOrdered',
@@ -57,6 +61,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'paymentNotFound',
     'paymentVoided',
     'drawerSettled',
+    'moneyNotRecorded',
     // Returns to suppliers (returns/rules.ts, returns/stock.ts).
     'returnNotFound',
     'returnMismatch',
@@ -283,6 +288,7 @@ async function linesArrived(
     .select(['l.itemId', (eb) => eb.fn.sum<number>('l.qty').as('qty')])
     .where('r.tenantId', '=', op.tenantId)
     .where('r.orderId', '=', orderId)
+    .where('r.voidedAt', 'is', null)
     .groupBy('l.itemId')
     .execute();
   const arrived = new Map(came.map((row) => [row.itemId, Number(row.qty)]));
@@ -334,6 +340,44 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
 };
 
 /**
+ * An owner voids a delivery recorded by mistake, once, with why, after its parts were taken back out
+ * of stock. The order then waits for them again.
+ */
+export const receiptVoidedRule: Rule = async (op, { db }) => {
+  requireVoidReason(op);
+  const receipt = await db
+    .selectFrom('purchasingReceipts')
+    .select(['voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (receipt === undefined) {
+    throw refuse('receiptNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PURCHASING_RECEIPT_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (receipt.voidedAt !== null) {
+    throw refuse('receiptVoided', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'receiptId', issue: 'already voided' },
+    });
+  }
+  const lines = await db
+    .selectFrom('purchasingReceiptLines')
+    .select(['itemId', 'qty'])
+    .where('tenantId', '=', op.tenantId)
+    .where('receiptId', '=', op.entityId)
+    .execute();
+  await requireReversed(
+    db as unknown as Kysely<InventoryDatabase>,
+    op,
+    lines.map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),
+  );
+};
+
+/**
  * Whether an accepted delivery brought one of its parts in above what the order asked for, counting
  * every delivery on the order so far. Read after the delivery is folded, so it counts itself; a
  * later delivery of other parts on an order already over does not flag it again.
@@ -356,6 +400,7 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     .select(['l.itemId', (eb) => eb.fn.sum<number>('l.qty').as('qty')])
     .where('r.tenantId', '=', op.tenantId)
     .where('r.orderId', '=', payload.orderId)
+    .where('r.voidedAt', 'is', null)
     .groupBy('l.itemId')
     .execute();
   const arrived = new Map(came.map((row) => [row.itemId, Number(row.qty)]));

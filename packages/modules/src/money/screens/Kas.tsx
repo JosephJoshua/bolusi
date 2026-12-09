@@ -4,7 +4,7 @@
  * The board is one screen; each task on it (Tutup kas, cash out or in, settling a difference,
  * a customer paying a debt) is its own step, which the app's Kas surface opens and closes.
  */
-import { formatDate, formatMoney, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
+import { formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -24,6 +24,7 @@ import {
   SegmentedControl,
   space,
   Text,
+  TextButton,
   type,
   useBleed,
 } from '@bolusi/ui';
@@ -31,11 +32,26 @@ import { StyleSheet, View } from 'react-native';
 
 import { ActionErrorBanner, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { cashOutLine, useOpenCashOuts, useRecordCashOut } from '../cash-out.js';
+import {
+  cashOutLine,
+  useOpenCashOuts,
+  useRecordCashOut,
+  useWithdrawCashOut,
+  type CashOutRequest,
+} from '../cash-out.js';
 
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { accountLabel, owedDetail, dayStart, differenceText, type NamedBalance } from '../kas.js';
+import {
+  accountLabel,
+  countedLine,
+  dayStart,
+  differenceText,
+  factsLine,
+  firstCountLine,
+  owedDetail,
+  type NamedBalance,
+} from '../kas.js';
 import { useKasDay } from '../kas-day.js';
 import type { CashCountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
@@ -111,6 +127,19 @@ export function KasBoard({
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
+  // One no longer needed is taken back, waiting or approved and not recorded yet.
+  const withdraw = useWithdrawCashOut();
+  const busy = record.runner.busy || withdraw.runner.busy;
+  const withdrawButton = (request: CashOutRequest) => (
+    <TextButton
+      label={ta('approvals.action.withdraw')}
+      tone="danger"
+      edge="start"
+      disabled={busy}
+      onPress={() => withdraw.ask(request)}
+      testID={`${testID}.cashOut.${request.entryId}.withdraw`}
+    />
+  );
   // Today's takings, what moved and what is owed sit beside the drawer. A blind count shows none
   // of the takings, and on a quiet day nothing else may be there: the drawer then keeps one
   // readable column instead of a wide half-empty page.
@@ -160,7 +189,7 @@ export function KasBoard({
       }
       wide={hasSide}
       overlay={
-        record.confirming === null ? null : (
+        record.confirming !== null ? (
           <ConfirmSheet
             title={record.copy.title}
             message={record.copy.body}
@@ -171,7 +200,17 @@ export function KasBoard({
             onCancel={record.cancel}
             testID={`${testID}.cashOut.confirm`}
           />
-        )
+        ) : withdraw.confirming !== null ? (
+          <ConfirmSheet
+            title={withdraw.copy.title}
+            message={withdraw.copy.message}
+            confirmLabel={withdraw.copy.confirm}
+            onConfirm={withdraw.confirm}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={withdraw.cancel}
+            testID={`${testID}.cashOut.withdrawConfirm`}
+          />
+        ) : null
       }
       testID={testID}
     >
@@ -233,9 +272,10 @@ export function KasBoard({
                     <AmountRow
                       key={row.id}
                       label={ta(approvalKindKey(row.kind))}
-                      detail={[about(row), [row.decidedByName, row.note].filter(Boolean).join(': ')]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      detail={factsLine([
+                        about(row),
+                        [row.decidedByName, row.note].filter(Boolean).join(': '),
+                      ])}
                       value={row.amount}
                       onPress={onHistory}
                       testID={`${testID}.turnedDown.${row.id}`}
@@ -246,8 +286,11 @@ export function KasBoard({
             )}
 
             <ActionErrorBanner
-              errorCode={record.runner.errorCode}
-              onDismiss={record.runner.clearError}
+              errorCode={record.runner.errorCode ?? withdraw.runner.errorCode}
+              onDismiss={() => {
+                record.runner.clearError();
+                withdraw.runner.clearError();
+              }}
               testID={`${testID}.cashOut.error`}
             />
             {cashOuts.approved.length === 0 ? null : (
@@ -266,11 +309,12 @@ export function KasBoard({
                             label={tm('money.cashOut.record')}
                             variant="secondary"
                             size="compact"
-                            disabled={record.runner.busy}
+                            disabled={busy}
                             onPress={() => record.ask(request)}
                             testID={`${testID}.cashOut.${request.entryId}.record`}
                           />
                         }
+                        footer={withdrawButton(request)}
                         testID={`${testID}.cashOut.${request.entryId}`}
                       />
                     );
@@ -292,6 +336,7 @@ export function KasBoard({
                         label={tm(line.label)}
                         detail={line.detail}
                         value={request.amount}
+                        footer={withdrawButton(request)}
                         testID={`${testID}.cashOutWaiting.${request.entryId}`}
                       />
                     );
@@ -302,15 +347,21 @@ export function KasBoard({
 
             {difference === null ? null : (
               <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
-                {/* Who counted leads and when sits under it, so the date never shares a line with
-                    the words for the difference. */}
+                {/* Who counted leads beside the difference; when, and a recount's first figure on
+                    a line of its own, run the row's width under them. */}
                 <AmountRow
                   label={
                     maySettle
                       ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
                       : tm('money.kas.waitingOwner')
                   }
-                  detail={`${keepNumbersWhole(formatDate(difference.countedAt))} ${formatTime(difference.countedAt)}`}
+                  detail={[
+                    countedLine(difference.countedAt, null),
+                    firstCountLine(difference.firstCounted),
+                  ]
+                    .filter((part) => part !== null)
+                    .join('\n')}
+                  detailWide
                   value={differenceText(difference.difference)}
                   tone={difference.difference < 0 ? 'danger' : 'text'}
                   onPress={maySettle ? () => onSettle(difference) : undefined}
@@ -375,10 +426,8 @@ export function KasBoard({
                     {moves.map(({ entry, label, about, delta }) => (
                       <AmountRow
                         key={entry.id}
-                        label={about === null ? tm(label) : `${tm(label)} · ${about}`}
-                        detail={[formatTime(entry.createdAt), entry.reason]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        label={factsLine([tm(label), about])}
+                        detail={factsLine([formatTime(entry.createdAt), entry.reason])}
                         value={delta}
                         signed
                         testID={`${testID}.moves.${entry.id}`}
