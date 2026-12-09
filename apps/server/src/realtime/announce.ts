@@ -18,6 +18,28 @@ export interface AnnounceDeps {
   readonly deliveryDispatcher?: DeliveryDispatcher | undefined;
 }
 
+/**
+ * The scopes a set of logged ops changed: each op's store (a tenant-wide op, null, the whole
+ * tenant) and a second store it reaches (a transfer's destination, `otherStoreOf`), once each.
+ */
+export function scopesOfOps(
+  tenantId: string,
+  ops: readonly {
+    readonly type: string;
+    readonly storeId: string | null;
+    readonly payload: unknown;
+  }[],
+  otherStoreOf: (type: string, payload: unknown) => string | null,
+): PokeScope[] {
+  const scopes = new Map<string, PokeScope>();
+  for (const op of ops) {
+    scopes.set(op.storeId ?? '', { tenantId, storeId: op.storeId });
+    const other = otherStoreOf(op.type, op.payload);
+    if (other !== null) scopes.set(other, { tenantId, storeId: other });
+  }
+  return [...scopes.values()];
+}
+
 /** Call AFTER the change committed: a device woken earlier could pull the old state. */
 export function announceChange(deps: AnnounceDeps, scopes: readonly PokeScope[]): void {
   deps.pokeHub.publish(scopes);

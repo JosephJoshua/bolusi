@@ -7,7 +7,12 @@
 import { gzipSync } from 'node:zlib';
 
 import { resign } from '@bolusi/test-support';
-import type { PullResponse, PushResponse, SignedOperation } from '@bolusi/schemas';
+import {
+  MAX_PUSH_REQUEST_OPS,
+  type PullResponse,
+  type PushResponse,
+  type SignedOperation,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { serverCryptoPort } from '../../../src/oplog/index.js';
@@ -99,11 +104,11 @@ describe('SEC-SYNC-03 cross-tenant op claim', () => {
 });
 
 describe('SEC-SYNC-05 oversized batch rejected before any op is processed', () => {
-  test('SEC-SYNC-05 501 ops → 422 at the schema, handler never runs', async () => {
+  test('SEC-SYNC-05 MAX_PUSH_REQUEST_OPS + 1 ops → 422 at the schema, handler never runs', async () => {
     const dev = await h.seedDevice(53);
-    const ops = Array.from({ length: 501 }, () => dev.builder.genesis());
+    const ops = Array.from({ length: MAX_PUSH_REQUEST_OPS + 1 }, () => dev.builder.genesis());
     const res = await h.push(dev.auth, dev.world.deviceId, ops);
-    expect(res.status).toBe(422); // zPushRequest.max(500) — structural, before the pipeline
+    expect(res.status).toBe(422); // zPushRequest.max(MAX_PUSH_REQUEST_OPS): before the pipeline
     expect(h.stubCalls).not.toContain('sync.push');
     // No op reached the log.
     const rows = await h.db.selectFrom('operations').select('id').execute();

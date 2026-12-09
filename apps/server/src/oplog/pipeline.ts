@@ -50,7 +50,7 @@ import type { SurfacedConflict } from '../sync/conflict-detection.js';
 
 import { recordAnomaly, type AnomalyKind } from './anomalies.js';
 import { insertOperationRowUnlessIdTaken } from './persist.js';
-import { lockTenantCounter, storeTenantCounter } from './server-seq.js';
+import { lockTenantCounter, readTenantCounter, storeTenantCounter } from './server-seq.js';
 import { isClockSkewed } from './skew.js';
 import { classifyChain, type ChainHead } from './steps/chain.js';
 import { findRefusal, loadBatchVerdicts } from './steps/dedupe.js';
@@ -604,9 +604,19 @@ async function judgeBatch(
       }
       const span = ops.slice(unit.start, unit.end + 1);
       index = unit.end;
-      // A full batch can end inside a unit whose rest is still on the device: answered as a gap,
-      // nothing is spent, and the device sends the unit again at the start of its next push.
-      const cut = unit.start > 0 && unit.end === ops.length - 1 && ops.length >= MAX_PUSH_OPS;
+      // A full batch can end inside a command whose unit's rest is still on the device: answered as
+      // a gap, nothing is spent, and the device sends the command again at the start of its next
+      // push. The command runs on to the batch's end (ops it carries after its unit's last part, a
+      // receipt's last price, end it too) and did not start the batch (one that did is sent whole).
+      let commandStart = unit.start;
+      while (commandStart > 0 && sameCommand(ops[commandStart - 1]!, ops[commandStart]!)) {
+        commandStart -= 1;
+      }
+      let commandEnd = unit.end;
+      while (commandEnd < ops.length - 1 && sameCommand(ops[commandEnd]!, ops[commandEnd + 1]!)) {
+        commandEnd += 1;
+      }
+      const cut = commandStart > 0 && commandEnd === ops.length - 1 && ops.length >= MAX_PUSH_OPS;
       if (!unit.complete && cut) {
         for (const op of span) reject(op, 'CHAIN_GAP', UNIT_SPLIT_REASON);
         continue;
@@ -694,7 +704,11 @@ async function judgeBatch(
         await projectionEngine.applyPulledOp(op);
       });
     }
-    await projectionEngine.advancePulledWatermarks();
+    // The tenant's serverSeq has no gaps and this transaction holds its counter lock, so every op
+    // below the counter is in the log: the watermarks move there without walking the log.
+    await projectionEngine.advancePulledWatermarks(
+      (await readTenantCounter(db, identity.tenantId)) - 1,
+    );
 
     // Advance the device chain-head cache + record contact once (10-db §3 tail). Judging held ops is
     // not the device's contact, and its head already stands past them.
