@@ -882,14 +882,14 @@
     "title": "Import from Olsera",
     "pick": {
       "hint": "Export the product list from Olsera to an Excel file, then pick that file here.",
-      "store": "Stock goes into this device's store. Items Barang already has are not added twice.",
+      "store": "Stock goes into this device’s store. Items Barang already has are not added twice.",
       "action": "Pick Excel file",
       "other": "Change file"
     },
     "reading": "Reading the file…",
     "problem": {
       "notExcel": "This is not an Excel file (.xlsx). Export it again from Olsera.",
-      "noHeader": "No Nama Produk column found. Pick Olsera's product export.",
+      "noHeader": "No Nama Produk column found. Pick Olsera’s product export.",
       "noRows": "This file has no products."
     },
     "view": {
@@ -900,7 +900,7 @@
     },
     "categories": {
       "title": "Categories",
-      "hint": "Olsera's categories and where they go in Barang.",
+      "hint": "Olsera’s categories and where they go in Barang.",
       "products": "{count} products",
       "new": "{name} (new)",
       "none": "No category",
@@ -927,7 +927,7 @@
       "variantsApart": "Variant becomes its own item",
       "twice": "Duplicate row",
       "stockedHere": "Already here, stock not added",
-      "storePrice": "This store's price"
+      "storePrice": "This store’s price"
     },
     "empty": "None.",
     "file": "File: {name}",
