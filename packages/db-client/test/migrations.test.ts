@@ -21,6 +21,7 @@ const SPEC_TABLES = [
   'inventory_item_facets',
   'inventory_item_fits',
   'inventory_items',
+  'inventory_markups',
   'inventory_minimums',
   'inventory_movements',
   'inventory_opname_counts',
@@ -30,6 +31,7 @@ const SPEC_TABLES = [
   'inventory_transfer_arrival_lines',
   'inventory_transfer_arrivals',
   'inventory_transfer_lines',
+  'inventory_transfer_prices',
   'inventory_transfer_settlement_lines',
   'inventory_transfer_settlements',
   'inventory_transfers',
@@ -333,7 +335,7 @@ describe('runner is idempotent', () => {
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 54 }]);
+    expect(rows.rows).toEqual([{ c: 55 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);
