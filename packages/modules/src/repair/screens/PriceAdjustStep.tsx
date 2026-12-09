@@ -112,6 +112,7 @@ export function PriceAdjustStep({
               ? 'repair.prices.adjust.newPrice'
               : 'repair.prices.adjust.byAmount',
         )}
+        prefix={percent ? undefined : tn('repair.desk.currency')}
         placeholder="0"
         value={value === null ? '' : percent ? String(value) : groupedRupiah(String(value))}
         onChangeText={(text) => {
