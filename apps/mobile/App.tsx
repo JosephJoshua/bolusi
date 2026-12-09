@@ -99,6 +99,7 @@ import { useLatestCallback } from './src/hooks/useLatestCallback.js';
 import { StaffPinScreen } from './src/screens/pin/StaffPinScreen.js';
 import { LimitsScreen } from './src/screens/staff/LimitsScreen.js';
 import { RolesScreen } from './src/screens/staff/RolesScreen.js';
+import { StoresScreen } from './src/screens/staff/StoresScreen.js';
 import { StaffScreen } from './src/screens/staff/StaffScreen.js';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
@@ -1845,6 +1846,9 @@ export default function App(props: AppProps): React.JSX.Element {
                         onOpenRoles={
                           props.staff?.tenantAdmin === true ? () => setRoute('roles') : undefined
                         }
+                        onOpenStores={
+                          props.staff?.tenantAdmin === true ? () => setRoute('stores') : undefined
+                        }
                         onOpenDevices={
                           props.devices === undefined ? undefined : () => setRoute('devices')
                         }
@@ -2285,6 +2289,19 @@ export default function App(props: AppProps): React.JSX.Element {
                         onCreate={staff.onCreateRole}
                         onUpdate={staff.onUpdateRole}
                         onDelete={staff.onDeleteRole}
+                        onClose={() => setRoute('settings')}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
+                  if (shellZone.route === 'stores' && props.staff?.tenantAdmin === true) {
+                    // The main owner's "Toko & Gudang": the business's stores, added and renamed online.
+                    const staff = props.staff;
+                    return (
+                      <StoresScreen
+                        load={staff.loadStores}
+                        onAdd={staff.onAddStore}
+                        onRename={staff.onRenameStore}
                         onClose={() => setRoute('settings')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
@@ -2762,6 +2779,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'staffPins',
   'limits',
   'roles',
+  'stores',
   'printSettings',
   'printPaper',
   'paymentMethods',

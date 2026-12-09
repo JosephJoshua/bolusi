@@ -12,6 +12,7 @@ import {
   retryAfterDecision,
   type DecisionAbout,
   type HeldPhone,
+  type BusinessStores,
   type StaffDirectory,
 } from '@bolusi/core';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
@@ -753,6 +754,10 @@ function useSettingsAccess(
             decide<{ readonly roleId: string }>('staff.createRole', name, copyFromRoleId),
           onUpdateRole: (roleId, change) => decide<void>('staff.updateRole', roleId, change),
           onDeleteRole: (roleId) => decide<void>('staff.deleteRole', roleId),
+          loadStores: () => call<BusinessStores>('staff.stores'),
+          onAddStore: (name, kind) =>
+            decide<{ readonly storeId: string }>('staff.addStore', name, kind),
+          onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
           unsyncedDevices: (memberId) =>
             call<Awaited<ReturnType<StaffControls['unsyncedDevices']>>>(
               'staff.unsyncedDevices',

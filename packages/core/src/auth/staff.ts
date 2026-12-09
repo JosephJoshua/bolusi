@@ -10,7 +10,7 @@
  * Platform-free so the phone and the counter PC offer the same choices. The server enforces the same
  * rules again (apps/server routes/users.ts): these only decide what to offer.
  */
-import type { HeldWorkDecided, HeldWorkDecision, HeldWorkGroup } from '@bolusi/schemas';
+import type { HeldWorkDecided, HeldWorkDecision, HeldWorkGroup, StoreKind } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 
 import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
@@ -156,6 +156,17 @@ export async function readVisitableStores<DB>(
   const at = new Set(owned.map((grant) => grant.storeId));
   const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
   return stores.filter((store) => store.id !== home && (everywhere || at.has(store.id)));
+}
+
+/** Every store of the business, as this device last heard from the server, and which one it is at. */
+export interface BusinessStores {
+  readonly homeStoreId: string | null;
+  readonly stores: readonly StoreName[];
+}
+
+export async function readBusinessStores<DB>(db: Kysely<DB>): Promise<BusinessStores> {
+  const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
+  return { homeStoreId: home, stores };
 }
 
 /**
@@ -434,6 +445,18 @@ export interface StaffAdminPort {
     readonly name?: string | undefined;
     readonly permissionIds?: readonly string[] | undefined;
     readonly limited?: boolean | undefined;
+  }): Promise<void>;
+  /** Add a store (the main owner): a shop, a Gudang that also sells, or a Gudang that only keeps stock. */
+  addStore(input: {
+    readonly actingUserId: string;
+    readonly name: string;
+    readonly kind: StoreKind;
+  }): Promise<{ readonly storeId: string }>;
+  /** Rename a store (the main owner). Its kind never changes. */
+  renameStore(input: {
+    readonly actingUserId: string;
+    readonly storeId: string;
+    readonly name: string;
   }): Promise<void>;
   /** Delete a made role nobody holds. */
   deleteRole(input: { readonly actingUserId: string; readonly roleId: string }): Promise<void>;

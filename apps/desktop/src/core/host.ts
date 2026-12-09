@@ -137,6 +137,7 @@ import {
   type MediaRef,
   type QrisChargeBody,
   type ReceiptCategoryChoice,
+  type StoreKind,
   type VideoMime,
 } from '@bolusi/schemas';
 
@@ -703,6 +704,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       tenantAdmin: current.snapshot().tenantAdmin,
       canSetLimits: current.snapshot().canSetLimits,
       load: () => current.listStaff(),
+      loadStores: () => current.listStores(),
       context: () => current.staffContext(),
       refreshDirectory: async () => {
         if (sync === null) return;
@@ -1218,6 +1220,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'staff.updateRole': (userId: string, roleId: string, change: RoleChange) =>
       staffFor(userId).onUpdateRole(roleId, change),
     'staff.deleteRole': (userId: string, roleId: string) => staffFor(userId).onDeleteRole(roleId),
+    'staff.stores': (userId: string) => staffFor(userId).loadStores(),
+    'staff.addStore': (userId: string, name: string, kind: StoreKind) =>
+      staffFor(userId).onAddStore(name, kind),
+    'staff.renameStore': (userId: string, storeId: string, name: string) =>
+      staffFor(userId).onRenameStore(storeId, name),
     'staff.unsyncedDevices': (userId: string, memberId: string) =>
       staffFor(userId).unsyncedDevices(memberId),
     'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
