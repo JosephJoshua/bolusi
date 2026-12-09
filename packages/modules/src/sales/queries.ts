@@ -73,7 +73,7 @@ export interface CustomerTermsRow {
 
 export const customerTermsInput = z.object({ customerIds: z.array(zUuid).max(500) }).strict();
 
-async function customerTermsHandler(
+export async function customerTermsHandler(
   input: z.output<typeof customerTermsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<CustomerTermsRow>> {

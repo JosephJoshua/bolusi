@@ -1,0 +1,495 @@
+// Pelanggan on the counter PC (owner decision 2026-12-09): the store's customers in a table, last
+// seen first, searched by name or number; a customer opens beside it with their servisan, what
+// they bought, and the price category and bon limit they buy at, which an owner or Manajer changes
+// there. The rules are the phone's (customer-page.tsx).
+import { formatDate, formatMoney, formatPhone, t } from '@bolusi/i18n';
+import {
+  Banner,
+  Button,
+  ChoiceList,
+  Fact,
+  FactGrid,
+  IconButton,
+  LIST_PANE,
+  PageHeader,
+  SearchField,
+  Section,
+  StatePanel,
+  listPaneGrid,
+  type ColumnDef,
+  type Crumb,
+} from '@bolusi/ui-web';
+import { SearchX, Users, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
+import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { MoneyField } from '../../screen-kit/desktop/money-field.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { useDoneNote } from '../../screen-kit/index.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+} from '../../screen-kit/table-view.js';
+
+import { categoryName, usePriceCategories } from '../category-settings.js';
+import { MAX_BON_LIMIT } from '../constants.js';
+import {
+  bonLimitText,
+  categoryBonOption,
+  categoryBonText,
+  customerSaleLine,
+  customerSearch,
+  customerSheet,
+  useCustomer,
+  useCustomerSales,
+  useCustomers,
+  useCustomerTermsForm,
+  type CustomerColumn,
+} from '../customer-page.js';
+import type { CustomerListRow, CustomerRow } from '../customers.js';
+import { tsales, type SalesKey } from '../i18n.js';
+import type { PriceCategoryRow } from '../queries.js';
+
+const NO_FACETS: Readonly<Record<string, never>> = {};
+const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
+const testId = 'sales.desk.customers';
+
+export interface CustomersPageProps {
+  readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+  /** Opens one of the customer's servisan on the board. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+}
+
+function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
+  const category = categories.find((one) => one.id === categoryId);
+  return category === undefined ? tsales('sales.category.umum') : categoryName(category);
+}
+
+export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): React.JSX.Element {
+  const synonyms = useShopSynonyms();
+  const [retry, setRetry] = useState(0);
+  const query = useCustomers(retry);
+  const categoryQuery = usePriceCategories();
+  const categories = categoryQuery.status === 'ready' ? categoryQuery.data : NO_CATEGORIES;
+  const [view, setView] = useTableView('sales.customers', () =>
+    tableView<Readonly<Record<string, never>>, CustomerColumn>(NO_FACETS),
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const how = useMemo(() => customerSearch(), []);
+  const all = query.status === 'ready' ? query.data : null;
+  const shown = useMemo(
+    () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
+    [all, view, how, synonyms],
+  );
+
+  const columns = useMemo(
+    (): ColumnDef<CustomerListRow, unknown>[] => [
+      {
+        id: 'name',
+        header: tsales('sales.customerList.col.name'),
+        enableSorting: true,
+        meta: { track: 'minmax(200px, 3fr)' },
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-col">
+            <span className="break-words text-body font-semibold text-text">
+              {row.original.name}
+            </span>
+            {row.original.phone === null ? null : (
+              <span className="text-small text-text-muted">{formatPhone(row.original.phone)}</span>
+            )}
+          </span>
+        ),
+      },
+      {
+        id: 'category',
+        header: tsales('sales.customerList.col.category'),
+        meta: { track: 'minmax(120px, 1fr)', fold: 1 },
+        cell: ({ row }) => nameOf(categories, row.original.categoryId),
+      },
+      {
+        id: 'repairs',
+        header: tsales('sales.customerList.col.repairs'),
+        enableSorting: true,
+        meta: { track: '104px', align: 'end' },
+        cell: ({ row }) => <span className="tabular">{row.original.repairs}</span>,
+      },
+      {
+        id: 'purchases',
+        header: tsales('sales.customerList.col.purchases'),
+        enableSorting: true,
+        meta: { track: '104px', align: 'end', fold: 2 },
+        cell: ({ row }) => <span className="tabular">{row.original.purchases}</span>,
+      },
+      {
+        id: 'lastAt',
+        header: tsales('sales.customerList.col.lastAt'),
+        enableSorting: true,
+        meta: { track: '136px', align: 'end' },
+        cell: ({ row }) => <span className="tabular">{formatDate(row.original.lastAt)}</span>,
+      },
+    ],
+    [categories],
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
+      <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
+        <SearchField
+          value={view.text}
+          onChange={(text) => setView(changeView(view, { text }))}
+          placeholder={tsales('sales.customerList.search')}
+          label={t('core.action.search')}
+          clearLabel={t('core.table.clearSearch')}
+          shortcut="/"
+          className="w-full max-w-[520px]"
+          testId={`${testId}.search`}
+        />
+      </PageHeader>
+      <div className="flex min-h-0 flex-1 flex-col @container">
+        <div className={listPaneGrid(selectedId !== null)}>
+          <div className="flex min-h-0 min-w-0 flex-col">
+            <TableFrame
+              view={view}
+              onViewChange={setView}
+              rows={shown.rows}
+              total={all === null ? null : shown.total}
+              loading={query.status === 'loading'}
+              columns={columns}
+              lockedColumns={['name']}
+              getRowId={(row) => row.id}
+              filtered={false}
+              download={
+                all === null
+                  ? null
+                  : listDownload(customerSheet(place.title, categories), () =>
+                      Promise.resolve(viewRows(all, everyRow(view), how, synonyms).rows),
+                    )
+              }
+              onResetFilters={() => setView(changeView(view, { text: '' }))}
+              selectedId={selectedId}
+              onSelect={(row) => setSelectedId(row.id)}
+              empty={
+                <StatePanel
+                  icon={Users}
+                  title={
+                    all !== null && all.length > 0
+                      ? t('core.status.noMatches')
+                      : tsales('sales.customerList.empty')
+                  }
+                />
+              }
+              problem={
+                query.status === 'error' ? (
+                  <StatePanel
+                    icon={SearchX}
+                    title={t('core.errors.UNEXPECTED')}
+                    action={
+                      <Button
+                        label={t('core.action.retry')}
+                        onClick={() => setRetry((n) => n + 1)}
+                      />
+                    }
+                  />
+                ) : undefined
+              }
+              label={place.title}
+              testId={`${testId}.table`}
+            />
+          </div>
+          {selectedId === null ? null : (
+            <div className={LIST_PANE}>
+              <CustomerPane
+                key={selectedId}
+                customerId={selectedId}
+                categories={categories}
+                onClose={() => setSelectedId(null)}
+                onOpenTicket={onOpenTicket}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CustomerPane({
+  customerId,
+  categories,
+  onClose,
+  onOpenTicket,
+}: {
+  readonly customerId: string;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onClose: () => void;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+}): React.JSX.Element {
+  const [retry, setRetry] = useState(0);
+  const query = useCustomer(customerId, retry);
+  const form = useCustomerTermsForm(customerId);
+  const sales = useCustomerSales(customerId);
+  const [task, setTask] = useState<'none' | 'category' | 'bon'>('none');
+  const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
+  const pane = `${testId}.pane`;
+
+  return (
+    <section
+      aria-label={
+        query.status === 'ready' && query.data !== null
+          ? query.data.name
+          : tsales('sales.customerList.title')
+      }
+      data-testid={pane}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+    >
+      <QueryPanel query={query} onRetry={() => setRetry((n) => n + 1)}>
+        {(row) =>
+          row === null ? (
+            <StatePanel
+              icon={SearchX}
+              title={tsales('sales.customerList.notFound')}
+              action={<Button label={t('core.action.close')} onClick={onClose} />}
+              testId={`${pane}.missing`}
+            />
+          ) : (
+            <>
+              <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="break-words text-title font-bold text-text">{row.name}</h2>
+                  {row.phone === null ? null : (
+                    <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
+                  )}
+                  <p className="text-small text-text-muted">
+                    {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+                  </p>
+                </div>
+                <IconButton
+                  icon={X}
+                  label={t('core.action.close')}
+                  onClick={onClose}
+                  className="-mr-2"
+                  data-testid={`${pane}.close`}
+                />
+              </header>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+                  {note === null ? null : (
+                    <Banner
+                      tone="success"
+                      message={note}
+                      onDismiss={() => say(null)}
+                      dismissLabel={t('core.action.close')}
+                    />
+                  )}
+                  <FactGrid>
+                    <Fact
+                      label={tsales('sales.customerList.category')}
+                      value={nameOf(categories, row.categoryId)}
+                      action={
+                        form.canSetCategory ? (
+                          <Button
+                            variant="text"
+                            label={tsales('sales.customerList.change')}
+                            onClick={() => {
+                              say(null);
+                              setTask('category');
+                            }}
+                            data-testid={`${pane}.category.change`}
+                          />
+                        ) : undefined
+                      }
+                      wide
+                      testId={`${pane}.category`}
+                    />
+                    <Fact
+                      label={tsales('sales.customerList.bon')}
+                      value={bonLimitText(row)}
+                      action={
+                        form.canSetBon ? (
+                          <Button
+                            variant="text"
+                            label={tsales('sales.customerList.change')}
+                            onClick={() => {
+                              form.startBon(row);
+                              say(null);
+                              setTask('bon');
+                            }}
+                            data-testid={`${pane}.bon.change`}
+                          />
+                        ) : undefined
+                      }
+                      wide
+                      testId={`${pane}.bon`}
+                    />
+                  </FactGrid>
+                  <PastRepairs
+                    customerId={row.id}
+                    ticketId=""
+                    title={tsales('sales.customerList.servisan')}
+                    onOpenTicket={onOpenTicket}
+                    testId={`${pane}.repairs`}
+                  />
+                  {sales.status === 'ready' && sales.data.length > 0 ? (
+                    <Section title={tsales('sales.customerList.bought')} testId={`${pane}.sales`}>
+                      <ul className="divide-y divide-border">
+                        {sales.data.map((sale) => {
+                          const line = customerSaleLine(sale);
+                          return (
+                            <li
+                              key={line.id}
+                              className="flex items-start gap-4 py-2"
+                              data-testid={`${pane}.sales.row.${line.id}`}
+                            >
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {line.label}
+                                </span>
+                                <span className="text-small text-text-muted">{line.detail}</span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                {formatMoney(line.amount)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Section>
+                  ) : null}
+                </div>
+              </div>
+              {task === 'category' ? (
+                <CategoryDialog
+                  row={row}
+                  categories={categories}
+                  form={form}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    setTask('none');
+                    say('sales.customerList.categorySaved');
+                  }}
+                />
+              ) : null}
+              {task === 'bon' ? (
+                <BonDialog
+                  row={row}
+                  categories={categories}
+                  form={form}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    setTask('none');
+                    say('sales.customerList.bonSaved');
+                  }}
+                />
+              ) : null}
+            </>
+          )
+        }
+      </QueryPanel>
+    </section>
+  );
+}
+
+const discard = (): DiscardCopy => ({
+  title: tsales('sales.customerList.discard.title'),
+  message: tsales('sales.customerList.discard.message'),
+  confirm: tsales('sales.customerList.discard.confirm'),
+  keep: tsales('sales.customerList.discard.keep'),
+});
+
+function CategoryDialog({
+  row,
+  categories,
+  form,
+  onClose,
+  onDone,
+}: {
+  readonly row: CustomerRow;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly form: ReturnType<typeof useCustomerTermsForm>;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const [picked, setPicked] = useState(row.categoryId);
+  const umum = categories.find((one) => one.isUmum)?.id;
+  return (
+    <TaskDialog
+      title={tsales('sales.customerList.chooseCategory')}
+      description={row.phone === null ? tsales('sales.refusal.needsPhone') : undefined}
+      runner={form.runner}
+      dirty={picked !== row.categoryId}
+      discard={discard()}
+      onClose={onClose}
+      submitLabel={tsales('sales.customerList.save')}
+      onSubmit={() => form.setCategory(picked === umum ? null : picked, onDone)}
+      testId={`${testId}.category`}
+    >
+      <ChoiceList
+        label={tsales('sales.customerList.chooseCategory')}
+        options={categories.map((category) => ({
+          value: category.id,
+          label: categoryName(category),
+          detail: categoryBonOption(category),
+        }))}
+        value={picked}
+        onChange={setPicked}
+        testIdPerOption
+        testId={`${testId}.category.options`}
+      />
+    </TaskDialog>
+  );
+}
+
+function BonDialog({
+  row,
+  categories,
+  form,
+  onClose,
+  onDone,
+}: {
+  readonly row: CustomerRow;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly form: ReturnType<typeof useCustomerTermsForm>;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const start = row.ownBonLimit === null ? '' : String(row.ownBonLimit);
+  return (
+    <TaskDialog
+      title={tsales('sales.customerList.bonTitle')}
+      description={categoryBonText(row, categories)}
+      runner={form.runner}
+      dirty={form.bonDigits !== start}
+      discard={discard()}
+      onClose={onClose}
+      submitLabel={tsales('sales.customerList.save')}
+      onSubmit={() => form.saveBon(onDone)}
+      secondary={
+        row.ownBonLimit === null
+          ? undefined
+          : {
+              label: tsales('sales.customerList.bonUseCategory'),
+              onClick: () => form.clearBon(onDone),
+              testId: `${testId}.bon.useCategory`,
+            }
+      }
+      testId={`${testId}.bon`}
+    >
+      <MoneyField
+        label={tsales('sales.customerList.bonField', { name: row.name })}
+        value={form.bonDigits === '' ? null : Number(form.bonDigits)}
+        onChange={(value) => form.setBonDigits(value === null ? '' : String(value))}
+        max={MAX_BON_LIMIT}
+        prefix={tsales('sales.amount.currency')}
+        autoFocus
+        data-testid={`${testId}.bon.amount`}
+      />
+    </TaskDialog>
+  );
+}

@@ -81,7 +81,7 @@ import {
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
-import { demoSalesPort } from '../sales/demo.js';
+import { demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -2713,20 +2713,23 @@ export function demoRepairRuntime(
         tenantId: '01920000-0000-7000-8000-0000000000de',
         hasPermission: (id) => permitted.has(id),
         productOf: inventory.demoProductOf,
+        itemName: inventory.demoItemName,
         notify,
-        customers: () => [
-          ...new Map(
-            tickets.map((t) => [
-              t.customerId,
-              {
-                id: t.customerId,
-                name: t.customerName,
-                phone: t.customerPhone,
-                createdAt: t.createdAt,
-              },
-            ]),
-          ).values(),
-        ],
+        customers: () => {
+          const byCustomer = new Map<string, DemoCustomer>();
+          for (const t of tickets) {
+            const seen = byCustomer.get(t.customerId);
+            byCustomer.set(t.customerId, {
+              id: t.customerId,
+              name: t.customerName,
+              phone: t.customerPhone,
+              createdAt: Math.min(seen?.createdAt ?? t.createdAt, t.createdAt),
+              repairs: (seen?.repairs ?? 0) + 1,
+              lastRepairAt: Math.max(seen?.lastRepairAt ?? 0, t.createdAt),
+            });
+          }
+          return [...byCustomer.values()];
+        },
         sell: (sale) => {
           for (const line of sale.lines) {
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });

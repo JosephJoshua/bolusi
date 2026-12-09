@@ -176,5 +176,48 @@
     "summary": "{pieces} barang · {names}",
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}"
+  },
+  "customerList": {
+    "title": "Pelanggan",
+    "search": "Cari nama atau no. HP",
+    "empty": "Belum ada pelanggan",
+    "repairs": "{count} servisan",
+    "purchases": "{count} pembelian",
+    "col": {
+      "name": "Nama",
+      "phone": "Nomor HP",
+      "category": "Kategori harga",
+      "repairs": "Servisan",
+      "purchases": "Pembelian",
+      "lastAt": "Terakhir datang"
+    },
+    "since": "Sejak {date}",
+    "category": "Kategori harga",
+    "bon": "Batas bon",
+    "change": "Ubah",
+    "bonFromCategory": "{amount} · ikut kategori",
+    "servisan": "Servisan",
+    "bought": "Pembelian",
+    "chooseCategory": "Kategori harga",
+    "bonTitle": "Batas bon",
+    "bonUseCategory": "Ikuti batas kategori",
+    "save": "Simpan",
+    "categorySaved": "Kategori harga diubah.",
+    "bonSaved": "Batas bon diubah.",
+    "notFound": "Pelanggan ini tidak ada di toko ini",
+    "nothingYet": "Belum ada servisan atau pembelian",
+    "bonOf": "Batas bon {amount}",
+    "bonOwn": "{amount} · khusus",
+    "bonNone": "Tidak boleh bon",
+    "bonField": "Batas khusus untuk {name}",
+    "bonHint": "Kategori {category}: {amount}",
+    "saleMore": "{first} +{count} lainnya",
+    "lastVisit": "Terakhir datang {date}",
+    "discard": {
+      "title": "Keluar tanpa menyimpan?",
+      "message": "Perubahan yang belum disimpan akan hilang.",
+      "confirm": "Keluar",
+      "keep": "Tetap di sini"
+    }
   }
 }

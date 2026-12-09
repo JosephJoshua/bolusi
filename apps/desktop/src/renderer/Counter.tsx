@@ -28,6 +28,7 @@ import {
   tm,
 } from '@bolusi/modules/money/desktop';
 import {
+  CustomersPage,
   opensSale,
   SalePage,
   SalesRuntimeProvider,
@@ -109,6 +110,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Tags,
+  Users,
   Wallet,
   Wrench,
   LayoutDashboard,
@@ -139,6 +141,7 @@ type Page =
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
   | { readonly kind: 'sell' }
+  | { readonly kind: 'customers' }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -423,6 +426,7 @@ function CounterPages({
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
   const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
+  const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
   const leaveGuard = useRef<LeaveGuard | null>(null);
   const leave = (proceed: () => void): void => {
@@ -645,14 +649,28 @@ function CounterPages({
                   },
                 ]
               : []),
+            // Jual, with Pelanggan: the store's customers, as on the phone.
             ...(showsSale
               ? [
                   {
-                    key: 'sell',
+                    key: 'sellPlace',
                     label: tsales('sales.sell.title'),
-                    icon: ShoppingBag,
-                    active: page.kind === 'sell',
-                    onSelect: () => go({ kind: 'sell' }),
+                    items: [
+                      {
+                        key: 'sell',
+                        label: tsales('sales.sell.title'),
+                        icon: ShoppingBag,
+                        active: page.kind === 'sell',
+                        onSelect: () => go({ kind: 'sell' }),
+                      },
+                      {
+                        key: 'customers',
+                        label: tsales('sales.customerList.title'),
+                        icon: Users,
+                        active: page.kind === 'customers',
+                        onSelect: () => go({ kind: 'customers' }),
+                      },
+                    ],
                   },
                 ]
               : []),
@@ -679,6 +697,7 @@ function CounterPages({
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
                           (page.kind === 'sell' && !showsSale) ||
+                          (page.kind === 'customers' && !showsSale) ||
                           (page.kind === 'opname' && !showsOpname),
                         onSelect: () => go({ kind: 'board' }),
                       },
@@ -899,6 +918,16 @@ function CounterPages({
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
+      ) : page.kind === 'customers' && showsSale && sales !== null ? (
+        <SalesRuntimeProvider runtime={sales}>
+          <CustomersPage
+            place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
+            onOpenTicket={(ticketId) => {
+              setSelectedTicketId(ticketId);
+              go({ kind: 'board' });
+            }}
+          />
+        </SalesRuntimeProvider>
       ) : page.kind === 'priceCheck' &&
         showsPriceCheck &&
         inventory !== undefined &&

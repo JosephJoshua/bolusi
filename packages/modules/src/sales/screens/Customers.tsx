@@ -1,0 +1,565 @@
+/**
+ * Pelanggan on the phone (owner decision 2026-12-09): the store's customers, searched by name or
+ * number, last seen first; one customer's page with their servisan, what they bought, and the price
+ * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
+ * with the PC (customer-page.tsx).
+ */
+import { formatDate, formatPhone, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  AmountRow,
+  AppShell,
+  Fact,
+  FactGrid,
+  List,
+  ListRow,
+  Rows,
+  Text,
+  TextButton,
+  TextInput,
+  space,
+  type,
+  color,
+  type ListState,
+} from '@bolusi/ui';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { PastRepairs } from '../../repair/screens/PastRepairs.js';
+import { useDoneNote, type PlaceStep } from '../../screen-kit/index.js';
+import { ListSearchBar, useRowsShown } from '../../screen-kit/screens/list-tools.js';
+import { RecordRow } from '../../screen-kit/screens/record-row.js';
+import {
+  FlowScreen,
+  QueryView,
+  Section,
+  type PlaceHeader,
+  type ScreenChrome,
+} from '../../screen-kit/screens/views.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
+import { everyRow, tableView, viewRows } from '../../screen-kit/table-view.js';
+import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
+
+import { categoryName, usePriceCategories } from '../category-settings.js';
+import { MAX_BON_LIMIT } from '../constants.js';
+import {
+  bonLimitText,
+  categoryBonOption,
+  categoryBonText,
+  categoryLabel,
+  customerDetails,
+  customerSaleLine,
+  customerSearch,
+  customerSheet,
+  customerVisits,
+  useCustomer,
+  useCustomerSales,
+  useCustomers,
+  useCustomerTermsForm,
+  type CustomerColumn,
+} from '../customer-page.js';
+import type { CustomerListRow, CustomerRow } from '../customers.js';
+import { tsales } from '../i18n.js';
+import type { PriceCategoryRow } from '../queries.js';
+
+export interface CustomersSurfaceProps {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  /** Opens one of the customer's servisan in Servisan. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  /** Published while a customer or one of its steps is open; null on the list. */
+  readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  readonly testID?: string | undefined;
+}
+
+type Shown =
+  | { readonly kind: 'list' }
+  | { readonly kind: 'customer'; readonly id: string }
+  | { readonly kind: 'category'; readonly id: string }
+  | { readonly kind: 'bon'; readonly id: string };
+
+const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
+
+export function CustomersSurface({
+  chrome,
+  place,
+  onOpenTicket,
+  onRegisterStep,
+  testID = 'sales.customers',
+}: CustomersSurfaceProps): React.JSX.Element {
+  const [shown, setShown] = useState<Shown>({ kind: 'list' });
+  const categories = usePriceCategories();
+  const categoryRows = categories.status === 'ready' ? categories.data : NO_CATEGORIES;
+
+  useEffect(() => {
+    if (shown.kind === 'list') {
+      onRegisterStep?.(null);
+      return;
+    }
+    onRegisterStep?.({
+      back: () =>
+        setShown(shown.kind === 'customer' ? { kind: 'list' } : { kind: 'customer', id: shown.id }),
+      listBeside: false,
+    });
+  }, [shown, onRegisterStep]);
+  useEffect(() => () => onRegisterStep?.(null), [onRegisterStep]);
+
+  switch (shown.kind) {
+    case 'list':
+      return (
+        <CustomerList
+          chrome={chrome}
+          place={place}
+          categories={categoryRows}
+          onOpen={(id) => setShown({ kind: 'customer', id })}
+          testID={testID}
+        />
+      );
+    case 'customer':
+      return (
+        <CustomerPage
+          chrome={chrome}
+          customerId={shown.id}
+          categories={categoryRows}
+          onBack={() => setShown({ kind: 'list' })}
+          onCategory={() => setShown({ kind: 'category', id: shown.id })}
+          onBon={() => setShown({ kind: 'bon', id: shown.id })}
+          onOpenTicket={onOpenTicket}
+          testID={`${testID}.page`}
+        />
+      );
+    case 'category':
+    case 'bon':
+      return (
+        <TermsStep
+          chrome={chrome}
+          kind={shown.kind}
+          customerId={shown.id}
+          categories={categoryRows}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.${shown.kind}`}
+        />
+      );
+  }
+}
+
+function CustomerList({
+  chrome,
+  place,
+  categories,
+  onOpen,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly place: PlaceHeader;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onOpen: (customerId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const synonyms = useShopSynonyms();
+  const [retry, setRetry] = useState(0);
+  const [text, setText] = useState('');
+  const query = useCustomers(retry);
+  const { limit, more } = useRowsShown(text);
+  const how = useMemo(() => customerSearch(), []);
+  const all = query.status === 'ready' ? query.data : null;
+  const shown = useMemo(
+    () =>
+      all === null
+        ? null
+        : viewRows(
+            all,
+            tableView<Record<string, never>, CustomerColumn>({}, { text, pageSize: limit }),
+            how,
+            synonyms,
+          ),
+    [all, text, limit, how, synonyms],
+  );
+  const download =
+    all === null
+      ? null
+      : listDownload(customerSheet(tsales('sales.customerList.title'), categories), () =>
+          Promise.resolve(
+            viewRows(
+              all,
+              everyRow(tableView<Record<string, never>, CustomerColumn>({}, { text })),
+              how,
+              synonyms,
+            ).rows,
+          ),
+        );
+
+  const listState = useMemo((): ListState<CustomerListRow> => {
+    switch (query.status) {
+      case 'loading':
+        return { kind: 'loading' };
+      case 'unauthorized':
+        return {
+          kind: 'unauthorized',
+          unauthorized: {
+            title: t('core.errors.PERMISSION_DENIED'),
+            hint: t('core.unauthorized.askOwner'),
+            backLabel: t('sync.status.screenTitle'),
+            onBack: place.onOpenSyncStatus,
+          },
+        };
+      case 'error':
+        return {
+          kind: 'error',
+          error: {
+            title: translateErrorCode(query.code),
+            errorCode: query.code,
+            detailsLabel: t('core.status.supportDetails'),
+            retryLabel: t('core.action.retry'),
+            onRetry: () => setRetry((n) => n + 1),
+          },
+        };
+      case 'ready':
+        if (query.data.length === 0)
+          return { kind: 'empty', empty: { title: tsales('sales.customerList.empty') } };
+        if (shown !== null && shown.rows.length === 0)
+          return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
+        return { kind: 'ready', items: shown?.rows ?? [] };
+    }
+  }, [query, shown, place.onOpenSyncStatus]);
+
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  const open = useCallback((id: string) => openRef.current(id), []);
+  const renderRow = useCallback(
+    (row: CustomerListRow) => (
+      <CustomerListRowView
+        row={row}
+        categories={categories}
+        onOpen={open}
+        testID={`${testID}.row.${row.id}`}
+      />
+    ),
+    [open, categories, testID],
+  );
+
+  return (
+    <AppShell title={place.title} syncChip={chrome.syncChip} avatar={chrome.avatar} testID={testID}>
+      {place.sections}
+      <ListSearchBar
+        value={text}
+        onChangeText={setText}
+        placeholder={tsales('sales.customerList.search')}
+        clearLabel={t('core.action.clearSearch')}
+        actions={[]}
+        download={download}
+        narrowed={text.trim() !== ''}
+        testID={testID}
+      />
+      <List
+        state={listState}
+        keyExtractor={(row) => row.id}
+        onEndReached={shown !== null && shown.total > shown.rows.length ? more : undefined}
+        renderRow={renderRow}
+        edgeToEdge
+        testID={`${testID}.list`}
+      />
+    </AppShell>
+  );
+}
+
+const CustomerListRowView = memo(function CustomerListRowView({
+  row,
+  categories,
+  onOpen,
+  testID,
+}: {
+  readonly row: CustomerListRow;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onOpen: (customerId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const details = joinFactsWhole(
+    [customerDetails(row, categories), customerVisits(row)].filter((line) => line !== ''),
+  );
+  return (
+    <RecordRow
+      title={row.name}
+      chip={null}
+      details={details === '' ? null : details}
+      meta={tsales('sales.customerList.lastVisit', { date: formatDate(row.lastAt) })}
+      selected={false}
+      onPress={() => onOpen(row.id)}
+      testID={testID}
+    />
+  );
+});
+
+function CustomerPage({
+  chrome,
+  customerId,
+  categories,
+  onBack,
+  onCategory,
+  onBon,
+  onOpenTicket,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onBack: () => void;
+  readonly onCategory: () => void;
+  readonly onBon: () => void;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [retry, setRetry] = useState(0);
+  const customer = useCustomer(customerId, retry);
+  const terms = useCustomerTermsForm(customerId);
+  const title =
+    customer.status === 'ready' && customer.data !== null
+      ? customer.data.name
+      : tsales('sales.customerList.title');
+  return (
+    <FlowScreen
+      chrome={chrome}
+      account
+      title={title}
+      onBack={onBack}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <QueryView
+        query={customer}
+        onBack={onBack}
+        onRetry={() => setRetry((n) => n + 1)}
+        testID={`${testID}.query`}
+      >
+        {(row) =>
+          row === null ? (
+            <Text style={styles.muted}>{tsales('sales.customerList.notFound')}</Text>
+          ) : (
+            <CustomerBody
+              row={row}
+              categories={categories}
+              canSetCategory={terms.canSetCategory}
+              canSetBon={terms.canSetBon}
+              onCategory={onCategory}
+              onBon={onBon}
+              onOpenTicket={onOpenTicket}
+              testID={testID}
+            />
+          )
+        }
+      </QueryView>
+    </FlowScreen>
+  );
+}
+
+function CustomerBody({
+  row,
+  categories,
+  canSetCategory,
+  canSetBon,
+  onCategory,
+  onBon,
+  onOpenTicket,
+  testID,
+}: {
+  readonly row: CustomerRow;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly canSetCategory: boolean;
+  readonly canSetBon: boolean;
+  readonly onCategory: () => void;
+  readonly onBon: () => void;
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  const sales = useCustomerSales(row.id);
+  const change = (onPress: () => void, id: string) => (
+    <TextButton
+      label={tsales('sales.customerList.change')}
+      onPress={onPress}
+      testID={`${testID}.${id}.change`}
+    />
+  );
+  return (
+    <View style={styles.body}>
+      <View>
+        {row.phone === null ? null : (
+          <Text style={styles.phone} testID={`${testID}.phone`}>
+            {formatPhone(row.phone)}
+          </Text>
+        )}
+        <Text style={styles.muted}>
+          {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+        </Text>
+      </View>
+      <FactGrid>
+        <Fact
+          label={tsales('sales.customerList.category')}
+          value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
+          action={canSetCategory ? change(onCategory, 'category') : undefined}
+          wide
+          testID={`${testID}.category`}
+        />
+        <Fact
+          label={tsales('sales.customerList.bon')}
+          value={bonLimitText(row)}
+          action={canSetBon ? change(onBon, 'bon') : undefined}
+          wide
+          testID={`${testID}.bon`}
+        />
+      </FactGrid>
+      <PastRepairs
+        customerId={row.id}
+        ticketId=""
+        title={tsales('sales.customerList.servisan')}
+        onOpenTicket={onOpenTicket}
+        testID={`${testID}.repairs`}
+      />
+      {sales.status === 'ready' && sales.data.length > 0 ? (
+        <Section
+          title={tsales('sales.customerList.bought')}
+          count={sales.data.length}
+          testID={`${testID}.sales`}
+        >
+          <Rows>
+            {sales.data.map((sale) => {
+              const line = customerSaleLine(sale);
+              return (
+                <AmountRow
+                  key={line.id}
+                  label={line.label}
+                  detail={line.detail}
+                  value={line.amount}
+                  testID={`${testID}.sales.row.${line.id}`}
+                />
+              );
+            })}
+          </Rows>
+        </Section>
+      ) : null}
+    </View>
+  );
+}
+
+/** Umum by its name, when a customer buys at it. */
+function categoryNameOf(categories: readonly PriceCategoryRow[], row: CustomerRow): string {
+  const category = categories.find((one) => one.id === row.categoryId);
+  return category === undefined ? tsales('sales.category.umum') : categoryName(category);
+}
+
+/** Choosing their category, or typing their own bon limit. */
+function TermsStep({
+  chrome,
+  kind,
+  customerId,
+  categories,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly kind: 'category' | 'bon';
+  readonly customerId: string;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const customer = useCustomer(customerId);
+  const form = useCustomerTermsForm(customerId);
+  const { say } = useDoneNote();
+  const row = customer.status === 'ready' ? customer.data : null;
+  const started = useRef(false);
+  useEffect(() => {
+    if (row !== null && !started.current) {
+      started.current = true;
+      form.startBon(row);
+    }
+  }, [row, form]);
+  const done = (note: string) => () => {
+    say(note);
+    onDone();
+  };
+  if (kind === 'category') {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={tsales('sales.customerList.chooseCategory')}
+        onBack={onDone}
+        busy={form.runner.busy}
+        errorCode={form.runner.errorCode}
+        onClearError={form.runner.clearError}
+        testID={testID}
+      >
+        {row !== null && row.phone === null ? (
+          <Text style={styles.note} testID={`${testID}.needsPhone`}>
+            {tsales('sales.refusal.needsPhone')}
+          </Text>
+        ) : null}
+        <Rows>
+          {categories.map((category) => (
+            <ListRow
+              key={category.id}
+              primaryText={categoryName(category)}
+              secondaryText={categoryBonOption(category)}
+              selected={row?.categoryId === category.id}
+              onPress={() =>
+                form.setCategory(
+                  category.isUmum ? null : category.id,
+                  done(tsales('sales.customerList.categorySaved')),
+                )
+              }
+              testID={`${testID}.option.${category.id}`}
+            />
+          ))}
+        </Rows>
+      </FlowScreen>
+    );
+  }
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.customerList.bonTitle')}
+      onBack={onDone}
+      primaryLabel={tsales('sales.customerList.save')}
+      onPrimary={() => form.saveBon(done(tsales('sales.customerList.bonSaved')))}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      {row === null ? null : (
+        <Text style={styles.note} testID={`${testID}.categoryBon`}>
+          {categoryBonText(row, categories)}
+        </Text>
+      )}
+      <TextInput
+        label={tsales('sales.customerList.bonField', { name: row?.name ?? '' })}
+        value={groupedRupiah(form.bonDigits)}
+        onChangeText={(text) => {
+          if (acceptsRupiahText(text, MAX_BON_LIMIT)) form.setBonDigits(text);
+        }}
+        keyboardType="number-pad"
+        prefix={tsales('sales.amount.currency')}
+        testID={`${testID}.amount`}
+      />
+      {row !== null && row.ownBonLimit !== null ? (
+        <View style={styles.clear}>
+          <TextButton
+            label={tsales('sales.customerList.bonUseCategory')}
+            onPress={() => form.clearBon(done(tsales('sales.customerList.bonSaved')))}
+            edge="start"
+            testID={`${testID}.useCategory`}
+          />
+        </View>
+      ) : null}
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { gap: space.lg },
+  phone: { ...type.bodyBold, color: color.text },
+  muted: { ...type.body, color: color.textMuted },
+  clear: { marginTop: space.md, alignItems: 'flex-start' },
+  note: { ...type.body, color: color.textMuted, marginBottom: space.md },
+});

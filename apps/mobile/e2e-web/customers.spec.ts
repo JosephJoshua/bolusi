@@ -1,0 +1,62 @@
+/**
+ * Pelanggan on the phone: the store's customers beside the sale in Jual, searched by name or
+ * number; a customer's page with their servisan and what they bought, and an owner moving them to
+ * another price category and giving them their own bon limit. Screenshots go to
+ * `artifacts/customers/`.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const shoot = (page: Page, name: string) => check(page, 'customers', name);
+
+async function openList(page: Page, state: string): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto(`/?screen=repair&state=${state}`);
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await expect(page.getByTestId('sales.customers.list').first()).toBeVisible();
+}
+
+test('an owner finds a customer, reads their page and changes their terms', async ({ page }) => {
+  await openList(page, 'owner');
+  await expect(page.getByTestId(/^sales\.customers\.row\./).first()).toBeVisible();
+  await shoot(page, 'list');
+
+  await page.getByTestId('sales.customers.search.field').first().fill('yohanis');
+  const row = page.getByTestId(/^sales\.customers\.row\./).first();
+  await expect(row).toContainText('Yohanis');
+  await shoot(page, 'search');
+  await row.click();
+
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.page.repairs').first()).toBeVisible();
+  await shoot(page, 'page');
+
+  await tap(page, 'sales.customers.page.category.change');
+  await expect(page.getByText('Grosir', { exact: true }).first()).toBeVisible();
+  await shoot(page, 'category');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.customers.page.category').first()).toContainText('Reseller');
+
+  await tap(page, 'sales.customers.page.bon.change');
+  await page.getByTestId('sales.customers.bon.amount.field').first().fill('750000');
+  await shoot(page, 'bon');
+  await tap(page, 'sales.customers.bon.primary');
+  await expect(page.getByTestId('sales.customers.page.bon').first()).toContainText(
+    'Rp\u00a0750.000 · khusus',
+  );
+  await shoot(page, 'page-changed');
+});
+
+test('a Kasir reads customers but changes no terms', async ({ page }) => {
+  await openList(page, 'counter');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.page.bon.change')).toHaveCount(0);
+  await shoot(page, 'page-kasir');
+});
