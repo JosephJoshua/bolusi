@@ -416,6 +416,33 @@ export interface MoneyLines {
   tenantId: string;
 }
 
+export interface MoneyOwnerEntries {
+  account: string;
+  amount: number;
+  createdAt: number;
+  createdBy: string;
+  id: string | null;
+  kind: string;
+  storeId: string;
+  tenantId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
+export interface MoneyOwnerLines {
+  account: string;
+  at: number;
+  credit: number;
+  debit: number;
+  documentId: string | null;
+  documentKind: string | null;
+  entryId: string;
+  id: string | null;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface Notes {
   archived: Generated<number>;
   body: string;
@@ -1187,6 +1214,8 @@ export interface DB {
   moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
   moneyLines: MoneyLines;
+  moneyOwnerEntries: MoneyOwnerEntries;
+  moneyOwnerLines: MoneyOwnerLines;
   notes: Notes;
   operations: Operations;
   payAdjustments: PayAdjustments;

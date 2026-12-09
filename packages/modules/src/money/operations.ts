@@ -14,6 +14,8 @@ import {
   categoriesChangedApplier,
   entryRecordedApplier,
   paymentCheckedApplier,
+  ownerPayoutApplier,
+  ownerPayoutVoidedApplier,
   paymentVoidedApplier,
   payoutVoidedApplier,
 } from './applier.js';
@@ -30,6 +32,7 @@ import {
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
+  MONEY_OWNER_ENTRY_ENTITY,
   MONEY_OP,
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
@@ -284,6 +287,43 @@ export function createMoneyOperations(
       },
     };
   }
+  /**
+   * The same payout through a bank account or the owner's own money, in the owners' book
+   * (payouts.ts): read with the owners' own permission, so store devices never hold it.
+   */
+  function ownerPayoutOperations(
+    kind: PayoutKind,
+    recordType: string,
+    voidType: string,
+    reversal: { readonly record: string; readonly voided: string },
+  ): Record<string, OperationDeclaration<MoneyDatabase>> {
+    const { permission, voidPermission } = payouts[kind];
+    const unit = entityUnit('part');
+    return {
+      [recordType]: {
+        schemaVersion: 1,
+        unit,
+        payload: supplierPaidPayload,
+        reversal: reversal.record,
+        apply: ownerPayoutApplier(kind),
+        rule: rules.payoutRule(kind, 'owner'),
+        permission,
+        read: MONEY_PERMISSION.recordAccountMoney,
+        entityType: MONEY_OWNER_ENTRY_ENTITY,
+      },
+      [voidType]: {
+        schemaVersion: 1,
+        unit,
+        payload: paymentVoidedPayload,
+        reversal: reversal.voided,
+        apply: ownerPayoutVoidedApplier(kind),
+        rule: rules.payoutVoidedRule(kind, 'owner'),
+        permission: voidPermission,
+        read: MONEY_PERMISSION.recordAccountMoney,
+        entityType: MONEY_OWNER_ENTRY_ENTITY,
+      },
+    };
+  }
   return {
     [MONEY_OP.accountSaved]: {
       schemaVersion: 1,
@@ -430,6 +470,24 @@ export function createMoneyOperations(
       record: 'Cancelled with its Gudang payment by money.gudang_payment_voided.',
       voided: 'Not reversible: pay the Gudang again if the payment was real.',
     }),
+    ...ownerPayoutOperations(
+      'supplier_paid',
+      MONEY_OP.ownerSupplierPaid,
+      MONEY_OP.ownerSupplierPaymentVoided,
+      {
+        record: 'Cancelled with its supplier payment by money.owner_supplier_payment_voided.',
+        voided: 'Not reversible: pay the supplier again if the payment was real.',
+      },
+    ),
+    ...ownerPayoutOperations(
+      'gudang_paid',
+      MONEY_OP.ownerGudangPaid,
+      MONEY_OP.ownerGudangPaymentVoided,
+      {
+        record: 'Cancelled with its Gudang payment by money.owner_gudang_payment_voided.',
+        voided: 'Not reversible: pay the Gudang again if the payment was real.',
+      },
+    ),
     ...payoutOperations('kasbon_granted', MONEY_OP.kasbonGranted, MONEY_OP.kasbonGrantedVoided, {
       record: 'Cancelled with its kasbon by money.kasbon_granted_voided.',
       voided: 'Not reversible: give the kasbon again if it was real.',

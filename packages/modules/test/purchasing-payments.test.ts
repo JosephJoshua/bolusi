@@ -112,10 +112,17 @@ async function pay(
   return ((await h.purchasing('paySupplier', input, userId)) as { paymentId: string }).paymentId;
 }
 
-/** A money entry's lines, as [account, debit, credit]. */
-async function linesOf(h: RepairHarness, entryId: string): Promise<[string, number, number][]> {
+/**
+ * A money entry's lines, as [account, debit, credit]: in Kas's book, or the owners' one for a
+ * payment through a bank or their own money.
+ */
+async function linesOf(
+  h: RepairHarness,
+  entryId: string,
+  book: 'moneyLines' | 'moneyOwnerLines' = 'moneyLines',
+): Promise<[string, number, number][]> {
   const lines = await h.db
-    .selectFrom('moneyLines')
+    .selectFrom(book)
     .select(['account', 'debit', 'credit'])
     .where('entryId', '=', entryId)
     .orderBy('id')
@@ -125,7 +132,10 @@ async function linesOf(h: RepairHarness, entryId: string): Promise<[string, numb
 
 async function expectBalancedBooks(h: RepairHarness): Promise<void> {
   const { rows } = await sql<{ entry: string; net: number }>`
-    SELECT entry_id AS entry, SUM(debit) - SUM(credit) AS net FROM money_lines GROUP BY entry_id
+    SELECT entry_id AS entry, SUM(debit) - SUM(credit) AS net
+    FROM (SELECT entry_id, debit, credit FROM money_lines
+          UNION ALL SELECT entry_id, debit, credit FROM money_owner_lines)
+    GROUP BY entry_id
   `.execute(h.db);
   for (const row of rows) expect(Number(row.net), row.entry).toBe(0);
 }
@@ -177,14 +187,19 @@ describe('paying a bill', () => {
       amount: 400_000,
       source: `account:${accountId}`,
     });
-    expect(await linesOf(h, bankPayment)).toEqual([
+    // It is the owners' business: their own book, which the store's devices never hold.
+    expect(await linesOf(h, bankPayment)).toEqual([]);
+    expect(await linesOf(h, bankPayment, 'moneyOwnerLines')).toEqual([
       ['payable', 400_000, 0],
       [`account:${accountId}`, 0, 400_000],
     ]);
-    const bankEntry = (
-      (await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, h.cashierId))
-        .rows as MoneyEntryRow[]
-    ).find((entry) => entry.id === bankPayment)!;
+    const seenBy = async (userId: string) =>
+      (
+        (await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, userId))
+          .rows as MoneyEntryRow[]
+      ).find((entry) => entry.id === bankPayment);
+    expect(await seenBy(h.cashierId)).toBeUndefined();
+    const bankEntry = (await seenBy(h.ownerId))!;
     expect(bankEntry).toMatchObject({ kind: 'supplier_paid', account: `account:${accountId}` });
     expect(drawerMoves([bankEntry], 'cash', BUILT_IN_CATEGORY_LISTS)).toEqual([]);
     // Kas history reads it as money out, from the bank.
@@ -228,7 +243,7 @@ describe('paying a bill', () => {
       supplierCredit: 0,
     });
     // The owner's own money comes in as their capital: the drawer is untouched.
-    expect(await linesOf(h, payment)).toEqual([
+    expect(await linesOf(h, payment, 'moneyOwnerLines')).toEqual([
       ['payable', 250_000, 0],
       ['owner_capital', 0, 250_000],
     ]);
@@ -473,6 +488,40 @@ describe('paying from another drawer', () => {
     expect(paymentLine(fromMain)).toContain('Laci utama');
   });
 
+  test('money from a bank or the owner goes only in the owners’ book, a drawer’s only in Kas', async () => {
+    const h = await harness(7416);
+    await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+    const { supplierId, record } = await supplierWithBills(h);
+    const billId = await record(100_000);
+    await pay(h, { supplierId, billId, amount: 10_000, source: 'cash' });
+    await pay(h, { supplierId, billId, amount: 20_000, source: 'owner' });
+    const ops = await h.ownOps();
+    const shared = ops.find((op) => op.type === 'money.supplier_paid')!;
+    const owners = ops.find((op) => op.type === 'money.owner_supplier_paid')!;
+    const fresh = (op: SignedOperation, change: object) =>
+      ({
+        ...op,
+        id: '01900000-0000-7000-8000-0000000003dd',
+        entityId: '01900000-0000-7000-8000-0000000003de',
+        ...change,
+      }) as SignedOperation;
+    // A modified app putting the owner's money in Kas, where store devices would hold it: refused.
+    await expectRefused(
+      h.checkRule(fresh(shared, { payload: { amount: 20_000, account: 'owner_capital' } })),
+      'VALIDATION_FAILED',
+      'money.refusal.wrongBook',
+    );
+    // Nor does a drawer's cash leave Kas's count by going in the owners' book.
+    await expectRefused(
+      h.checkRule(fresh(owners, { payload: { amount: 10_000, account: 'cash' } })),
+      'VALIDATION_FAILED',
+      'money.refusal.wrongBook',
+    );
+    await expect(
+      h.checkRule(fresh(owners, { payload: { amount: 20_000, account: 'owner_capital' } })),
+    ).resolves.toBeUndefined();
+  });
+
   test('a drawer the payer does not use is refused, on both sides of the payment', async () => {
     const h = await harness(7413);
     const ref = await accessories(h);
@@ -585,7 +634,7 @@ describe('cancelling a payment', () => {
     const owner = await pay(h, { supplierId, billId, amount: 30_000, source: 'owner' });
     await h.purchasing('voidSupplierPayment', { paymentId: owner, reason: 'Salah' }, h.ownerId);
     expect(await bill(h, billId)).toMatchObject({ paid: 100_000, balance: 0 });
-    expect(await linesOf(h, owner)).toHaveLength(4);
+    expect(await linesOf(h, owner, 'moneyOwnerLines')).toHaveLength(4);
     await expectBalancedBooks(h);
   });
 });

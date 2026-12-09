@@ -10,6 +10,8 @@ import {
   moneyCategoriesTable,
   moneyEntriesTable,
   moneyLinesTable,
+  moneyOwnerEntriesTable,
+  moneyOwnerLinesTable,
 } from './applier.js';
 import {
   adjustCashHandler,
@@ -73,6 +75,8 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         [MONEY_TABLE.entries]: moneyEntriesTable,
         [MONEY_TABLE.lines]: moneyLinesTable,
         [MONEY_TABLE.categories]: moneyCategoriesTable,
+        [MONEY_TABLE.ownerEntries]: moneyOwnerEntriesTable,
+        [MONEY_TABLE.ownerLines]: moneyOwnerLinesTable,
       },
     },
 

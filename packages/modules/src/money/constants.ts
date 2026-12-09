@@ -8,6 +8,8 @@ export const MONEY_MODULE_ID = 'money' as const;
 
 /** One money record: a charge, a payment, a refund, a cash movement or a cash count. */
 export const MONEY_ENTRY_ENTITY = 'money_entry' as const;
+/** A payout in the owners' book (`MONEY_TABLE.ownerEntries`). */
+export const MONEY_OWNER_ENTRY_ENTITY = 'money_owner_entry' as const;
 /** A place money lands other than the drawer: a QRIS, an EDC machine, a bank account. */
 export const MONEY_ACCOUNT_ENTITY = 'money_account' as const;
 /** The business's lists of expense and other-income categories: one entity, the tenant itself. */
@@ -18,6 +20,12 @@ export const MONEY_TABLE = {
   entries: 'money_entries',
   lines: 'money_lines',
   categories: 'money_categories',
+  /**
+   * The owners' book: payouts through a bank account or the owner's own money for records only the
+   * owners read (a supplier or Gudang payment). Store devices never hold it (payouts.ts).
+   */
+  ownerEntries: 'money_owner_entries',
+  ownerLines: 'money_owner_lines',
 } as const;
 
 export const MONEY_OP = {
@@ -56,6 +64,14 @@ export const MONEY_OP = {
   /** Money a store pays its Gudang for parts that came in from it (purchasing gudang-payments). */
   gudangPaid: 'money.gudang_paid',
   gudangPaymentVoided: 'money.gudang_payment_voided',
+  /**
+   * The same two payouts through a bank account or the owner's own money: into the owners' book,
+   * which store devices never hold. A drawer's stay above, as Kas counts them.
+   */
+  ownerSupplierPaid: 'money.owner_supplier_paid',
+  ownerSupplierPaymentVoided: 'money.owner_supplier_payment_voided',
+  ownerGudangPaid: 'money.owner_gudang_paid',
+  ownerGudangPaymentVoided: 'money.owner_gudang_payment_voided',
   /** A kasbon given out, recorded only with pay's kasbon under the same id. */
   kasbonGranted: 'money.kasbon_granted',
   /** That kasbon cancelled with pay's. */

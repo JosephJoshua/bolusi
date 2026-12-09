@@ -22,7 +22,11 @@
     "salaryPaidVoided": "Payout cancelled",
     "paymentChecked": "Payment checked",
     "gudangPaid": "Payment to Gudang",
-    "gudangPaymentVoided": "Payment to Gudang cancelled"
+    "gudangPaymentVoided": "Payment to Gudang cancelled",
+    "ownerSupplierPaid": "Supplier payment (owner)",
+    "ownerSupplierPaymentVoided": "Supplier payment cancelled (owner)",
+    "ownerGudangPaid": "Payment to Gudang (owner)",
+    "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -61,6 +65,7 @@
     "incomeNotAllowed": "You may not record other money in.",
     "cashOutNeedsApproval": "Taking out more than this drawer’s daily limit needs the store owner’s approval.",
     "payoutNotFound": "This money is recorded only as its pay record says.",
+    "wrongBook": "A payment from a bank account or the owner’s own money goes in the owners’ book, not the store’s Kas.",
     "receiptRequired": "A store cost needs a photo of its receipt.",
     "accountMoneyNotAllowed": "You may not record money through QRIS, EDC or a bank.",
     "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",

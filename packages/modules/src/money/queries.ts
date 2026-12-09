@@ -635,11 +635,30 @@ async function moneyPositionsHandler(
     .where('e.voidedAt', 'is', null)
     .groupBy('l.account')
     .execute();
-  const flows = new Map(moved.map((row) => [row.account, row]));
-  const flow = (ref: string) => ({
-    in: Number(flows.get(ref)?.in ?? 0),
-    out: Number(flows.get(ref)?.out ?? 0),
-  });
+  // The owners' book adds what they paid through a bank account (payouts.ts), for those who hold it.
+  const ownMoved = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)
+    ? await qctx.db
+        .selectFrom('moneyOwnerLines as l')
+        .innerJoin('moneyOwnerEntries as e', 'e.id', 'l.entryId')
+        .select([
+          'l.account',
+          sql<string | number>`COALESCE(SUM(l.debit), 0)`.as('in'),
+          sql<string | number>`COALESCE(SUM(l.credit), 0)`.as('out'),
+        ])
+        .where('l.storeId', '=', store)
+        .where('l.account', 'in', refs)
+        .where('l.at', '>=', input.from)
+        .where('l.at', '<', input.to)
+        .where('e.voidedAt', 'is', null)
+        .groupBy('l.account')
+        .execute()
+    : [];
+  const flows = new Map<string, { in: number; out: number }>();
+  for (const row of [...moved, ...ownMoved]) {
+    const was = flows.get(row.account) ?? { in: 0, out: 0 };
+    flows.set(row.account, { in: was.in + Number(row.in), out: was.out + Number(row.out) });
+  }
+  const flow = (ref: string) => flows.get(ref) ?? { in: 0, out: 0 };
   const rows: MoneyPositionRow[] = [];
   for (const drawer of drawers) {
     rows.push({
@@ -713,6 +732,14 @@ export const moneyEntriesInput = z
 
 const ENTRIES_SORT = 'createdAt.desc';
 
+/** A shared record's row or an owners' book one: what a page of records sorts and names by. */
+interface EntryPageRow {
+  readonly id: string;
+  readonly createdAt: number;
+  readonly createdBy: string;
+  readonly checkedBy?: string | null;
+}
+
 async function moneyEntriesHandler(
   input: z.output<typeof moneyEntriesInput>,
   qctx: Qctx,
@@ -764,14 +791,42 @@ async function moneyEntriesHandler(
       ]),
     );
   }
+  // What the owners paid through a bank or their own money sits in their own book, which only a
+  // device holding their read has (payouts.ts): the same period, merged in time order.
+  let owners = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)
+    ? qctx.db
+        .selectFrom('moneyOwnerEntries')
+        .selectAll()
+        .where('storeId', '=', storeOf(qctx))
+        .where('createdAt', '>=', input.from)
+        .where('createdAt', '<', input.to)
+        .orderBy('createdAt', 'desc')
+        .orderBy('id', 'desc')
+    : null;
+  if (owners !== null && input.ids !== undefined) {
+    owners = owners.where('id', 'in', input.ids.length === 0 ? [''] : input.ids);
+  }
   if (input.cursor !== undefined) {
     const position = decodeCursor(input.cursor, ENTRIES_SORT);
     query = query.where((eb) =>
       keysetPredicate(eb, { column: 'createdAt', idColumn: 'id', position, descending: true }),
     );
+    owners =
+      owners?.where((eb) =>
+        keysetPredicate(eb, { column: 'createdAt', idColumn: 'id', position, descending: true }),
+      ) ?? null;
   }
+  const newestFirst = (
+    a: { createdAt: number | string; id: string },
+    b: { createdAt: number | string; id: string },
+  ) => Number(b.createdAt) - Number(a.createdAt) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
   const { rows, nextCursor } = await fetchKeysetPage({
-    fetch: (limitPlusOne) => query.limit(limitPlusOne).execute(),
+    fetch: async (limitPlusOne): Promise<EntryPageRow[]> => {
+      const shared: EntryPageRow[] = await query.limit(limitPlusOne).execute();
+      if (owners === null) return shared;
+      const own: EntryPageRow[] = await owners.limit(limitPlusOne).execute();
+      return [...shared, ...own].sort(newestFirst).slice(0, limitPlusOne);
+    },
     limit: input.limit,
     sort: ENTRIES_SORT,
     cursorValues: (last) => [Number(last.createdAt), last.id],

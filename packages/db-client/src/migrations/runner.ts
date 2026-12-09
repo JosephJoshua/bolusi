@@ -57,6 +57,7 @@ import { stockReceiptVoidsMigration } from './061-stock-receipt-voids.js';
 import { hargaKirimMigration } from './062-harga-kirim.js';
 import { kirimanTrackingMigration } from './063-kiriman-tracking.js';
 import { gudangPaymentsMigration } from './064-gudang-payments.js';
+import { moneyOwnerBookMigration } from './065-money-owner-book.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -118,6 +119,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   hargaKirimMigration,
   kirimanTrackingMigration,
   gudangPaymentsMigration,
+  moneyOwnerBookMigration,
 ];
 
 export interface RunMigrationsOptions {

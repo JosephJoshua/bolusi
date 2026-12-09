@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
-import { MONEY_ENTRY_ENTITY, MONEY_OP } from '../../money/constants.js';
 import { seesExpected } from '../../money/kas.js';
+import { payoutBookOps } from '../../money/payout-book.js';
 import { drawerForMoveQuery } from '../../money/queries.js';
 import { MONEY_REFUSALS } from '../../money/rules.js';
 import { zOptionalText } from '../../shared/optional-text.js';
@@ -52,11 +52,13 @@ export async function payGudangHandler(
     }
   }
   const paymentId = ctx.newId();
+  // Paid from a drawer it shows in Kas; from a bank or the owner's own money only in the owners' book.
+  const book = await payoutBookOps(ctx, 'gudang_paid', payoutAccountOf(input.source));
   return {
     ops: [
       ctx.op({
-        type: MONEY_OP.gudangPaid,
-        entityType: MONEY_ENTRY_ENTITY,
+        type: book.record,
+        entityType: book.entityType,
         entityId: paymentId,
         payload: { amount: input.amount, account: payoutAccountOf(input.source) },
       }),
@@ -96,11 +98,13 @@ export async function voidGudangPaymentHandler(
       entityId: input.paymentId,
     });
   }
+  const book = await payoutBookOps(ctx, 'gudang_paid', payoutAccountOf(payment.source));
+
   return {
     ops: [
       ctx.op({
-        type: MONEY_OP.gudangPaymentVoided,
-        entityType: MONEY_ENTRY_ENTITY,
+        type: book.voided,
+        entityType: book.entityType,
         entityId: payment.id,
         payload: { reason: input.reason },
       }),

@@ -98,9 +98,13 @@ describe('what a store owes its Gudang', () => {
     expect(listed.rows).toEqual([
       { gudangId: a.storeId, received: 552_000, paid: 300_000, owed: 252_000, unpriced: 0 },
     ]);
-    // Kas reads it as money out to the Gudang, from the owner's own money.
+    // The owners' book reads it as money out to the Gudang, from the owner's own money; Kas on the
+    // store's devices never holds it.
+    expect(
+      await b.db.selectFrom('moneyEntries').select('id').where('id', '=', paymentId).execute(),
+    ).toEqual([]);
     const entry = await b.db
-      .selectFrom('moneyEntries')
+      .selectFrom('moneyOwnerEntries')
       .select(['kind', 'amount', 'account'])
       .where('id', '=', paymentId)
       .executeTakeFirst();
