@@ -80,7 +80,7 @@ import {
 } from '../purchasing/constants.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
-import { SALES_PERMISSION } from '../sales/constants.js';
+import { SALES_DOCUMENT_KIND, SALES_PERMISSION } from '../sales/constants.js';
 import { demoSalesPort } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
@@ -2161,6 +2161,16 @@ export function demoRepairRuntime(
       return Promise.resolve('done');
     },
     imageDataUri: (ref) => Promise.resolve(placeholderUri(ref.mediaId)),
+    // A receipt opens as the page a 58 mm roll would print, like a slip.
+    receipt: {
+      width: () => Promise.resolve(58),
+      print: (job) => {
+        const { window, Blob: PageBlob } = browser;
+        if (window === undefined || PageBlob === undefined) return Promise.resolve('done');
+        window.open(URL.createObjectURL(new PageBlob([job.html], { type: 'text/html' })), '_blank');
+        return Promise.resolve('unconfirmed');
+      },
+    },
   };
 
   // The parts shelf, with repair's say over which servisan may draw on it (repair/part-use.ts).
@@ -2727,10 +2737,23 @@ export function demoRepairRuntime(
             ]),
           ).values(),
         ],
+        itemName: inventory.demoItemName,
+        sellerName: () => actor.name,
         sell: (sale) => {
           for (const line of sale.lines) {
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
           }
+          const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
+          ledger.recordCharge({ document, amount: sale.total });
+          sale.payments.forEach((payment, i) => {
+            ledger.recordPayment({
+              id: `m-${sale.id}-${String(i)}`,
+              document,
+              account: payment.account,
+              amount: payment.amount,
+              tendered: payment.tendered ?? null,
+            });
+          });
         },
       }),
       hasPermission: (id: string) => permitted.has(id),

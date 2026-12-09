@@ -266,6 +266,13 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.changeCheck.confirm').click();
     await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
     await check(`jual-done-${size}`);
+    // No receipt printer is picked on this PC yet: the receipt says where to pick one.
+    await page.getByTestId('sales.desk.sell.cart.print').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.receiptProblem')).toContainText(
+      'Printer struk belum dipilih',
+    );
+    await expect(page.getByTestId('sales.desk.sell.cart.openSettings')).toBeVisible();
+    await check(`jual-receipt-problem-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
     // A cart held for later, then carried on with and emptied.
     await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
@@ -651,6 +658,10 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
+    // This PC: the slip printer, then the receipt printer and its roll.
+    await page.getByTestId('desktop.settings.nav.computer').click();
+    await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();
+    await check(`receipt-printer-${size}`);
     // What AI cost this month against each limit, and changing one.
     await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
     await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');

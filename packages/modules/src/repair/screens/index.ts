@@ -27,6 +27,8 @@ export {
   salesRuntimeOf,
   servisanCustomers,
   useRepairRuntime,
+  type ReceiptJob,
+  type ReceiptOutput,
   type RepairPrinting,
   type RepairRuntime,
   type RepairTechnician,

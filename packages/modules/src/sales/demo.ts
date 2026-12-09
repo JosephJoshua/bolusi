@@ -4,7 +4,7 @@
 import { DomainError } from '@bolusi/core';
 
 import { SALES_PERMISSION } from './constants.js';
-import type { CategoryPrice, PriceCategoryRow } from './queries.js';
+import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -19,6 +19,10 @@ export interface DemoSalesDeps {
   readonly customers?: (() => readonly DemoCustomer[]) | undefined;
   /** A sale's pieces out of stock and its money into the drawer. */
   readonly sell?: ((sale: DemoSale) => void) | undefined;
+  /** An item's name, as a sale line keeps it. */
+  readonly itemName?: ((itemId: string) => string) | undefined;
+  /** Who is signed in, as the sale names its seller. */
+  readonly sellerName?: (() => string) | undefined;
 }
 
 export interface DemoCustomer {
@@ -33,7 +37,11 @@ export interface DemoSale {
   readonly saleNumber: string;
   readonly total: number;
   readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
-  readonly payments: readonly { readonly account: string; readonly amount: number }[];
+  readonly payments: readonly {
+    readonly account: string;
+    readonly amount: number;
+    readonly tendered?: number | null | undefined;
+  }[];
 }
 
 interface DraftRow {
@@ -55,6 +63,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   let sales = 0;
   // Carts opened for a QR payment, with the number their sale will carry.
   const checkouts = new Map<string, string>();
+  // Sales rung up, as the `sale` query reads them.
+  const recorded = new Map<string, SaleRow>();
   /** Customers added at the till, before the demo's own. */
   const added: DemoCustomer[] = [];
   /** Every third customer buys at Reseller, as a shop's regular resellers would. */
@@ -159,6 +169,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'sale') {
+        const sale = recorded.get(String(input['saleId']));
+        return Promise.resolve({ rows: sale === undefined ? [] : [sale], nextCursor: null });
+      }
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
@@ -214,6 +228,33 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           lines,
           payments: input['payments'] as DemoSale['payments'],
         };
+        const customerId = (input['customerId'] as string | null) ?? null;
+        const customer =
+          customerId === null
+            ? undefined
+            : [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
+        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
+        recorded.set(sale.id, {
+          id: sale.id,
+          saleNumber: sale.saleNumber,
+          customerId,
+          customerName: customer?.name ?? null,
+          customerPhone: customer?.phone ?? null,
+          categoryId,
+          total,
+          pieces: lines.reduce((sum, line) => sum + line.qty, 0),
+          soldBy: 'u-siti',
+          sellerName: deps.sellerName?.() ?? null,
+          soldAt: Date.now(),
+          settled: true,
+          lines: lines.map((line) => ({
+            itemId: line.itemId,
+            name: deps.itemName?.(line.itemId) ?? line.itemId,
+            qty: line.qty,
+            unitPrice:
+              pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0,
+          })),
+        });
         deps.sell?.(sale);
         deps.notify();
         return Promise.resolve({ saleId: sale.id, saleNumber: sale.saleNumber, total });

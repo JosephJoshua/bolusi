@@ -2,8 +2,14 @@
 // page with this store's header and terms, hand it to the platform, and log a print that landed so
 // the next one says "Cetak ulang". Only the screen around it (and the platform's output) differs.
 import {
+  RECEIPT_DOTS,
+  receiptRows,
+  renderEscPos,
   renderHtml,
+  renderReceiptHtml,
+  THERMAL_DPI,
   toMonoBitmap,
+  type ReceiptDocument,
   type PaperSettings,
   type PrintDocument,
   type PrintHeader,
@@ -15,7 +21,7 @@ import { printableSlips } from './flows.js';
 import { paperLabel, paperSettingsFor, readDevicePaper, type PaperChoice } from './paper.js';
 import { logoRef, slipDocument, slipSignature, storeHeader, testPageDocument } from './print.js';
 import type { PrintSettings, TicketDetailRow } from './queries.js';
-import type { RepairPrinting, RepairRuntime } from './runtime.js';
+import type { ReceiptOutput, RepairPrinting, RepairRuntime } from './runtime.js';
 
 // A logo on a dot-matrix form takes the top three lines at most, centred, so a slip still fits.
 const DOT_MATRIX_LOGO_IN = { width: 2.5, height: 0.5 } as const;
@@ -195,4 +201,59 @@ export async function outputDocument(
   const sources = settings.rows[0]!;
   const logo = await loadLogo(printing, sources, sheet);
   return send(printing, build(storeHeader(sources, storeName, logo)), sheet, 'print');
+}
+
+// A logo on a receipt: centred, at most half the roll across and half an inch tall.
+const RECEIPT_LOGO_HEIGHT_IN = 0.5;
+// About how tall a receipt row prints (24 dots at 203 dpi, plus spacing), and the margins.
+const RECEIPT_ROW_MM = 3.75;
+const RECEIPT_MARGIN_MM = 20;
+
+/**
+ * A sale receipt on this device's receipt printer or print dialog, under the store's header as
+ * slips print it. Not logged: the module records its own print.
+ */
+export async function outputReceipt(
+  runtime: Pick<RepairRuntime, 'query'>,
+  printing: RepairPrinting,
+  receipt: ReceiptOutput,
+  build: (header: PrintHeader) => ReceiptDocument,
+): Promise<SlipOutcome> {
+  const [settings, storeName, width] = await Promise.all([
+    runtime.query('printSettings', {}),
+    printing.storeName(),
+    receipt.width(),
+  ]);
+  const sources = settings.rows[0]!;
+  const ref = logoRef(sources);
+  const dataUri = ref === null ? null : await printing.imageDataUri(ref);
+  const pixels =
+    dataUri !== null && printing.decodeImage !== undefined
+      ? await printing.decodeImage(dataUri)
+      : null;
+  const logo: PrintImage | null =
+    dataUri === null
+      ? null
+      : {
+          dataUri,
+          mono:
+            pixels === null
+              ? null
+              : toMonoBitmap(
+                  pixels.rgba,
+                  pixels.width,
+                  pixels.height,
+                  RECEIPT_DOTS[width] / THERMAL_DPI.x / 2,
+                  RECEIPT_LOGO_HEIGHT_IN,
+                  THERMAL_DPI,
+                ),
+        };
+  const doc = build(storeHeader(sources, storeName, logo));
+  return receipt.print({
+    bytes: renderEscPos(doc, width),
+    html: renderReceiptHtml(doc, width),
+    jobName: doc.jobName,
+    widthMm: width,
+    heightMm: RECEIPT_MARGIN_MM + receiptRows(doc, width).length * RECEIPT_ROW_MM,
+  });
 }

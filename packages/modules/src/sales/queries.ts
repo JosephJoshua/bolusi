@@ -14,6 +14,7 @@ import { zUuid } from '@bolusi/schemas';
 
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
+import { userNames } from '../shared/user-names.js';
 import { MAX_SALE_LINES, SALE_NUMBER_PREFIX, SALES_PERMISSION } from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SalesDatabase } from './schema.js';
@@ -318,10 +319,14 @@ export interface SaleRow {
   readonly id: string;
   readonly saleNumber: string;
   readonly customerId: string | null;
+  readonly customerName: string | null;
+  readonly customerPhone: string | null;
   readonly categoryId: string;
   readonly total: number;
   readonly pieces: number;
   readonly soldBy: string;
+  /** Null when this device does not know them. */
+  readonly sellerName: string | null;
   readonly soldAt: number;
   readonly settled: boolean;
   readonly lines: readonly SaleLineRow[];
@@ -349,12 +354,25 @@ async function saleHandler(
     .where('tenantId', '=', qctx.tenantId)
     .orderBy('position')
     .execute();
+  const customer =
+    sale.customerId === null
+      ? undefined
+      : await qctx.db
+          .selectFrom('repairCustomers')
+          .select(['name', 'phone'])
+          .where('id', '=', sale.customerId)
+          .where('tenantId', '=', qctx.tenantId)
+          .executeTakeFirst();
+  const names = await userNames(qctx.db, [sale.soldBy]);
   return {
     rows: [
       {
         id: sale.id,
         saleNumber: sale.saleNumber,
         customerId: sale.customerId,
+        customerName: customer?.name ?? null,
+        customerPhone: customer?.phone ?? null,
+        sellerName: names.get(sale.soldBy) ?? null,
         categoryId: sale.categoryId,
         total: Number(sale.total),
         pieces: Number(sale.pieces),
