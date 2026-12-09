@@ -167,5 +167,14 @@
     "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib punya nomor HP.",
     "phoneInvalid": "Nomor HP ini belum benar.",
     "save": "Simpan dan pilih"
+  },
+  "held": {
+    "open": "Keranjang ditahan",
+    "hold": "Tahan",
+    "title": "Keranjang ditahan",
+    "qr": "QR untuk {number} sudah dibuat. Selesaikan pembayaran atau batalkan QR terlebih dahulu.",
+    "summary": "{pieces} barang · {names}",
+    "openCount": "Ditahan ({count})",
+    "when": "Ditahan {time}"
   }
 }

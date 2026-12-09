@@ -39,7 +39,14 @@ import {
 import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
-import { managesPriceCategories, opensSale, tsales } from '@bolusi/modules/sales/screens';
+import {
+  managesPriceCategories,
+  opensSale,
+  parseSalesDraft,
+  SALES_MODULE_ID,
+  tsales,
+  type SaleDraftKeeping,
+} from '@bolusi/modules/sales/screens';
 import { SellHome } from './src/screens/sales/SellHome.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import {
@@ -677,6 +684,22 @@ export default function App(props: AppProps): React.JSX.Element {
       });
     },
     [publishWorkspace, onDeviceDraftChange],
+  );
+
+  // The counter's carts belong to the phone, like an intake: the one in hand and those held survive
+  // a lock, a colleague signing in and a restart.
+  const deviceSalesRef = useRef<unknown>(props.deviceDrafts?.[SALES_MODULE_ID] ?? null);
+  const salesKeeping = useMemo<SaleDraftKeeping>(
+    () => ({
+      restored: parseSalesDraft(deviceSalesRef.current),
+      onChange: (draft) => {
+        if (onDeviceDraftChange === undefined) return;
+        if (JSON.stringify(deviceSalesRef.current) === JSON.stringify(draft)) return;
+        deviceSalesRef.current = draft;
+        onDeviceDraftChange(SALES_MODULE_ID, draft);
+      },
+    }),
+    [onDeviceDraftChange],
   );
 
   // Lists read it: while a new phone's first sync brings the store's data, empty is loading.
@@ -2423,6 +2446,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     avatar={homeAvatar}
                                     onOpenSyncStatus={openSyncStatus}
                                     onRegisterSurfaceNav={registerSellNav}
+                                    keeping={salesKeeping}
                                   />
                                 </ShellTabsProvider>
                               </View>

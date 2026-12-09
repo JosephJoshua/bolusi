@@ -10,6 +10,7 @@ import {
   SaleSurface,
   SalesRuntimeProvider,
   tsales,
+  type SaleDraftKeeping,
   type SalesRuntime,
 } from '@bolusi/modules/sales/screens';
 import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
@@ -23,6 +24,8 @@ export interface SellHomeProps {
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
+  /** The phone's kept carts: the one in hand and those held. */
+  readonly keeping?: SaleDraftKeeping | undefined;
   /** Published while a step is open; null on the list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -35,6 +38,7 @@ export function SellHome({
   avatar,
   onOpenSyncStatus,
   onRegisterSurfaceNav,
+  keeping,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
   const registerStep = useCallback(
@@ -63,7 +67,12 @@ export function SellHome({
     <MoneyRuntimeProvider runtime={money}>
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
-          <SaleSurface chrome={chrome} place={place} onRegisterStep={registerStep} />
+          <SaleSurface
+            chrome={chrome}
+            place={place}
+            onRegisterStep={registerStep}
+            keeping={keeping}
+          />
         </SalesRuntimeProvider>
       </InventoryRuntimeProvider>
     </MoneyRuntimeProvider>

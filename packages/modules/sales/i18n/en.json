@@ -167,5 +167,14 @@
     "phoneHint": "Optional. Reseller, Grosir and bon customers need a phone number.",
     "phoneInvalid": "This phone number is not valid.",
     "save": "Save and pick"
+  },
+  "held": {
+    "open": "Held carts",
+    "hold": "Hold",
+    "title": "Held carts",
+    "qr": "A QR for {number} is open. Finish the payment or cancel the QR first.",
+    "summary": "{pieces} items · {names}",
+    "openCount": "Held carts ({count})",
+    "when": "Held {time}"
   }
 }
