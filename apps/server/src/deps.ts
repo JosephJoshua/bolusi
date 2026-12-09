@@ -18,7 +18,7 @@ import {
   type ModuleRegistry,
   type OperationDeclaration,
   type ProjectionRegistry,
-  type ReadScopeRegistry,
+  type VisitScopeRegistry,
 } from '@bolusi/core';
 import { ALL_MODULES, SERVER_FOLLOW_UPS } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
@@ -164,6 +164,10 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
       return byType.get(type)?.otherStore?.(payload) ?? null;
     },
 
+    anyStore(type) {
+      return byType.get(type)?.anyStore === true;
+    },
+
     unitOf(type) {
       return byType.get(type)?.unit;
     },
@@ -288,7 +292,7 @@ export interface ServerDeps {
   readonly opRegistry: OpRegistry;
   /** Which permission each op type is read with, for permission-scoped pulls (sync/read-set.ts).
    *  Derived from the SAME SERVER_MODULES list. */
-  readonly readScope: ReadScopeRegistry;
+  readonly readScope: VisitScopeRegistry;
   /** Op type → projection applier (04 §4) for the push pipeline's apply step (10-db §3 step 6).
    *  Derived from the SAME SERVER_MODULES list as `opRegistry` — the `platform` appliers
    *  (`conflicts` + `user_prefs`) and the `auth` appliers (`auth_sessions` + `pin_lockout_events` +

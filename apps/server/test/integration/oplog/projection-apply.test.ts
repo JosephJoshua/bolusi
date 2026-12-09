@@ -38,6 +38,7 @@ import {
   testOtherStoreOf,
   testUnitOf,
   testPlacesOf,
+  testAnyStore,
   testCheckRule,
   testPermissionOf,
   type OplogTestDb,
@@ -118,6 +119,7 @@ const probeOpRegistry: OpRegistry = {
   otherStoreOf: testOtherStoreOf,
   unitOf: testUnitOf,
   placesOf: testPlacesOf,
+  anyStore: testAnyStore,
   entityTypeOf: testEntityTypeOf((type) => type === GENESIS_TYPE || type === PROBE_TYPE, {
     [PROBE_TYPE]: PROBE_ENTITY,
   }),

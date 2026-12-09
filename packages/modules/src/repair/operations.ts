@@ -1123,6 +1123,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     scope: 'tenant',
   },
   [REPAIR_OP.priceCostKept]: {
+    anyStore: true,
     schemaVersion: 1,
     payload: priceCostKeptPayload,
     reversal: 'Corrected by saving a new price for the row, or keeping it at a later cost.',
@@ -1134,6 +1135,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     scope: 'tenant',
   },
   [REPAIR_OP.pricePartSet]: {
+    anyStore: true,
     schemaVersion: 1,
     payload: pricePartSetPayload,
     reversal: 'Corrected by setting another part, or null to learn it from servisan again.',

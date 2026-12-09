@@ -16,7 +16,7 @@ import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
 import { STORE_ID_META_KEY } from '../authz/directory.js';
 import { needsApprovalPin } from '../module/op-rules.js';
 import { AUTH_PERMISSION } from './operations.js';
-import { holdsMainOwnerRole } from './repo.js';
+import { holdsMainOwnerRole, readMeta, readStores, type StoreName } from './repo.js';
 
 /**
  * The preset roles an owner picks from, in the order they are offered. Made roles follow. "Staf"
@@ -130,6 +130,31 @@ export async function holdsOwnerRole<DB>(db: Kysely<DB>, userId: string): Promis
     WHERE urd.user_id = ${userId}
   `.execute(db);
   return held.rows.some(isOwnerRole);
+}
+
+/**
+ * The other stores this person may visit from this device (a store visit, owner decision
+ * 2026-12-09): every store of the business for a tenant-wide owner, else each store where they hold
+ * an owner role. Owners only: the device's directory carries a person's owner grants at every store
+ * (and only those), so their decisions there are judged here as the server judges them. In the
+ * business's order; never the device's own store.
+ */
+export async function readVisitableStores<DB>(
+  db: Kysely<DB>,
+  userId: string,
+): Promise<readonly StoreName[]> {
+  const held = await sql<Pick<RoleRow, 'scopeType' | 'permissionIds'> & { storeId: string | null }>`
+    SELECT rd.scope_type AS "scopeType", rd.permission_ids AS "permissionIds",
+      urd.store_id AS "storeId"
+    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
+    WHERE urd.user_id = ${userId}
+  `.execute(db);
+  const owned = held.rows.filter(isOwnerRole);
+  if (owned.length === 0) return [];
+  const everywhere = owned.some((grant) => grant.storeId === null);
+  const at = new Set(owned.map((grant) => grant.storeId));
+  const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
+  return stores.filter((store) => store.id !== home && (everywhere || at.has(store.id)));
 }
 
 /**

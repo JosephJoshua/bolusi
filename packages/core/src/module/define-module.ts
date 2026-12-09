@@ -161,6 +161,13 @@ export interface OperationDeclaration<DB> {
    */
   readonly places?: readonly StoreKind[];
   /**
+   * May be written into another store the author works at, from a device of their own store (a
+   * store visit, owner decision 2026-12-09): the decisions an owner makes from one phone for all
+   * their stores. Everything else belongs to the store's own devices (numbers, drawers, printers),
+   * so the server refuses it from any other store's device and a visiting runtime never appends it.
+   */
+  readonly anyStore?: true;
+  /**
    * The permission the op's author must hold, in the emitting device's store, for the server to
    * accept a pushed op of this type. A device checks it locally before writing; the server checks
    * it again against its own directory, so a tampered client cannot record what its user may not

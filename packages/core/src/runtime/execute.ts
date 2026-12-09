@@ -95,8 +95,9 @@ import {
  * evaluation store is the enrolled device's store, ALWAYS. If the caller supplied `storeId` per
  * command it could hand one store to the permission check and another to the envelope, and
  * "an op's recorded scope always equals the scope it was authorized in" would be a convention
- * someone has to honor instead of a fact. One field feeds both. The FR-1034 store switcher is v1
- * and will change this deliberately, not by accident.
+ * someone has to honor instead of a fact. One field feeds both. A store visit (another store the
+ * person works at, read live) is a runtime of its own whose identity names the store visited
+ * (`CommandRuntimeOptions.homeStoreId`), so the rule still holds there.
  *
  * `userId` is NOT here: it is the one part of the identity that legitimately changes at runtime
  * (user switching, FR-1014), so it arrives with the context.
@@ -185,6 +186,12 @@ export interface RuntimeEmissionDraft {
 
 export interface CommandRuntimeOptions {
   readonly device: DeviceIdentity;
+  /**
+   * The device's own store, when this runtime acts in another one (`device.storeId`, a store visit):
+   * only op types declared `anyStore` are written, and the runtime's own records (sign-in, denials) stay the home
+   * store's. Absent: the device's own store, the usual case.
+   */
+  readonly homeStoreId?: string | null;
   /** DECIDES authorization (task 09). The runtime calls it; it never re-implements it. */
   readonly evaluator: PermissionEvaluator;
   /**
@@ -255,6 +262,8 @@ export interface CommandRuntimeOptions {
  */
 export class CommandRuntime {
   readonly #device: DeviceIdentity;
+  /** The device's own store: `#device.storeId`, except on a store visit's runtime. */
+  readonly #homeStoreId: string | null;
   readonly #evaluator: PermissionEvaluator;
   readonly #operations: OperationRegistry;
   readonly #store: OpAppendStore;
@@ -279,6 +288,8 @@ export class CommandRuntime {
 
   constructor(options: CommandRuntimeOptions) {
     this.#device = options.device;
+    this.#homeStoreId =
+      options.homeStoreId === undefined ? options.device.storeId : options.homeStoreId;
     this.#evaluator = options.evaluator;
     this.#operations = options.operations;
     this.#store = options.store;
@@ -344,6 +355,11 @@ export class CommandRuntime {
       // neither suppress an op nor influence a denial.
       options.denialAuditDiagnostics ?? null,
     );
+  }
+
+  /** Whether this runtime acts in a store other than the device's own (a store visit). */
+  get visiting(): boolean {
+    return this.#device.storeId !== this.#homeStoreId;
   }
 
   /** The denial emitter's throttle state — for diagnostics and for the suite's denominator (T-14). */
@@ -565,6 +581,15 @@ export class CommandRuntime {
           `${command.name} emitted ${draft.type} on entityType ${draft.entityType}; the type declares ${String(entityType)}`,
         );
       }
+      // A store visit makes decisions only (`OperationDeclaration.anyStore`): other work leans on
+      // what belongs to the store's own devices (its drawer, its servisan numbers, its printer).
+      if (this.visiting && !this.#operations.anyStoreFor(draft.type)) {
+        throw new DomainError(
+          'HOME_STORE_ONLY',
+          { command: command.name, opType: draft.type },
+          `${command.name} emitted ${draft.type}, which a store visit does not write (OperationDeclaration.anyStore)`,
+        );
+      }
       const permission = this.#operations.permissionFor(draft.type);
       if (typeof permission !== 'string') {
         throw new Error(
@@ -693,7 +718,8 @@ export class CommandRuntime {
       ],
       context: {
         tenantId: this.#device.tenantId,
-        storeId: this.#device.storeId,
+        // The runtime's own records (sign-in, denials) are the device's store's, on a visit too.
+        storeId: this.#homeStoreId,
         userId: draft.userId,
         deviceId: this.#device.deviceId,
         secretKey: this.#signingKey.getSigningKey(),

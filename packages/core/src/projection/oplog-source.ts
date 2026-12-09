@@ -99,7 +99,23 @@ export interface FoldReadOptions {
   readonly folds?: (type: string) => boolean;
   /** The SQLite database the projection rows live in (`main`, `temp`); unqualified when absent. */
   readonly tableSchema?: string;
+  /**
+   * Leave out this device's own changes written into another store (a store visit's decisions):
+   * they fold only in the visit's in-memory store, never in the device's own records. A device's
+   * log sets it; the store comes from `meta_kv`, so it holds from the moment the device enrols.
+   */
+  readonly skipVisits?: boolean;
 }
+
+/** The device's store, as `meta_kv` holds it (authz/directory.ts `STORE_ID_META_KEY`). */
+const HOME_STORE_SQL = sql`(SELECT value FROM meta_kv WHERE key = 'storeId')`;
+
+/**
+ * An own change (never pulled: `arrival_seq` NULL) written into a store other than the device's own.
+ * Pulled ops of another store (a transfer sent here) are this store's business and fold as usual.
+ */
+const NOT_A_VISIT = sql`AND NOT (arrival_seq IS NULL AND store_id IS NOT NULL
+  AND store_id <> COALESCE(${HOME_STORE_SQL}, store_id))`;
 
 /** Every op for `(entityType, entityId)` in canonical order — the re-fold input (§4.2). */
 export async function readEntityOps<DB>(
@@ -157,10 +173,11 @@ export async function readEntitiesOps<DB>(
   const byEntity = new Map<string, SignedOperation[]>();
   if (entityIds.length === 0) return byEntity;
   const refused = options.skipRefused === true ? sql`AND sync_status <> 'rejected'` : sql``;
+  const visits = options.skipVisits === true ? NOT_A_VISIT : sql``;
   const result = await sql<RawOpRow & { type: string }>`
     SELECT ${OP_COLUMNS}, type FROM ${sql.table(options.opTable ?? DEVICE_OP_TABLE)}
     WHERE entity_type = ${entityType} AND entity_id IN (${sql.join(entityIds.map((id) => sql`${id}`))})
-      ${refused}
+      ${refused} ${visits}
     ORDER BY entity_id, timestamp_ms, device_id, seq
   `.execute(db);
   for (const row of result.rows) {
@@ -265,12 +282,18 @@ export async function highestContiguousSeq<DB>(
 export async function readOwnOps<DB>(
   db: Kysely<DB>,
   types: readonly string[],
+  /** A store visit's: only the changes written into that store (and the tenant's). */
+  visitStoreId?: string,
 ): Promise<SignedOperation[]> {
   if (types.length === 0) return [];
+  const where =
+    visitStoreId === undefined
+      ? NOT_A_VISIT
+      : sql`AND (store_id IS NULL OR store_id = ${visitStoreId})`;
   const result = await sql<RawOpRow>`
     SELECT ${OP_COLUMNS} FROM ${sql.table(DEVICE_OP_TABLE)}
     WHERE arrival_seq IS NULL AND signed_core_jcs <> '' AND sync_status <> 'rejected'
-      AND type IN (${sql.join(types.map((t) => sql`${t}`))})
+      AND type IN (${sql.join(types.map((t) => sql`${t}`))}) ${where}
     ORDER BY timestamp_ms, device_id, seq
   `.execute(db);
   return result.rows.map(reconstructOperation);
