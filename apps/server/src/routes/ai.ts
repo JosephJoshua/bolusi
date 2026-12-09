@@ -35,6 +35,7 @@ import {
   SummaryOpenReq,
   type SummaryRes,
   OverviewReq,
+  ReportReq,
   type OverviewRes,
   type MeasureRes,
   ReadReceiptReq,
@@ -63,6 +64,7 @@ import { activeSuppliers, plannedOrder } from '../ai/order-draft.js';
 import { plannedMessage, type PlannedMessage } from '../ai/message-draft.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
+import { runReport } from '../reports/reports.js';
 import {
   conversationHistory,
   deleteConversation,
@@ -495,6 +497,27 @@ export function createAiRouter(deps: ServerDeps) {
               deviceStoreId: requireDevice(c).storeId,
               ...overview,
             } satisfies OverviewRes);
+          }),
+        ),
+      )
+      // Laporan (reports/reports.ts): a fixed report for a period beside the one before, counted
+      // now as the person, in the stores where they may open Beranda; each column read only where
+      // they hold its own permission.
+      .post('/reports', zJson(ReportReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const now = deps.now();
+            return c.json(
+              await runReport(
+                db,
+                c.req.valid('json'),
+                scope.storeIds,
+                scope.readable,
+                now,
+                storeDay(now),
+              ),
+            );
           }),
         ),
       )

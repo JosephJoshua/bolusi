@@ -49,11 +49,12 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
-import { removedAccessories, stateBeforeLatestCancel } from './applier.js';
-import { uncollectedBefore } from './flows.js';
+import { removedAccessories } from './applier.js';
+import { finishedRepair, uncollectedBefore } from './flows.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
+  cancelBase,
   cancelDrop,
   type CancelBasis,
   NO_CANCEL_FEES,
@@ -337,7 +338,9 @@ export async function changeBelowList(db: Db, op: SignedOperation): Promise<bool
 /**
  * Whether this Selesai finished a priced servisan with no repair type (owner decision 2026-12-09):
  * repair types are optional at intake and in the rules, so the list's floor never judged its price.
- * Not refused; the server flags it for an owner in Perlu dicek. A warranty claim is free.
+ * A servisan taken in at Rp 0 and finished is priced later, so a price change giving a finished one
+ * its first price is judged the same. Not refused; the server flags it for an owner in Perlu dicek.
+ * A warranty claim is free.
  */
 export async function pricedWithoutRepairType(db: Db, op: SignedOperation): Promise<boolean> {
   const ticket = await db
@@ -347,10 +350,80 @@ export async function pricedWithoutRepairType(db: Db, op: SignedOperation): Prom
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
   if (ticket === undefined || ticket.claimOfTicketId !== null) return false;
-  return (
+  const unjudged =
     Number(ticket.quoteTotal) > 0 &&
-    (JSON.parse(ticket.repairTypesJson) as readonly unknown[]).length === 0
+    (JSON.parse(ticket.repairTypesJson) as readonly unknown[]).length === 0;
+  if (!unjudged || op.type !== REPAIR_OP.quoteChanged) return unjudged;
+  const state = await findTicket(db, op);
+  if (state === undefined || !(await finishedOf(db, op, state))) return false;
+  // Only its first price: one priced before its Selesai was judged by that Selesai.
+  const { lineId } = op.payload as { readonly lineId: string };
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['id', 'amount'])
+    .where('ticketId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('status', 'in', ['intake', 'applied'])
+    .orderBy('createdAt')
+    .orderBy('id')
+    .execute();
+  return lines.find((line) => Number(line.amount) > 0)?.id === lineId;
+}
+
+/**
+ * Whether this cancel, or change to a cancel's fee, charges less than the servisan should have cost
+ * while its record does not show that cut: the store's fee recorded beside it is not the one these
+ * records give (the fees in force when it was cancelled, and whether work had started), or the
+ * servisan was finished and the fee is below its price. The owners' list of cancels flags only a fee
+ * unlike the one recorded beside it, and the device writing the cancel names that one. Not refused,
+ * since a phone without internet may honestly have known older fees or not known work started; the
+ * server flags it for an owner in Perlu dicek. Read after the push is folded.
+ */
+export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<boolean> {
+  const row = await db
+    .selectFrom('repairTickets')
+    .select(['cancelStandardFee', 'cancelledAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  const ticket = await findTicket(db, op);
+  if (row === undefined || ticket === undefined || ticket.outcome !== 'cancelled') return false;
+  const { fee, standardFee } = payloadOf<{ fee?: number; standardFee?: number }>(op);
+  const cancelled = op.type === REPAIR_OP.ticketCancelled;
+  const charged = fee ?? 0;
+  const recorded = cancelled
+    ? (standardFee ?? null)
+    : row.cancelStandardFee === null
+      ? null
+      : Number(row.cancelStandardFee);
+  const at = cancelled || row.cancelledAt === null ? op.timestamp : Number(row.cancelledAt);
+  // The fees in force then, as the log has them: a later change is not what it was charged under.
+  const { rows } = await sql<{ signedCoreJcs: string }>`
+    SELECT signed_core_jcs AS "signedCoreJcs" FROM operations
+    WHERE type = ${REPAIR_OP.storeCancelFeesChanged} AND entity_id = ${storeOf(op)}
+      AND timestamp_ms <= ${at}
+    ORDER BY timestamp_ms DESC, device_id DESC, seq DESC
+    LIMIT 1
+  `.execute(db);
+  const inForce =
+    rows[0] === undefined
+      ? NO_CANCEL_FEES
+      : (JSON.parse(rows[0].signedCoreJcs) as { payload: CancelFees }).payload;
+  const standard = standardCancelFee(
+    {
+      workStarted: (await lastStartedAt(db, op)) > 0,
+      claimOfTicketId: ticket.claimOfTicketId,
+      quoteTotal: ticket.quoteTotal,
+    },
+    inForce,
   );
+  const base = cancelBase({
+    standard,
+    finished: await finishedOf(db, op, ticket),
+    quoteTotal: ticket.quoteTotal,
+  });
+  return charged < base && recorded !== base;
 }
 
 /**
@@ -1448,30 +1521,38 @@ export const ticketCancelledRule: Rule = async (op, ctx) => {
       message: `ticket ${ticket.ticketNumber}: the store's cancellation fee is ${standard}`,
     });
   }
-  const basis = { standard, cancelledFrom: ticket.outcome, quoteTotal: ticket.quoteTotal };
+  const basis = {
+    standard,
+    finished: await finishedOf(ctx.db, op, ticket),
+    quoteTotal: ticket.quoteTotal,
+  };
   const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
 };
 
-/** Where a cancelled servisan stood before its latest cancel, folded from its history. */
-async function cancelledFrom(db: Db, ref: TicketRef): Promise<RepairOutcome> {
+/** Whether the ticket was finished (`finishedRepair`), read from its history. */
+async function finishedOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<boolean> {
   const events = await db
     .selectFrom('repairTicketEvents')
-    .select(['kind', 'actorId', 'at', 'detailJson'])
+    .select(['id', 'kind', 'detailJson'])
     .where('ticketId', '=', ref.entityId)
     .where('storeId', '=', storeOf(ref))
-    .orderBy('at')
-    .orderBy('id')
     .execute();
-  return stateBeforeLatestCancel(events.map((event) => ({ ...event, at: Number(event.at) })))
-    .outcome;
+  return finishedRepair({
+    outcome: ticket.outcome,
+    events: events.map((event) => ({
+      id: event.id,
+      kind: event.kind,
+      detail: JSON.parse(event.detailJson) as Record<string, unknown>,
+    })),
+  });
 }
 
-/** What a change to a cancelled servisan's fee counts from (`cancelDrop`). */
-async function cancelledBasis(db: Db, ref: TicketRef, ticket: TicketState): Promise<CancelBasis> {
+/** What a cancel of this ticket, or a change to its fee, counts from (`cancelDrop`). */
+async function cancelBasis(db: Db, ref: TicketRef, ticket: TicketState): Promise<CancelBasis> {
   return {
     standard: await standardFeeOf(db, ref, ticket),
-    cancelledFrom: await cancelledFrom(db, ref),
+    finished: await finishedOf(db, ref, ticket),
     quoteTotal: ticket.quoteTotal,
   };
 }
@@ -1523,11 +1604,7 @@ export async function cancelBasisOf(db: Db, ref: TicketRef): Promise<CancelBasis
   if (ticket === undefined || ticket.location !== 'in_store' || ticket.outcome === 'cancelled') {
     return null;
   }
-  return {
-    standard: await standardFeeOf(db, ref, ticket),
-    cancelledFrom: ticket.outcome,
-    quoteTotal: ticket.quoteTotal,
-  };
+  return cancelBasis(db, ref, ticket);
 }
 
 /**
@@ -1544,7 +1621,7 @@ export async function cancelledFeeBasis(db: Db, ref: TicketRef): Promise<CancelB
     { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId },
     'charge_recorded',
   );
-  return charged > 0 ? null : cancelledBasis(db, ref, ticket);
+  return charged > 0 ? null : cancelBasis(db, ref, ticket);
 }
 
 /**
@@ -1741,7 +1818,7 @@ export const cancelFeeChangedRule: Rule = async (op, ctx) => {
       details: { field: 'fee', issue: 'the fee is already this' },
     });
   }
-  const basis = await cancelledBasis(ctx.db, op, ticket);
+  const basis = await cancelBasis(ctx.db, op, ticket);
   const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
   // Once charged, the fee is what was charged: a lower bill is a cut off the charge (money's

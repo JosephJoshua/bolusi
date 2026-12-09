@@ -44,8 +44,8 @@ const FIELD_CHROME = space.md + size.iconInline + space.sm + space.lg + 2;
 
 /**
  * The search and the list's icon actions on one row, so the first row of the list sits high. Where
- * the actions would leave the field too narrow for its placeholder on one line (a large font), they
- * move to their own row under the field, at its end.
+ * the actions would leave the field too narrow for its placeholder on one line (a large font), the
+ * field says only "Cari": a row of its own for the icons would cost a whole line of height.
  */
 export function ListSearchBar({
   value,
@@ -91,7 +91,7 @@ export function ListSearchBar({
   // The placeholder's width on one line at the person's text size, measured off screen.
   const [hintWidth, setHintWidth] = useState(0);
   const field = barWidth - actions.length * (touch.min + space.sm);
-  const below =
+  const short =
     barWidth > 0 && hintWidth > 0 && actions.length > 0 && field < hintWidth + FIELD_CHROME;
   const buttons = actions.map((action) => {
     const on = (action.badge ?? 0) > 0;
@@ -128,7 +128,7 @@ export function ListSearchBar({
   });
   return (
     <View
-      style={below ? styles.stack : styles.bar}
+      style={styles.bar}
       onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
       testID={`${testID}.tools`}
     >
@@ -141,17 +141,17 @@ export function ListSearchBar({
       >
         {placeholder}
       </Text>
-      <View style={below ? null : styles.search}>
+      <View style={styles.search}>
         <SearchField
           value={value}
           onChangeText={onChangeText}
-          placeholder={placeholder}
+          placeholder={short ? t('core.action.search') : placeholder}
           accessibilityLabel={t('core.action.search')}
           clearLabel={clearLabel}
           testID={`${testID}.search`}
         />
       </View>
-      {below ? <View style={styles.actionsBelow}>{buttons}</View> : buttons}
+      {buttons}
     </View>
   );
 }
@@ -324,10 +324,8 @@ export function useRowsShown(resetKey: string): {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  stack: { gap: space.sm },
   // Off screen: only its width is read (it wraps only past the whole bar, which moves the actions).
   hint: { ...type.bodySm, position: 'absolute', left: -10_000, top: 0, opacity: 0 },
-  actionsBelow: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
   search: { flex: 1, minWidth: 0 },
   action: {
     width: touch.min,

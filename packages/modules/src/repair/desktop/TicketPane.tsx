@@ -53,6 +53,7 @@ import { useRecordCustomerMessage } from '../customer-reminder.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import {
   discountsStanding,
+  finishedRepair,
   amountOwed,
   balanceAfterDownPayment,
   balanceLabelKey,
@@ -1113,7 +1114,7 @@ export function TicketPane({
         return (
           <CancelDialog
             {...common}
-            outcome={row.outcome}
+            finished={finishedRepair(row)}
             workStarted={row.workStarted}
             price={row.quoteTotal}
             claimOf={row.claimOfTicketId}

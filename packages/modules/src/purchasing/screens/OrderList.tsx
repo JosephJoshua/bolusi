@@ -39,6 +39,7 @@ import { dayStart } from '../../money/kas.js';
 import {
   BILL_FILTER_EMPTY,
   BILL_VIEW_LABEL,
+  BILL_VIEW_SHORT,
   type BelanjaView,
   BILL_LIST_FILTERS,
   billChipIn,
@@ -159,7 +160,7 @@ export function OrderList({
   // "Unduh Excel": every row of the view open, as searched and narrowed to suppliers.
   const download = bills
     ? listDownload(
-        billSheet(`${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_LABEL[billFilter])}`, today),
+        billSheet(`${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_SHORT[billFilter])}`, today),
         async () => (await loadBillPages(runtime, billFilter, today, Infinity, 100, find)).rows,
       )
     : returns

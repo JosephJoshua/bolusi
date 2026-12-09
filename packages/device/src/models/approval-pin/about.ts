@@ -1,6 +1,6 @@
 // The approval PIN prompt's line on what is being approved, the same on the phone and the PC:
-// "Menyetujui: Diskon Rp 50.000 (Servisan diterima)". The op names the record; the decision it
-// used, by its approval kind's name and the amount its limit was checked for, names the decision.
+// "Menyetujui: Diskon Rp 50.000": the decision by its approval kind's name and the amount its limit
+// was checked for. Without a kind, the op being recorded ("Untuk mencatat: Servisan dibatalkan").
 import type { DecisionAbout } from '@bolusi/core';
 import { formatMoney, hasKey, t, translateOpType, type TranslationKey } from '@bolusi/i18n';
 
@@ -19,5 +19,5 @@ export function decisionAboutText(about: DecisionAbout | null): string | null {
   if (key === null) return t('auth.approval.ask.about', { action });
   const decision =
     about.amount === null || about.amount <= 0 ? t(key) : `${t(key)} ${formatMoney(about.amount)}`;
-  return t('auth.approval.ask.aboutDecision', { action, decision });
+  return t('auth.approval.ask.aboutDecision', { decision });
 }

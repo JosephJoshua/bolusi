@@ -1186,7 +1186,8 @@
       "ordered": "Dipesan",
       "arrived": "Datang",
       "finishedAt": "Selesai",
-      "removedAt": "Dihapus"
+      "removedAt": "Dihapus",
+      "cancelledAt": "Dibatalkan"
     },
     "intoRusak": {
       "title": "Masuk Rusak",
@@ -1217,6 +1218,11 @@
     },
     "noRepairType": {
       "title": "Harga tanpa jenis perbaikan"
+    },
+    "cancelFeeLow": {
+      "title": "Biaya pembatalan lebih rendah",
+      "price": "harga servis {amount}",
+      "storeFee": "biaya toko {amount}"
     },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"

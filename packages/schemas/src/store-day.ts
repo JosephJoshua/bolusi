@@ -11,3 +11,8 @@ export function storeDayBounds(at: number): { readonly start: number; readonly e
   const start = Math.floor((at + STORE_UTC_OFFSET_MS) / DAY_MS) * DAY_MS - STORE_UTC_OFFSET_MS;
   return { start, end: start + DAY_MS };
 }
+
+/** The store day `at` falls on, as `YYYY-MM-DD`. */
+export function storeDayOf(at: number): string {
+  return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
+}

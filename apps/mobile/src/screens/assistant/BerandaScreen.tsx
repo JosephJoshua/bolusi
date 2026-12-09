@@ -66,6 +66,8 @@ export interface BerandaScreenProps {
   readonly visit?: Pick<StoreSwitch, 'opening' | 'problem' | 'dismiss'> | undefined;
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
+  /** Beranda's sections (Ringkasan, Laporan), first on the page. */
+  readonly sections?: ReactNode;
 }
 
 /** How many points to look at the card shows before "N lagi". */
@@ -79,6 +81,7 @@ export function BerandaScreen({
   onAsk,
   onOpen,
   onOpenSummary,
+  sections,
   visit,
 }: BerandaScreenProps): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
@@ -166,6 +169,7 @@ export function BerandaScreen({
       testID="beranda-screen"
     >
       <View style={styles.page}>
+        {sections}
         {'summary' in summary.state ? (
           <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
         ) : null}

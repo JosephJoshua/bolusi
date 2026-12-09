@@ -1156,6 +1156,32 @@ Agreed with the owner on 2026-12-09.
   monthly withholding from the TER table, the yearly total for the A1 slip; no
   e-Bupot filing.
 
+## Laporan and Pembukuan (2026-12-09)
+
+Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the
+server from what the stores already record, never kept on a device.
+
+- Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
+  and kategori; Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
+  differences, stock corrections per person); Stok (value, slow movers, losses); Uang (payment method
+  mix, Bayar nanti still owed and supplier debt by age). Any period beside the one before; every
+  figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.
+  Reports need internet.
+- One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
+  modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim
+  margin.
+- What the stores do not record is entered through guided forms, never debit or credit: opening
+  balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
+  taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca
+  saldo) with its Excel file; there are no free-form journal entries.
+- Tutup bulan: from the 5th of the next month the owner closes a month with the approval PIN and its
+  figures stay fixed. A later record for a closed month lands in the next open month as "Koreksi
+  bulan lalu". Reopening needs the PIN and is logged.
+- Tax is optional and off by default. The owner sets the business form (perorangan, CV or PT) and
+  whether it is PKP. Omzet dan PPh final gives the month's 0.5% (PP 20/2026 made it permanent for
+  individuals) with an Excel file; PPN and e-Faktur only when PKP. Sales commission and BPJS stay
+  optional as well.
+
 ## Blocking a lost device (2026-11-25)
 
 - Pengaturan › Perangkat (phone and PC) lists the store's devices with their last

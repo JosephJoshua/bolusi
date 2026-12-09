@@ -131,6 +131,7 @@ import {
   type AiFindingVerdict,
   type ChartSpec,
   type OverviewPeriod,
+  type ReportId,
   type HandoffAsk,
   type HandoffPageLabels,
   type MediaRef,
@@ -1287,6 +1288,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
       overviewFor(userId).overview(period, storeId),
+    'assistant.report': (
+      userId: string,
+      report: ReportId,
+      range: { readonly from: string; readonly to: string },
+      storeId: string | null,
+    ) => overviewFor(userId).report(report, range, storeId),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.
