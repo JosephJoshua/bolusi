@@ -886,6 +886,7 @@
     "low": "{count} hampir habis",
     "open": {
       "kas": "Buka Kas",
+      "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",

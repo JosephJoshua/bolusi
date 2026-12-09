@@ -1168,6 +1168,7 @@ const source = {
         low: '{count} hampir habis',
         open: {
           kas: 'Buka Kas',
+          kasAt: 'Buka Kas {store}',
           board: 'Buka Servisan',
           late: 'Lihat yang terlambat',
           parts: 'Buka Barang',
@@ -2600,6 +2601,7 @@ export const resources = {
           low: '{count} running low',
           open: {
             kas: 'Open Kas',
+            kasAt: 'Open Kas at {store}',
             board: 'Open Servisan',
             late: 'See the late ones',
             parts: 'Open Barang',

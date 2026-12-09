@@ -116,12 +116,19 @@ export interface KasPageProps {
    * money sits, nothing of a drawer, which is worked on that store's own devices.
    */
   readonly visiting?: boolean | undefined;
+  /** Opens on where the money sits (a Beranda money card), not the day of a drawer. */
+  readonly onPositions?: boolean | undefined;
 }
 
-export function KasPage({ now, open, visiting = false }: KasPageProps): React.JSX.Element {
+export function KasPage({
+  now,
+  open,
+  visiting = false,
+  onPositions = false,
+}: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
-  const [picked, setTab] = useState<KasTab>('today');
+  const [picked, setTab] = useState<KasTab>(onPositions ? 'positions' : 'today');
   const [task, setTask] = useState<Task | null>(null);
   usePlaceOpen(open, (prefill) => setTask({ kind: 'move', prefill }));
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.

@@ -14,7 +14,12 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { formatTime, t } from '@bolusi/i18n';
-import { useLatestSummary, useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
+import {
+  useLatestSummary,
+  useOverview,
+  useSavedCharts,
+  type VisitStore,
+} from '@bolusi/modules/screen-kit';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   Banner,
@@ -55,8 +60,11 @@ export function BerandaPage({
   readonly assistant?: AssistantControls | undefined;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
-  /** Opens the list a card of this PC's store comes from, or the part it names. */
-  readonly onOpen: (place: OverviewPlace, partId: string | null) => void;
+  /**
+   * Opens the list a card comes from, or the part it names; another store's Kas opens as a visit to
+   * that store (`store`).
+   */
+  readonly onOpen: (place: OverviewPlace, partId: string | null, store: VisitStore | null) => void;
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
 }): React.JSX.Element {
@@ -196,14 +204,13 @@ export function BerandaPage({
                       : 'basis-full',
                   )}
                   action={
-                    card.place === null ? null : (
+                    card.place === null || card.openLabel === null ? null : (
                       <Button
                         variant="text"
-                        label={t(`auth.overview.open.${card.place}`, {
-                          part: card.part?.name ?? '',
-                        })}
+                        label={card.openLabel}
                         onClick={() => {
-                          if (card.place !== null) onOpen(card.place, card.part?.id ?? null);
+                          if (card.place !== null)
+                            onOpen(card.place, card.part?.id ?? null, card.store);
                         }}
                         data-testid={`${TEST_ID}.card.${card.id}.open`}
                       />

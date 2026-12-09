@@ -18,7 +18,13 @@ import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assista
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
-import { useLatestSummary, useOverview, useSavedCharts } from '@bolusi/modules/screen-kit';
+import {
+  useLatestSummary,
+  useOverview,
+  useSavedCharts,
+  type StoreSwitch,
+  type VisitStore,
+} from '@bolusi/modules/screen-kit';
 import { OVERVIEW_PERIODS, type OverviewPeriod } from '@bolusi/schemas';
 import {
   AppShell,
@@ -51,8 +57,13 @@ export interface BerandaScreenProps {
   readonly avatar: ReactNode;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
-  /** Opens the list a card of this device's store comes from, or the part it names. */
-  readonly onOpen: (place: OverviewPlace, partId: string | null) => void;
+  /**
+   * Opens the list a card comes from, or the part it names; another store's Kas opens as a visit to
+   * that store (`store`).
+   */
+  readonly onOpen: (place: OverviewPlace, partId: string | null, store: VisitStore | null) => void;
+  /** Another store being opened from a card, or why it did not open. */
+  readonly visit?: Pick<StoreSwitch, 'opening' | 'problem' | 'dismiss'> | undefined;
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
 }
@@ -68,6 +79,7 @@ export function BerandaScreen({
   onAsk,
   onOpen,
   onOpenSummary,
+  visit,
 }: BerandaScreenProps): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
   const summary = useLatestSummary<LatestSummary, ChartsFailure>(ai.latestSummary);
@@ -97,7 +109,21 @@ export function BerandaScreen({
       syncChip={syncChip}
       avatar={avatar}
       banner={
-        failure === null ? undefined : (
+        visit?.problem != null ? (
+          <Banner
+            variant={visit.problem === 'offline' ? 'warning' : 'danger'}
+            message={t(visit.problem === 'offline' ? 'core.stores.offline' : 'core.stores.failed')}
+            actionLabel={t('core.action.close')}
+            onAction={visit.dismiss}
+            testID="beranda-visit-problem"
+          />
+        ) : visit?.opening != null ? (
+          <Banner
+            variant="info"
+            message={t('core.stores.opening')}
+            testID="beranda-visit-opening"
+          />
+        ) : failure === null ? undefined : (
           <Banner
             variant={failure === 'offline' ? 'warning' : 'danger'}
             message={
@@ -186,12 +212,14 @@ export function BerandaScreen({
                 aside={card.aside}
                 legend={card.legend}
                 footer={
-                  card.place === null ? null : (
+                  card.place === null || card.openLabel === null ? null : (
                     <TextButton
-                      label={t(`auth.overview.open.${card.place}`, { part: card.part?.name ?? '' })}
+                      label={card.openLabel}
                       onPress={() => {
-                        if (card.place !== null) onOpen(card.place, card.part?.id ?? null);
+                        if (card.place !== null)
+                          onOpen(card.place, card.part?.id ?? null, card.store);
                       }}
+                      disabled={visit?.opening != null}
                       edge="start"
                       testID={`beranda-open-${card.id}`}
                     />
