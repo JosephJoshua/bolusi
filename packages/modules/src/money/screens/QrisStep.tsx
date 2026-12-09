@@ -10,7 +10,6 @@ import { formatMoney, formatTime } from '@bolusi/i18n';
 import type { QrisCharge } from '@bolusi/schemas';
 import {
   Banner,
-  Button,
   color,
   numeric,
   OutcomeState,
@@ -66,16 +65,19 @@ export function QrisStep({
   const { width } = useWindowDimensions();
   const amount = formatMoney(open.body.amount);
   const qrSize = Math.min(QR_MAX, Math.min(width, size.contentMax) - space.lg * 2);
+  const testMode = state.kind === 'waiting' && state.charge.environment === 'test';
   const primary =
-    state.kind === 'paid'
-      ? { label: tm('money.qris.done'), onPress: onClose }
-      : state.kind === 'cancelled'
-        ? { label: tm('money.qris.close'), onPress: onClose }
-        : state.kind === 'expired'
-          ? { label: tm('money.qris.renew'), onPress: onRenew }
-          : state.kind === 'failed'
-            ? { label: tm('money.qris.retry'), onPress: view.retry }
-            : null;
+    testMode && canSimulate
+      ? { label: tm('money.qris.simulate'), onPress: view.simulate }
+      : state.kind === 'paid'
+        ? { label: tm('money.qris.done'), onPress: onClose }
+        : state.kind === 'cancelled'
+          ? { label: tm('money.qris.close'), onPress: onClose }
+          : state.kind === 'expired'
+            ? { label: tm('money.qris.renew'), onPress: onRenew }
+            : state.kind === 'failed'
+              ? { label: tm('money.qris.retry'), onPress: view.retry }
+              : null;
 
   return (
     <FlowScreen
@@ -84,12 +86,17 @@ export function QrisStep({
       onBack={onClose}
       primaryLabel={primary?.label}
       onPrimary={primary?.onPress}
-      busy={false}
+      busy={view.simulating}
       errorCode={null}
       onClearError={() => undefined}
       testID={testID}
     >
       {/* Read out when the QR turns paid, expired or failed. */}
+      {testMode ? (
+        <View style={styles.test}>
+          <Banner variant="info" message={tm('money.qris.testMode')} />
+        </View>
+      ) : null}
       <View accessibilityLiveRegion="polite">
         {state.kind === 'creating' || state.kind === 'waiting' ? (
           <View style={styles.centre} testID={`${testID}.${state.kind}`}>
@@ -112,43 +119,30 @@ export function QrisStep({
               {tm(state.kind === 'waiting' ? 'money.qris.scan' : 'money.qris.creating')}
             </Text>
             {state.kind === 'waiting' ? (
-              <Text
-                style={state.reconnecting ? styles.warning : styles.muted}
-                testID={`${testID}.status`}
-              >
-                {state.reconnecting
-                  ? tm('money.qris.reconnecting')
-                  : tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
-              </Text>
+              <View style={styles.status} testID={`${testID}.status`}>
+                <ActivityIndicator
+                  size="small"
+                  color={state.reconnecting ? color.warning : color.textMuted}
+                />
+                <Text style={state.reconnecting ? styles.warning : styles.muted}>
+                  {state.reconnecting
+                    ? tm('money.qris.reconnecting')
+                    : tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
+                </Text>
+              </View>
             ) : null}
+            {view.simulateFailure === null ? null : (
+              <Text style={styles.warning}>{tm(QRIS_FAILURE_KEY[view.simulateFailure])}</Text>
+            )}
             {state.kind === 'waiting' ? (
-              <TextButton
-                label={tm('money.qris.cancelQr')}
-                tone="danger"
-                onPress={onCancel}
-                testID={`${testID}.cancelQr`}
-              />
-            ) : null}
-            {state.kind === 'waiting' && state.charge.environment === 'test' ? (
-              <View style={styles.test}>
-                <Banner variant="info" message={tm('money.qris.testMode')} />
-                {canSimulate ? (
-                  <View style={styles.centre}>
-                    <Button
-                      label={tm('money.qris.simulate')}
-                      variant="secondary"
-                      size="compact"
-                      disabled={view.simulating}
-                      onPress={view.simulate}
-                      testID={`${testID}.simulate`}
-                    />
-                    {view.simulateFailure === null ? null : (
-                      <Text style={styles.warning}>
-                        {tm(QRIS_FAILURE_KEY[view.simulateFailure])}
-                      </Text>
-                    )}
-                  </View>
-                ) : null}
+              // Apart from the QR: giving up on it is not the next step.
+              <View style={styles.cancel}>
+                <TextButton
+                  label={tm('money.qris.cancelQr')}
+                  tone="danger"
+                  onPress={onCancel}
+                  testID={`${testID}.cancelQr`}
+                />
               </View>
             ) : null}
           </View>
@@ -220,5 +214,7 @@ const styles = StyleSheet.create({
   body: { ...type.body, color: color.text, textAlign: 'center' },
   muted: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
   warning: { ...type.bodySm, color: color.warning, textAlign: 'center' },
-  test: { alignSelf: 'stretch', gap: space.md, marginTop: space.sm },
+  test: { marginBottom: space.md },
+  status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  cancel: { marginTop: space.lg },
 });
