@@ -20,12 +20,18 @@ import {
   type MediaStatusResponse,
   type MediaTransportPort,
 } from '@bolusi/core';
+import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
 export interface MediaTransportConfig {
   /** Base URL of the server, no trailing slash (e.g. `https://api.example.com`). */
   readonly baseUrl: string;
   /** The `bdt_`-prefixed device token (api/02-auth §3/§8), read at call time — never cached here. */
   readonly deviceToken: () => Promise<string | null>;
+  /**
+   * The signed-in person's session while they read more here than the device holds: a download
+   * sends it, so a photo of a record only they may read reaches them (server routes/media.ts).
+   */
+  readonly personSession?: () => string | null;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
 }
@@ -133,9 +139,13 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaTr
     },
 
     async download(mediaId): Promise<Uint8Array> {
+      const person = config.personSession?.() ?? null;
       const response = await doFetch(`${config.baseUrl}/v1/media/${mediaId}`, {
         method: 'GET',
-        headers: await authHeaders(),
+        headers: {
+          ...(await authHeaders()),
+          ...(person === null ? {} : { [PERSON_SESSION_HEADER]: person }),
+        },
       });
       if (!response.ok) throw await toTransportError(response);
       return new Uint8Array(await response.arrayBuffer());

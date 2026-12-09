@@ -95,6 +95,8 @@ import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { LocalDiskBlobStore, streamToBytes, type BlobStore } from '../media/blob-store.js';
+import { mayReadMedia } from '../media/reads.js';
+import { personalDeviceReadSet } from '../sync/read-set.js';
 import { resolveMediaStorageDir } from '../media/config.js';
 import { appendAudit } from '../identity/audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
@@ -216,14 +218,25 @@ export function createAiRouter(deps: ServerDeps) {
       });
       const media = await db
         .selectFrom('media')
-        .select(['storeId', 'status', 'mimeType', 'storageKey'])
+        .select(['id', 'deviceId', 'storeId', 'status', 'mimeType', 'storageKey'])
         .where('id', '=', mediaId)
         .executeTakeFirst();
       if (
         media === undefined ||
         media.status !== 'complete' ||
         media.storageKey === null ||
-        (media.storeId !== null && media.storeId !== storeId)
+        (media.storeId !== null && media.storeId !== storeId) ||
+        // A photo just taken here, or one a change the asker may read names (media/reads.ts).
+        !(await mayReadMedia(db, deps.readScope, media, {
+          deviceId: device.deviceId,
+          readSet: await personalDeviceReadSet(
+            db,
+            tenantId,
+            acting.userId,
+            storeId,
+            deps.readScope,
+          ),
+        }))
       ) {
         throw new ApiError('NOT_FOUND');
       }

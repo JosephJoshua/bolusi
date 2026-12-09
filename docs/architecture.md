@@ -155,6 +155,11 @@ fails a build, a boot or a test rather than waiting for review:
   phone writes nothing more. When the set shrinks, the device drops those pulled ops
   and re-folds; when it grows, it catches up on the older ones. `null` is for records
   every device needs (sign-in, PIN, device).
+- Photos and videos follow the same reads: each accepted op notes the media it names
+  (`media_reads`), and `GET /v1/media/:id` and Tanya AI's paper reads serve an item
+  only to a reader that may read one of those op types (the device's read set, plus the
+  signed-in person's extra when the download sends their `bps_` session), or to the
+  device that uploaded it before any op names it (`apps/server/src/media/reads.ts`).
 - Someone who may read more than the device holds (an owner on the counter PC) gets
   the rest only while signed in: the server checks their PIN (`POST
 /v1/sync/person-session`, a `bps_` token bound to device and person), and their

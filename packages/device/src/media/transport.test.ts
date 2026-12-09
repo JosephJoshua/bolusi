@@ -196,6 +196,27 @@ describe('endpoints (api/03 §3)', () => {
     const transport = transportWith(fetchMock as unknown as typeof fetch);
     expect(Array.from(await transport.download('m-1'))).toEqual([1, 2, 3]);
   });
+
+  it('download carries the signed-in person’s session when they read more than the device', async () => {
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array([1]), { status: 200 }));
+    let session: string | null = null;
+    const transport = createFetchMediaTransport({
+      baseUrl: BASE,
+      deviceToken: () => Promise.resolve('bdt_token'),
+      personSession: () => session,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    await transport.download('m-1');
+    session = 'bps_owner';
+    await transport.download('m-2');
+    const headersOf = (n: number) =>
+      (fetchMock.mock.calls[n] as unknown as [string, RequestInit])[1].headers as Record<
+        string,
+        string
+      >;
+    expect(headersOf(0)['X-Person-Session']).toBeUndefined();
+    expect(headersOf(1)['X-Person-Session']).toBe('bps_owner');
+  });
 });
 
 describe('matchesServerHash — api/03 §3.5s ETag/If-None-Match, the only wire path to the server hash', () => {

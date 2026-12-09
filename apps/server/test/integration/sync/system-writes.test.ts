@@ -15,7 +15,8 @@ import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
-import { buildStockPricing } from '../../../src/sync/stock-pricing.js';
+import { buildSystemWrites } from '../../../src/sync/system-writes.js';
+import { SERVER_FOLLOW_UPS } from '@bolusi/modules';
 import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
@@ -103,7 +104,8 @@ async function store(seed: number, withKey = true) {
     projections: base.projections,
     ...(withKey
       ? {
-          priceStock: buildStockPricing({
+          systemWrites: buildSystemWrites({
+            followUps: SERVER_FOLLOW_UPS,
             keyStore: { getSystemSigner: () => sign },
             registry: base.opRegistry,
             crypto: serverCryptoPort,

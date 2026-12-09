@@ -862,6 +862,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       transport: createFetchMediaTransport({
         baseUrl: deps.apiBaseUrl,
         deviceToken: loadDeviceToken,
+        personSession: () => app?.person.readingSession() ?? null,
         ...fetchOptions,
       }),
       ...mediaFiles,

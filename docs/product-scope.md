@@ -339,6 +339,11 @@ Agreed with the owner after reviewing what the repair release still lacks.
   days count from when it was last marked repaired, or cancelled. Once flagged, an
   owner may let the phone go ("Lepas HP", Joseph 2026-12-01): a reason and a photo,
   final, nothing charged, a DP stays with the store (`repair.device_released`).
+  The server then charges that DP to its own revenue account ("DP hangus",
+  `kept_deposit_revenue`), so it counts as income instead of money paid ahead; a
+  DP an owner gives back or cancels later takes the charge down with it. A lost
+  phone's DP is owed back and goes back through Kas. A repair's price and a cancel
+  fee count as income when they are charged at handover.
 - **Lost phones and cancels taken back (Joseph, 2026-12-08):** an owner closes a
   servisan whose phone is truly gone ("HP hilang": stolen, handed to the wrong
   person) while it is in the store or flagged "Tidak ditemukan": a required reason
