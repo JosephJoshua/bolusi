@@ -122,6 +122,7 @@
     "price": "Harga"
   },
   "checkout": {
+    "changeLine": "Kembalian {amount}",
     "title": "Pembayaran",
     "items": "Barang",
     "addMore": "Tambah barang",
@@ -171,8 +172,8 @@
     "newTitle": "Pelanggan baru",
     "name": "Nama",
     "phone": "Nomor HP",
-    "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib memiliki nomor HP.",
-    "phoneInvalid": "Nomor HP ini belum benar.",
+    "phoneHint": "Wajib untuk pelanggan Reseller, Grosir, atau yang boleh bon.",
+    "phoneInvalid": "Periksa lagi nomor HP ini, contohnya 0812 3456 7890.",
     "save": "Simpan dan pilih"
   },
   "held": {
@@ -261,7 +262,7 @@
     "sampleItem": "Contoh barang",
     "sampleMethod": "Tunai",
     "noPrinter": "Printer struk belum dipilih.",
-    "number": "No.",
+    "number": "No. struk",
     "greeting": "Halo {name},",
     "openSettings": "Buka pengaturan",
     "subtotal": "Subtotal",

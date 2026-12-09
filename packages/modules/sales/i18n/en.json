@@ -122,6 +122,7 @@
     "price": "Price"
   },
   "checkout": {
+    "changeLine": "Change {amount}",
     "title": "Payment",
     "items": "Items",
     "addMore": "Add items",
@@ -171,8 +172,8 @@
     "newTitle": "New customer",
     "name": "Name",
     "phone": "Phone number",
-    "phoneHint": "Optional. Reseller, Grosir and bon customers need a phone number.",
-    "phoneInvalid": "This phone number is not valid.",
+    "phoneHint": "Needed for Reseller, Grosir or bon customers.",
+    "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
     "save": "Save and pick"
   },
   "held": {
@@ -261,7 +262,7 @@
     "sampleItem": "Sample item",
     "sampleMethod": "Cash",
     "noPrinter": "No receipt printer chosen yet.",
-    "number": "No.",
+    "number": "Receipt no.",
     "greeting": "Hello {name},",
     "openSettings": "Open settings",
     "subtotal": "Subtotal",

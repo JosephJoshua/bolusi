@@ -110,6 +110,7 @@ export const SALES_KEYS = [
   'sales.checkout.remove',
   'sales.checkout.each',
   'sales.checkout.total',
+  'sales.checkout.changeLine',
   'sales.checkout.payment',
   'sales.checkout.noPrice',
   'sales.checkout.overStock',

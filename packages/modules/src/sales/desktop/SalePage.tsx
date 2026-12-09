@@ -36,11 +36,12 @@ import {
   typingInField,
 } from '../../screen-kit/desktop/index.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
-import { heldSummary, heldWhen } from '../held.js';
+import { heldLines, heldWhen } from '../held.js';
 import { tsales } from '../i18n.js';
 import {
   qtyInCart,
   saleHintKey,
+  saleNextStep,
   useSale,
   useNewCustomer,
   useSaleCustomers,
@@ -377,6 +378,7 @@ function CartPane({
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
   const [discounting, setDiscounting] = useState(false);
+  const next = saleNextStep(sale);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.done !== null) {
     return (
@@ -544,11 +546,10 @@ function CartPane({
           {tsales(saleHintKey(sale))}
         </p>
         <Button
-          // A discount still to be asked for is the cart's next step: asking takes the save's place.
-          label={tsales(sale.discount.needsAsk ? 'sales.discount.ask' : 'sales.checkout.save')}
+          label={next.label}
           variant="primary"
-          onClick={sale.discount.needsAsk ? sale.discount.ask : sale.submit}
-          disabled={!sale.discount.needsAsk && !sale.ready}
+          onClick={next.run}
+          disabled={next.disabled}
           busy={sale.runner.busy || sale.discount.runner.busy}
           className="w-full"
           data-testid={`${pane}.save`}
@@ -618,10 +619,8 @@ function HeldDialog({
               data-testid={`${dialog}.${cart.key}`}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-body font-semibold text-text">
-                  {cart.customer?.name ?? tsales('sales.customers.anyone')}
-                </span>
-                <span className="text-small text-text-muted">{heldSummary(cart)}</span>
+                <span className="text-body font-semibold text-text">{heldLines(cart).title}</span>
+                <span className="text-small text-text-muted">{heldLines(cart).detail}</span>
                 {cart.checkout === null ? null : (
                   <span className="text-small text-text-muted">
                     {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}

@@ -11,13 +11,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import { useCashDrawer } from '../money/drawers.js';
+import { tm } from '../money/i18n.js';
 import {
   newPaymentLine,
   paymentEntry,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
-import { useQrisCheckout, type QrisCheckout } from '../money/qris-hooks.js';
+import { qrAmountOk, useQrisCheckout, type QrisCheckout } from '../money/qris-hooks.js';
 import { canSimulateQris, type QrisPort } from '../money/qris.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
@@ -28,7 +29,7 @@ import { useActionRunner, type ActionRunner, type QueryState } from '../screen-k
 import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
 import { categoryName } from './category-settings.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY, SALES_DOCUMENT_KIND } from './constants.js';
-import type { SalesKey } from './i18n.js';
+import { tsales, type SalesKey } from './i18n.js';
 import type {
   CategoryPrice,
   CustomerTermsRow,
@@ -117,6 +118,11 @@ export interface Sale {
     readonly qrisPort: QrisPort | undefined;
     /** Test mode: whoever manages the methods may have Xendit pay a QR. */
     readonly canSimulate: boolean;
+    /**
+     * The QR line to show next, when showing it is all that is left to do: the cart's main button
+     * then shows it. Null otherwise.
+     */
+    readonly nextQr: string | null;
   };
   /**
    * Money came in, or may still come in, by QR for this cart: it cannot be emptied, and its total
@@ -315,6 +321,18 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     qris.blocking,
   );
   const heldByQr = paidByQr > 0 || qris.pending > 0 || qris.blocking > 0;
+  const qrProblems = Object.entries(entry.problems);
+  const nextQr =
+    discountReady &&
+    total !== null &&
+    qris.open === null &&
+    qris.blocking === 0 &&
+    entry.overpaid === 0 &&
+    qrProblems.length > 0 &&
+    qrProblems.every(([, problem]) => problem === 'qr')
+      ? (paymentLines.find((line) => entry.problems[line.key] === 'qr' && qrAmountOk(line))?.key ??
+        null)
+      : null;
   const paidUp = paidUpByQr(total, paidByQr, checkout?.total ?? null);
 
   const ready =
@@ -518,6 +536,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
       entry,
       qris: { ...qris, show },
       paidByQr,
+      nextQr,
       qrisPort: money.qris,
       canSimulate: canSimulateQris(runtime.hasPermission),
     },
@@ -697,4 +716,23 @@ export function useNewCustomer(
         });
     },
   };
+}
+
+/**
+ * The checkout's main button: what is left to do. A discount still to be asked for, then a QR still
+ * to be shown, take the save's place; else it saves once everything is in.
+ */
+export function saleNextStep(sale: Sale): {
+  readonly label: string;
+  readonly run: () => void;
+  readonly disabled: boolean;
+} {
+  if (sale.discount.needsAsk) {
+    return { label: tsales('sales.discount.ask'), run: sale.discount.ask, disabled: false };
+  }
+  const qr = sale.payment.nextQr;
+  if (qr !== null) {
+    return { label: tm('money.qris.show'), run: () => sale.payment.qris.show(qr), disabled: false };
+  }
+  return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
 }
