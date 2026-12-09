@@ -189,8 +189,11 @@ export function BerandaPage({
                   className={clsx(
                     'min-w-0',
                     // Wide enough that a title and its action share one line, so the totals of
-                    // cards side by side stay level.
-                    card.figure.days === null ? 'flex-[1_1_26rem]' : 'basis-full',
+                    // cards side by side stay level. Laba rugi, whose action names a part, takes a
+                    // row of its own.
+                    card.figure.days === null && card.id !== 'profit'
+                      ? 'flex-[1_1_26rem]'
+                      : 'basis-full',
                   )}
                   action={
                     card.place === null ? null : (

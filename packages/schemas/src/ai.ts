@@ -250,6 +250,7 @@ export const AI_MEASURES = [
   'inventory.low',
   'money.profit',
   'inventory.unpriced',
+  'purchasing.gudangOwed',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -754,6 +755,7 @@ export const OVERVIEW_CARDS = [
   'costs',
   'used',
   'owed',
+  'gudang',
   'profit',
 ] as const;
 export type OverviewCardId = (typeof OVERVIEW_CARDS)[number];

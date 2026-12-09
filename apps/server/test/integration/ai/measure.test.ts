@@ -1688,6 +1688,149 @@ test('what is owed to suppliers is each bill less what paid it by then, and what
   expect(managerView.body).toMatchObject({ stores: [], total: 0 });
 });
 
+test('what each store owes the Gudang is its arrivals at harga kirim less what it paid, on Beranda when some', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, storeB, device, manager } = await setup();
+  const owner = p.ownerUserId;
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const overview = async () => {
+    const res = await h.app.request('http://srv.test/v1/ai/overview', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerDevice.token}`,
+        ...(await asPerson(h, ownerDevice.token, owner)),
+      },
+      body: JSON.stringify({ period: 'today' }),
+    });
+    return (await res.json()) as OverviewRes;
+  };
+  // No Gudang in the business: no card, nothing owed.
+  expect((await overview()).cards.map((card) => card.id)).not.toContain('gudang');
+  await h.idb.db
+    .updateTable('stores')
+    .set({ kind: 'warehouse' })
+    .where('id', '=', storeB)
+    .execute();
+  const itemId = uuidv7(NOV30);
+  await h.idb.db
+    .insertInto('inventoryItems')
+    .values({
+      id: itemId,
+      tenantId: p.tenantId,
+      name: 'LCD iPhone 11',
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: String(NOV30),
+      createdBy: owner,
+      updatedAt: String(NOV30),
+      updatedBy: owner,
+    })
+    .execute();
+  let n = 0;
+  /** A Kiriman from the Gudang that came in at storeA: `priced` pieces at harga kirim, the rest not yet. */
+  const arrival = async (at: number, qty: number, unitCost: number | null, voided = false) => {
+    n += 1;
+    const transferId = uuidv7(at + n);
+    const arrivalId = uuidv7(at + n + 100);
+    const movementId = uuidv7(at + n + 200);
+    await h.idb.db
+      .insertInto('inventoryTransfers')
+      .values({
+        id: transferId,
+        tenantId: p.tenantId,
+        storeId: storeB,
+        toStoreId: storeA,
+        transferNumber: `TR-G-000${String(n)}`,
+        sentBy: owner,
+        sentAt: String(at - HOUR),
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('inventoryTransferArrivals')
+      .values({
+        id: arrivalId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        transferId,
+        userId: manager,
+        at: String(at),
+        voidedAt: voided ? String(at + HOUR) : null,
+        voidedBy: voided ? owner : null,
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: movementId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind: 'received',
+        qty,
+        at: String(at),
+        userId: manager,
+        useKind: 'transfer_arrival',
+        useId: arrivalId,
+      })
+      .execute();
+    if (unitCost !== null) {
+      await h.idb.db
+        .insertInto('inventoryCosts')
+        .values({
+          movementId,
+          tenantId: p.tenantId,
+          storeId: storeA,
+          itemId,
+          unitCost: String(unitCost),
+          userId: owner,
+          at: String(at),
+        })
+        .execute();
+    }
+  };
+  const pay = (amount: number, at: number, voided = false) =>
+    h.idb.db
+      .insertInto('purchasingGudangPayments')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        gudangId: storeB,
+        amount: String(amount),
+        source: 'owner',
+        createdBy: owner,
+        createdAt: String(at),
+        voidedAt: voided ? String(at) : null,
+        voidedBy: voided ? owner : null,
+      })
+      .execute();
+  // 3 at Rp 200.000 and 2 not priced yet; a voided arrival and a cancelled payment count nothing.
+  await arrival(NOV30 - 2 * 24 * HOUR, 3, 200_000);
+  await arrival(NOV30 - 24 * HOUR, 2, null);
+  await arrival(NOV30 - 24 * HOUR, 5, 100_000, true);
+  await pay(250_000, NOV30 - 24 * HOUR);
+  await pay(999_000, NOV30 - 24 * HOUR, true);
+  // Came in after the day asked: not yet owed then.
+  await arrival(NOV30 + 30 * 24 * HOUR, 1, 50_000);
+  const ask = (by: string, userId = owner, token = ownerDevice.token) =>
+    measure(token, userId, {
+      measure: 'purchasing.gudangOwed',
+      from: '2026-11-30',
+      to: '2026-11-30',
+      by,
+    });
+  const owed = await ask('store');
+  expect(owed.status).toBe(200);
+  expect(owed.body).toMatchObject({ unit: 'rupiah', snapshot: true, total: 350_000 });
+  expect(owed.body.rows).toStrictEqual([{ key: storeA, label: 'Sorong Kota', value: 350_000 }]);
+  // The Beranda card lists it by store; a Manajer does not read the stores' buying.
+  const card = (await overview()).cards.find((one) => one.id === 'gudang');
+  expect(card?.current.total).toBe(350_000);
+  expect((await ask('total', manager, device.token)).body).toMatchObject({ stores: [], total: 0 });
+});
+
 test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {
   h.clock.set(NOV30);
   const { p, storeA, storeB, device, manager, cashier } = await setup();

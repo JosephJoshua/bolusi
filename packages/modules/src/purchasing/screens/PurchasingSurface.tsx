@@ -776,11 +776,11 @@ export function PurchasingSurface({
         return (
           <RestockStep
             chrome={chrome}
-            onDone={(count) => {
+            onDone={(done) => {
               // The drafts wait among the running orders, to check and send.
               setFilter('open');
               setView({ kind: 'list' });
-              toast?.({ message: tp('purchasing.restock.done', { count }) });
+              toast?.({ message: done });
             }}
             onCancel={() => setView({ kind: 'list' })}
           />

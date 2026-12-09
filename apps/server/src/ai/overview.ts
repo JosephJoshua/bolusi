@@ -33,6 +33,8 @@ interface CardDef {
    * month (Laba rugi: a store's month is what an owner judges it by).
    */
   readonly monthly?: true;
+  /** A card left out while its figure is nothing: what stores owe a Gudang, in a business without one. */
+  readonly onlyWhenSome?: true;
 }
 
 /** Money and work over days draw a line per day; today alone splits by store. */
@@ -69,6 +71,14 @@ const CARDS: readonly CardDef[] = [
     by: () => 'supplier',
     compares: false,
     aside: 'purchasing.overdue',
+  },
+  // What each store still owes the Gudang for Kiriman at harga kirim, beside the suppliers' bills.
+  {
+    id: 'gudang',
+    measure: 'purchasing.gudangOwed',
+    by: () => 'store',
+    compares: false,
+    onlyWhenSome: true,
   },
   // Each store's month line by line once it is the only one, with the parts still unpriced.
   {
@@ -172,6 +182,7 @@ export async function overviewCards(
       ...stores,
     });
     if (current === null) continue;
+    if (card.onlyWhenSome === true && current.rows.length === 0) continue;
     const previous = card.compares
       ? await count({ measure: card.measure, by, ...cardDays.before, ...stores })
       : null;

@@ -15,6 +15,8 @@ import {
 import { tp } from '../i18n.js';
 import {
   restockCaption,
+  restockGroupCaption,
+  restockSaveLabel,
   useMakeRestockDrafts,
   useRestockPlan,
   type RestockLine,
@@ -22,8 +24,8 @@ import {
 
 export interface RestockStepProps {
   readonly chrome: ScreenChrome;
-  /** Gets how many drafts were made. */
-  readonly onDone: (count: number) => void;
+  /** Gets what to say about the drafts saved. */
+  readonly onDone: (done: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
@@ -44,7 +46,7 @@ export function RestockStep({
       title={tp('purchasing.restock.title')}
       help={tp('purchasing.restock.lead')}
       onBack={onCancel}
-      primaryLabel={tp('purchasing.restock.save', { count })}
+      primaryLabel={restockSaveLabel(plan)}
       onPrimary={() => plan !== null && make(plan.groups)}
       primaryDisabled={count === 0}
       primaryHint={count === 0 ? tp('purchasing.restock.none') : undefined}
@@ -66,6 +68,11 @@ export function RestockStep({
                 first={index === 0}
                 testID={`${testID}.group.${group.supplierId}`}
               >
+                {restockGroupCaption(group) === null ? null : (
+                  <Text style={styles.muted} testID={`${testID}.group.${group.supplierId}.draft`}>
+                    {restockGroupCaption(group)}
+                  </Text>
+                )}
                 <Lines lines={group.lines} testID={`${testID}.group.${group.supplierId}`} />
               </Section>
             ))}
