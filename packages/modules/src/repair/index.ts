@@ -1,5 +1,6 @@
 // The `repair` module's platform-free public surface (manifest, data types, search helpers).
 export { repairModule, repairModuleManifest } from './manifest.js';
+export { placesAt, type StorePlaces } from './places.js';
 export * from './constants.js';
 export * from './intake-options.js';
 export * from './options-editor.js';

@@ -32,7 +32,7 @@ import {
   randomBytes as prngBytes,
   nodeColumnAead,
 } from '@bolusi/test-support';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { SignedOperation, StoreKind } from '@bolusi/schemas';
 import { act } from 'react';
 
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
@@ -552,6 +552,8 @@ export function fakeAppState(initial: AppStatus = 'active'): FakeAppState {
  * PRODUCTION functions — this test exercises the same code `index.ts` wires.
  */
 export interface MountOptions {
+  /** What the device's store is; a shop unless a test opens it at a Gudang. */
+  readonly storeKind?: StoreKind;
   /**
    * The clock `SessionManager` measures the idle deadline against (api/02-auth §6.4). Defaults to
    * the FIXED one, so every pre-task-133 test behaves exactly as before; an idle-lock test passes an
@@ -668,6 +670,7 @@ export async function mountRoot(
           deviceId: app.deviceId ?? '',
           deviceName: 'Konter Depan',
           storeName: 'Servis Ponsel Maju',
+          storeKind: options.storeKind ?? 'store',
           tenantName: 'Maju Group',
           platform: 'android',
           appVersion: '0.0.0-test',

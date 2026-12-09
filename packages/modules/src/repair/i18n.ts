@@ -20,6 +20,7 @@ export const REPAIR_KEYS = [
   'repair.bulk.assigned',
   'repair.attention.title',
   'repair.attention.searchHint',
+  'repair.attention.searchHintGudang',
   'repair.attention.filter.kind',
   'repair.attention.wrongGrades',
   'repair.partGrade.title',

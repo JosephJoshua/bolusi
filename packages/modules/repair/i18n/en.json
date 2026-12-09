@@ -1131,6 +1131,7 @@
       "value": "Amount"
     },
     "searchHint": "Search ticket, customer or requester",
+    "searchHintGudang": "Search requests or who asked",
     "filter": {
       "kind": "Type"
     },

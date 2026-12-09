@@ -1131,6 +1131,7 @@
       "value": "Jumlah"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
+    "searchHintGudang": "Cari permintaan atau peminta",
     "filter": {
       "kind": "Jenis"
     },

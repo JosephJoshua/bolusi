@@ -26,6 +26,7 @@ import { SafeAreaInsetsContext, type EdgeInsets } from 'react-native-safe-area-c
 import { Linking, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
 
 import { ToastHost } from './src/shell/ToastHost.js';
+import { NothingHere } from './src/screens/NothingHere.js';
 import { NotesHome } from './src/screens/notes/NotesHome.js';
 import { RepairSettingsRoute } from './src/screens/repair/RepairSettingsRoute.js';
 import { RepairHome, type RepairOpenTarget } from './src/screens/repair/RepairHome.js';
@@ -144,6 +145,7 @@ import {
   opensAttention,
   parseIntakeDraft,
   parseRepairDraft,
+  placesAt,
   repairAbilities,
   repairSettingsAccess,
   startedByOther,
@@ -981,8 +983,9 @@ export default function App(props: AppProps): React.JSX.Element {
     const repair = props.repair;
     return repairSettingsAccess(
       repairAbilities((id) => repair !== undefined && repair.hasPermission(id)),
+      placesAt(props.deviceInfo.storeKind),
     );
-  }, [props.repair]);
+  }, [props.repair, props.deviceInfo.storeKind]);
   const backToSettings = useCallback(() => setRoute('settings'), []);
   const setupPercent =
     props.sync.firstSync === null ? null : firstSyncPercent(props.sync.firstSync);
@@ -1004,8 +1007,11 @@ export default function App(props: AppProps): React.JSX.Element {
       (userId) => users.find((user) => user.id === userId)?.name ?? null,
     );
   }, [props.repair, props.users]);
+  // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
+  const places = placesAt(props.deviceInfo.storeKind);
+  const showsRepair = props.repair !== undefined && places.servisan;
   // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
-  const showsDrawer = moneyRuntime !== null && opensKas(moneyRuntime);
+  const showsDrawer = places.counter && moneyRuntime !== null && opensKas(moneyRuntime);
   const showsKas = showsDrawer || (payRuntime !== null && opensPay(payRuntime));
   // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
   const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
@@ -1046,16 +1052,22 @@ export default function App(props: AppProps): React.JSX.Element {
   const homeTabs: readonly HomeTab[] = [
     ...(showsBeranda ? (['beranda'] as const) : []),
     ...(showsAttention ? (['attention'] as const) : []),
-    'repair',
+    ...(showsRepair ? (['repair'] as const) : []),
     ...(showsKas ? (['kas'] as const) : []),
     ...(showsItems ? (['items'] as const) : []),
   ];
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
-  // starts: Beranda for owners, else the first place where work waits (Perlu dicek or Servisan).
+  // starts: Beranda for owners, else the first place where work waits (Perlu dicek, then Servisan,
+  // or Barang at a Gudang).
   const startTab: HomeTab =
     showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
       ? 'beranda'
-      : (homeTabs.find((one) => one !== 'beranda') ?? 'repair');
+      : (homeTabs.find(
+          (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
+        ) ??
+        homeTabs.find((one) => one !== 'beranda') ??
+        homeTabs[0] ??
+        'repair');
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
@@ -2158,7 +2170,17 @@ export default function App(props: AppProps): React.JSX.Element {
                           onReturn={returnFromRepair}
                         />
                       );
-                      if (homeTabs.length === 1) return repairHome;
+                      if (homeTabs.length === 1 && showsRepair) return repairHome;
+                      // Someone a Gudang offers no place to (no Barang, Kas or Perlu dicek here).
+                      if (homeTabs.length === 0) {
+                        return (
+                          <NothingHere
+                            storeName={props.deviceInfo.storeName}
+                            syncChip={homeSyncChip}
+                            avatar={homeAvatar}
+                          />
+                        );
+                      }
                       // Servisan stays mounted behind the other places, so a half-done intake survives a
                       // look at the drawer. Barang stays mounted once opened, so its filter and a
                       // half-written order survive too. Kas holds nothing worth keeping.
@@ -2170,15 +2192,16 @@ export default function App(props: AppProps): React.JSX.Element {
                             : tab === 'kas'
                               ? kasTabs
                               : itemsTabs;
-                      const tabs = tabsShow ? (
-                        <TabBar
-                          tabs={homeTabs.map(homeTabItem)}
-                          selected={tab}
-                          onSelect={selectTab}
-                          variant={tabsAsRail ? 'rail' : 'bar'}
-                          testID="shell-tabs"
-                        />
-                      ) : null;
+                      const tabs =
+                        tabsShow && homeTabs.length > 1 ? (
+                          <TabBar
+                            tabs={homeTabs.map((key) => homeTabItem(key, showsDrawer))}
+                            selected={tab}
+                            onSelect={selectTab}
+                            variant={tabsAsRail ? 'rail' : 'bar'}
+                            testID="shell-tabs"
+                          />
+                        ) : null;
                       // Along the bottom, the tabs go into the showing screen's own shell (one dock with
                       // its action, under its sheets); only the place in front gets them.
                       const bottomTabs = (place: HomeTab): React.ReactNode =>
@@ -2222,11 +2245,13 @@ export default function App(props: AppProps): React.JSX.Element {
                               </ShellTabsProvider>
                             </View>
                           ) : null}
-                          <View style={tab === 'repair' ? FILL : HIDDEN}>
-                            <ShellTabsProvider tabs={bottomTabs('repair')}>
-                              {repairHome}
-                            </ShellTabsProvider>
-                          </View>
+                          {showsRepair ? (
+                            <View style={tab === 'repair' ? FILL : HIDDEN}>
+                              <ShellTabsProvider tabs={bottomTabs('repair')}>
+                                {repairHome}
+                              </ShellTabsProvider>
+                            </View>
+                          ) : null}
                           {tab === 'kas' && moneyRuntime !== null ? (
                             <View style={FILL}>
                               <ShellTabsProvider tabs={bottomTabs('kas')}>
@@ -2431,7 +2456,8 @@ function sameMediaRef(a: NoteDraft['mediaRef'], b: NoteDraft['mediaRef']): boole
 type HomeTab = 'beranda' | 'attention' | 'repair' | 'kas' | 'items';
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
-function homeTabItem(key: HomeTab): TabBarTab<HomeTab> {
+/** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
+function homeTabItem(key: HomeTab, showsDrawer: boolean): TabBarTab<HomeTab> {
   switch (key) {
     case 'beranda':
       return { key, label: t('auth.charts.title'), icon: 'beranda' };
@@ -2440,7 +2466,11 @@ function homeTabItem(key: HomeTab): TabBarTab<HomeTab> {
     case 'repair':
       return { key, label: tn('repair.board.title'), icon: 'repair' };
     case 'kas':
-      return { key, label: tm('money.kas.title'), icon: 'money' };
+      return {
+        key,
+        label: showsDrawer ? tm('money.kas.title') : tpay('pay.place.title'),
+        icon: showsDrawer ? 'money' : 'pay',
+      };
     case 'items':
       return { key, label: ti('inventory.list.title'), icon: 'parts' };
   }

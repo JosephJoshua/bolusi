@@ -19,7 +19,7 @@
  *     identity to an owner over the phone during a revocation.
  */
 
-import type { DevicePlatform } from '@bolusi/schemas';
+import type { DevicePlatform, StoreKind } from '@bolusi/schemas';
 import { SELECTABLE_LOCALES, type Locale } from '@bolusi/i18n';
 
 /**
@@ -72,6 +72,8 @@ export interface DeviceInfo {
   readonly deviceId: string;
   readonly deviceName: string;
   readonly storeName: string;
+  /** A shop, or a Gudang: what the shell offers (a Gudang takes no servisan). */
+  readonly storeKind: StoreKind;
   readonly tenantName: string;
   readonly platform: DevicePlatform;
   readonly appVersion: string;

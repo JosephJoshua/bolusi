@@ -28,6 +28,7 @@ import {
   tn,
   useRepairRuntime,
   type IntakeOptionList,
+  type StorePlaces,
 } from '@bolusi/modules/repair/desktop';
 import {
   managesPriceCategories,
@@ -93,12 +94,15 @@ export type LeaveGuard = (proceed: () => void) => void;
 export function SettingsPage({
   person,
   access,
+  places,
   initialPage = 'account',
   onOpenSetup,
   onRegisterLeaveGuard,
 }: {
   readonly person: CounterPerson;
   readonly access: SettingsAccess;
+  /** What this store keeps: a Gudang has no servisan settings. */
+  readonly places: StorePlaces;
   /** The page to open on, such as "Komputer ini" from the printer reminder. */
   readonly initialPage?: SettingsPageKey | undefined;
   /** Opens this PC's setup guide again. */
@@ -108,8 +112,8 @@ export function SettingsPage({
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
   const repair = useMemo(
-    () => repairSettingsAccess(repairAbilities(runtime.hasPermission)),
-    [runtime],
+    () => repairSettingsAccess(repairAbilities(runtime.hasPermission), places),
+    [runtime, places],
   );
   const money = useMoneyRuntime();
   const methods = useMemo(() => managesPaymentMethods(money), [money]);

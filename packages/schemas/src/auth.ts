@@ -192,6 +192,19 @@ const zPermissionId = z
 /** A free-form display name (store/tenant/role). No spec length bound → bounded generously. */
 const zDisplayName = z.string().min(1).max(200);
 
+/**
+ * What a store is (migration 0083): a shop with a counter (`store`), a warehouse that also sells and
+ * keeps a Kas counter but takes no servisan (`warehouse`), or a pure warehouse that only keeps stock,
+ * buys and sends (`warehouse_only`).
+ */
+export const StoreKindSchema = z.enum(['store', 'warehouse', 'warehouse_only']);
+export type StoreKind = z.infer<typeof StoreKindSchema>;
+
+/** Whether a store of this kind keeps a counter: a Kas drawer and sales. A pure Gudang does not. */
+export function keepsCounter(kind: StoreKind): boolean {
+  return kind !== 'warehouse_only';
+}
+
 /** A limit in rupiah: a whole amount, never negative (core authz/limits.ts). */
 const zLimitAmount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
@@ -214,11 +227,16 @@ const BundlePinVerifierSchema = z
 export const DeviceBundleSchema = z
   .object({
     tenant: z.object({ id: zBundleId, name: zDisplayName }).strict(),
-    store: z.object({ id: zBundleId, name: zDisplayName }).strict(),
+    // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.
+    store: z
+      .object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() })
+      .strict(),
     // Every store of the business, by name: an owner picks which stores share a central payment
     // method from any device. Optional so a device still applies a bundle from an older server.
     stores: z
-      .array(z.object({ id: zBundleId, name: zDisplayName }).strict())
+      .array(
+        z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }).strict(),
+      )
       .max(500)
       .optional(),
     // idleLockSeconds: integer seconds, NO range bound — the [60,3600] range is owned by the

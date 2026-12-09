@@ -8,7 +8,7 @@
 // membership-not-status, the media-ref → envelope binding (task 140 Leg B), and the per-type
 // extension rules.
 import type { TenantDb } from '@bolusi/db-server';
-import type { SignedOperation } from '@bolusi/schemas';
+import { StoreKindSchema, type SignedOperation, type StoreKind } from '@bolusi/schemas';
 
 import { mayManageOwnerPin } from '../../auth/permissions.js';
 import type { DeviceRecord, OpRegistry } from '../types.js';
@@ -52,6 +52,8 @@ function mediaRefsIn(payload: unknown): MediaRefLike[] {
 /** The directory reads the scope step needs, each made once per push batch. */
 export interface ScopeLookup {
   storeExists(storeId: string): Promise<boolean>;
+  /** What the store is (a shop or a Gudang); asked only of a store that exists. */
+  storeKind(storeId: string): Promise<StoreKind>;
   userExists(userId: string): Promise<boolean>;
   /** May the actor reset or unlock the target's PIN as far as owner powers go (auth/permissions). */
   mayManageOwnerPin(actorUserId: string, targetUserId: string): Promise<boolean>;
@@ -64,6 +66,7 @@ export interface ScopeLookup {
  */
 export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
   const cache = new Map<string, Promise<boolean>>();
+  const kinds = new Map<string, Promise<StoreKind>>();
   const once = (key: string, load: () => Promise<unknown>) => {
     let value = cache.get(key);
     if (value === undefined) {
@@ -77,6 +80,19 @@ export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
       once(`store:${storeId}`, () =>
         db.selectFrom('stores').select('id').where('id', '=', storeId).executeTakeFirst(),
       ),
+    storeKind: (storeId) => {
+      let kind = kinds.get(storeId);
+      if (kind === undefined) {
+        kind = db
+          .selectFrom('stores')
+          .select('kind')
+          .where('id', '=', storeId)
+          .executeTakeFirstOrThrow()
+          .then((row) => StoreKindSchema.parse(row.kind));
+        kinds.set(storeId, kind);
+      }
+      return kind;
+    },
     userExists: (userId) =>
       once(`user:${userId}`, () =>
         db.selectFrom('users').select('id').where('id', '=', userId).executeTakeFirst(),
@@ -159,6 +175,20 @@ export async function checkScope(
     return {
       reason: "op storeId is a store of the tenant other than the pushing device's own store",
     };
+  }
+
+  // A module that does not work in every kind of store (`ModuleManifest.places`: a Gudang takes no
+  // servisan) has nothing written in the others. Not tamper: a store can change kind while a device
+  // is offline.
+  const places = registry.placesOf(op.type);
+  if (op.storeId !== null && places !== undefined) {
+    const kind = await lookup.storeKind(op.storeId);
+    if (!places.includes(kind)) {
+      return {
+        reason: `op type ${op.type} is not written in a store of kind ${kind}`,
+        tamper: false,
+      };
+    }
   }
 
   // §9.3: op userId is a MEMBER of the tenant directory. Membership only: an author deactivated

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
 import { dayClock, reminderStep, type ReminderStep } from './reminders.js';
+import type { StorePlaces } from './places.js';
 import {
   acceptsRupiahText as acceptsRupiahTextUpTo,
   parseRupiah as parseRupiahUpTo,
@@ -498,18 +499,25 @@ export function repairAbilities(
   };
 }
 
-/** Which repair settings pages the person may open, on the phone and the PC alike. */
-export function repairSettingsAccess(abilities: RepairAbilities): {
+/**
+ * Which repair settings pages the person may open, on the phone and the PC alike. A Gudang has no
+ * servisan, so none.
+ */
+export function repairSettingsAccess(
+  abilities: RepairAbilities,
+  places: Pick<StorePlaces, 'servisan'>,
+): {
   readonly intakeOptions: boolean;
   readonly cancelFees: boolean;
   readonly uncollected: boolean;
   readonly printSettings: boolean;
 } {
   return {
-    intakeOptions: abilities.manageIntakeOptions || abilities.hideIntakeOptions,
-    cancelFees: abilities.setCancelFees,
-    uncollected: abilities.setUncollectedDays,
-    printSettings: abilities.setPrintSettings,
+    intakeOptions:
+      places.servisan && (abilities.manageIntakeOptions || abilities.hideIntakeOptions),
+    cancelFees: places.servisan && abilities.setCancelFees,
+    uncollected: places.servisan && abilities.setUncollectedDays,
+    printSettings: places.servisan && abilities.setPrintSettings,
   };
 }
 

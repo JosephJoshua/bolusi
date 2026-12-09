@@ -4,7 +4,7 @@
 // interfaces are what `apps/mobile` binds (SecureStore for the keystore, the sync client's fetch for
 // the transport) and what tests fake. Everything effectful is here so the whole auth runtime is
 // constructible on Node from fakes (the task's headless-on-Node requirement).
-import type { DevicePlatform } from '@bolusi/schemas';
+import type { DevicePlatform, StoreKind } from '@bolusi/schemas';
 import type { PinVerifier } from './verifier.js';
 import type { LimitAmounts } from '../authz/limits.js';
 
@@ -58,9 +58,12 @@ export interface EnrollResponse {
 /** The device bundle (api/02-auth §5.2). LOCAL STOPGAP — DELETE for `@bolusi/schemas` (task 33). */
 export interface DeviceBundle {
   readonly tenant: { readonly id: string; readonly name: string };
-  readonly store: { readonly id: string; readonly name: string };
+  /** `kind` is absent from an older server: a shop. */
+  readonly store: { readonly id: string; readonly name: string; readonly kind?: StoreKind };
   /** Every store of the business; absent from an older server. */
-  readonly stores?: readonly { readonly id: string; readonly name: string }[] | undefined;
+  readonly stores?:
+    | readonly { readonly id: string; readonly name: string; readonly kind?: StoreKind }[]
+    | undefined;
   readonly settings: { readonly idleLockSeconds: number };
   /** Whose own device this is; null or absent on a shared one. */
   readonly personalUserId?: string | null | undefined;

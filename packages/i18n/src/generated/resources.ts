@@ -131,6 +131,8 @@ const source = {
         collapse: 'Ciutkan menu',
         expand: 'Lebarkan menu',
         trail: 'Lokasi halaman',
+        nothingHere: 'Belum ada yang bisa dibuka di sini',
+        nothingHereHint: 'Minta pemilik memberi Anda akses ke Barang atau Kas di toko ini.',
       },
       update: {
         ready: 'Versi baru siap',
@@ -1526,6 +1528,8 @@ export const resources = {
           collapse: 'Collapse menu',
           expand: 'Expand menu',
           trail: 'You are here',
+          nothingHere: 'Nothing to open here yet',
+          nothingHereHint: 'Ask an owner to give you Barang or Kas at this store.',
         },
         update: {
           ready: 'New version ready',

@@ -36,6 +36,7 @@ export {
   type RepairSettingsProps,
 } from './Settings.js';
 export { landsOnBeranda, opensAttention, repairAbilities, repairSettingsAccess } from '../flows.js';
+export { placesAt, type StorePlaces } from '../places.js';
 export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
 export {

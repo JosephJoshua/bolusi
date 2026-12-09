@@ -129,7 +129,9 @@
     "main": "Menu utama",
     "collapse": "Ciutkan menu",
     "expand": "Lebarkan menu",
-    "trail": "Lokasi halaman"
+    "trail": "Lokasi halaman",
+    "nothingHere": "Belum ada yang bisa dibuka di sini",
+    "nothingHereHint": "Minta pemilik memberi Anda akses ke Barang atau Kas di toko ini."
   },
   "update": {
     "ready": "Versi baru siap",

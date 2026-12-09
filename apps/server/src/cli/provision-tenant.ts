@@ -13,6 +13,7 @@ import { closeSync, openSync, writeFileSync } from 'node:fs';
 
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { forTenant as dbForTenant, type ForTenant, type TenantDb } from '@bolusi/db-server';
+import type { StoreKind } from '@bolusi/schemas';
 
 import { createPasswordVerifier, randomBase58 } from '../crypto/index.js';
 import { isUniqueViolation } from '../db-errors.js';
@@ -23,6 +24,11 @@ import { uuidv7 } from '../uuidv7.js';
 export interface ProvisionOpts {
   readonly tenantName: string;
   readonly storeNames: readonly string[];
+  /** Gudangs, after the shops: one that also sells, or a pure one (`warehouse_only`). */
+  readonly warehouses?: readonly {
+    readonly name: string;
+    readonly kind: Exclude<StoreKind, 'store'>;
+  }[];
   readonly ownerName: string;
   readonly ownerLogin: string;
 }
@@ -78,7 +84,11 @@ export async function provisionTenant(
 
   const t = deps.now();
   const tenantId = uuidv7(t);
-  const storeIds = opts.storeNames.map(() => uuidv7(t));
+  const stores = [
+    ...opts.storeNames.map((name) => ({ name, kind: 'store' as StoreKind })),
+    ...(opts.warehouses ?? []),
+  ].map((store) => ({ ...store, id: uuidv7(t) }));
+  const storeIds = stores.map((store) => store.id);
   const ownerUserId = uuidv7(t);
   const systemUserId = uuidv7(t);
   const systemDeviceId = uuidv7(t);
@@ -94,13 +104,14 @@ export async function provisionTenant(
         .execute();
       await db.insertInto('tenantOpCounters').values({ tenantId }).execute();
 
-      for (const [i, storeId] of storeIds.entries()) {
+      for (const store of stores) {
         await db
           .insertInto('stores')
           .values({
-            id: storeId,
+            id: store.id,
             tenantId,
-            name: opts.storeNames[i] as string,
+            name: store.name,
+            kind: store.kind,
             createdAt: BigInt(t),
           })
           .execute();
@@ -338,6 +349,9 @@ async function main(): Promise<void> {
     options: {
       'tenant-name': { type: 'string' },
       'store-name': { type: 'string', multiple: true },
+      // A Gudang that also sells and keeps a Kas counter, and a pure one that only keeps stock.
+      'warehouse-name': { type: 'string', multiple: true },
+      'warehouse-only-name': { type: 'string', multiple: true },
       'owner-name': { type: 'string' },
       'owner-login': { type: 'string' },
       // Explicit opt-in to putting the tenant signing key on stdout. Default: a 0600 file.
@@ -352,7 +366,7 @@ async function main(): Promise<void> {
   const ownerLogin = values['owner-login'];
   if (!tenantName || storeNames.length === 0 || !ownerName || !ownerLogin) {
     process.stderr.write(
-      'usage: provision-tenant --tenant-name N --store-name S [--store-name S...] --owner-name N --owner-login L\n',
+      'usage: provision-tenant --tenant-name N --store-name S [--store-name S...] [--warehouse-name G...] [--warehouse-only-name G...] --owner-name N --owner-login L\n',
     );
     process.exit(2);
   }
@@ -361,6 +375,13 @@ async function main(): Promise<void> {
     const result = await provisionTenant(defaultProvisionDeps, {
       tenantName,
       storeNames,
+      warehouses: [
+        ...(values['warehouse-name'] ?? []).map((name) => ({ name, kind: 'warehouse' as const })),
+        ...(values['warehouse-only-name'] ?? []).map((name) => ({
+          name,
+          kind: 'warehouse_only' as const,
+        })),
+      ],
       ownerName,
       ownerLogin,
     });

@@ -38,6 +38,7 @@ import {
   testEntityTypeOf,
   testOtherStoreOf,
   testUnitOf,
+  testPlacesOf,
   testCheckRule,
   testPermissionOf,
   testScopeOf,
@@ -208,6 +209,7 @@ function threadTestDeps(
     permissionOf: testPermissionOf((type) => knownTypes.has(type)),
     otherStoreOf: testOtherStoreOf,
     unitOf: testUnitOf,
+    placesOf: testPlacesOf,
     entityTypeOf: testEntityTypeOf((type) => knownTypes.has(type)),
     resolve: (type) =>
       knownTypes.has(type) ? { kind: 'known', validate: () => true } : { kind: 'unknown' },

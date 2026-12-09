@@ -5,6 +5,7 @@
 // and the loader works whether or not the caller installed `CamelCasePlugin`. These tables are
 // written ONLY from the enrollment bundle / bundle refreshes / local PIN writes — NEVER from ops
 // (01-domain-model §1); the permission evaluator and the switcher read them.
+import type { StoreKind } from '@bolusi/schemas';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 
 import { STORE_ID_META_KEY, TENANT_ID_META_KEY } from '../authz/directory.js';
@@ -565,6 +566,14 @@ export async function resolveDisplayRoleKeys<DB>(
 export interface StoreName {
   readonly id: string;
   readonly name: string;
+  /** Absent in a list an older server sent: a shop. */
+  readonly kind?: StoreKind;
+}
+
+/** What this device's own store is, as the last bundle said; a shop before the first bundle. */
+export async function readStoreKind<DB>(db: Kysely<DB>): Promise<StoreKind> {
+  const [storeId, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
+  return stores.find((store) => store.id === storeId)?.kind ?? 'store';
 }
 
 /** The business's stores as the last bundle listed them, by name; empty before the first bundle. */
