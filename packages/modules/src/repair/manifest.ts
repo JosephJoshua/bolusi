@@ -42,6 +42,7 @@ import {
   claimTicketHandler,
   claimTicketInput,
   correctCustomerDetailsHandler,
+  editCustomerHandler,
   correctCustomerDetailsInput,
   correctTicketDetailsHandler,
   correctTicketDetailsInput,
@@ -250,6 +251,13 @@ export const repairModuleManifest = {
       description: 'Can change or remove a down payment already recorded on a repair.',
       limit: 'priceDrop',
     },
+    [REPAIR_PERMISSION.editCustomer]: {
+      scope: 'store',
+      // A new name or number changes who every servisan, sale and bon of theirs belongs to.
+      isDangerous: true,
+      decision: true,
+      description: "Can fix a customer's name or phone number, whatever servisan they have.",
+    },
     [REPAIR_PERMISSION.setPrintSettings]: {
       scope: 'store',
       isDangerous: false,
@@ -305,6 +313,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.intake,
       input: correctCustomerDetailsInput,
       handler: correctCustomerDetailsHandler,
+    },
+    editCustomer: {
+      permission: REPAIR_PERMISSION.editCustomer,
+      input: correctCustomerDetailsInput,
+      handler: editCustomerHandler,
     },
     openTicket: {
       permission: REPAIR_PERMISSION.intake,

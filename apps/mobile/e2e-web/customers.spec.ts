@@ -48,6 +48,18 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
     'Rp\u00a0750.000 · khusus',
   );
   await shoot(page, 'page-changed');
+
+  // A name typed wrong at intake is fixed here, whatever servisan they have.
+  await tap(page, 'sales.customers.page.edit');
+  await page.getByTestId('sales.customers.edit.name.field').first().fill('Yohanis Wenda Kogoya');
+  await page.getByTestId('sales.customers.edit.phone.field').first().fill('');
+  await expect(
+    page.getByText('Nomor HP bisa diganti, tetapi tidak bisa dikosongkan.'),
+  ).toBeVisible();
+  await shoot(page, 'edit');
+  await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');
+  await tap(page, 'sales.customers.edit.primary');
+  await expect(page.getByText('Yohanis Wenda Kogoya').first()).toBeVisible();
 });
 
 test('a Kasir reads customers but changes no terms', async ({ page }) => {
@@ -58,5 +70,6 @@ test('a Kasir reads customers but changes no terms', async ({ page }) => {
     .click();
   await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
   await expect(page.getByTestId('sales.customers.page.bon.change')).toHaveCount(0);
+  await expect(page.getByTestId('sales.customers.page.edit')).toHaveCount(0);
   await shoot(page, 'page-kasir');
 });

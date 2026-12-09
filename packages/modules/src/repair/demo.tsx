@@ -1513,6 +1513,21 @@ export function demoRepairRuntime(
 
   const commands: Record<string, (input: Input) => unknown> = {
     ...prices.commands,
+    // Pelanggan's fix: every servisan of theirs reads the new name and number.
+    editCustomer: (input) => {
+      const customerId = String(input['customerId']);
+      tickets = tickets.map((t) =>
+        t.customerId === customerId
+          ? {
+              ...t,
+              customerName: String(input['name']),
+              customerPhone: (input['phone'] as string | null) ?? null,
+            }
+          : t,
+      );
+      notify();
+      return { customerId };
+    },
     openTicket: (input) => {
       // The wizard mints the id when intake starts (so a double submit opens one ticket).
       const id =

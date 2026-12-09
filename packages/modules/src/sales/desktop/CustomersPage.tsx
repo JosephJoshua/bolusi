@@ -15,6 +15,7 @@ import {
   SearchField,
   Section,
   StatePanel,
+  TextField,
   listPaneGrid,
   type ColumnDef,
   type Crumb,
@@ -49,6 +50,7 @@ import {
   useCustomer,
   useCustomerSales,
   useCustomers,
+  useCustomerEditForm,
   useCustomerTermsForm,
   type CustomerColumn,
 } from '../customer-page.js';
@@ -233,8 +235,9 @@ function CustomerPane({
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
   const form = useCustomerTermsForm(customerId);
+  const edit = useCustomerEditForm();
   const sales = useCustomerSales(customerId);
-  const [task, setTask] = useState<'none' | 'category' | 'bon'>('none');
+  const [task, setTask] = useState<'none' | 'category' | 'bon' | 'edit'>('none');
   const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
   const pane = `${testId}.pane`;
 
@@ -270,6 +273,19 @@ function CustomerPane({
                     {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
                   </p>
                 </div>
+                {edit.canEdit ? (
+                  <Button
+                    variant="text"
+                    label={tsales('sales.customerList.change')}
+                    aria-label={tsales('sales.customerList.edit')}
+                    onClick={() => {
+                      edit.start(row);
+                      say(null);
+                      setTask('edit');
+                    }}
+                    data-testid={`${pane}.edit`}
+                  />
+                ) : null}
                 <IconButton
                   icon={X}
                   label={t('core.action.close')}
@@ -376,6 +392,17 @@ function CustomerPane({
                   }}
                 />
               ) : null}
+              {task === 'edit' ? (
+                <EditDialog
+                  row={row}
+                  form={edit}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    setTask('none');
+                    say('sales.customerList.editSaved');
+                  }}
+                />
+              ) : null}
               {task === 'bon' ? (
                 <BonDialog
                   row={row}
@@ -402,6 +429,52 @@ const discard = (): DiscardCopy => ({
   confirm: tsales('sales.customerList.discard.confirm'),
   keep: tsales('sales.customerList.discard.keep'),
 });
+
+function EditDialog({
+  row,
+  form,
+  onClose,
+  onDone,
+}: {
+  readonly row: CustomerRow;
+  readonly form: ReturnType<typeof useCustomerEditForm>;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  return (
+    <TaskDialog
+      title={tsales('sales.customerList.editTitle')}
+      runner={form.runner}
+      dirty={form.changed}
+      discard={discard()}
+      onClose={onClose}
+      submitLabel={tsales('sales.customerList.save')}
+      onSubmit={() => form.save(row, onDone)}
+      submitDisabled={!form.ready}
+      testId={`${testId}.edit`}
+    >
+      <div className="flex flex-col gap-4">
+        <TextField
+          label={tsales('sales.customers.name')}
+          value={form.name}
+          onChange={(event) => form.setName(event.target.value)}
+          maxLength={200}
+          autoFocus
+          data-testid={`${testId}.edit.name`}
+        />
+        <TextField
+          label={tsales('sales.customers.phone')}
+          error={form.phoneProblem ?? undefined}
+          value={form.phone}
+          onChange={(event) => form.setPhone(event.target.value)}
+          inputMode="tel"
+          maxLength={40}
+          data-testid={`${testId}.edit.phone`}
+        />
+      </div>
+    </TaskDialog>
+  );
+}
 
 function CategoryDialog({
   row,

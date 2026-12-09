@@ -174,6 +174,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'released',
     'notUncollected',
     'lost',
+    'phoneKept',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -851,6 +852,28 @@ export const customerDetailsCorrectedRule: Rule = async (op, { db }) => {
     throw notFound(REPAIR_CUSTOMER_ENTITY, op.entityId);
   }
   await requireRenamable(db, op, op.entityId);
+};
+
+/**
+ * Pelanggan's fix needs only the customer: the permission is the owner's or Manajer's. A number is
+ * changed, never taken away: Reseller, Grosir and bon go by it, and so do the reminders.
+ */
+export const customerEditedRule: Rule = async (op, { db }) => {
+  const customer = await db
+    .selectFrom('repairCustomers')
+    .select(['phone'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (customer === undefined) throw notFound(REPAIR_CUSTOMER_ENTITY, op.entityId);
+  const { phone } = payloadOf<{ phone: string | null }>(op);
+  if (customer.phone !== null && phone === null) {
+    throw refuse('phoneKept', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'phone', issue: 'a number is changed, never removed' },
+    });
+  }
 };
 
 /**

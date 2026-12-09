@@ -2,6 +2,7 @@
   "opType": {
     "customerRegistered": "Pelanggan baru dicatat",
     "customerDetailsCorrected": "Data pelanggan diperbarui",
+    "customerEdited": "Nama atau nomor pelanggan diubah",
     "ticketOpened": "Servisan diterima",
     "ticketClaimed": "Diambil teknisi",
     "technicianAssigned": "Teknisi ditunjuk",
@@ -825,6 +826,7 @@
     "undoTooLate": "Penyerahan ini sudah lebih dari sehari, jadi tidak dapat dibatalkan.",
     "handedOverBefore": "Servisan ini sudah pernah diserahkan, jadi tidak dapat dibatalkan atau diganti pelanggan dan HP-nya.",
     "customerShared": "Pelanggan ini memiliki servisan lain. Coba ubah kembali.",
+    "phoneKept": "Nomor HP pelanggan bisa diganti, tetapi tidak bisa dikosongkan.",
     "customerMismatch": "Data pelanggan tidak cocok. Coba lagi.",
     "cancelFeeChanged": "Biaya pembatalan toko sudah berubah. Batalkan kembali dengan biaya baru.",
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",

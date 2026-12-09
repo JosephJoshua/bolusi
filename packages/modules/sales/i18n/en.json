@@ -200,7 +200,7 @@
     "bought": "Purchases",
     "chooseCategory": "Price category",
     "bonTitle": "Credit limit",
-    "bonUseCategory": "Use the category's limit",
+    "bonUseCategory": "Use the category limit",
     "save": "Save",
     "categorySaved": "Price category changed.",
     "bonSaved": "Credit limit changed.",
@@ -218,6 +218,10 @@
       "message": "Unsaved changes will be lost.",
       "confirm": "Leave",
       "keep": "Stay here"
-    }
+    },
+    "edit": "Change name or number",
+    "editTitle": "Name and phone number",
+    "editSaved": "Customer details changed.",
+    "phoneKept": "The number can be changed but not removed."
   }
 }

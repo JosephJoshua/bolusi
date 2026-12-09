@@ -355,6 +355,13 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.bon')).toContainText('750.000');
     await check(`pelanggan-owner-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.edit').click();
+    await page.getByTestId('sales.desk.customers.edit.name').fill('Yakobus Mandowen Rumbiak');
+    await check(`pelanggan-edit-${size}`);
+    await page.getByTestId('sales.desk.customers.edit.submit').click();
+    await expect(page.getByTestId('sales.desk.customers.pane')).toContainText(
+      'Yakobus Mandowen Rumbiak',
+    );
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();

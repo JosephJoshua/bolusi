@@ -56,6 +56,8 @@ export const REPAIR_TABLE = {
 export const REPAIR_OP = {
   customerRegistered: 'repair.customer_registered',
   customerDetailsCorrected: 'repair.customer_details_corrected',
+  /** An owner or Manajer fixes a customer's name or number on Pelanggan, whatever their servisan. */
+  customerEdited: 'repair.customer_edited',
   ticketOpened: 'repair.ticket_opened',
   ticketRepairTypesChanged: 'repair.ticket_repair_types_changed',
   ticketClaimed: 'repair.ticket_claimed',
@@ -177,6 +179,8 @@ export const REPAIR_PERMISSION = {
   managePrices: 'repair.manage_prices',
   /** Store-scoped: charge a different price than the business's list at this store. */
   setStorePrices: 'repair.set_store_prices',
+  /** Store-scoped: fix a customer's name or number on Pelanggan (owners and Manajer). */
+  editCustomer: 'repair.edit_customer',
 } as const;
 
 /** The slips a servisan prints: the intake receipt, and the handover slip (pickup or cancel). */

@@ -218,6 +218,10 @@
       "message": "Perubahan yang belum disimpan akan hilang.",
       "confirm": "Keluar",
       "keep": "Tetap di sini"
-    }
+    },
+    "edit": "Ubah nama atau nomor",
+    "editTitle": "Nama dan nomor HP",
+    "editSaved": "Data pelanggan diubah.",
+    "phoneKept": "Nomor HP bisa diganti, tetapi tidak bisa dikosongkan."
   }
 }

@@ -5,6 +5,9 @@ import { useState } from 'react';
 
 import { formatDate, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 
+import { REPAIR_PERMISSION } from '../repair/constants.js';
+import { normalizePhone, phoneInvalid } from '../repair/contact.js';
+import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type { Sheet } from '../screen-kit/sheet.js';
 import type { RowsHow } from '../screen-kit/table-view.js';
@@ -226,5 +229,68 @@ export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
     startBon: (row) => setBon(row.ownBonLimit === null ? '' : String(row.ownBonLimit)),
     saveBon: (onDone) => bonLimit(parseRupiah(bonDigits, MAX_BON_LIMIT), onDone),
     clearBon: (onDone) => bonLimit(null, onDone),
+  };
+}
+
+/** Fixing a customer's name or number (owners and Manajer): a number is changed, never removed. */
+export interface CustomerEditForm {
+  readonly canEdit: boolean;
+  readonly runner: ActionRunner;
+  readonly name: string;
+  readonly setName: (name: string) => void;
+  readonly phone: string;
+  readonly setPhone: (phone: string) => void;
+  /** What is wrong with the number typed, in words; null when it may be saved. */
+  readonly phoneProblem: string | null;
+  readonly changed: boolean;
+  readonly ready: boolean;
+  /** Starts the fields at their name and number. */
+  readonly start: (row: Pick<CustomerRow, 'name' | 'phone'>) => void;
+  readonly save: (row: Pick<CustomerRow, 'id' | 'name' | 'phone'>, onDone: () => void) => void;
+}
+
+export function useCustomerEditForm(): CustomerEditForm {
+  const repair = useRepairRuntime();
+  const runner = useActionRunner();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [was, setWas] = useState<{ name: string; phone: string | null } | null>(null);
+  const typedPhone = phone.trim() === '' ? null : phone.trim();
+  const phoneProblem =
+    typedPhone === null
+      ? was !== null && was.phone !== null
+        ? tsales('sales.customerList.phoneKept')
+        : null
+      : phoneInvalid(typedPhone)
+        ? tsales('sales.customers.phoneInvalid')
+        : null;
+  const changed =
+    was !== null && (name.trim() !== was.name || normalizePhone(phone) !== (was.phone ?? null));
+  return {
+    canEdit: repair.hasPermission(REPAIR_PERMISSION.editCustomer),
+    runner,
+    name,
+    setName,
+    phone,
+    setPhone,
+    phoneProblem,
+    changed,
+    ready: changed && name.trim() !== '' && phoneProblem === null,
+    start: (row) => {
+      setName(row.name);
+      setPhone(row.phone ?? '');
+      setWas({ name: row.name, phone: row.phone });
+      runner.clearError();
+    },
+    save: (row, onDone) => {
+      if (name.trim() === '' || phoneProblem !== null) return;
+      void runner
+        .run(() =>
+          repair.run('editCustomer', { customerId: row.id, name: name.trim(), phone: typedPhone }),
+        )
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
   };
 }

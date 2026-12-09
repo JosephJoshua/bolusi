@@ -55,6 +55,7 @@ import {
   useCustomer,
   useCustomerSales,
   useCustomers,
+  useCustomerEditForm,
   useCustomerTermsForm,
   type CustomerColumn,
 } from '../customer-page.js';
@@ -76,7 +77,8 @@ type Shown =
   | { readonly kind: 'list' }
   | { readonly kind: 'customer'; readonly id: string }
   | { readonly kind: 'category'; readonly id: string }
-  | { readonly kind: 'bon'; readonly id: string };
+  | { readonly kind: 'bon'; readonly id: string }
+  | { readonly kind: 'edit'; readonly id: string };
 
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 
@@ -124,8 +126,18 @@ export function CustomersSurface({
           onBack={() => setShown({ kind: 'list' })}
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
+          onEdit={() => setShown({ kind: 'edit', id: shown.id })}
           onOpenTicket={onOpenTicket}
           testID={`${testID}.page`}
+        />
+      );
+    case 'edit':
+      return (
+        <EditStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.edit`}
         />
       );
     case 'category':
@@ -297,6 +309,7 @@ function CustomerPage({
   onBack,
   onCategory,
   onBon,
+  onEdit,
   onOpenTicket,
   testID,
 }: {
@@ -306,12 +319,14 @@ function CustomerPage({
   readonly onBack: () => void;
   readonly onCategory: () => void;
   readonly onBon: () => void;
+  readonly onEdit: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const customer = useCustomer(customerId, retry);
   const terms = useCustomerTermsForm(customerId);
+  const canEdit = useCustomerEditForm().canEdit;
   const title =
     customer.status === 'ready' && customer.data !== null
       ? customer.data.name
@@ -344,6 +359,7 @@ function CustomerPage({
               canSetBon={terms.canSetBon}
               onCategory={onCategory}
               onBon={onBon}
+              onEdit={canEdit ? onEdit : undefined}
               onOpenTicket={onOpenTicket}
               testID={testID}
             />
@@ -361,6 +377,7 @@ function CustomerBody({
   canSetBon,
   onCategory,
   onBon,
+  onEdit,
   onOpenTicket,
   testID,
 }: {
@@ -370,6 +387,8 @@ function CustomerBody({
   readonly canSetBon: boolean;
   readonly onCategory: () => void;
   readonly onBon: () => void;
+  /** Absent for someone who may not fix their name or number. */
+  readonly onEdit?: (() => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
@@ -392,6 +411,16 @@ function CustomerBody({
         <Text style={styles.muted}>
           {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
         </Text>
+        {onEdit === undefined ? null : (
+          <View style={styles.clear}>
+            <TextButton
+              label={tsales('sales.customerList.edit')}
+              onPress={onEdit}
+              edge="start"
+              testID={`${testID}.edit`}
+            />
+          </View>
+        )}
       </View>
       <FactGrid>
         <Fact
@@ -446,6 +475,71 @@ function CustomerBody({
 function categoryNameOf(categories: readonly PriceCategoryRow[], row: CustomerRow): string {
   const category = categories.find((one) => one.id === row.categoryId);
   return category === undefined ? tsales('sales.category.umum') : categoryName(category);
+}
+
+/** Fixing their name or number. */
+function EditStep({
+  chrome,
+  customerId,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const customer = useCustomer(customerId);
+  const form = useCustomerEditForm();
+  const { say } = useDoneNote();
+  const row = customer.status === 'ready' ? customer.data : null;
+  const started = useRef(false);
+  useEffect(() => {
+    if (row !== null && !started.current) {
+      started.current = true;
+      form.start(row);
+    }
+  }, [row, form]);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.customerList.editTitle')}
+      onBack={onDone}
+      primaryLabel={tsales('sales.customerList.save')}
+      primaryDisabled={!form.ready}
+      onPrimary={() => {
+        if (row === null) return;
+        form.save(row, () => {
+          say(tsales('sales.customerList.editSaved'));
+          onDone();
+        });
+      }}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <View style={styles.fields}>
+        <TextInput
+          label={tsales('sales.customers.name')}
+          value={form.name}
+          onChangeText={form.setName}
+          maxLength={200}
+          autoCapitalize="words"
+          testID={`${testID}.name`}
+        />
+        <TextInput
+          label={tsales('sales.customers.phone')}
+          value={form.phone}
+          onChangeText={form.setPhone}
+          keyboardType="phone-pad"
+          maxLength={40}
+          errorMessage={form.phoneProblem ?? undefined}
+          testID={`${testID}.phone`}
+        />
+      </View>
+    </FlowScreen>
+  );
 }
 
 /** Choosing their category, or typing their own bon limit. */
@@ -561,5 +655,6 @@ const styles = StyleSheet.create({
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
+  fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
 });
