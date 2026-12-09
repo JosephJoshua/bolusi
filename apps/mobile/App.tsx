@@ -1266,7 +1266,7 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   /** A Beranda card of this device's store: the list its figure comes from, back returning here. */
   const openFromBeranda = useCallback(
-    (place: OverviewPlace): void => {
+    (place: OverviewPlace, partId: string | null): void => {
       askNonce.current += 1;
       const nonce = askNonce.current;
       switch (place) {
@@ -1291,6 +1291,11 @@ export default function App(props: AppProps): React.JSX.Element {
           return;
         case 'bills':
           setItemsOpen({ nonce, target: { section: 'orders', orders: 'bills' } });
+          selectTab('items', 'beranda');
+          return;
+        case 'price':
+          if (partId === null) return;
+          setItemsOpen({ nonce, target: { section: 'stock', part: partId } });
           selectTab('items', 'beranda');
           return;
       }

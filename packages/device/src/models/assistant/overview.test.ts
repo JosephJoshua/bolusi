@@ -54,9 +54,44 @@ test("only this device's store opens its lists, narrowed to what a warning count
     costs: 'kas',
     used: 'low',
     owed: 'bills',
+    // Laba rugi opens the part whose buy price it still waits on.
+    profit: 'price',
+  });
+  expect(here.cards.find((card) => card.id === 'profit')!.part).toStrictEqual({
+    id: 'i-1',
+    name: 'LCD iPhone 11',
   });
   // Abepura is another store.
   const abepura = every.stores.find((store) => store.name === 'Toko Abepura');
   const there = overviewModel(demoOverview('today', abepura?.id ?? null), 'today');
   expect(there.cards.every((card) => card.place === null)).toBe(true);
+});
+
+test('Laba rugi reads as a result for the month, beside the whole of last month', () => {
+  // Whatever the period, it counts the month: each store's result, signed in words.
+  const every = overviewModel(demoOverview('today', null), 'today');
+  const profit = every.cards.find((card) => card.id === 'profit')!;
+  expect(profit.figure.title).toBe('Laba rugi bulan ini');
+  expect(profit.figure.totalText).toBe('Laba Rp\u00a05.735.000');
+  expect(profit.figure.bars).toBe(false);
+  expect(profit.figure.rows.map((row) => [row.label, row.value])).toStrictEqual([
+    ['Toko Sentani', 'Laba Rp\u00a06.235.000'],
+    ['Toko Abepura', 'Rugi Rp\u00a0500.000'],
+  ]);
+  expect(profit.comparison).toBe('Oktober 2026: laba Rp\u00a05.162.000');
+  expect(profit.figure.totalDanger).toBe(false);
+  expect(profit.figure.rows.map((row) => row.danger)).toStrictEqual([false, true]);
+  expect(profit.aside).toStrictEqual({
+    text: 'Laba belum lengkap: 2 sparepart belum ada harga beli',
+    warning: true,
+  });
+  // Every store together: the parts are not all on this device, so nothing opens.
+  expect(profit.place).toBeNull();
+  expect(profit.part).toBeNull();
+  // One store reads line by line, costs with their sign.
+  const sentani = every.stores.find((store) => store.name === 'Toko Sentani')!;
+  const one = overviewModel(demoOverview('week', sentani.id), 'week');
+  const lines = one.cards.find((card) => card.id === 'profit')!.figure.rows;
+  expect(lines[0]).toMatchObject({ label: 'Pendapatan servis', value: 'Rp\u00a021.450.000' });
+  expect(lines[2]).toMatchObject({ label: 'Modal sparepart', value: '−Rp\u00a08.920.000' });
 });

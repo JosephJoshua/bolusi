@@ -618,6 +618,14 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await page.getByTestId('assistant-figure-owed').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-aside-owed')).toContainText('lewat jatuh tempo');
   await check(page, 'screens', 'beranda-owed');
+  // Laba rugi counts the month whatever the period: each store's result, beside last month.
+  await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('assistant-comparison-profit')).toHaveText(
+    'Oktober 2026: laba Rp\u00a05.162.000',
+  );
+  await expect(page.getByTestId('assistant-figure-profit')).toContainText('Rugi Rp\u00a0500.000');
+  await expect(page.getByTestId('assistant-aside-profit')).toContainText('belum ada harga beli');
+  await check(page, 'screens', 'beranda-profit');
   // The month draws money in day by day, with last month in grey.
   await page.getByTestId('beranda-period').getByText('Bulan ini').click();
   await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari bulan lalu');
@@ -628,6 +636,14 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
   // This device's own store: each card opens the list it counts.
   await check(page, 'screens', 'beranda-store');
+  // One store reads its month line by line.
+  await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('assistant-figure-profit')).toContainText('Modal sparepart');
+  await check(page, 'screens', 'beranda-profit-store');
+  // Its warning names the part to price first, and opens it in Barang.
+  await expect(page.getByTestId('beranda-open-profit')).toHaveText('Isi harga beli LCD iPhone 11');
+  await page.getByTestId('beranda-open-profit').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'beranda-price');
   await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
   await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-open');

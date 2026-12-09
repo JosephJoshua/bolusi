@@ -45,6 +45,8 @@ type Section = 'stock' | 'prices' | 'orders' | 'transfers' | 'opname';
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
   | { readonly section: 'stock'; readonly stock: PartFilter }
+  /** One part's page (a part whose buy price Laba rugi waits on). */
+  | { readonly section: 'stock'; readonly part: string }
   | {
       readonly section: 'orders';
       readonly orders: BelanjaTab;
@@ -146,7 +148,10 @@ export function ItemsHome({
   const showStock = useMemo(
     () =>
       open !== null && open.target.section === 'stock'
-        ? { nonce: open.nonce, target: open.target.stock }
+        ? {
+            nonce: open.nonce,
+            target: 'part' in open.target ? { part: open.target.part } : open.target.stock,
+          }
         : null,
     [open],
   );

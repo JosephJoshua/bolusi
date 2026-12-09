@@ -14,12 +14,14 @@ import {
   type PlaceOpen,
   type PlaceStep,
   useDoneNote,
+  useToast,
   usePlaceOpen,
   useToastScope,
 } from '../../screen-kit/index.js';
 import { useListFilterStep } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tp, type PurchasingKey } from '../i18n.js';
+import { RestockStep } from './RestockStep.js';
 import { EMPTY_ORDER, addLine, draftChanged, draftOf, type OrderDraft } from '../order-form.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from '../queries.js';
 import {
@@ -112,6 +114,7 @@ type View =
   | { readonly kind: 'returnSupplierForm' }
   | { readonly kind: 'returnSettle'; readonly row: ReturnDetailRow }
   | { readonly kind: 'suppliers' }
+  | { readonly kind: 'restock' }
   | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined };
 
 export interface PurchasingSurfaceProps {
@@ -176,6 +179,7 @@ export function PurchasingSurface({
   const [billDraft, setBillDraft] = useState<BillDraft>(EMPTY_BILL);
   const [returnDraft, setReturnDraft] = useState<ReturnDraft | null>(null);
   const inventory = useInventoryRuntime();
+  const toast = useToast();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
@@ -246,6 +250,7 @@ export function PurchasingSurface({
         case 'return':
         case 'gudang':
         case 'suppliers':
+        case 'restock':
           setView({ kind: 'list' });
           return;
         case 'gudangPay':
@@ -375,6 +380,7 @@ export function PurchasingSurface({
         if (orderId !== openId) openOrder(orderId);
       }}
       onNewOrder={() => write(EMPTY_ORDER)}
+      onRestock={() => setView({ kind: 'restock' })}
       onOpenBill={(billId) => {
         if (billId !== openId) openBill(billId);
       }}
@@ -750,6 +756,19 @@ export function PurchasingSurface({
               setView({ kind: 'form' });
             }}
             onCancel={() => setView({ kind: 'form' })}
+          />
+        );
+      case 'restock':
+        return (
+          <RestockStep
+            chrome={chrome}
+            onDone={(count) => {
+              // The drafts wait among the running orders, to check and send.
+              setFilter('open');
+              setView({ kind: 'list' });
+              toast?.({ message: tp('purchasing.restock.done', { count }) });
+            }}
+            onCancel={() => setView({ kind: 'list' })}
           />
         );
       case 'suppliers':

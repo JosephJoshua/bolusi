@@ -1,0 +1,101 @@
+// "Pesan dari Hampir habis" on the counter PC: the parts running low, grouped by the supplier each was
+// last ordered from, and one order draft per supplier on save. It reads and does what the phone's
+// step does (restock-form).
+import { Section } from '@bolusi/ui-web';
+
+import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { tp } from '../i18n.js';
+import { discardCopy } from './dialogs.js';
+import {
+  restockCaption,
+  useMakeRestockDrafts,
+  useRestockPlan,
+  type RestockLine,
+} from '../restock-form.js';
+
+export function RestockDialog({
+  onClose,
+  onDone,
+}: {
+  readonly onClose: () => void;
+  /** Gets how many drafts were made. */
+  readonly onDone: (count: number) => void;
+}): React.JSX.Element {
+  const query = useRestockPlan(0);
+  const { runner, make } = useMakeRestockDrafts(onDone);
+  const plan = query.status === 'ready' ? query.data : null;
+  const count = plan?.groups.length ?? 0;
+  const testId = 'purchasing.desk.restock';
+  return (
+    <TaskDialog
+      title={tp('purchasing.restock.title')}
+      description={tp('purchasing.restock.leadShort')}
+      runner={runner}
+      dirty={false}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={tp('purchasing.restock.save', { count })}
+      onSubmit={() => plan !== null && make(plan.groups)}
+      submitDisabled={count === 0}
+      hint={
+        plan === null
+          ? null
+          : count === 0
+            ? tp('purchasing.restock.none')
+            : tp('purchasing.restock.footer')
+      }
+      size="md"
+      testId={testId}
+    >
+      <QueryPanel query={query} onRetry={() => undefined}>
+        {(data) => (
+          <div className="flex flex-col gap-6">
+            {data.groups.map((group) => (
+              <Section
+                key={group.supplierId}
+                title={group.supplierName}
+                testId={`${testId}.group.${group.supplierId}`}
+              >
+                <Lines lines={group.lines} testId={`${testId}.group.${group.supplierId}`} />
+              </Section>
+            ))}
+            {data.unknown.length === 0 ? null : (
+              <Section title={tp('purchasing.restock.unknown')} testId={`${testId}.unknown`}>
+                <p className="text-small text-text-muted">{tp('purchasing.restock.unknownHint')}</p>
+                <Lines lines={data.unknown} testId={`${testId}.unknown`} />
+              </Section>
+            )}
+          </div>
+        )}
+      </QueryPanel>
+    </TaskDialog>
+  );
+}
+
+function Lines({
+  lines,
+  testId,
+}: {
+  readonly lines: readonly RestockLine[];
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <ul>
+      {lines.map((line) => (
+        <li
+          key={line.itemId}
+          className="flex items-baseline gap-4 border-b border-border py-2 last:border-b-0"
+          data-testid={`${testId}.line.${line.itemId}`}
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-body text-text">{line.name}</span>
+            <span className="tabular text-small text-text-muted">{restockCaption(line)}</span>
+          </span>
+          <span className="tabular text-body font-semibold text-text">
+            {tp('purchasing.restock.line', { count: line.qty })}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

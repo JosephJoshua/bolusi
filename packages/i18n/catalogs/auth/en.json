@@ -672,12 +672,14 @@
         "refunds": "Refunds",
         "costs": "Store costs",
         "income": "Other money in",
-        "cash": "Cash in drawers"
+        "cash": "Cash in drawers",
+        "profit": "Profit and loss"
       },
       "inventory": {
         "used": "Spare parts used",
         "stock": "Parts in stock",
-        "low": "Parts running low"
+        "low": "Parts running low",
+        "unpriced": "Parts without a buy price"
       },
       "purchasing": {
         "bought": "Supplier bills",
@@ -855,7 +857,8 @@
       "cash": "Cash in drawers",
       "costs": "Store costs",
       "used": "Parts used",
-      "owed": "Owed to suppliers"
+      "owed": "Owed to suppliers",
+      "profit": "Profit and loss this month"
     },
     "period": {
       "today": "Today",
@@ -880,7 +883,8 @@
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what runs low",
-      "bills": "Open supplier bills"
+      "bills": "Open supplier bills",
+      "price": "Enter the buy price of {part}"
     },
     "servisan": "{count} repairs",
     "overdue": "{amount} past due",
@@ -902,6 +906,14 @@
     "empty": "No figures you can see here yet.",
     "savedCharts": "Saved charts",
     "periodLabel": "Period",
-    "storeLabel": "Store"
+    "storeLabel": "Store",
+    "profit": {
+      "gain": "Profit {amount}",
+      "loss": "Loss {amount}",
+      "lastGain": "{month}: profit {amount}",
+      "lastLoss": "{month}: loss {amount}",
+      "lastNone": "{month}: {amount}",
+      "unpriced": "Profit not complete: {count} parts have no buy price yet"
+    }
   }
 }
