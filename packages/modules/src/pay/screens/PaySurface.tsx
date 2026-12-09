@@ -16,7 +16,7 @@ import {
 } from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { type PayUndo } from '../forms.js';
+import { type PayUndo, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
@@ -46,7 +46,7 @@ type View =
       readonly at: number;
     }
   | { readonly kind: 'terms'; readonly userId: string; readonly statement: PayStatement }
-  | { readonly kind: 'storeCommission'; readonly current: number | null }
+  | { readonly kind: 'storeCommission'; readonly current: StoreRates }
   | { readonly kind: 'adjust'; readonly userId: string }
   | { readonly kind: 'undo'; readonly userId: string; readonly undo: PayUndo };
 

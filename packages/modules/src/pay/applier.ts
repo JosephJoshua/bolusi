@@ -51,6 +51,21 @@ export const payStoreRatesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const payStoreSalesRatesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    commission_percent: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_STORE_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
 export const payAdvancesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -164,6 +179,21 @@ export const storeCommissionSetApplier: Applier = async (db, op) => {
   const payload = payloadOf<{ commissionPercent: number | null }>(op);
   await db
     .insertInto('payStoreRates')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.entityId,
+      commissionPercent: payload.commissionPercent,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const storeSalesCommissionSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ commissionPercent: number | null }>(op);
+  await db
+    .insertInto('payStoreSalesRates')
     .values({
       id: op.id,
       tenantId: op.tenantId,

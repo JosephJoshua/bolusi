@@ -152,6 +152,7 @@ export interface PayRow {
 export interface PayBoard {
   readonly month: string;
   readonly storeCommission: number | null;
+  readonly salesCommission: number | null;
   readonly rows: readonly PayRow[];
 }
 
@@ -223,6 +224,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
     return {
       month: board.month,
       storeCommission: board.storeCommission,
+      salesCommission: board.salesCommission,
       rows: [...people, ...listed].map((person) => {
         const row = byId.get(person.id);
         return {
@@ -247,6 +249,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
   return {
     month: monthOf(at),
     storeCommission: null,
+    salesCommission: null,
     rows: [...people, ...listed].map((person) => ({
       person,
       terms: null,
@@ -658,30 +661,63 @@ export function useTermsForm(userId: string, terms: PayTerms | null, onDone: () 
   };
 }
 
-/** The store's commission: off, or a percent of each servisan's profit. */
-export function useStoreCommissionForm(current: number | null, onDone: () => void) {
-  const runtime = usePayRuntime();
-  const runner = useActionRunner();
+/** The store's commission rates now: on servisan, and on sales (off unless an owner turns it on). */
+export interface StoreRates {
+  readonly servisan: number | null;
+  readonly sales: number | null;
+}
+
+/** One rate: off, or a percent of the profit. */
+function useRate(current: number | null) {
   const [on, setOn] = useState(current !== null);
   const [percentDigits, setPercentDigits] = useState(current === null ? '' : String(current));
   const percent = percentOf(percentDigits);
-  const missing: MissingKey | null = on && percent === null ? 'pay.terms.missingPercent' : null;
+  return {
+    on,
+    setOn,
+    percentDigits,
+    setPercentDigits,
+    /** What to save: null while it is off, undefined while it is on without a percent. */
+    value: on ? (percent ?? undefined) : null,
+    changed:
+      on !== (current !== null) ||
+      (on && percentDigits !== (current === null ? '' : String(current))),
+  };
+}
+
+/**
+ * The store's commission: on servisan to the technician, and on sales to the seller (2026-12-09),
+ * each off or a percent of the profit. Only a rate that changed is sent.
+ */
+export function useStoreCommissionForm(current: StoreRates, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const servisan = useRate(current.servisan);
+  const sales = useRate(current.sales);
+  const missing: MissingKey | null =
+    servisan.value === undefined || sales.value === undefined ? 'pay.terms.missingPercent' : null;
   const submit = (): void => {
     if (missing !== null) return;
     void runner
-      .run(() => runtime.run('setStoreCommission', { commissionPercent: on ? percent : null }))
+      .run(async () => {
+        if (servisan.changed) {
+          await runtime.run('setStoreCommission', { commissionPercent: servisan.value ?? null });
+        }
+        if (sales.changed) {
+          await runtime.run('setStoreSalesCommission', { commissionPercent: sales.value ?? null });
+        }
+        return true;
+      })
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
   return {
     runner,
-    on,
-    setOn,
-    percentDigits,
-    setPercentDigits,
+    servisan,
+    sales,
     missing,
-    dirty: on !== (current !== null) || percentDigits !== (current === null ? '' : String(current)),
+    dirty: servisan.changed || sales.changed,
     submit,
   };
 }

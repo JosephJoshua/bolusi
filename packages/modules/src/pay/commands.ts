@@ -113,6 +113,23 @@ export function setStoreCommissionHandler(
   return { ops: [op], result: null };
 }
 
+/** Commission on sales: off by default, the same percentage of a sale's profit to its seller. */
+export function setStoreSalesCommissionHandler(
+  input: z.output<typeof setStoreCommissionInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'storeId', issue: 'no store' });
+  }
+  const op = ctx.op({
+    type: PAY_OP.storeSalesCommissionSet,
+    entityType: PAY_STORE_ENTITY,
+    entityId: ctx.storeId,
+    payload: { commissionPercent: input.commissionPercent },
+  });
+  return { ops: [op], result: null };
+}
+
 // ── kasbon ───────────────────────────────────────────────────────────────────────────────────
 
 export const giveAdvanceInput = z
