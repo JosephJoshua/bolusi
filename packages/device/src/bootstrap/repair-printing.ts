@@ -17,10 +17,19 @@ import type { Kysely } from 'kysely';
 /** Device-local: each phone remembers the paper it prints on. */
 export const PRINT_PAPER_META_KEY = 'print.paper';
 
+/** A page for the print dialog: the HTML and the paper it is laid out for. */
+export interface PrintPage {
+  readonly html: string;
+  readonly paper: { readonly widthMm: number; readonly heightMm: number };
+}
+
+/** A phone's receipts print on a 58 mm roll, the size phone-sized receipt printers take. */
+const PHONE_RECEIPT_WIDTH = 58;
+
 /** The native half: expo-print's dialog and PDF writer, the share sheet, and file reads. */
 export interface PrintPlatform {
   /** The system print dialog: 'unconfirmed' where it cannot say whether it printed (Android). */
-  print(slip: SlipOutput): Promise<'done' | 'cancelled' | 'unconfirmed'>;
+  print(page: PrintPage): Promise<'done' | 'cancelled' | 'unconfirmed'>;
   /** Write the page as a PDF named after the job and open the share sheet. */
   sharePdf(slip: SlipOutput): Promise<'done' | 'cancelled'>;
   readBase64(uri: string): Promise<string>;
@@ -46,6 +55,15 @@ export function createRepairPrinting<DB>(deps: {
     writePaper: (paper) => writeMeta(deps.db, PRINT_PAPER_META_KEY, JSON.stringify(paper)),
     output: (slip, how) =>
       how === 'print' ? deps.platform.print(slip) : deps.platform.sharePdf(slip),
+    // Through the print dialog, at the roll's width and about the receipt's length.
+    receipt: {
+      width: () => Promise.resolve(PHONE_RECEIPT_WIDTH),
+      print: (job) =>
+        deps.platform.print({
+          html: job.html,
+          paper: { widthMm: job.widthMm, heightMm: Math.round(job.heightMm) },
+        }),
+    },
     async imageDataUri(ref) {
       const state = await deps.loadThumbnail(ref).catch(() => ({ kind: 'unavailable' }) as const);
       if (state.kind !== 'ready') return null;

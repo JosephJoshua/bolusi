@@ -6,7 +6,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
-import type { PrintPlatform } from '@bolusi/device/bootstrap/repair-printing';
+import type { PrintPage, PrintPlatform } from '@bolusi/device/bootstrap/repair-printing';
 import { PrinterProblem, type SlipOutput } from '@bolusi/modules/repair/screens';
 
 /**
@@ -16,7 +16,7 @@ import { PrinterProblem, type SlipOutput } from '@bolusi/modules/repair/screens'
  * expo-print ships a prebuilt Android library, so package.json's expo.autolinking builds it from
  * the patched source instead.
  */
-function pageSize(slip: SlipOutput): { width: number; height: number } {
+function pageSize(slip: Pick<SlipOutput, 'paper'> | PrintPage): { width: number; height: number } {
   const points = (mm: number): number => Math.round((mm / 25.4) * 72);
   return { width: points(slip.paper.widthMm), height: points(slip.paper.heightMm) };
 }

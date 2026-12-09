@@ -44,7 +44,10 @@ export interface GudangArrivalRow {
   readonly at: number;
   /** What its priced parts came to at harga kirim. */
   readonly amount: number;
-  /** Parts that came in but have no price yet: the server prices them at its next sync. */
+  /**
+   * Parts that came in with no price: the Gudang had no cost for them. The server prices them once
+   * the Gudang's owner sets their harga kirim, or the Gudang's part gets a cost.
+   */
   readonly unpriced: number;
 }
 

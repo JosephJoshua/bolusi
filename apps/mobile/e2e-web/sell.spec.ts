@@ -4,6 +4,7 @@
  * `artifacts/sell/`.
  */
 import type { Page } from '@playwright/test';
+import path from 'node:path';
 
 import { expect, shoot as check, test } from './qa';
 
@@ -11,6 +12,7 @@ const tap = (page: Page, testID: string) => page.getByTestId(testID).first().cli
 const fill = (page: Page, testID: string, text: string) =>
   page.getByTestId(`${testID}.field`).first().fill(text);
 const shoot = (page: Page, name: string) => check(page, 'sell', name);
+const ARTIFACTS = path.join(__dirname, 'artifacts', 'receipts');
 
 test('a Kasir sells a tempered glass and a case colour for cash', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -75,6 +77,20 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   // The outcome fades in: shot once it has settled.
   await page.waitForTimeout(800);
   await shoot(page, 'done');
+  // The receipt, as the roll would print it: the sale as recorded, its payment and change.
+  const popup = page.waitForEvent('popup');
+  await tap(page, 'sales.sell.done.print');
+  const receipt = await popup;
+  await receipt.waitForLoadState();
+  await expect(receipt.getByText('Kembalian', { exact: false }).first()).toBeVisible();
+  await receipt.setViewportSize({ width: 260, height: 600 });
+  await receipt.screenshot({
+    path: path.join(ARTIFACTS, `receipt-${test.info().project.name}.png`),
+    fullPage: true,
+  });
+  await receipt.close();
+  await expect(page.getByTestId('sales.sell.done.print').first()).toContainText('Cetak ulang');
+  await expect(page.getByTestId('sales.sell.done.send').first()).toBeEnabled();
 
   await tap(page, 'sales.sell.done.primary');
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');

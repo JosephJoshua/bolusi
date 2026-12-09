@@ -15,10 +15,13 @@ import {
   TextField,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CircleCheck, PauseCircle, Plus, ShoppingCart, Tags, X } from 'lucide-react';
+import { CircleCheck, PauseCircle, Plus, Printer, Send, ShoppingCart, Tags, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
+import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import { whatsAppUrl } from '../../shared/whatsapp.js';
+import { useSaleReceipt } from '../receipt-actions.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
@@ -51,9 +54,18 @@ export interface SalePageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
   /** The PC's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
+  /** This PC's receipt printer; null where it prints none. */
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** Opens this PC's settings, where the receipt printer is picked. */
+  readonly onOpenPrinterSettings?: (() => void) | undefined;
 }
 
-export function SalePage({ place, keeping }: SalePageProps): React.JSX.Element {
+export function SalePage({
+  place,
+  keeping,
+  receiptPrinter = null,
+  onOpenPrinterSettings,
+}: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
   const [viewingHeld, setViewingHeld] = useState(false);
   const [text, setText] = useState('');
@@ -171,7 +183,12 @@ export function SalePage({ place, keeping }: SalePageProps): React.JSX.Element {
           </QueryPanel>
         </div>
       </div>
-      <CartPane sale={sale} onPickCustomer={() => setPicking(true)} />
+      <CartPane
+        sale={sale}
+        printer={receiptPrinter}
+        onOpenSettings={onOpenPrinterSettings}
+        onPickCustomer={() => setPicking(true)}
+      />
       {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
     </div>
@@ -286,57 +303,149 @@ function ProductRow({
   );
 }
 
+/** The sale just saved: its change, and its receipt to print or send. */
+function DonePane({
+  sale,
+  printer,
+  onOpenSettings,
+  frame,
+  pane,
+}: {
+  readonly sale: Sale;
+  readonly printer: ReceiptPrinter | null;
+  readonly onOpenSettings: (() => void) | undefined;
+  readonly frame: string;
+  readonly pane: string;
+}): React.JSX.Element {
+  const done = sale.done!;
+  const receipt = useSaleReceipt(done.saleId, printer);
+  const [sendFailed, setSendFailed] = useState(false);
+  // WhatsApp on the customer's number; without one the receipt is copied to paste in by hand.
+  const send = (): void => {
+    const message = receipt.message;
+    if (message === null) return;
+    setSendFailed(false);
+    if (message.number !== null) {
+      window.open(whatsAppUrl(message.number, message.text), '_blank', 'noopener');
+      return;
+    }
+    navigator.clipboard.writeText(message.text).then(
+      () => receipt.say(tsales('sales.receipt.copied')),
+      () => setSendFailed(true),
+    );
+  };
+  const problem = receipt.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
+  return (
+    <aside className={frame} data-testid={`${pane}.done`}>
+      <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
+        <CircleCheck className="size-6 shrink-0 text-success" aria-hidden />
+        <h2 className="text-title font-semibold text-text">{tsales('sales.done.title')}</h2>
+      </div>
+      <div className="flex flex-1 flex-col gap-4 px-4">
+        <p className="tabular text-body text-text-muted">
+          {tsales('sales.done.summary', {
+            number: done.saleNumber,
+            amount: formatMoney(done.total),
+          })}
+        </p>
+        {done.change > 0 ? (
+          <div
+            className="rounded-sm border border-border bg-surface-alt p-4"
+            data-testid={`${pane}.change`}
+          >
+            <div className="text-body text-text-muted">{tsales('sales.done.change')}</div>
+            <div className="tabular text-display font-semibold text-text">
+              {formatMoney(done.change)}
+            </div>
+          </div>
+        ) : done.cash ? (
+          <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {receipt.canPrint ? (
+            <Button
+              label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
+              icon={Printer}
+              variant="secondary"
+              onClick={receipt.print}
+              busy={receipt.printing}
+              disabled={receipt.sale === null}
+              className="flex-1"
+              data-testid={`${pane}.print`}
+            />
+          ) : null}
+          <Button
+            label={tsales('sales.receipt.send')}
+            icon={Send}
+            variant="secondary"
+            onClick={send}
+            disabled={receipt.message === null}
+            className="flex-1"
+            data-testid={`${pane}.send`}
+          />
+        </div>
+        {problem !== null ? (
+          <div data-testid={`${pane}.receiptProblem`}>
+            <Banner
+              tone="danger"
+              message={problem}
+              action={
+                receipt.problem !== null && onOpenSettings !== undefined ? (
+                  <Button
+                    label={tsales('sales.receipt.openSettings')}
+                    size="sm"
+                    variant="text"
+                    onClick={onOpenSettings}
+                    data-testid={`${pane}.openSettings`}
+                  />
+                ) : undefined
+              }
+            />
+          </div>
+        ) : receipt.note !== null ? (
+          <p className="text-small text-text-muted" data-testid={`${pane}.note`}>
+            {receipt.note}
+          </p>
+        ) : null}
+      </div>
+      <div className="border-t border-border p-4">
+        <Button
+          label={tsales('sales.done.new')}
+          variant="primary"
+          onClick={sale.startNew}
+          className="w-full"
+          autoFocus
+          data-testid={`${pane}.new`}
+        />
+      </div>
+    </aside>
+  );
+}
+
 /** The right side: who buys, the cart, the total and the payment, or the sale just saved. */
 function CartPane({
   sale,
+  printer,
+  onOpenSettings,
   onPickCustomer,
 }: {
   readonly sale: Sale;
+  readonly printer: ReceiptPrinter | null;
+  readonly onOpenSettings: (() => void) | undefined;
   readonly onPickCustomer: () => void;
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
-  const done = sale.done;
-  if (done !== null) {
+  if (sale.done !== null) {
     return (
-      <aside className={frame} data-testid={`${pane}.done`}>
-        <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
-          <CircleCheck className="size-6 shrink-0 text-success" aria-hidden />
-          <h2 className="text-title font-semibold text-text">{tsales('sales.done.title')}</h2>
-        </div>
-        <div className="flex flex-1 flex-col gap-4 px-4">
-          <p className="tabular text-body text-text-muted">
-            {tsales('sales.done.summary', {
-              number: done.saleNumber,
-              amount: formatMoney(done.total),
-            })}
-          </p>
-          {done.change > 0 ? (
-            <div
-              className="rounded-sm border border-border bg-surface-alt p-4"
-              data-testid={`${pane}.change`}
-            >
-              <div className="text-body text-text-muted">{tsales('sales.done.change')}</div>
-              <div className="tabular text-display font-semibold text-text">
-                {formatMoney(done.change)}
-              </div>
-            </div>
-          ) : done.cash ? (
-            <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
-          ) : null}
-        </div>
-        <div className="border-t border-border p-4">
-          <Button
-            label={tsales('sales.done.new')}
-            variant="primary"
-            onClick={sale.startNew}
-            className="w-full"
-            autoFocus
-            data-testid={`${pane}.new`}
-          />
-        </div>
-      </aside>
+      <DonePane
+        sale={sale}
+        printer={printer}
+        onOpenSettings={onOpenSettings}
+        frame={frame}
+        pane={pane}
+      />
     );
   }
   return (

@@ -85,6 +85,8 @@ export interface DemoMoneyLedger {
     readonly at?: number | undefined;
     /** Confirmed by its provider, as the server records a paid Xendit QR. */
     readonly provider?: PaymentProvider | undefined;
+    /** Cash handed over, for the change. */
+    readonly tendered?: number | null | undefined;
   }): void;
   /** What a document charges once it is settled (a servisan handed back). */
   recordCharge(charge: {
@@ -426,12 +428,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       missingDeposit(depositId);
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
-    recordPayment: ({ id, document: doc, account, amount, at, provider }) => {
+    recordPayment: ({ id, document: doc, account, amount, at, provider, tendered }) => {
       add({
         id,
         kind: 'payment_received',
         account,
         amount,
+        tendered: tendered ?? null,
         provider: provider ?? null,
         documentKind: doc.kind,
         documentId: doc.id,

@@ -11,4 +11,5 @@ export {
   type GridSpan,
 } from './layout.js';
 export * from './paper.js';
+export * from './receipt.js';
 export { toPrinterAscii, wrapText } from './text.js';

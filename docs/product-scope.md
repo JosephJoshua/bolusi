@@ -749,7 +749,8 @@ Agreed with the owner on 2026-12-09.
   does not keep says so in its manifest (`places`).
 - **Built (harga kirim):** a store's cost of Gudang goods is the harga kirim.
   The Gudang owner sets a markup % per category ("Markup harga kirim" on
-  Kiriman) and may type a line's price until any of it arrives; each line of an
+  Kiriman) and may type a line's price until any of it arrives, or after it
+  arrived with no price (the Gudang had no cost for it then); each line of an
   outgoing Kiriman shows its price and where it comes from, with the total. The
   server prices the arrival (line price, else the Gudang's average when sent
   plus the markup) and the receiving store cannot change it. Markups and line
@@ -1072,7 +1073,12 @@ checked by the server, and the whole sale works offline.
   "Tahan" sets a cart aside on the device (up to 20) while the next customer is served; anyone
   signed in on that device carries on with it, and the cart in hand and the held ones survive a
   lock, a user switch and a restart. A cart with an open QR cannot be held until the QR is paid
-  or cancelled. Still to come: receipts, discounts, bon, Batalkan penjualan and returns.
+  or cancelled. A saved sale prints its "struk" (ESC/POS on a 58 or 80 mm thermal roll, read
+  back from the sale as recorded, so a reprint matches) or sends it by WhatsApp to the
+  customer's number (copied, or the share sheet, without one). The counter PC picks its receipt
+  printer and roll in Settings, apart from the slip printer; a phone prints through the system
+  dialog. Still to come: Bluetooth printing from a phone, Riwayat penjualan, discounts, bon,
+  Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
