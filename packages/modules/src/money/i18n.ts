@@ -171,6 +171,7 @@ export const MONEY_KEYS = [
   'money.refusal.providerConfirmed',
   'money.refusal.notCheckable',
   'money.refusal.alreadyChecked',
+  'money.refusal.ownEntry',
   'money.checks.title',
   'money.checks.summary',
   'money.checks.missingCount',

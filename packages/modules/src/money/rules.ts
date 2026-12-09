@@ -14,7 +14,7 @@
 // hence the `Number(...)`.
 import { sql, type Kysely } from 'kysely';
 
-import { defineRefusals, type OpRule } from '@bolusi/core';
+import { defineRefusals, OWNER_POWER_PERMISSIONS, type OpRule } from '@bolusi/core';
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
@@ -78,6 +78,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'providerConfirmed',
     'notCheckable',
     'alreadyChecked',
+    'ownEntry',
     'payoutNotFound',
     'payoutNotAllowed',
     'notADrawer',
@@ -112,6 +113,17 @@ async function requireWithinLimit(
     code: 'PERMISSION_DENIED',
     details: { permissionId, issue: `above the limit for ${amount}` },
   });
+}
+
+/** Whether `userId` holds an owner's power in the op's store (core auth/staff.ts). */
+async function isOwner(
+  ctx: Pick<Parameters<Rule>[1], 'holdsPermission'>,
+  userId: string,
+): Promise<boolean> {
+  for (const permissionId of OWNER_POWER_PERMISSIONS) {
+    if (await ctx.holdsPermission(userId, permissionId, { uses: false })) return true;
+  }
+  return false;
 }
 
 function payloadOf<T>(op: SignedOperation): T {
@@ -1018,11 +1030,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    * of its non-cash accounts, taken by hand (a provider's confirmation needs no check). Checking it
    * again with the other outcome corrects a mistake; the same outcome again changes nothing.
    */
-  const paymentCheckedRule: Rule = async (op, { db }) => {
+  const paymentCheckedRule: Rule = async (op, ctx) => {
+    const { db } = ctx;
     const { outcome } = payloadOf<{ outcome: string | null }>(op);
     const entry = await db
       .selectFrom('moneyEntries')
-      .select(['kind', 'subKind', 'account', 'voidedBy', 'provider', 'checkedOutcome'])
+      .select(['kind', 'subKind', 'account', 'voidedBy', 'provider', 'checkedOutcome', 'createdBy'])
       .where('id', '=', op.entityId)
       .where('storeId', '=', storeOf(op))
       .executeTakeFirst();
@@ -1046,6 +1059,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
     if (entry.checkedOutcome === outcome) {
       throw refuse('alreadyChecked', { details: { entityId: op.entityId, outcome } });
+    }
+    // A claim is checked by someone other than whoever made it (a Manajer given Cocokkan mutasi
+    // cannot pass their own transfer). An owner checks anything: the money is theirs.
+    if (entry.createdBy === op.userId && !(await isOwner(ctx, op.userId))) {
+      throw refuse('ownEntry', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'their own entry' },
+      });
     }
   };
 

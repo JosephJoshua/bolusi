@@ -2,6 +2,7 @@
 // refunds, voids, the drawer and its counts, and the owner-only limits that keep cash from going
 // missing. Every record must leave the books balanced.
 import { sql } from 'kysely';
+import type { SignedOperation } from '@bolusi/schemas';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
@@ -1171,6 +1172,55 @@ describe('owners tick non-cash payments off against the statement', () => {
   }
   const open = async (harness: RepairHarness) =>
     (await harness.moneyQuery('paymentChecks', {}, harness.storeOwnerId)).rows as MoneyEntryRow[];
+
+  test('whoever took a payment does not tick it off themselves, unless they are an owner', async () => {
+    h = await openRepairHarness(523);
+    const document = await openTicket(h);
+    const transfer = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA 123' },
+      h.storeOwnerId,
+    )) as { accountId: string };
+    const take = async (userId: string) =>
+      (
+        (await h.money(
+          'receivePayments',
+          { document, payments: [{ account: `account:${transfer.accountId}`, amount: 10_000 }] },
+          userId,
+        )) as { entryIds: string[] }
+      ).entryIds[0]!;
+    const managers = await take(h.managerId);
+    // A Manajer an owner gave Cocokkan mutasi, judged as the server judges their push.
+    const check = (userId: string) =>
+      ({
+        id: '01920000-0000-7000-8000-00000000c4ec',
+        tenantId: h.tenantId,
+        storeId: h.storeId,
+        deviceId: h.deviceId,
+        userId,
+        timestamp: h.now(),
+        type: 'money.payment_checked',
+        entityType: 'money_entry',
+        entityId: managers,
+        schemaVersion: 1,
+        payload: { outcome: 'matched' },
+      }) as unknown as SignedOperation;
+    const givenChecks = {
+      holdsPermission: (_userId: string, permissionId: string) =>
+        Promise.resolve(permissionId === 'money.check_payments'),
+    };
+    await expectRefused(
+      h.checkRule(check(h.managerId), undefined, givenChecks),
+      'PERMISSION_DENIED',
+      'ownEntry',
+    );
+    await expect(h.checkRule(check(h.cashierId), undefined, givenChecks)).resolves.toBeUndefined();
+    // Someone else checks it.
+    await h.money('checkPayment', { entryId: managers, outcome: 'matched' }, h.storeOwnerId);
+    // An owner's own claim is theirs to check.
+    const owners = await take(h.storeOwnerId);
+    await h.money('checkPayment', { entryId: owners, outcome: 'matched' }, h.storeOwnerId);
+  });
 
   test('a transfer waits on the list until an owner finds it; a missing one stays flagged', async () => {
     h = await openRepairHarness(520);

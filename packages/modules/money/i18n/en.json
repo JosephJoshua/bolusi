@@ -64,6 +64,7 @@
     "providerConfirmed": "Payments a provider confirmed are recorded only by the server.",
     "notCheckable": "This payment needs no check against the statement.",
     "alreadyChecked": "This payment is already marked that way.",
+    "ownEntry": "Someone else checks this payment against the statement.",
     "payoutNotAllowed": "You may not record this money."
   },
   "method": {

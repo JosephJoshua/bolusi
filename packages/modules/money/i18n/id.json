@@ -64,6 +64,7 @@
     "providerConfirmed": "Pembayaran yang dikonfirmasi penyedia hanya dicatat oleh server.",
     "notCheckable": "Pembayaran ini tidak perlu dicocokkan dengan mutasi.",
     "alreadyChecked": "Pembayaran ini sudah ditandai demikian.",
+    "ownEntry": "Pembayaran ini harus dicocokkan oleh orang lain.",
     "payoutNotAllowed": "Anda tidak memiliki izin mencatat uang ini."
   },
   "method": {
