@@ -166,6 +166,8 @@ describe('gridColumns', () => {
     expect(gridColumns(328, 100, 10, touch.gap)).toBe(2);
     // Three where two fit a row: one per row, not 2 + 1.
     expect(gridColumns(328, 150, 3, touch.gap)).toBe(1);
+    // Seven where two fit a row: two columns, never a column of seven full-width cells.
+    expect(gridColumns(275, 110, 7, 8)).toBe(2);
   });
 
   test('a set that would stack shares one row when its labels fit in two lines', () => {

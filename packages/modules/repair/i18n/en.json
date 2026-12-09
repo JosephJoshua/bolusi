@@ -735,7 +735,7 @@
     "copied": "Number copied",
     "copyPhone": "Copy phone number",
     "currency": "Rp",
-    "amountColumn": "Amount (Rp)",
+    "amountColumn": "Amount",
     "done": {
       "handover": "Handed back to the customer."
     },
@@ -1223,8 +1223,8 @@
     },
     "cancelFeeLow": {
       "title": "Cancellation fee lower",
-      "price": "repair price {amount}",
-      "storeFee": "store fee {amount}"
+      "price": "Repair price {amount}",
+      "storeFee": "Store fee {amount}"
     },
     "accessoryRemoved": {
       "title": "Accessories removed"
@@ -1331,7 +1331,6 @@
       "unit": "In",
       "byPercent": "Percent",
       "byRupiah": "Rupiah",
-      "percent": "Percent (%)",
       "rounded": "Rounded to the nearest thousand.",
       "byAmount": "By",
       "newPrice": "New price",

@@ -1,0 +1,190 @@
+// Laporan › Stok: what the stores hold and what it is worth at the end of the days, beside the end
+// of the period before; what went missing over the days; and the parts that sit unsold. Worth is
+// each part at its store's moving average then, as Laba rugi counts a part used. Pieces need Barang
+// (`inventory.read`); worth and losses need the buy prices (`inventory.read_cost`).
+import type { ReportTable } from '@bolusi/schemas';
+import type { TenantDb } from '@bolusi/db-server';
+import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+
+import { heldParts, storeProfits, type HeldPart } from '../ai/profit.js';
+import { REPORT_TOP_ITEMS } from './sales.js';
+import { DAY_MS, byStore, tableOf, type ReportScope } from './tables.js';
+
+/** A part nobody took, sold or sent for this long is slow. */
+export const SLOW_DAYS = 90;
+
+interface Held {
+  pieces: number;
+  rusak: number;
+  /** Null once a part of it has no cost yet. */
+  value: number | null;
+}
+
+function heldBy(parts: readonly HeldPart[], keyOf: (part: HeldPart) => string): Map<string, Held> {
+  const out = new Map<string, Held>();
+  for (const part of parts) {
+    const key = keyOf(part);
+    const one = out.get(key) ?? { pieces: 0, rusak: 0, value: 0 };
+    one.pieces += part.stock;
+    one.rusak += part.rusak;
+    // A part held at nothing usable adds no worth, priced or not.
+    one.value =
+      part.stock === 0
+        ? one.value
+        : one.value === null || part.average === null
+          ? null
+          : one.value + part.stock * part.average;
+    out.set(key, one);
+  }
+  return out;
+}
+
+/** Stok: per store, what went missing, and the slow parts. */
+export async function stockReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
+  const readSet = await scope.readable(INVENTORY_PERMISSION.read);
+  const costSet = await scope.readable(INVENTORY_PERMISSION.readCost);
+  const readIds = scope.storeIds.filter((id) => readSet.has(id));
+  if (readIds.length === 0) return [];
+  const costIds = readIds.filter((id) => costSet.has(id));
+  const at = (period: { beforeMs: number }) => Math.min(period.beforeMs, scope.nowMs);
+  const heldNow = await heldParts(db, readIds, at(scope.now));
+  const heldBefore = await heldParts(db, readIds, at(scope.before));
+  const storesNow = heldBy(heldNow, (part) => part.storeId);
+  const storesBefore = heldBy(heldBefore, (part) => part.storeId);
+  const cell = (
+    sums: Map<string, Held>,
+    pick: (held: Held) => number | null,
+    stores: readonly string[],
+  ) =>
+    new Map(
+      scope.storeIds.map((id) => {
+        if (!stores.includes(id)) return [id, null] as const;
+        const held = sums.get(id) ?? { pieces: 0, rusak: 0, value: 0 };
+        return [id, pick(held)] as const;
+      }),
+    );
+  const storeRows = scope.storeIds.map((id) => ({ key: id, label: scope.stores.get(id) ?? '' }));
+  const tables: ReportTable[] = [
+    tableOf({
+      id: 'stockStores',
+      label: { id: 'store', unit: 'text', compares: false },
+      rows: storeRows,
+      total: scope.storeIds.length > 1,
+      snapshot: true,
+      columns: [
+        {
+          column: { id: 'pieces', unit: 'count', compares: true },
+          now: cell(storesNow, (held) => held.pieces, readIds),
+          before: cell(storesBefore, (held) => held.pieces, readIds),
+        },
+        {
+          column: { id: 'stockValue', unit: 'rupiah', compares: true },
+          now: cell(storesNow, (held) => held.value, costIds),
+          before: cell(storesBefore, (held) => held.value, costIds),
+        },
+        {
+          column: { id: 'rusakPieces', unit: 'count', compares: true },
+          now: cell(storesNow, (held) => held.rusak, readIds),
+          before: cell(storesBefore, (held) => held.rusak, readIds),
+        },
+      ],
+    }),
+  ];
+
+  if (costIds.length > 0) {
+    // The stock line of Laba rugi: counts that found more or less, parts lost on the way to
+    // another store, and what a supplier credited less what returned parts cost.
+    const loss = async (period: typeof scope.now) =>
+      [...(await storeProfits(db, costIds, period))].map(([key, profit]) => ({
+        key,
+        value: profit.lines.stock,
+      }));
+    tables.push(
+      tableOf({
+        id: 'stockLosses',
+        label: { id: 'store', unit: 'text', compares: false },
+        rows: storeRows,
+        total: scope.storeIds.length > 1,
+        columns: [
+          {
+            column: { id: 'stockLoss', unit: 'rupiah', compares: true },
+            now: byStore(scope, costSet, await loss(scope.now)),
+            before: byStore(scope, costSet, await loss(scope.before)),
+          },
+        ],
+      }),
+    );
+  }
+
+  // Slow: still held, and nothing taken, sold or sent for SLOW_DAYS before the end of the days.
+  const end = at(scope.now);
+  const slow = heldNow.filter(
+    (part) => part.stock > 0 && part.quietSince < end - SLOW_DAYS * DAY_MS,
+  );
+  const slowItems = heldBy(slow, (part) => part.itemId);
+  // Across stores, the part is as quiet as its busiest store.
+  const quietSince = new Map<string, number>();
+  for (const part of slow) {
+    quietSince.set(part.itemId, Math.max(quietSince.get(part.itemId) ?? 0, part.quietSince));
+  }
+  const itemIds = [...slowItems.keys()];
+  const names =
+    itemIds.length === 0
+      ? new Map<string, string>()
+      : new Map(
+          (
+            await db
+              .selectFrom('inventoryItems')
+              .select(['id', 'name'])
+              .where('id', 'in', itemIds)
+              .execute()
+          ).map((item) => [item.id, item.name] as const),
+        );
+  const ranked = itemIds
+    .sort(
+      (a, b) =>
+        (slowItems.get(b)!.value ?? 0) - (slowItems.get(a)!.value ?? 0) ||
+        slowItems.get(b)!.pieces - slowItems.get(a)!.pieces ||
+        (names.get(a) ?? '').localeCompare(names.get(b) ?? ''),
+    )
+    .slice(0, REPORT_TOP_ITEMS);
+  const readsCost = costIds.length > 0;
+  // Worth only where every store holding it may be read at cost.
+  const costOnly = new Set(slow.filter((part) => !costSet.has(part.storeId)).map((p) => p.itemId));
+  tables.push(
+    tableOf({
+      id: 'slowItems',
+      label: { id: 'item', unit: 'text', compares: false },
+      rows: ranked.map((id) => ({ key: id, label: names.get(id) ?? '' })),
+      total: false,
+      snapshot: true,
+      columns: [
+        {
+          column: { id: 'pieces', unit: 'count', compares: false },
+          now: new Map(ranked.map((id) => [id, slowItems.get(id)!.pieces] as const)),
+        },
+        ...(readsCost
+          ? [
+              {
+                column: { id: 'stockValue' as const, unit: 'rupiah' as const, compares: false },
+                now: new Map(
+                  ranked.map(
+                    (id) => [id, costOnly.has(id) ? null : slowItems.get(id)!.value] as const,
+                  ),
+                ),
+              },
+            ]
+          : []),
+        {
+          column: { id: 'lastMoved', unit: 'days', compares: false },
+          now: new Map(
+            ranked.map(
+              (id) => [id, Math.floor((end - (quietSince.get(id) ?? end)) / DAY_MS)] as const,
+            ),
+          ),
+        },
+      ],
+    }),
+  );
+  return tables;
+}

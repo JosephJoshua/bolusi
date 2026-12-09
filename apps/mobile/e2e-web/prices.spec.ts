@@ -254,7 +254,7 @@ test('a store owner raises this store’s prices of one repair by rupiah, and ta
   await expect(amounts.first()).toContainText('125.000');
 
   await tap(page, 'repair.prices.adjust');
-  await expect(page.getByText('Berlaku untuk harga toko ini')).toBeVisible();
+  await expect(page.getByText('Harga toko yang tampil')).toBeVisible();
   await tap(page, 'repair.prices.adjust.unit.rupiah');
   await fill(page, 'repair.prices.adjust.value', '5000');
   await tap(page, 'repair.prices.adjust.primary');

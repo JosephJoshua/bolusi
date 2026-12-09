@@ -223,7 +223,7 @@
     "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
     "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI secara manual.",
     "passcodeLabel": "Kunci layar",
-    "modelHint": "Contoh: Galaxy A55, Redmi Note 13",
+    "modelHint": "Contoh: Galaxy A55",
     "released": "Rilis {year}",
     "servicedBefore": "Pernah diservis di sini",
     "tablet": "Tablet",
@@ -735,7 +735,7 @@
     "copied": "Nomor disalin.",
     "copyPhone": "Salin nomor HP",
     "currency": "Rp",
-    "amountColumn": "Harga (Rp)",
+    "amountColumn": "Harga",
     "done": {
       "handover": "HP sudah diserahkan ke pelanggan."
     },
@@ -1122,7 +1122,7 @@
     "yesterday": "Kemarin {time}",
     "elsewhere": "Juga menunggu",
     "uncollected": "HP belum diambil",
-    "belowZero": "Stok di bawah nol",
+    "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
@@ -1223,8 +1223,8 @@
     },
     "cancelFeeLow": {
       "title": "Biaya pembatalan lebih rendah",
-      "price": "harga servis {amount}",
-      "storeFee": "biaya toko {amount}"
+      "price": "Harga servis {amount}",
+      "storeFee": "Biaya toko {amount}"
     },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"
@@ -1253,7 +1253,7 @@
   "prices": {
     "section": "Harga",
     "title": "Daftar harga",
-    "searchHint": "Cari HP, misalnya A12",
+    "searchHint": "Cari tipe HP",
     "allTypes": "Semua",
     "empty": "Belum ada harga",
     "emptyHint": "Daftar harga diisi oleh pemilik.",
@@ -1327,20 +1327,19 @@
       "how": "Cara mengubah",
       "raise": "Naikkan",
       "lower": "Turunkan",
-      "set": "Jadikan",
+      "set": "Tetapkan",
       "unit": "Dalam",
       "byPercent": "Persen",
       "byRupiah": "Rupiah",
-      "percent": "Persen (%)",
       "rounded": "Dibulatkan ke ribuan terdekat.",
       "byAmount": "Sebesar",
       "newPrice": "Harga baru",
       "apply": "Terapkan",
       "done": "{count} harga diubah. Periksa, lalu simpan.",
       "skipped": "{count} harga tidak diubah karena akan menjadi {zero} atau kurang.",
-      "hintList": "Berlaku untuk harga yang tampil di daftar sekarang, dan langsung disimpan.",
+      "hintList": "Harga yang tampil langsung diubah dan disimpan.",
       "saved": "{count} harga diubah.",
-      "hintStore": "Berlaku untuk harga toko ini yang tampil sekarang, dan langsung disimpan."
+      "hintStore": "Harga toko yang tampil langsung diubah dan disimpan."
     },
     "gaps": {
       "title": "Belum ada harga",

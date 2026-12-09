@@ -151,6 +151,28 @@ test('an owner sees which accessory was taken off a servisan, by whom and why, a
   await expect(page.getByTestId('attention.accessoryRemoveds')).toHaveCount(0);
 });
 
+test('an owner sees a cancel that charged less than the store fee, by whom and why, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.cancelFeeLows');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Biaya pembatalan lebih rendah');
+  const row = page.getByTestId('attention.cancelFeeLow.t-6');
+  await expect(row).toContainText('Rp\u00A00');
+  await expect(row).toContainText('Tombol power macet');
+  await expect(row).toContainText('Biaya toko Rp\u00A050.000');
+  await expect(row).toContainText('Sparepart tidak tersedia');
+  await expect(row).toContainText('Yosua Wonda');
+  await shoot(page, 'phone-cancel-fee-low');
+  await row.click();
+  await sheetUp(page, 'attention.cancelFeeLows.open');
+  await shoot(page, 'phone-cancel-fee-low-open');
+  await page.getByTestId('attention.cancelFeeLows.check').click();
+  await expect(page.getByTestId('attention.cancelFeeLows')).toHaveCount(0);
+});
+
 test('a part in another Kualitas shows on its servisan and in Perlu dicek until it is checked', async ({
   page,
 }) => {

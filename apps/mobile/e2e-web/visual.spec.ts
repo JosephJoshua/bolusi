@@ -136,6 +136,8 @@ const MATRIX: readonly Row[] = [
     testId: 'reports-table-technicians',
     text: 'Yohanis Wenda',
   },
+  { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
+  { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
   {
     screen: 'reports',
     state: 'offline',
@@ -727,6 +729,18 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-table-items-i1').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-items-i1')).toContainText('Terjual');
   await check(page, 'screens', 'reports-sales-rows');
+
+  // Kontrol staf: each person on one line, only what they did.
+  await page.getByTestId('beranda-sections').getByText('Staf').click();
+  await page.getByTestId('reports-table-staff-t1').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-staff-t1')).toContainText('Ke Rusak');
+  await check(page, 'screens', 'reports-staff-rows');
+
+  // Stok: the parts that sat longest, with how long.
+  await page.getByTestId('beranda-sections').getByText('Stok').click();
+  await page.getByTestId('reports-table-slowItems').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-slowItems')).toContainText('214 hari');
+  await check(page, 'screens', 'reports-slow');
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

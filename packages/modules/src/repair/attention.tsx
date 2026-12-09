@@ -530,11 +530,16 @@ function noRepairTypeRow(
 }
 
 /**
- * A cancel charging less than its servisan should have cost: the fee charged, the servisan, what it
- * is measured from (its price once finished, else the store's fee), then who cancelled it and when.
+ * A cancel charging less than its servisan should have cost: the complaint and the fee charged, the
+ * servisan, what it is measured from (its price once finished, else the store's fee) and the reason
+ * given, then who cancelled it and when.
  */
 function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
-  const { conflictId, ticket, fee, base, finished, by, at } = low;
+  const { conflictId, ticket, fee, base, finished, reason, by, at } = low;
+  const measured = tn(
+    finished ? 'repair.attention.cancelFeeLow.price' : 'repair.attention.cancelFeeLow.storeFee',
+    { amount: formatMoney(base) },
+  );
   return {
     conflictId,
     entityId: ticket.id,
@@ -544,13 +549,10 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
       .join(' · '),
     at,
     line: {
-      what: tn('repair.cancel.fee'),
+      what: ticket.complaint,
       value: formatMoney(fee),
       on: ticketLine(ticket),
-      note: tn(
-        finished ? 'repair.attention.cancelFeeLow.price' : 'repair.attention.cancelFeeLow.storeFee',
-        { amount: formatMoney(base) },
-      ),
+      note: reason === null || reason === '' ? measured : `${measured} · ${reason}`,
       meta: metaLine(by, at, readAt),
       tone: 'text',
     },

@@ -7,7 +7,7 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { serverStockCost } from '../src/index.js';
-import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { foldCost, heldBefore, type CostMovement } from '../src/inventory/cost.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
@@ -159,6 +159,27 @@ describe('the average cost fold', () => {
     ]);
     // (2 × 10.001 + 10.000) ÷ 3 = 10.000,67 → 10.001
     expect(fold.average).toBe(10_001);
+  });
+
+  test('what was held before a moment: a count sets its place, moves shift between places', () => {
+    const movements = [
+      move('a', 1, 'received', 10, { unitCost: 100 }),
+      move('b', 2, 'taken', -2),
+      move('c', 3, 'moved', 1, { place: 'rusak', fromPlace: 'stock' }),
+      // The phone expected 7 and the count found 6; it sets the shelf, whatever it expected.
+      move('d', 4, 'counted', -2, { counted: 6 }),
+      move('e', 5, 'received', 4, { unitCost: 200 }),
+    ];
+    const fold = foldCost(movements);
+    const at = (moment: number) => {
+      const { held, average } = heldBefore(movements, fold, moment);
+      return [held.get('stock'), held.get('rusak'), average];
+    };
+    expect(at(1)).toStrictEqual([0, 0, null]);
+    expect(at(4)).toStrictEqual([7, 1, 100]);
+    expect(at(5)).toStrictEqual([6, 1, 100]);
+    // (7 held in all × 100 + 4 × 200) ÷ 11 = 136,4 → 136
+    expect(at(6)).toStrictEqual([10, 1, 136]);
   });
 });
 

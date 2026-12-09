@@ -594,6 +594,7 @@
   },
   "aiLimits": {
     "title": "Batas biaya AI",
+    "monthHeading": "Biaya {month}",
     "settingsSummary": "Biaya AI bulan ini dan batasnya",
     "intro": "Setelah 80% dari batas, AI menggunakan model yang lebih hemat. Di 100%, AI berhenti.",
     "business": "Seluruh usaha",
@@ -931,14 +932,18 @@
       "stores": "Toko",
       "money": "Uang",
       "sales": "Penjualan",
-      "repairs": "Servisan"
+      "repairs": "Servisan",
+      "staff": "Staf",
+      "stock": "Stok"
     },
     "summary": "Ringkasan",
     "report": {
       "stores": "Perbandingan toko",
       "money": "Uang",
       "sales": "Penjualan",
-      "repairs": "Servisan"
+      "repairs": "Servisan",
+      "staff": "Kontrol staf",
+      "stock": "Stok"
     },
     "period": {
       "thisMonth": "Bulan ini",
@@ -979,7 +984,18 @@
       "cost": "Modal",
       "technician": "Teknisi",
       "repairType": "Jenis servis",
-      "cancelled": "Batal"
+      "cancelled": "Batal",
+      "person": "Staf",
+      "discounts": "Potongan harga",
+      "voided": "Kas dibatalkan",
+      "damaged": "Ke Rusak",
+      "countedShort": "Kurang saat dihitung",
+      "refused": "Perubahan ditolak",
+      "pieces": "Stok",
+      "stockValue": "Nilai stok",
+      "rusakPieces": "Stok rusak",
+      "stockLoss": "Nilai selisih",
+      "lastMoved": "Lama tidak keluar"
     },
     "table": {
       "stores": "Per toko",
@@ -989,7 +1005,11 @@
       "items": "Per barang",
       "categories": "Per kategori",
       "technicians": "Per teknisi",
-      "repairTypes": "Per jenis servis"
+      "repairTypes": "Per jenis servis",
+      "staff": "Per staf",
+      "stockStores": "Stok per toko",
+      "stockLosses": "Selisih stok",
+      "slowItems": "Barang lama tidak keluar"
     },
     "row": {
       "total": "Total",

@@ -133,6 +133,31 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
 }
 
 /**
+ * What a store held of one part just before a moment, by place, and the average it stood at then:
+ * each place from its latest count, plus every movement after it, as `onHandBefore` reads a shelf.
+ */
+export function heldBefore(
+  movements: readonly CostMovement[],
+  fold: Pick<CostFold, 'at'>,
+  beforeMs: number,
+): { readonly held: ReadonlyMap<StockPlace, number>; readonly average: number | null } {
+  const earlier = movements
+    .filter((m) => m.at < beforeMs)
+    .sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at));
+  const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
+  for (const movement of earlier) {
+    if (movement.kind === 'counted') {
+      held.set(movement.place, movement.counted ?? held.get(movement.place)! + movement.qty);
+    } else {
+      for (const place of STOCK_PLACES)
+        held.set(place, held.get(place)! + placeQty(movement, place));
+    }
+  }
+  const last = earlier.at(-1);
+  return { held, average: last === undefined ? null : (fold.at.get(last.id) ?? null) };
+}
+
+/**
  * The count Modal awal goes on: the first count that found stock, while nothing has a cost
  * here yet (no price on any movement but a voided receipt, no average). Undefined otherwise.
  */
