@@ -58,6 +58,7 @@ import {
 import { purchaseReceiptSource } from './purchasing/stock-source.js';
 import { payApprovalKinds } from './pay/approval-kinds.js';
 import { repairApprovalKinds } from './repair/approval-kinds.js';
+import { salesApprovalKinds } from './sales/approval-kinds.js';
 import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
@@ -136,6 +137,7 @@ export const approvalKinds: ApprovalKinds = {
   ...repairApprovalKinds,
   ...createMoneyApprovalKinds(moneyDocumentSources),
   ...payApprovalKinds,
+  ...salesApprovalKinds,
 };
 
 export const approvalsModule: ApprovalsModule = createApprovalsModule(approvalKinds);

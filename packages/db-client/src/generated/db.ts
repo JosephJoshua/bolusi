@@ -1180,6 +1180,8 @@ export interface SalesSaleLines {
 export interface SalesSales {
   categoryId: string;
   customerId: string | null;
+  discount: Generated<number>;
+  discountReason: string | null;
   id: string | null;
   pieces: number;
   saleNumber: string;

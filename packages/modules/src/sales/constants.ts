@@ -82,6 +82,17 @@ export const SALES_PERMISSION = {
   setStorePrices: 'sales.set_store_prices',
   /** "Jual barang": sell at the counter, at the customer's category prices. */
   sell: 'sales.sell',
+  /**
+   * "Beri diskon": take an amount off a sale, with a reason, within the role's price drop limit.
+   * Owners and Manajer; the counter asks one of them ("Minta persetujuan").
+   */
+  discount: 'sales.discount',
+} as const;
+
+/** What can be asked of an approver about a sale. */
+export const SALES_APPROVAL_KIND = {
+  /** A discount on one cart, beyond the asker: a permit the sale uses when it is rung up. */
+  discount: 'sales.discount',
 } as const;
 
 /** Umum plus at most this many: "2 to 3 categories" with room for one more. */
@@ -101,3 +112,5 @@ export const MAX_SALE_QTY = 9999;
 export const MAX_SALE_LINE_NAME = 200;
 /** The most payment methods one sale is split across. */
 export const MAX_PAYMENTS = 6;
+/** Why a sale was discounted, kept with it. */
+export const MAX_DISCOUNT_REASON = 200;

@@ -17,6 +17,7 @@ import {
   storePricesSetApplier,
 } from './applier.js';
 import {
+  MAX_DISCOUNT_REASON,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
   MAX_SALE_QTY,
@@ -107,6 +108,15 @@ export const storePricesSetPayload = z
   .strict();
 export type StorePricesSetPayload = z.infer<typeof storePricesSetPayload>;
 
+/** An amount off a whole sale, and why. */
+export const zSaleDiscount = z
+  .object({
+    amount: z.number().int().min(1).max(MAX_SELL_PRICE),
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+  })
+  .strict();
+export type SaleDiscount = z.infer<typeof zSaleDiscount>;
+
 /** One item on a sale: how many, at the price its customer's category pays here. */
 export const zSaleLine = z
   .object({
@@ -134,6 +144,11 @@ export const saleRecordedPayload = z
       .refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length, {
         message: 'an item is listed twice',
       }),
+    /**
+     * Taken off the lines, with why: the total is the lines less it. Within the seller's price drop
+     * limit, or an approved request for this sale. Null when sold at the list.
+     */
+    discount: zSaleDiscount.nullable().default(null),
     total: z.number().int().min(1),
   })
   .strict();

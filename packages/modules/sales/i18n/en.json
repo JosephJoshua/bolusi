@@ -31,7 +31,8 @@
     "notCharged": "The sale is not charged in full.",
     "notPaid": "The sale is not paid in full.",
     "notOnSale": "The stock out does not match the sale.",
-    "belowPaid": "The total is below what was already paid by QRIS."
+    "belowPaid": "The total is below what was already paid by QRIS.",
+    "discountOverLimit": "This discount is above your limit. Ask for approval first."
   },
   "category": {
     "umum": "Umum"
@@ -146,7 +147,12 @@
     "showQr": "Show the QR for the customer to scan.",
     "qrOpen": "Waiting for the QR payment. Cancel the QR if the customer will not pay.",
     "qrComing": "QRIS paid. Waiting for the payment to arrive…",
-    "belowPaid": "The total is below what was paid by QRIS."
+    "belowPaid": "The total is below what was paid by QRIS.",
+    "discountIncomplete": "Fill in the discount amount and reason.",
+    "discountTooLarge": "The discount must be less than the total.",
+    "discountAsk": "This discount needs an owner or Manajer to approve it.",
+    "discountWaiting": "Waiting for the discount to be approved.",
+    "discountRejected": "The discount was turned down. Change or remove it."
   },
   "done": {
     "title": "Sale saved",
@@ -257,7 +263,9 @@
     "noPrinter": "No receipt printer chosen yet.",
     "number": "No.",
     "greeting": "Hello {name},",
-    "openSettings": "Open settings"
+    "openSettings": "Open settings",
+    "subtotal": "Subtotal",
+    "discount": "Discount"
   },
   "history": {
     "short": "History",
@@ -287,5 +295,24 @@
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}"
+  },
+  "discount": {
+    "open": "Add discount",
+    "title": "Discount",
+    "amount": "Discount amount",
+    "reason": "Reason",
+    "reasonPlaceholder": "For example: regular customer",
+    "remove": "Remove discount",
+    "limit": "Your discount limit is {amount}.",
+    "tooLarge": "The discount must be less than the total.",
+    "ask": "Ask for approval",
+    "askOverLimit": "Above your limit. This discount needs an owner or Manajer to approve it.",
+    "approved": "Approved by {name}.",
+    "approvedNoName": "Approved.",
+    "rejected": "Turned down: {note}",
+    "rejectedNoNote": "Turned down.",
+    "asked": "Discount request sent.",
+    "approvalTitle": "Purchase of {total}",
+    "approvalAfter": "The customer pays {amount}."
   }
 }

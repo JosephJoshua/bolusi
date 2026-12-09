@@ -1,0 +1,181 @@
+// A discount on the cart, the same on the phone and the PC: an amount off the whole sale with a
+// reason. Within the seller's own price drop limit it comes off at once; beyond it (or for the
+// counter, which holds no discount of its own) the cart asks an owner or a Manajer first
+// ("Minta persetujuan"), under the cart's own id, and comes off once approved. The server judges
+// the sale the same way (rules.ts, `requireDiscountAllowed`).
+import { formatMoney } from '@bolusi/i18n';
+
+import type { ApprovalRow } from '../approvals/queries.js';
+import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
+import { asksApproval } from '../repair/flows.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { tsales } from './i18n.js';
+import { MAX_DISCOUNT_REASON, SALES_APPROVAL_KIND, SALES_PERMISSION } from './constants.js';
+import { useSalesRuntime } from './runtime.js';
+
+/** What the counter typed: an amount and why. */
+export interface DiscountDraft {
+  readonly amount: number | null;
+  readonly reason: string;
+}
+
+export const NO_DISCOUNT: DiscountDraft = { amount: null, reason: '' };
+
+/**
+ * Where a typed discount stands: nothing typed; not complete yet; the seller's own; beyond them and
+ * not asked; asked and waiting; approved; or turned down.
+ */
+export type DiscountStatus =
+  'none' | 'incomplete' | 'tooLarge' | 'own' | 'ask' | 'waiting' | 'approved' | 'rejected';
+
+export interface SaleDiscount {
+  readonly draft: DiscountDraft;
+  readonly setAmount: (amount: number | null) => void;
+  readonly setReason: (reason: string) => void;
+  readonly clear: () => void;
+  readonly status: DiscountStatus;
+  /** What comes off the total now: the amount once it is the seller's own or approved, else 0. */
+  readonly applied: number;
+  /** The seller's own limit while they are limited (a Manajer); null for owners and the counter. */
+  readonly limit: number | null;
+  /** Whether the seller may give any discount without asking. */
+  readonly holds: boolean;
+  /** The approver's note on a request turned down. */
+  readonly note: string | null;
+  /** Who decided the last request, for the line under it. */
+  readonly decidedBy: string | null;
+  readonly runner: ActionRunner;
+  /** "Minta persetujuan": asks for this cart's discount. */
+  readonly ask: () => void;
+  /** Whether asking is the cart's next step: then it takes the place of saving the sale. */
+  readonly needsAsk: boolean;
+  /** Whether the amount and reason stand as they are: asked and waiting, or approved. */
+  readonly settled: boolean;
+}
+
+/** Discounts are typed as whole rupiah, never as much as the sale. */
+function complete(draft: DiscountDraft): boolean {
+  return draft.amount !== null && draft.amount > 0 && draft.reason.trim() !== '';
+}
+
+/** The newest request this person made for this cart, if any. */
+function latestMine(rows: readonly ApprovalRow[]): ApprovalRow | null {
+  return rows.find((row) => row.mine && row.kind === SALES_APPROVAL_KIND.discount) ?? null;
+}
+
+export function discountStatus(
+  draft: DiscountDraft,
+  gross: number | null,
+  own: { readonly holds: boolean; readonly limit: number | null },
+  request: Pick<ApprovalRow, 'status' | 'input'> | null,
+): DiscountStatus {
+  if (draft.amount === null && draft.reason.trim() === '') return 'none';
+  if (gross !== null && draft.amount !== null && draft.amount >= gross) return 'tooLarge';
+  if (!complete(draft)) return 'incomplete';
+  const amount = draft.amount!;
+  if (!asksApproval(own.holds, own.limit, amount)) return 'own';
+  if (request === null) return 'ask';
+  // A request for less than is typed now covers none of it: it is asked again.
+  const asked = Number(request.input['discount'] ?? 0);
+  if (asked < amount) return 'ask';
+  if (request.status === 'approved') return 'approved';
+  if (request.status === 'waiting') return 'waiting';
+  return request.status === 'rejected' ? 'rejected' : 'ask';
+}
+
+export function useSaleDiscount(options: {
+  readonly draft: DiscountDraft;
+  readonly onDraft: (draft: DiscountDraft) => void;
+  /** The cart at its prices, before the discount; null while prices load. */
+  readonly gross: number | null;
+  /** The cart's id, minted the first time it is needed; the sale takes it. */
+  readonly cartId: () => string;
+  /** The cart's id once minted, to read its requests by. */
+  readonly knownCartId: string | null;
+}): SaleDiscount {
+  const sales = useSalesRuntime();
+  const money = useMoneyRuntime();
+  const runner = useActionRunner();
+  const { draft, onDraft, gross, knownCartId } = options;
+  const holds = sales.hasPermission(SALES_PERMISSION.discount);
+  const limit = holds ? sales.limitOf(SALES_PERMISSION.discount) : null;
+  const requests = useMoneyQuery(
+    async (rt): Promise<readonly ApprovalRow[]> =>
+      knownCartId === null
+        ? []
+        : (await rt.approvals.query('approvalRequests', { targetId: knownCartId })).rows,
+    `saleDiscountAsks:${knownCartId ?? ''}`,
+  );
+  const request = latestMine(requests.status === 'ready' ? requests.data : []);
+  const status = discountStatus(draft, gross, { holds, limit }, request);
+  const applied = status === 'own' || status === 'approved' ? (draft.amount ?? 0) : 0;
+  return {
+    draft,
+    setAmount: (amount) => onDraft({ ...draft, amount }),
+    setReason: (reason) => onDraft({ ...draft, reason: reason.slice(0, MAX_DISCOUNT_REASON) }),
+    clear: () => {
+      onDraft(NO_DISCOUNT);
+      runner.clearError();
+    },
+    status,
+    applied,
+    limit: holds ? limit : null,
+    holds,
+    note: status === 'rejected' ? (request?.note ?? null) : null,
+    decidedBy: request?.decidedByName ?? null,
+    runner,
+    needsAsk: status === 'ask' || status === 'rejected',
+    settled: status === 'waiting' || status === 'approved',
+    ask: () => {
+      if (status !== 'ask' && status !== 'rejected') return;
+      if (gross === null || draft.amount === null) return;
+      const saleId = options.cartId();
+      void runner.run(() =>
+        money.approvals.run('requestApproval', {
+          kind: SALES_APPROVAL_KIND.discount,
+          input: { saleId, total: gross, discount: draft.amount },
+          reason: draft.reason.trim(),
+        }),
+      );
+    },
+  };
+}
+
+/**
+ * The line under the discount fields, the same on the phone and the PC: the seller's limit, what
+ * asking means, or how the request stands. Null when there is nothing to say.
+ */
+export function discountStatusLine(
+  discount: Pick<SaleDiscount, 'status' | 'limit' | 'holds' | 'note' | 'decidedBy'>,
+): { readonly text: string; readonly tone: 'muted' | 'warning' } | null {
+  const limit =
+    discount.limit === null
+      ? null
+      : tsales('sales.discount.limit', { amount: formatMoney(discount.limit) });
+  switch (discount.status) {
+    case 'tooLarge':
+      return { text: tsales('sales.discount.tooLarge'), tone: 'warning' };
+    case 'ask':
+    case 'waiting':
+      // The bar under the cart says it, beside "Minta persetujuan".
+      return limit === null ? null : { text: limit, tone: 'muted' };
+    case 'approved':
+      return {
+        text:
+          discount.decidedBy === null
+            ? tsales('sales.discount.approvedNoName')
+            : tsales('sales.discount.approved', { name: discount.decidedBy }),
+        tone: 'muted',
+      };
+    case 'rejected':
+      return {
+        text:
+          discount.note === null
+            ? tsales('sales.discount.rejectedNoNote')
+            : tsales('sales.discount.rejected', { note: discount.note }),
+        tone: 'warning',
+      };
+    default:
+      return limit === null ? null : { text: limit, tone: 'muted' };
+  }
+}

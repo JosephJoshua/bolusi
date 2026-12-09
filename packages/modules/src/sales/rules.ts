@@ -18,6 +18,8 @@
 //   than its total, its total never drops below what was paid, and the sale rung up for it keeps
 //   that number. A QR paid twice leaves more paid than the cart: its sale is rung up as opened, and
 //   the extra is money to give back.
+// - A discount takes an amount off the whole sale, with a reason. It is the seller's within their
+//   price drop limit, else an approved request for that sale ("Minta persetujuan").
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
@@ -25,8 +27,15 @@ import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
 
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { documentBalance, documentTotal } from '../money/rules.js';
+import { approvedPermitInputs } from '../approvals/permits.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
-import { SALE_NUMBER_PREFIX, SALES_DOCUMENT_KIND, SALES_SALE_ENTITY } from './constants.js';
+import {
+  SALE_NUMBER_PREFIX,
+  SALES_APPROVAL_KIND,
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+  SALES_SALE_ENTITY,
+} from './constants.js';
 import { loadPrices, sellPrice } from './pricing.js';
 
 import type {
@@ -65,6 +74,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notPaid',
   'notOnSale',
   'belowPaid',
+  'discountOverLimit',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -366,7 +376,8 @@ export const checkoutOpenedRule: Rule = async (op, { db }) => {
   }
 };
 
-export const saleRecordedRule: Rule = async (op, { db }) => {
+export const saleRecordedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const payload = payloadOf<SaleRecordedPayload>(op);
   await requireNotRecorded(db, op);
   // A cart paid by QR first is rung up under the number it was opened with.
@@ -447,13 +458,16 @@ export const saleRecordedRule: Rule = async (op, { db }) => {
       });
     }
   }
-  const total = payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const total =
+    payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    (payload.discount?.amount ?? 0);
   if (total !== payload.total) {
     throw refuse('wrongTotal', {
       code: 'VALIDATION_FAILED',
       details: { field: 'total', issue: `expected ${String(total)}` },
     });
   }
+  if (payload.discount !== null) await requireDiscountAllowed(op, ctx, payload.discount.amount);
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -470,6 +484,31 @@ export const saleRecordedRule: Rule = async (op, { db }) => {
     }
   }
 };
+
+/**
+ * A discount is the seller's own within their price drop limit (owners have none), or an
+ * approver's: a request this seller asked for this very sale, approved for at least as much.
+ */
+async function requireDiscountAllowed(
+  op: SignedOperation,
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'withinLimit'>,
+  amount: number,
+): Promise<void> {
+  if (await ctx.withinLimit(op.userId, SALES_PERMISSION.discount, amount)) return;
+  const permits = (await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
+    tenantId: op.tenantId,
+    storeId: op.storeId ?? '',
+    kind: SALES_APPROVAL_KIND.discount,
+    targetId: op.entityId,
+    requestedBy: op.userId,
+  })) as readonly { readonly discount?: number }[];
+  if (permits.some((permit) => (permit.discount ?? 0) >= amount)) return;
+  throw refuse('discountOverLimit', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: SALES_PERMISSION.discount, issue: `above the limit for ${amount}` },
+    message: `user ${op.userId} may not discount ${amount}`,
+  });
+}
 
 interface SaleRow {
   readonly saleNumber: string;

@@ -31,7 +31,8 @@
     "notCharged": "Penjualan belum ditagih penuh.",
     "notPaid": "Penjualan belum dibayar penuh.",
     "notOnSale": "Barang keluar tidak sesuai dengan penjualan.",
-    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS."
+    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS.",
+    "discountOverLimit": "Diskon ini di atas batas Anda. Minta persetujuan dulu."
   },
   "category": {
     "umum": "Umum"
@@ -146,7 +147,12 @@
     "showQr": "Tampilkan QR untuk dipindai pelanggan.",
     "qrOpen": "Menunggu pembayaran QR. Batalkan QR jika pelanggan tidak jadi membayar.",
     "qrComing": "QRIS sudah dibayar. Menunggu pembayaran masuk…",
-    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS."
+    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS.",
+    "discountIncomplete": "Isi jumlah dan alasan diskon.",
+    "discountTooLarge": "Diskon harus lebih kecil dari total.",
+    "discountAsk": "Diskon ini perlu disetujui pemilik atau Manajer.",
+    "discountWaiting": "Menunggu persetujuan diskon.",
+    "discountRejected": "Diskon ditolak. Ubah atau hapus diskon."
   },
   "done": {
     "title": "Penjualan tersimpan",
@@ -257,7 +263,9 @@
     "noPrinter": "Printer struk belum dipilih.",
     "number": "No.",
     "greeting": "Halo {name},",
-    "openSettings": "Buka pengaturan"
+    "openSettings": "Buka pengaturan",
+    "subtotal": "Subtotal",
+    "discount": "Diskon"
   },
   "history": {
     "short": "Riwayat",
@@ -287,5 +295,24 @@
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}"
+  },
+  "discount": {
+    "open": "Beri diskon",
+    "title": "Diskon",
+    "amount": "Jumlah diskon",
+    "reason": "Alasan",
+    "reasonPlaceholder": "Contoh: pelanggan tetap",
+    "remove": "Hapus diskon",
+    "limit": "Batas diskon Anda {amount}.",
+    "tooLarge": "Diskon harus lebih kecil dari total.",
+    "ask": "Minta persetujuan",
+    "askOverLimit": "Di atas batas Anda. Diskon ini perlu disetujui pemilik atau Manajer.",
+    "approved": "Disetujui {name}.",
+    "approvedNoName": "Disetujui.",
+    "rejected": "Ditolak: {note}",
+    "rejectedNoNote": "Ditolak.",
+    "asked": "Permintaan diskon terkirim.",
+    "approvalTitle": "Belanja {total}",
+    "approvalAfter": "Pelanggan membayar {amount}."
   }
 }
