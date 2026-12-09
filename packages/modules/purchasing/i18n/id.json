@@ -569,6 +569,7 @@
     "toDraft": "Masuk ke draf {number}",
     "saveInto": "Simpan ke {count} draf pesanan",
     "saveOne": "Tambahkan ke draf pesanan",
-    "doneInto": "{count} draf pesanan disimpan."
+    "doneInto": "{count} draf pesanan disimpan.",
+    "archivedRemoved": "{count} sparepart yang sudah diarsipkan dihapus dari draf."
   }
 }

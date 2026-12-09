@@ -624,9 +624,10 @@ const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
 const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
 const LATE_BREAKDOWNS = ['total', 'store', 'technician'] as const;
 /**
- * What each store still owes the business's Gudangs (Bayar ke Gudang): what came in from them at
- * harga kirim, less what the store paid them, payments cancelled left out. A part that came in with
- * no price yet adds nothing until the server prices it. A store that paid ahead reads below zero.
+ * What each store still owes the business's Gudangs (Bayar ke Gudang): what came in from each at
+ * harga kirim, less what the store paid that Gudang, payments cancelled left out. A part that came
+ * in with no price yet adds nothing until the server prices it. Each Gudang's account stands alone
+ * (as Bayar ke Gudang shows it): one paid ahead owes the store goods, not less debt to another.
  */
 async function owedToGudangs(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const gudangIds = (
@@ -648,30 +649,42 @@ async function owedToGudangs(db: TenantDb, args: MeasureArgs): Promise<readonly 
         .on('m.useKind', '=', 'transfer_arrival'),
     )
     .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
-    .select(['a.storeId', sql<string>`COALESCE(SUM(m.qty * c.unit_cost), 0)`.as('amount')])
+    .select([
+      'a.storeId',
+      't.storeId as gudangId',
+      sql<string>`COALESCE(SUM(m.qty * c.unit_cost), 0)`.as('amount'),
+    ])
     .where('a.storeId', 'in', [...args.storeIds])
     .where('a.voidedAt', 'is', null)
     .where('a.at', '<', String(args.beforeMs))
     .where('t.storeId', 'in', gudangIds)
-    .groupBy('a.storeId')
+    .groupBy(['a.storeId', 't.storeId'])
     .execute();
   const paid = await db
     .selectFrom('purchasingGudangPayments')
-    .select(['storeId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
+    .select(['storeId', 'gudangId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
     .where('storeId', 'in', [...args.storeIds])
     .where('gudangId', 'in', gudangIds)
     .where('voidedAt', 'is', null)
     .where('createdAt', '<', String(args.beforeMs))
-    .groupBy('storeId')
+    .groupBy(['storeId', 'gudangId'])
     .execute();
-  const sums = new Map<string, number>();
-  const add = (storeId: string, value: number) => {
-    const key = args.by === 'store' ? storeId : '';
-    sums.set(key, (sums.get(key) ?? 0) + value);
+  const accounts = new Map<string, { storeId: string; owed: number }>();
+  const add = (storeId: string, gudangId: string, value: number) => {
+    const key = `${storeId} ${gudangId}`;
+    const account = accounts.get(key) ?? { storeId, owed: 0 };
+    account.owed += value;
+    accounts.set(key, account);
   };
-  for (const row of came) add(row.storeId, Number(row.amount));
-  for (const row of paid) add(row.storeId, -Number(row.amount));
-  return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
+  for (const row of came) add(row.storeId, row.gudangId, Number(row.amount));
+  for (const row of paid) add(row.storeId, row.gudangId, -Number(row.amount));
+  const sums = new Map<string, number>();
+  for (const { storeId, owed } of accounts.values()) {
+    if (owed <= 0) continue;
+    const key = args.by === 'store' ? storeId : '';
+    sums.set(key, (sums.get(key) ?? 0) + owed);
+  }
+  return [...sums].map(([key, value]) => ({ key, value }));
 }
 
 const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;

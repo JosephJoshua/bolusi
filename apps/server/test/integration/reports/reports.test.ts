@@ -8,6 +8,7 @@ import {
   asPerson,
   makeIdentityHarness,
   provision,
+  roleIdOf,
   seedDevice,
   seedUser,
   type IdentityHarness,
@@ -242,6 +243,43 @@ test('Perbandingan toko sets each store beside the period before; a Manajer sees
     storeId: storeB,
   });
   expect(other.status).toBe(403);
+});
+
+test('Perbandingan toko totals no margin when a store’s profit is hidden, as with income and profit', async () => {
+  const { p, storeA, storeB, line, payment, report } = await setup();
+  await line(storeA, 'service_revenue', NOV15, 0, 1_000_000);
+  await line(storeA, 'cash', NOV15, 1_000_000);
+  await payment(storeA, NOV15, 1_000_000);
+  await line(storeB, 'service_revenue', NOV15, 0, 300_000);
+  await line(storeB, 'expense', NOV15, 100_000);
+  await line(storeB, 'cash', NOV15, 200_000);
+  await payment(storeB, NOV15, 300_000);
+  // Owner of Sorong Kota, Manajer at Sentani: what parts cost is read at Sorong Kota only.
+  const both = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'B',
+    storeIds: [storeA, storeB],
+    roleKeys: ['manager'],
+  });
+  await h.idb.db
+    .insertInto('userRoles')
+    .values({
+      tenantId: p.tenantId,
+      userId: both,
+      roleId: await roleIdOf(h, p.tenantId, 'store_owner'),
+      storeId: storeA,
+    })
+    .execute();
+  const res = await report(both, { report: 'stores', from: '2026-11-01', to: '2026-11-30' });
+  expect(res.status).toBe(200);
+  const [table] = res.body.tables;
+  const at = (id: string) => table!.columns.findIndex((column) => column.id === id) - 1;
+  const sentani = table!.rows.find((row) => row.label === 'Sentani')!;
+  expect(sentani.values[at('margin')]).toBeNull();
+  expect(table!.total!.values[at('income')]).toBeNull();
+  expect(table!.total!.values[at('profit')]).toBeNull();
+  expect(table!.total!.values[at('margin')]).toBeNull();
+  expect(table!.total!.values[at('payments')]).toBe(1_300_000);
 });
 
 test('Uang splits payments by method, ages what customers and stores still owe', async () => {
