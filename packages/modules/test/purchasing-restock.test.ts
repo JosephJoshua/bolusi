@@ -9,6 +9,7 @@ import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 
 import type { RestockPartRow } from '../src/purchasing/restock.js';
+import type { OrderDetailRow } from '../src/purchasing/queries.js';
 import { MAX_ORDER_LINES } from '../src/purchasing/constants.js';
 import { mergeLines, saveRestock } from '../src/purchasing/restock-form.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
@@ -195,7 +196,8 @@ describe('adding to a draft already started', () => {
     expect(done).toBe(
       '1 draf pesanan disimpan. 1 sparepart yang sudah diarsipkan dihapus dari draf.',
     );
-    const order = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId)).rows[0]!;
+    const order = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId))
+      .rows[0] as OrderDetailRow;
     expect(order.lines.map((line) => [line.itemId, line.qty])).toEqual([
       [lcd, 3],
       [battery, 3],
