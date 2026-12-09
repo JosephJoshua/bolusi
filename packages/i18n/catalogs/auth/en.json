@@ -970,14 +970,18 @@
       "stores": "Stores",
       "money": "Money",
       "sales": "Sales",
-      "repairs": "Repairs"
+      "repairs": "Repairs",
+      "staff": "Staff",
+      "stock": "Stock"
     },
     "summary": "Summary",
     "report": {
       "stores": "Store comparison",
       "money": "Money",
       "sales": "Sales",
-      "repairs": "Repairs"
+      "repairs": "Repairs",
+      "staff": "Staff check",
+      "stock": "Stock"
     },
     "period": {
       "thisMonth": "This month",
@@ -1018,7 +1022,18 @@
       "cost": "Cost",
       "technician": "Technician",
       "repairType": "Repair type",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "person": "Staff",
+      "discounts": "Discounts",
+      "voided": "Voided Kas entries",
+      "damaged": "To Rusak",
+      "countedShort": "Short at count",
+      "refused": "Refused changes",
+      "pieces": "In stock",
+      "stockValue": "Stock value",
+      "rusakPieces": "Damaged stock",
+      "stockLoss": "Difference value",
+      "lastMoved": "Not out for"
     },
     "table": {
       "stores": "By store",
@@ -1028,7 +1043,11 @@
       "items": "By item",
       "categories": "By category",
       "technicians": "By technician",
-      "repairTypes": "By repair type"
+      "repairTypes": "By repair type",
+      "staff": "Per staff",
+      "stockStores": "Stock per store",
+      "stockLosses": "Stock differences",
+      "slowItems": "Slow parts"
     },
     "row": {
       "total": "Total",

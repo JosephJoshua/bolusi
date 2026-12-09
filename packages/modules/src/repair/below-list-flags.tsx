@@ -183,6 +183,8 @@ export interface CancelFeeLow {
   /** What it is measured from: the price of a finished servisan, else the store's fee now. */
   readonly base: number;
   readonly finished: boolean;
+  /** Why it was cancelled, as the canceller wrote it. */
+  readonly reason: string | null;
   readonly by: string | null;
   readonly at: number;
 }
@@ -207,6 +209,7 @@ export async function readCancelFeesLow(
         fee: ticket.cancelFee ?? 0,
         base: cancelBase({ standard, finished, quoteTotal: ticket.quoteTotal }),
         finished,
+        reason: detail?.outcomeNote ?? null,
         by: event?.actorName ?? null,
         at: event?.at ?? conflict.detectedAt,
       };

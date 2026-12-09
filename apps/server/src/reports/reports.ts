@@ -22,6 +22,8 @@ import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
+import { staffReport } from './staff.js';
+import { stockReport } from './stock.js';
 import {
   DAY_MS,
   byStore,
@@ -342,6 +344,8 @@ const REPORTS: Readonly<
   stores: storesReport,
   sales: salesReport,
   repairs: repairsReport,
+  staff: staffReport,
+  stock: stockReport,
   money: moneyReport,
 };
 

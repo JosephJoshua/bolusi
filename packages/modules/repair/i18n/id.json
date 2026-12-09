@@ -1223,8 +1223,8 @@
     },
     "cancelFeeLow": {
       "title": "Biaya pembatalan lebih rendah",
-      "price": "harga servis {amount}",
-      "storeFee": "biaya toko {amount}"
+      "price": "Harga servis {amount}",
+      "storeFee": "Biaya toko {amount}"
     },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"

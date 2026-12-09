@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
-export const REPORTS = ['stores', 'sales', 'repairs', 'money'] as const;
+export const REPORTS = ['stores', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
@@ -38,6 +38,17 @@ export const REPORT_COLUMNS = [
   'technician',
   'repairType',
   'cancelled',
+  'person',
+  'discounts',
+  'voided',
+  'damaged',
+  'countedShort',
+  'refused',
+  'pieces',
+  'stockValue',
+  'rusakPieces',
+  'stockLoss',
+  'lastMoved',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -51,6 +62,10 @@ export const REPORT_TABLES = [
   'categories',
   'technicians',
   'repairTypes',
+  'staff',
+  'stockStores',
+  'stockLosses',
+  'slowItems',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
 
