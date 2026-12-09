@@ -558,3 +558,175 @@ test("Servisan counts each technician's work, income and parts at cost, and each
     'cancelled',
   ]);
 });
+
+test('Kontrol staf counts what each person did that an owner checks; a Manajer sees their store', async () => {
+  const { p, storeA, storeB, manager, report } = await setup();
+  let n = 0;
+  const entry = (
+    at: number,
+    kind: string,
+    amount: number,
+    by: string,
+    over: { relatedEntryId?: string; voidedAt?: number; storeId?: string } = {},
+  ) => {
+    const id = uuidv7(at + (n += 1));
+    return h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: over.storeId ?? storeA,
+        kind,
+        amount: String(amount),
+        createdAt: String(at),
+        createdBy: by,
+        relatedEntryId: over.relatedEntryId ?? null,
+        voidedAt: over.voidedAt === undefined ? null : String(over.voidedAt),
+      })
+      .execute()
+      .then(() => id);
+  };
+  // The Manajer counted the drawer 50.000 short; the owner booked it.
+  const count = await entry(NOV15, 'cash_counted', 950_000, manager);
+  await entry(NOV15 + HOUR, 'cash_adjusted', -50_000, p.ownerUserId, { relatedEntryId: count });
+  // They took 20.000 off a bill, and voided one of their own records.
+  await entry(NOV15, 'charge_reduced', 20_000, manager);
+  await entry(NOV15 - DAY, 'cash_moved', 10_000, manager, { voidedAt: NOV15 });
+  // In October they took 5.000 off a bill.
+  await entry(OCT15, 'charge_reduced', 5_000, manager);
+  // At Sentani, which a Manajer of Sorong Kota does not read, the owner took 30.000 off.
+  await entry(NOV15, 'charge_reduced', 30_000, p.ownerUserId, { storeId: storeB });
+  // They put one part into Rusak, and their count found one fewer than the phone showed.
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  for (const [kind, qty, place, fromPlace] of [
+    ['moved', 1, 'rusak', 'stock'],
+    ['counted', -1, 'stock', null],
+  ] as const) {
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(NOV15 + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind,
+        qty,
+        place,
+        fromPlace,
+        counted: kind === 'counted' ? 8 : null,
+        at: String(NOV15 + n),
+        userId: manager,
+      })
+      .execute();
+  }
+
+  const owner = await report(p.ownerUserId, {
+    report: 'staff',
+    from: '2026-11-01',
+    to: '2026-11-30',
+  });
+  expect(owner.status).toBe(200);
+  const [staff] = owner.body.tables;
+  expect(staff!.columns.map((column) => column.id)).toStrictEqual([
+    'person',
+    'cashDifference',
+    'discounts',
+    'voided',
+    'cancelled',
+    'damaged',
+    'countedShort',
+    'refused',
+  ]);
+  // Most to look at first.
+  expect(staff!.rows.map((row) => [row.label, row.values, row.before])).toStrictEqual([
+    ['M', [-50_000, 20_000, 1, 0, 1, 1, 0], [0, 5_000, 0, 0, 0, 0, 0]],
+    ['O', [0, 30_000, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]],
+  ]);
+  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 0, 1, 1, 0]);
+
+  // The Manajer reads Sorong Kota only: the owner's discount at Sentani is not theirs to see.
+  const theirs = await report(manager, { report: 'staff', from: '2026-11-01', to: '2026-11-30' });
+  expect(theirs.status).toBe(200);
+  expect(theirs.body.tables[0]!.rows.map((row) => row.label)).toStrictEqual(['M']);
+});
+
+test('Stok holds each store at its moving average, counts what went missing, and names slow parts', async () => {
+  h.clock.set(Date.UTC(2027, 1, 5));
+  const { p, storeA, manager, report } = await setup();
+  const used = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
+  const idle = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Baterai iPhone 7', 50_000);
+  let n = 0;
+  const movement = (
+    kind: string,
+    qty: number,
+    place: string,
+    fromPlace: string | null,
+    counted: number | null = null,
+  ) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(NOV15 + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId: used,
+        kind,
+        qty,
+        place,
+        fromPlace,
+        counted,
+        at: String(NOV15 + n),
+        userId: p.ownerUserId,
+      })
+      .execute();
+  // In November: two taken, one into Rusak, then a count finds 6 where 7 were expected.
+  await movement('taken', -2, 'stock', null);
+  await movement('moved', 1, 'rusak', 'stock');
+  await movement('counted', -1, 'stock', null, 6);
+
+  const owner = await report(p.ownerUserId, {
+    report: 'stock',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  expect(owner.status).toBe(200);
+  const [stores, losses] = owner.body.tables;
+  expect(stores!.snapshot).toBe(true);
+  expect(stores!.columns.map((column) => column.id)).toStrictEqual([
+    'store',
+    'pieces',
+    'stockValue',
+    'rusakPieces',
+  ]);
+  // 6 + 10 left, at 100.000 and 50.000; at the end of October 10 + 10.
+  expect(stores!.rows.map((row) => [row.values, row.before])).toStrictEqual([
+    [
+      [16, 1_100_000, 1],
+      [20, 1_500_000, 0],
+    ],
+  ]);
+  // The count wrote one LCD off.
+  expect(losses!.rows.map((row) => row.values)).toStrictEqual([[-100_000]]);
+
+  // At the end of January the battery has sat since it came on 1 Oct; the LCD left in November.
+  const january = await report(p.ownerUserId, {
+    report: 'stock',
+    from: '2027-01-01',
+    to: '2027-01-31',
+    storeId: storeA,
+  });
+  const slow = january.body.tables.find((table) => table.id === 'slowItems')!;
+  expect(slow.rows.map((row) => [row.key, row.label, row.values])).toStrictEqual([
+    [idle, 'Baterai iPhone 7', [10, 500_000, 122]],
+  ]);
+
+  // A Manajer sees pieces, never what they are worth.
+  const theirs = await report(manager, { report: 'stock', from: '2026-11-01', to: '2026-11-30' });
+  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['stockStores', 'slowItems']);
+  expect(theirs.body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
+    'store',
+    'pieces',
+    'rusakPieces',
+  ]);
+});

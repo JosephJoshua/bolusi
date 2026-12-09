@@ -248,17 +248,18 @@ function ReportTable({
         </Rows>
       ) : (
         <View style={styles.blocks}>
-          {(table.total === null || long ? [] : [table.total])
+          {/* Figures that stand apart (Kontrol staf) keep their total in full, each with its name. */}
+          {(table.total === null || (long && !table.apart) ? [] : [table.total])
             .concat(long ? [] : table.rows)
             .map((row) => {
               const total = row === table.total;
               // A figure that is nothing and was nothing says nothing: a supplier owed only on time
-              // lists no late groups. The first figure always stays.
+              // lists no late groups. The first figure stays, unless no figure leads.
               const shownColumns = table.columns
                 .map((column, index) => ({ column, cell: row.cells[index]! }))
                 .filter(
                   ({ cell }, index) =>
-                    index === 0 ||
+                    (index === 0 && !table.apart) ||
                     (cell.value !== 0 && cell.value !== null) ||
                     cell.change !== null,
                 );
@@ -288,7 +289,10 @@ function ReportTable({
             })}
           {long ? (
             <Rows>
-              {(table.total === null ? table.rows : [table.total, ...table.rows]).map((row) => (
+              {(table.total === null || table.apart
+                ? table.rows
+                : [table.total, ...table.rows]
+              ).map((row) => (
                 <ShortRow
                   key={row.key || 'total'}
                   table={table}
@@ -329,10 +333,13 @@ function ShortRow({
   readonly oneLine?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
-  const lead = Math.max(
-    0,
-    table.columns.findIndex((column) => column.unit === 'rupiah'),
-  );
+  // Figures that stand apart have no lead: each is listed by its name, nothing beside the name.
+  const lead = table.apart
+    ? -1
+    : Math.max(
+        0,
+        table.columns.findIndex((column) => column.unit === 'rupiah'),
+      );
   const first = row.cells[lead];
   // "Bagian 52,8%" stays on one line, never its word on one and its figure on the next.
   // A total of shares is all of it: not repeated. A one-line total lists its other figures too.
@@ -341,7 +348,13 @@ function ShortRow({
       ? ''
       : table.columns
           .map((column, index) => ({ column, cell: row.cells[index]!, index }))
-          .filter(({ cell, index }) => index !== lead && (cell.value !== 0 || cell.change !== null))
+          .filter(
+            ({ cell, index }) =>
+              index !== lead &&
+              (table.apart
+                ? cell.value !== 0 && cell.value !== null
+                : cell.value !== 0 || cell.change !== null),
+          )
           .map(({ column, cell }) => `${column.header}\u00a0${cell.text}`)
           .join('\u00a0· ');
   const detail =
@@ -351,7 +364,7 @@ function ShortRow({
   return (
     <AmountRow
       label={row.label}
-      value={first?.text ?? '–'}
+      value={table.apart ? '' : (first?.text ?? '–')}
       valueDetail={oneLine ? undefined : first?.change}
       detail={detail === '' ? undefined : detail}
       detailWide={oneLine}
