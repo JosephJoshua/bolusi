@@ -98,6 +98,43 @@ describe('stock in Laba rugi', () => {
     expect(profitOf(opening)).toEqual({ used: 0, sold: 0, counted: 0, unpriced: 0 });
   });
 
+  test('a count is a loss or gain against the book, not what the counting phone expected', () => {
+    const received = movement('a', DEC1 - 10 * DAY, {
+      kind: 'received',
+      qty: 10,
+      unitCost: 100,
+      useKind: 'purchase_receipt',
+      useId: 'r1',
+    });
+    // Phone B takes 2 for a servisan; phone A has not pulled it and counts 8 expecting 10.
+    const stale = [
+      received,
+      movement('b', DEC1 + DAY, { kind: 'taken', qty: -2, useKind: 'repair_ticket', useId: 't1' }),
+      movement('c', DEC1 + 2 * DAY, { kind: 'counted', qty: -2, counted: 8 }),
+    ];
+    expect(profitOf(stale)).toEqual({ used: -200, sold: 0, counted: 0, unpriced: 0 });
+    // Phone B receives 2 more; phone A counts 12 expecting 10: nothing was found.
+    const staleLow = [
+      received,
+      movement('b', DEC1 + DAY, {
+        kind: 'received',
+        qty: 2,
+        unitCost: 100,
+        useKind: 'purchase_receipt',
+        useId: 'r2',
+      }),
+      movement('c', DEC1 + 2 * DAY, { kind: 'counted', qty: 2, counted: 12 }),
+    ];
+    expect(profitOf(staleLow)).toEqual({ used: 0, sold: 0, counted: 0, unpriced: 0 });
+    // A phone that expected too much still writes off only what the book is short.
+    const short = [
+      received,
+      movement('b', DEC1 + DAY, { kind: 'taken', qty: -2, useKind: 'repair_ticket', useId: 't1' }),
+      movement('c', DEC1 + 2 * DAY, { kind: 'counted', qty: -3, counted: 7 }),
+    ];
+    expect(profitOf(short)).toEqual({ used: -200, sold: 0, counted: -100, unpriced: 0 });
+  });
+
   test('receipts, sends and Rusak moves are not profit', () => {
     const movements = [
       movement('a', DEC1 + DAY, {

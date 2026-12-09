@@ -126,8 +126,8 @@ async function settlementLine(
 
 /**
  * What a piece of an arrival cost: the sending store's average when the part left it, as a cancel
- * brings it back at. Read where the sender's costs are held (the server); null where they are not,
- * or while the sender had no cost for it.
+ * brings it back at, or a Gudang's harga kirim. Read where the sender's costs are held (the server);
+ * null where they are not, or while neither prices it.
  */
 async function arrivalCost({
   db,
@@ -198,16 +198,14 @@ async function harga(
   return shippingPrice(average, markup === undefined ? 0 : Number(markup.percent));
 }
 
-/**
- * Arrivals of one part, on transfers sent from `storeId`, still waiting for a price: the sender had
- * no average for it when they came in, and a price it gets later prices them.
- */
-export async function unpricedArrivalsFrom(
-  /** The judging side's projection. */
+/** Arrivals of one part not voided, on the transfers `where` picks, that have no price yet. */
+function unpricedArrivals(
   db: Kysely<never>,
-  sender: { readonly tenantId: string; readonly storeId: string; readonly itemId: string },
+  tenantId: string,
+  itemId: string,
+  where: { readonly fromStoreId: string } | { readonly transferId: string },
 ): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
-  return (db as unknown as Db)
+  let query = (db as unknown as Db)
     .selectFrom('inventoryTransfers as t')
     .innerJoin('inventoryTransferArrivals as a', (join) =>
       join.onRef('a.transferId', '=', 't.id').onRef('a.tenantId', '=', 't.tenantId'),
@@ -224,13 +222,39 @@ export async function unpricedArrivalsFrom(
       join.onRef('c.movementId', '=', 'm.id').onRef('c.tenantId', '=', 'm.tenantId'),
     )
     .select(['m.storeId', 'm.id as movementId'])
-    .where('t.tenantId', '=', sender.tenantId)
-    .where('t.storeId', '=', sender.storeId)
-    .where('m.itemId', '=', sender.itemId)
+    .where('t.tenantId', '=', tenantId)
+    .where('m.itemId', '=', itemId)
     .where('a.voidedAt', 'is', null)
-    .where('c.movementId', 'is', null)
-    .orderBy('m.id')
-    .execute();
+    .where('c.movementId', 'is', null);
+  query =
+    'transferId' in where
+      ? query.where('t.id', '=', where.transferId)
+      : query.where('t.storeId', '=', where.fromStoreId);
+  return query.orderBy('m.id').execute();
+}
+
+/**
+ * Arrivals of one part, on transfers sent from `storeId`, still waiting for a price: the sender had
+ * no average for it when they came in, and a price it gets later prices them.
+ */
+export function unpricedArrivalsFrom(
+  /** The judging side's projection. */
+  db: Kysely<never>,
+  sender: { readonly tenantId: string; readonly storeId: string; readonly itemId: string },
+): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  return unpricedArrivals(db, sender.tenantId, sender.itemId, { fromStoreId: sender.storeId });
+}
+
+/**
+ * Arrivals of one part on one Kiriman still waiting for a price: a Gudang owner's harga kirim for
+ * the line (shipping-price.ts) prices them.
+ */
+export function unpricedArrivalsOf(
+  /** The judging side's projection. */
+  db: Kysely<never>,
+  line: { readonly tenantId: string; readonly transferId: string; readonly itemId: string },
+): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  return unpricedArrivals(db, line.tenantId, line.itemId, { transferId: line.transferId });
 }
 
 /** Parts coming in from a transfer: at the receiving store, or back at the sender. */

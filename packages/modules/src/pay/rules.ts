@@ -19,7 +19,7 @@
 import type { Kysely } from 'kysely';
 
 import { defineRefusals, type OpRule } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeMonth, type SignedOperation } from '@bolusi/schemas';
 
 import {
   CASH_ACCOUNT,
@@ -408,28 +408,20 @@ export const repaymentVoidedRule: Rule = async (op, { db }) => {
 
 // ── payouts ──────────────────────────────────────────────────────────────────────────────────
 
-const MONTH_SLACK_MS = 14 * 60 * 60 * 1000;
-
 function monthIndex(month: string): number {
   const [year, number] = month.split('-').map(Number) as [number, number];
   return year * 12 + (number - 1);
 }
 
-function utcMonthIndex(ms: number): number {
-  const date = new Date(ms);
-  return date.getUTCFullYear() * 12 + date.getUTCMonth();
-}
-
 /**
- * Whether a payout may be for `month` when made at `at`: this month wherever the store is (UTC±14),
- * or one of the two before it. Never a month ahead, so nobody pays a year of salary in one go.
+ * Whether a payout may be for `month` when made at `at`: the store's month then (WIT), or one of
+ * the two before it. Never a month ahead, so nobody pays a year of salary in one go.
  */
 export function payableMonth(month: string, at: number): boolean {
   if (!MONTH_PATTERN.test(month)) return false;
   const index = monthIndex(month);
-  return (
-    index <= utcMonthIndex(at + MONTH_SLACK_MS) && index >= utcMonthIndex(at - MONTH_SLACK_MS) - 2
-  );
+  const now = monthIndex(storeMonth(at));
+  return index <= now && index >= now - 2;
 }
 
 /** A person's monthly salary at the store now: their latest terms, or 0 with none. */

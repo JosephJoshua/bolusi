@@ -87,4 +87,22 @@ describe('a month’s pay in Kas', () => {
     const drawer = await h.moneyQuery('cashDrawer', { drawer: 'cash' }, h.cashierId);
     expect((drawer.rows[0] as { expected: number }).expected).toBe(5_000_000 - SALARY);
   });
+
+  test('Posisi kas leaves it out of what went out for whoever does not read pay', async () => {
+    h = await openRepairHarness(9703);
+    await paidSalary(h);
+    const cashOf = async (userId: string) => {
+      const { rows } = await h!.moneyQuery(
+        'moneyPositions',
+        { from: h!.now() - 86_400_000, to: h!.now() + 1 },
+        userId,
+      );
+      return (rows as { ref: string; in: number; out: number; balance: number | null }[]).find(
+        (row) => row.ref === 'cash',
+      );
+    };
+    expect(await cashOf(h.managerId)).toMatchObject({ in: 5_000_000, out: 0 });
+    expect(await cashOf(h.cashierId)).toMatchObject({ in: 5_000_000, out: 0 });
+    expect(await cashOf(h.storeOwnerId)).toMatchObject({ in: 5_000_000, out: SALARY });
+  });
 });

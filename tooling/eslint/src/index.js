@@ -67,7 +67,9 @@ export default tseslint.config(
   },
   {
     name: 'bolusi/canonical-json-in-appliers',
-    files: ['packages/modules/src/**/applier.ts'],
+    // Every module file: the rule fires only in one that holds appliers (applier.ts, or one naming
+    // an applier type), so an applier beside its op declarations is covered too.
+    files: ['packages/modules/src/**/*.ts', 'packages/modules/src/**/*.tsx'],
     rules: { 'bolusi/canonical-json-in-appliers': 'error' },
   },
   {
