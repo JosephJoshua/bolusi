@@ -146,6 +146,10 @@ Whoever receives deliveries (Kasir, Manajer) sees suppliers, orders and their
 nota photos and counts a delivery in; prices, nota reading and every other order
 step stay with whoever buys.
 
+- **Into Rusak:** a put-back as Rusak needs a note or a photo
+  (`rusakNeedsProof`). The server flags every move into Rusak
+  (`inventory.into_rusak`) for Perlu dicek until an owner marks it checked; its
+  author cannot.
 - **A delivery and its stock:** `purchasing.order_received` and each part's
   `inventory.stock_received` are one unit, and the server refuses it unless every
   line of the delivery is in stock (`inStockUnit`, `notInStock`). A Kiriman
@@ -171,6 +175,11 @@ step stay with whoever buys.
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
   drawer was settled).
+- **Money back from a supplier:** `money.supplier_refunded` (into a drawer) or
+  `money.owner_supplier_refunded` (into a bank account, the owners' book), then
+  `purchasing.supplier_refunded` under one id, one unit; final. Each book refuses
+  the other's (`wrongBook`). Refused above the
+  supplier's credit (`aboveCredit`) by the judging side's own balances.
 - **Return:** parts leave at once; each part is settled `replaced`, `refused` or
   `credited` (credit needs the bills permission) until nothing is still out.
 
@@ -227,6 +236,13 @@ it (same amount, account and author; a cancel needs the money's cancel), so a
 record pushed alone is refused; the money alone is held to the record's
 permission and limit. A month's pay and the installment held back from it go
 the other way: the record first, and the money only as it says.
+A deposit ticked `missing` is `open` → `settled` by an owner, once: a loss
+(`money.deposit_loss_recorded`) or a kasbon for its depositor
+(`money.kasbon_granted`, `pay.advance_granted` and `money.deposit_kasbon_recorded`,
+one unit). The settling entry names the deposit in `related_entry_id`; while it
+stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
+(`depositSettled`). Cancelling that kasbon opens it again. A bank deposit is
+outside the cash-out day limit.
 
 **QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
 check records the payment as the system device), `cancelled` by the counter
