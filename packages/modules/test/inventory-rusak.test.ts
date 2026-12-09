@@ -90,6 +90,35 @@ describe('setting damaged parts aside', () => {
     );
   });
 
+  test('no more than the stock holds: 20 into Rusak from 2 held is refused, here and on the server', async () => {
+    const h = await harness(7406);
+    const lcd = await lcdWith(h, 2);
+    const refused = await h
+      .runInventory('moveToRusak', { itemId: lcd, qty: 20, note: 'Pecah' }, h.storeOwnerId)
+      .then(
+        () => new Error('expected a refusal'),
+        (e: unknown) => e,
+      );
+    expect(refusalKeyOf(refused)).toBe('inventory.refusal.moreThanInStock');
+    expect([(await part(h, lcd)).onHand, (await part(h, lcd)).rusak]).toEqual([2, 0]);
+
+    await h.runInventory('moveToRusak', { itemId: lcd, qty: 2, note: 'Pecah' }, h.storeOwnerId);
+    expect([(await part(h, lcd)).onHand, (await part(h, lcd)).rusak]).toEqual([0, 2]);
+    // A device that skipped the check sends 20 more, as the server judges the push.
+    const moved = (await h.ownOps()).at(-1)!;
+    const err = await h
+      .checkRule({
+        ...moved,
+        entityId: '0b5e0f2a-6c1d-4e7b-9a3f-2d8c4b6e1b02',
+        payload: { ...(moved.payload as object), qty: 20 },
+      } as never)
+      .then(
+        () => new Error('expected a refusal'),
+        (e: unknown) => e,
+      );
+    expect(refusalKeyOf(err)).toBe('inventory.refusal.moreThanInStock');
+  });
+
   test('put back damaged off a servisan, the part goes to Rusak, not the shelf', async () => {
     const h = await harness(7403);
     const lcd = await lcdWith(h, 3);

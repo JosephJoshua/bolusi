@@ -174,7 +174,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   /** Per supplier, its nota words for parts, as receipts kept them. */
   const supplierWords = new Map<string, Map<string, string>>();
   type DemoReceiptLine = ReceiptRow['lines'][number] & { movementId: string };
-  const receipts: (Omit<ReceiptRow, 'lines'> & {
+  const receipts: (Omit<ReceiptRow, 'lines' | 'reversible'> & {
     orderId: string;
     lines: DemoReceiptLine[];
   })[] = [];
@@ -292,6 +292,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       .map((receipt) => ({
         ...receipt,
         lines: receipt.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty })),
+        // The demo keeps no stock history to judge by: every standing delivery can be voided.
+        reversible: receipt.voidedAt === null,
       })),
     notaPhotos: notaPhotos
       .filter((photo) => photo.orderId === order.id)

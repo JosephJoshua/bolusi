@@ -33,7 +33,7 @@
 // below, which is exactly why that throw must propagate (task 139), not be mislabeled `duplicate`.
 // A new module is added by appending to the ONE module list (deps.ts) — never by touching this
 // orchestrator.
-import { base64ToBytes, findUnits, isAheadOfServer } from '@bolusi/core';
+import { base64ToBytes, DomainError, findUnits, isAheadOfServer, refusalKeyOf } from '@bolusi/core';
 import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
 import { MAX_PUSH_OPS, type RejectionCode, type SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -515,8 +515,21 @@ export async function processPushBatch(
     // Ops of one unit (core module/op-units.ts) are accepted whole or refused together: a kasbon's
     // money never stands without its record in Gaji, a part never leaves stock without the void of
     // the receipt it came on. Each op of a unit is judged in order inside a savepoint; when one is
-    // refused, or the unit is missing its part or its close, everything the unit wrote is rolled
-    // back and its ops are judged again, each refused with why its unit failed (or its own reason).
+    // refused, the unit is missing its part or its close, or its close finds a part missing (`whole`:
+    // a delivery without one of its lines in stock), everything the unit wrote is rolled back and its ops are judged again, each refused with why its unit failed (or its own reason).
+    const wholeRefusal = async (members: readonly SignedOperation[]): Promise<string | null> => {
+      for (const op of members) {
+        const unit = deps.registry.unitOf(op.type);
+        if (unit?.role !== 'close' || unit.whole === undefined) continue;
+        try {
+          await unit.whole(op, db);
+        } catch (error) {
+          if (error instanceof DomainError) return refusalKeyOf(error) ?? error.message;
+          throw error;
+        }
+      }
+      return null;
+    };
     const units = new Map(
       findUnits(ops, (type) => deps.registry.unitOf(type), sameCommand).map((unit) => [
         unit.start,
@@ -555,12 +568,22 @@ export async function processPushBatch(
         head,
         halted,
       };
+      // Ops of other types the command wrote between the unit's (a delivery's price) are judged on
+      // their own: one refused does not refuse the unit, and a unit refused re-judges them as ever.
+      const carried = new Set(unit.carried.map((at) => ops[at]!.id));
       await sql`SAVEPOINT push_unit`.execute(db);
       for (const op of span) await processOp(op, null);
-      const answers = results.slice(before.results);
-      const failed = answers.find((answer) => answer.status === 'rejected');
+      const answers = results.slice(before.results).filter((answer) => !carried.has(answer.id));
+      const rejected = answers.find((answer) => answer.status === 'rejected');
       const took = answers.some((answer) => answer.status === 'accepted');
-      if (took && (failed !== undefined || !unit.complete)) {
+      // A unit standing whole is still refused when its close finds a part missing (a delivery
+      // without one of its lines in stock), judged against what the unit folded.
+      const short =
+        took && rejected === undefined && unit.complete
+          ? await wholeRefusal(span.filter((op) => !carried.has(op.id)))
+          : null;
+      const failed = rejected?.status === 'rejected' ? rejected.reason : short;
+      if (took && (failed !== null || !unit.complete)) {
         await sql`ROLLBACK TO SAVEPOINT push_unit`.execute(db);
         for (const answer of answers) {
           if (answer.status === 'accepted') verdicts.accepted.delete(answer.id);
@@ -573,11 +596,8 @@ export async function processPushBatch(
         nextServerSeq = before.nextServerSeq;
         head = before.head;
         halted = before.halted;
-        const why =
-          failed?.status === 'rejected'
-            ? `${UNIT_REFUSED_REASON}: ${failed.reason}`
-            : UNIT_INCOMPLETE_REASON;
-        for (const op of span) await processOp(op, why);
+        const why = failed !== null ? `${UNIT_REFUSED_REASON}: ${failed}` : UNIT_INCOMPLETE_REASON;
+        for (const op of span) await processOp(op, carried.has(op.id) ? null : why);
       }
       await sql`RELEASE SAVEPOINT push_unit`.execute(db);
     }

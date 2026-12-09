@@ -490,7 +490,7 @@
     "overReason": "Over order {order}"
   },
   "receiptVoid": {
-    "action": "Void last delivery",
+    "action": "Void delivery of {when} ({count}\u00a0parts)",
     "title": "Void receipt",
     "hint": "Stock goes down by {count} and the order waits for these parts again.",
     "confirm": "Void delivery"

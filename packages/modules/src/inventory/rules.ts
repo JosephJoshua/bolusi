@@ -4,7 +4,7 @@
 //
 // Stock is allowed to go below zero (owner decision, 2026-10-28): two phones taking the last part
 // offline must not block a repair. The owner sees it flagged instead.
-import type { OpRule } from '@bolusi/core';
+import { DomainError, entityUnit, type OpRule, type OperationUnit } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import {
@@ -23,6 +23,7 @@ import {
   INVENTORY_MOVEMENT_ENTITY,
   INVENTORY_PERMISSION,
   placeQty,
+  type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
   type StockPlace,
   type StockSinkKind,
@@ -170,19 +171,32 @@ export async function countLowersStock(db: Db, op: SignedOperation): Promise<boo
   return countNeedsReason(payload.counted, held);
 }
 
+/**
+ * Parts moved out of a place never number more than it held when they were moved: out of Rusak no
+ * more than Rusak held, into Rusak no more than the stock held.
+ */
+export async function requireHeld(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  place: StockPlace,
+  move: { readonly itemId: string; readonly qty: number; readonly at: number; readonly id: string },
+): Promise<void> {
+  const held = await onHandBefore(db, op, move.itemId, place, move);
+  if (move.qty > held) {
+    throw refuse(place === 'rusak' ? 'moreThanInRusak' : 'moreThanInStock', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'qty', issue: `only ${String(held)} in ${place}` },
+    });
+  }
+}
+
 /** Parts out of Rusak never number more than Rusak held when they were moved. */
 export async function requireInRusak(
   db: Db,
   op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
   move: { readonly itemId: string; readonly qty: number; readonly at: number; readonly id: string },
 ): Promise<void> {
-  const held = await onHandBefore(db, op, move.itemId, 'rusak', move);
-  if (move.qty > held) {
-    throw refuse('moreThanInRusak', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'qty', issue: `only ${String(held)} in Rusak` },
-    });
-  }
+  await requireHeld(db, op, 'rusak', move);
 }
 
 /** An item names a category of this business, if any. An archived one still counts. */
@@ -346,18 +360,25 @@ export const minimumSetRule: Rule = async (op, { db }) => {
   await requirePart(db, op, op.entityId);
 };
 
-/** Parts set aside into Rusak: a part of this business, in a fresh movement. */
-export const stockMovedRule: Rule = async (op, { db }) => {
+/** A part of this business moving between its stock and Rusak, in a fresh movement. */
+async function requireMove(db: Db, op: SignedOperation): Promise<{ itemId: string; qty: number }> {
   await requireFreshMovement(db, op);
+  const payload = payloadOf<{ itemId: string; qty: number }>(op);
   // An archived part can still be set aside or brought back: it is still on the shelf.
-  await requirePart(db, op, payloadOf<{ itemId: string }>(op).itemId);
+  await requirePart(db, op, payload.itemId);
+  return payload;
+}
+
+/** Parts set aside into Rusak: no more than the stock held when they were moved. */
+export const stockMovedRule: Rule = async (op, { db }) => {
+  const payload = await requireMove(db, op);
+  await requireHeld(db, op, 'stock', { ...payload, at: op.timestamp, id: op.entityId });
 };
 
-/** Parts brought back out of Rusak: as `stockMovedRule`, and no more than Rusak held. */
-export const movedFromRusakRule: Rule = async (op, ctx) => {
-  await stockMovedRule(op, ctx);
-  const payload = payloadOf<{ itemId: string; qty: number }>(op);
-  await requireInRusak(ctx.db, op, { ...payload, at: op.timestamp, id: op.entityId });
+/** Parts brought back out of Rusak: no more than Rusak held. */
+export const movedFromRusakRule: Rule = async (op, { db }) => {
+  const payload = await requireMove(db, op);
+  await requireInRusak(db, op, { ...payload, at: op.timestamp, id: op.entityId });
 };
 
 async function checkUse(
@@ -661,6 +682,28 @@ export async function requireReversible(
 }
 
 /**
+ * Whether a receipt's parts could all leave this store's stock now (`requireReversible`): what a
+ * screen offers to void.
+ */
+export async function isReversible(
+  db: Db,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+): Promise<boolean> {
+  try {
+    await requireReversible(
+      db,
+      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: '' },
+      lines,
+    );
+    return true;
+  } catch (error) {
+    if (error instanceof DomainError) return false;
+    throw error;
+  }
+}
+
+/**
  * A receipt's parts leave stock once, as they came, on the way to voiding it: the same part and
  * quantity the receipt brought into this store, while the receipt still stands and all its parts
  * are still there. They come before the void, which then requires them (`requireReversed`), so a
@@ -766,6 +809,74 @@ export async function requireReversed(
       });
     }
   }
+}
+
+/**
+ * A record that brings parts into stock stands only with every one of its lines there: a movement
+ * filed under it (`source`) for each part, in the line's quantity. Its unit's close asks this once
+ * the whole unit was folded (core op-units.ts `whole`), so a delivery, an arrival or a cancelled
+ * Kiriman never stands without its stock.
+ */
+export async function requireInStock(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  source: { readonly kind: StockSourceKind; readonly id: string },
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+): Promise<void> {
+  const came = await db
+    .selectFrom('inventoryMovements')
+    .select(['itemId', 'qty'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('useKind', '=', source.kind)
+    .where('useId', '=', source.id)
+    .where('kind', '=', 'received')
+    .execute();
+  const inStock = new Map<string, number>();
+  for (const row of came) {
+    inStock.set(row.itemId, (inStock.get(row.itemId) ?? 0) + Number(row.qty));
+  }
+  const listed = new Map<string, number>();
+  for (const line of lines) listed.set(line.itemId, (listed.get(line.itemId) ?? 0) + line.qty);
+  for (const itemId of new Set([...listed.keys(), ...inStock.keys()])) {
+    if ((inStock.get(itemId) ?? 0) !== (listed.get(itemId) ?? 0)) {
+      throw refuse('notInStock', {
+        code: 'VALIDATION_FAILED',
+        details: {
+          field: 'lines',
+          issue: `${itemId}: ${String(inStock.get(itemId) ?? 0)} of ${String(listed.get(itemId) ?? 0)} in stock`,
+        },
+      });
+    }
+  }
+}
+
+/**
+ * The unit of a record that brings parts into stock (`RECORDED_WITH_STOCK_SOURCE_KINDS`): it closes
+ * the movements filed under it, and stands only with each of its lines among them.
+ */
+export function inStockUnit(
+  kind: RecordedWithStockSourceKind,
+  linesOf: (
+    op: SignedOperation,
+    db: Db,
+  ) => Promise<readonly { readonly itemId: string; readonly qty: number }[]>,
+): OperationUnit {
+  return {
+    ...entityUnit('close'),
+    async whole(op, db) {
+      await requireInStock(db as Db, op, { kind, id: op.entityId }, await linesOf(op, db as Db));
+    },
+  };
+}
+
+/** The lines a record lists in its own payload (a delivery, an arrival). */
+export function payloadLines(
+  op: SignedOperation,
+): Promise<readonly { readonly itemId: string; readonly qty: number }[]> {
+  return Promise.resolve(
+    payloadOf<{ lines: readonly { readonly itemId: string; readonly qty: number }[] }>(op).lines,
+  );
 }
 
 /** Why a delivery or arrival is voided: required, as the person voiding it writes it. */

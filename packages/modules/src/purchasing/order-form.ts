@@ -282,15 +282,15 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
 }
 
 /**
- * The delivery "Batalkan penerimaan terakhir" voids: the newest that still stands, for whoever may
- * void one (owners). Older ones are voided in turn, newest first. Null when there is none.
+ * The deliveries an owner can void ("Batalkan penerimaan"), newest first: each that still stands
+ * with all its parts still in stock. Empty for whoever may not void one.
  */
-export function voidableReceipt(
+export function voidableReceipts(
   order: Pick<OrderDetailRow, 'receipts'>,
   who: { hasPermission(permissionId: string): boolean },
-): ReceiptRow | null {
-  if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return null;
-  return order.receipts.find((receipt) => receipt.voidedAt === null) ?? null;
+): readonly ReceiptRow[] {
+  if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return [];
+  return order.receipts.filter((receipt) => receipt.voidedAt === null && receipt.reversible);
 }
 
 /** One of an order's rarer moves, behind "Lainnya" on phone and PC. */
@@ -298,29 +298,41 @@ export type OrderMove =
   { readonly key: 'voidReceipt'; readonly receipt: ReceiptRow } | { readonly key: 'cancel' };
 
 /**
- * What "Lainnya" holds on an order, the same on phone and PC: voiding the newest delivery (an
- * owner's correction), then cancelling, last and in red as on every record. Empty when there is
- * nothing rarer than cancelling, which keeps its own red link at the end of the page either way.
+ * What "Lainnya" holds on an order, the same on phone and PC: voiding each delivery that can be (an
+ * owner's correction), newest first, then cancelling, last and in red as on every record. Empty
+ * when there is nothing rarer than cancelling, which keeps its own red link at the end of the page
+ * either way.
  */
 export function orderMoreMoves(
   order: Pick<OrderDetailRow, 'receipts' | 'stage'>,
   who: { hasPermission(permissionId: string): boolean },
 ): readonly OrderMove[] {
-  const receipt = voidableReceipt(order, who);
-  if (receipt === null) return [];
+  const receipts = voidableReceipts(order, who);
+  if (receipts.length === 0) return [];
   return [
-    { key: 'voidReceipt', receipt },
+    ...receipts.map((receipt) => ({ key: 'voidReceipt' as const, receipt })),
     ...(offeredOrderActions(order.stage, who).includes('cancel')
       ? [{ key: 'cancel' as const }]
       : []),
   ];
 }
 
-/** What a move in "Lainnya" reads as. */
+/** A move's own id in "Lainnya": one per delivery it voids. */
+export function orderMoveId(move: OrderMove): string {
+  return move.key === 'voidReceipt' ? `voidReceipt.${move.receipt.id}` : move.key;
+}
+
+/**
+ * What a move in "Lainnya" reads as: a void names its delivery by when it came and its size, each
+ * kept on one line when the label wraps.
+ */
 export function orderMoveLabel(move: OrderMove): string {
-  return tp(
-    move.key === 'voidReceipt' ? 'purchasing.receiptVoid.action' : 'purchasing.action.cancel',
-  );
+  return move.key === 'voidReceipt'
+    ? tp('purchasing.receiptVoid.action', {
+        when: formatDateTime(move.receipt.at).replaceAll(' ', '\u00a0'),
+        count: move.receipt.lines.reduce((sum, line) => sum + line.qty, 0),
+      })
+    : tp('purchasing.action.cancel');
 }
 
 /** Suppliers as a form offers them: the name, and the number orders go to. */

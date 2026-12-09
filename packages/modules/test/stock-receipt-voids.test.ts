@@ -17,7 +17,13 @@ import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { transferHistory, transferMoreMoves } from '../src/inventory/transfers/view.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
-import { orderHistory, orderMoreMoves } from '../src/purchasing/order-form.js';
+import {
+  orderHistory,
+  orderMoreMoves,
+  orderMoveId,
+  orderMoveLabel,
+  voidableReceipts,
+} from '../src/purchasing/order-form.js';
 import purchasingEn from '../purchasing/i18n/en.json' with { type: 'json' };
 import purchasingId from '../purchasing/i18n/id.json' with { type: 'json' };
 import { movementTitle } from '../src/inventory/labels.js';
@@ -176,6 +182,50 @@ describe('voiding a delivery', () => {
     expect(await onHand(h, lcd)).toBe(2);
     expect((await order(h, orderId)).stage).toBe('ordered');
     expect((await cost(h, lcd)).average).toBe(80_000);
+  });
+
+  test('each standing delivery with its parts still in stock is offered, not only the newest', async () => {
+    const h = await harness(7806);
+    const { lcd, orderId, firstReceipt } = await received(h);
+    const { receiptId } = (await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 3, unitCost: 150_000 }] },
+      h.storeOwnerId,
+    )) as { receiptId: string };
+    const both = await order(h, orderId);
+    expect(voidableReceipts(both, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
+    const moves = orderMoreMoves(both, owner);
+    expect(moves.map(orderMoveId)).toEqual([
+      `voidReceipt.${receiptId}`,
+      `voidReceipt.${firstReceipt}`,
+    ]);
+    // Each names its delivery by when it came and how many parts it brought.
+    expect(moves.map(orderMoveLabel)).toEqual([
+      expect.stringMatching(/^Batalkan penerimaan .+ \(3\u00a0sparepart\)$/),
+      expect.stringMatching(/^Batalkan penerimaan .+ \(2\u00a0sparepart\)$/),
+    ]);
+    expect(voidableReceipts(both, manager)).toEqual([]);
+
+    // 7 on the shelf counted down to 2: the newest delivery's 3 cannot all leave, the first's 2 can.
+    await h.runInventory(
+      'countStock',
+      { counts: [{ itemId: lcd, counted: 2 }], note: 'Pecah' },
+      h.storeOwnerId,
+    );
+    const counted = await order(h, orderId);
+    expect(counted.receipts.map((r) => [r.id, r.reversible])).toEqual([
+      [receiptId, false],
+      [firstReceipt, true],
+    ]);
+    const [offered] = orderMoreMoves(counted, owner);
+    expect(offered).toMatchObject({ key: 'voidReceipt', receipt: { id: firstReceipt } });
+    await h.purchasing(
+      'voidReceipt',
+      { orderId, receiptId: firstReceipt, reason: 'Salah catat' },
+      h.storeOwnerId,
+    );
+    expect(await onHand(h, lcd)).toBe(0);
+    expect(orderMoreMoves(await order(h, orderId), owner)).toEqual([]);
   });
 
   test('refused once its parts moved on: reversing would leave stock below zero', async () => {

@@ -45,6 +45,7 @@ import {
   orderDates,
   orderHistory,
   orderMoreMoves,
+  orderMoveId,
   orderMoveLabel,
   showsReceived,
   type OrderMove,
@@ -252,7 +253,7 @@ export function OrderDetail({
           <MoreSheet
             title={tp('purchasing.action.more')}
             moves={more.map((move) => ({
-              key: move.key,
+              key: orderMoveId(move),
               label: orderMoveLabel(move),
               danger: true,
               onPress: () => perform(order, move),

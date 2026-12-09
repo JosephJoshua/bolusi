@@ -631,3 +631,196 @@ test('a payment to a shop is refused with its money', async () => {
   expect(answers.map((r) => r.status)).toEqual(['rejected', 'rejected']);
   expect(answers[1]).toEqual(expect.objectContaining({ reason: 'purchasing.refusal.notAGudang' }));
 });
+
+/** The PC's delivery as the phone sends it, with its order-number label. */
+function receivedOn(deviceId: string, at: number): OpSpec[] {
+  const specs = received(at);
+  (specs[1]!.payload as { source: { label: string } }).source.label =
+    `PO-${formatTicketNumber(deviceId, 1)}`;
+  return specs;
+}
+
+async function costs(storeId?: string) {
+  let query = db.selectFrom('inventoryCosts').select(['movementId', 'unitCost', 'userId']);
+  if (storeId !== undefined) query = query.where('storeId', '=', storeId);
+  return query.orderBy('movementId').execute();
+}
+
+test('a bill that reaches the server after its delivery prices the delivery', async () => {
+  const s = await store(7504);
+  const [, , , , , bill] = orderedAndBilled(s.pc.deviceId);
+  // The order is placed; the owner enters its bill offline while the phone's delivery syncs first.
+  await s.pushPc(orderedAndBilled(s.pc.deviceId).slice(0, 5));
+  await s.pushPhone(receivedOn(s.pc.deviceId, T0 + 1_000));
+  expect(await costs()).toEqual([]);
+
+  await s.pushPc([{ ...bill!, timestamp: T0 + 2_000 }]);
+  expect(await costs()).toEqual([
+    {
+      movementId: id(0x51),
+      unitCost: String(landedCosts([BILLED]).get(SCREEN)),
+      userId: SYSTEM_USER,
+    },
+  ]);
+});
+
+test('a bill never overwrites a price a person typed', async () => {
+  const s = await store(7505);
+  const [, , , , , bill] = orderedAndBilled(s.pc.deviceId);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId).slice(0, 5));
+  // The owner counts the delivery in on the PC with its price typed.
+  await s.pushPc([
+    ...receivedOn(s.pc.deviceId, T0 + 1_000),
+    {
+      type: 'inventory.stock_costed',
+      entityType: 'inventory_cost',
+      entityId: id(0x51),
+      timestamp: T0 + 1_000,
+      payload: { itemId: SCREEN, unitCost: 99_000 },
+    },
+  ]);
+  await s.pushPc([{ ...bill!, timestamp: T0 + 2_000 }]);
+  expect(await costs()).toEqual([{ movementId: id(0x51), unitCost: '99000', userId: s.pc.userId }]);
+});
+
+/** Store B of the same business, its own device, the owner working at both. */
+async function storeB(s: Awaited<ReturnType<typeof store>>, seed: number) {
+  const storeId = id(0xb0);
+  await db
+    .insertInto('stores')
+    .values({ id: storeId, tenantId: s.pc.tenantId, name: 'Toko B', createdAt: 1_726_000_000_000n })
+    .execute();
+  await db
+    .insertInto('userStores')
+    .values({ userId: s.pc.userId, storeId, tenantId: s.pc.tenantId })
+    .execute();
+  const b: ChainWorld = {
+    ...makeWorld(seed + 300, serverCryptoPort),
+    tenantId: s.pc.tenantId,
+    storeId,
+    userId: s.pc.userId,
+  };
+  const chain = new ChainBuilder(b, serverCryptoPort, T0);
+  await seedDevice(db, b, { lastSeq: 1, lastHash: chain.genesis().hash });
+  return {
+    storeId,
+    push: async (specs: OpSpec[]) => {
+      const ops = specs.map((spec) => chain.append(spec));
+      const result = await processPushBatch(s.deps, await provenIdentity(db, b), ops);
+      expect(result.results.map((r) => r.status)).toEqual(ops.map(() => 'accepted'));
+    },
+  };
+}
+
+/** The sender sends 2 screens to store B, and B counts them in (one change each). */
+function sendAndArrive(deviceId: string, toStoreId: string, fromStoreId: string, at: number) {
+  const transfer = id(0x61);
+  const arrival = id(0x63);
+  const number = `TR-${formatTicketNumber(deviceId, 1)}`;
+  const send: OpSpec[] = [
+    {
+      type: 'inventory.transfer_sent',
+      entityType: 'inventory_transfer',
+      entityId: transfer,
+      timestamp: at,
+      payload: {
+        transferNumber: number,
+        toStoreId,
+        note: null,
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 2 }],
+      },
+    },
+    {
+      type: 'inventory.stock_sent',
+      entityType: 'inventory_movement',
+      entityId: id(0x62),
+      timestamp: at,
+      payload: {
+        itemId: SCREEN,
+        qty: 2,
+        sink: { kind: 'transfer', id: transfer, label: number, toStoreId },
+      },
+    },
+  ];
+  const arrive: OpSpec[] = [
+    {
+      type: 'inventory.transfer_received',
+      entityType: 'inventory_transfer_arrival',
+      entityId: arrival,
+      timestamp: at + 100,
+      payload: {
+        transferId: transfer,
+        fromStoreId,
+        note: null,
+        lines: [{ itemId: SCREEN, qty: 2 }],
+      },
+    },
+    {
+      type: 'inventory.stock_received',
+      entityType: 'inventory_movement',
+      entityId: id(0x64),
+      timestamp: at + 100,
+      payload: {
+        itemId: SCREEN,
+        qty: 2,
+        source: { kind: 'transfer_arrival', id: arrival, label: number },
+      },
+    },
+  ];
+  return { send, arrive };
+}
+
+test('a Kiriman arrival from a sender with no cost yet is priced once the sender has one', async () => {
+  const s = await store(7506);
+  const b = await storeB(s, 7506);
+  const count = id(0x60);
+  await s.pushPc([
+    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: count,
+      timestamp: T0 + 1,
+      payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
+    },
+  ]);
+  const { send, arrive } = sendAndArrive(s.pc.deviceId, b.storeId, s.pc.storeId, T0 + 3);
+  await s.pushPc(send);
+  await b.push(arrive);
+  expect(await costs(b.storeId)).toEqual([]);
+
+  // The owner sets the sender's Modal awal later: the arrival comes in at it.
+  await s.pushPc([
+    {
+      type: 'inventory.opening_cost_set',
+      entityType: 'inventory_cost',
+      entityId: count,
+      timestamp: T0 + 1_000,
+      payload: { itemId: SCREEN, unitCost: 120_000 },
+    },
+  ]);
+  expect(await costs(b.storeId)).toEqual([
+    { movementId: id(0x64), unitCost: '120000', userId: SYSTEM_USER },
+  ]);
+});
+
+test('a bill that prices the sender’s delivery prices the Kiriman that took its parts on', async () => {
+  const s = await store(7507);
+  const b = await storeB(s, 7507);
+  const [, , , , , bill] = orderedAndBilled(s.pc.deviceId);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId).slice(0, 5));
+  await s.pushPhone(receivedOn(s.pc.deviceId, T0 + 10));
+  const { send, arrive } = sendAndArrive(s.pc.deviceId, b.storeId, s.pc.storeId, T0 + 20);
+  await s.pushPc(send);
+  await b.push(arrive);
+  expect(await costs()).toEqual([]);
+
+  await s.pushPc([{ ...bill!, timestamp: T0 + 2_000 }]);
+  const landed = String(landedCosts([BILLED]).get(SCREEN));
+  expect(await costs(s.pc.storeId)).toEqual([
+    { movementId: id(0x51), unitCost: landed, userId: SYSTEM_USER },
+  ]);
+  expect(await costs(b.storeId)).toEqual([
+    { movementId: id(0x64), unitCost: landed, userId: SYSTEM_USER },
+  ]);
+});

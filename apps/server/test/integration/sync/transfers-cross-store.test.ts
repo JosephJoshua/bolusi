@@ -150,9 +150,11 @@ describe('a transfer reaches both stores, and only the transfer', () => {
         lines: [{ itemId, qty: 3 }],
       },
     });
+    // One command: the arrival and its stock share its stamp.
     const inStock = b.builder.append({
       type: 'inventory.stock_received',
       entityType: 'inventory_movement',
+      timestamp: arrival.timestamp,
       payload: {
         itemId,
         qty: 3,

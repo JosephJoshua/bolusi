@@ -928,7 +928,7 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByTestId('inventory.desk.search').fill('');
 
-    // A delivery recorded by mistake: the owner voids the newest one still standing, with why,
+    // A delivery recorded by mistake: the owner voids one still standing (each is offered), with why,
     // from "Lainnya" beside close; cancelling stays the one red link at the end.
     await page
       .getByRole('navigation')
@@ -945,7 +945,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
     await check(`void-receipt-offered-${size}`);
     await page.getByTestId('purchasing.desk.order.more').click();
-    const voidItem = page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' });
+    const voidItem = page.getByRole('menuitem', { name: /^Batalkan penerimaan / }).first();
     await expect(voidItem).toBeVisible();
     await check(`void-receipt-more-${size}`);
     await voidItem.click();

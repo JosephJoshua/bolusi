@@ -3,6 +3,7 @@
 // in its quantity, recorded by the same person. Inventory refuses a second movement for it.
 import type { Kysely } from 'kysely';
 
+import type { InventoryDatabase } from '../inventory/schema.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { landedCostOf } from './bills/landed.js';
 import { PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
@@ -67,3 +68,41 @@ export const purchaseReceiptSource: StockSourceTarget = {
     return { label: row.orderNumber };
   },
 };
+
+/**
+ * The standing deliveries of a bill's order, in its store, whose parts still wait for a price: a
+ * delivery counted in before its bill reached the server, priced once the bill does.
+ */
+export async function unpricedDeliveries(
+  /** The judging side's projection. */
+  db: Kysely<never>,
+  tenantId: string,
+  billId: string,
+): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  return (db as unknown as Kysely<PurchasingDatabase & InventoryDatabase>)
+    .selectFrom('purchasingBills as b')
+    .innerJoin('purchasingReceipts as r', (join) =>
+      join
+        .onRef('r.orderId', '=', 'b.orderId')
+        .onRef('r.storeId', '=', 'b.storeId')
+        .onRef('r.tenantId', '=', 'b.tenantId'),
+    )
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'r.id')
+        .onRef('m.storeId', '=', 'r.storeId')
+        .onRef('m.tenantId', '=', 'r.tenantId')
+        .on('m.useKind', '=', 'purchase_receipt')
+        .on('m.kind', '=', 'received'),
+    )
+    .leftJoin('inventoryCosts as c', (join) =>
+      join.onRef('c.movementId', '=', 'm.id').onRef('c.tenantId', '=', 'm.tenantId'),
+    )
+    .select(['m.storeId', 'm.id as movementId'])
+    .where('b.id', '=', billId)
+    .where('b.tenantId', '=', tenantId)
+    .where('r.voidedAt', 'is', null)
+    .where('c.movementId', 'is', null)
+    .orderBy('m.id')
+    .execute();
+}

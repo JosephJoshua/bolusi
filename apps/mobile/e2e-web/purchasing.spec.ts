@@ -86,9 +86,12 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await page.getByTestId('purchasing.order.costs').first().scrollIntoViewIfNeeded();
   await shoot(page, 'void-receipt-offered');
   await tap(page, 'purchasing.order.more.open');
-  await expect(page.getByTestId('purchasing.order.more.voidReceipt').first()).toBeVisible();
+  // One row per delivery that can be voided, each named by when it came and its size.
+  const voidRows = page.locator('[data-testid^="purchasing.order.more.voidReceipt."]');
+  await expect(voidRows.first()).toBeVisible();
+  await expect(voidRows.first()).toContainText(/^Batalkan penerimaan .+ \(\d+\u00a0sparepart\)$/);
   await shoot(page, 'void-receipt-more');
-  await tap(page, 'purchasing.order.more.voidReceipt');
+  await voidRows.first().click();
   await expect(page.getByText('Batalkan penerimaan', { exact: true }).first()).toBeVisible();
   // Opening the step leaves the receive's toast behind.
   await expect(toast).toHaveCount(0);

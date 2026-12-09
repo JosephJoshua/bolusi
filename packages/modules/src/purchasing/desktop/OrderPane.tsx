@@ -28,6 +28,7 @@ import {
   orderDates,
   orderHistory,
   orderMoreMoves,
+  orderMoveId,
   orderMoveLabel,
   showsReceived,
 } from '../order-form.js';
@@ -198,7 +199,7 @@ export function OrderPane({
                   />
                 }
                 items={more.map((move) => ({
-                  key: move.key,
+                  key: orderMoveId(move),
                   label: orderMoveLabel(move),
                   tone: 'danger' as const,
                   onSelect: () => {

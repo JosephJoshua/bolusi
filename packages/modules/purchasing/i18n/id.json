@@ -490,7 +490,7 @@
     "overReason": "Lebih dari pesanan {order}"
   },
   "receiptVoid": {
-    "action": "Batalkan penerimaan terakhir",
+    "action": "Batalkan penerimaan {when} ({count}\u00a0sparepart)",
     "title": "Batalkan penerimaan",
     "hint": "Stok berkurang {count} dan pesanan kembali menunggu sparepart ini.",
     "confirm": "Batalkan penerimaan"
