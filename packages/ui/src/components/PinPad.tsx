@@ -55,6 +55,8 @@ export interface PinPadProps {
   readonly entryLabel: string;
   /** Already-localized accessibility label for the backspace key. */
   readonly backspaceLabel: string;
+  /** A short screen: rows of keys closer together so 0 stays on screen. */
+  readonly dense?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -103,6 +105,9 @@ const styles = StyleSheet.create({
     marginBottom: space.md,
     borderRadius: radius.full,
   },
+  // A short screen: keys still past the 48 dp touch floor, rows closer together.
+  keyDense: { height: touch.min + space.sm, marginBottom: space.sm },
+  messageSlotDense: { marginBottom: space.sm },
   keyLabel: { ...type.title, color: color.text },
   keyLabelDisabled: { ...type.title, color: color.textDisabled },
 });
@@ -113,6 +118,7 @@ export function PinPad({
   message,
   entryLabel,
   backspaceLabel,
+  dense = false,
   testID = 'ui.pinpad',
 }: PinPadProps): React.JSX.Element {
   const [entry, setEntry] = useState('');
@@ -195,7 +201,7 @@ export function PinPad({
         ))}
       </View>
 
-      <View style={styles.messageSlot}>
+      <View style={[styles.messageSlot, dense ? styles.messageSlotDense : null]}>
         {message === undefined ? null : (
           <Text
             testID={`${testID}.message`}
@@ -211,7 +217,13 @@ export function PinPad({
         {KEYPAD.map((cell) => {
           if (cell === 'blank') {
             // Not a key: no role, no handler, nothing to announce. It exists to hold the grid slot.
-            return <View key="blank" testID={`${testID}.blank`} style={styles.key} />;
+            return (
+              <View
+                key="blank"
+                testID={`${testID}.blank`}
+                style={[styles.key, dense ? styles.keyDense : null]}
+              />
+            );
           }
 
           const isBackspace = cell === 'backspace';
@@ -227,6 +239,7 @@ export function PinPad({
               android_ripple={{ color: color.surfaceAlt, borderless: true }}
               style={({ pressed }) => [
                 styles.key,
+                dense ? styles.keyDense : null,
                 { backgroundColor: pressed && !locked ? color.surfaceAlt : color.surface },
               ]}
             >
