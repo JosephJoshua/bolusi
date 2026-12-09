@@ -532,5 +532,15 @@
   "sheet": {
     "details": "Details",
     "voided": "Cancelled"
+  },
+  "profitLine": {
+    "revenue": "Repair income",
+    "otherIncome": "Other income",
+    "shipped": "Shipping markup",
+    "parts": "Parts cost",
+    "costs": "Store costs",
+    "salaries": "Pay and commission",
+    "stock": "Stock difference",
+    "cash": "Cash difference"
   }
 }

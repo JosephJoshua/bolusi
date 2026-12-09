@@ -1,7 +1,7 @@
 // Barang on the counter PC: the parts list, and the two places it leads to for those who keep it,
 // the categories page, the sheet for entering many items at once and the Olsera import. Each is a page of its own
 // with a way back; the list's search, filters and page wait for the person's return.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { BulkAddPage, type LeaveGuard } from './bulk.js';
 import { CategoriesPage } from './categories.js';
@@ -15,6 +15,8 @@ export interface PartsSectionProps {
   readonly onViewChange: (view: PartsView) => void;
   /** The app asks this before it leaves Barang, so a sheet being filled is not lost. */
   readonly onRegisterLeaveGuard?: ((guard: LeaveGuard | null) => void) | undefined;
+  /** A part to open, such as one Beranda asks a price for; each new request opens it again. */
+  readonly openPart?: PartsPageProps['openPart'];
 }
 
 type View = 'list' | 'categories' | 'bulk' | 'olsera';
@@ -24,8 +26,12 @@ export function PartsSection({
   view: listView,
   onViewChange,
   onRegisterLeaveGuard,
+  openPart,
 }: PartsSectionProps): React.JSX.Element {
   const [view, setView] = useState<View>('list');
+  useEffect(() => {
+    if (openPart !== undefined) setView('list');
+  }, [openPart]);
   const back = (): void => setView('list');
   switch (view) {
     case 'categories':
@@ -43,6 +49,7 @@ export function PartsSection({
           onOpenCategories={() => setView('categories')}
           onBulkAdd={() => setView('bulk')}
           onImportOlsera={() => setView('olsera')}
+          openPart={openPart}
         />
       );
   }

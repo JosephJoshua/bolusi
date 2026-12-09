@@ -52,6 +52,10 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
     "number of repair jobs late: unfinished in the shop longer than the store's late limit (not those waiting for a part)",
   'inventory.low':
     "number of spare parts running low: usable stock below the store's minimum (the owner's number, else about a week of use)",
+  'money.profit':
+    'rupiah of profit (laba rugi): repairs charged less discounts, other income, less parts used at average buy price, store costs, pay and commission when paid, stock written off at counts and cash short; negative is a loss',
+  'inventory.unpriced':
+    'number of spare parts counted in profit whose buy price is not entered yet, so the profit is not complete',
 };
 
 /** What each breakdown splits a measure by, as the model reads it. */
@@ -65,6 +69,7 @@ const BREAKDOWN_TEXT: Readonly<Record<AiBreakdown, string>> = {
   item: 'per spare part',
   supplier: 'per supplier',
   account: 'per cash drawer',
+  line: 'per profit line (income, parts cost, store costs, pay, stock and cash differences)',
 };
 
 /** What each filter narrows to, as the model reads it. */

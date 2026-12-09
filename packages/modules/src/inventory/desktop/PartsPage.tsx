@@ -84,6 +84,8 @@ export interface PartsPageProps {
   readonly onBulkAdd?: (() => void) | undefined;
   /** The page that brings a product list exported from Olsera into Barang. */
   readonly onImportOlsera?: (() => void) | undefined;
+  /** A part to open in the side pane; a new object opens it again. */
+  readonly openPart?: { readonly itemId: string } | undefined;
 }
 
 /** The columns the parts table sorts by. */
@@ -109,6 +111,7 @@ export function PartsPage({
   onOpenCategories,
   onBulkAdd,
   onImportOlsera,
+  openPart,
 }: PartsPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -116,7 +119,10 @@ export function PartsPage({
   const filter = view.facets;
   const text = view.text;
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openPart?.itemId ?? null);
+  useEffect(() => {
+    if (openPart !== undefined) setSelectedId(openPart.itemId);
+  }, [openPart]);
   useToastScope(selectedId);
   const [adding, setAdding] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();

@@ -1716,7 +1716,16 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   expect(today.status).toBe(200);
   expect(today.body).toMatchObject({ today: '2026-11-30', from: '2026-11-30', to: '2026-11-30' });
   const ids = today.body.cards.map((card) => card.id);
-  expect(ids).toStrictEqual(['payments', 'open', 'received', 'cash', 'costs', 'used', 'owed']);
+  expect(ids).toStrictEqual([
+    'payments',
+    'open',
+    'received',
+    'cash',
+    'costs',
+    'used',
+    'owed',
+    'profit',
+  ]);
   const payments = today.body.cards[0]!;
   expect(payments.current).toMatchObject({ by: 'store', total: 350_000 });
   expect(payments.previous).toMatchObject({ from: '2026-11-23', to: '2026-11-23', total: 200_000 });
@@ -1754,6 +1763,317 @@ test('Beranda counts every card it may in one call, with the same weekday last w
     by: 'total',
   });
   expect(asked.status).toBe(403);
+});
+
+test('Laba rugi counts each store from the ledger and its stock at average cost', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, storeB, device, manager } = await setup();
+  const DAY = 24 * HOUR;
+  const OCT = NOV30 - 40 * DAY;
+  const owner = p.ownerUserId;
+  let n = 0;
+  const id = (at: number) => uuidv7(at + (n += 1));
+  const line = (storeId: string, account: string, at: number, debit: number, credit = 0) =>
+    h.idb.db
+      .insertInto('moneyLines')
+      .values({
+        id: id(at),
+        tenantId: p.tenantId,
+        storeId,
+        entryId: uuidv7(at + n),
+        account,
+        at: String(at),
+        debit: String(debit),
+        credit: String(credit),
+      })
+      .execute();
+  // A servisan charged 1.000.000 and paid, 50.000 taken off it, and the month's costs.
+  await line(storeA, 'receivable', NOV30, 1_000_000);
+  await line(storeA, 'service_revenue', NOV30, 0, 1_000_000);
+  await line(storeA, 'cash', NOV30, 1_000_000);
+  await line(storeA, 'receivable', NOV30, 0, 1_000_000);
+  await line(storeA, 'revenue_adjustment', NOV30, 50_000);
+  await line(storeA, 'expense', NOV30 - DAY, 100_000);
+  await line(storeA, 'salaries', NOV30 - 2 * DAY, 300_000);
+  await line(storeA, 'cash_over_short', NOV30, 10_000);
+  // October's revenue is last month's.
+  await line(storeA, 'service_revenue', OCT, 0, 400_000);
+  const item = async (name: string) => {
+    const itemId = id(OCT);
+    await h.idb.db
+      .insertInto('inventoryItems')
+      .values({
+        id: itemId,
+        tenantId: p.tenantId,
+        name,
+        nameAuto: 0,
+        archived: 0,
+        fieldValues: '{}',
+        createdAt: String(OCT),
+        createdBy: owner,
+        updatedAt: String(OCT),
+        updatedBy: owner,
+      })
+      .execute();
+    return itemId;
+  };
+  const move = async (
+    storeId: string,
+    itemId: string,
+    at: number,
+    kind: string,
+    qty: number,
+    use: { kind: string; id: string } | null,
+    unitCost?: number,
+  ) => {
+    const movementId = id(at);
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: movementId,
+        tenantId: p.tenantId,
+        storeId,
+        itemId,
+        kind,
+        qty,
+        counted: kind === 'counted' ? 0 : null,
+        at: String(at),
+        userId: owner,
+        useKind: use?.kind ?? null,
+        useId: use?.id ?? null,
+        useLabel: use === null ? null : 'X-1',
+      })
+      .execute();
+    if (unitCost !== undefined) {
+      await h.idb.db
+        .insertInto('inventoryCosts')
+        .values({
+          movementId,
+          tenantId: p.tenantId,
+          storeId,
+          itemId,
+          unitCost,
+          userId: owner,
+          at: String(at),
+        })
+        .execute();
+    }
+    return movementId;
+  };
+  // An LCD bought at 100.000: one used on a servisan, the other written off by a count.
+  const lcd = await item('LCD iPhone 11');
+  await move(storeA, lcd, OCT, 'received', 2, { kind: 'purchase_receipt', id: id(OCT) }, 100_000);
+  await move(storeA, lcd, NOV30, 'taken', -1, { kind: 'repair_ticket', id: id(NOV30) });
+  await move(storeA, lcd, NOV30 + HOUR, 'counted', -1, null);
+  // Batteries at 50.000 sent to Sentani: one counted in there at 60.000, one lost on the way.
+  const battery = await item('Baterai Samsung A55');
+  await move(
+    storeA,
+    battery,
+    OCT,
+    'received',
+    4,
+    { kind: 'purchase_receipt', id: id(OCT) },
+    50_000,
+  );
+  const transferId = id(NOV30 - 3 * DAY);
+  await h.idb.db
+    .insertInto('inventoryTransfers')
+    .values({
+      id: transferId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      transferNumber: 'TR-1',
+      note: null,
+      sentBy: owner,
+      sentAt: String(NOV30 - 3 * DAY),
+    })
+    .execute();
+  await move(storeA, battery, NOV30 - 3 * DAY, 'sent', -2, { kind: 'transfer', id: transferId });
+  const arrivalId = id(NOV30 - 2 * DAY);
+  await h.idb.db
+    .insertInto('inventoryTransferArrivals')
+    .values({
+      id: arrivalId,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      transferId,
+      note: null,
+      userId: owner,
+      at: String(NOV30 - 2 * DAY),
+    })
+    .execute();
+  await move(
+    storeB,
+    battery,
+    NOV30 - 2 * DAY,
+    'received',
+    1,
+    { kind: 'transfer_arrival', id: arrivalId },
+    60_000,
+  );
+  const settlementId = id(NOV30 - DAY);
+  await h.idb.db
+    .insertInto('inventoryTransferSettlements')
+    .values({
+      id: settlementId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      transferId,
+      reason: 'Hilang di kapal',
+      userId: owner,
+      at: String(NOV30 - DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryTransferSettlementLines')
+    .values({
+      settlementId,
+      position: 0,
+      tenantId: p.tenantId,
+      transferId,
+      itemId: battery,
+      outcome: 'lost',
+      qty: 1,
+    })
+    .execute();
+  // Two screens at 80.000 returned to a supplier, who gave 150.000 credit for them.
+  const screen = await item('Touchscreen Redmi 9');
+  await move(storeA, screen, OCT, 'received', 2, { kind: 'purchase_receipt', id: id(OCT) }, 80_000);
+  const supplierId = id(OCT);
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId: p.tenantId,
+      name: 'Jaya Cell',
+      archived: 0,
+      createdAt: String(OCT),
+      createdBy: owner,
+      updatedAt: String(OCT),
+      updatedBy: owner,
+    })
+    .execute();
+  const returnId = id(NOV30 - 6 * DAY);
+  await h.idb.db
+    .insertInto('purchasingReturns')
+    .values({
+      id: returnId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      returnNumber: 'RT-1',
+      supplierId,
+      orderId: null,
+      reason: 'Rusak',
+      sentBy: owner,
+      sentAt: String(NOV30 - 6 * DAY),
+    })
+    .execute();
+  await move(storeA, screen, NOV30 - 6 * DAY, 'sent', -2, {
+    kind: 'supplier_return',
+    id: returnId,
+  });
+  const creditId = id(NOV30 - 5 * DAY);
+  await h.idb.db
+    .insertInto('purchasingReturnSettlements')
+    .values({
+      id: creditId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      returnId,
+      outcome: 'credited',
+      note: null,
+      userId: owner,
+      at: String(NOV30 - 5 * DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReturnSettlementLines')
+    .values({ settlementId: creditId, tenantId: p.tenantId, itemId: screen, qty: 2 })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingCredits')
+    .values({
+      id: creditId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      supplierId,
+      billId: null,
+      returnId,
+      amount: 150_000,
+      reference: null,
+      note: null,
+      createdBy: owner,
+      createdAt: String(NOV30 - 5 * DAY),
+    })
+    .execute();
+  // Sentani used a part nobody has priced: its cost is missing, never 0.
+  const pin = await item('Konektor cas Type-C');
+  await move(storeB, pin, NOV30 - 5 * DAY, 'received', 3, {
+    kind: 'purchase_receipt',
+    id: id(OCT),
+  });
+  await move(storeB, pin, NOV30 - 4 * DAY, 'taken', -1, { kind: 'repair_ticket', id: id(OCT) });
+
+  const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const ask = (by: string, storeIds?: string[], measureName = 'money.profit') =>
+    measure(ownerDevice.token, owner, {
+      measure: measureName,
+      from: '2026-11-01',
+      to: '2026-11-30',
+      by,
+      ...(storeIds === undefined ? {} : { storeIds }),
+    });
+  const lines = await ask('line', [storeA]);
+  expect(lines.status).toBe(200);
+  expect(lines.body.rows).toStrictEqual([
+    { key: 'revenue', label: 'Pendapatan servis', value: 950_000 },
+    { key: 'shipped', label: 'Selisih harga kirim', value: 10_000 },
+    { key: 'parts', label: 'Modal sparepart', value: -100_000 },
+    { key: 'costs', label: 'Biaya toko', value: -100_000 },
+    { key: 'salaries', label: 'Gaji dan komisi', value: -300_000 },
+    // The count's LCD, the battery lost on the way, and 10.000 less credit than the screens cost.
+    { key: 'stock', label: 'Selisih stok', value: -160_000 },
+    { key: 'cash', label: 'Selisih kas', value: -10_000 },
+  ]);
+  expect(lines.body.total).toBe(290_000);
+  const stores = await ask('store');
+  expect(stores.body.rows).toStrictEqual([
+    { key: storeA, label: 'Sorong Kota', value: 290_000 },
+    { key: storeB, label: 'Sentani', value: 0 },
+  ]);
+  const unpriced = await ask('store', undefined, 'inventory.unpriced');
+  expect(unpriced.body.rows).toStrictEqual([{ key: storeB, label: 'Sentani', value: 1 }]);
+  // By part: the one Beranda offers to price.
+  const unpricedParts = await ask('item', undefined, 'inventory.unpriced');
+  expect(unpricedParts.body.rows).toStrictEqual([
+    { key: pin, label: 'Konektor cas Type-C', value: 1 },
+  ]);
+
+  // Beranda: the month whatever the period, beside the whole of October.
+  const res = await h.app.request('http://srv.test/v1/ai/overview', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${ownerDevice.token}`,
+      ...(await asPerson(h, ownerDevice.token, owner)),
+    },
+    body: JSON.stringify({ period: 'today', storeId: storeA }),
+  });
+  const card = ((await res.json()) as OverviewRes).cards.find((one) => one.id === 'profit')!;
+  expect(card.current).toMatchObject({ by: 'line', from: '2026-11-01', total: 290_000 });
+  expect(card.previous).toMatchObject({ from: '2026-10-01', to: '2026-10-31', total: 400_000 });
+  expect(card.aside).toMatchObject({ measure: 'inventory.unpriced', total: 0 });
+
+  // Profit shows what parts cost: a Manajer reads none of it.
+  const managerView = await measure(device.token, manager, {
+    measure: 'money.profit',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    by: 'total',
+  });
+  expect(managerView.body).toMatchObject({ stores: [], total: 0 });
 });
 
 test('the nightly look keeps findings that cite what was counted, shown only to who may read them', async () => {
