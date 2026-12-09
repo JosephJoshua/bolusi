@@ -544,8 +544,9 @@
     "footer": "Pesanan belum dikirim ke supplier. Jumlahnya dapat diubah di draf.",
     "done": "{count} draf pesanan dibuat.",
     "leadShort": "Cukup sampai stok minimum, dikurangi yang sudah dipesan.",
-    "toDraft": "Ditambahkan ke draf {number}",
+    "toDraft": "Masuk ke draf {number}",
     "saveInto": "Simpan ke {count} draf pesanan",
+    "saveOne": "Tambahkan ke draf pesanan",
     "doneInto": "{count} draf pesanan disimpan."
   }
 }

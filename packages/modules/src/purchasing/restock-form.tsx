@@ -39,19 +39,25 @@ export interface RestockGroup {
   readonly draft: { readonly orderId: string; readonly orderNumber: string } | null;
 }
 
-/** Under a supplier's name when its parts go onto a draft already started ("Ditambahkan ke draf …"). */
+/** Under a supplier's name when its parts go onto a draft already started ("Masuk ke draf …"). */
 export function restockGroupCaption(group: RestockGroup): string | null {
   return group.draft === null
     ? null
     : tp('purchasing.restock.toDraft', { number: group.draft.orderNumber });
 }
 
-/** The save button: "Buat 2 draf pesanan", or "Simpan ke 2 draf pesanan" when one is added to. */
+/**
+ * The save button: "Buat 2 draf pesanan"; "Tambahkan ke draf pesanan" when the one supplier's draft
+ * is added to; "Simpan ke 2 draf pesanan" when several are and one of them is.
+ */
 export function restockSaveLabel(plan: RestockPlan | null): string {
-  const count = plan?.groups.length ?? 0;
-  return plan?.groups.some((group) => group.draft !== null) === true
-    ? tp('purchasing.restock.saveInto', { count })
-    : tp('purchasing.restock.save', { count });
+  const groups = plan?.groups ?? [];
+  if (!groups.some((group) => group.draft !== null)) {
+    return tp('purchasing.restock.save', { count: groups.length });
+  }
+  return groups.length === 1
+    ? tp('purchasing.restock.saveOne')
+    : tp('purchasing.restock.saveInto', { count: groups.length });
 }
 
 export interface RestockPlan {

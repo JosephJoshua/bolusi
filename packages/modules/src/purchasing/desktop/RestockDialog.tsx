@@ -57,15 +57,17 @@ export function RestockDialog({
                 key={group.supplierId}
                 title={group.supplierName}
                 testId={`${testId}.group.${group.supplierId}`}
+                action={
+                  restockGroupCaption(group) === null ? undefined : (
+                    <span
+                      className="text-small text-text-muted"
+                      data-testid={`${testId}.group.${group.supplierId}.draft`}
+                    >
+                      {restockGroupCaption(group)}
+                    </span>
+                  )
+                }
               >
-                {restockGroupCaption(group) === null ? null : (
-                  <p
-                    className="-mt-1 text-small text-text-muted"
-                    data-testid={`${testId}.group.${group.supplierId}.draft`}
-                  >
-                    {restockGroupCaption(group)}
-                  </p>
-                )}
                 <Lines lines={group.lines} testId={`${testId}.group.${group.supplierId}`} />
               </Section>
             ))}

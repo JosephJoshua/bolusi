@@ -583,6 +583,57 @@ const BOUGHT_BREAKDOWNS = ['total', 'store', 'day', 'supplier'] as const;
 const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
 const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
 const LATE_BREAKDOWNS = ['total', 'store', 'technician'] as const;
+/**
+ * What each store still owes the business's Gudangs (Bayar ke Gudang): what came in from them at
+ * harga kirim, less what the store paid them, payments cancelled left out. A part that came in with
+ * no price yet adds nothing until the server prices it. A store that paid ahead reads below zero.
+ */
+async function owedToGudangs(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const gudangIds = (
+    await db
+      .selectFrom('stores')
+      .select('id')
+      .where('kind', 'in', ['warehouse', 'warehouse_only'])
+      .execute()
+  ).map((row) => row.id);
+  if (gudangIds.length === 0) return [];
+  const came = await db
+    .selectFrom('inventoryTransferArrivals as a')
+    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'a.id')
+        .onRef('m.storeId', '=', 'a.storeId')
+        .on('m.kind', '=', 'received')
+        .on('m.useKind', '=', 'transfer_arrival'),
+    )
+    .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
+    .select(['a.storeId', sql<string>`COALESCE(SUM(m.qty * c.unit_cost), 0)`.as('amount')])
+    .where('a.storeId', 'in', [...args.storeIds])
+    .where('a.voidedAt', 'is', null)
+    .where('a.at', '<', String(args.beforeMs))
+    .where('t.storeId', 'in', gudangIds)
+    .groupBy('a.storeId')
+    .execute();
+  const paid = await db
+    .selectFrom('purchasingGudangPayments')
+    .select(['storeId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
+    .where('storeId', 'in', [...args.storeIds])
+    .where('gudangId', 'in', gudangIds)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '<', String(args.beforeMs))
+    .groupBy('storeId')
+    .execute();
+  const sums = new Map<string, number>();
+  const add = (storeId: string, value: number) => {
+    const key = args.by === 'store' ? storeId : '';
+    sums.set(key, (sums.get(key) ?? 0) + value);
+  };
+  for (const row of came) add(row.storeId, Number(row.amount));
+  for (const row of paid) add(row.storeId, -Number(row.amount));
+  return [...sums].filter(([, value]) => value !== 0).map(([key, value]) => ({ key, value }));
+}
+
 const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
 const PROFIT_BREAKDOWNS = ['total', 'store', 'line'] as const;
 
@@ -753,6 +804,15 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     breakdowns: PROFIT_BREAKDOWNS,
     filters: [],
     run: profit,
+  },
+  // What each store still owes the Gudangs at harga kirim: a buy price to the store.
+  'purchasing.gudangOwed': {
+    unit: 'rupiah',
+    permission: PURCHASING_PERMISSION.bills,
+    breakdowns: ['total', 'store'],
+    filters: [],
+    snapshot: true,
+    run: owedToGudangs,
   },
   'inventory.unpriced': {
     unit: 'count',

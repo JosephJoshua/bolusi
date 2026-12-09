@@ -479,6 +479,7 @@ export const PURCHASING_KEYS = [
   'purchasing.restock.done',
   'purchasing.restock.toDraft',
   'purchasing.restock.saveInto',
+  'purchasing.restock.saveOne',
   'purchasing.restock.doneInto',
 ] as const;
 

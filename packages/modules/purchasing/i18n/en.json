@@ -544,8 +544,9 @@
     "footer": "Nothing goes to suppliers yet. Quantities can be changed on the drafts.",
     "done": "{count} order drafts made.",
     "leadShort": "Enough to reach minimum stock, less what is already ordered.",
-    "toDraft": "Added to draft {number}",
+    "toDraft": "Goes onto draft {number}",
     "saveInto": "Save to {count} draft orders",
+    "saveOne": "Add to the order draft",
     "doneInto": "{count} draft orders saved."
   }
 }
