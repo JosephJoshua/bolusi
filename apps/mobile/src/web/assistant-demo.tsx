@@ -46,9 +46,12 @@ function useDemoVoiceRecorder(): ReturnType<typeof createDemoVoiceRecorder> {
 export function BerandaDemo({
   charts,
   offline = false,
+  ai = true,
 }: {
   readonly charts: 'some' | 'none';
   readonly offline?: boolean;
+  /** False: Tanya AI is off for this person, so only the cards show. */
+  readonly ai?: boolean;
 }): React.JSX.Element {
   const controls = useMemo(() => {
     const demo = createDemoAssistantControls({ charts });
@@ -64,6 +67,7 @@ export function BerandaDemo({
   return (
     <BerandaScreen
       controls={controls}
+      assistant={ai ? controls : undefined}
       syncChip={null}
       avatar={null}
       onAsk={() => undefined}

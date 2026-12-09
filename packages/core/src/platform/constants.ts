@@ -39,6 +39,8 @@ export const PLATFORM_PERMISSION = {
   aiScan: 'platform.ai_scan',
   /** Ask the AI assistant about the business's figures; answers only from what the person may read. */
   aiAsk: 'platform.ai_ask',
+  /** Beranda: the business's figures the person may read, counted without AI (Joseph 2026-12-09). */
+  viewOverview: 'platform.view_overview',
   /** Every role: every search on every device uses the business's own words. */
   readSearchWords: 'platform.read_search_words',
   manageSearchWords: 'platform.manage_search_words',

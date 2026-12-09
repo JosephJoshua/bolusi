@@ -95,6 +95,11 @@ export const platformModuleManifest = {
       description:
         "Can ask the AI assistant about the business's figures, answered only from what they may read. It spends the business's AI budget.",
     },
+    [PLATFORM_PERMISSION.viewOverview]: {
+      scope: 'store',
+      isDangerous: false,
+      description: "Can open Beranda: the business's figures they may read, counted without AI.",
+    },
     [PLATFORM_PERMISSION.readSearchWords]: {
       scope: 'store',
       isDangerous: false,

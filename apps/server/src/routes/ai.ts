@@ -142,12 +142,17 @@ export function createAiRouter(deps: ServerDeps) {
    * read what a measure counts (ai/catalog.ts). Refused when they may ask about none.
    */
   async function askingScope(c: Context<AppEnv>, db: TenantDb) {
+    return scopeOf(c, db, PLATFORM_PERMISSION.aiAsk);
+  }
+
+  /** The stores where the person holds `gate`, and what they may read in each of them. */
+  async function scopeOf(c: Context<AppEnv>, db: TenantDb, gate: string) {
     const tenantId = tenantIdFromContext(c);
     const acting = await resolveActingUser(c, db, deps.now());
     const asking = await storesGranting(db, {
       userId: acting.userId,
       tenantId,
-      permissionId: PLATFORM_PERMISSION.aiAsk,
+      permissionId: gate,
     });
     if (asking.storeIds.length === 0) throw new ApiError('PERMISSION_DENIED');
     const readable = async (permissionId: string) =>
@@ -472,10 +477,11 @@ export function createAiRouter(deps: ServerDeps) {
         ),
       )
       // Beranda's built-in cards for a period, each counted now as the person (ai/overview.ts).
+      // Counted, never asked of a model: Beranda's own switch opens it, AI or not.
       .post('/overview', zJson(OverviewReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            const scope = await askingScope(c, db);
+            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
             const now = deps.now();
             const today = storeDay(now);
             const { period, storeId } = c.req.valid('json');

@@ -116,6 +116,10 @@ export interface AssistantControls {
   readonly removeChart: (id: string) => Promise<RemoveChartOutcome>;
   /** The latest store day's summary (yesterday's until closing time), counted now. Never rejects. */
   readonly latestSummary: () => Promise<LatestSummaryOutcome>;
+}
+
+/** Beranda's built-in cards: what an owner or Manajer opens with or without Tanya AI. */
+export interface OverviewControls {
   /** Beranda's built-in cards for a period, in one store or every one. Never rejects. */
   readonly overview: (period: OverviewPeriod, storeId: string | null) => Promise<OverviewOutcome>;
 }
@@ -229,8 +233,30 @@ export function createAssistantControls(deps: {
           }
         : outcome;
     },
+  };
+}
+
+/**
+ * Beranda's AI parts for someone without Tanya AI: nothing is asked of the server, no evening
+ * summary and no saved charts, so the page shows only its cards.
+ */
+export const NO_AI_PARTS: Pick<AssistantControls, 'latestSummary' | 'charts' | 'removeChart'> = {
+  latestSummary: () => Promise.resolve({ kind: 'denied' }),
+  charts: () => Promise.resolve({ kind: 'listed', charts: [] }),
+  removeChart: () => Promise.resolve('denied'),
+};
+
+/**
+ * Beranda's cards as the signed-in person (`platform.view_overview`): counted on the server, no
+ * AI involved, so they stay when Tanya AI is off for this person.
+ */
+export function createOverviewControls(deps: {
+  readonly charts: Pick<ChartsPort, 'overview'>;
+  readonly session: Pick<AppSessionController, 'staffContext'>;
+}): OverviewControls {
+  return {
     overview: async (period, storeId) => {
-      const actingUserId = acting();
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
       if (actingUserId === null) return { kind: 'denied' };
       const outcome = await deps.charts.overview({
         actingUserId,

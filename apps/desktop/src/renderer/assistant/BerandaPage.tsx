@@ -1,11 +1,14 @@
 // Beranda on the PC (docs/ai.md, "Beranda"): the first page for an owner or Manajer. The latest
-// evening summary's points to look at, then a period and a store switch over the built-in cards, each said against the period before, then the charts they
-// kept from Tanya AI. Every figure is counted on the server as it opens. Online only: no figure is
+// evening summary's points to look at, then a period and a store switch over the built-in cards,
+// each said against the period before, then the charts they kept from Tanya AI. With Tanya AI off
+// for this person only the cards show. Every figure is counted on the server as it opens. Online only: no figure is
 // kept on the PC, so with no connection the page says so and offers to try again.
 import {
   chartsFailure,
+  NO_AI_PARTS,
   type AssistantControls,
   type LatestSummary,
+  type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
@@ -42,11 +45,14 @@ const SUMMARY_LOOKS = 3;
 
 export function BerandaPage({
   controls,
+  assistant,
   onAsk,
   onOpen,
   onOpenSummary,
 }: {
-  readonly controls: AssistantControls;
+  readonly controls: OverviewControls;
+  /** Tanya AI's parts (Ask, evening summary, saved charts), absent when it is off for this person. */
+  readonly assistant?: AssistantControls | undefined;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
   /** Opens the list a card of this PC's store comes from. */
@@ -54,8 +60,9 @@ export function BerandaPage({
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
 }): React.JSX.Element {
-  const summary = useLatestSummary<LatestSummary, ChartsFailure>(controls.latestSummary);
-  const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
+  const ai = assistant ?? NO_AI_PARTS;
+  const summary = useLatestSummary<LatestSummary, ChartsFailure>(ai.latestSummary);
+  const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
     'today',
@@ -79,13 +86,15 @@ export function BerandaPage({
       <PageHeader
         title={t('auth.charts.title')}
         actions={
-          <Button
-            variant="primary"
-            icon={MessageCircleQuestion}
-            label={t('auth.assistant.title')}
-            onClick={onAsk}
-            data-testid={`${TEST_ID}.ask`}
-          />
+          assistant === undefined ? undefined : (
+            <Button
+              variant="primary"
+              icon={MessageCircleQuestion}
+              label={t('auth.assistant.title')}
+              onClick={onAsk}
+              data-testid={`${TEST_ID}.ask`}
+            />
+          )
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
@@ -192,10 +201,12 @@ export function BerandaPage({
               ))}
             </div>
           )}
-          <h2 className="mt-2 text-heading font-semibold text-text">
-            {t('auth.overview.savedCharts')}
-          </h2>
-          {charts.state.kind === 'loading' ? (
+          {assistant === undefined ? null : (
+            <h2 className="mt-2 text-heading font-semibold text-text">
+              {t('auth.overview.savedCharts')}
+            </h2>
+          )}
+          {assistant === undefined ? null : charts.state.kind === 'loading' ? (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
               <Skeleton className="h-56" />
               <Skeleton className="h-56" />

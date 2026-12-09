@@ -29,6 +29,8 @@ export interface SessionView {
   readonly canSetLimits: boolean;
   /** May ask "Tanya AI" (`platform.ai_ask`): the server counts only what they may read. */
   readonly canAskAi: boolean;
+  /** May open Beranda's cards (`platform.view_overview`), with or without Tanya AI. */
+  readonly canSeeOverview: boolean;
   /** May rename this PC (`auth.device_enroll` at its store). */
   readonly canRenameDevice: boolean;
   /** May block a lost device of this store (`auth.device_revoke`): Settings › Perangkat. */

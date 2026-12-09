@@ -114,7 +114,7 @@ import { UpdateNotice } from './updates.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
-import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 
 type Page =
   | { readonly kind: 'attention' }
@@ -220,6 +220,8 @@ interface CounterProps {
   readonly settings?: SettingsAccess | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the sidebar has no entry for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
+  readonly overview?: OverviewControls | undefined;
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
   readonly restoredDraft: IntakeDraft | null;
   readonly onDraftChange: (draft: IntakeDraft | null) => void;
@@ -255,6 +257,7 @@ function CounterPages({
   refused = 0,
   settings = {},
   assistant,
+  overview,
   restoredDraft,
   onDraftChange,
   setupPending = false,
@@ -280,7 +283,7 @@ function CounterPages({
       : { kind: 'settings' };
   // Owners start on Beranda, as on the phone; everyone else where work waits.
   const home: Page =
-    assistant !== undefined && landsOnBeranda(repair)
+    overview !== undefined && landsOnBeranda(repair)
       ? { kind: 'beranda' }
       : showsAttention
         ? { kind: 'attention' }
@@ -543,16 +546,19 @@ function CounterPages({
           collapsed={collapsed}
           onToggle={toggleSidebar}
           nav={[
-            ...(assistant === undefined
+            ...(overview === undefined && assistant === undefined
               ? []
               : [
                   {
                     key: 'beranda',
-                    label: t('auth.charts.title'),
+                    // Tanya AI opens from Beranda, so the sidebar keeps one place for both; it is
+                    // Tanya AI itself for someone who may ask but not open Beranda.
+                    label:
+                      overview === undefined ? t('auth.assistant.title') : t('auth.charts.title'),
                     icon: LayoutDashboard,
-                    // Tanya AI opens from Beranda, so the sidebar keeps one place for both.
                     active: page.kind === 'beranda' || page.kind === 'assistant',
-                    onSelect: () => go({ kind: 'beranda' }),
+                    onSelect: () =>
+                      go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
                   },
                 ]),
             ...(showsAttention
@@ -734,7 +740,7 @@ function CounterPages({
         <AssistantPage
           controls={assistant}
           summaryDay={page.summaryDay}
-          onBack={() => go({ kind: 'beranda' })}
+          onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           // Drafted work opens filled on its usual page, where it is checked and saved: a store
           // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.
           draftOpeners={{
@@ -781,9 +787,10 @@ function CounterPages({
             },
           }}
         />
-      ) : page.kind === 'beranda' && assistant !== undefined ? (
+      ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage
-          controls={assistant}
+          controls={overview}
+          assistant={assistant}
           onAsk={() => go({ kind: 'assistant' })}
           onOpen={openFromBeranda}
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}

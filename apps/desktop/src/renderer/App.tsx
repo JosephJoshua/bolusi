@@ -16,6 +16,7 @@ import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import type { AiLimitsView } from '@bolusi/device/models/ai-limits/model';
 import type {
   AssistantControls,
+  OverviewControls,
   ChartsOutcome,
   ConversationsOutcome,
   OpenConversationOutcome,
@@ -63,6 +64,7 @@ import { Counter } from './Counter.js';
 import {
   DEMO_PEOPLE,
   DEMO_STORE,
+  DEMO_AI_OFF,
   demoApprovalPinFor,
   demoRuntimeFor,
   demoAiLimitsFor,
@@ -478,10 +480,6 @@ function LiveCounter({
               client
                 .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
                 .catch((): RemoveChartOutcome => 'unavailable'),
-            overview: (period, storeId) =>
-              client
-                .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
-                .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
             latestSummary: () =>
               client
                 .call<LatestSummaryOutcome>('assistant.latestSummary', userId)
@@ -489,6 +487,20 @@ function LiveCounter({
           }
         : undefined,
     [canAskAi, client, userId],
+  );
+  // Beranda's cards, for owners and Manajer with Tanya AI on or off: counted on the server as them.
+  const canSeeOverview = session.canSeeOverview;
+  const overview = useMemo(
+    (): OverviewControls | undefined =>
+      canSeeOverview
+        ? {
+            overview: (period, storeId) =>
+              client
+                .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
+                .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
+          }
+        : undefined,
+    [canSeeOverview, client, userId],
   );
   const nameOf = useCallback(
     (id: string) => users?.find((other) => other.id === id)?.name ?? null,
@@ -579,6 +591,7 @@ function LiveCounter({
           refused={state.sync?.rejected.length ?? 0}
           settings={settings}
           assistant={assistant}
+          overview={overview}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
           setupPending={state.setupFor === userId}
@@ -812,6 +825,11 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         onDraftChange={setDraft}
         settings={settings}
         assistant={
+          person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
+            ? undefined
+            : demoAssistant
+        }
+        overview={
           person.role === 'counter' || person.role === 'technician' ? undefined : demoAssistant
         }
       />
