@@ -409,19 +409,22 @@ describe('glossary gate (design guide §8)', () => {
       source('inventory', 'id', {
         opname: { zero: 'Isi 0 bila tidak ada.', title: 'Stock opname' },
       }),
+      source('money', 'id', { methods: { off: 'Tidak dipakai', edit: 'Bisa diubah' } }),
     ]);
     expect(errors).toEqual([
       expect.stringContaining('key \'auth.switcher.title\' says "pengguna"; use karyawan'),
       expect.stringContaining('key \'platform.refusal.pin\' says "online"'),
       expect.stringContaining('says "bila"; use jika'),
       expect.stringContaining('says "Stock"; use stok'),
+      expect.stringContaining('says "dipakai"; use digunakan'),
+      expect.stringContaining('says "Bisa"; use dapat'),
     ]);
   });
 
   it('matches whole words only and ignores placeholders and English catalogs', () => {
     expect(
       checkGlossary([
-        source('repair', 'id', { msg: 'HP {device} sudah dipakai pelanggan.' }),
+        source('repair', 'id', { msg: 'Kuota {device} sudah terpakai.' }),
         source('auth', 'en', { switcher: { title: 'Switch user' } }),
       ]),
     ).toEqual([]);

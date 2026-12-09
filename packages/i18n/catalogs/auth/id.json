@@ -155,7 +155,7 @@
     "problem": {
       "nameMissing": "Tulis nama terlebih dahulu.",
       "nameTooLong": "Nama terlalu panjang. Maksimal 64 huruf.",
-      "nameTaken": "Nama ini sudah dipakai karyawan lain. Tambahkan nama belakang agar berbeda.",
+      "nameTaken": "Nama ini sudah digunakan karyawan lain. Tambahkan nama belakang agar berbeda.",
       "roleMissing": "Pilih jabatan terlebih dahulu."
     },
     "failure": {
@@ -180,7 +180,7 @@
     "makePin": "Buat PIN",
     "deactivate": "Nonaktifkan karyawan",
     "deactivateTitle": "Nonaktifkan {name}?",
-    "deactivateBody": "Karyawan ini tidak dapat masuk lagi. HP pribadinya juga diblokir dan datanya dihapus. Riwayat kerjanya tetap ada.",
+    "deactivateBody": "Karyawan ini tidak dapat masuk lagi. HP pribadinya diblokir dan datanya dihapus; riwayat kerja tetap ada.",
     "deactivateUnsynced": "Perangkat {devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek untuk Anda terima atau tolak.",
     "deactivateUnsyncedNever": "Perangkat {devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek untuk Anda terima atau tolak.",
     "deviceList": "{first} dan {last}",
@@ -280,7 +280,7 @@
       "hint": "Coba bicara; garis akan bergerak.",
       "micNone": "Mikrofon tidak ditemukan. Video kepemilikan memerlukan suara pelanggan.",
       "micDenied": "Mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Mikrofon.",
-      "micFailed": "Mikrofon tidak dapat dinyalakan. Tutup aplikasi lain yang memakai mikrofon."
+      "micFailed": "Mikrofon tidak dapat dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon."
     },
     "idleLocked": "Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan."
   },
@@ -302,7 +302,7 @@
     "checkAmount": "Jumlah ini sangat besar untuk satu servisan. Periksa kembali.",
     "save": "Simpan",
     "saved": "Batas {role} disimpan.",
-    "missing": "Isi semua batas. Tulis 0 jika harus pemilik toko.",
+    "missing": "Isi semua batas. Isi 0 jika semuanya perlu persetujuan pemilik toko.",
     "empty": "Belum ada jabatan dengan batas",
     "emptyBody": "Batas berlaku untuk jabatan seperti Manajer. Batas jabatan Anda sendiri diatur pemilik lain.",
     "failure": {
@@ -375,11 +375,11 @@
     "deleted": "{role} dihapus.",
     "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
     "nothing": "Belum ada hak",
-    "holders": "Dipakai\u00a0{count}\u00a0orang",
+    "holders": "{count} karyawan",
     "problem": {
       "missing": "Isi nama jabatan.",
       "tooLong": "Nama jabatan maksimal {max} huruf.",
-      "taken": "Nama ini sudah dipakai jabatan lain."
+      "taken": "Nama ini sudah digunakan jabatan lain."
     },
     "failure": {
       "offline": "Perlu internet untuk mengubah jabatan. Hubungkan HP, lalu ulangi.",
@@ -483,9 +483,9 @@
       "syncProblems": "Masalah sinkronisasi",
       "syncProblemsHint": "Melihat dan menandai perubahan yang bentrok",
       "aiScan": "Baca kertas dengan AI",
-      "aiScanHint": "Nota supplier dan lembar hitung, memakai anggaran AI",
+      "aiScanHint": "Nota supplier dan lembar hitung, menggunakan anggaran AI",
       "aiAsk": "Tanya AI",
-      "aiAskHint": "Pertanyaan tentang angka usaha, memakai anggaran AI",
+      "aiAskHint": "Pertanyaan tentang angka usaha, menggunakan anggaran AI",
       "overview": "Beranda",
       "overviewHint": "Angka usaha yang boleh dilihat, tanpa AI"
     },
@@ -554,7 +554,7 @@
       },
       "proofHint": {
         "current": "Jika ingin mengganti PIN.",
-        "password": "Jika belum punya atau lupa PIN.",
+        "password": "Jika belum memiliki atau lupa PIN.",
         "owner": "Pemilik memasukkan PIN persetujuan di HP ini."
       },
       "currentPrompt": "Masukkan PIN persetujuan lama",
@@ -573,7 +573,7 @@
       "wrongPassword": "Kata sandi salah.",
       "wrongOwner": "PIN persetujuan pemilik salah.",
       "offline": "Perlu internet untuk menyimpan PIN persetujuan.",
-      "denied": "Cara ini tidak dapat dipakai untuk akun Anda.",
+      "denied": "Cara ini tidak dapat digunakan untuk akun Anda.",
       "rateLimited": "Terlalu sering salah. Coba lagi nanti.",
       "failed": "PIN persetujuan belum tersimpan. Coba lagi.",
       "done": "PIN persetujuan tersimpan",
@@ -595,7 +595,7 @@
   "aiLimits": {
     "title": "Batas biaya AI",
     "settingsSummary": "Biaya AI bulan ini dan batasnya",
-    "intro": "Lewat 80% dari batas, AI memakai model yang lebih hemat. Di 100%, AI berhenti.",
+    "intro": "Setelah 80% dari batas, AI menggunakan model yang lebih hemat. Di 100%, AI berhenti.",
     "business": "Seluruh usaha",
     "businessHint": "20% dari batas ini disisihkan untuk membaca nota dan kertas.",
     "stores": "Per toko",
@@ -603,13 +603,13 @@
     "people": "Per orang",
     "ownHint": "Tanpa batas sendiri, ikut batas seluruh usaha.",
     "level": {
-      "cheaper": "Memakai model hemat",
+      "cheaper": "Menggunakan model hemat",
       "stopped": "Berhenti, batas habis"
     },
     "edit": "Ubah",
     "editTitle": "Batas {name}",
     "field": "Batas per bulan",
-    "emptyBusiness": "Kosongkan untuk memakai batas bawaan {amount}.",
+    "emptyBusiness": "Kosongkan untuk menggunakan batas bawaan {amount}.",
     "emptyOwn": "Kosongkan agar hanya ikut batas seluruh usaha.",
     "save": "Simpan",
     "saved": "{title} disimpan.",
@@ -695,7 +695,7 @@
     },
     "failure": {
       "offline": "Perlu internet untuk bertanya. Sambungkan ke internet, lalu coba lagi.",
-      "denied": "Anda belum diizinkan memakai Tanya AI. Minta pemilik.",
+      "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
       "budget": "Batas biaya AI bulan ini sudah habis.",
       "unavailable": "AI sedang tidak dapat menjawab. Coba lagi sebentar lagi."
     },
@@ -758,7 +758,7 @@
         "unheard": "Tidak ada ucapan yang terdengar. Coba lagi lebih dekat ke mikrofon.",
         "offline": "Perlu internet untuk menulis ucapan. Sambungkan ke internet, lalu coba lagi.",
         "budget": "Batas biaya AI bulan ini sudah habis.",
-        "denied": "Anda belum diizinkan memakai Tanya AI. Minta pemilik.",
+        "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
         "unavailable": "Ucapan belum dapat ditulis. Coba lagi sebentar lagi."
       }
     },

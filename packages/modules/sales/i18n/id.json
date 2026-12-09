@@ -20,10 +20,10 @@
     "otherStore": "Harga ini milik toko lain.",
     "saleRecordedTwice": "Penjualan ini sudah tercatat.",
     "saleNumberNotThisDevice": "Nomor penjualan bukan dari perangkat ini.",
-    "saleNumberUsed": "Nomor penjualan sudah dipakai.",
+    "saleNumberUsed": "Nomor penjualan sudah digunakan.",
     "wrongCategory": "Kategori harga tidak sesuai dengan kategori pelanggan.",
     "itemArchived": "Barang sudah tidak dijual.",
-    "noPrice": "Barang belum punya harga jual.",
+    "noPrice": "Barang belum memiliki harga jual.",
     "wrongPrice": "Harga tidak sesuai dengan harga jual toko.",
     "wrongTotal": "Total penjualan tidak sesuai.",
     "saleNotFound": "Penjualan tidak ditemukan di toko ini.",
@@ -51,7 +51,7 @@
     "save": "Simpan",
     "saved": "Kategori harga disimpan.",
     "nameRequired": "Tulis nama kategori.",
-    "nameTaken": "Nama ini sudah dipakai kategori lain.",
+    "nameTaken": "Nama ini sudah digunakan kategori lain.",
     "bonTooHigh": "Batas bon terlalu besar.",
     "bonPlaceholder": "0",
     "removeNamed": "Hapus {name}"
@@ -90,7 +90,7 @@
     "save": "Simpan",
     "saved": "Harga jual disimpan.",
     "discard": "Harga yang sudah diketik akan hilang.",
-    "storeNow": "Toko ini memakai {amount}",
+    "storeNow": "Toko ini menggunakan {amount}",
     "belowCost": "Di bawah modal ({cost})",
     "forProduct": "Sama untuk semua pilihan.",
     "optionOwn": "Khusus pilihan ini",
@@ -130,7 +130,7 @@
     "total": "Total",
     "payment": "Dibayar dengan",
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
-    "overStock": "Stok tercatat {stock}. Penjualan tetap bisa disimpan dan stok minus akan dicek pemilik.",
+    "overStock": "Stok tercatat {stock}. Penjualan tetap dapat disimpan dan stok minus akan dicek pemilik.",
     "save": "Simpan penjualan",
     "clear": "Kosongkan",
     "qtyOf": "Jumlah {name}"
@@ -138,7 +138,7 @@
   "hint": {
     "empty": "Keranjang masih kosong.",
     "loading": "Memuat harga…",
-    "noPrice": "Ada barang yang belum punya harga.",
+    "noPrice": "Ada barang yang belum memiliki harga.",
     "pick": "Pilih metode pembayaran.",
     "payment": "Isi pembayaran sampai pas dengan total.",
     "ready": "Stok berkurang dan uang masuk ke Kas.",
@@ -164,7 +164,7 @@
     "newTitle": "Pelanggan baru",
     "name": "Nama",
     "phone": "Nomor HP",
-    "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib punya nomor HP.",
+    "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib memiliki nomor HP.",
     "phoneInvalid": "Nomor HP ini belum benar.",
     "save": "Simpan dan pilih"
   }
