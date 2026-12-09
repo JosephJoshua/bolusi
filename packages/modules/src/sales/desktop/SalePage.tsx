@@ -15,13 +15,13 @@ import {
   TextField,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CircleCheck, PauseCircle, Plus, Printer, Send, ShoppingCart, Tags, X } from 'lucide-react';
+import { CircleCheck, PauseCircle, Plus, ShoppingCart, Tags, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import type { ReceiptPrinter } from '../../screen-kit/index.js';
-import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { useSaleReceipt } from '../receipt-actions.js';
+import { ReceiptButtons } from './ReceiptButtons.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
@@ -319,22 +319,6 @@ function DonePane({
 }): React.JSX.Element {
   const done = sale.done!;
   const receipt = useSaleReceipt(done.saleId, printer);
-  const [sendFailed, setSendFailed] = useState(false);
-  // WhatsApp on the customer's number; without one the receipt is copied to paste in by hand.
-  const send = (): void => {
-    const message = receipt.message;
-    if (message === null) return;
-    setSendFailed(false);
-    if (message.number !== null) {
-      window.open(whatsAppUrl(message.number, message.text), '_blank', 'noopener');
-      return;
-    }
-    navigator.clipboard.writeText(message.text).then(
-      () => receipt.say(tsales('sales.receipt.copied')),
-      () => setSendFailed(true),
-    );
-  };
-  const problem = receipt.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
   return (
     <aside className={frame} data-testid={`${pane}.done`}>
       <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
@@ -361,52 +345,7 @@ function DonePane({
         ) : done.cash ? (
           <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
         ) : null}
-        <div className="flex flex-wrap gap-2">
-          {receipt.canPrint ? (
-            <Button
-              label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
-              icon={Printer}
-              variant="secondary"
-              onClick={receipt.print}
-              busy={receipt.printing}
-              disabled={receipt.sale === null}
-              className="flex-1"
-              data-testid={`${pane}.print`}
-            />
-          ) : null}
-          <Button
-            label={tsales('sales.receipt.send')}
-            icon={Send}
-            variant="secondary"
-            onClick={send}
-            disabled={receipt.message === null}
-            className="flex-1"
-            data-testid={`${pane}.send`}
-          />
-        </div>
-        {problem !== null ? (
-          <div data-testid={`${pane}.receiptProblem`}>
-            <Banner
-              tone="danger"
-              message={problem}
-              action={
-                receipt.problem !== null && onOpenSettings !== undefined ? (
-                  <Button
-                    label={tsales('sales.receipt.openSettings')}
-                    size="sm"
-                    variant="text"
-                    onClick={onOpenSettings}
-                    data-testid={`${pane}.openSettings`}
-                  />
-                ) : undefined
-              }
-            />
-          </div>
-        ) : receipt.note !== null ? (
-          <p className="text-small text-text-muted" data-testid={`${pane}.note`}>
-            {receipt.note}
-          </p>
-        ) : null}
+        <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
       </div>
       <div className="border-t border-border p-4">
         <Button

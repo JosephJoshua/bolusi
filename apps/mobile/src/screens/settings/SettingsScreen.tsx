@@ -101,6 +101,8 @@ export interface SettingsScreenProps {
   readonly onOpenLimits?: (() => void) | undefined;
   /** The main owner's role editor ("Tugas karyawan"); absent for anyone else. */
   readonly onOpenRoles?: (() => void) | undefined;
+  /** The main owner's "Toko & Gudang": add a store or rename one. */
+  readonly onOpenStores?: (() => void) | undefined;
   /** "Perangkat": the store's devices, and blocking a lost one; absent for anyone who may not block. */
   readonly onOpenDevices?: (() => void) | undefined;
   /**
@@ -134,6 +136,7 @@ export function SettingsScreen({
   onOpenStaff,
   onOpenLimits,
   onOpenRoles,
+  onOpenStores,
   onOpenDevices,
   modules = [],
   syncChip,
@@ -198,6 +201,7 @@ export function SettingsScreen({
       onOpenStaffPins === undefined &&
       onOpenLimits === undefined &&
       onOpenRoles === undefined &&
+      onOpenStores === undefined &&
       onOpenDevices === undefined ? null : (
         // The owner's people: who works here, and their PINs.
         <Section title={t('core.settings.team')} testID="settings-section-team">
@@ -226,6 +230,15 @@ export function SettingsScreen({
               secondaryText={t('auth.roles.settingsSummary')}
               onPress={onOpenRoles}
               testID="settings-roles"
+            />
+          )}
+          {onOpenStores === undefined ? null : (
+            <ListRow
+              leading={<RowIcon name="store" />}
+              primaryText={t('auth.stores.title')}
+              secondaryText={t('auth.stores.settingsSummary')}
+              onPress={onOpenStores}
+              testID="settings-stores"
             />
           )}
           {onOpenStaffPins === undefined ? null : (

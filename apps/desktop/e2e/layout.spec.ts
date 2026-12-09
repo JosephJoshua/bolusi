@@ -299,6 +299,20 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
+    // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
+      .first()
+      .click();
+    const sold = page.getByTestId('sales.desk.history.table').getByRole('row').nth(1);
+    await expect(sold).toContainText('Tempered glass');
+    await check(`jual-history-${size}`);
+    await sold.click();
+    await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
+    await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
+    await check(`jual-history-sale-${size}`);
+    await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his
     // price category and bon limit but does not change them.
@@ -758,6 +772,17 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.settings.aiLimits.row.business:')).toContainText(
       'terpakai dari Rp 750.000 · 55%',
     );
+
+    // The main owner's stores, and a pure Gudang added beside them.
+    await page.getByRole('button', { name: 'Toko & Gudang', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.stores.list')).toBeVisible();
+    await check(`stores-${size}`);
+    await page.getByTestId('desktop.settings.stores.add').click();
+    await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
+    await page.getByText('Gudang saja', { exact: true }).click();
+    await check(`store-add-${size}`);
+    await page.getByTestId('desktop.stores.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page

@@ -1523,6 +1523,7 @@ export function Root({
                 tenantAdmin: sessionSnapshot.tenantAdmin,
                 canSetLimits: sessionSnapshot.canSetLimits,
                 load: () => session.listStaff(),
+                loadStores: () => session.listStores(),
                 context: () => session.staffContext(),
                 refreshDirectory: async () => {
                   const client = syncRef.current;

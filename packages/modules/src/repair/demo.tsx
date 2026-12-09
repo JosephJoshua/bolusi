@@ -2785,6 +2785,7 @@ export function demoRepairRuntime(
         },
         itemName: inventory.demoItemName,
         sellerName: () => actor.name,
+        now: () => HARNESS_NOW,
         sell: (sale) => {
           for (const line of sale.lines) {
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
