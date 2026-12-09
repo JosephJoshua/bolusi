@@ -222,6 +222,57 @@ test('a supplier payment and its cancel are refused without their money', async 
   ).toEqual([accepted, accepted]);
 });
 
+test('money a supplier gives back needs its money in Kas and stays within their credit', async () => {
+  const s = await store(7304);
+  const refund = (n: number, amount: number): OpSpec[] => [
+    { ...entry('money.supplier_refunded', n, { amount, account: 'cash' }), schemaVersion: 1 },
+    {
+      ...record('purchasing.supplier_refunded', 'purchasing_refund', n, {
+        supplierId: SUPPLIER,
+        amount,
+        account: 'cash',
+        reference: null,
+        note: null,
+      }),
+      schemaVersion: 1,
+    },
+  ];
+  // 250.000 paid ahead, with no bill to take it: the store's credit with the supplier.
+  expect(
+    await s.push([
+      {
+        type: 'purchasing.supplier_added',
+        entityType: 'purchasing_supplier',
+        entityId: SUPPLIER,
+        storeId: null,
+        payload: { name: 'Sumber Jaya', phone: null, note: null },
+      },
+      entry('money.supplier_paid', 0x60, { amount: 250_000, account: 'cash' }),
+      record('purchasing.supplier_paid', 'purchasing_payment', 0x60, {
+        supplierId: SUPPLIER,
+        billId: null,
+        amount: 250_000,
+        source: 'cash',
+        reference: null,
+        note: null,
+      }),
+    ]),
+  ).toEqual([accepted, accepted, accepted]);
+  const above = 'purchasing.refusal.aboveCredit';
+  expect(await s.push(refund(0x61, 250_001))).toEqual([
+    withIt(above),
+    expect.objectContaining({ status: 'rejected', reason: above }),
+  ]);
+  expect(await s.push([refund(0x62, 100_000)[1]!])).toEqual([noMoney('purchasing')]);
+  expect(await s.push(refund(0x63, 200_000))).toEqual([accepted, accepted]);
+  // 50.000 is left: the same credit is never taken twice.
+  expect(await s.push(refund(0x64, 50_001))).toEqual([
+    withIt(above),
+    expect.objectContaining({ status: 'rejected', reason: above }),
+  ]);
+  expect(await s.push(refund(0x65, 50_000))).toEqual([accepted, accepted]);
+});
+
 test('the money side alone is held to who may make its record', async () => {
   const world = makeWorld(7304, serverCryptoPort);
   const builder = new ChainBuilder(world, serverCryptoPort, NOW - 600_000);

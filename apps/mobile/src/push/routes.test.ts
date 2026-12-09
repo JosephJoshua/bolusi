@@ -58,6 +58,13 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     });
   });
 
+  test('a part that came in opens its servisan; one with no id is ignored', () => {
+    const data = { category: 'part', route: 'servisan', params: { ticketId: DEVICE_ID } };
+    expect(resolvePushRoute(data)).toEqual({ screen: 'servisan', params: { ticketId: DEVICE_ID } });
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', ticketId: DEVICE_ID });
+    expect(resolvePushRoute({ route: 'servisan', params: {} })).toBeNull();
+  });
+
   test('a sync data-only payload (no route) resolves to null', () => {
     expect(resolvePushRoute({ category: 'sync' })).toBeNull();
   });

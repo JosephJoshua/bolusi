@@ -49,7 +49,7 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
-import { stateBeforeLatestCancel } from './applier.js';
+import { removedAccessories, stateBeforeLatestCancel } from './applier.js';
 import { uncollectedBefore } from './flows.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
@@ -332,6 +332,40 @@ export async function changeBelowList(db: Db, op: SignedOperation): Promise<bool
     priced.counting.map((line) => line.amount),
     await priced.floor(),
   );
+}
+
+/**
+ * Whether this Selesai finished a priced servisan with no repair type (owner decision 2026-12-09):
+ * repair types are optional at intake and in the rules, so the list's floor never judged its price.
+ * Not refused; the server flags it for an owner in Perlu dicek. A warranty claim is free.
+ */
+export async function pricedWithoutRepairType(db: Db, op: SignedOperation): Promise<boolean> {
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select(['repairTypesJson', 'quoteTotal', 'claimOfTicketId'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (ticket === undefined || ticket.claimOfTicketId !== null) return false;
+  return (
+    Number(ticket.quoteTotal) > 0 &&
+    (JSON.parse(ticket.repairTypesJson) as readonly unknown[]).length === 0
+  );
+}
+
+/**
+ * Whether this correction of intake's record took an accessory off the servisan's list (owner
+ * decision 2026-12-09): the handover no longer asks for it, so an owner checks who removed what.
+ * Read from the history entry the fold wrote for this op.
+ */
+export async function accessoriesRemoved(db: Db, op: SignedOperation): Promise<boolean> {
+  const event = await db
+    .selectFrom('repairTicketEvents')
+    .select('detailJson')
+    .where('id', '=', op.id)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  return event !== undefined && removedAccessories(JSON.parse(event.detailJson)).length > 0;
 }
 
 /** The op's servisan as the list judges it, after the push is folded; null for a warranty claim. */
@@ -1327,8 +1361,27 @@ export const workStartedRule: Rule = async (op, { db }) => {
   }
 };
 
+/**
+ * Waiting for parts, from received or in repair. A part it names (v2) is one of the business's parts
+ * still on its list, so the store can be told when it comes in.
+ */
 export const workPausedRule: Rule = async (op, { db }) => {
   requireOutcome(await loadTicket(db, op), op.type, ['received', 'in_repair']);
+  const { part } = payloadOf<{ part?: { itemId: string } }>(op);
+  if (part === undefined) return;
+  const item = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', part.itemId)
+    .where('archived', '=', 0)
+    .executeTakeFirst();
+  if (item === undefined) {
+    throw refuse('pricePartNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_ITEM_ENTITY, entityId: part.itemId },
+    });
+  }
 };
 
 /**

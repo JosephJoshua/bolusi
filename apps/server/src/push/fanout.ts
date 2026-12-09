@@ -10,6 +10,8 @@
 //              owner of a personal phone, or whoever is signed in on a shared one (currentPeople).
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
+//   part     → devices of the store whose current person holds a servisan waiting for a part that
+//              just came into the store's stock (a supplier delivery, a Kiriman's arrival).
 //
 // Dispatch is POST-COMMIT, fire-and-forget (api/04-push §6): a sender that throws never fails the
 // triggering request, and a push failure is logged, never surfaced as a sync error. The trigger
@@ -22,6 +24,7 @@ import { allowanceCovers, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
+import { ticketsAwaitingParts } from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import type { Kysely } from 'kysely';
 
@@ -38,6 +41,7 @@ import {
   composeApproval,
   composeConflict,
   composeDevice,
+  composePart,
   composeSummary,
   composeSync,
   resolveLocale,
@@ -141,10 +145,22 @@ async function dispatch(
   tenantId: string,
   category: string,
   messages: readonly OutgoingPush[],
-): Promise<void> {
-  if (messages.length === 0) return;
+): Promise<boolean> {
+  if (messages.length === 0) return true;
+  let tickets: Awaited<ReturnType<PushDeliveryDeps['pushPort']['send']>>;
   try {
-    const tickets = await deps.pushPort.send(messages);
+    tickets = await deps.pushPort.send(messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category,
+      tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+  // Sent: what follows is bookkeeping about the tickets, and a failure there does not unsend it.
+  try {
     const pending = await invalidateFromTickets(deps.forTenant, tenantId, tickets);
     scheduleReceiptPoll(deps, tenantId, pending);
   } catch (err) {
@@ -155,6 +171,7 @@ async function dispatch(
       error: err instanceof Error ? err.message : String(err),
     });
   }
+  return true;
 }
 
 /**
@@ -374,10 +391,17 @@ export async function sendSummaryReady(
 export const APPROVAL_PUSH_DELAY_MS = 30_000;
 
 /**
+ * How long a claim keeps a request for the server telling it. Past it with the request still untold
+ * (the send failed, or the server stopped between claiming and sending), the sweep tells it again.
+ */
+export const APPROVAL_PUSH_LEASE_MS = 2 * 60_000;
+
+/**
  * `approval` (docs/architecture.md, "Push notifications"): request `requestId` was accepted. Tells it
  * after `APPROVAL_PUSH_DELAY_MS`, off the request path. A restart within the delay loses this timer,
- * and the sweep (`sendDueApprovalPushes`) tells the request instead; each request is claimed before
- * it is told, so it is told once.
+ * and the sweep (`sendDueApprovalPushes`) tells the request instead. Each request is claimed for
+ * `APPROVAL_PUSH_LEASE_MS` before it is told, and marked told only once the push went out, so it is
+ * told once, and a send that failed is tried again.
  */
 export function scheduleApprovalPush(
   deps: PushDeliveryDeps,
@@ -401,16 +425,28 @@ export async function sendApprovalRequested(
   params: { tenantId: string; requestId: string },
 ): Promise<void> {
   try {
+    const now = deps.now();
     const messages = await deps.forTenant(params.tenantId, async (db) => {
       // Claimed first, in the transaction that reads who to tell: the timer and the sweep, or two
-      // servers, never both tell it.
+      // servers, never both tell it. A claim whose lease ran out untold is taken over.
       const claimed = await db
         .insertInto('approvalPushes')
-        .values({ tenantId: params.tenantId, requestId: params.requestId, toldAt: deps.now() })
-        .onConflict((oc) => oc.columns(['tenantId', 'requestId']).doNothing())
+        .values({
+          tenantId: params.tenantId,
+          requestId: params.requestId,
+          claimedAt: now,
+          toldAt: null,
+        })
+        .onConflict((oc) =>
+          oc
+            .columns(['tenantId', 'requestId'])
+            .doUpdateSet({ claimedAt: now })
+            .where('approvalPushes.toldAt', 'is', null)
+            .where('approvalPushes.claimedAt', '<=', String(now - APPROVAL_PUSH_LEASE_MS)),
+        )
         .returning('requestId')
         .executeTakeFirst();
-      if (claimed === undefined) return [];
+      if (claimed === undefined) return null;
       const request = await db
         .selectFrom('approvalRequests')
         .select(['storeId', 'kind', 'inputJson', 'basis', 'amount', 'status', 'requestedBy'])
@@ -445,11 +481,61 @@ export async function sendApprovalRequested(
         composeApproval(params.requestId, request.storeId, resolveLocale(localeRow(r))),
       );
     });
-    await dispatch(deps, params.tenantId, 'approval', messages);
+    if (messages === null) return;
+    // Told only once it went out (or there was nobody to tell); otherwise the lease runs out and
+    // the sweep tries again.
+    if (!(await dispatch(deps, params.tenantId, 'approval', messages))) return;
+    await deps.forTenant(params.tenantId, (db) =>
+      db
+        .updateTable('approvalPushes')
+        .set({ toldAt: deps.now() })
+        .where('requestId', '=', params.requestId)
+        .where('claimedAt', '=', String(now))
+        .execute(),
+    );
   } catch (err) {
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'approval',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `part` (owner decision 2026-12-09): `itemIds` came into `storeId`'s stock. Tells the technician
+ * holding each of the store's servisan waiting for one of them, on the devices of that store they are
+ * the current person of, while they still work there. One push per servisan.
+ */
+export async function sendPartArrived(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string; itemIds: readonly string[] },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const waiting = await ticketsAwaitingParts(
+        db as unknown as Parameters<typeof ticketsAwaitingParts>[0],
+        { tenantId: params.tenantId, storeId: params.storeId },
+        params.itemIds,
+      );
+      if (waiting.length === 0) return [];
+      const people = await currentPeople(db, deps.now(), params.storeId);
+      const out: OutgoingPush[] = [];
+      for (const ticket of waiting) {
+        if (!(await usableOnDevice(db, { storeId: params.storeId }, ticket.technicianId))) continue;
+        const theirs = people.filter((p) => p.userId === ticket.technicianId);
+        out.push(
+          ...outgoing(theirs, (r) => composePart(ticket.ticketId, resolveLocale(localeRow(r)))),
+        );
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'part', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'part',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -466,8 +552,8 @@ export interface ApprovalSweepDeps {
 
 /**
  * Tell every request still waiting that the server took more than `APPROVAL_PUSH_DELAY_MS` ago and
- * nobody was told about: its timer was lost to a restart. One business's trouble never stops the
- * others.
+ * nobody was told about: its timer was lost to a restart, or its send failed and its claim's lease
+ * ran out. One business's trouble never stops the others.
  */
 export async function sendDueApprovalPushes(deps: ApprovalSweepDeps): Promise<void> {
   const delivery = deps.pushDelivery;
@@ -489,7 +575,15 @@ export async function sendDueApprovalPushes(deps: ApprovalSweepDeps): Promise<vo
           )
           .select('r.id')
           .where('r.status', '=', 'waiting')
-          .where('p.requestId', 'is', null)
+          .where((eb) =>
+            eb.or([
+              eb('p.requestId', 'is', null),
+              eb.and([
+                eb('p.toldAt', 'is', null),
+                eb('p.claimedAt', '<=', String(now - APPROVAL_PUSH_LEASE_MS)),
+              ]),
+            ]),
+          )
           .where('o.receivedAt', '<=', String(now - APPROVAL_PUSH_DELAY_MS))
           .where('o.receivedAt', '>=', String(now - APPROVAL_PUSH_LOOKBACK_MS))
           .execute(),

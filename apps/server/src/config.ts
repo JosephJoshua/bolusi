@@ -10,17 +10,16 @@ import { parseTrustedProxies } from './middleware/client-ip.js';
 const zConfig = z.object({
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
-  // OPTIONAL. The directory holding per-tenant system-device signing keys (01 §3.6, 10-db §12) —
-  // the deployment-owned secret store that ENABLES conflict detection. Absent ⇒ no key store is
-  // built and detection stays off (the honest v0 default; sync/system-key-store.ts). Present ⇒
-  // a DirectorySystemKeyStore reads `system-device-<tenantId>.key` (the file `provision-tenant`
-  // writes) from it. Never a required var: an unset value is a valid, deliberate "detection off".
+  // The directory holding per-tenant system-device signing keys (01 §3.6, 10-db §12): a
+  // DirectorySystemKeyStore reads `system-device-<tenantId>.key` (the file `provision-tenant`
+  // writes) from it. Optional here so tests build apps without one; main.ts requires it and checks
+  // every active business's key before serving (sync/system-key-store.ts `requireSystemKeyDir`).
   SYSTEM_KEY_DIR: z.string().min(1).optional(),
   // The Expo push access token (api/04-push §7): the bearer credential the server presents to the
   // Expo push HTTP API (`Authorization: Bearer …`; enhanced push security). Read HERE, in the one
   // Zod boot reader (security-guide §10), and consumed by `push/expo-transport.ts`
   // (`pushPortFromConfig`, wired in main.ts). It is OPTIONAL at the schema level so `loadConfig`
-  // stays reusable — but UNLIKE `SYSTEM_KEY_DIR`, absence is NOT a graceful "feature off": push has
+  // stays reusable — but absence is NOT a graceful "feature off": push has
   // no honest no-op (a server that accepts push tokens but never delivers is the task-134 defect), so
   // `pushPortFromConfig` FAILS CLOSED and LOUD when it is missing. Set it, or the server refuses to
   // boot.
@@ -68,7 +67,7 @@ const zConfig = z.object({
 export type ServerConfig = {
   readonly databaseUrl: string;
   readonly port: number;
-  /** Directory of per-tenant system-device signing keys; absent ⇒ conflict detection off. */
+  /** Directory of per-tenant system-device signing keys; main.ts requires it. */
   readonly systemKeyDir?: string;
   /** Expo push bearer token (api/04-push §7). Absent ⇒ `pushPortFromConfig` fails closed at boot —
    *  push has no silent no-op (task 134). */

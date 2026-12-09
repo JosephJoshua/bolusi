@@ -1,0 +1,327 @@
+// Work by someone who has since left the store (owner decision 2026-12-09). The Kasir quits, the
+// counter PC is offline, the owner deactivates her; when the PC syncs, her day's changes are refused
+// as ever, but those made before she left wait in the owner's Perlu dicek. The owner takes them in
+// (judged again in full, with her as she was at the store) or turns them down. Real Postgres, real
+// routes.
+import type {
+  HeldWorkDecided,
+  HeldWorkResponse,
+  PullResponse,
+  PushResponse,
+  SignedOperation,
+} from '@bolusi/schemas';
+import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import { mintPersonSession } from '../../../src/auth/person-sessions.js';
+import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
+
+let h: SyncHarness;
+beforeEach(async () => {
+  h = await makeSyncHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+const note = (title: string, extra: { userId?: string; timestamp?: number } = {}) => ({
+  type: 'notes.note_created',
+  entityType: 'note',
+  payload: { title, body: 'b' },
+  ...extra,
+});
+
+async function staffOf(tenantId: string): Promise<string> {
+  return (
+    await h.db
+      .selectFrom('users')
+      .select('id')
+      .where('tenantId', '=', tenantId)
+      .where('name', '=', 'staff')
+      .executeTakeFirstOrThrow()
+  ).id;
+}
+
+async function push(dev: SeededDevice, ops: readonly SignedOperation[]): Promise<PushResponse> {
+  const res = await h.push(dev.auth, dev.world.deviceId, ops);
+  expect(res.status).toBe(200);
+  return (await res.json()) as PushResponse;
+}
+
+const post = (auth: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+  h.app.request(`http://srv.test${path}`, {
+    method: 'POST',
+    headers: { Authorization: auth, 'Content-Type': 'application/json', ...headers },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function heldFor(auth: string, headers: Record<string, string> = {}) {
+  const res = await h.app.request('http://srv.test/v1/held-work', {
+    headers: { Authorization: auth, ...headers },
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as HeldWorkResponse).groups;
+}
+
+/** A store with its counter PC, its owner, and its Kasir who wrote two notes there, then left. */
+async function kasirLeft(seed: number, how: 'deactivate' | 'move' = 'deactivate') {
+  const pc = await h.seedDevice(seed);
+  const { tenantId, storeId, userId: ownerId } = pc.world;
+  const kasir = await staffOf(tenantId);
+  const owner = h.controlAuth(tenantId, ownerId);
+  // Made offline in the morning: the genesis went through, her notes did not yet.
+  expect((await push(pc, [pc.builder.genesis()])).results[0]!.status).toBe('accepted');
+  const morning = [
+    pc.builder.append(note('intake', { userId: kasir })),
+    pc.builder.append(note('dp', { userId: kasir })),
+  ];
+  const left =
+    how === 'deactivate'
+      ? await post(owner, `/v1/users/${kasir}/deactivate`)
+      : await h.app.request(`http://srv.test/v1/users/${kasir}`, {
+          method: 'PATCH',
+          headers: { Authorization: owner, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ storeIds: [await h.seedStore(tenantId, seed + 50)] }),
+        });
+  expect(left.status).toBe(200);
+  return { pc, tenantId, storeId, ownerId, owner, kasir, morning };
+}
+
+describe('changes by someone who left, synced after they left', () => {
+  test('are refused, wait for the owner, and once taken in are logged and pulled', async () => {
+    const { pc, tenantId, storeId, owner, kasir, morning } = await kasirLeft(9201);
+
+    const pushed = await push(pc, morning);
+    expect(pushed.results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+
+    const groups = await heldFor(owner);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      userName: 'staff',
+      storeId,
+    });
+    expect(groups[0]!.changes.map((c) => c.id)).toEqual(morning.map((op) => op.id));
+    expect(groups[0]!.leftAt).toBeGreaterThan(morning[1]!.timestamp);
+
+    const res = await post(owner, '/v1/held-work/decide', {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as HeldWorkDecided).toEqual({
+      accepted: 2,
+      declined: 0,
+      refused: [],
+    });
+
+    // In the log, still hers and still signed by the PC.
+    const logged = await h.db
+      .selectFrom('operations')
+      .select(['id', 'userId', 'deviceId', 'signature'])
+      .where(
+        'id',
+        'in',
+        morning.map((op) => op.id),
+      )
+      .orderBy('seq')
+      .execute();
+    expect(logged).toEqual(
+      morning.map((op) => ({
+        id: op.id,
+        userId: kasir,
+        deviceId: pc.world.deviceId,
+        signature: op.signature,
+      })),
+    );
+    // The PC's chain moved on as before; it sends what comes next.
+    const next = pc.builder.append(note('later'));
+    expect((await push(pc, [next])).results[0]!.status).toBe('accepted');
+    // Another device of the store pulls them; the PC pulls them back too.
+    const other = await h.seedDeviceIn(tenantId, storeId, 9202);
+    const pulled = (await (
+      await h.pull(other.auth, { cursor: 0, devicesDirectoryVersion: 0 })
+    ).json()) as PullResponse;
+    expect(pulled.ops.map((op) => op.id)).toEqual(
+      expect.arrayContaining(morning.map((op) => op.id)),
+    );
+    // A re-push of them is a duplicate, and nothing waits any more.
+    expect((await push(pc, morning)).results.map((r) => r.status)).toEqual([
+      'duplicate',
+      'duplicate',
+    ]);
+    expect(await heldFor(owner)).toEqual([]);
+  });
+
+  test('made after they left are refused and never held', async () => {
+    const { pc, owner, kasir, morning } = await kasirLeft(9203);
+    h.clock.advance(60_000);
+    const evening = pc.builder.append(note('after', { userId: kasir, timestamp: h.clock.now() }));
+    const pushed = await push(pc, [...morning, evening]);
+    expect(pushed.results.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected']);
+    const groups = await heldFor(owner);
+    expect(groups[0]!.changes.map((c) => c.id)).toEqual(morning.map((op) => op.id));
+  });
+
+  test('of someone moved to another store are held the same way', async () => {
+    const { pc, owner, kasir, morning } = await kasirLeft(9204, 'move');
+    await push(pc, morning);
+    const res = await post(owner, '/v1/held-work/decide', {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    });
+    expect(((await res.json()) as HeldWorkDecided).accepted).toBe(2);
+  });
+
+  test('turned down stay out of the log, and cannot be decided again', async () => {
+    const { pc, owner, kasir, morning } = await kasirLeft(9205);
+    await push(pc, morning);
+    const body = {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'decline',
+    };
+    const res = await post(owner, '/v1/held-work/decide', body);
+    expect((await res.json()) as HeldWorkDecided).toEqual({
+      accepted: 0,
+      declined: 2,
+      refused: [],
+    });
+    const logged = await h.db
+      .selectFrom('operations')
+      .select('id')
+      .where(
+        'id',
+        'in',
+        morning.map((op) => op.id),
+      )
+      .execute();
+    expect(logged).toEqual([]);
+    expect(await heldFor(owner)).toEqual([]);
+    expect(
+      (await post(owner, '/v1/held-work/decide', { ...body, decision: 'accept' })).status,
+    ).toBe(404);
+  });
+
+  test('taken in still pass every other rule: a permission her role lost since is refused', async () => {
+    const { pc, tenantId, owner, kasir, morning } = await kasirLeft(9206);
+    await push(pc, morning);
+    await h.db
+      .deleteFrom('rolePermissions')
+      .where('tenantId', '=', tenantId)
+      .where('permissionId', '=', 'notes.create')
+      .where('roleId', 'in', (eb) =>
+        eb
+          .selectFrom('roles')
+          .select('id')
+          .where('tenantId', '=', tenantId)
+          .where('scopeType', '=', 'store'),
+      )
+      .execute();
+    const res = await post(owner, '/v1/held-work/decide', {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    });
+    const decided = (await res.json()) as HeldWorkDecided;
+    expect(decided.accepted).toBe(0);
+    expect(decided.refused.map((r) => r.id)).toEqual(morning.map((op) => op.id));
+    expect(decided.refused[0]!.reason).toMatch(/notes\.create/);
+    expect(await heldFor(owner)).toEqual([]);
+  });
+});
+
+describe('who decides', () => {
+  test('staff without the owner’s power neither see nor decide it', async () => {
+    const { pc, tenantId, storeId, kasir, morning } = await kasirLeft(9207);
+    await push(pc, morning);
+    const colleague = await h.seedDeviceIn(tenantId, storeId, 9208);
+    // The colleague holds only the staff role.
+    await h.db.deleteFrom('userRoles').where('userId', '=', colleague.world.userId).execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({
+        tenantId,
+        userId: colleague.world.userId,
+        roleId: `${tenantId.slice(0, 24)}5aff00000000`,
+        storeId,
+      })
+      .execute();
+    const auth = h.controlAuth(tenantId, colleague.world.userId);
+    // Deciding nowhere, the list itself is refused, never shown empty.
+    const list = await h.app.request('http://srv.test/v1/held-work', {
+      headers: { Authorization: auth },
+    });
+    expect(list.status).toBe(403);
+    const res = await post(auth, '/v1/held-work/decide', {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    });
+    expect(res.status).toBe(403);
+  });
+
+  test('another business sees nothing and decides nothing', async () => {
+    const { pc, kasir, morning } = await kasirLeft(9209);
+    await push(pc, morning);
+    const stranger = await h.seedDevice(9210);
+    const auth = h.controlAuth(stranger.world.tenantId, stranger.world.userId);
+    expect(await heldFor(auth)).toEqual([]);
+    const res = await post(auth, '/v1/held-work/decide', {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test('on a shared device the owner decides with the approval PIN only', async () => {
+    const { pc, tenantId, ownerId, kasir, morning } = await kasirLeft(9211);
+    await push(pc, morning);
+    const signIn = await h.forTenant(tenantId, (db) =>
+      mintPersonSession(db, {
+        tenantId,
+        deviceId: pc.world.deviceId,
+        userId: ownerId,
+        now: h.clock.now(),
+      }),
+    );
+    const headers = { 'X-Acting-User': ownerId, [PERSON_SESSION_HEADER]: signIn.token };
+    expect(await heldFor(pc.auth, headers)).toHaveLength(1);
+    const body = {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    };
+    const refused = await post(pc.auth, '/v1/held-work/decide', body, headers);
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
+      'DECISION_PIN_REQUIRED',
+    );
+    const decision = await h.forTenant(tenantId, (db) =>
+      mintPersonSession(db, {
+        tenantId,
+        deviceId: pc.world.deviceId,
+        userId: ownerId,
+        now: h.clock.now(),
+        decision: { ttlMs: 60_000 },
+      }),
+    );
+    const taken = await post(pc.auth, '/v1/held-work/decide', body, {
+      ...headers,
+      [PERSON_SESSION_HEADER]: decision.token,
+    });
+    expect(taken.status).toBe(200);
+    expect(((await taken.json()) as HeldWorkDecided).accepted).toBe(2);
+  });
+});

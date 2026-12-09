@@ -6,7 +6,7 @@
 // its state); the stock rules check it again on save and on the server.
 import { isNotHereCode } from '@bolusi/core';
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, SearchField, Section, Segmented, OverflowText } from '@bolusi/ui-web';
+import { Button, SearchField, Section, Segmented, OverflowText, TextArea } from '@bolusi/ui-web';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
@@ -15,6 +15,7 @@ import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
 import type { ItemRow, UsedPartRow } from '../queries.js';
+import type { usePartSearch } from '../take-part.js';
 import {
   moreHint,
   overStockHint,
@@ -243,18 +244,176 @@ export function TakePartDialog({
     take,
     runner,
   } = useTakePart(use, device, onDone);
-  const typed = text.trim();
   const testId = 'inventory.desk.take';
 
+  return (
+    <TaskDialog
+      title={ti('inventory.use.takeTitle')}
+      description={use.label}
+      runner={runner}
+      dirty={picked !== null}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.use.takeAction')}
+      onSubmit={take}
+      submitDisabled={picked === null}
+      hint={picked === null ? ti('inventory.use.pickFirst') : null}
+      size="md"
+      testId={testId}
+    >
+      <PartSearchList
+        search={{ text, setText, searchText, query, retry }}
+        device={device}
+        pickedId={picked?.id ?? null}
+        onPick={pick}
+        onCode={(code) => void pickCode(code)}
+        testId={testId}
+      />
+      {picked === null ? null : (
+        <div
+          className="flex flex-col gap-3 border-t border-border pt-4"
+          data-testid={`${testId}.picked`}
+        >
+          {/* Named here too: a new search can leave the picked part out of the list. */}
+          <p className="text-body font-semibold text-text">{picked.name}</p>
+          <QtyField
+            label={ti('inventory.use.qty')}
+            value={qty}
+            onChange={setQty}
+            min={1}
+            max={MAX_MOVEMENT_QTY}
+            hint={
+              overStockHint(picked, qty) ??
+              ti('inventory.pick.stock', { count: stockText(picked.onHand) })
+            }
+            testId={`${testId}.qty`}
+          />
+        </div>
+      )}
+    </TaskDialog>
+  );
+}
+
+/** Put unused parts back on the shelf: at most what this use took. */
+function PutBackDialog({
+  use,
+  part,
+  onClose,
+  onDone,
+}: {
+  readonly use: PartUse;
+  readonly part: UsedPartRow;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const back = usePutBack(use, part, onDone);
+  const { qty, setQty, condition, setCondition, message, putBack, runner } = back;
+  const rusak = condition === 'rusak';
+  return (
+    <TaskDialog
+      title={ti('inventory.use.putBackTitle')}
+      description={message}
+      runner={runner}
+      dirty={rusak && (back.note.trim() !== '' || back.photo !== null)}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.use.putBackAction')}
+      onSubmit={putBack}
+      submitDisabled={back.missing !== null}
+      hint={back.missing}
+      testId="inventory.desk.putBack"
+    >
+      <Segmented
+        label={ti('inventory.use.condition')}
+        options={PUT_BACK_CONDITIONS.map((value) => ({
+          value,
+          label: ti(`inventory.use.${value}`),
+        }))}
+        value={condition}
+        onChange={setCondition}
+        testId="inventory.desk.putBack.condition"
+      />
+      {rusak ? (
+        <>
+          <TextArea
+            label={ti('inventory.use.rusakNote')}
+            placeholder={ti('inventory.use.rusakNotePlaceholder')}
+            value={back.note}
+            onChange={(event) => back.setNote(event.target.value)}
+            rows={2}
+            data-testid="inventory.desk.putBack.note"
+          />
+          {back.takePhoto === null ? null : (
+            <div className="flex items-center gap-3">
+              <Button
+                label={ti(
+                  back.photo === null
+                    ? 'inventory.use.rusakPhotoTake'
+                    : 'inventory.use.rusakPhotoRetake',
+                )}
+                variant="secondary"
+                onClick={back.takePhoto}
+                data-testid="inventory.desk.putBack.photo"
+              />
+              {back.photo === null ? null : (
+                <span className="flex items-center gap-1 text-body text-text-muted">
+                  <Check aria-hidden size={16} />
+                  {ti('inventory.use.rusakPhoto')}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      ) : null}
+      {part.out > 1 ? (
+        <QtyField
+          label={ti('inventory.use.qty')}
+          value={qty}
+          onChange={setQty}
+          min={1}
+          max={part.out}
+          hint={ti('inventory.use.out', { count: part.out })}
+          testId="inventory.desk.putBack.qty"
+        />
+      ) : null}
+    </TaskDialog>
+  );
+}
+
+/**
+ * The search over the store's spareparts and its list, the parts that fit the phone first: the take
+ * dialog's and Tunggu sparepart's. A USB scanner types a code and presses Enter, which `onCode` gets.
+ */
+export function PartSearchList({
+  search,
+  device,
+  pickedId,
+  onPick,
+  onCode,
+  testId,
+}: {
+  readonly search: Pick<
+    ReturnType<typeof usePartSearch>,
+    'text' | 'setText' | 'searchText' | 'query' | 'retry'
+  >;
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+  readonly pickedId: string | null;
+  readonly onPick: (row: ItemRow) => void;
+  readonly onCode: (code: string) => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const { text, setText, searchText, query, retry } = search;
+  const typed = text.trim();
+
   const choice = (row: ItemRow): React.JSX.Element => {
-    const selected = picked?.id === row.id;
+    const selected = pickedId === row.id;
     return (
       <li key={row.id}>
         <button
           type="button"
           role="radio"
           aria-checked={selected}
-          onClick={() => pick(row)}
+          onClick={() => onPick(row)}
           className={
             selected
               ? 'flex w-full cursor-pointer items-center gap-3 rounded-sm bg-info-bg px-3 py-2 text-left'
@@ -288,26 +447,13 @@ export function TakePartDialog({
   };
 
   return (
-    <TaskDialog
-      title={ti('inventory.use.takeTitle')}
-      description={use.label}
-      runner={runner}
-      dirty={picked !== null}
-      discard={discardCopy()}
-      onClose={onClose}
-      submitLabel={ti('inventory.use.takeAction')}
-      onSubmit={take}
-      submitDisabled={picked === null}
-      hint={picked === null ? ti('inventory.use.pickFirst') : null}
-      size="md"
-      testId={testId}
-    >
+    <>
       {/* A USB scanner types the code and presses Enter: that picks the part it names. */}
       <div
         onKeyDown={(event) => {
           if (event.key === 'Enter' && event.target instanceof HTMLInputElement && typed !== '') {
             event.preventDefault();
-            void pickCode(typed);
+            onCode(typed);
           }
         }}
       >
@@ -369,81 +515,6 @@ export function TakePartDialog({
           }
         </QueryPanel>
       </div>
-      {picked === null ? null : (
-        <div
-          className="flex flex-col gap-3 border-t border-border pt-4"
-          data-testid={`${testId}.picked`}
-        >
-          {/* Named here too: a new search can leave the picked part out of the list. */}
-          <p className="text-body font-semibold text-text">{picked.name}</p>
-          <QtyField
-            label={ti('inventory.use.qty')}
-            value={qty}
-            onChange={setQty}
-            min={1}
-            max={MAX_MOVEMENT_QTY}
-            hint={
-              overStockHint(picked, qty) ??
-              ti('inventory.pick.stock', { count: stockText(picked.onHand) })
-            }
-            testId={`${testId}.qty`}
-          />
-        </div>
-      )}
-    </TaskDialog>
-  );
-}
-
-/** Put unused parts back on the shelf: at most what this use took. */
-function PutBackDialog({
-  use,
-  part,
-  onClose,
-  onDone,
-}: {
-  readonly use: PartUse;
-  readonly part: UsedPartRow;
-  readonly onClose: () => void;
-  readonly onDone: () => void;
-}): React.JSX.Element {
-  const { qty, setQty, condition, setCondition, message, putBack, runner } = usePutBack(
-    use,
-    part,
-    onDone,
-  );
-  return (
-    <TaskDialog
-      title={ti('inventory.use.putBackTitle')}
-      description={message}
-      runner={runner}
-      dirty={false}
-      discard={discardCopy()}
-      onClose={onClose}
-      submitLabel={ti('inventory.use.putBackAction')}
-      onSubmit={putBack}
-      testId="inventory.desk.putBack"
-    >
-      <Segmented
-        label={ti('inventory.use.condition')}
-        options={PUT_BACK_CONDITIONS.map((value) => ({
-          value,
-          label: ti(`inventory.use.${value}`),
-        }))}
-        value={condition}
-        onChange={setCondition}
-        testId="inventory.desk.putBack.condition"
-      />
-      {part.out > 1 ? (
-        <QtyField
-          label={ti('inventory.use.qty')}
-          value={qty}
-          onChange={setQty}
-          min={1}
-          max={part.out}
-          hint={ti('inventory.use.out', { count: part.out })}
-          testId="inventory.desk.putBack.qty"
-        />
-      ) : null}
-    </TaskDialog>
+    </>
   );
 }

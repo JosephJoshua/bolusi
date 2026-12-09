@@ -157,7 +157,7 @@ export function TaskDialog({
   readonly hint?: string | null | undefined;
   /** What the task comes to, first on the buttons' line, such as the amount being received. */
   readonly summary?: ReactNode;
-  /** A second way to finish, such as saving and starting the next one. */
+  /** A second way to finish, such as saving and starting the next one; it takes Kembali's place. */
   readonly secondary?:
     | {
         readonly label: string;
@@ -232,8 +232,11 @@ export function TaskDialog({
             )}
             {/* The buttons stay one group at the end, so a wrap moves them together. */}
             <div className="ml-auto flex shrink-0 items-center gap-3">
-              {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. */}
-              <Button label={t('core.action.back')} onClick={requestClose} />
+              {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. With two ways to
+                  finish, those two are the footer and the ✕ (or Escape) leaves. */}
+              {secondary === undefined ? (
+                <Button label={t('core.action.back')} onClick={requestClose} />
+              ) : null}
               {secondary === undefined ? null : (
                 <Button
                   label={secondary.label}

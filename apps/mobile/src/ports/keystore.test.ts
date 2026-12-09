@@ -71,12 +71,13 @@ describe('the options object reaching SecureStore', () => {
 });
 
 describe('wipe (api/02-auth §7.3 — crypto-erase)', () => {
-  test("deletes both of this surface's credentials", async () => {
+  test("deletes this surface's credentials", async () => {
     await new SecureStoreKeyStore().wipe();
 
     expect(deleteItemAsync.mock.calls.map((c) => c[0])).toStrictEqual([
       'bolusi.device_private_key',
       'bolusi.device_token',
+      'bolusi.held_decisions',
     ]);
   });
 

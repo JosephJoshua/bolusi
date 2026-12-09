@@ -30,6 +30,11 @@ export interface PayPort extends ModulePort<PayModule> {
   /** Active colleagues who are paid here (they hold `pay.own`), by name. */
   staff(): Promise<readonly PayPerson[]>;
   /**
+   * People no longer active, by name: Gaji lists those who worked here while something is still
+   * owed or they left recently (pay leavers.ts).
+   */
+  formerStaff(): Promise<readonly PayPerson[]>;
+  /**
    * "Gaji saya": the signed-in person's own statement, read from the server (no device holds a
    * colleague's pay for them). Absent where the device has no server to ask.
    */

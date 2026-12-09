@@ -15,6 +15,7 @@ import {
   type StaffDirectory,
   type StaffDraft,
   type StaffMember,
+  type UnsyncedDevice,
 } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
 import {
@@ -57,6 +58,8 @@ export interface StaffScreenProps {
     change: { readonly name?: string; readonly roleIds?: readonly string[] },
   ) => Promise<void>;
   readonly onSetActive: (userId: string, active: boolean) => Promise<void>;
+  /** Before deactivating: store devices that may still hold the person's unsynced changes. */
+  readonly unsyncedDevices?: ((userId: string) => Promise<readonly UnsyncedDevice[]>) | undefined;
   /** Open "PIN karyawan" at this person's hand-over. Absent when the owner may not reset PINs. */
   readonly onMakePin?: ((userId: string) => void) | undefined;
   readonly onClose: () => void;
@@ -75,6 +78,7 @@ export function StaffScreen({
   onCreate,
   onUpdate,
   onSetActive,
+  unsyncedDevices,
   onMakePin,
   onClose,
   onRegisterSurfaceNav,
@@ -218,6 +222,7 @@ export function StaffScreen({
           finish(t('auth.staff.deactivated', { name: target.name }));
         }}
         onMakePin={onMakePin}
+        unsyncedDevices={unsyncedDevices}
       />
     );
   }

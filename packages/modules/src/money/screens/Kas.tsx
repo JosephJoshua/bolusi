@@ -430,7 +430,7 @@ export function KasBoard({
                         key={entry.id}
                         label={factsLine([tm(label), about])}
                         detail={factsLine([formatTime(entry.createdAt), entry.reason])}
-                        value={delta}
+                        value={delta ?? ''}
                         signed
                         testID={`${testID}.moves.${entry.id}`}
                       />

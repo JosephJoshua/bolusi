@@ -52,6 +52,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  flaggedPhotoCopy,
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
@@ -63,6 +64,8 @@ import {
   type FlaggedRow,
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
+import { heldChangeText, heldLine, useHeldWork, type HeldWorkPort } from '../held-work.js';
+import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
 import { useRepairQuery, useRepairThumbnail } from '../runtime.js';
@@ -86,6 +89,8 @@ export interface AttentionListProps {
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
+  /** Work of staff who have since left, for an owner who may take it in; online only. */
+  readonly heldWork?: HeldWorkPort | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -98,8 +103,13 @@ export function AttentionList({
   onOpenList,
   onOpenOrder,
   onOpenSyncStatus,
+  heldWork,
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
+  const held = useHeldWork(heldWork);
+  // A held person's changes open in a sheet; turning them down asks first.
+  const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
+  const [declining, setDeclining] = useState<HeldWorkGroup | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   // A phone passes into "not collected" with nobody touching anything, so read again now and then.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
@@ -164,7 +174,62 @@ export function AttentionList({
       // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
       overlay={
-        askingAll !== null ? (
+        declining !== null ? (
+          // Turning them down cannot be taken back: the records never reach the store's data.
+          <ConfirmSheet
+            title={tn('repair.attention.heldWork.declineAsk', { name: declining.userName })}
+            message={tn('repair.attention.heldWork.declineBody')}
+            confirmLabel={tn('repair.attention.heldWork.decline')}
+            tone="destructive"
+            onConfirm={() => {
+              const group = declining;
+              setDeclining(null);
+              void held.decide(group, 'decline');
+            }}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={() => setDeclining(null)}
+            testID={`${testID}.heldWork.declineAsk`}
+          />
+        ) : heldOpen !== null ? (
+          <Sheet
+            title={heldOpen.userName}
+            subtitle={tn('repair.attention.heldWork.made', {
+              device: heldLine(heldOpen, readAt).on ?? '',
+              name: heldOpen.userName,
+            })}
+            closeLabel={t('core.action.close')}
+            onClose={() => setHeldOpen(null)}
+            testID={`${testID}.heldWork.open`}
+          >
+            <HeldDetail group={heldOpen} readAt={readAt} testID={`${testID}.heldWork.open`} />
+            {/* One question, two equal answers: turning down asks again, taking in does not. */}
+            <View style={styles.answers}>
+              <Text style={styles.question}>{tn('repair.attention.heldWork.ask')}</Text>
+              <ButtonRow>
+                <Button
+                  label={tn('repair.attention.heldWork.decline')}
+                  variant="secondary"
+                  onPress={() => {
+                    setDeclining(heldOpen);
+                    setHeldOpen(null);
+                  }}
+                  disabled={held.busy}
+                  testID={`${testID}.heldWork.decline`}
+                />
+                <Button
+                  label={tn('repair.attention.heldWork.accept')}
+                  onPress={() => {
+                    const group = heldOpen;
+                    setHeldOpen(null);
+                    void held.decide(group, 'accept');
+                  }}
+                  disabled={held.busy}
+                  testID={`${testID}.heldWork.accept`}
+                />
+              </ButtonRow>
+            </View>
+          </Sheet>
+        ) : askingAll !== null ? (
           // Marking many at once cannot be taken back, so it asks; one at a time is a step of its own.
           <ConfirmSheet
             title={tn('repair.attention.countChanges.checkAllAsk', {
@@ -231,9 +296,7 @@ export function AttentionList({
           </Sheet>
         ) : opened === null ? null : zoomed && opened.row.photo !== null ? (
           <PhotoViewer
-            photos={[
-              { key: opened.row.photo.mediaId, label: tn('repair.attention.notaMismatch.photo') },
-            ]}
+            photos={[{ key: opened.row.photo.mediaId, label: flaggedPhotoCopy(opened.row).label }]}
             initialIndex={0}
             renderImage={() =>
               opened.row.photo === null ? null : (
@@ -303,7 +366,7 @@ export function AttentionList({
         testID={testID}
       >
         {(attention) => {
-          if (attentionEmpty(attention, refused)) {
+          if (attentionEmpty(attention, refused) && held.groups.length === 0 && !held.failed) {
             return (
               <EmptyState
                 title={tn('repair.attention.empty')}
@@ -329,6 +392,45 @@ export function AttentionList({
                 onDismiss={answers.runner.clearError}
                 testID={`${testID}.margins.error`}
               />
+              {held.groups.length === 0 && !held.failed && held.stillRefused === 0 ? null : (
+                <Section
+                  first
+                  title={tn('repair.attention.heldWork.title')}
+                  count={held.groups.length}
+                  testID={`${testID}.heldWork`}
+                >
+                  {held.failed ? (
+                    <Banner
+                      variant="warning"
+                      message={tn('repair.attention.heldWork.failed')}
+                      actionLabel={t('core.action.close')}
+                      onAction={held.clear}
+                      testID={`${testID}.heldWork.failed`}
+                    />
+                  ) : held.stillRefused > 0 ? (
+                    <Banner
+                      variant="danger"
+                      message={tn('repair.attention.heldWork.stillRefused', {
+                        count: held.stillRefused,
+                      })}
+                      actionLabel={t('core.action.close')}
+                      onAction={held.clear}
+                      testID={`${testID}.heldWork.stillRefused`}
+                    />
+                  ) : null}
+                  <Rows style={bleedMargins(bleed)}>
+                    {held.groups.map((group) => (
+                      <AttentionRow
+                        key={`${group.deviceId}:${group.userId}:${group.storeId}`}
+                        line={heldLine(group, readAt)}
+                        freshId={group.userId}
+                        onPress={held.busy ? undefined : () => setHeldOpen(group)}
+                        testID={`${testID}.heldWork.${group.userId}`}
+                      />
+                    ))}
+                  </Rows>
+                </Section>
+              )}
               {groups.map((group, n) => {
                 const copy = ATTENTION_SECTION_COPY[group.section];
                 const section = `${testID}.${copy.id}s`;
@@ -341,7 +443,7 @@ export function AttentionList({
                 return (
                   <Section
                     key={group.section}
-                    first={n === 0}
+                    first={n === 0 && held.groups.length === 0}
                     title={tn(copy.title)}
                     count={group.items.length}
                     testID={section}
@@ -511,6 +613,31 @@ function LineText({
   );
 }
 
+/** A held person's changes, each what it was and when, in the order they were made. */
+function HeldDetail({
+  group,
+  readAt,
+  testID,
+}: {
+  readonly group: HeldWorkGroup;
+  readonly readAt: number;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.heldList} testID={`${testID}.changes`}>
+      {group.changes.map((change) => {
+        const text = heldChangeText(change, readAt);
+        return (
+          <View key={change.id} style={styles.heldChange}>
+            <Text style={styles.heldWhat}>{text.what}</Text>
+            <Text style={styles.heldWhen}>{text.when}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
  * A flagged record opened: its value, what it is on and why, then the facts the row has no room
  * for (when it was made against when it came in, or the count against what it should have been),
@@ -539,10 +666,10 @@ function FlaggedDetail({
       </View>
       {row.photo === null ? null : (
         <View style={styles.photoBlock}>
-          <Text style={styles.photoLabel}>{tn('repair.attention.notaMismatch.photoHint')}</Text>
+          <Text style={styles.photoLabel}>{flaggedPhotoCopy(row).hint}</Text>
           <Pressable
             accessibilityRole="imagebutton"
-            accessibilityLabel={tn('repair.attention.notaMismatch.photo')}
+            accessibilityLabel={flaggedPhotoCopy(row).label}
             onPress={onZoom}
             style={styles.photo}
             testID={`${testID}.photo`}
@@ -715,6 +842,10 @@ const styles = StyleSheet.create({
   end: { marginLeft: 'auto' },
   detail: { gap: space.lg, marginBottom: space.lg },
   answers: { gap: space.sm, marginBottom: space.sm },
+  heldList: { gap: space.sm, marginBottom: space.lg },
+  heldChange: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  heldWhat: { ...type.bodySm, color: color.text, flex: 1 },
+  heldWhen: { ...type.caption, color: color.textMuted, paddingTop: space.xs },
   question: { ...type.bodySm, color: color.text },
   part: { ...type.bodyBold, color: color.text },
   detailLines: { gap: space.xs },

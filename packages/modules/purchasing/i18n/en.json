@@ -16,6 +16,7 @@
     "returnSent": "Return to supplier recorded",
     "returnSettled": "Return outcome recorded",
     "supplierCredited": "Supplier credit recorded",
+    "supplierRefunded": "Money from supplier received",
     "supplierWordsKept": "Supplier’s nota wording kept",
     "receiptVoided": "Delivery receipt voided",
     "gudangPaid": "Payment to Gudang",
@@ -56,6 +57,7 @@
     "moreThanOut": "That is more than is still with the supplier.",
     "creditNotAllowed": "Only whoever records supplier bills can credit returned parts.",
     "creditMissing": "This credit note does not match a credited settlement of this return.",
+    "aboveCredit": "That is more than this supplier’s credit.",
     "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
     "receiptNotFound": "This delivery is not in this store.",
     "receiptVoided": "This delivery has already been voided.",
@@ -262,6 +264,7 @@
     "billVoided": "Bill voided.",
     "paid": "Payment recorded.",
     "paymentVoided": "Payment cancelled.",
+    "supplierRefunded": "Money from supplier recorded.",
     "receiptVoided": "Receipt voided."
   },
   "desk": {
@@ -400,6 +403,17 @@
     "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment",
     "balanceHint": "Left on the bill: {amount}"
+  },
+  "refund": {
+    "title": "Receive money from supplier",
+    "action": "Receive money from supplier",
+    "credit": "Credit {amount}",
+    "amount": "Amount received",
+    "into": "Into",
+    "save": "Receive {amount}",
+    "amountFirst": "Enter the amount received first.",
+    "aboveCredit": "At most {amount}, this supplier’s credit.",
+    "hint": "The supplier’s credit goes down by this amount, and the money goes into Kas."
   },
   "view": {
     "returns": "Returns"

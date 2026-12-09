@@ -81,6 +81,78 @@ describe('the staff wire', () => {
     expect(sent(doFetch).url).toBe('https://api.example.com/v1/users/u-1/reactivate');
   });
 
+  test('asks which store devices may hold someone’s unsent work, and maps them', async () => {
+    const pc = '0196a000-0000-7000-8000-000000000001';
+    const doFetch = vi.fn(async () =>
+      jsonResponse(200, { devices: [{ deviceId: pc, name: 'Kasir depan', lastContactAt: 5 }] }),
+    );
+    const port = admin(doFetch as unknown as typeof fetch);
+    await expect(port.unsyncedDevices({ actingUserId: 'u-owner', userId: 'u-1' })).resolves.toEqual(
+      [{ id: pc, name: 'Kasir depan', lastContactAt: 5 }],
+    );
+    expect(sent(doFetch)).toMatchObject({
+      url: 'https://api.example.com/v1/users/u-1/unsynced-devices',
+      method: 'GET',
+    });
+  });
+
+  test('lists held work and sends the owner’s answer for one person and device', async () => {
+    const ids = {
+      device: '0196a000-0000-7000-8000-000000000001',
+      user: '0196a000-0000-7000-8000-000000000002',
+      store: '0196a000-0000-7000-8000-000000000003',
+      op: '0196a000-0000-7000-8000-000000000004',
+    };
+    const group = {
+      deviceId: ids.device,
+      deviceName: 'Kasir depan',
+      userId: ids.user,
+      userName: 'Sinta',
+      storeId: ids.store,
+      leftAt: 10,
+      changes: [
+        {
+          id: ids.op,
+          type: 'repair.ticket_created',
+          entityType: 'ticket',
+          entityId: ids.op,
+          at: 5,
+        },
+      ],
+    };
+    const doFetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(200, { groups: [group] }))
+      .mockResolvedValueOnce(jsonResponse(200, { accepted: 1, declined: 0, refused: [] }));
+    const port = admin(doFetch as unknown as typeof fetch);
+    await expect(port.heldWork({ actingUserId: 'u-owner' })).resolves.toEqual([group]);
+    await expect(
+      port.decideHeldWork({
+        actingUserId: 'u-owner',
+        deviceId: ids.device,
+        userId: ids.user,
+        storeId: ids.store,
+        decision: 'accept',
+      }),
+    ).resolves.toEqual({ accepted: 1, declined: 0, refused: [] });
+    const [url, init] = doFetch.mock.calls[1] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.example.com/v1/held-work/decide');
+    expect(JSON.parse(init.body as string)).toEqual({
+      deviceId: ids.device,
+      userId: ids.user,
+      storeId: ids.store,
+      decision: 'accept',
+    });
+  });
+
+  test('an unreadable held-work answer is unexpected, never an empty list', async () => {
+    const doFetch = vi.fn(async () => jsonResponse(200, { nope: true }));
+    const port = admin(doFetch as unknown as typeof fetch);
+    await expect(port.heldWork({ actingUserId: 'u-owner' })).rejects.toBeInstanceOf(
+      StaffAdminError,
+    );
+  });
+
   test('setLimits puts a role’s three amounts at this store', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, { roleId: 'r-m', storeId: 's-1' }));
     await admin(doFetch as unknown as typeof fetch).setLimits({

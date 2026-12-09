@@ -717,6 +717,8 @@ export default function App(props: AppProps): React.JSX.Element {
     readonly requestId: string;
     readonly storeId: string | undefined;
   } | null>(null);
+  // A part's notification opens the servisan that waited for it, once per tap.
+  const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
@@ -726,6 +728,8 @@ export default function App(props: AppProps): React.JSX.Element {
       setApprovalOpen(
         requestId === undefined ? null : { requestId, storeId: pushRoute.approvalStoreId },
       );
+      const ticketId = pushRoute.ticketId;
+      setPartTicket(ticketId === undefined ? null : { ticketId });
       setRoute(pushRoute.route);
     }
   }, [pushRoute]);
@@ -1192,6 +1196,18 @@ export default function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (repairOpen !== null) setRepairOpen(null);
   }, [repairOpen]);
+  // A tapped part notification shows Servisan, opened on the servisan that waited for it.
+  useEffect(() => {
+    if (partTicket === null) return;
+    setPartTicket(null);
+    if (!homeTabs.includes('repair')) return;
+    askNonce.current += 1;
+    setRepairOpen({
+      nonce: askNonce.current,
+      target: { kind: 'ticket', ticketId: partTicket.ticketId },
+    });
+    selectTab('repair');
+  }, [partTicket, homeTabs, selectTab]);
   useEffect(() => {
     if (itemsOpen !== null) setItemsOpen(null);
   }, [itemsOpen]);
@@ -1732,10 +1748,14 @@ export default function App(props: AppProps): React.JSX.Element {
                             ? props.canDecideConflicts === true
                             : category === 'approval'
                               ? props.canDecideApprovals === true
-                              : category !== 'summary' ||
-                                (props.assistant !== undefined &&
+                              : category === 'part'
+                                ? // Told to whoever works on servisan, whose part came in.
                                   props.repair !== undefined &&
-                                  landsOnBeranda(props.repair)),
+                                  repairAbilities(props.repair.hasPermission).work
+                                : category !== 'summary' ||
+                                  (props.assistant !== undefined &&
+                                    props.repair !== undefined &&
+                                    landsOnBeranda(props.repair)),
                         )}
                         device={props.deviceInfo}
                         currentUser={currentUser}
@@ -2169,6 +2189,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         onCreate={staff.onCreate}
                         onUpdate={staff.onUpdate}
                         onSetActive={staff.onSetActive}
+                        unsyncedDevices={staff.unsyncedDevices}
                         onMakePin={
                           props.canReset
                             ? (userId) => {
@@ -2382,6 +2403,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       approvalHere ? approvalOpen.requestId : undefined
                                     }
                                     onOpenedRequest={() => setApprovalOpen(null)}
+                                    heldWork={props.staff?.heldWork}
                                   />
                                 </ShellTabsProvider>
                               </View>

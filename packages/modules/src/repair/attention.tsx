@@ -24,6 +24,7 @@ import { drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
@@ -47,7 +48,14 @@ import {
   repairAbilities,
   uncollectedBefore,
 } from './flows.js';
-import { readBelowList, type BelowListTicket } from './below-list-flags.js';
+import {
+  readAccessoryRemovals,
+  readBelowList,
+  readNoRepairType,
+  type AccessoryRemoval,
+  type BelowListTicket,
+  type NoRepairTypeTicket,
+} from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
 import {
@@ -171,10 +179,20 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * store costs their nota does not back, counts that lowered stock, and servisan whose first price came in below the price list. Each is checked off
- * the same way.
+ * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand,
+ * servisan whose first price came in below the price list, servisan finished with a price and no
+ * repair type, and accessories taken off a servisan's list. Each is checked off the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'price', 'order'] as const;
+export const FLAGGED_KINDS = [
+  'cash',
+  'nota',
+  'stock',
+  'rusak',
+  'price',
+  'noRepairType',
+  'accessory',
+  'order',
+] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -222,8 +240,13 @@ export interface FlaggedRow {
   /** What the opened record shows beyond its row: when it was made and when it came in, or the
    * count against what it should have been. */
   readonly facts: readonly { readonly label: string; readonly value: string }[];
-  /** The photo the owner checks it against (a store cost's nota); null when there is none. */
+  /**
+   * The photo the owner checks it against (a store cost's nota, a damaged part); null when there
+   * is none.
+   */
   readonly photo: MediaRef | null;
+  /** What the photo is of, which names it on screen; `nota` where absent. */
+  readonly photoOf?: 'nota' | 'part' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
 }
@@ -304,7 +327,8 @@ function notaDay(day: string): number {
 
 /**
  * A store cost its nota does not back: the cost as a cash row reads it, with what is wrong under
- * it ("Total nota Rp 40.000", "Nota tanggal 09/09/2024") and the nota's facts in the opened record.
+ * it ("Total nota Rp 40.000", "Nota tanggal 09/09/2024", or "Nota tidak terbaca" for one the server
+ * could not read for sure) and the nota's facts in the opened record.
  */
 function notaRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
@@ -336,9 +360,10 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
     ...row,
     photo: change.entry.receipt,
     // What went wrong, said with how far off it is, in warning colour.
+    // Flagged with nothing found wrong: the server could not read the nota for sure.
     line: {
       ...row.line,
-      note: wrong.length === 0 ? null : wrong.join(' · '),
+      note: wrong.length === 0 ? tn('repair.attention.notaMismatch.unread') : wrong.join(' · '),
       noteWarns: true,
     },
     // What the row already says is not said again; the rest of the nota is.
@@ -387,6 +412,56 @@ function stockRow({ conflictId, movement }: LoweredCount, readAt: number): Flagg
   };
 }
 
+/**
+ * Parts put into Rusak by hand: the part and how many, where from (a servisan it came back off, or
+ * set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
+ * is in the opened record.
+ */
+function rusakRow({ conflictId, movement }: IntoRusak, readAt: number): FlaggedRow {
+  const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
+  return {
+    conflictId,
+    entityId: movement.id,
+    label: movement.itemName,
+    photo: movement.photo,
+    photoOf: 'part',
+    at: movement.at,
+    line: {
+      what: movement.itemName,
+      value: tn('repair.attention.intoRusak.value', { count: movement.qty }),
+      on: fromUse
+        ? tn('repair.attention.intoRusak.putBack', { use: movement.useLabel ?? '' })
+        : tn('repair.attention.intoRusak.setAside'),
+      // What was wrong with it is what the owner checks, so it reads in text colour.
+      note: movement.note,
+      meta: metaLine(movement.userName, movement.at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(movement.at) },
+      ...(movement.userName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: movement.userName }]),
+    ],
+  };
+}
+
+/** How a flagged record's photo is named: its label, and the hint over the tile that opens it. */
+export function flaggedPhotoCopy(row: Pick<FlaggedRow, 'photoOf'>): {
+  readonly label: string;
+  readonly hint: string;
+} {
+  return row.photoOf === 'part'
+    ? {
+        label: tn('repair.attention.intoRusak.photo'),
+        hint: tn('repair.attention.intoRusak.photoHint'),
+      }
+    : {
+        label: tn('repair.attention.notaMismatch.photo'),
+        hint: tn('repair.attention.notaMismatch.photoHint'),
+      };
+}
+
 function priceRow(
   { conflictId, ticket, repairs, listed }: BelowListTicket,
   readAt: number,
@@ -413,6 +488,66 @@ function priceRow(
     },
     facts: [
       { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(ticket.updatedAt) },
+    ],
+  };
+}
+
+/**
+ * A priced servisan finished with no repair type: what it was for and its price, the servisan, then
+ * who finished it and when. Nothing the list asks to weigh it against, so the owner reads the job.
+ */
+function noRepairTypeRow(
+  { conflictId, ticket, finishedBy, finishedAt }: NoRepairTypeTicket,
+  readAt: number,
+): FlaggedRow {
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at: finishedAt,
+    line: {
+      what: ticket.complaint.trim() === '' ? ticket.ticketNumber : ticket.complaint,
+      value: formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      note: null,
+      meta: metaLine(finishedBy, finishedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.finishedAt'), value: wholeDateTime(finishedAt) },
+      ...(finishedBy === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: finishedBy }]),
+    ],
+  };
+}
+
+/**
+ * Accessories taken off a servisan's list: which, warning-coloured as what went wrong would be, the
+ * servisan, the reason given, then who removed them and when.
+ */
+function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
+  const { conflictId, ticket, removed, by, at, reason } = removal;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, removed].filter((part) => part !== '').join(' · '),
+    at,
+    line: {
+      what: removed === '' ? ticket.ticketNumber : removed,
+      value: null,
+      on: ticketLine(ticket),
+      note: reason,
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.removedAt'), value: wholeDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
 }
@@ -465,11 +600,14 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, price, order] = await Promise.all([
+  const [cash, nota, stock, rusak, price, noRepairType, accessory, order] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
+    readIntoRusak(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
+    readNoRepairType(rt, rt.conflicts),
+    readAccessoryRemovals(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
       : null,
@@ -480,7 +618,16 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
+    { kind: 'rusak', rows: byTime((rusak ?? []).map((move) => rusakRow(move, now))) },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
+    {
+      kind: 'noRepairType',
+      rows: byTime((noRepairType ?? []).map((ticket) => noRepairTypeRow(ticket, now))),
+    },
+    {
+      kind: 'accessory',
+      rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
+    },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
   ];
   return groups.filter((group) => group.rows.length > 0);
@@ -801,8 +948,11 @@ export const ATTENTION_SECTIONS = [
   'cash',
   'nota',
   'stock',
+  'rusak',
   'price',
+  'noRepairType',
   'margins',
+  'accessory',
   'order',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
@@ -816,7 +966,10 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
+  noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
+  accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
 };

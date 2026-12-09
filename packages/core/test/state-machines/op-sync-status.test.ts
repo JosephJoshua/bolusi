@@ -16,14 +16,39 @@ import {
 import { describe, expect, it } from 'vitest';
 
 const STATES: readonly OpSyncStatus[] = ['local', 'synced', 'rejected'];
-const EVENTS: readonly OpSyncEvent[] = ['accepted', 'duplicate', 'rejected', 'chain_gap'];
+const EVENTS: readonly OpSyncEvent[] = [
+  'accepted',
+  'duplicate',
+  'rejected',
+  'chain_gap',
+  'reinstated',
+];
 
 // 03 §3, transcribed independently. `null` = INVALID_TRANSITION (no table entry).
 // A `to` equal to its `from` is a self-loop (idempotent no-op / "no transition").
 const ORACLE: Record<OpSyncStatus, Record<OpSyncEvent, OpSyncStatus | null>> = {
-  local: { accepted: 'synced', duplicate: 'synced', rejected: 'rejected', chain_gap: 'local' },
-  synced: { accepted: 'synced', duplicate: 'synced', rejected: null, chain_gap: null },
-  rejected: { accepted: null, duplicate: null, rejected: null, chain_gap: null },
+  local: {
+    accepted: 'synced',
+    duplicate: 'synced',
+    rejected: 'rejected',
+    chain_gap: 'local',
+    reinstated: null,
+  },
+  synced: {
+    accepted: 'synced',
+    duplicate: 'synced',
+    rejected: null,
+    chain_gap: null,
+    reinstated: null,
+  },
+  // A push never moves a refused op; only the server taking it in later does (`reinstated`).
+  rejected: {
+    accepted: null,
+    duplicate: null,
+    rejected: null,
+    chain_gap: null,
+    reinstated: 'synced',
+  },
 };
 
 const ORACLE_TERMINAL: readonly OpSyncStatus[] = ['synced', 'rejected'];
@@ -37,7 +62,7 @@ describe('op_sync_status machine — parity with 03-state-machines §3', () => {
     expect(OP_SYNC_STATUS_MACHINE.id).toBe('op_sync_status');
   });
 
-  it('matches the doc transition table on every one of the 12 state×event pairs', () => {
+  it('matches the doc transition table on every one of the 15 state×event pairs', () => {
     let pairsChecked = 0;
     for (const from of STATES) {
       for (const event of EVENTS) {
@@ -96,7 +121,8 @@ describe('runTransition executor over op_sync_status', () => {
         invalidChecked += 1;
       }
     }
-    // The invalid set is fixed at 6 (synced×{rejected,chain_gap} + rejected×all four).
-    expect(invalidChecked).toBe(6);
+    // The invalid set is fixed at 8 (local×reinstated, synced×{rejected,chain_gap,reinstated},
+    // rejected×the four push events).
+    expect(invalidChecked).toBe(8);
   });
 });

@@ -41,6 +41,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  flaggedPhotoCopy,
   attentionTime,
   describeAttentionRequest,
   readAttention,
@@ -55,6 +56,7 @@ import {
   type FlaggedRow,
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
+import { useHeldWork, type HeldWorkPort } from '../held-work.js';
 import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -63,6 +65,7 @@ import { capturedThumbnailRef } from '../../screen-kit/index.js';
 import type { MediaRef } from '@bolusi/schemas';
 import type { IntakeDraft } from '../flows.js';
 import { useMarginAnswers } from '../price-margins.js';
+import { HeldWorkPanel } from './HeldWorkPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
 
@@ -82,6 +85,8 @@ export interface AttentionPageProps {
    * its dialog, naming its servisan, and what is worked off in the store's other places only reads.
    */
   readonly visiting?: boolean | undefined;
+  /** Work of staff who have since left, for an owner who may take it in; online only. */
+  readonly heldWork?: HeldWorkPort | undefined;
 }
 
 const TEST_ID = 'repair.desk.attention';
@@ -94,9 +99,12 @@ export function AttentionPage({
   onOpenOrder,
   onOpenSyncStatus,
   onStartClaim,
+  heldWork,
   servisan = true,
   visiting = false,
 }: AttentionPageProps): React.JSX.Element {
+  const held = useHeldWork(heldWork);
+  const heldShown = held.groups.length > 0 || held.failed || held.stillRefused > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
   const query = useRepairQuery(
@@ -234,17 +242,20 @@ export function AttentionPage({
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
+            <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
             {query.status !== 'ready' ? (
               <QueryPanel query={query} onRetry={reload}>
                 {() => null}
               </QueryPanel>
             ) : attentionEmpty(query.data, refused) ? (
-              <StatePanel
-                icon={ClipboardCheck}
-                title={tn('repair.attention.empty')}
-                hint={tn('repair.attention.emptyHint')}
-                testId={`${TEST_ID}.empty`}
-              />
+              heldShown ? null : (
+                <StatePanel
+                  icon={ClipboardCheck}
+                  title={tn('repair.attention.empty')}
+                  hint={tn('repair.attention.emptyHint')}
+                  testId={`${TEST_ID}.empty`}
+                />
+              )
             ) : (
               <>
                 {current === null ? null : (
@@ -557,6 +568,7 @@ function FlaggedPane({
         {row.photo === null ? null : (
           <FlaggedPhoto
             photo={row.photo}
+            caption={flaggedPhotoCopy(row).label}
             record={row.label}
             detail={line.on ?? line.meta}
             testId={`${testId}.photo`}
@@ -595,16 +607,19 @@ function FlaggedPane({
 }
 
 /**
- * The photo a flagged record is checked against (a store cost's nota), whole and large enough to
- * read its figures; pressing it opens the viewer to zoom further.
+ * The photo a flagged record is checked against (a store cost's nota, a damaged part), whole and
+ * large enough to read its figures; pressing it opens the viewer to zoom further.
  */
 function FlaggedPhoto({
   photo,
+  caption,
   record,
   detail,
   testId,
 }: {
   readonly photo: MediaRef;
+  /** What the photo is of ("Foto nota"), over it. */
+  readonly caption: string;
   /** The record it is the photo of and what it was for, which the viewer names under it. */
   readonly record: string;
   readonly detail: string;
@@ -612,7 +627,6 @@ function FlaggedPhoto({
 }): React.JSX.Element {
   const state = usePhotoState(capturedThumbnailRef(photo));
   const [open, setOpen] = useState(false);
-  const caption = tn('repair.attention.notaMismatch.photo');
   return (
     <figure className="flex flex-col gap-1">
       <figcaption className="text-small text-text-muted">{caption}</figcaption>

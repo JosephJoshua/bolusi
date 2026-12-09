@@ -416,7 +416,10 @@
     "beforeShot": "Foto sebelum {n}",
     "beforeTitle": "Foto sebelum dikerjakan",
     "partsNote": "Sparepart yang dibutuhkan (opsional)",
-    "repairNote": "Yang diperbaiki (opsional)"
+    "repairNote": "Yang diperbaiki (opsional)",
+    "awaitedPart": "Sparepart ditunggu",
+    "awaitedPartOptional": "Sparepart ditunggu (opsional)",
+    "pickPart": "Pilih sparepart"
   },
   "done": {
     "claim": "Servisan ini sekarang menjadi tugas Anda.",
@@ -1084,7 +1087,8 @@
   "changed": {
     "line": "{field}: {from} → {to}",
     "only": "{field} diubah",
-    "empty": "kosong"
+    "empty": "kosong",
+    "removed": "Kelengkapan dihapus: {items}"
   },
   "history": {
     "technician": "Teknisi: {name}",
@@ -1121,6 +1125,29 @@
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
+    "heldWork": {
+      "title": "Catatan dari staf nonaktif",
+      "count": "{count} catatan",
+      "unnamedDevice": "Perangkat tanpa nama",
+      "left": "Nonaktif {time}",
+      "kind": {
+        "repair": "{count} servisan",
+        "money": "{count} uang",
+        "stock": "{count} stok",
+        "other": "{count} lainnya"
+      },
+      "made": "Dibuat di {device} sebelum {name} dinonaktifkan.",
+      "ask": "Terima catatan ini ke data toko?",
+      "accept": "Terima",
+      "decline": "Tolak",
+      "declineAsk": "Tolak catatan {name}?",
+      "declineBody": "Catatan ini tidak masuk ke data toko dan tidak dapat diterima lagi.",
+      "accepted": "Catatan {name} diterima.",
+      "noneAccepted": "Tidak ada catatan {name} yang dapat diterima.",
+      "declined": "Catatan {name} ditolak.",
+      "stillRefused": "{count} catatan tetap ditolak karena tidak memenuhi aturan toko.",
+      "failed": "Belum dapat dikirim. Periksa internet lalu coba lagi."
+    },
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
     "col": {
@@ -1157,7 +1184,17 @@
       "notaDate": "Tanggal nota",
       "receivedAt": "Diterima",
       "ordered": "Dipesan",
-      "arrived": "Datang"
+      "arrived": "Datang",
+      "finishedAt": "Selesai",
+      "removedAt": "Dihapus"
+    },
+    "intoRusak": {
+      "title": "Masuk Rusak",
+      "value": "{count} rusak",
+      "putBack": "Dikembalikan dari {use}",
+      "setAside": "Disisihkan dari stok",
+      "photo": "Foto sparepart",
+      "photoHint": "Foto sparepart · ketuk untuk memperbesar"
     },
     "loweredCounts": {
       "title": "Stok berkurang saat dihitung",
@@ -1171,11 +1208,18 @@
       "total": "Total nota {amount}, selisih {gap}",
       "date": "Nota tanggal {date}, {days} hari sebelum dicatat",
       "photo": "Foto nota",
-      "photoHint": "Foto nota · ketuk untuk memperbesar"
+      "photoHint": "Foto nota · ketuk untuk memperbesar",
+      "unread": "Nota tidak terbaca"
     },
     "belowList": {
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
+    },
+    "noRepairType": {
+      "title": "Harga tanpa jenis perbaikan"
+    },
+    "accessoryRemoved": {
+      "title": "Kelengkapan dihapus"
     },
     "margins": {
       "title": "Margin di bawah minimum"

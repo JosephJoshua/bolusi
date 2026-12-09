@@ -483,7 +483,12 @@ export function moneyRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     nameOf,
     customersOf: (documents) => servisanCustomers(repair, documents),
+    kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
   };
+}
+
+function kasbonFromDepositOf(pay: PayPort | undefined): MoneyRuntime['kasbonFromDeposit'] {
+  return pay === undefined ? undefined : (input) => pay.run('kasbonFromDeposit', { ...input });
 }
 
 /**

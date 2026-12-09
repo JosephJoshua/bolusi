@@ -232,15 +232,17 @@ silent edits, and each one names who did it and what it was before.
   made it, so the business owner sees each write-off in Perlu dicek as "Stok
   berkurang saat dihitung" (part, counted against recorded, who, reason) until
   they tap "Tandai sudah dicek". An approved stock opname is not flagged.
-- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik",
-  "Biaya toko" or (2026-12-01) "Setor ke bank" above the drawer's limit (default Rp 500.000, set per drawer by
+- **Large cash-outs need a store owner** (2026-11-28): "Setor ke pemilik" or
+  "Biaya toko" above the drawer's limit (default Rp 500.000, set per drawer by
   the store owner) is refused on the server unless a store owner saves it or
   approved that very record first. Staff tap "Minta persetujuan" instead; once
   approved, Kas offers to record exactly the approved kind, amount and drawer
   (and a deposit's bank account), once, and only to the person who asked
   (2026-12-01). A Manajer cannot approve it. The limit is per store day (WIT)
   (2026-12-08): what one person took out of that drawer as that kind that day,
-  the new one with it, so splitting a sum does not get past it.
+  the new one with it, so splitting a sum does not get past it. "Setor ke bank"
+  is not limited (2026-12-09): Cocokkan mutasi checks it, it needs no approval
+  and does not count toward the other cash-outs' day.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -401,7 +403,10 @@ approval PIN that only the server checks and no device stores.
 
 - **Asked at the decision.** One approval PIN proves the person's decisions on
   that device for 10 minutes, or until they lock or switch. Offline, the
-  decision waits or is made on the person's own phone, which never asks.
+  decision waits or is made on the person's own phone, which never asks. A
+  decision made inside those minutes stays proven however late it is sent (a
+  dropped connection, a restart): the device keeps the session sealed until
+  the decision is sent, and the server judges it as of when it was made.
 - **Set up:** on a phone the person set up as their own with nothing more;
   elsewhere with the current approval PIN, the main owner's account password,
   or an owner confirming with their own approval PIN. On a phone someone else
@@ -457,7 +462,15 @@ book for repairs and starts the store's money ledger.
   with who took it, until found or cancelled. Xendit-confirmed payments skip
   the list; only the server can mark a payment provider-confirmed. Every
   "Setor ke bank" is listed the same way (2026-12-01); a deposit goes only
-  into a bank account, never a QRIS or card machine.
+  into a bank account, never a QRIS or card machine. A deposit flagged missing
+  has an owner's next step (2026-12-09), with a reason and a confirm: "Jadikan
+  kasbon" (a kasbon for whoever deposited it, its amount, off the bank account)
+  or "Catat sebagai kerugian" (a loss, off the bank account, counted as a store
+  cost in Laba rugi). Both stay in Kas's book, as the deposit does. Either closes
+  the flag; cancelling that kasbon opens it again. An owner visiting another
+  store may record the loss there; the kasbon stays with the store's devices.
+  Server-enforced: owners only, once, the deposit's amount and account, and a
+  kasbon only for the depositor.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
@@ -693,12 +706,25 @@ Designed so a later warehouse is just another place stock moves between.
 - **Rusak:** damaged parts are a separate place per store, out of usable
   stock but in its value. Whoever counts may move parts there with a reason, a
   technician may put a part back as Rusak, and only owners move them back.
+  Since 2026-12-09 a put-back as Rusak needs a note or a photo (refused on the
+  server without one), and every part put into Rusak shows in Perlu dicek as
+  "Masuk Rusak" (part, quantity, who, note or photo) until the owner marks it
+  checked.
 - **Supplier returns ("Retur ke supplier"):** one owner step names the
   supplier, the parts (from stock or Rusak) and the reason; the parts leave at
   once. Each part is later settled as replaced (good stock), refused (back
   where it was kept) or credited (a credit note that pays down a bill or is
   held as supplier credit, recorded only by whoever records bills). Parts back
   from a return or a cancelled transfer come in at the average buy price.
+- **Money back from a supplier ("Terima uang dari supplier", 2026-12-09):**
+  whoever pays suppliers takes the store's credit with a supplier back as cash
+  or a transfer into a drawer or bank account, from the supplier's page. It
+  lowers that credit, never past it (judged on the server's records). Into a
+  drawer it shows in Kas as money in; into a bank account it goes to the
+  owners' book, as a bank supplier payment does, so store devices never hold
+  it. Its money and record go as one unit. It is final: a mistake is put right
+  by paying the supplier again. Laba rugi does not count it: the credit was
+  counted when the return was credited.
   Owners by default; a role can be given the switch.
 - **Cost of an arrival (2026-12-08):** parts arriving from another store come
   in at the sender's average buy price when they were sent; nobody types it.
@@ -884,7 +910,9 @@ with BPJS and PPh 21 comes later and builds on these records.
 - **Commission:** a percentage of the profit on a servisan: what the customer
   paid, less refunds, less the cost of its parts. It goes to the technician on
   the servisan when it is handed over (after Ganti teknisi, whoever finished
-  it; marking Selesai on someone else's servisan takes it over, 2026-12-01), and is earned once the phone has gone home fully paid; with "Bayar nanti",
+  it; marking Selesai on someone else's servisan takes it over, 2026-12-01;
+  reopening a finished one and finishing it again leaves it with whoever first
+  finished it, 2026-12-09), and is earned once the phone has gone home fully paid; with "Bayar nanti",
   once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
@@ -903,6 +931,14 @@ with BPJS and PPh 21 comes later and builds on these records.
   changes after a payout comes off or onto the next one.
 - **Leaving:** the last payout takes what it can; only the owner writes off the
   rest of a kasbon, with a reason.
+  Someone deactivated is still paid if this store's pay records show they
+  worked here, and stays in Gaji, marked "Nonaktif", while kasbon or commission
+  is owed or for 60 days after their last pay record. No new kasbon for them.
+- **Gaji in Kas (2026-12-09):** a month's pay shows in Kas as "Gaji" with its
+  amount only to whoever reads pay; others (Kasir, Manajer) see "Gaji" without
+  it, on the phone, the PC and the Excel export. The drawer's figure still
+  counts it, so the amount syncs to every Kas reader's device; the queries and
+  screens never show it to them.
 - **Who sees it:** pay records are owners' (a role switch for others). Each
   employee sees only their own statement, "Gaji saya" (Pengaturan on the phone,
   the person menu on the PC): read live from the server as that person, never

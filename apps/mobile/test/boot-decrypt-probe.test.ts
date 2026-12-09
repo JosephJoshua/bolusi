@@ -57,6 +57,7 @@ import {
 import { DB_ENCRYPTION_KEY, SecureStoreDbKeyStore } from '../src/ports/db-keystore.js';
 import { openBetterSqlite3Driver } from './better-sqlite3-driver.js';
 import { nodeColumnAead } from '@bolusi/test-support';
+import { memorySecretItem } from '@bolusi/device/ports/secret-keystores';
 
 /** A CSPRNG stand-in that NEVER repeats (T-13): every generated key is distinct, so "the restored key
  * differs from the fresh one" is a real assertion, not an artefact of a constant fake. */
@@ -103,6 +104,7 @@ function boot(location: string): Promise<Bootstrapped> {
     aead: nodeColumnAead,
     crypto: fakeCrypto,
     clock,
+    heldDecisions: memorySecretItem(),
     databaseLocation: location,
   });
 }
@@ -241,6 +243,7 @@ describe('positive controls (all three mandatory — none may be un-failable)', 
           aead: nodeColumnAead,
           crypto: fakeCrypto,
           clock,
+          heldDecisions: memorySecretItem(),
           databaseLocation: ':memory:',
         }),
       wipeLocalData,

@@ -13,6 +13,7 @@
     "cashMoveVoided": "Catatan kas dibatalkan",
     "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Bayar supplier",
+    "supplierRefunded": "Uang dari supplier diterima",
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
     "kasbonGranted": "Kasbon diberikan",
     "kasbonGrantedVoided": "Kasbon dibatalkan",
@@ -26,7 +27,10 @@
     "ownerSupplierPaid": "Bayar supplier (pemilik)",
     "ownerSupplierPaymentVoided": "Pembayaran supplier dibatalkan (pemilik)",
     "ownerGudangPaid": "Bayar ke Gudang (pemilik)",
-    "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)"
+    "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)",
+    "ownerSupplierRefunded": "Uang dari supplier diterima (pemilik)",
+    "depositLossRecorded": "Setoran hilang dicatat sebagai kerugian",
+    "depositKasbonRecorded": "Setoran hilang dijadikan kasbon"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -72,12 +76,24 @@
     "notCheckable": "Pembayaran ini tidak perlu dicocokkan dengan mutasi.",
     "alreadyChecked": "Pembayaran ini sudah ditandai demikian.",
     "ownEntry": "Pembayaran ini harus dicocokkan oleh orang lain.",
-    "payoutNotAllowed": "Anda tidak memiliki izin mencatat uang ini."
+    "payoutNotAllowed": "Anda tidak memiliki izin mencatat uang ini.",
+    "checkedByOwner": "Pembayaran ini sudah dicek pemilik. Hanya pemilik yang dapat mengubahnya.",
+    "receiptUsed": "Foto nota ini sudah digunakan untuk biaya lain. Foto nota yang sesuai.",
+    "checkSkipped": "Laci kas ini sudah dicek hari ini. Buka Tutup kas lagi untuk melanjutkan.",
+    "checkNotFollowed": "Hitungan ini tidak sesuai dengan hitungan terakhir laci kas. Hitung kas lagi.",
+    "depositNotMissing": "Setoran ini tidak ditandai tidak ada di mutasi.",
+    "depositSettled": "Setoran ini sudah diselesaikan.",
+    "depositMismatch": "Jumlah atau rekening tidak sama dengan setoran.",
+    "depositOwnersOnly": "Hanya pemilik yang dapat menyelesaikan setoran yang hilang.",
+    "notDepositor": "Kasbon ini harus untuk orang yang menyetor."
   },
   "method": {
     "cash": "Tunai",
     "cashIn": "Tunai · {drawer}",
-    "ownerFunds": "Uang pribadi pemilik"
+    "ownerFunds": "Uang pribadi pemilik",
+    "fromSalary": "Dipotong dari gaji",
+    "writtenOff": "Dihapus pemilik",
+    "otherAccount": "Akun lain"
   },
   "pay": {
     "amount": "Jumlah",
@@ -135,11 +151,13 @@
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier",
+    "supplierRefunded": "Uang dari supplier",
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Cicilan kasbon",
     "salaryPaid": "Gaji",
     "moveHint": "Biaya, setoran, pindah laci",
-    "gudangPaid": "Bayar ke Gudang"
+    "gudangPaid": "Bayar ke Gudang",
+    "depositLoss": "Setoran hilang"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
@@ -163,7 +181,8 @@
     "save": "Simpan hitungan",
     "hint": "Hitung uang di laci, lalu isi jumlahnya.",
     "reason": "Alasan",
-    "reasonHint": "Tulis alasan terlebih dahulu."
+    "reasonHint": "Tulis alasan terlebih dahulu.",
+    "keptAt": "Dihitung {time} · tidak dapat diubah"
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",
@@ -516,7 +535,22 @@
     "openTitle": "Belum dicek",
     "reference": "Ref. {value}",
     "matchedBy": "Dicocokkan oleh {name}",
-    "matchedTitle": "Sudah cocok hari ini"
+    "matchedTitle": "Sudah cocok hari ini",
+    "settle": {
+      "action": "Selesaikan",
+      "title": "Selesaikan setoran",
+      "kasbon": "Jadikan kasbon",
+      "loss": "Catat sebagai kerugian",
+      "kasbonHint": "{name} berutang {amount} sebagai kasbon. Saldo {account} dikurangi.",
+      "lossHint": "{amount} dicatat sebagai kerugian toko. Saldo {account} dikurangi.",
+      "reason": "Alasan",
+      "reasonFirst": "Isi alasan terlebih dahulu.",
+      "confirmKasbon": "Jadikan kasbon {name} {amount}?",
+      "confirmLoss": "Catat {amount} sebagai kerugian?",
+      "confirmMessage": "Setoran ini selesai dan keluar dari Cocokkan mutasi.",
+      "doneKasbon": "Setoran dijadikan kasbon {name}.",
+      "doneLoss": "Setoran dicatat sebagai kerugian."
+    }
   },
   "receiptScan": {
     "reading": "Membaca nota…",

@@ -137,6 +137,7 @@ import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
+import { awaitedPart } from '../awaited-part.js';
 import { PutBackStep, TakePartStep, UsedPartsSection } from '../../inventory/screens/UsedParts.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
 import {
@@ -337,6 +338,11 @@ export function TicketDetail({
       return (
         <WaitForPartsStep
           {...stepProps}
+          device={
+            ticket === undefined
+              ? undefined
+              : { brand: ticket.deviceBrand, model: ticket.deviceModel }
+          }
           onDone={() => {
             closeStep();
             changed(tn('repair.done.waitForParts'), 'repair.work_paused');
@@ -1073,6 +1079,14 @@ export function TicketDetail({
                       value={row.technicianName ?? tn('repair.ticket.unassigned')}
                       action={contextual('assign')}
                       testID={`${testID}.technician`}
+                      wide
+                    />
+                  )}
+                  {awaitedPart(row) === null ? null : (
+                    <Fact
+                      label={tn('repair.work.awaitedPart')}
+                      value={awaitedPart(row)?.name ?? ''}
+                      testID={`${testID}.awaitedPart`}
                       wide
                     />
                   )}

@@ -55,6 +55,12 @@ export interface MoneyPayoutSource {
    */
   readonly ownerBook?: true;
   /**
+   * Who sees one record's amount in Kas, besides reading Kas: a month's pay is one person's salary.
+   * Absent, whoever reads Kas does. The entry still syncs to every Kas reader, since the drawer's
+   * figure counts it; `moneyEntries` reads its amount as hidden to anyone else (queries.ts).
+   */
+  readonly readsAmount?: string;
+  /**
    * Accounts besides drawers and bank accounts this kind moves, each with the permission it also
    * needs (null: the kind's own permission is enough), such as the owner's capital for a supplier.
    */
@@ -63,6 +69,11 @@ export interface MoneyPayoutSource {
    * For a month's pay and the installment held back from it: the record goes first, and the
    * ledger's side for an account `follows` matches the record `find` reads.
    */
+  /**
+   * Who a record of this kind is for (a kasbon's person), or null when there is none: a deposit
+   * found missing becomes a kasbon only for whoever deposited it (rules.ts).
+   */
+  readonly recipient?: (db: Kysely<never>, lookup: PayoutLookup) => Promise<string | null>;
   readonly recordFirst?: {
     follows(account: string): boolean;
     /** The record in this store, or null when there is none. */

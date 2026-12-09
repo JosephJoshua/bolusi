@@ -3,7 +3,7 @@
  * change one: a name and the WhatsApp number orders are sent to. A supplier taken off the list keeps
  * its orders; it is just not offered for new ones.
  */
-import { formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -29,6 +29,7 @@ import { MAX_PURCHASING_NOTE, MAX_SUPPLIER_NAME, MAX_SUPPLIER_PHONE } from '../c
 import { tp } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import type { SupplierRow } from '../queries.js';
+import { useSupplierCredit } from '../refund.js';
 import { usePurchasingQuery } from '../runtime.js';
 
 export interface SupplierListProps {
@@ -134,6 +135,8 @@ export interface SupplierFormProps {
   /** Gets what happened in words: saved, archived or back in use. */
   readonly onDone: (supplierId: string, notice: string) => void;
   readonly onCancel: () => void;
+  /** Take the store's credit with this supplier back as money; offered only where it may be. */
+  readonly onRefund?: ((credit: number) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -142,6 +145,7 @@ export function SupplierForm({
   supplier,
   onDone,
   onCancel,
+  onRefund,
   testID = 'purchasing.supplierForm',
 }: SupplierFormProps): React.JSX.Element {
   const {
@@ -158,6 +162,7 @@ export function SupplierForm({
     archiveCopy,
   } = useSupplierForm(supplier, onDone);
   const unchanged = supplier !== undefined && !changed;
+  const credit = useSupplierCredit(supplier?.id ?? null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   return (
@@ -218,6 +223,21 @@ export function SupplierForm({
           testID={`${testID}.note`}
         />
       </View>
+      {onRefund !== undefined && credit !== null && credit > 0 ? (
+        <View style={styles.credit}>
+          <Text style={styles.muted} testID={`${testID}.credit`}>
+            {tp('purchasing.refund.credit', { amount: formatMoney(credit) })}
+          </Text>
+          <View style={styles.creditAction}>
+            <TextButton
+              label={tp('purchasing.refund.action')}
+              onPress={() => onRefund(credit)}
+              disabled={runner.busy}
+              testID={`${testID}.refund`}
+            />
+          </View>
+        </View>
+      ) : null}
       {supplier === undefined ? null : (
         <View style={styles.archive}>
           <TextButton
@@ -244,6 +264,8 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg },
   fields: { gap: space.lg },
   archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  credit: { marginTop: space['2xl'] },
+  creditAction: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
 });
 
 export interface SupplierPickStepProps {

@@ -22,8 +22,10 @@ export type OpSyncStatus = SyncStatus;
  *  - `accepted` / `duplicate`: server took the op → `synced`.
  *  - `rejected`: server refused it (any 05 §8 code) → `rejected`.
  *  - `chain_gap`: `CHAIN_GAP` — NOT an error; the op stays `local` and is resent (05 §8).
+ *  - `reinstated`: the server took a refused op in after all (an owner accepting work of someone
+ *    who has since left the store) and the pull brought it back → `synced`.
  */
-export type OpSyncEvent = 'accepted' | 'duplicate' | 'rejected' | 'chain_gap';
+export type OpSyncEvent = 'accepted' | 'duplicate' | 'rejected' | 'chain_gap' | 'reinstated';
 
 /**
  * The transition table, verbatim from 03 §3.
@@ -33,8 +35,9 @@ export type OpSyncEvent = 'accepted' | 'duplicate' | 'rejected' | 'chain_gap';
  * - `synced` +`accepted`/`duplicate` → `synced` (self-loop: idempotent no-op — a retried
  *   ack for an already-synced op, 03 §3). No `rejected` entry: `synced → rejected` is
  *   INVALID.
- * - `rejected`: terminal — every event is INVALID (`rejected → synced` and re-rejection
- *   are both expressed as absent entries; a rejected op is never re-pushed, 03 §3).
+ * - `rejected`: terminal for a push — every push event is INVALID (a rejected op is never
+ *   re-pushed, 03 §3). Only `reinstated` leaves it: the server's own later acceptance, seen
+ *   in a pull, never this device's resend.
  */
 export const OP_SYNC_STATUS_MACHINE: StateMachineDefinition<OpSyncStatus, OpSyncEvent> = {
   id: 'op_sync_status',
@@ -52,6 +55,8 @@ export const OP_SYNC_STATUS_MACHINE: StateMachineDefinition<OpSyncStatus, OpSync
       accepted: 'synced',
       duplicate: 'synced',
     },
-    rejected: {},
+    rejected: {
+      reinstated: 'synced',
+    },
   },
 };

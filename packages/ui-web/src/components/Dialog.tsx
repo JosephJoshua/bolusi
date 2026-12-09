@@ -22,13 +22,13 @@ export interface DialogProps {
   readonly testId?: string | undefined;
 }
 
-// Centred, a dialog keeps clear of the window's 40 px top bar at the smallest window (1024 x 520)
-// and scrolls its body inside instead.
+// Centred in the room under the window's 40 px top bar, a dialog keeps 16 px clear of the bar and of
+// the window's bottom at the smallest window (1024 x 520) and scrolls its body inside past that.
 const WIDTH = {
-  sm: 'max-h-[min(calc(100vh-96px),820px)] w-[calc(100vw-48px)] max-w-[420px]',
-  md: 'max-h-[min(calc(100vh-96px),820px)] w-[calc(100vw-48px)] max-w-[560px]',
-  lg: 'max-h-[min(calc(100vh-96px),820px)] w-[calc(100vw-48px)] max-w-[760px]',
-  xl: 'h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
+  sm: 'top-[calc(50%+20px)] max-h-[min(calc(100vh-72px),820px)] w-[calc(100vw-48px)] max-w-[420px]',
+  md: 'top-[calc(50%+20px)] max-h-[min(calc(100vh-72px),820px)] w-[calc(100vw-48px)] max-w-[560px]',
+  lg: 'top-[calc(50%+20px)] max-h-[min(calc(100vh-72px),820px)] w-[calc(100vw-48px)] max-w-[760px]',
+  xl: 'top-1/2 h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
 };
 
 export function Dialog({
@@ -62,7 +62,7 @@ export function Dialog({
           onPointerDownOutside={(event) => event.preventDefault()}
           aria-describedby={description === undefined ? undefined : `${testId ?? 'dialog'}-desc`}
           className={clsx(
-            'fixed left-1/2 top-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
+            'fixed left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
             WIDTH[size],
           )}
         >

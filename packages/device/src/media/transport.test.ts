@@ -217,6 +217,36 @@ describe('endpoints (api/03 §3)', () => {
     expect(headersOf(0)['X-Person-Session']).toBeUndefined();
     expect(headersOf(1)['X-Person-Session']).toBe('bps_owner');
   });
+
+  it('remembers which downloads only the person’s session let through, as the server says', async () => {
+    let personOnly = true;
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1]), {
+          status: 200,
+          headers: personOnly ? { 'X-Media-Read': 'person' } : {},
+        }),
+    );
+    let session: string | null = 'bps_owner';
+    const transport = createFetchMediaTransport({
+      baseUrl: BASE,
+      deviceToken: () => Promise.resolve('bdt_token'),
+      personSession: () => session,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    await transport.download('m-1');
+    expect(transport.personRead('m-1')).toBe(true);
+    expect(transport.personRead('m-2')).toBe(false);
+    // The device came to hold it itself: the next download says so.
+    personOnly = false;
+    await transport.download('m-1');
+    expect(transport.personRead('m-1')).toBe(false);
+    // A header on a download that sent no session is not believed to need one.
+    personOnly = true;
+    session = null;
+    await transport.download('m-3');
+    expect(transport.personRead('m-3')).toBe(false);
+  });
 });
 
 describe('matchesServerHash — api/03 §3.5s ETag/If-None-Match, the only wire path to the server hash', () => {

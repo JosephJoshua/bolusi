@@ -1,6 +1,12 @@
 // Riwayat's read, shared by the phone and the PC: one day's money records, newest first, with the
 // customer each is for and the methods' names, a page at a time.
-import { BUILT_IN_CATEGORY_LISTS, dayStart, inHistory } from './kas.js';
+import {
+  BUILT_IN_CATEGORY_LISTS,
+  dayStart,
+  historyRecords,
+  inHistory,
+  seesExpected,
+} from './kas.js';
 import type { MoneyKey } from './i18n.js';
 import type { DrawerRow, MoneyCategoryLists, MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, type MoneyRuntime } from './runtime.js';
@@ -12,11 +18,11 @@ const PAGE = 500;
 /** Enough pages for any real day, for a table that searches, sorts and pages the whole day. */
 export const WHOLE_DAY = 20;
 
-/** Local midnight `days` days from the day starting at `day`, whatever the clock change. */
+const DAY_MS = 86_400_000;
+
+/** The start of the store day `days` days from the one `day` falls in (store days have no DST). */
 export function shiftDay(day: number, days: number): number {
-  const date = new Date(day);
-  date.setDate(date.getDate() + days);
-  return dayStart(date.getTime());
+  return dayStart(dayStart(day) + days * DAY_MS);
 }
 
 /** Riwayat with nothing in it: today may still get some, a past day is done. */
@@ -79,7 +85,13 @@ export async function readDayRecords(
     rt.query('moneyCategories', {}).then((result) => result.rows[0] ?? BUILT_IN_CATEGORY_LISTS),
   ]);
   return {
-    rows,
+    rows: historyRecords(
+      rows,
+      seesExpected(
+        (id) => rt.hasPermission(id),
+        (id) => rt.limitOf(id),
+      ),
+    ),
     more: cursor !== null && cursor !== undefined,
     customers,
     accounts,

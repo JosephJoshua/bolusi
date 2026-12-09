@@ -2,9 +2,15 @@
 // what its staff may read; someone who may read more signs in with their PIN, the server checks it
 // itself, and a person pull with that session serves only the extra, for that device and person.
 // Real Postgres, real routes, the production op registry's read permissions.
+import { createHash } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { buildPinVerifier, FLOOR_KDF_PARAMS, utf8ToBytes } from '@bolusi/core';
 import { buildPinVerifierRow } from '@bolusi/db-server';
 import {
+  MEDIA_READ_HEADER,
   PERSON_SESSION_HEADER,
   type PersonSessionResponse,
   type PullResponse,
@@ -13,8 +19,14 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { PERSON_SESSION_TTL_MS } from '../../../src/auth/person-sessions.js';
+import { LocalDiskBlobStore, mediaStorageKey } from '../../../src/media/blob-store.js';
+import { MEDIA_CHUNK_SIZE } from '../../../src/media/schemas.js';
 import { serverCryptoPort } from '../../../src/oplog/index.js';
 import { makeSyncHarness, type PullBody, type SeededDevice, type SyncHarness } from './helpers.js';
+
+// The media routes keep blobs here (read when the app is built).
+const mediaDir = mkdtempSync(path.join(os.tmpdir(), 'bolusi-person-media-'));
+process.env['MEDIA_STORAGE_DIR'] = mediaDir;
 
 let h: SyncHarness;
 beforeEach(async () => {
@@ -119,6 +131,83 @@ async function session(dev: SeededDevice, userId: string): Promise<PersonSession
 }
 
 const PULL: PullBody = { cursor: 0, devicesDirectoryVersion: 0, person: true };
+
+/** A photo `dev` took, named by one of its own changes of `opType`. */
+async function photoNamedBy(dev: SeededDevice, opType: string): Promise<string> {
+  const bytes = utf8ToBytes(`photo-of-${dev.world.deviceId}`);
+  const mediaId = '01920000-0000-7000-8000-00000000e001';
+  const storageKey = mediaStorageKey(dev.world.tenantId, mediaId);
+  await h.db
+    .insertInto('media')
+    .values({
+      id: mediaId,
+      tenantId: dev.world.tenantId,
+      storeId: dev.world.storeId,
+      capturedByUserId: dev.world.userId,
+      deviceId: dev.world.deviceId,
+      type: 'image',
+      mimeType: 'image/jpeg',
+      byteSize: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      capturedAt: 1,
+      location: null,
+      chunkSize: MEDIA_CHUNK_SIZE,
+      chunksTotal: 1,
+      storageKey,
+      status: 'complete',
+      completedAt: 2,
+      createdAt: 1,
+    })
+    .execute();
+  await new LocalDiskBlobStore(mediaDir).put(storageKey, bytes);
+  await h.db
+    .insertInto('mediaReads')
+    .values({ tenantId: dev.world.tenantId, mediaId, opType, deviceId: dev.world.deviceId })
+    .execute();
+  return mediaId;
+}
+
+describe('a photo only the signed-in person may see (review 2026-12-09)', () => {
+  test('is marked so the device keeps it off its disk; one the device may see is not', async () => {
+    const { writer, shop, owner } = await world();
+    const mediaId = await photoNamedBy(writer, 'notes.note_created');
+    const download = (token?: string) =>
+      h.app.request(`http://srv.test/v1/media/${mediaId}`, {
+        headers: {
+          Authorization: shop.auth,
+          ...(token === undefined ? {} : { [PERSON_SESSION_HEADER]: token }),
+        },
+      });
+
+    expect((await download()).status).toBe(404);
+    const signedIn = await session(shop, owner);
+    const theirs = await download(signedIn.token);
+    expect(theirs.status).toBe(200);
+    expect(theirs.headers.get(MEDIA_READ_HEADER)).toBe('person');
+    expect(theirs.headers.get('Cache-Control')).toBe('no-store');
+
+    // Once staff may read notes too, the device holds it itself: cacheable as any photo.
+    await h.db
+      .insertInto('rolePermissions')
+      .columns(['roleId', 'permissionId', 'tenantId'])
+      .expression((eb) =>
+        eb
+          .selectFrom('roles')
+          .select([
+            'id as roleId',
+            eb.val(NOTES_READ).as('permissionId'),
+            eb.val(writer.world.tenantId).as('tenantId'),
+          ])
+          .where('tenantId', '=', writer.world.tenantId)
+          .where('scopeType', '=', 'store'),
+      )
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+    const shared = await download(signedIn.token);
+    expect(shared.status).toBe(200);
+    expect(shared.headers.get(MEDIA_READ_HEADER)).toBeNull();
+  });
+});
 
 describe('a person reads their extras online on a shared device', () => {
   test('the device pull leaves them out; the person pull serves only them', async () => {

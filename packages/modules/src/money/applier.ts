@@ -200,11 +200,14 @@ interface EntryPayload {
   readonly tendered?: number | null;
   readonly countId?: string | null;
   readonly replaces?: string;
+  /** The deposit a write-off takes off the bank's book. */
+  readonly deposit?: string;
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
   readonly receipt?: object | null;
   readonly firstCounted?: number | null;
+  readonly checkedCount?: string | null;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -265,7 +268,10 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       reference: payload.reference ?? null,
       reason: payload.reason ?? payload.note ?? null,
       tendered: payload.tendered ?? null,
-      relatedEntryId: payload.countId ?? payload.replaces ?? null,
+      // The count an adjustment settles, the payment one replaces, the check a count follows.
+      // The deposit a write-off settles.
+      relatedEntryId:
+        payload.countId ?? payload.replaces ?? payload.checkedCount ?? payload.deposit ?? null,
       drawer,
       createdBy: op.userId,
       createdAt: op.timestamp,
@@ -430,6 +436,21 @@ export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db
         eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', '=', 'deposit')]),
       ]),
     )
+    .execute();
+};
+
+/**
+ * A kasbon made of a deposit found missing: its money names the deposit, which then reads as
+ * settled while the kasbon stands (`depositSettlement`, rules.ts).
+ */
+export const depositKasbonRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  const { deposit } = payloadOf<{ deposit: string }>(op);
+  await db
+    .updateTable('moneyEntries')
+    .set({ relatedEntryId: deposit })
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', 'kasbon_granted')
     .execute();
 };
 

@@ -2,7 +2,9 @@
 // bills and payments. Nothing is stored: a payment recorded offline, a bill corrected or voided
 // later, changes the figures on the next read, and the same records always give the same figures.
 //
-// A supplier's credit note (for returned parts) counts as a payment does.
+// A supplier's credit note (for returned parts) counts as a payment does. Money a supplier gave
+// back (a refund) takes that much off their credit before it pays any bill; it is never more than
+// the credit left when it was recorded (refunds.ts).
 //
 // A payment goes first to the bill it names, as far as that bill still owes. Whatever is left, a
 // payment made ahead (no bill), more than its bill came to, or one whose bill was voided, is the
@@ -13,6 +15,8 @@ import type { QueryContext } from '@bolusi/core';
 import type { PurchasingDatabase } from '../schema.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
+/** What balances read: one store's records, from a query or a rule. */
+type BalanceScope = Pick<Qctx, 'db' | 'tenantId' | 'storeId'>;
 
 export interface BillToPay {
   readonly id: string;
@@ -26,6 +30,7 @@ export interface BillToPay {
 export interface PaymentPart {
   readonly supplierId: string;
   readonly billId: string | null;
+  /** Below zero for money the supplier gave back: it comes off their credit. */
   readonly amount: number;
 }
 
@@ -59,6 +64,10 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
     map.set(key, (map.get(key) ?? 0) + amount);
 
   for (const payment of payments) {
+    if (payment.amount < 0) {
+      addTo(pool, payment.supplierId, payment.amount);
+      continue;
+    }
     const left =
       payment.billId !== null && supplierOf.get(payment.billId) === payment.supplierId
         ? (owed.get(payment.billId) ?? 0)
@@ -81,7 +90,9 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
     addTo(fromCredit, bill.id, applied);
   }
 
-  for (const [supplierId, credit] of pool) if (credit === 0) pool.delete(supplierId);
+  // A refund is checked against the credit it takes, so none is left below zero but by a payment
+  // cancelled after it: then there is no credit, never a negative one.
+  for (const [supplierId, credit] of pool) if (credit <= 0) pool.delete(supplierId);
   return { paid, fromCredit, credit: pool };
 }
 
@@ -90,7 +101,7 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
  * those suppliers, since credit pays any of them; each bill is one row with its total.
  */
 export async function storeBalances(
-  qctx: Qctx,
+  qctx: BalanceScope,
   supplierIds: readonly string[] | null = null,
 ): Promise<Balances & { readonly bills: readonly BillToPay[] }> {
   if (supplierIds !== null && supplierIds.length === 0) {
@@ -132,10 +143,18 @@ export async function storeBalances(
     .where('storeId', '=', qctx.storeId)
     .groupBy(['supplierId', 'billId']);
   if (supplierIds !== null) creditQuery = creditQuery.where('supplierId', 'in', supplierIds);
-  const [billRows, paymentRows, creditRows] = await Promise.all([
+  let refundQuery = qctx.db
+    .selectFrom('purchasingRefunds')
+    .select((eb) => ['supplierId', eb.fn.sum<number | string>('amount').as('amount')])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .groupBy(['supplierId']);
+  if (supplierIds !== null) refundQuery = refundQuery.where('supplierId', 'in', supplierIds);
+  const [billRows, paymentRows, creditRows, refundRows] = await Promise.all([
     billQuery.execute(),
     paymentQuery.execute(),
     creditQuery.execute(),
+    refundQuery.execute(),
   ]);
   const bills = billRows.map((row) => ({
     id: row.id,
@@ -146,10 +165,17 @@ export async function storeBalances(
     total: Number(row.charges) + Number(row.parts),
   }));
   // A credit note pays like a payment: its bill first, the rest is the supplier's credit.
-  const payments = [...paymentRows, ...creditRows].map((row) => ({
-    supplierId: row.supplierId,
-    billId: row.billId,
-    amount: Number(row.amount),
-  }));
+  const payments = [
+    ...[...paymentRows, ...creditRows].map((row) => ({
+      supplierId: row.supplierId,
+      billId: row.billId,
+      amount: Number(row.amount),
+    })),
+    ...refundRows.map((row) => ({
+      supplierId: row.supplierId,
+      billId: null,
+      amount: -Number(row.amount),
+    })),
+  ];
   return { ...allocate(bills, payments), bills };
 }

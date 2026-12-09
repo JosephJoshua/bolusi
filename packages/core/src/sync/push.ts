@@ -24,6 +24,7 @@ import { sql, type Kysely } from 'kysely';
 
 import { operationFromSignedCoreJcs } from '../crypto/signed-core.js';
 import { releaseRefusedOpMedia } from '../media/repository.js';
+import { findUnits, sameCommand, type OperationUnit } from '../module/op-units.js';
 import {
   markSyncResult,
   type OpBookkeepingDatabase,
@@ -41,19 +42,10 @@ interface LocalOpRow {
   readonly signature: string;
 }
 
-/**
- * The next batch of `local` ops, ascending seq, capped at api/01 §3's 500.
- *
- * Ops are rebuilt from `signed_core_jcs` VERBATIM (05 §3 verbatim-storage rule) rather than from
- * the typed columns. This is not a micro-optimization: re-serializing a core from typed storage can
- * change bytes (number formatting, key order) and the server verifies the signature over the bytes
- * it receives — a rebuilt-from-columns op would fail `BAD_SIGNATURE` on a perfectly honest op, and
- * would do so only for the payloads whose round-trip happens to differ. The JCS text is the truth.
- */
-export async function readPushBatch<DB>(
-  db: Kysely<DB>,
-  limit: number = MAX_PUSH_OPS,
-): Promise<SignedOperation[]> {
+/** The unit an op type belongs to (`ModuleRegistry.operations.unitFor`), if any. */
+export type UnitOf = (type: string) => OperationUnit | undefined;
+
+async function readLocalOps<DB>(db: Kysely<DB>, limit: number): Promise<SignedOperation[]> {
   // `signed_core_jcs` is ALIASED to its result key rather than relying on `CamelCasePlugin` to
   // rewrite it (10-db §11.4; task 74): without the plugin a bare column would arrive as
   // `signed_core_jcs`, `row.signedCoreJcs` would be undefined, and `JSON.parse(undefined)` would
@@ -63,6 +55,50 @@ export async function readPushBatch<DB>(
     WHERE sync_status = 'local' ORDER BY seq LIMIT ${limit}
   `.execute(db);
   return result.rows.map((row) => operationFromSignedCoreJcs(row.signedCoreJcs, row));
+}
+
+/**
+ * The next batch of `local` ops, ascending seq, capped at api/01 §3's 500.
+ *
+ * A batch never ends inside a unit (module/op-units.ts): the server takes a unit whole or not at
+ * all, and one cut short would wait for the next push. A full batch whose last ops may be a unit
+ * that continues past it leaves that unit for the next batch; a unit longer than a whole batch is
+ * sent whole.
+ *
+ * Ops are rebuilt from `signed_core_jcs` VERBATIM (05 §3 verbatim-storage rule) rather than from
+ * the typed columns. This is not a micro-optimization: re-serializing a core from typed storage can
+ * change bytes (number formatting, key order) and the server verifies the signature over the bytes
+ * it receives — a rebuilt-from-columns op would fail `BAD_SIGNATURE` on a perfectly honest op, and
+ * would do so only for the payloads whose round-trip happens to differ. The JCS text is the truth.
+ */
+export async function readPushBatch<DB>(
+  db: Kysely<DB>,
+  unitOf: UnitOf,
+  limit: number = MAX_PUSH_OPS,
+): Promise<SignedOperation[]> {
+  return (await nextPushBatch(db, unitOf, limit)).ops;
+}
+
+/** `readPushBatch`, and whether `local` ops may remain after it (a full read). */
+async function nextPushBatch<DB>(
+  db: Kysely<DB>,
+  unitOf: UnitOf,
+  limit: number,
+): Promise<{ readonly ops: SignedOperation[]; readonly more: boolean }> {
+  const ops = await readLocalOps(db, limit);
+  if (ops.length < limit) return { ops, more: false };
+  const last = findUnits(ops, unitOf, sameCommand).at(-1);
+  if (last === undefined || last.end !== ops.length - 1) return { ops, more: true };
+  if (last.start > 0) return { ops: ops.slice(0, last.start), more: true };
+  // One unit fills the whole batch: read on until it ends, and send it whole.
+  for (let wanted = limit * 2; ; wanted *= 2) {
+    const read = await readLocalOps(db, wanted);
+    const unit = findUnits(read, unitOf, sameCommand)[0];
+    if (read.length < wanted || unit === undefined || unit.end < read.length - 1) {
+      const end = (unit?.end ?? read.length - 1) + 1;
+      return { ops: read.slice(0, end), more: end < read.length || read.length === wanted };
+    }
+  }
 }
 
 const KNOWN_CODES: ReadonlySet<string> = new Set(REJECTION_CODES);
@@ -95,6 +131,8 @@ export interface PushPhaseDeps<DB> {
    * device show.
    */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** Which unit each op type belongs to, so a batch never splits one (`readPushBatch`). */
+  readonly unitOf: UnitOf;
   readonly batchSize?: number;
   /** Asked after each batch; `false` stops the phase there (the loop's `pause()`). Ops stay `local`. */
   readonly shouldContinue?: () => boolean;
@@ -141,7 +179,9 @@ export async function runPushPhase<DB>(deps: PushPhaseDeps<DB>): Promise<PushPha
     // connection runs a bare statement immediately, and it would see that command's uncommitted op:
     // pushed, then rolled back, the server would hold an op this device no longer has, and the next
     // command would re-sign the same seq (CHAIN_BROKEN, then a pull that can never insert it).
-    const ops = await deps.transaction(() => readPushBatch(deps.db, batchSize));
+    const { ops, more } = await deps.transaction(() =>
+      nextPushBatch(deps.db, deps.unitOf, batchSize),
+    );
     if (ops.length === 0) return { synced, rejected, halted: false, gapped: false, batches };
 
     batches += 1;
@@ -195,8 +235,8 @@ export async function runPushPhase<DB>(deps: PushPhaseDeps<DB>): Promise<PushPha
     // against.
     if (gapped) return { synced, rejected, halted: false, gapped: true, batches };
 
-    // A short batch means the queue is drained; a full one may have more behind it.
-    if (ops.length < batchSize) return { synced, rejected, halted: false, gapped: false, batches };
+    // A short read means the queue is drained; a full one may have more behind it.
+    if (!more) return { synced, rejected, halted: false, gapped: false, batches };
     if (deps.shouldContinue?.() === false) {
       return { synced, rejected, halted: false, gapped: false, batches };
     }

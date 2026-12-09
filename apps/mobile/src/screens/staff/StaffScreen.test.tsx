@@ -285,6 +285,39 @@ describe('an active person', () => {
     );
   });
 
+  test('the confirm names a store device that has not synced since, asked about THAT person', async () => {
+    const lastContactAt = new Date(2026, 11, 9, 8, 12).getTime();
+    const unsyncedDevices = vi.fn(() =>
+      Promise.resolve([{ id: 'd-pc', name: 'Komputer kasir', lastContactAt }]),
+    );
+    const { screen, props, press } = setup({ unsyncedDevices });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    press('staff-deactivate');
+    await flush();
+    expect(unsyncedDevices).toHaveBeenCalledExactlyOnceWith(BUDI.id);
+    const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
+    expect(message).toContain('Perangkat Komputer kasir belum disinkronkan sejak');
+    expect(message).toContain(t('auth.staff.deactivateBody'));
+    // A warning, not a block: the owner may still go ahead.
+    press('staff-deactivate-confirm.confirm');
+    await flush();
+    expect(props.onSetActive).toHaveBeenCalledExactlyOnceWith(BUDI.id, false);
+  });
+
+  test('with no unsynced device, or no answer, the confirm says only the consequence', async () => {
+    const { screen, press } = setup({
+      unsyncedDevices: vi.fn(() => Promise.reject(new StaffAdminError('offline'))),
+    });
+    await flush();
+    press(`staff-member-${BUDI.id}`);
+    press('staff-deactivate');
+    await flush();
+    const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
+    expect(message).toContain(t('auth.staff.deactivateBody'));
+    expect(message).not.toContain('belum disinkronkan');
+  });
+
   test('the server refusing a change shows why and stays on the page', async () => {
     const { screen, press } = setup({
       onSetActive: vi.fn(() => Promise.reject(new StaffAdminError('denied'))),

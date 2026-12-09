@@ -23,6 +23,7 @@ import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
+  DEPOSIT_SETTLING_KINDS,
   MONEY_CONFLICT_KEY,
   movesOut,
   type CashMoveKind,
@@ -57,6 +58,8 @@ export interface DemoMoneyOptions {
   readonly nameOf?: ((userId: string) => string | null) | undefined;
   /** Whether they give back beyond an overpayment (an owner); the counter by default. */
   readonly mayRefund?: (() => boolean) | undefined;
+  /** Whether they see what one person was paid (`pay.read`); no by default, as the counter. */
+  readonly seesPay?: (() => boolean) | undefined;
   /**
    * The store's drawers besides the main one, by name, with whether this person uses each: a store
    * with an accessories counter. None by default, which reads as a store with one drawer.
@@ -91,6 +94,13 @@ export interface DemoMoneyLedger {
   }): void;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** A deposit found missing made a kasbon (pay's demo): its money, naming the deposit. */
+  recordDepositKasbon(kasbon: {
+    readonly id: string;
+    readonly depositId: string;
+    readonly amount: number;
+    readonly account: string;
+  }): void;
 }
 
 /** An entry as the ledger stores it, with the debt it settles when it is one. */
@@ -125,12 +135,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     voidedAt: null,
     voidReason: null,
     relatedEntryId: null,
+    checkedCount: null,
     provider: null,
     checkedOutcome: null,
     checkedBy: null,
     checkedByName: null,
     checkedAt: null,
     aiDrafted: false,
+    amountHidden: false,
     ...fields,
     createdByName: options.nameOf?.(fields.createdBy ?? 'u-siti') ?? null,
   });
@@ -149,6 +161,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
   const entries: Stored[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
+    // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
+    entry({
+      kind: 'salary_paid',
+      account: CASH_ACCOUNT,
+      amount: 2_400_000,
+      createdBy: 'u-andi',
+      createdAt: today(1),
+    }),
     entry({
       kind: 'cash_counted',
       amount: 190_000,
@@ -189,7 +209,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             account: `account:${transfer.id}`,
             amount: 1_500_000,
             reason: 'Setor hasil minggu ini',
-            createdBy: 'u-andi',
+            createdBy: 'u-siti',
             createdAt: now - 30 * HOUR,
           }),
           entry({
@@ -320,6 +340,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .filter((e) => e.kind === 'cash_adjusted' && e.relatedEntryId === count.id)
             .reduce((sum, e) => sum + e.amount, 0),
           firstCounted: count.firstCounted,
+          checkedCount: count.relatedEntryId,
         };
       });
     return { expected: cashNow(ref), counts };
@@ -374,8 +395,37 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   const page = (rows: unknown[]) => Promise.resolve({ rows, nextCursor: null });
+  /** A deposit found missing and settled, as the query reads it: a standing kasbon or loss. */
+  const depositSettled = (depositId: string): boolean =>
+    entries.some(
+      (e) =>
+        e.relatedEntryId === depositId &&
+        (DEPOSIT_SETTLING_KINDS as readonly string[]).includes(e.kind) &&
+        e.voidedAt === null,
+    );
+  /** As the rule: a live deposit flagged missing and not settled yet; an owner's alone. */
+  const missingDeposit = (depositId: string): Stored => {
+    const deposit = entries.find((e) => e.id === depositId);
+    if (
+      deposit?.kind !== 'cash_moved' ||
+      deposit.subKind !== 'deposit' ||
+      deposit.voidedAt !== null ||
+      deposit.checkedOutcome !== 'missing'
+    ) {
+      throw MONEY_REFUSALS.refuse('depositNotMissing', { code: 'INVALID_TRANSITION' });
+    }
+    if (depositSettled(depositId)) {
+      throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+    }
+    return deposit;
+  };
+
   return {
     documentMoney,
+    recordDepositKasbon: ({ id, depositId, amount, account }) => {
+      missingDeposit(depositId);
+      add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
+    },
     recordPayment: ({ id, document: doc, account, amount, at, provider }) => {
       add({
         id,
@@ -499,11 +549,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const from = Number(input['from']);
           const to = Number(input['to']);
           const ids = Array.isArray(input['ids']) ? new Set(input['ids'] as string[]) : null;
+          // As the query: a count names the check it follows and its difference (the screens
+          // keep that from whoever counts blind).
           return page(
             entries
               .filter((e) => e.createdAt >= from && e.createdAt < to)
               .filter((e) => ids === null || ids.has(e.id))
-              .sort((a, b) => b.createdAt - a.createdAt),
+              .sort((a, b) => b.createdAt - a.createdAt)
+              .map((e) =>
+                e.kind === 'cash_counted'
+                  ? {
+                      ...e,
+                      checkedCount: e.relatedEntryId,
+                      countDifference: e.amount - countExpected(e),
+                    }
+                  : e.kind === 'salary_paid' && options.seesPay?.() !== true
+                    ? { ...e, amount: 0, amountHidden: true }
+                    : e,
+              ),
           );
         }
         case 'paymentChecks':
@@ -517,6 +580,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   e.voidedAt === null &&
                   e.account?.startsWith('account:') === true &&
                   e.provider === null &&
+                  !depositSettled(e.id) &&
                   (typeof input['matchedSince'] === 'number'
                     ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
                     : input['open'] === false || e.checkedOutcome !== 'matched'),
@@ -570,6 +634,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             reason: String(input['note'] ?? ''),
             drawer: String(input['drawer'] ?? CASH_ACCOUNT),
             firstCounted: (input['firstCounted'] as number | null | undefined) ?? null,
+            relatedEntryId: (input['checkedCount'] as string | null | undefined) ?? null,
           });
           return Promise.resolve({ entryId });
         }
@@ -674,6 +739,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           accounts.sort((a, b) => a.name.localeCompare(b.name));
           notify();
           return Promise.resolve({ accountId });
+        }
+        case 'writeOffDeposit': {
+          const deposit = missingDeposit(String(input['depositId']));
+          const entryId = add({
+            kind: 'deposit_loss_recorded',
+            amount: deposit.amount,
+            account: deposit.account,
+            reason: String(input['reason']).trim(),
+            relatedEntryId: deposit.id,
+          });
+          return Promise.resolve({ entryId });
         }
         case 'checkPayment': {
           const at = entries.findIndex((e) => e.id === input['entryId']);
@@ -847,6 +923,8 @@ export function demoCountConflicts(options: {
     readonly detectedAt: number;
     readonly conflictKey?: string;
     readonly entityType?: string;
+    /** The flagged op, where the screen reads its history entry; else a made-up id. */
+    readonly opAId?: string;
     /** Who made the flagged change; nobody but the main owner checks their own. */
     readonly authors?: readonly string[];
     /** What the nota says, for a store cost flagged by the nota check. */
@@ -864,7 +942,7 @@ export function demoCountConflicts(options: {
     conflictKey: flag.conflictKey ?? MONEY_CONFLICT_KEY.beforeCount,
     severity: 'significant',
     status: 'surfaced',
-    opAId: `op-count-${String(n + 1)}`,
+    opAId: flag.opAId ?? `op-count-${String(n + 1)}`,
     opBId: `op-entry-${String(n + 1)}`,
     detectedAt: flag.detectedAt,
     acknowledgedBy: null,

@@ -78,6 +78,10 @@ import {
   refundLabel,
 } from '../labels.js';
 import { useRepairRuntime, type RepairPrinting } from '../runtime.js';
+import { PartSearchList } from '../../inventory/desktop/UsedParts.js';
+import type { ItemRow } from '../../inventory/queries.js';
+import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
+import { usePartSearch } from '../../inventory/take-part.js';
 import { DESK_PAPERS, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 import { logSlipPrinted, outputSlip } from '../slip-output.js';
 
@@ -300,14 +304,28 @@ export function WorkPhotosDialog({
 
 // ── waiting for parts ───────────────────────────────────────────────────────────────────────
 
+/**
+ * "Waiting for parts": what is awaited, and for whoever reads the store's Barang, the part itself,
+ * searched in the same list a part is taken from. Its technician is told when it comes in.
+ */
 export function WaitForPartsDialog({
   ticketId,
   stale,
+  device,
   onDone,
   onClose,
-}: StepDialogProps): React.JSX.Element {
-  const { runner, note, setNote, submit } = useWaitForParts(ticketId, onDone);
-  const leave = useLeaveGuard(stale === null && note.trim() !== '', onClose);
+}: StepDialogProps & {
+  /** The phone being repaired: parts that fit it are offered first. */
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+}): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const { runner, note, setNote, part, setPart, canPickPart, dirty, submit } = useWaitForParts(
+    ticketId,
+    onDone,
+  );
+  const [picking, setPicking] = useState(false);
+  const leave = useLeaveGuard(stale === null && dirty, onClose);
+  const inventory = runtime.inventory;
   return (
     <>
       <StepDialog
@@ -315,7 +333,7 @@ export function WaitForPartsDialog({
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
-        size="sm"
+        size={picking ? 'md' : 'sm'}
         testId="repair.desk.waitForParts"
         footer={
           <>
@@ -338,9 +356,79 @@ export function WaitForPartsDialog({
           autoFocus
           data-testid="repair.desk.waitForParts.note"
         />
+        {!canPickPart || inventory === undefined ? null : (
+          <div className="mt-4 flex flex-col gap-2" data-testid="repair.desk.waitForParts.part">
+            <p className="text-small text-text-muted">{tn('repair.work.awaitedPartOptional')}</p>
+            {part === null ? null : (
+              <div className="flex items-center gap-3">
+                <p
+                  className="min-w-0 flex-1 text-body font-semibold text-text"
+                  data-testid="repair.desk.waitForParts.part.name"
+                >
+                  {part.name}
+                </p>
+                <Button
+                  label={t('core.action.delete')}
+                  variant="dangerText"
+                  onClick={() => setPart(null)}
+                  data-testid="repair.desk.waitForParts.part.remove"
+                />
+              </div>
+            )}
+            {picking ? (
+              <InventoryRuntimeProvider runtime={inventory}>
+                <AwaitedPartSearch
+                  device={device}
+                  pickedId={part?.itemId ?? null}
+                  onPick={(row) => {
+                    setPart({ itemId: row.id, name: row.name });
+                    setPicking(false);
+                  }}
+                />
+              </InventoryRuntimeProvider>
+            ) : (
+              <div>
+                <Button
+                  label={part === null ? tn('repair.work.pickPart') : t('core.action.change')}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPicking(true)}
+                  data-testid="repair.desk.waitForParts.part.pick"
+                />
+              </div>
+            )}
+          </div>
+        )}
       </StepDialog>
       {leave.confirm}
     </>
+  );
+}
+
+/** The store's spareparts searched for the part a servisan waits for; a click picks it. */
+function AwaitedPartSearch({
+  device,
+  pickedId,
+  onPick,
+}: {
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+  readonly pickedId: string | null;
+  readonly onPick: (row: ItemRow) => void;
+}): React.JSX.Element {
+  const search = usePartSearch(device);
+  return (
+    <PartSearchList
+      search={search}
+      device={device}
+      pickedId={pickedId}
+      onPick={onPick}
+      onCode={(code) =>
+        void search.partFor(code).then((part) => {
+          if (part !== null) onPick(part);
+        })
+      }
+      testId="repair.desk.waitForParts.pick"
+    />
   );
 }
 

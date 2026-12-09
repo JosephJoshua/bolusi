@@ -191,10 +191,18 @@ export const INVENTORY_OP = {
 } as const;
 
 /**
- * A count that lowered a store's stock: parts written off. The server flags every one for the
- * business owner to look at in Perlu dicek (server sync/inventory-conflicts.ts).
+ * What the server flags for the business owner in Perlu dicek (server sync/inventory-conflicts.ts).
+ * `stockLowered`: a count that lowered a store's stock, parts written off.
  */
-export const INVENTORY_CONFLICT_KEY = { stockLowered: 'inventory.stock_lowered' } as const;
+export const INVENTORY_CONFLICT_KEY = {
+  stockLowered: 'inventory.stock_lowered',
+  /**
+   * "Masuk Rusak": parts set aside as damaged, by a Manajer or put back damaged by a technician. The
+   * server flags each for the owner to look at in Perlu dicek until marked checked (owner decision
+   * 2026-12-09).
+   */
+  intoRusak: 'inventory.into_rusak',
+} as const;
 
 export const INVENTORY_PERMISSION = {
   read: 'inventory.read',

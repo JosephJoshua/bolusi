@@ -2,7 +2,7 @@
 // counter took by hand, for an owner to tick off against the bank statement. A payment Xendit
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
 // flagged it, until it is found (matched) or cancelled.
-import { formatDateTime, joinFactsWhole } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
@@ -10,7 +10,12 @@ import { tm } from './i18n.js';
 import { accountLabel, CASH_MOVE_LABEL } from './kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
-import { useActionRunner, useDoneNote, type QueryState } from '../screen-kit/index.js';
+import {
+  useActionRunner,
+  useDoneNote,
+  type ActionRunner,
+  type QueryState,
+} from '../screen-kit/index.js';
 
 /** The most `paymentChecks` returns at once; more pages load on demand. */
 const PAGE = 200;
@@ -274,5 +279,115 @@ export function useCheckAnswers(): CheckAnswers {
     clearError: runner.clearError,
     note,
     clearNote: () => say(null),
+  };
+}
+
+/** How an owner settles a deposit found missing: a kasbon for whoever deposited it, or a loss. */
+export type DepositSettlement = 'kasbon' | 'loss';
+
+/** A deposit flagged missing on the statement, which an owner may settle. */
+export function settlesAsDeposit(entry: MoneyEntryRow): boolean {
+  return (
+    entry.kind === 'cash_moved' && entry.subKind === 'deposit' && entry.checkedOutcome === 'missing'
+  );
+}
+
+/**
+ * Whether to offer settling deposits found missing: whoever checks the statement, which only the
+ * owners' roles hold unless an owner gives it. The rule settles it for an owner alone.
+ */
+export function useMaySettleDeposits(): boolean {
+  return useMayCheckPayments();
+}
+
+export interface SettleDeposit {
+  /** The ways offered: a kasbon only where pay is here and someone else deposited it. */
+  readonly choices: readonly DepositSettlement[];
+  readonly choice: DepositSettlement;
+  readonly setChoice: (choice: DepositSettlement) => void;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  /** What the choice does, in words ("Andi berutang Rp 1.500.000 sebagai kasbon. …"). */
+  readonly hint: string;
+  /** What still keeps it from being saved. */
+  readonly gap: string | null;
+  /** The confirm's question and its button. */
+  readonly confirm: { readonly title: string; readonly message: string; readonly label: string };
+  readonly confirming: boolean;
+  readonly ask: () => void;
+  readonly cancelAsk: () => void;
+  readonly runner: ActionRunner;
+  /** Records it; `onDone` gets the done note. */
+  readonly save: () => void;
+}
+
+export function useSettleDeposit(
+  entry: MoneyEntryRow,
+  accounts: readonly PaymentAccountRow[],
+  onDone: (note: string) => void,
+): SettleDeposit {
+  const runtime = useMoneyRuntime();
+  const runner = useActionRunner();
+  const kasbon =
+    runtime.kasbonFromDeposit !== undefined && entry.createdBy !== runtime.userId
+      ? runtime.kasbonFromDeposit
+      : undefined;
+  const choices: readonly DepositSettlement[] =
+    kasbon === undefined ? ['loss'] : ['kasbon', 'loss'];
+  const [picked, setChoice] = useState<DepositSettlement>(choices[0]!);
+  const choice = choices.includes(picked) ? picked : 'loss';
+  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const name = entry.createdByName ?? '';
+  const amount = formatMoney(entry.amount);
+  const account = accountLabel(entry.account ?? '', accounts, []);
+  const gap = reason.trim() === '' ? tm('money.checks.settle.reasonFirst') : null;
+  return {
+    choices,
+    choice,
+    setChoice,
+    reason,
+    setReason,
+    hint:
+      choice === 'kasbon'
+        ? tm('money.checks.settle.kasbonHint', { name, amount, account })
+        : tm('money.checks.settle.lossHint', { amount, account }),
+    gap,
+    confirm:
+      choice === 'kasbon'
+        ? {
+            title: tm('money.checks.settle.confirmKasbon', { name, amount }),
+            message: tm('money.checks.settle.confirmMessage'),
+            label: tm('money.checks.settle.kasbon'),
+          }
+        : {
+            title: tm('money.checks.settle.confirmLoss', { amount }),
+            message: tm('money.checks.settle.confirmMessage'),
+            label: tm('money.checks.settle.loss'),
+          },
+    confirming,
+    ask: () => {
+      if (gap === null) setConfirming(true);
+    },
+    cancelAsk: () => setConfirming(false),
+    runner,
+    save: () => {
+      setConfirming(false);
+      if (gap !== null || entry.account === null) return;
+      const depositId = entry.id;
+      const settle = { amount: entry.amount, account: entry.account, reason: reason.trim() };
+      void runner
+        .run(async () => {
+          if (choice === 'kasbon' && kasbon !== undefined) {
+            await kasbon({ depositId, userId: entry.createdBy, ...settle });
+            return tm('money.checks.settle.doneKasbon', { name });
+          }
+          await runtime.run('writeOffDeposit', { depositId, ...settle });
+          return tm('money.checks.settle.doneLoss');
+        })
+        .then((note) => {
+          if (note !== undefined) onDone(note);
+        });
+    },
   };
 }

@@ -15,7 +15,9 @@ import {
   type StaffMember,
   type StaffRole,
   type StaffRoleKey,
+  type UnsyncedDevice,
 } from '@bolusi/core';
+import { formatDateTime, t } from '@bolusi/i18n';
 
 /** Where the owner is in the flow. */
 export type StaffStep =
@@ -131,3 +133,30 @@ export const ROLE_HINT_KEY = {
   staff: 'auth.staff.roleHint.staff',
   store_owner: 'auth.staff.roleHint.storeOwner',
 } as const satisfies Record<StaffRoleKey, string>;
+
+/**
+ * What deactivating `name` asks: the consequence, led by the store devices that may still hold
+ * their changes not yet synced (no live connection now), since the oldest of them last synced.
+ * Such changes reach Perlu dicek once those devices sync (owner decision 2026-12-09).
+ */
+export function deactivateMessage(name: string, devices: readonly UnsyncedDevice[]): string {
+  const body = t('auth.staff.deactivateBody');
+  if (devices.length === 0) return body;
+  const names = devices.map((device) => device.name ?? t('auth.devices.unnamed'));
+  const list =
+    names.length === 1
+      ? names[0]!
+      : t('auth.staff.deviceList', { first: names.slice(0, -1).join(', '), last: names.at(-1)! });
+  const synced = devices.flatMap((device) =>
+    device.lastContactAt === null ? [] : [device.lastContactAt],
+  );
+  const warning =
+    synced.length === 0
+      ? t('auth.staff.deactivateUnsyncedNever', { devices: list, name })
+      : t('auth.staff.deactivateUnsynced', {
+          devices: list,
+          name,
+          time: formatDateTime(Math.min(...synced)),
+        });
+  return `${warning} ${body}`;
+}

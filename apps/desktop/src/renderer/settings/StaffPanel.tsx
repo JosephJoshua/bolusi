@@ -13,12 +13,14 @@ import {
   type StaffDirectory,
   type StaffDraft,
   type StaffMember,
+  type UnsyncedDevice,
 } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
   FAILURE_KEY,
   formRoles,
   hasOtherStaff,
+  deactivateMessage,
   PROBLEM_KEY,
   staffChange,
   staffDraftProblem,
@@ -212,6 +214,7 @@ export function StaffPanel({
             await reload();
             finish(t('auth.staff.deactivated', { name: target.name }));
           }}
+          unsyncedDevices={(userId) => latest.current.unsyncedDevices(userId)}
           onMakePin={resetPin === undefined ? undefined : makePin}
         />
       ) : null}
@@ -368,6 +371,7 @@ function PersonDialog({
   onCreate,
   onUpdate,
   onDeactivate,
+  unsyncedDevices,
   onMakePin,
 }: {
   readonly directory: StaffDirectory;
@@ -380,6 +384,8 @@ function PersonDialog({
     change: { readonly name?: string; readonly roleIds?: readonly string[] },
   ) => Promise<void>;
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
+  /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
+  readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
   readonly onMakePin?: ((member: StaffMember) => void) | undefined;
 }): React.JSX.Element {
   const [draft, setDraft] = useState<StaffDraft>(() => ({
@@ -390,6 +396,26 @@ function PersonDialog({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
   const [ask, setAsk] = useState<'discard' | 'deactivate' | null>(null);
+  // The confirm says the consequence at once; devices still holding unsynced work lead it once
+  // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
+  const [unsynced, setUnsynced] = useState<readonly UnsyncedDevice[]>([]);
+  const editingId = editing?.id;
+  // Read once per confirm, through the panel's latest controls.
+  const unsyncedRef = useRef(unsyncedDevices);
+  unsyncedRef.current = unsyncedDevices;
+  useEffect(() => {
+    if (ask !== 'deactivate' || editingId === undefined) return;
+    let live = true;
+    void unsyncedRef.current(editingId).then(
+      (devices) => {
+        if (live) setUnsynced(devices);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [ask, editingId]);
 
   const roles = useMemo(
     () => formRoles(directory, actor, editing?.roleIds ?? []),
@@ -588,7 +614,7 @@ function PersonDialog({
       <ConfirmDialog
         open={ask === 'deactivate' && editing !== null}
         title={editing === null ? '' : t('auth.staff.deactivateTitle', { name: editing.name })}
-        message={t('auth.staff.deactivateBody')}
+        message={editing === null ? '' : deactivateMessage(editing.name, unsynced)}
         confirmLabel={t('auth.staff.deactivateConfirm')}
         cancelLabel={t('core.action.cancel')}
         closeLabel={t('core.action.close')}

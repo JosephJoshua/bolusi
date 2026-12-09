@@ -15,6 +15,10 @@
     "title": "New approval request",
     "body": "A request is waiting for your decision. Tap to view."
   },
+  "part": {
+    "title": "Part arrived",
+    "body": "The part for your repair has arrived. Tap to view."
+  },
   "permission": {
     "title": "Turn on notifications?",
     "message": "So you know when something needs a look, even when the app is closed.",

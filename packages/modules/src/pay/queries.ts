@@ -20,6 +20,7 @@ import {
   type PayScope,
 } from './commission.js';
 import { PAY_PERMISSION } from './constants.js';
+import { lastPayRecord } from './leavers.js';
 import type { PayDatabase } from './schema.js';
 
 type Qctx = QueryContext<PayDatabase>;
@@ -97,6 +98,8 @@ export interface PayPersonRow {
   readonly paidThisMonth: boolean;
   /** What that payout paid, when there is one. */
   readonly paid: PayoutFigures | null;
+  /** Their latest pay record at this store (`lastPayRecord`); null when they have none. */
+  readonly lastPayRecord: number | null;
 }
 
 export interface PayPeople {
@@ -157,6 +160,7 @@ async function payPeopleHandler(
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
+      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned),
     });
   }
   return { rows: [{ storeCommission: percent, month, people }], nextCursor: null };

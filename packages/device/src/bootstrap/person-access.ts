@@ -53,6 +53,18 @@ export interface PersonAccessDeps {
     reads: readonly string[],
     visitStoreId: string | null,
   ) => Promise<PersonStoreLike>;
+  /**
+   * One item of the platform's secret storage (where the device token lives) holding the decision
+   * sessions whose decisions may not have reached the server yet, so a restart does not strand them.
+   */
+  readonly heldDecisions: SecretItemPort;
+}
+
+/** One item of a platform's secret storage: a small string, sealed at rest. */
+export interface SecretItemPort {
+  get(): Promise<string | null>;
+  set(value: string): Promise<void>;
+  delete(): Promise<void>;
 }
 
 /** The parts of core's `PersonStore` this controller drives. */
@@ -101,6 +113,12 @@ export interface PersonAccess {
    * of them closes first, so the device's folds reach its own tables, and opens again after.
    */
   beforeDeviceGrows(added: readonly string[]): Promise<void>;
+  /**
+   * The device no longer holds `removed` (inside its pull's transaction, which may still roll
+   * back): a signed-in person who may read any of them gets their extra opened right after, so it
+   * is here before their next command rather than after the sync cycle settles.
+   */
+  afterDeviceShrinks(removed: readonly string[]): void;
   /** Fold one of this device's own new changes into the person's store (inside the append). */
   applyAppended(op: SignedOperation): Promise<void>;
   /**
@@ -135,13 +153,15 @@ export interface PersonAccess {
   /** The signed-in person changed their own PIN here: sessions opened from now on can use it. */
   pinChanged(userId: string, newPin: string): void;
   /**
-   * The live person sessions a push of these authors' changes carries: the signed-in person's and
-   * those of people who just left with work still unsent. The server takes a decision from a shared
-   * device only with its author's (server oplog/steps/decision.ts).
+   * The decision sessions a push of these authors' changes carries: every one opened here whose
+   * decisions may not have reached the server yet, expired or not. The server judges each decision
+   * by the session as it stood when the decision was made (server oplog/steps/decision.ts).
    */
   proofs(authors: readonly string[]): readonly string[];
   /** A sync cycle finished: sessions kept only for what has now been sent are ended. */
   pushed(): Promise<void>;
+  /** Read back the decision sessions an earlier run kept for its unsent decisions (boot). */
+  restore(): Promise<void>;
   /**
    * Whether a decision session proves `userId` right now: opened here on their approval PIN, while
    * signed in or just after they left with work unsent (server oplog/steps/decision.ts).
@@ -203,8 +223,32 @@ interface Leaving {
   readonly token: string;
   readonly since: number;
   readonly expiresAt: number;
-  /** A decision session (it proves their decisions), not their sign-in one. */
-  readonly decides: boolean;
+}
+
+/** A decision session opened here, kept until the decisions it covers have been sent. */
+interface HeldDecision {
+  readonly userId: string;
+  readonly token: string;
+  /** Until when it proves new decisions here (`DECISION_LIVE_MS`). */
+  readonly until: number;
+}
+
+function parseHeld(raw: string | null): HeldDecision[] {
+  if (raw === null || raw === '') return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [];
+    return value.filter(
+      (entry): entry is HeldDecision =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as HeldDecision).userId === 'string' &&
+        typeof (entry as HeldDecision).token === 'string' &&
+        typeof (entry as HeldDecision).until === 'number',
+    );
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -224,13 +268,45 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
   let transport: PersonTransportPort | null = null;
   let person: Person | null = null;
   /**
-   * Sessions of people who just left, kept only until what they did here reaches the server with
-   * them: a decision still waiting to be pushed (the server takes it only with their session, server
-   * oplog/steps/decision.ts) and a PIN change still waiting to be sent (the next sign-in, with the
-   * new PIN, cannot prove it while the server still knows the old one). A lock right after a cancel
-   * or a PIN change must not strand either. Never past LEAVING_MAX_MS or the session's own end.
+   * Sign-in sessions of people who just left, kept only until a PIN change they made here reaches
+   * the server (the next sign-in, with the new PIN, cannot prove it while the server still knows the
+   * old one). A lock right after a PIN change must not strand it. Never past LEAVING_MAX_MS or the
+   * session's own end.
    */
   const leaving: Leaving[] = [];
+  /**
+   * Every decision session opened here whose decisions may not have reached the server: the server
+   * takes a decision from a shared device only with its author's session (server
+   * oplog/steps/decision.ts). Kept in secret storage, so neither a lock, a restart nor a long time
+   * offline strands a refund already given; dropped once its person has nothing left to send.
+   */
+  let held: HeldDecision[] = [];
+  let saving: Promise<void> = Promise.resolve();
+  const saveHeld = (): Promise<void> => {
+    const value = held.length === 0 ? null : JSON.stringify(held);
+    saving = saving
+      .then(() => (value === null ? deps.heldDecisions.delete() : deps.heldDecisions.set(value)))
+      .catch((error: unknown) => {
+        consoleDiagnostics.warn('keeping decision sessions failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    return saving;
+  };
+  const settleHeld = async (): Promise<void> => {
+    const now = deps.clock.now();
+    const done: HeldDecision[] = [];
+    for (const entry of held) {
+      // The signed-in person's open session still proves new decisions.
+      if (person?.decision?.token === entry.token && entry.until > now) continue;
+      if (await unpushed(entry.userId).catch(() => true)) continue;
+      done.push(entry);
+    }
+    if (done.length === 0) return;
+    held = held.filter((entry) => !done.includes(entry));
+    await saveHeld();
+    for (const entry of done) void transport?.end(entry.token).catch(() => undefined);
+  };
   const finishLeaving = (entry: Leaving): void => {
     const at = leaving.indexOf(entry);
     if (at === -1) return;
@@ -375,6 +451,19 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       const reads = target.reopen;
       target.reopen = null;
       await openStore(target, reads);
+    } else if (target.store === null || target.store.tables.length === 0) {
+      // A session opened while the device held all they may read (an online call, `sessionFor`)
+      // holds no store. Once the device holds less, their extra opens on that session: the server's
+      // pull says what it is, starting the store over if it differs (`reopen` below).
+      const extra = deps.deviceReads.heldReads().filter(target.mayRead);
+      if (extra.length > 0) {
+        const empty = target.store;
+        target.store = null;
+        await empty?.close();
+        if (person !== target) return;
+        await openStore(target, extra);
+        setStatus(target, 'open');
+      }
     }
     for (;;) {
       const store = target.store;
@@ -488,34 +577,18 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       person = null;
       const token = target.token;
       target.token = null;
-      const decision = target.decision;
+      // Their decision session stays held (`held`) until what it covers is sent.
       target.decision = null;
       await drop(target);
       notify();
       const port = transport;
       const since = deps.clock.now();
-      if (decision !== null && port !== null) {
-        leaving.push({
-          userId: target.userId,
-          token: decision.token,
-          since,
-          expiresAt: decision.until + SESSION_EXPIRY_MARGIN_MS,
-          decides: true,
-        });
-      } else if (decision !== null) {
-        void transport?.end(decision.token).catch(() => undefined);
-      }
+      await settleHeld();
       if (token === null || port === null) {
         await settleLeaving();
         return;
       }
-      leaving.push({
-        userId: target.userId,
-        token,
-        since,
-        expiresAt: target.tokenExpiresAt,
-        decides: false,
-      });
+      leaving.push({ userId: target.userId, token, since, expiresAt: target.tokenExpiresAt });
       if (await pinPending(target.userId).catch(() => false)) {
         // Sent now, proven by this session; the queue keeps it if the send fails.
         await port.sendPendingPins().catch(() => undefined);
@@ -525,35 +598,23 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
 
     proofs(authors) {
       const wanted = new Set(authors);
-      const tokens = new Set<string>();
-      for (const entry of leaving) {
-        if (entry.decides && wanted.has(entry.userId) && live(entry.expiresAt)) {
-          tokens.add(entry.token);
-        }
-      }
-      const decision = person?.decision ?? null;
-      if (person !== null && decision !== null && wanted.has(person.userId)) {
-        if (decision.until > deps.clock.now()) tokens.add(decision.token);
-      }
-      return [...tokens];
+      return held.filter((entry) => wanted.has(entry.userId)).map((entry) => entry.token);
     },
 
     async pushed() {
       await settleLeaving();
+      await settleHeld();
+    },
+
+    async restore() {
+      const kept = parseHeld(await deps.heldDecisions.get());
+      const known = new Set(held.map((entry) => entry.token));
+      held = [...kept.filter((entry) => !known.has(entry.token)), ...held];
     },
 
     canProve(userId) {
-      if (
-        leaving.some((entry) => entry.decides && entry.userId === userId && live(entry.expiresAt))
-      ) {
-        return true;
-      }
-      return (
-        person !== null &&
-        person.userId === userId &&
-        person.decision !== null &&
-        person.decision.until > deps.clock.now()
-      );
+      const now = deps.clock.now();
+      return held.some((entry) => entry.userId === userId && entry.until > now);
     },
 
     async openDecision(userId, approvalPin) {
@@ -577,12 +638,15 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         void port.end(opened.token).catch(() => undefined);
         return 'failed';
       }
-      if (target.decision !== null) void port.end(target.decision.token).catch(() => undefined);
       const until = Math.min(
         deps.clock.now() + DECISION_LIVE_MS,
         opened.expiresAt - SESSION_EXPIRY_MARGIN_MS,
       );
+      // An earlier session stays held for the decisions it already covers.
       target.decision = { token: opened.token, until };
+      held.push({ userId, token: opened.token, until });
+      await saveHeld();
+      await settleHeld();
       return 'opened';
     },
 
@@ -674,6 +738,16 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       await store.close({ withinTransaction: true });
       notify();
       // After the device's transaction: the store opens again with what is still extra.
+      setTimeout(() => void access.sync(), 0);
+    },
+
+    afterDeviceShrinks(removed) {
+      const target = person;
+      if (target === null || !removed.some(target.mayRead)) return;
+      // Asked for by the read set itself, not a screen: no back-off to wait out.
+      retryAt = 0;
+      retryGap = RETRY_FIRST_MS;
+      // After the device's transaction, like `beforeDeviceGrows`.
       setTimeout(() => void access.sync(), 0);
     },
 
@@ -770,9 +844,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     async sessionFor(userId) {
       const target = person;
       const port = transport;
-      const left = leaving.find(
-        (entry) => !entry.decides && entry.userId === userId && live(entry.expiresAt),
-      );
+      const left = leaving.find((entry) => entry.userId === userId && live(entry.expiresAt));
       if (left !== undefined && (target === null || target.token === null)) return left.token;
       if (target === null || target.userId !== userId || port === null) return null;
       // A decision session proves the person too, and their decisions: an owner's online change

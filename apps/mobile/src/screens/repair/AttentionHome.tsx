@@ -19,6 +19,7 @@ import {
   RepairRuntimeProvider,
   type AttentionCount,
   type AttentionRequest,
+  type HeldWorkPort,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -62,6 +63,8 @@ export interface AttentionHomeProps {
   readonly visiting?: boolean | undefined;
   /** The place's lasting banner (another store open). */
   readonly banner?: ReactNode;
+  /** Work of staff who have since left, for an owner (online; absent for everyone else). */
+  readonly heldWork?: HeldWorkPort | undefined;
 }
 
 export function AttentionHome({
@@ -76,6 +79,7 @@ export function AttentionHome({
   onOpenedRequest,
   visiting = false,
   banner,
+  heldWork,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
   const openRequest = (item: AttentionRequest): void => {
@@ -145,6 +149,7 @@ export function AttentionHome({
                 onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
         }
         onOpenSyncStatus={onOpenSyncStatus}
+        heldWork={heldWork}
       />
     </RepairRuntimeProvider>
   );

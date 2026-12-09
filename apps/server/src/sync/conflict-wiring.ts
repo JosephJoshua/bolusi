@@ -29,8 +29,8 @@
 // being present, exactly as projection folding is conditional on a module being in `SERVER_MODULES`
 // (task 49): the seam is fully built and one injection away from live, and its absence is a visible,
 // deliberate no-op, not a silent gap. That injection now EXISTS (task 78's `DirectorySystemKeyStore`,
-// wired in main.ts from `SYSTEM_KEY_DIR`); what remains deployment-side is setting the var and
-// provisioning a key file per tenant — 08-stack-and-repo §8.1.
+// wired in main.ts from `SYSTEM_KEY_DIR`, which a running server requires, with every active
+// business's key checked at boot).
 import type { AnyModuleDefinition } from '@bolusi/core';
 import type { DB, TenantDb } from '@bolusi/db-server';
 
@@ -46,10 +46,14 @@ import type { CryptoPort } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SystemSigner } from '../oplog/system-op.js';
-import { INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
+import { INVENTORY_INTO_RUSAK, INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
 import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
-import { REPAIR_BELOW_LIST } from './repair-conflicts.js';
+import {
+  REPAIR_ACCESSORY_REMOVED,
+  REPAIR_BELOW_LIST,
+  REPAIR_NO_REPAIR_TYPE,
+} from './repair-conflicts.js';
 
 /** The production `detectConflicts` closure shape — what the pipeline's optional dep expects. */
 export type DetectConflictsFn = (
@@ -70,8 +74,8 @@ export type DetectConflictsFn = (
  * (`resolveDeps`, deps.ts); it is never re-decided per tenant. So once a store exists, a tenant for
  * which it returns `undefined` does NOT quietly skip detection — `systemIdentity` below THROWS at
  * emission, inside the push transaction, rolling that push back. "No key file for tenant X" is
- * therefore BROKEN, not off: loud by design (an unsignable conflict must not be half-recorded), but
- * only the UNSET-`SYSTEM_KEY_DIR` case is the graceful default. See 08-stack-and-repo §8.1.
+ * therefore BROKEN, not off: loud by design (an unsignable conflict must not be half-recorded), and
+ * why main.ts checks every active business's key before serving (system-key-store.ts).
  */
 export interface SystemKeyStore {
   /** A signer over the tenant's system-device Ed25519 key, or `undefined` if none is configured. */
@@ -171,7 +175,12 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       // moved is the graver of the two.
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
+      INVENTORY_INTO_RUSAK,
+      // One op carries one flag: a correction that leaves the price below the list and removes an
+      // accessory is flagged below the list, the graver of the two.
       REPAIR_BELOW_LIST,
+      REPAIR_ACCESSORY_REMOVED,
+      REPAIR_NO_REPAIR_TYPE,
       PURCHASING_ORDER_OVER,
     ],
     systemIdentity,

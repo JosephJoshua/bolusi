@@ -31,7 +31,13 @@ export {
 
 export { checkOpType, type OpTypeRejection } from './op-type.js';
 
-export { entityUnit, findUnits, type OperationUnit, type UnitSpan } from './op-units.js';
+export {
+  entityUnit,
+  findUnits,
+  sameCommand,
+  type OperationUnit,
+  type UnitSpan,
+} from './op-units.js';
 
 export {
   approvalPinRefusal,

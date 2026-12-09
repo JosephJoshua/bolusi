@@ -11,6 +11,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { StoreKindSchema, type SignedOperation, type StoreKind } from '@bolusi/schemas';
 
 import { mayManageOwnerPin } from '../../auth/permissions.js';
+import { departureEnding, departuresOf } from '../../identity/departures.js';
 import type { DeviceRecord, OpRegistry } from '../types.js';
 
 /** The per-type extension list (05 §9.5) — spec-fixed op-type strings. Permissions are not checked
@@ -57,6 +58,11 @@ export interface ScopeLookup {
   userExists(userId: string): Promise<boolean>;
   /** Whether the user is a member of the store (`user_stores`). */
   worksAt(userId: string, storeId: string): Promise<boolean>;
+  /**
+   * Whether the user worked at the store at `at` in a membership that has since ended (a staff
+   * departure, identity/departures.ts): work they did there then, reaching the server after.
+   */
+  workedAt(userId: string, storeId: string, at: number): Promise<boolean>;
   /** May the actor reset or unlock the target's PIN as far as owner powers go (auth/permissions). */
   mayManageOwnerPin(actorUserId: string, targetUserId: string): Promise<boolean>;
 }
@@ -137,6 +143,8 @@ export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
           .where('storeId', '=', storeId)
           .executeTakeFirst(),
       ),
+    workedAt: async (userId, storeId, at) =>
+      departureEnding(await departuresOf(db, userId, storeId), at) !== null,
     mayManageOwnerPin: (actorUserId, targetUserId) =>
       once(`ownerPin:${actorUserId}:${targetUserId}`, () =>
         mayManageOwnerPin(db, tenantId, actorUserId, targetUserId),
@@ -208,7 +216,12 @@ export async function checkScope(
     if (!registry.anyStore(op.type)) {
       return { reason: `op type ${op.type} is written only by its own store's devices` };
     }
-    if (!(await lookup.worksAt(op.userId, op.storeId))) {
+    // Someone who has since left that store wrote it while they worked there: the permission step
+    // refuses it as theirs who left, which the owner may still take in (departed.ts).
+    if (
+      !(await lookup.worksAt(op.userId, op.storeId)) &&
+      !(await lookup.workedAt(op.userId, op.storeId, op.timestamp))
+    ) {
       return {
         reason: 'op storeId is another store of the tenant, where its author does not work',
       };

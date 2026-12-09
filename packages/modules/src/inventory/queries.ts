@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { type QueryContext, type QueryPage, searchIndexFor, shopSynonyms } from '@bolusi/core';
+import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import { compactModel } from '../shared/model-key.js';
 import {
@@ -74,6 +75,8 @@ export interface MovementRow {
   readonly useId: string | null;
   readonly useLabel: string | null;
   readonly note: string | null;
+  /** A damaged part's photo (a put-back into Rusak); null otherwise. */
+  readonly photo: MediaRef | null;
   readonly userId: string;
   readonly userName: string | null;
   readonly at: number;
@@ -232,6 +235,17 @@ function toPart(row: RawPart): ItemRow {
   };
 }
 
+/** A stored photo ref, or null when there is none or it no longer reads as one. */
+function photoOf(json: string | null | undefined): MediaRef | null {
+  if (typeof json !== 'string') return null;
+  try {
+    const parsed = zMediaRef.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function toMovements(
   qctx: Qctx,
   rows: readonly InventoryDatabase['inventoryMovements'][],
@@ -252,6 +266,7 @@ async function toMovements(
     useId: row.useId,
     useLabel: row.useLabel,
     note: row.note,
+    photo: photoOf(row.photoJson),
     userId: row.userId,
     userName: names.get(row.userId) ?? null,
     at: Number(row.at),

@@ -32,6 +32,17 @@ export async function mintPersonSession(
 ): Promise<MintedPersonSession> {
   const token = mintToken('bps_');
   const expiresAt = params.now + (params.decision?.ttlMs ?? PERSON_SESSION_TTL_MS);
+  // A decision session proves only what its device records after it opened: its last accepted
+  // position now (oplog/steps/decision.ts).
+  let afterSeq: bigint | null = null;
+  if (params.decision !== undefined) {
+    const device = await db
+      .selectFrom('devices')
+      .select('lastSeq')
+      .where('id', '=', params.deviceId)
+      .executeTakeFirstOrThrow();
+    afterSeq = BigInt(device.lastSeq);
+  }
   await db
     .insertInto('personSessions')
     .values({
@@ -43,6 +54,7 @@ export async function mintPersonSession(
       createdAt: BigInt(params.now),
       expiresAt: BigInt(expiresAt),
       provesDecisions: params.decision !== undefined,
+      afterSeq,
     })
     .execute();
   return { token, expiresAt };

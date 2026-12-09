@@ -72,8 +72,25 @@ export const MONEY_OP = {
   ownerSupplierPaymentVoided: 'money.owner_supplier_payment_voided',
   ownerGudangPaid: 'money.owner_gudang_paid',
   ownerGudangPaymentVoided: 'money.owner_gudang_payment_voided',
+  /**
+   * Money a supplier gave back into a drawer, out of the store's credit with them. Recorded only
+   * with purchasing's refund under the same id.
+   */
+  supplierRefunded: 'money.supplier_refunded',
+  /** That money into a bank account: into the owners' book, as a bank supplier payment is. */
+  ownerSupplierRefunded: 'money.owner_supplier_refunded',
   /** A kasbon given out, recorded only with pay's kasbon under the same id. */
   kasbonGranted: 'money.kasbon_granted',
+  /**
+   * A deposit the owner found missing from the statement, written off as the store's loss: the
+   * bank account it named is taken back down by it ("Catat sebagai kerugian").
+   */
+  depositLossRecorded: 'money.deposit_loss_recorded',
+  /**
+   * A deposit found missing turned into a kasbon for whoever deposited it ("Jadikan kasbon"): names
+   * the deposit on that kasbon's money, in the kasbon's own unit (pay's `kasbonFromDeposit`).
+   */
+  depositKasbonRecorded: 'money.deposit_kasbon_recorded',
   /** That kasbon cancelled with pay's. */
   kasbonGrantedVoided: 'money.kasbon_granted_voided',
   /**
@@ -194,6 +211,7 @@ export const PAYOUT_KINDS = [
   'kasbon_granted',
   'kasbon_settled',
   'salary_paid',
+  'supplier_refunded',
 ] as const;
 
 /** Which way each such record moves the account it names: out of it, or into it. */
@@ -203,6 +221,7 @@ export const PAYOUT_DIRECTION = {
   kasbon_granted: 'out',
   kasbon_settled: 'in',
   salary_paid: 'out',
+  supplier_refunded: 'in',
 } as const satisfies Readonly<Record<(typeof PAYOUT_KINDS)[number], 'in' | 'out'>>;
 
 /**
@@ -306,14 +325,20 @@ export const CASH_MOVE_KINDS_V1 = [
 ] as const;
 
 /**
- * The moves that take cash out of the drawers to where no count follows it: out of the business
- * (for the owner, a store cost) or into the bank ("Setor ke bank", checked only against the bank
- * statement). Above the drawer's limit, a store owner records or approves them (rules.ts
- * `requireCashOutAllowed`).
+ * The moves that take cash out of the drawers and out of the business: for the owner, or a store
+ * cost. Above the drawer's limit over a store day, a store owner records or approves them (rules.ts
+ * `requireCashOutAllowed`). A bank deposit ("Setor ke bank") is not one: its cash stays the
+ * store's and waits in Cocokkan mutasi until the owner finds it on the statement (owner decision
+ * 2026-12-09), so it is neither limited nor counted with these.
  */
-export const CASH_OUT_KINDS = [
-  'withdrawal',
-  'expense',
+export const CASH_OUT_KINDS = ['withdrawal', 'expense'] as const satisfies readonly CashMoveKind[];
+
+/**
+ * The kinds a cash-out request was ever asked for. A deposit was one until 2026-12-09: a stored
+ * request still reads, and the approval kind treats it as closed (approval-kinds.ts).
+ */
+export const CASH_OUT_REQUEST_KINDS = [
+  ...CASH_OUT_KINDS,
   'deposit',
 ] as const satisfies readonly CashMoveKind[];
 
@@ -351,6 +376,13 @@ export const MAX_ACCOUNT_NAME = 60;
  */
 export const HANDOVER_REFUND_REASON = 'handover_refund';
 
+/**
+ * The entries that settle a deposit found missing, naming it as their related entry: a kasbon for
+ * whoever deposited it, or the loss written off. While one stands (not voided), the deposit is
+ * settled and leaves Cocokkan mutasi; a kasbon cancelled later opens it again.
+ */
+export const DEPOSIT_SETTLING_KINDS = ['kasbon_granted', 'deposit_loss_recorded'] as const;
+
 /** What an entry is, on its row: the op type without the module prefix. */
 export const ENTRY_KINDS = [
   'charge_recorded',
@@ -365,6 +397,8 @@ export const ENTRY_KINDS = [
   'kasbon_granted',
   'kasbon_settled',
   'salary_paid',
+  'supplier_refunded',
+  'deposit_loss_recorded',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

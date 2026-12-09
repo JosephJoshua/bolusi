@@ -61,6 +61,8 @@ import { moneyOwnerBookMigration } from './065-money-owner-book.js';
 import { stockRequestsMigration } from './066-stock-requests.js';
 import { salesSalesMigration } from './067-sales-sales.js';
 import { salesCheckoutsMigration } from './068-sales-checkouts.js';
+import { rusakProofMigration } from './069-rusak-proof.js';
+import { supplierRefundsMigration } from './070-supplier-refunds.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -126,6 +128,8 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   stockRequestsMigration,
   salesSalesMigration,
   salesCheckoutsMigration,
+  rusakProofMigration,
+  supplierRefundsMigration,
 ];
 
 export interface RunMigrationsOptions {

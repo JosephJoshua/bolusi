@@ -416,7 +416,10 @@
     "beforeShot": "Before photo {n}",
     "beforeTitle": "Photos before the repair",
     "partsNote": "Which part is needed? (optional)",
-    "repairNote": "What was done (optional)"
+    "repairNote": "What was done (optional)",
+    "awaitedPart": "Part awaited",
+    "awaitedPartOptional": "Part awaited (optional)",
+    "pickPart": "Choose a part"
   },
   "done": {
     "claim": "This repair is now yours.",
@@ -1084,7 +1087,8 @@
   "changed": {
     "line": "{field}: {from} → {to}",
     "only": "{field} changed",
-    "empty": "empty"
+    "empty": "empty",
+    "removed": "Accessories removed: {items}"
   },
   "history": {
     "technician": "Technician: {name}",
@@ -1121,6 +1125,29 @@
     "transfersOver": "Transfers to check",
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
+    "heldWork": {
+      "title": "Records from deactivated staff",
+      "count": "{count} records",
+      "unnamedDevice": "Unnamed device",
+      "left": "Deactivated {time}",
+      "kind": {
+        "repair": "{count} repairs",
+        "money": "{count} money",
+        "stock": "{count} stock",
+        "other": "{count} other"
+      },
+      "made": "Made on {device} before {name} was deactivated.",
+      "ask": "Accept these records into the store’s data?",
+      "accept": "Accept",
+      "decline": "Decline",
+      "declineAsk": "Decline {name}’s records?",
+      "declineBody": "These records stay out of the store’s data and cannot be accepted later.",
+      "accepted": "{name}’s records accepted.",
+      "noneAccepted": "None of {name}’s records could be accepted.",
+      "declined": "{name}’s records declined.",
+      "stillRefused": "{count} records are still refused because they break the store’s rules.",
+      "failed": "Could not be sent. Check the internet and try again."
+    },
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
@@ -1157,7 +1184,17 @@
       "notaDate": "Nota date",
       "receivedAt": "Received",
       "ordered": "Ordered",
-      "arrived": "Came in"
+      "arrived": "Came in",
+      "finishedAt": "Finished",
+      "removedAt": "Removed"
+    },
+    "intoRusak": {
+      "title": "Into Rusak",
+      "value": "{count} damaged",
+      "putBack": "Put back from {use}",
+      "setAside": "Set aside from stock",
+      "photo": "Part photo",
+      "photoHint": "Part photo · tap to enlarge"
     },
     "loweredCounts": {
       "title": "Stock lowered by a count",
@@ -1171,11 +1208,18 @@
       "total": "Nota total {amount}, {gap} apart",
       "date": "Nota dated {date}, {days} days before it was recorded",
       "photo": "Nota photo",
-      "photoHint": "Nota photo · tap to enlarge"
+      "photoHint": "Nota photo · tap to enlarge",
+      "unread": "Receipt could not be read"
     },
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
+    },
+    "noRepairType": {
+      "title": "Price with no repair type"
+    },
+    "accessoryRemoved": {
+      "title": "Accessories removed"
     },
     "margins": {
       "title": "Margin below minimum"

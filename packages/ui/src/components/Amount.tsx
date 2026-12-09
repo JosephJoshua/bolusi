@@ -65,6 +65,13 @@ interface AmountRowBase {
   readonly detailWide?: boolean | undefined;
   /** `danger` when the line under the label is a problem to act on ("1 tidak ada di mutasi"). */
   readonly detailTone?: 'muted' | 'danger' | undefined;
+  /**
+   * The one fact the eye should land on under the label ("Kurang Rp 198.000"): its own line after
+   * the detail, in bold words and the warning or danger colour, never lost among the facts.
+   */
+  readonly flag?: { readonly text: string; readonly tone: 'warning' | 'danger' } | null | undefined;
+  /** A last muted line of its own after the flag ("Hitungan pertama Rp 0"). */
+  readonly note?: string | null | undefined;
   /** The amount, or the words for one ("Kurang Rp 5.000") when a number alone would mislead. */
   readonly value: number | string;
   readonly signed?: boolean | undefined;
@@ -88,6 +95,8 @@ export function AmountRow({
   detail,
   detailWide = false,
   detailTone = 'muted',
+  flag,
+  note,
   value,
   signed = false,
   tone = 'text',
@@ -114,6 +123,18 @@ export function AmountRow({
         {detail}
       </Text>
     );
+  const flagText =
+    flag === undefined || flag === null ? null : (
+      <Text style={[styles.flag, styles[flag.tone]]} testID={`${testID}.flag`}>
+        {flag.text}
+      </Text>
+    );
+  const noteText =
+    note === undefined || note === null || note === '' ? null : (
+      <Text style={[styles.rowDetail, below && styles.rowDetailWide]} testID={`${testID}.note`}>
+        {note}
+      </Text>
+    );
   const body: ReactNode = (
     <>
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
@@ -121,7 +142,13 @@ export function AmountRow({
       <View style={styles.rowContent}>
         <View style={styles.rowText}>
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
-          {below ? null : detailText}
+          {below ? null : (
+            <>
+              {detailText}
+              {flagText}
+              {noteText}
+            </>
+          )}
         </View>
         <Text
           style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
@@ -131,9 +158,15 @@ export function AmountRow({
         </Text>
       </View>
       {action === undefined ? null : <View style={styles.action}>{action}</View>}
-      {!below || (detailText === null && footer === undefined) ? null : (
+      {!below ||
+      (detailText === null &&
+        flagText === null &&
+        noteText === null &&
+        footer === undefined) ? null : (
         <View style={styles.below}>
           {detailText}
+          {flagText}
+          {noteText}
           {footer === undefined ? null : <View style={styles.footer}>{footer}</View>}
         </View>
       )}
@@ -169,6 +202,9 @@ const styles = StyleSheet.create({
   body: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
   muted: { color: color.textMuted },
   danger: { color: color.danger },
+  warning: { color: color.warning },
+  // A difference in words under a row's facts: bodySm 600, the colour set by its tone.
+  flag: { ...type.bodySm, fontWeight: '600' },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   row: {
     minHeight: touch.min,

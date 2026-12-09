@@ -62,6 +62,8 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'paymentVoided',
     'drawerSettled',
     'moneyNotRecorded',
+    // Money a supplier gave back (payments/refunds.ts).
+    'aboveCredit',
     // Returns to suppliers (returns/rules.ts, returns/stock.ts).
     'returnNotFound',
     'returnMismatch',

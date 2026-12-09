@@ -53,6 +53,7 @@ const source = {
         notifyDevice: 'Masalah perangkat toko',
         notifySummary: 'Ringkasan toko setiap malam',
         notifyApproval: 'Permintaan dari karyawan',
+        notifyPart: 'Sparepart yang ditunggu',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -461,7 +462,12 @@ const source = {
         deactivate: 'Nonaktifkan karyawan',
         deactivateTitle: 'Nonaktifkan {name}?',
         deactivateBody:
-          'Karyawan ini tidak dapat masuk lagi, dan perubahannya yang belum disinkronkan akan ditolak. HP pribadinya juga diblokir dan datanya dihapus. Riwayat kerjanya tetap ada.',
+          'Karyawan ini tidak dapat masuk lagi. HP pribadinya juga diblokir dan datanya dihapus. Riwayat kerjanya tetap ada.',
+        deactivateUnsynced:
+          'Perangkat {devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek untuk Anda terima atau tolak.',
+        deactivateUnsyncedNever:
+          'Perangkat {devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek untuk Anda terima atau tolak.',
+        deviceList: '{first} dan {last}',
         deactivateConfirm: 'Nonaktifkan',
         inactiveBody: 'Tidak dapat masuk sampai diaktifkan kembali.',
         reactivate: 'Aktifkan kembali',
@@ -1403,6 +1409,10 @@ const source = {
         title: 'Permintaan persetujuan baru',
         body: 'Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat.',
       },
+      part: {
+        title: 'Sparepart sudah datang',
+        body: 'Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1477,6 +1487,7 @@ export const resources = {
           notifyDevice: 'Problems with store devices',
           notifySummary: 'Nightly store summary',
           notifyApproval: 'Requests from staff',
+          notifyPart: 'Parts you wait for',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -1886,7 +1897,12 @@ export const resources = {
           deactivate: 'Deactivate',
           deactivateTitle: 'Deactivate {name}?',
           deactivateBody:
-            'They can no longer sign in, and changes from their phone that haven’t been synced yet will be refused. Their work history stays. Their own phone is blocked too, and its data erased.',
+            'They can no longer sign in. Their own phone is blocked too and its data erased. Their work history stays.',
+          deactivateUnsynced:
+            'Device {devices} has not synced since {time}. Changes by {name} not yet synced there will go to Perlu dicek for you to accept or decline.',
+          deactivateUnsyncedNever:
+            'Device {devices} has never synced. Changes by {name} there will go to Perlu dicek for you to accept or decline.',
+          deviceList: '{first} and {last}',
           deactivateConfirm: 'Deactivate',
           inactiveBody: 'They can’t sign in until reactivated.',
           reactivate: 'Reactivate',
@@ -2841,6 +2857,7 @@ export const resources = {
           title: 'New approval request',
           body: 'A request is waiting for your decision. Tap to view.',
         },
+        part: { title: 'Part arrived', body: 'The part for your repair has arrived. Tap to view.' },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

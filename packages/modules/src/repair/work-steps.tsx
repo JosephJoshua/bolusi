@@ -5,6 +5,7 @@ import { formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import type { WorkPhotoStage } from './constants.js';
@@ -61,19 +62,39 @@ export function useWorkPhotos(ticketId: string, stage: WorkPhotoStage, onDone: (
   };
 }
 
-/** Parked waiting for parts, with what is awaited. */
+/** A part from the store's Barang that a servisan waits for, as it was picked. */
+export interface PickedPart {
+  readonly itemId: string;
+  readonly name: string;
+}
+
+/**
+ * Parked waiting for parts, with what is awaited and, for whoever reads the store's Barang, the part
+ * itself: its technician is told when it comes into stock.
+ */
 export function useWaitForParts(ticketId: string, onDone: () => void) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [note, setNote] = useState('');
+  const [part, setPart] = useState<PickedPart | null>(null);
+  const canPickPart = runtime.inventory?.hasPermission(INVENTORY_PERMISSION.read) === true;
   const submit = (): void => {
     void runner
-      .run(() => runtime.run('markWaitingForParts', { ticketId, note }))
+      .run(() => runtime.run('markWaitingForParts', { ticketId, note, part }))
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
-  return { runner, note, setNote, submit };
+  return {
+    runner,
+    note,
+    setNote,
+    part,
+    setPart,
+    canPickPart,
+    dirty: note.trim() !== '' || part !== null,
+    submit,
+  };
 }
 
 /** The phone is in the store again. A reason is required. */

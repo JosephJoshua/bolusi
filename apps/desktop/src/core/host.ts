@@ -99,6 +99,7 @@ import { systemClock } from '@bolusi/device/ports/clock';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import {
   SecretDbKeyStore,
+  heldDecisionsItem,
   SecretKeyStore,
   type SecretsPort,
 } from '@bolusi/device/ports/secret-keystores';
@@ -837,6 +838,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
           aead: nodeColumnAead,
           clock,
           databaseLocation: location,
+          heldDecisions: heldDecisionsItem(deps.secrets),
         }),
       wipeLocalData: async () => {
         await dbKeyStore.wipe();
@@ -1215,6 +1217,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'staff.updateRole': (userId: string, roleId: string, change: RoleChange) =>
       staffFor(userId).onUpdateRole(roleId, change),
     'staff.deleteRole': (userId: string, roleId: string) => staffFor(userId).onDeleteRole(roleId),
+    'staff.unsyncedDevices': (userId: string, memberId: string) =>
+      staffFor(userId).unsyncedDevices(memberId),
+    'heldWork.list': (userId: string) => staffFor(userId).heldWork.list(),
+    'heldWork.decide': (
+      userId: string,
+      group: Parameters<StaffControls['heldWork']['decide']>[0],
+      decision: 'accept' | 'decline',
+    ) => staffFor(userId).heldWork.decide(group, decision),
 
     // ── Perangkat (online only; the server's list and its revoke, as the signed-in owner) ───────
     'devices.list': (userId: string) => devicesFor(userId).load(),
@@ -1394,6 +1404,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'pay.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(payFor(userId).run)(knownName(payModule.commands, name), input, commandFrom(from)),
     'pay.staff': (userId: string) => payFor(userId).staff(),
+    'pay.formerStaff': (userId: string) => payFor(userId).formerStaff(),
     'pay.own': (userId: string, at: number) =>
       payFor(userId).own?.(at) ?? Promise.resolve({ ok: false, reason: 'failed' } as const),
     // Price categories and what each customer buys at.

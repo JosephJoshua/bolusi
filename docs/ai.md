@@ -130,8 +130,12 @@ switch is still checked. A cost above a total read clearly, or a nota dated more
 than two store days before the cost, raises a significant `money.nota_mismatch`
 conflict that carries what the nota says. Perlu dicek shows it on the phone and the
 PC as "Biaya tidak sesuai nota" with the nota photo, and the owner marks it checked.
-A cost below its nota (part of a shared nota) is not flagged. When the AI is down
-or the budget is spent the cost stays unchecked and is read on a later run.
+A cost below its nota (part of a shared nota) is not flagged. A nota whose total
+could not be read for sure, or not read at all, is flagged the same way with no
+total, and reads "Nota tidak terbaca". The Kas rule refuses a store cost whose
+nota photo (by media id or bytes) is already on another cost still standing. When
+the AI is down or the budget is spent the cost stays unchecked and is read on a
+later run.
 
 ## The assistant's catalog
 

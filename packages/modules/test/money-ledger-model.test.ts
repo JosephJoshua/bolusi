@@ -337,9 +337,12 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
       case 'count': {
         const at = drawers[s.drawer]!;
         const counted = Math.max(0, m.bal(at) + s.off);
-        const { entryId } = (await h.money('countCash', { counted, drawer: at }, owner)) as {
-          entryId: string;
-        };
+        // Seen up front, a count that is off says why (the form asks), so none is an open check.
+        const { entryId } = (await h.money(
+          'countCash',
+          { counted, drawer: at, note: 'Dihitung' },
+          owner,
+        )) as { entryId: string };
         m.counts.push({ id: entryId, drawer: at, counted, seq: m.seq, settled: false });
         const latest = (await h.moneyQuery('cashDrawer', { drawer: at, counts: 1 }, owner)).rows[0];
         expect(latest.counts[0], why).toMatchObject({

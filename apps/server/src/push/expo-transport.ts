@@ -10,7 +10,6 @@
 // FAIL CLOSED (task 134). Push has no honest no-op: a server that accepts `POST /v1/push/tokens`
 // (tasks 21/118) but never delivers is the exact defect this task removes. So an ABSENT token is
 // not a graceful "push off" — it throws here, at boot, from main.ts, before the server serves.
-// `SYSTEM_KEY_DIR` may be unset (detection off is a real v0 state); `EXPO_ACCESS_TOKEN` may not.
 import { ExpoPushSender, type PushTransport } from './expo-sender.js';
 import type { PushPort } from './port.js';
 import type { ServerConfig } from '../config.js';

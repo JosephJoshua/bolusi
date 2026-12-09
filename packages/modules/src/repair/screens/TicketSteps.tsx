@@ -78,6 +78,10 @@ import {
 import { useDiscardConfirm } from './discard.js';
 import { useRepairRuntime } from '../runtime.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
+import type { ItemRow } from '../../inventory/queries.js';
+import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
+import { PartSearchList } from '../../inventory/screens/UsedParts.js';
+import { usePartSearch } from '../../inventory/take-part.js';
 
 export interface StepProps {
   readonly chrome: RepairChrome;
@@ -186,22 +190,61 @@ export function WorkPhotosStep({
 
 // ── waiting for parts ─────────────────────────────────────────────────────────────────────
 
-/** "Waiting for parts", with an optional note of which part. */
+/**
+ * "Waiting for parts": what is awaited, and for whoever reads the store's Barang, the part itself,
+ * picked from the same list a part is taken from. Its technician is told when it comes in.
+ */
 export function WaitForPartsStep({
   chrome,
   ticketId,
   stale,
+  device,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.note.waitForParts',
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const { runner, note: text, setNote: setText, submit } = useWaitForParts(ticketId, onDone);
+}: StepProps & {
+  /** The phone being repaired: parts that fit it are offered first. */
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const bleed = useBleed();
+  const {
+    runner,
+    note: text,
+    setNote: setText,
+    part,
+    setPart,
+    canPickPart,
+    dirty,
+    submit,
+  } = useWaitForParts(ticketId, onDone);
+  const [picking, setPicking] = useState(false);
   const discard = useDiscardConfirm({
-    dirty: stale === null && text.trim() !== '',
+    dirty: stale === null && dirty,
     onRegisterDiscardGuard,
     testID,
   });
+  const inventory = runtime.inventory;
+
+  if (picking && inventory !== undefined) {
+    return (
+      <InventoryRuntimeProvider runtime={inventory}>
+        <AwaitedPartPicker
+          chrome={chrome}
+          device={device}
+          pickedId={part?.itemId ?? null}
+          onPick={(row) => {
+            setPart({ itemId: row.id, name: row.name });
+            setPicking(false);
+          }}
+          onCancel={() => setPicking(false)}
+          testID={`${testID}.pick`}
+        />
+      </InventoryRuntimeProvider>
+    );
+  }
 
   return (
     <FlowScreen
@@ -223,6 +266,76 @@ export function WaitForPartsStep({
         onChangeText={setText}
         multiline
         testID={`${testID}.text`}
+      />
+      {!canPickPart ? null : (
+        <View style={styles.awaitedPart} testID={`${testID}.part`}>
+          <Text style={styles.feeLabel}>{tn('repair.work.awaitedPartOptional')}</Text>
+          <Rows style={bleedMargins(bleed)}>
+            <ListRow
+              primaryText={part?.name ?? tn('repair.work.pickPart')}
+              emphasis={part !== null}
+              onPress={() => setPicking(true)}
+              showChevron
+              bleed={bleed}
+              testID={`${testID}.part.pick`}
+            />
+          </Rows>
+          {part === null ? null : (
+            <View style={styles.awaitedPartRemove}>
+              <TextButton
+                label={t('core.action.delete')}
+                tone="danger"
+                onPress={() => setPart(null)}
+                edge="start"
+                testID={`${testID}.part.remove`}
+              />
+            </View>
+          )}
+        </View>
+      )}
+    </FlowScreen>
+  );
+}
+
+/** The part a servisan waits for, picked from the store's spareparts; tapping one picks it. */
+function AwaitedPartPicker({
+  chrome,
+  device,
+  pickedId,
+  onPick,
+  onCancel,
+  testID,
+}: {
+  readonly chrome: RepairChrome;
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+  readonly pickedId: string | null;
+  readonly onPick: (row: ItemRow) => void;
+  readonly onCancel: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const search = usePartSearch(device);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.work.pickPart')}
+      onBack={onCancel}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <PartSearchList
+        search={search}
+        device={device}
+        pickedId={pickedId}
+        onPick={onPick}
+        onScanned={async (code) => {
+          search.setText(code);
+          const part = await search.partFor(code);
+          if (part !== null) onPick(part);
+        }}
+        onBack={onCancel}
+        testID={testID}
       />
     </FlowScreen>
   );
@@ -1327,4 +1440,6 @@ const styles = StyleSheet.create({
   // The caption and its link share one centre line; the link's text lines up with the box's right
   // edge, not its padded hit box, which may overhang the box's padding.
   feeLabel: { ...type.caption, color: color.textMuted },
+  awaitedPart: { marginTop: space.xl, gap: space.xs },
+  awaitedPartRemove: { flexDirection: 'row' },
 });

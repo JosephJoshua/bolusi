@@ -5,7 +5,7 @@ import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
@@ -78,17 +78,37 @@ function ReasonField({
 // ── Tutup kas ──────────────────────────────────────────────────────────────────────────────────
 
 /** Count the drawer; the difference shows before saving and is kept for an owner to settle. */
-export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Element {
-  const { runner, form, setForm, note, setNote, view, amount, noteMissing, submit, recount } =
-    useCashCount(onDone);
+export function CountCashDialog({
+  onDone,
+  onClose,
+  now,
+}: TaskProps & {
+  /** The page's clock: a check left open today is taken up again. */
+  readonly now: () => number;
+}): React.JSX.Element {
+  const {
+    runner,
+    form,
+    setForm,
+    note,
+    setNote,
+    view,
+    amount,
+    noteMissing,
+    submit,
+    dirty,
+    recount,
+  } = useCashCount(onDone, now);
   const testId = 'money.desk.count';
 
   return (
     <MoneyDialog
       title={tm('money.kas.count')}
-      description={tm(view.mayRecount ? 'money.count.recountHint' : 'money.count.hint')}
+      // A count taken up again shows its difference in the Selisih row; nothing above repeats it.
+      description={view.mayRecount ? undefined : tm('money.count.hint')}
       runner={runner}
-      dirty={form.counted !== '' || note.trim() !== ''}
+      // A check saved at Cek is on record: leaving loses only what was typed after it.
+      dirty={dirty}
       onClose={onClose}
       submitLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onSubmit={submit}
@@ -108,12 +128,20 @@ export function CountCashDialog({ onDone, onClose }: TaskProps): React.JSX.Eleme
       testId={testId}
     >
       {view.locked && amount !== null ? (
-        <AmountLine
-          label={tm('money.count.counted')}
-          value={formatMoney(amount)}
-          strong
-          testId={`${testId}.countedValue`}
-        />
+        <div className="flex flex-col gap-1">
+          <AmountLine
+            label={tm('money.count.counted')}
+            value={formatMoney(amount)}
+            strong
+            testId={`${testId}.countedValue`}
+          />
+          {/* Saved when it was checked: the figure stays as it was counted then. */}
+          {view.keptAt === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${testId}.keptAt`}>
+              {tm('money.count.keptAt', { time: formatTime(view.keptAt) })}
+            </p>
+          )}
+        </div>
       ) : (
         <AmountField
           label={tm('money.count.counted')}

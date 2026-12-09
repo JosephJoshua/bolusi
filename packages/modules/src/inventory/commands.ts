@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import {
   cleanTags,
@@ -567,15 +568,24 @@ export const usePartInput = z
   .strict();
 export type UsePartInput = z.input<typeof usePartInput>;
 
-/** A put-back says whether the part came back damaged: it then goes to Rusak, not stock. */
-export const putBackPartInput = usePartInput.extend({ rusak: z.boolean().default(false) }).strict();
+/**
+ * A put-back says whether the part came back damaged: it then goes to Rusak, not stock, with what
+ * was wrong with it, a note or a photo (rules.ts `requireRusakProof`).
+ */
+export const putBackPartInput = usePartInput
+  .extend({
+    rusak: z.boolean().default(false),
+    note: zOptionalText(MAX_NOTE),
+    photo: zMediaRef.nullable().default(null),
+  })
+  .strict();
 export type PutBackPartInput = z.input<typeof putBackPartInput>;
 
 function useOp(
   ctx: CommandContext,
   type: string,
   input: z.output<typeof usePartInput>,
-  rusak = false,
+  rusak: { readonly note: string | null; readonly photo: MediaRef | null } | null = null,
 ) {
   const movementId = ctx.newId();
   return {
@@ -588,7 +598,13 @@ function useOp(
           itemId: input.itemId,
           qty: input.qty,
           use: input.use,
-          ...(rusak ? { rusak: true } : {}),
+          ...(rusak === null
+            ? {}
+            : {
+                rusak: true,
+                ...(rusak.note === null ? {} : { note: rusak.note }),
+                ...(rusak.photo === null ? {} : { photo: rusak.photo }),
+              }),
         },
       }),
     ],
@@ -612,7 +628,12 @@ export function putBackPartHandler(
   input: z.output<typeof putBackPartInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<{ movementId: string }> {
-  return useOp(ctx, INVENTORY_OP.itemPutBack, input, input.rusak);
+  return useOp(
+    ctx,
+    INVENTORY_OP.itemPutBack,
+    input,
+    input.rusak ? { note: input.note, photo: input.photo } : null,
+  );
 }
 
 // ── Rusak ──────────────────────────────────────────────────────────────────────────────────────

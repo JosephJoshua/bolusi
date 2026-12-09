@@ -10,7 +10,7 @@
 // chunk-PUT rate limit 600/min/device, others 120/min/device.
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { isVideoMime, PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import { isVideoMime, MEDIA_READ_HEADER, PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
 import { personOfSession, worksAt } from '../auth/person-sessions.js';
 import { requireDevice } from '../auth/principal.js';
@@ -156,7 +156,7 @@ export function createMediaRouter(deps: ServerDeps) {
     db: Parameters<Parameters<typeof withTenant>[1]>[0],
     device: DevicePrincipal,
     token: string | undefined,
-  ): Promise<readonly string[]> => {
+  ): Promise<{ readonly held: readonly string[]; readonly extra: readonly string[] }> => {
     const personal = await db
       .selectFrom('devices')
       .select('personalUserId')
@@ -167,13 +167,11 @@ export function createMediaRouter(deps: ServerDeps) {
       personalUserId: personal?.personalUserId ?? null,
     };
     const held = await deviceReadSet(db, device.tenantId, readDevice, deps.readScope);
-    if (token === undefined) return held;
+    if (token === undefined) return { held, extra: [] };
     const person = await personOfSession(db, { token, device, now: deps.now() });
-    if (person === null) return held;
-    return [
-      ...held,
-      ...(await personExtraReadSet(db, device.tenantId, readDevice, person, deps.readScope)),
-    ];
+    if (person === null) return { held, extra: [] };
+    const extra = await personExtraReadSet(db, device.tenantId, readDevice, person, deps.readScope);
+    return { held, extra: [...extra] };
   };
 
   /**
@@ -570,32 +568,49 @@ export function createMediaRouter(deps: ServerDeps) {
             return null;
           }
           const token = c.req.header(PERSON_SESSION_HEADER);
-          // Another store's photo only for a person visiting it, as they read it there.
-          const visiting = media.storeId !== null && media.storeId !== device.storeId;
-          const readSet = visiting
-            ? await visitorReadSet(db, device, token, media.storeId as string)
-            : await readerReadSet(db, device, token);
-          if (visiting && readSet.length === 0) return null;
+          // Another store's photo only for a person visiting it, as they read it there; it is the
+          // person's read, not the device's.
+          if (media.storeId !== null && media.storeId !== device.storeId) {
+            const visitReads = await visitorReadSet(db, device, token, media.storeId);
+            if (visitReads.length === 0) return null;
+            if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet: visitReads }))) {
+              return null;
+            }
+            return { media, person: true };
+          }
+          const reads = await readerReadSet(db, device, token);
+          if (await mayReadMedia(db, deps.readScope, media, { ...device, readSet: reads.held })) {
+            return { media, person: false };
+          }
+          if (reads.extra.length === 0) return null;
+          const readSet = [...reads.held, ...reads.extra];
           if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))) {
             return null;
           }
-          return media;
+          return { media, person: true };
         });
         if (found === null) return renderMediaError(c, 'MEDIA_NOT_FOUND');
+        const { media } = found;
+        // Only the person's session let the device have it: it must not stay on the device's disk
+        // once they leave (device media/remote-cache.ts), nor in an HTTP cache.
+        if (found.person) c.header(MEDIA_READ_HEADER, 'person');
 
-        const etag = `"${found.sha256}"`;
+        const etag = `"${media.sha256}"`;
         c.header('ETag', etag);
-        c.header('Cache-Control', 'private, max-age=31536000, immutable');
+        c.header(
+          'Cache-Control',
+          found.person ? 'no-store' : 'private, max-age=31536000, immutable',
+        );
         if (c.req.header('If-None-Match') === etag) return c.body(null, 304);
 
         let bytes: Uint8Array;
         try {
-          bytes = await streamToBytes(await blobStore.getStream(found.storageKey as string));
+          bytes = await streamToBytes(await blobStore.getStream(media.storageKey as string));
         } catch {
           return renderMediaError(c, 'STORAGE_ERROR');
         }
-        c.header('Content-Type', found.mimeType);
-        c.header('Content-Length', String(Number(found.byteSize)));
+        c.header('Content-Type', media.mimeType);
+        c.header('Content-Length', String(Number(media.byteSize)));
         // streamToBytes returns a fresh, exact-size Uint8Array, so its backing buffer IS the file
         // bytes (c.body takes ArrayBuffer, not a view).
         return c.body(bytes.buffer as ArrayBuffer);

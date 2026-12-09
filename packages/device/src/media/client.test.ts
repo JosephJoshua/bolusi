@@ -16,7 +16,7 @@
 // expo-background-task run here. There is no Android device and no iOS device on this
 // infrastructure (D12/D13). The native adapters are type-checked against the installed SDK 57
 // declarations and unexecuted.
-import { createUuidV7Generator, type MediaTransportPort } from '@bolusi/core';
+import { createUuidV7Generator } from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { noblePort, nodeColumnAead } from '@bolusi/test-support';
 import { sql } from 'kysely';
@@ -84,7 +84,7 @@ function buildRig(overrides: Partial<MediaClientDeps> = {}): Rig {
 
   // THE REAL ADAPTER (transport.ts), over the fake socket. Everything api/03 §3 says about URLs,
   // the bearer header, the octet-stream body and the api/00 §7 envelope is exercised here.
-  const transport: MediaTransportPort = createFetchMediaTransport({
+  const transport = createFetchMediaTransport({
     baseUrl: BASE_URL,
     deviceToken: () => Promise.resolve('bdt_test'),
     fetchImpl: server.fetch,

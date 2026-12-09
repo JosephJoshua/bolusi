@@ -7,7 +7,9 @@ import {
   type StaffAdminPort,
   type StaffDirectory,
   type StaffDraft,
+  type UnsyncedDevice,
 } from '@bolusi/core';
+import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 
 /** What "Karyawan" needs from the composition root: reads and server-backed changes. */
 export interface StaffControls {
@@ -32,6 +34,19 @@ export interface StaffControls {
   ) => Promise<{ readonly roleId: string }>;
   readonly onUpdateRole: (roleId: string, change: RoleChange) => Promise<void>;
   readonly onDeleteRole: (roleId: string) => Promise<void>;
+  /** Before deactivating someone: store devices that may still hold their unsent work. */
+  readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
+  /** Work of people who have since left, waiting in Perlu dicek, and the owner's answer to it. */
+  readonly heldWork: HeldWorkControls;
+}
+
+/** Perlu dicek's "Catatan dari staf nonaktif": the server's list, and taking in or turning down. */
+export interface HeldWorkControls {
+  readonly list: () => Promise<readonly HeldWorkGroup[]>;
+  readonly decide: (
+    group: Pick<HeldWorkGroup, 'deviceId' | 'userId' | 'storeId'>,
+    decision: 'accept' | 'decline',
+  ) => Promise<HeldWorkDecided>;
 }
 
 /** What the role editor changes about a role; anything left out stays. */
@@ -96,5 +111,19 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       ),
     onDeleteRole: async (roleId) =>
       thenRefresh(deps.port.deleteRole({ actingUserId: context().actingUserId, roleId })),
+    unsyncedDevices: async (userId) =>
+      deps.port.unsyncedDevices({ actingUserId: context().actingUserId, userId }),
+    heldWork: {
+      list: async () => deps.port.heldWork({ actingUserId: context().actingUserId }),
+      // Taken-in changes arrive by sync like any other; the server pokes the store's devices.
+      decide: async (group, decision) =>
+        deps.port.decideHeldWork({
+          actingUserId: context().actingUserId,
+          deviceId: group.deviceId,
+          userId: group.userId,
+          storeId: group.storeId,
+          decision,
+        }),
+    },
   };
 }

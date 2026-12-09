@@ -85,6 +85,8 @@ export const ICON_GLYPHS = Object.freeze({
   store: 'storefront-outline',
   /** Settings: staff (PIN karyawan). */
   staff: 'account-group-outline',
+  /** Someone no longer active at the store (Gaji keeps them while their pay is settled). */
+  former: 'account-off-outline',
   /** Settings: a business list someone edits (intake options). */
   list: 'format-list-bulleted',
   /** Settings: a money setting (cancel fees). */

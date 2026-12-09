@@ -21,6 +21,7 @@ import {
   INVENTORY_CATEGORY_ENTITY,
   INVENTORY_ITEM_ENTITY,
   INVENTORY_MOVEMENT_ENTITY,
+  INVENTORY_OP,
   INVENTORY_PERMISSION,
   placeQty,
   type RecordedWithStockSourceKind,
@@ -420,9 +421,28 @@ export function itemTakenRule(targets: PartUseTargets): Rule {
   };
 }
 
+interface RusakProof {
+  readonly rusak?: true;
+  readonly note?: string;
+  readonly photo?: unknown;
+}
+
+/**
+ * A part put back damaged says what was wrong with it: a note or a photo, for the owner to check in
+ * Perlu dicek (owner decision 2026-12-09). A Manajer's `stock_damaged` always carries its note.
+ */
+export function requireRusakProof(payload: RusakProof): void {
+  if (payload.rusak !== true || payload.note !== undefined || payload.photo !== undefined) return;
+  throw refuse('rusakNeedsProof', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'note', issue: 'a damaged part needs a note or a photo' },
+  });
+}
+
 export function itemPutBackRule(targets: PartUseTargets): Rule {
   return async (op, ctx) => {
     await requireFreshMovement(ctx.db, op);
+    requireRusakProof(payloadOf<RusakProof>(op));
     const payload = payloadOf<UsePayload>(op);
     // An archived part can still come back: it was taken before it left the list.
     await requirePart(ctx.db, op, payload.itemId);
@@ -1031,4 +1051,13 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
       await requireInRusak(ctx.db, op, { ...payload, at: op.timestamp, id: op.entityId });
     }
   };
+}
+
+/**
+ * Whether a change puts parts into Rusak by hand: a Manajer setting damaged parts aside, or a
+ * technician putting a part back damaged. Each is flagged for the owner ("Masuk Rusak").
+ */
+export function movesIntoRusak(op: Pick<SignedOperation, 'type' | 'payload'>): boolean {
+  if (op.type === INVENTORY_OP.movedToRusak) return true;
+  return op.type === INVENTORY_OP.itemPutBack && (op.payload as RusakProof).rusak === true;
 }

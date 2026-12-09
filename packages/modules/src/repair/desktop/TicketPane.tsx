@@ -122,6 +122,7 @@ import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedParts.js';
 import { ti } from '../../inventory/i18n.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
+import { awaitedPart } from '../awaited-part.js';
 import { CatalogPhoto, DeviceSpecs, StatusChip, photoLabels, usePhotoState } from './parts.js';
 import {
   AssignDialog,
@@ -647,6 +648,14 @@ export function TicketPane({
             wide
             testId="repair.desk.ticket.technician"
           />
+          {awaitedPart(row) === null ? null : (
+            <Fact
+              label={tn('repair.work.awaitedPart')}
+              value={awaitedPart(row)?.name ?? ''}
+              wide
+              testId="repair.desk.ticket.awaitedPart"
+            />
+          )}
           {row.estimatedReadyAt === null ? null : (
             <Fact
               label={tn('repair.ticket.readyBy')}
@@ -1091,6 +1100,9 @@ export function TicketPane({
         return (
           <WaitForPartsDialog
             {...common}
+            device={
+              row === undefined ? undefined : { brand: row.deviceBrand, model: row.deviceModel }
+            }
             onDone={() => {
               closeStep();
               changed(tn('repair.done.waitForParts'), 'repair.work_paused');

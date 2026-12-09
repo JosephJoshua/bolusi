@@ -32,6 +32,7 @@ import {
   Percent,
   Plus,
   Users,
+  UserX,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -325,7 +326,20 @@ function payColumns(can: PayAbilities): Column[] {
       meta: { track: 'minmax(180px, 320px)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+          {row.former ? (
+            // Someone who left is marked beside their name; the chip wraps under a long one.
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <OverflowText
+                text={row.person.name}
+                className="min-w-0 text-body font-semibold text-text"
+              />
+              <span className="flex" data-testid={`pay.desk.table.former.${row.person.id}`}>
+                <Chip label={tpay('pay.board.former')} icon={UserX} />
+              </span>
+            </span>
+          ) : (
+            <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+          )}
           {row.paidThisMonth ? (
             <span className="mt-1 flex" data-testid={`pay.desk.table.paid.${row.person.id}`}>
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />
@@ -435,10 +449,8 @@ function PersonPane({
   readonly notice: string | null;
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
-  const { pay, can, name, waiting, offersKasbon, withdraw, askWithdraw } = usePersonPay(
-    userId,
-    now,
-  );
+  const { pay, can, name, former, setsTerms, waiting, offersKasbon, withdraw, askWithdraw } =
+    usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
@@ -484,7 +496,14 @@ function PersonPane({
     >
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 text-title font-bold text-text">{title}</h2>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="min-w-0 text-title font-bold text-text">{title}</h2>
+            {former ? (
+              <span className="flex" data-testid={`${testId}.former`}>
+                <Chip label={tpay('pay.board.former')} icon={UserX} />
+              </span>
+            ) : null}
+          </div>
           {more.length === 0 ? null : (
             <Menu
               trigger={
@@ -582,7 +601,7 @@ function PersonPane({
                 {statement === null ? null : (
                   <Summary
                     statement={statement}
-                    onTerms={can.manage ? () => setTask({ kind: 'terms', statement }) : undefined}
+                    onTerms={setsTerms ? () => setTask({ kind: 'terms', statement }) : undefined}
                     testId={testId}
                   />
                 )}
@@ -845,18 +864,31 @@ function KasbonHistory({
   // Nothing to read until a first kasbon, unless this is where one is given.
   if ((hideEmpty || onKasbon === undefined) && lines.length === 0 && kasbon.balance === 0)
     return null;
+  const repay = kasbon.balance > 0 && onRepay !== undefined;
   return (
     <Section
       title={tpay('pay.person.kasbonTitle')}
+      // The section's moves sit at the end of its title, so the facts under it keep their grid.
       action={
-        onKasbon === undefined ? undefined : (
-          <Button
-            label={tpay('pay.board.giveKasbon')}
-            variant="text"
-            className="-mr-3"
-            onClick={onKasbon}
-            data-testid={`${testId}.give`}
-          />
+        onKasbon === undefined && !repay ? undefined : (
+          <span className="-mr-3 flex items-center gap-1">
+            {repay ? (
+              <Button
+                label={tpay('pay.person.repay')}
+                variant="text"
+                onClick={onRepay}
+                data-testid={`${testId}.repay`}
+              />
+            ) : null}
+            {onKasbon === undefined ? null : (
+              <Button
+                label={tpay('pay.board.giveKasbon')}
+                variant="text"
+                onClick={onKasbon}
+                data-testid={`${testId}.give`}
+              />
+            )}
+          </span>
         )
       }
       testId={testId}
@@ -867,31 +899,20 @@ function KasbonHistory({
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-            <FactGrid>
+          {/* Two columns across the pane, as on the phone. */}
+          <FactGrid>
+            <Fact
+              label={tpay('pay.person.kasbon')}
+              value={formatMoney(kasbon.balance)}
+              testId={`${testId}.balance`}
+            />
+            {kasbon.balance > 0 ? (
               <Fact
-                label={tpay('pay.person.kasbon')}
-                value={formatMoney(kasbon.balance)}
-                action={
-                  kasbon.balance > 0 && onRepay !== undefined ? (
-                    <Button
-                      label={tpay('pay.person.repay')}
-                      variant="text"
-                      onClick={onRepay}
-                      data-testid={`${testId}.repay`}
-                    />
-                  ) : null
-                }
-                testId={`${testId}.balance`}
+                label={tpay('pay.person.installment')}
+                value={formatMoney(kasbon.installment)}
               />
-              {kasbon.balance > 0 ? (
-                <Fact
-                  label={tpay('pay.person.installment')}
-                  value={formatMoney(kasbon.installment)}
-                />
-              ) : null}
-            </FactGrid>
-          </div>
+            ) : null}
+          </FactGrid>
           {lines.length === 0 ? null : (
             <ul data-testid={`${testId}.lines`}>
               {lines.map((line) =>

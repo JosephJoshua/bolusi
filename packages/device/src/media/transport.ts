@@ -20,7 +20,7 @@ import {
   type MediaStatusResponse,
   type MediaTransportPort,
 } from '@bolusi/core';
-import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
+import { MEDIA_READ_HEADER, PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
 export interface MediaTransportConfig {
   /** Base URL of the server, no trailing slash (e.g. `https://api.example.com`). */
@@ -67,8 +67,19 @@ async function toTransportError(response: Response): Promise<MediaTransportError
   return new MediaTransportError(message, { code, status: response.status, missingChunks });
 }
 
-export function createFetchMediaTransport(config: MediaTransportConfig): MediaTransportPort {
+/** The media transport, which also says which downloads only the signed-in person may have. */
+export interface MediaClientTransport extends MediaTransportPort {
+  /**
+   * Whether the last download of `mediaId` was let through only by the signed-in person's session
+   * (the server says so): it is shown from memory and never written to the device's cache.
+   */
+  personRead(mediaId: string): boolean;
+}
+
+export function createFetchMediaTransport(config: MediaTransportConfig): MediaClientTransport {
   const doFetch = config.fetchImpl ?? fetch;
+  /** Ids whose last download only the person's session allowed. */
+  const personReads = new Set<string>();
 
   async function authHeaders(): Promise<Record<string, string>> {
     const token = await config.deviceToken();
@@ -148,8 +159,15 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaTr
         },
       });
       if (!response.ok) throw await toTransportError(response);
+      if (person !== null && response.headers.get(MEDIA_READ_HEADER) === 'person') {
+        personReads.add(mediaId);
+      } else {
+        personReads.delete(mediaId);
+      }
       return new Uint8Array(await response.arrayBuffer());
     },
+
+    personRead: (mediaId) => personReads.has(mediaId),
 
     /**
      * api/03 §3.5's `ETag: "<sha256>"` + `If-None-Match ⇒ 304`, as the question the drain asks.

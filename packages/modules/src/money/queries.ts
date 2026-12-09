@@ -15,9 +15,11 @@ import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolu
 import type { MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
+  DEPOSIT_SETTLING_KINDS,
   CATEGORY_KINDS,
   DRAWER_KIND,
   MONEY_PERMISSION,
+  PAYOUT_KINDS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
   type EntryKind,
@@ -28,6 +30,7 @@ import {
   type PaymentProvider,
 } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
+import type { MoneyPayoutSources } from './payouts.js';
 import {
   accountVisibleTo,
   cashedOut,
@@ -162,7 +165,14 @@ export interface MoneyEntryRow {
   readonly id: string;
   readonly kind: EntryKind;
   readonly account: string | null;
+  /** 0 where `amountHidden`. */
   readonly amount: number;
+  /**
+   * A month's pay read by someone who may not see what one person was paid (`readsAmount`, money
+   * payouts.ts): `amount` is 0, and Kas names the record without one. Never set on a sum the drawer's
+   * figure needs: those are read from the ledger's lines.
+   */
+  readonly amountHidden: boolean;
   readonly subKind: CashMoveKind | null;
   readonly reference: string | null;
   readonly reason: string | null;
@@ -178,6 +188,13 @@ export interface MoneyEntryRow {
   readonly receipt: MediaRef | null;
   /** A cash count counted blind and again: the first figure checked; null for everything else. */
   readonly firstCounted: number | null;
+  /** A cash count saved after a blind check: the count saved at that check; null otherwise. */
+  readonly checkedCount: string | null;
+  /**
+   * A cash count's difference from what the drawer should have held (short below zero). Only for
+   * whoever sees the drawer's figure (`seesExpected`); absent for everyone else and other records.
+   */
+  readonly countDifference?: number;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -229,6 +246,7 @@ function entryRow(
     kind: row['kind'] as EntryKind,
     account: (row['account'] as string | null) ?? null,
     amount: Number(row['amount']),
+    amountHidden: false,
     subKind: (row['subKind'] as CashMoveKind | null) ?? null,
     reference: (row['reference'] as string | null) ?? null,
     reason: (row['reason'] as string | null) ?? null,
@@ -239,6 +257,8 @@ function entryRow(
     category: (row['category'] as string | null) ?? null,
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
+    checkedCount:
+      row['kind'] === 'cash_counted' ? ((row['relatedEntryId'] as string | null) ?? null) : null,
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -328,6 +348,8 @@ export interface CashCountRow {
   readonly settled: number;
   /** Counted blind and again: the first figure checked against the drawer; null otherwise. */
   readonly firstCounted: number | null;
+  /** The blind count saved at its check that this one follows; null for any other count. */
+  readonly checkedCount: string | null;
 }
 
 export interface CashDrawer {
@@ -437,6 +459,7 @@ async function cashDrawerHandler(
       countedAt: Number(count.createdAt),
       settled,
       firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
+      checkedCount: count.relatedEntryId,
     });
   }
   return {
@@ -831,18 +854,58 @@ async function moneyEntriesHandler(
     sort: ENTRIES_SORT,
     cursorValues: (last) => [Number(last.createdAt), last.id],
   });
-  return {
-    rows: await entryRows(qctx, rows),
-    nextCursor,
-  };
+  const entries = await entryRows(qctx, rows);
+  // A count's difference shows the drawer's figure at that moment: only to those who see it.
+  const seesDrawer =
+    qctx.hasPermission(MONEY_PERMISSION.adjustCash) ||
+    qctx.hasPermission(MONEY_PERMISSION.voidPayment);
+  const withDifference: MoneyEntryRow[] = [];
+  for (const entry of entries) {
+    if (!seesDrawer || entry.kind !== 'cash_counted') {
+      withDifference.push(entry);
+      continue;
+    }
+    const expected = await countExpected(qctx.db, storeOf(qctx), entry.drawer ?? CASH_ACCOUNT, {
+      id: entry.id,
+      createdAt: entry.createdAt,
+    });
+    withDifference.push({ ...entry, countDifference: entry.amount - expected });
+  }
+  return { rows: withDifference, nextCursor };
 }
 
-export const moneyEntriesQuery = {
-  name: 'moneyEntries',
-  permission: MONEY_PERMISSION.read,
-  input: moneyEntriesInput,
-  handler: moneyEntriesHandler,
-} as const;
+/**
+ * The day's records for Kas. A payout whose amount is not this reader's (a month's pay without
+ * `pay.read`, `MoneyPayoutSource.readsAmount`) comes without it, so no screen or sheet can show it.
+ */
+export function createMoneyEntriesQuery(payouts: MoneyPayoutSources) {
+  const hiddenKinds = (qctx: Qctx): ReadonlySet<string> =>
+    new Set(
+      PAYOUT_KINDS.filter((kind) => {
+        const reads = payouts[kind].readsAmount;
+        return reads !== undefined && !qctx.hasPermission(reads);
+      }),
+    );
+  return {
+    name: 'moneyEntries',
+    permission: MONEY_PERMISSION.read,
+    input: moneyEntriesInput,
+    handler: async (
+      input: z.output<typeof moneyEntriesInput>,
+      qctx: Qctx,
+    ): Promise<QueryPage<MoneyEntryRow>> => {
+      const page = await moneyEntriesHandler(input, qctx);
+      const hidden = hiddenKinds(qctx);
+      if (hidden.size === 0) return page;
+      return {
+        ...page,
+        rows: page.rows.map((row) =>
+          hidden.has(row.kind) ? { ...row, amount: 0, amountHidden: true } : row,
+        ),
+      };
+    },
+  } as const;
+}
 
 // ── paymentChecks (non-cash payments taken by hand, to tick off against the statement) ─────────
 //
@@ -895,6 +958,20 @@ async function paymentChecksHandler(
       ),
     )
     .where('provider', 'is', null)
+    // A deposit found missing and settled as a kasbon or a loss waits on nobody now.
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('moneyEntries as s')
+            .select('s.id')
+            .whereRef('s.relatedEntryId', '=', 'moneyEntries.id')
+            .whereRef('s.storeId', '=', 'moneyEntries.storeId')
+            .where('s.kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+            .where('s.voidedAt', 'is', null),
+        ),
+      ),
+    )
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
   if (input.matchedSince !== undefined) {

@@ -1,6 +1,7 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { formatDate, formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
 import {
@@ -16,6 +17,7 @@ import {
   type CashMoveKind,
   type CategoryKind,
 } from './constants.js';
+import { isOpenCheck } from './count-checks.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -29,11 +31,12 @@ import type {
   PaymentAccountRow,
 } from './queries.js';
 
-/** Local midnight of the day `now` falls in: "today" is the store's day, not UTC's. */
+/**
+ * The start of the store day `now` falls in (WIT, `storeDayBounds`): "today" is the store's day,
+ * the one the server's limits and the evening summary count, whatever zone this device is set to.
+ */
 export function dayStart(now: number): number {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  return day.getTime();
+  return storeDayBounds(now).start;
 }
 
 /**
@@ -63,20 +66,44 @@ export function drawerSourceLine(
   return tm(several ? 'money.cashOut.fromMain' : 'money.cashOut.fromCash');
 }
 
-/** A method's name, also for one switched off since: past money keeps the name it came in by. */
+/**
+ * The ledger's own accounts a record can name as where money went or came from, none of them money
+ * in hand: kasbon taken off a payout, or written off by an owner.
+ */
+const SYSTEM_ACCOUNT_LABEL: Readonly<Record<string, MoneyKey>> = {
+  [SYSTEM_ACCOUNT.ownerCapital]: 'money.method.ownerFunds',
+  [SYSTEM_ACCOUNT.salaries]: 'money.method.fromSalary',
+  [SYSTEM_ACCOUNT.expense]: 'money.method.writtenOff',
+};
+
+/** Whether a kasbon repayment moved no money: taken off pay, or written off by an owner. */
+export function settledWithoutMoney(entry: Pick<MoneyEntryRow, 'kind' | 'account'>): boolean {
+  return (
+    entry.kind === 'kasbon_settled' &&
+    (entry.account === SYSTEM_ACCOUNT.salaries || entry.account === SYSTEM_ACCOUNT.expense)
+  );
+}
+
+/**
+ * A method's name, also for one switched off since: past money keeps the name it came in by. Never
+ * an id: an account this device does not know reads "Akun lain".
+ */
 export function accountLabel(
   account: string,
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
 ): string {
-  if (account === SYSTEM_ACCOUNT.ownerCapital) return tm('money.method.ownerFunds');
+  const system = SYSTEM_ACCOUNT_LABEL[account];
+  if (system !== undefined) return tm(system);
   // Cash names its drawer only where the store keeps more than one.
   const drawer = drawers.find((row) => row.ref === account);
   if (drawer !== undefined && drawers.length > 1) {
     return tm('money.method.cashIn', { drawer: drawer.name ?? tm('money.drawer.main') });
   }
   if (account === CASH_ACCOUNT || drawer !== undefined) return tm('money.method.cash');
-  return accounts.find((row) => `account:${row.id}` === account)?.name ?? account;
+  return (
+    accounts.find((row) => `account:${row.id}` === account)?.name ?? tm('money.method.otherAccount')
+  );
 }
 
 export interface MethodTotal {
@@ -211,6 +238,7 @@ export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
   kasbon_granted: 'money.kas.kasbonGranted',
   kasbon_settled: 'money.kas.kasbonSettled',
   salary_paid: 'money.kas.salaryPaid',
+  supplier_refunded: 'money.kas.supplierRefunded',
 };
 
 const isPayout = (kind: string): kind is PayoutKind =>
@@ -222,8 +250,11 @@ export interface DrawerMove {
   readonly label: MoneyKey;
   /** A cost's or other income's category, or the other drawer of a move between drawers. */
   readonly about: string | null;
-  /** What it did to the drawer: positive in, negative out. */
-  readonly delta: number;
+  /**
+   * What it did to the drawer: positive in, negative out. Null for an amount this reader may not
+   * see (a month's pay, `MoneyEntryRow.amountHidden`): the row names it without a figure.
+   */
+  readonly delta: number | null;
 }
 
 /**
@@ -269,7 +300,11 @@ function drawerMove(
       entry,
       label: PAYOUT_LABEL[entry.kind],
       about: null,
-      delta: PAYOUT_DIRECTION[entry.kind] === 'out' ? -entry.amount : entry.amount,
+      delta: entry.amountHidden
+        ? null
+        : PAYOUT_DIRECTION[entry.kind] === 'out'
+          ? -entry.amount
+          : entry.amount,
     };
   }
   return null;
@@ -423,6 +458,7 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   payment_received: 'money.opType.paymentReceived',
   refund_paid: 'money.opType.refundPaid',
   cash_counted: 'money.opType.cashCounted',
+  deposit_loss_recorded: 'money.kas.depositLoss',
 };
 
 export interface HistoryLine {
@@ -433,12 +469,22 @@ export interface HistoryLine {
    * instead.
    */
   readonly details: readonly string[];
+  /**
+   * How far a count was off, in words ("Kurang Rp 198.000"), for whoever sees that figure: a line
+   * of its own in warning colour, danger when money is short. Null when it was exact or not shown.
+   */
+  readonly difference: { readonly text: string; readonly tone: 'danger' | 'warning' } | null;
   /** A count counted again: the figure first checked, labelled, for a line of its own. */
   readonly firstCount: string | null;
-  /** Signed for the drawer's moves and refunds, as the amount reads. */
+  /** Signed for the drawer's moves and refunds, as the amount reads; empty where it is hidden. */
   readonly amount: string;
-  /** The same amount as a number. */
-  readonly signed: number;
+  /** The same amount as a number; null for one this reader may not see (`amountHidden`). */
+  readonly signed: number | null;
+  /**
+   * No money moved (a drawer count, kasbon taken off pay or written off): drawn plain, never as
+   * money in, and left out of what came in.
+   */
+  readonly neutral: boolean;
   readonly voided: boolean;
 }
 
@@ -471,6 +517,29 @@ export function countedLine(countedAt: number, countedBy: string | null): string
   return joinFactsWhole([formatDateTime(countedAt), countedBy ?? '']);
 }
 
+/**
+ * The day's records as Riwayat lists them. A blind count saved at its check and then followed by
+ * the count saved after it is one closing: the later count stands for both and names the first
+ * figure ("Hitungan pertama"), so the check is not listed again. Whoever counts blind does not see
+ * a count's difference.
+ */
+export function historyRecords(
+  rows: readonly MoneyEntryRow[],
+  seesDrawer: boolean,
+): MoneyEntryRow[] {
+  const followed = new Set(
+    rows.flatMap((row) => (row.checkedCount === null ? [] : [row.checkedCount])),
+  );
+  return rows
+    .filter((row) => !(row.kind === 'cash_counted' && followed.has(row.id)))
+    .map((row) => {
+      if (seesDrawer || row.countDifference === undefined) return row;
+      const rest = { ...row };
+      delete rest.countDifference;
+      return rest;
+    });
+}
+
 /** One record as the history lists it. */
 export function historyLine(
   entry: MoneyEntryRow,
@@ -493,7 +562,9 @@ export function historyLine(
   const method =
     entry.account === null ||
     !(
-      ['payment_received', 'refund_paid', 'cash_moved'].includes(entry.kind) || isPayout(entry.kind)
+      ['payment_received', 'refund_paid', 'cash_moved', 'deposit_loss_recorded'].includes(
+        entry.kind,
+      ) || isPayout(entry.kind)
     )
       ? null
       : accountLabel(entry.account, accounts, drawers);
@@ -503,14 +574,22 @@ export function historyLine(
     entry.drawer === null || drawers.length < 2
       ? null
       : accountLabel(entry.drawer, accounts, drawers);
-  const signed =
-    move !== null
+  // Kasbon taken off pay or written off moved no money: it reads as it is, neither in nor out.
+  // A month's pay whose amount is not this reader's reads as "Gaji" alone.
+  const signed = entry.amountHidden
+    ? null
+    : move !== null
       ? move.delta
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||
-          entry.kind === 'charge_reduced'
+          entry.kind === 'charge_reduced' ||
+          entry.kind === 'deposit_loss_recorded'
         ? -entry.amount
         : entry.amount;
+  // A count is a figure read off the drawer, not money that moved.
+  const neutral =
+    signed === null ||
+    (move === null && (settledWithoutMoney(entry) || entry.kind === 'cash_counted'));
   return {
     label,
     details: [
@@ -524,14 +603,25 @@ export function historyLine(
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
           : reasonText(entry.reason),
+      // A count that came out exact says so among its facts; one that was off has its own line.
+      entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
       // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
       entry.aiDrafted ? tm('money.history.fromAi') : null,
     ].filter((part): part is string => part !== null && part !== ''),
-    // A blind count counted again keeps the figure first checked, for the owner.
+    // How far the count was off what the drawer should have held, for whoever sees that figure.
+    difference:
+      entry.countDifference === undefined || entry.countDifference === 0
+        ? null
+        : {
+            text: differenceText(entry.countDifference),
+            tone: entry.countDifference < 0 ? 'danger' : 'warning',
+          },
+    // A blind count counted again keeps the figure first checked, for whoever reads Riwayat.
     firstCount: firstCountLine(entry.firstCounted),
-    amount: formatMoney(signed),
+    amount: signed === null ? '' : formatMoney(signed),
     signed,
+    neutral,
     voided,
   };
 }
@@ -788,15 +878,23 @@ export interface CashCountForm {
   readonly checked: boolean;
   /** Blind counts only: counted again once already, so no second recount is offered. */
   readonly recounted: boolean;
-  /** Blind counts only: the first figure checked, kept with the count once it is counted again. */
-  readonly firstCounted: number | null;
+  /**
+   * The count saved when it was checked (blind), which the count saved next follows; also one
+   * left open earlier today and taken up again. Null before any check.
+   */
+  readonly check: {
+    readonly id: string;
+    readonly counted: number;
+    /** When the check was saved. */
+    readonly at: number;
+  } | null;
 }
 
 export const NEW_CASH_COUNT: CashCountForm = {
   counted: '',
   checked: false,
   recounted: false,
-  firstCounted: null,
+  check: null,
 };
 
 export interface CashCountView {
@@ -813,6 +911,11 @@ export interface CashCountView {
   readonly mayRecount: boolean;
   /** Saving a count that is off needs a reason in its note, for the owner who settles it. */
   readonly noteRequired: boolean;
+  /**
+   * The amount shown is the count saved at its check, kept as it is: when that was. Null while
+   * typing and for a recount, which is saved only next.
+   */
+  readonly keptAt: number | null;
 }
 
 /**
@@ -838,15 +941,64 @@ export function cashCountView(
     locked: blind && form.checked,
     mayRecount: blind && form.checked && !form.recounted && off,
     noteRequired: off && !(blind && !form.checked),
+    keptAt: blind && form.checked && !form.recounted ? (form.check?.at ?? null) : null,
   };
 }
 
 /**
  * Counting once more: the amount goes, and the drawer's figure hides again until it is checked.
- * The figure first checked stays on the form, so the owner sees it beside the final count.
+ * The check stays on the form, so the count saved next keeps its figure for the owner.
  */
 export function recountCash(form: CashCountForm): CashCountForm {
-  return { counted: '', checked: false, recounted: true, firstCounted: rupiah(form.counted) };
+  return { counted: '', checked: false, recounted: true, check: form.check };
+}
+
+/**
+ * The count form taken up where it was left: a check of this drawer still open today (saved at
+ * Cek, off, with no count after it) opens as checked, its figure shown, to count again or explain.
+ * Null when there is none, so the form starts empty. `counts` newest first, as `cashDrawer` lists them.
+ */
+export function resumeCount(counts: readonly CashCountRow[], now: number): CashCountForm | null {
+  const latest = counts[0];
+  if (latest === undefined) return null;
+  const open = isOpenCheck(
+    {
+      note: latest.note,
+      firstCounted: latest.firstCounted,
+      checkedCount: latest.checkedCount,
+      difference: latest.difference,
+      settled: latest.settled !== 0,
+      createdAt: latest.countedAt,
+    },
+    now,
+  );
+  return open
+    ? {
+        counted: String(latest.counted),
+        checked: true,
+        recounted: false,
+        check: { id: latest.id, counted: latest.counted, at: latest.countedAt },
+      }
+    : null;
+}
+
+/**
+ * What the count saved for a form carries: the check it follows, and that check's figure where the
+ * final count differs from it. Null when nothing is left to save: a check that came out as it
+ * stands, with nothing typed beside it.
+ */
+export function countToSave(
+  form: CashCountForm,
+  amount: number,
+  note: string,
+): { readonly checkedCount: string | null; readonly firstCounted: number | null } | null {
+  const { check } = form;
+  if (check === null) return { checkedCount: null, firstCounted: null };
+  if (amount === check.counted && note.trim() === '') return null;
+  return {
+    checkedCount: check.id,
+    firstCounted: amount === check.counted ? null : check.counted,
+  };
 }
 
 /** Who sees Kas: whoever counts the drawer or reads the store's money. */

@@ -30,7 +30,9 @@ competing hierarchy, not missing decoration.
   different levels side by side as if they were alternatives.
 - **Choices that answer one question are equals.** A yes/no ("Pelanggan setuju
   dengan harga ini?") is a question above two same-size buttons, "no"
-  outlined and "yes" filled (`FlowScreen` `question` + `secondary`). A rare or
+  outlined and "yes" filled (`FlowScreen` `question` + `secondary`); when the two
+  labels do not fit as halves they stack with the filled one on top. On the PC a
+  dialog with two ways to finish shows just those two; its ✕ leaves. A rare or
   risky escape ("Pakai tanpa konfirmasi pelanggan") is a `TextButton` in the
   body, away from the answers.
 - **Offer the next step, not every transition.** A record shows the one step

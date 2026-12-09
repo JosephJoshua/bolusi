@@ -57,6 +57,17 @@ async function revokeFromStaff(tenantId: string, permission: string): Promise<vo
 
 const typesOf = (body: PullResponse): string[] => body.ops.map((op) => op.type);
 
+/** The seeded staff person of the tenant (oplog helpers `seedStaffMember`). */
+async function staffOf(tenantId: string): Promise<string> {
+  const row = await h.db
+    .selectFrom('users')
+    .select('id')
+    .where('tenantId', '=', tenantId)
+    .where('name', '=', 'staff')
+    .executeTakeFirstOrThrow();
+  return row.id;
+}
+
 describe('a shared store device is sent what its store’s active staff may read', () => {
   test('staff roles read notes: the notes come, and the read set says so', async () => {
     const writer = await h.seedDevice(9101);
@@ -85,34 +96,79 @@ describe('a shared store device is sent what its store’s active staff may read
     expect(body.readSet).not.toContain(NOTES_READ);
   });
 
-  test('a store with no active staff counts its owners, until a staff person is back', async () => {
+  test('a store whose only staff person is deactivated keeps their reads, not the owners’', async () => {
     const writer = await h.seedDevice(9109);
     const reader = await h.seedDeviceIn(writer.world.tenantId, writer.world.storeId, 9110);
     await pushNotes(writer, 1);
-    // Only owner roles read notes now, and the store's only staff person leaves.
+    // Only owner roles read notes now, and the store's only staff person is deactivated.
     await revokeFromStaff(writer.world.tenantId, NOTES_READ);
-    const setStaff = (status: 'active' | 'deactivated') =>
-      h.db
-        .updateTable('users')
-        .set({ status })
-        .where('tenantId', '=', writer.world.tenantId)
-        .where('name', '=', 'staff')
-        .execute();
-    await setStaff('deactivated');
+    const staffId = await staffOf(writer.world.tenantId);
+    const owner = h.controlAuth(writer.world.tenantId, writer.world.userId);
+    const deactivated = await h.app.request(`http://srv.test/v1/users/${staffId}/deactivate`, {
+      method: 'POST',
+      headers: { Authorization: owner },
+    });
+    expect(deactivated.status).toBe(200);
 
     const alone = await pullJson(
       await h.pull(reader.auth, { cursor: 0, devicesDirectoryVersion: 0 }),
     );
-    expect(typesOf(alone)).toContain('notes.note_created');
-    expect(alone.readSet).toContain(NOTES_READ);
+    expect(typesOf(alone)).not.toContain('notes.note_created');
+    expect(alone.readSet).not.toContain(NOTES_READ);
+    // What the staff role still reads stays on the device.
+    expect(alone.readSet?.length).toBeGreaterThan(0);
 
-    // Staff again: the device holds only what they may read, and the owner reads the rest online.
-    await setStaff('active');
+    // Back again: the same, from the active person.
+    const back = await h.app.request(`http://srv.test/v1/users/${staffId}/reactivate`, {
+      method: 'POST',
+      headers: { Authorization: owner },
+    });
+    expect(back.status).toBe(200);
     const staffed = await pullJson(
       await h.pull(reader.auth, { cursor: 0, devicesDirectoryVersion: 0 }),
     );
-    expect(typesOf(staffed)).not.toContain('notes.note_created');
-    expect(staffed.readSet).not.toContain(NOTES_READ);
+    expect(staffed.readSet).toEqual(alone.readSet);
+  });
+
+  test('a store whose only staff person moved to another store keeps their reads', async () => {
+    const writer = await h.seedDevice(9113);
+    const reader = await h.seedDeviceIn(writer.world.tenantId, writer.world.storeId, 9114);
+    const other = await h.seedStore(writer.world.tenantId, 9115);
+    await pushNotes(writer, 1);
+    await revokeFromStaff(writer.world.tenantId, NOTES_READ);
+    const staffId = await staffOf(writer.world.tenantId);
+    const moved = await h.app.request(`http://srv.test/v1/users/${staffId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: h.controlAuth(writer.world.tenantId, writer.world.userId),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ storeIds: [other] }),
+    });
+    expect(moved.status).toBe(200);
+
+    const body = await pullJson(
+      await h.pull(reader.auth, { cursor: 0, devicesDirectoryVersion: 0 }),
+    );
+    expect(typesOf(body)).not.toContain('notes.note_created');
+    expect(body.readSet).not.toContain(NOTES_READ);
+  });
+
+  test('a store that never had staff counts its owners', async () => {
+    const writer = await h.seedDevice(9116);
+    const reader = await h.seedDeviceIn(writer.world.tenantId, writer.world.storeId, 9117);
+    await pushNotes(writer, 1);
+    await revokeFromStaff(writer.world.tenantId, NOTES_READ);
+    // The seeded staff person was never at this store: only its owners are.
+    const staffId = await staffOf(writer.world.tenantId);
+    await h.db.deleteFrom('userRoles').where('userId', '=', staffId).execute();
+    await h.db.deleteFrom('userStores').where('userId', '=', staffId).execute();
+
+    const body = await pullJson(
+      await h.pull(reader.auth, { cursor: 0, devicesDirectoryVersion: 0 }),
+    );
+    expect(typesOf(body)).toContain('notes.note_created');
+    expect(body.readSet).toContain(NOTES_READ);
   });
 
   test('a store with nobody active gets only what every device reads', async () => {

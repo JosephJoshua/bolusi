@@ -161,8 +161,17 @@ const money = (type: string, n: number, timestamp: number, payload: object): OpS
   payload: payload as Record<string, unknown>,
 });
 
-const count = (n: number, at: number) =>
-  money('money.cash_counted', n, at, { counted: 100_000, note: '' });
+/** A count as an app of today signs it (v3): with a note, so it is never a check left open. */
+const counted = (n: number, at: number, payload: object): OpSpec => ({
+  ...money('money.cash_counted', n, at, {
+    note: 'Dihitung',
+    firstCounted: null,
+    checkedCount: null,
+    ...payload,
+  }),
+  schemaVersion: 3,
+});
+const count = (n: number, at: number) => counted(n, at, { counted: 100_000 });
 const cashOut = (n: number, at: number): OpSpec => ({
   ...money('money.cash_moved', n, at, {
     kind: 'withdrawal',
@@ -215,9 +224,7 @@ test('a count of one drawer is moved only by late changes to that drawer', async
   const s = await store(7103);
   const back = `account:${id(0x30)}`;
   await s.drawer(id(0x30));
-  await s.pushPc([
-    money('money.cash_counted', 0x31, T0 + 600_000, { counted: 0, note: '', drawer: back }),
-  ]);
+  await s.pushPc([counted(0x31, T0 + 600_000, { counted: 0, drawer: back })]);
   // Both dated before that count and arriving after it: only the one from that drawer moved it.
   await s.pushPhone([
     cashOut(0x32, T0 + 1_000),
@@ -420,7 +427,7 @@ test('a full push that ends inside a unit sends it again whole in the next push'
   const staff = id(0x90);
   await s.staff(staff);
   const counts = Array.from({ length: MAX_PUSH_OPS - 1 }, (_, n) =>
-    money('money.cash_counted', 0x1000 + n, T0 + 1_000 + n, { counted: 0, note: '' }),
+    counted(0x1000 + n, T0 + 1_000 + n, { counted: 0 }),
   );
   const ops = s.signPhone([
     ...counts,

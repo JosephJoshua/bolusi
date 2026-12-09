@@ -721,6 +721,21 @@ function useSettingsAccess(
             decide<{ readonly roleId: string }>('staff.createRole', name, copyFromRoleId),
           onUpdateRole: (roleId, change) => decide<void>('staff.updateRole', roleId, change),
           onDeleteRole: (roleId) => decide<void>('staff.deleteRole', roleId),
+          unsyncedDevices: (memberId) =>
+            call<Awaited<ReturnType<StaffControls['unsyncedDevices']>>>(
+              'staff.unsyncedDevices',
+              memberId,
+            ),
+          heldWork: {
+            list: () =>
+              call<Awaited<ReturnType<StaffControls['heldWork']['list']>>>('heldWork.list'),
+            decide: (group, decision) =>
+              decide<Awaited<ReturnType<StaffControls['heldWork']['decide']>>>(
+                'heldWork.decide',
+                { deviceId: group.deviceId, userId: group.userId, storeId: group.storeId },
+                decision,
+              ),
+          },
         }
       : undefined;
     return {

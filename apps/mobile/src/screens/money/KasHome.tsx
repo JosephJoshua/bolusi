@@ -246,6 +246,7 @@ export function KasHome({
         return (
           <CountCashStep
             chrome={stepChrome}
+            now={now}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}

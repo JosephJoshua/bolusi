@@ -377,6 +377,13 @@ const CHANGED_FIELD_KEY: Readonly<Record<string, RepairKey>> = {
 function changeLine(change: DetailChange): string {
   const key = CHANGED_FIELD_KEY[change.field];
   const field = key === undefined ? change.field : tn(key);
+  const removed = change.removed ?? [];
+  if (removed.length > 0) {
+    const items = removed
+      .map((option) => optionLabel('accessories', { id: option.item, label: option.label }))
+      .join(', ');
+    return tn('repair.changed.removed', { items });
+  }
   if (!('to' in change)) return tn('repair.changed.only', { field });
   const value = (text: string | null | undefined): string =>
     text === null || text === undefined || text === ''

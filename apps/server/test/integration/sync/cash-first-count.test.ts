@@ -1,6 +1,6 @@
-// A blind count counted again keeps the first figure the counter checked, so the owner sees both:
-// the server stores it with the count, and an older device's count without it still folds. Real
-// Postgres, the production modules.
+// A blind count is saved when it is checked, and the count after it names it and keeps its figure,
+// so the owner sees both and leaving the form hides nothing; a count that skips an open check, or
+// an older app's count that knows no checks, is refused. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
@@ -49,7 +49,7 @@ afterEach(async () => {
 const id = (n: number): string =>
   `01920000-0000-7000-8000-0000000e${n.toString(16).padStart(4, '0')}`;
 
-test('a count keeps its first checked figure, and an older count without one still folds', async () => {
+test('a checked count is followed by the next, which keeps its figure; skipping it is refused', async () => {
   const world = makeWorld(7201, serverCryptoPort);
   const builder = new ChainBuilder(world, serverCryptoPort, NOW - 60_000);
   await seedWorld(db, world, { lastSeq: 1, lastHash: builder.genesis().hash, grants: 'none' });
@@ -77,23 +77,41 @@ test('a count keeps its first checked figure, and an older count without one sti
       schemaVersion,
       payload: { counted: 98_000, note: '', ...payload } as Record<string, unknown>,
     });
-  const ops = [
-    count(10, 2, { firstCounted: 90_000 }),
-    count(11, 2, { firstCounted: null }),
-    count(12, 1, {}),
-  ];
-  const results = (await processPushBatch(pipeline, await provenIdentity(db, world), ops)).results;
-  expect(results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+  const push = async (ops: Parameters<typeof processPushBatch>[2]) =>
+    (await processPushBatch(pipeline, await provenIdentity(db, world), ops)).results;
+  const none = { firstCounted: null, checkedCount: null };
+
+  // Checked at Cek: the drawer's book is empty, so 90.000 is off and the check stays open.
+  const check = count(10, 3, { ...none, counted: 90_000 });
+  // Back in the form, the book's figure typed as a fresh count: refused, so is an older app's.
+  const skipping = count(11, 3, { ...none, counted: 0 });
+  expect(await push([check, skipping])).toEqual([
+    expect.objectContaining({ status: 'accepted' }),
+    expect.objectContaining({ status: 'rejected', reason: 'money.refusal.checkSkipped' }),
+  ]);
+  const old = count(12, 2, { counted: 0, firstCounted: null });
+  expect(await push([old])).toEqual([
+    expect.objectContaining({ status: 'rejected', code: 'SCHEMA_INVALID' }),
+  ]);
+  // Counted again, naming the check: the owner sees both figures.
+  const recount = count(13, 3, {
+    counted: 98_000,
+    firstCounted: 90_000,
+    checkedCount: id(10),
+    note: 'Dihitung ulang',
+  });
+  expect(await push([recount])).toEqual([expect.objectContaining({ status: 'accepted' })]);
 
   const rows = await db
     .selectFrom('moneyEntries')
-    .select(['id', 'amount', 'firstCounted'])
-    .where('id', 'in', [id(10), id(11), id(12)])
+    .select(['id', 'amount', 'firstCounted', 'relatedEntryId'])
+    .where('kind', '=', 'cash_counted')
     .orderBy('id')
     .execute();
-  expect(rows.map((row) => [row.id, Number(row.amount), row.firstCounted])).toEqual([
-    [id(10), 98_000, '90000'],
-    [id(11), 98_000, null],
-    [id(12), 98_000, null],
+  expect(
+    rows.map((row) => [row.id, Number(row.amount), row.firstCounted, row.relatedEntryId]),
+  ).toEqual([
+    [id(10), 90_000, null, null],
+    [id(13), 98_000, '90000', id(10)],
   ]);
 });

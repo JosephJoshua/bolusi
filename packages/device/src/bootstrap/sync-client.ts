@@ -26,6 +26,7 @@
 import {
   clearHeldText,
   drainPendingVerifiers,
+  mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
   readSyncState,
   SyncLoop,
@@ -42,6 +43,7 @@ import {
   type SyncTransportPort,
   type SyncTriggerReason,
   type TimerPort,
+  type UnitOf,
 } from '@bolusi/core';
 import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
@@ -64,6 +66,7 @@ import type {
 import { registerSyncTask } from './background-sync.js';
 import { readOldestOpAt } from './sync-status-reads.js';
 import { knowsOp } from './known-op.js';
+import { attachMediaToOperation } from '../media/queue.js';
 import { createFetchPersonTransport, createFetchSyncTransport } from './transport.js';
 import {
   createSyncTriggers,
@@ -88,6 +91,10 @@ export interface SyncClientDeps {
   readonly applyPulledOp: (op: SignedOperation) => Promise<unknown>;
   /** `ProjectionEngine.refoldRefused` — the push phase takes a refused op out of its record. */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** `ProjectionEngine.refoldEntityOf` — a refused own change the server took in later folds back. */
+  readonly refoldReinstated?: (op: SignedOperation) => Promise<unknown>;
+  /** Which unit each op type belongs to, so a push batch never splits one (core push.ts). */
+  readonly unitOf: UnitOf;
   /** Can this build fold the op? One from a newer app pauses the pull until this app updates. */
   readonly knowsOp: (op: Pick<SignedOperation, 'type' | 'schemaVersion'>) => boolean;
   /** Follow the server's read set: drop what this device may no longer read, catch up on the new. */
@@ -235,6 +242,8 @@ class SyncClientImpl implements SyncClient {
       knowsOp: deps.knowsOp,
       readScope: deps.readScope,
       refoldRefused: deps.refoldRefused,
+      ...(deps.refoldReinstated === undefined ? {} : { refoldReinstated: deps.refoldReinstated }),
+      unitOf: deps.unitOf,
       ...(deps.pushBatchSize === undefined ? {} : { pushBatchSize: deps.pushBatchSize }),
       ...(deps.pullLimit === undefined ? {} : { pullLimit: deps.pullLimit }),
       onPullBatch: (batch) => void this.noteFirstSyncBatch(batch),
@@ -506,6 +515,7 @@ export function readScopeOf(
   return {
     deviceReads: app.deviceReads,
     beforeGrow: (added) => app.person.beforeDeviceGrows(added),
+    shrank: (removed) => app.person.afterDeviceShrinks(removed),
     registry: {
       types: () => app.registry.operations.types(),
       readPermissionFor: (type) => app.registry.operations.readPermissionFor(type),
@@ -584,11 +594,20 @@ export function createSyncClientForApp(
     bundle: bundleThenCatalog,
     applyPulledOp: (op) => app.engine.applyPulledOp(op),
     knowsOp: (op) => knowsOp(app.registry.operations, op),
+    unitOf: (type) => app.registry.operations.unitFor(type),
     readScope: readScopeOf(app),
     // A refused change never happened, on disk or in the signed-in person's store.
     refoldRefused: async (op) => {
       await app.engine.refoldRefused(op);
       await app.person.refuse(op);
+    },
+    // The owner took it in after all (work of someone who has since left): it counts again, and
+    // its photos not yet sent, released at the refusal, go back on the upload queue.
+    refoldReinstated: async (op) => {
+      await app.engine.refoldEntityOf(op);
+      for (const ref of mediaRefsInPayload(op.payload)) {
+        await attachMediaToOperation(app.db.db, ref, op);
+      }
     },
     crypto: config.crypto,
     clock: config.clock,

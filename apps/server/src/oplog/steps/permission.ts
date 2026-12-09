@@ -24,7 +24,11 @@ import { evaluateWithDirectory, loadUserDirectory } from '../../auth/permissions
 import type { DeviceRecord, OpRegistry } from '../types.js';
 import { actingStoreOf, AUTH_PIN_LOCKOUT_CLEARED, AUTH_PIN_RESET, GENESIS_TYPE } from './scope.js';
 
-export type PermissionOutcome = null | { readonly reason: string };
+/**
+ * A refusal. `departed` marks one made only because the author no longer works at this store
+ * (deactivated or moved away), which the owner may still take in (departed.ts).
+ */
+export type PermissionOutcome = null | { readonly reason: string; readonly departed?: true };
 
 /** The directory reads the authorization step needs, each made once per push batch. */
 export interface AuthorLookup {
@@ -88,16 +92,20 @@ export async function checkPermission(
 
   const storeId = actingStoreOf(op, device);
   if (storeId !== null && !(await lookup.stores(op.userId)).includes(storeId)) {
-    return { reason: `${op.type} was written by a user who does not work at this store` };
+    return {
+      reason: `${op.type} was written by a user who does not work at this store`,
+      departed: true,
+    };
   }
 
   const directory = await lookup.directory(op.userId);
   // Types only the runtime writes (session, lockout, denial audit) have no command and no
   // permission. Their other rules (PIN targeting, system-only types) are the scope step's. Their
   // author must still be active: a deactivated user's unsynced ops are ALL refused.
+  const active = directory.users.get(op.userId)?.status === 'active';
   if (permission === null) {
-    if (directory.users.get(op.userId)?.status === 'active') return null;
-    return { reason: `${op.type} was written by a user who is no longer active` };
+    if (active) return null;
+    return { reason: `${op.type} was written by a user who is no longer active`, departed: true };
   }
 
   const evaluate = (storeId: string | null) =>
@@ -111,6 +119,7 @@ export async function checkPermission(
   if (!decision.allowed) {
     return {
       reason: `${op.type} requires ${permission}, which its author lacks (${decision.reason})`,
+      ...(active ? {} : { departed: true as const }),
     };
   }
   if (TARGETS_ANOTHER_USER.has(op.type) && op.entityId !== op.userId) {

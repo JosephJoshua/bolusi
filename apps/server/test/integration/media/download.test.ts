@@ -137,10 +137,10 @@ describe('download is limited to who may read a change naming it (audit 2026-12-
         bytes: buildImage(300, 'image/jpeg', seed),
         seed,
       });
-    const named = async (mediaId: string, opType: string) =>
+    const named = async (mediaId: string, opType: string, deviceId = uploader.deviceId) =>
       h.db
         .insertInto('mediaReads')
-        .values({ tenantId: uploader.tenantId, mediaId, opType })
+        .values({ tenantId: uploader.tenantId, mediaId, opType, deviceId })
         .execute();
 
     // Nothing names it yet: the uploader alone.
@@ -155,6 +155,11 @@ describe('download is limited to who may read a change naming it (audit 2026-12-
     // A session that proves nobody adds nothing.
     const forged = downloadReq(owners.mediaId, other.auth, { 'X-Person-Session': 'bps_nobody' });
     expect((await h.app.request(forged)).status).toBe(404);
+
+    // Review 2026-12-09: a tampered app on another device names the owner's photo id in a change
+    // everyone reads (its own note). Only the taking device's changes count, so it opens nothing.
+    await named(owners.mediaId, 'notes.note_created', other.deviceId);
+    expect((await h.app.request(downloadReq(owners.mediaId, other.auth))).status).toBe(404);
 
     // Also named by a change every device reads: now it is the store's.
     await named(owners.mediaId, 'platform.conflict_detected');

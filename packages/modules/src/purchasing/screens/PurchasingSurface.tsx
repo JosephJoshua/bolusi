@@ -49,6 +49,7 @@ import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
 import { ReceiveStep } from './ReceiveStep.js';
+import { SupplierRefundStep } from './RefundStep.js';
 import { SupplierForm, SupplierList, SupplierPickStep } from './SupplierScreens.js';
 import { ReturnDetail, ReturnForm, SettleReturnStep } from './ReturnScreens.js';
 import type { ReturnDetailRow } from '../returns/queries.js';
@@ -115,7 +116,8 @@ type View =
   | { readonly kind: 'returnSettle'; readonly row: ReturnDetailRow }
   | { readonly kind: 'suppliers' }
   | { readonly kind: 'restock' }
-  | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined };
+  | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined }
+  | { readonly kind: 'supplierRefund'; readonly supplier: SupplierRow; readonly credit: number };
 
 export interface PurchasingSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -309,6 +311,13 @@ export function PurchasingSurface({
         case 'supplier':
           setView({ kind: 'suppliers' });
           return;
+        case 'supplierRefund': {
+          const guard = guardRef.current;
+          const close = (): void => setView({ kind: 'supplier', supplier: view.supplier });
+          if (guard === null) close();
+          else guard(close);
+          return;
+        }
       }
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
@@ -323,6 +332,11 @@ export function PurchasingSurface({
     filterStep.close,
   ]);
 
+  /** The supplier's page offers its credit back as money, once the supplier exists. */
+  const refundFrom = (supplier: SupplierRow | undefined): ((credit: number) => void) | undefined =>
+    supplier === undefined
+      ? undefined
+      : (credit) => setView({ kind: 'supplierRefund', supplier, credit });
   const openOrder = (orderId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);
     setView({ kind: 'order', orderId });
@@ -792,6 +806,21 @@ export function PurchasingSurface({
               setView({ kind: 'suppliers' });
             }}
             onCancel={() => setView({ kind: 'suppliers' })}
+            onRefund={refundFrom(view.supplier)}
+          />
+        );
+      case 'supplierRefund':
+        return (
+          <SupplierRefundStep
+            chrome={chrome}
+            supplier={view.supplier}
+            credit={view.credit}
+            onDone={() => {
+              setSupplierNotice(tp('purchasing.done.supplierRefunded'));
+              setView({ kind: 'suppliers' });
+            }}
+            onCancel={() => setView({ kind: 'supplier', supplier: view.supplier })}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
     }

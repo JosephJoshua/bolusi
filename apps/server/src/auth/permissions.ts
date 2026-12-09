@@ -64,6 +64,11 @@ export async function loadUserDirectory(
   db: TenantDb,
   tenantId: string,
   userId: string,
+  /**
+   * Load them as they were at a store they have left (identity/departures.ts): active, at that
+   * store, with the store roles they held there then. Their other grants are as they are now.
+   */
+  asAt?: { readonly storeId: string; readonly roleIds: readonly string[] },
 ): Promise<DirectorySnapshot> {
   const user = await db
     .selectFrom('users')
@@ -77,13 +82,20 @@ export async function loadUserDirectory(
       await db.selectFrom('userStores').select('storeId').where('userId', '=', userId).execute()
     ).map((m) => m.storeId),
   );
-  const grantRows = (
+  const current = (
     await db
       .selectFrom('userRoles')
       .select(['roleId', 'storeId'])
       .where('userId', '=', userId)
       .execute()
   ).filter((g) => g.storeId === null || memberOf.has(g.storeId));
+  const grantRows =
+    asAt === undefined
+      ? current
+      : [
+          ...current.filter((g) => g.storeId !== asAt.storeId),
+          ...asAt.roleIds.map((roleId) => ({ roleId, storeId: asAt.storeId })),
+        ];
   const roleIds = [...new Set(grantRows.map((g) => g.roleId))];
   const roleRows =
     roleIds.length === 0
@@ -123,7 +135,10 @@ export async function loadUserDirectory(
 
   return {
     tenantId,
-    users: user === undefined ? new Map() : new Map([[userId, { status: user.status }]]),
+    users:
+      user === undefined
+        ? new Map()
+        : new Map([[userId, { status: asAt === undefined ? user.status : 'active' }]]),
     roles,
     grantsByUser: new Map([[userId, grants]]),
   };

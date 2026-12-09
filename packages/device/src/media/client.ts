@@ -42,7 +42,6 @@ import {
   type MediaFilePort,
   type MediaSurfacePort,
   type MediaSurfacing,
-  type MediaTransportPort,
   type StorageBand,
   type TimerPort,
 } from '@bolusi/core';
@@ -80,13 +79,14 @@ import { captureSignature, type SignatureOutcome } from './signature.js';
 import { type PadSize, type SignatureStroke } from './signature-png.js';
 import { createMediaTriggers, type MediaTriggers } from './triggers.js';
 import type { AppStatePort, NetInfoPort } from '../bootstrap/triggers.js';
+import type { MediaClientTransport } from './transport.js';
 
 /** Cap on the retained surfacing buffer — a device running for a week must not grow it unbounded. */
 const SURFACE_BUFFER_MAX = 100;
 
 export interface MediaClientDeps {
   readonly db: ClientDb;
-  readonly transport: MediaTransportPort;
+  readonly transport: MediaClientTransport;
   readonly files: MediaFilePort;
   readonly compressor: ImageCompressorPort;
   readonly crypto: CryptoPort;
@@ -388,6 +388,7 @@ class MediaClientImpl implements MediaClient {
         findCached: this.deps.findCached,
         writeCached: this.deps.writeCached,
         evictCached: this.deps.evictCached,
+        personRead: (mediaId) => this.deps.transport.personRead(mediaId),
         toRenderUri: this.deps.toRenderUri,
       },
       ref,

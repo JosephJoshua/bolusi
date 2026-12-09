@@ -4,6 +4,8 @@ import { describe, expect, test } from 'vitest';
 import { PAY_PERMISSION } from '../src/pay/constants.js';
 import { demoPayRuntime } from '../src/pay/demo.js';
 import type { PayPeople } from '../src/pay/index.js';
+import { readPayBoard } from '../src/pay/forms.js';
+import { formerStillListed, LEFT_RECENTLY_MS } from '../src/pay/leavers.js';
 
 function board(now: number): Promise<PayPeople> {
   const pay = demoPayRuntime({
@@ -34,5 +36,41 @@ describe('demo pay', () => {
       expect(person.paidThisMonth).toBe(false);
       expect(person.paid).toBeNull();
     }
+  });
+});
+
+describe('who left stays in Gaji while their pay is settled', () => {
+  test('listed while kasbon or commission is owed, or for a while after their last pay', () => {
+    const at = 1_000 * LEFT_RECENTLY_MS;
+    const none = { kasbon: 0, commission: 0 };
+    expect(formerStillListed(null, { kasbon: 500_000, commission: 0 }, at)).toBe(false);
+    expect(formerStillListed(at - LEFT_RECENTLY_MS, none, at)).toBe(true);
+    expect(formerStillListed(at - LEFT_RECENTLY_MS - 1, none, at)).toBe(false);
+    const longAgo = at - 10 * LEFT_RECENTLY_MS;
+    expect(formerStillListed(longAgo, { kasbon: 1, commission: 0 }, at)).toBe(true);
+    expect(formerStillListed(longAgo, { kasbon: 0, commission: -5_000 }, at)).toBe(true);
+  });
+
+  test('the board lists them after the active staff, marked', async () => {
+    const now = new Date(2026, 10, 20, 9).getTime();
+    const pay = demoPayRuntime({
+      now,
+      actor: () => ({ userId: 'u-andi', permissions: Object.values(PAY_PERMISSION) }),
+      staff: [{ id: 'u-siti', name: 'Siti Rahayu' }],
+      former: [
+        { id: 'u-yohan', name: 'Yohan Tabuni' },
+        // Left, but never worked here: nothing to settle.
+        { id: 'u-lain', name: 'Orang Lain' },
+      ],
+      owners: ['u-andi'],
+      subscribe: () => () => undefined,
+      notify: () => undefined,
+    });
+    const board = await readPayBoard(pay as never, now);
+    expect(board.rows.map((row) => [row.person.id, row.former])).toEqual([
+      ['u-siti', false],
+      ['u-yohan', true],
+    ]);
+    expect(board.rows[1]!.kasbon?.balance).toBe(600_000);
   });
 });

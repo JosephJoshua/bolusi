@@ -185,6 +185,7 @@ function syncHarness(): Harness {
         bundle: { refresh: () => Promise.resolve('unchanged') },
         applyPulledOp: (op) => booted.engine.applyPulledOp(op),
         refoldRefused: (op) => booted.engine.refoldRefused(op),
+        unitOf: (type) => booted.registry.operations.unitFor(type),
         knowsOp: (op) => knowsOp(booted.registry.operations, op),
         crypto: noblePort,
         clock: { now: () => SERVER_TIME },

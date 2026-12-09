@@ -45,6 +45,7 @@ import type { AppStatePort, AppStatus } from '@bolusi/device/bootstrap/triggers'
 import { openBetterSqlite3Driver } from './better-sqlite3-driver.js';
 import { render, fire, waitUntil, type RenderResult } from '../../../packages/ui/test/render.js';
 import { ensureNotesCatalog } from './notes-support.js';
+import { memorySecretItem } from '@bolusi/device/ports/secret-keystores';
 
 export { closeClientDb, buildPinVerifier, NOTES_PERMISSIONS };
 
@@ -102,6 +103,7 @@ export function bootAt(location: string): Promise<Bootstrapped> {
     aead: nodeColumnAead,
     crypto: fakeCrypto as unknown as Parameters<typeof bootstrap>[0]['crypto'],
     clock: { now: () => FIXED_NOW },
+    heldDecisions: memorySecretItem(),
     databaseLocation: location,
   });
 }
