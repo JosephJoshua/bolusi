@@ -782,7 +782,7 @@ const source = {
       stores: {
         title: 'Toko & Gudang',
         settingsSummary: 'Tambah toko atau Gudang, dan ubah namanya',
-        lead: 'Untuk memakai toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.',
+        lead: 'Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.',
         here: 'Perangkat ini',
         add: 'Tambah toko',
         addTitle: 'Tambah toko',
@@ -803,7 +803,7 @@ const source = {
         problem: {
           missing: 'Isi nama toko.',
           tooLong: 'Nama toko maksimal {max} huruf.',
-          taken: 'Nama ini sudah dipakai toko lain.',
+          taken: 'Nama ini sudah digunakan toko lain.',
         },
         failure: {
           offline: 'Perlu internet untuk menyimpan. Hubungkan perangkat, lalu coba lagi.',

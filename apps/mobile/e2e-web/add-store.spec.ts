@@ -22,7 +22,7 @@ test('the main owner adds a pure Gudang and renames a store', async ({ page }) =
   await page.getByTestId('stores-save').click();
   await expect(page.getByText('Isi nama toko.')).toBeVisible();
   await page.getByTestId('stores-name.field').fill('toko manokwari');
-  await expect(page.getByText('Nama ini sudah dipakai toko lain.')).toBeVisible();
+  await expect(page.getByText('Nama ini sudah digunakan toko lain.')).toBeVisible();
   await page.getByTestId('stores-name.field').fill('Gudang Surabaya');
   await page.getByTestId('stores-kind-warehouse_only').click();
   await shoot(page, 'add');
