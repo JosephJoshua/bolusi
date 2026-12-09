@@ -115,7 +115,7 @@ test('permission ids used in the §4.5 checks are exactly 02-permissions §11 re
   }
   // Non-vacuity (T-14): the registry is the full v0 set, not silently empty.
   expect(PERMISSIONS).toHaveLength(91);
-  expect(PERMISSION_BY_ID.size).toBe(91);
+  expect(PERMISSION_BY_ID.size).toBe(92);
 });
 
 test('drift guard: the canonical @bolusi/core permission registry matches the seeded DB permissions table exactly', async () => {
@@ -131,7 +131,7 @@ test('drift guard: the canonical @bolusi/core permission registry matches the se
     .selectFrom('permissions')
     .select(['id', 'scope', 'isDangerous', 'description'])
     .execute();
-  expect(rows.length, 'permissions table is empty — the drift guard would be vacuous').toBe(91);
+  expect(rows.length, 'permissions table is empty — the drift guard would be vacuous').toBe(92);
   const dbById = new Map(
     rows.map((r) => [
       r.id,
