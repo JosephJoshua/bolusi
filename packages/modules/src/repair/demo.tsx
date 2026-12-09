@@ -81,7 +81,7 @@ import {
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
 import { SALES_DOCUMENT_KIND, SALES_PERMISSION } from '../sales/constants.js';
-import { demoSalesPort } from '../sales/demo.js';
+import { demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -1513,6 +1513,21 @@ export function demoRepairRuntime(
 
   const commands: Record<string, (input: Input) => unknown> = {
     ...prices.commands,
+    // Pelanggan's fix: every servisan of theirs reads the new name and number.
+    editCustomer: (input) => {
+      const customerId = String(input['customerId']);
+      tickets = tickets.map((t) =>
+        t.customerId === customerId
+          ? {
+              ...t,
+              customerName: String(input['name']),
+              customerPhone: (input['phone'] as string | null) ?? null,
+            }
+          : t,
+      );
+      notify();
+      return { customerId };
+    },
     openTicket: (input) => {
       // The wizard mints the id when intake starts (so a double submit opens one ticket).
       const id =
@@ -2724,19 +2739,21 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         productOf: inventory.demoProductOf,
         notify,
-        customers: () => [
-          ...new Map(
-            tickets.map((t) => [
-              t.customerId,
-              {
-                id: t.customerId,
-                name: t.customerName,
-                phone: t.customerPhone,
-                createdAt: t.createdAt,
-              },
-            ]),
-          ).values(),
-        ],
+        customers: () => {
+          const byCustomer = new Map<string, DemoCustomer>();
+          for (const t of tickets) {
+            const seen = byCustomer.get(t.customerId);
+            byCustomer.set(t.customerId, {
+              id: t.customerId,
+              name: t.customerName,
+              phone: t.customerPhone,
+              createdAt: Math.min(seen?.createdAt ?? t.createdAt, t.createdAt),
+              repairs: (seen?.repairs ?? 0) + 1,
+              lastRepairAt: Math.max(seen?.lastRepairAt ?? 0, t.createdAt),
+            });
+          }
+          return [...byCustomer.values()];
+        },
         itemName: inventory.demoItemName,
         sellerName: () => actor.name,
         sell: (sale) => {

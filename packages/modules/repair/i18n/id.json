@@ -2,6 +2,7 @@
   "opType": {
     "customerRegistered": "Pelanggan baru dicatat",
     "customerDetailsCorrected": "Data pelanggan diperbarui",
+    "customerEdited": "Nama atau nomor pelanggan diubah",
     "ticketOpened": "Servisan diterima",
     "ticketClaimed": "Diambil teknisi",
     "technicianAssigned": "Teknisi ditunjuk",
@@ -734,7 +735,7 @@
     "copied": "Nomor disalin.",
     "copyPhone": "Salin nomor HP",
     "currency": "Rp",
-    "amountColumn": "Harga (Rp)",
+    "amountColumn": "Harga",
     "done": {
       "handover": "HP sudah diserahkan ke pelanggan."
     },
@@ -825,6 +826,7 @@
     "undoTooLate": "Penyerahan ini sudah lebih dari sehari, jadi tidak dapat dibatalkan.",
     "handedOverBefore": "Servisan ini sudah pernah diserahkan. Pelanggan dan HP tidak dapat diubah atau dibatalkan.",
     "customerShared": "Pelanggan ini memiliki servisan lain, jadi datanya tidak dapat diubah dari sini.",
+    "phoneKept": "Nomor HP pelanggan dapat diganti, tetapi tidak dapat dikosongkan.",
     "customerMismatch": "Data pelanggan tidak cocok. Coba lagi.",
     "cancelFeeChanged": "Biaya pembatalan toko sudah berubah. Batalkan kembali dengan biaya baru.",
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",
@@ -1120,7 +1122,7 @@
     "yesterday": "Kemarin {time}",
     "elsewhere": "Juga menunggu",
     "uncollected": "HP belum diambil",
-    "belowZero": "Stok di bawah nol",
+    "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
@@ -1251,7 +1253,7 @@
   "prices": {
     "section": "Harga",
     "title": "Daftar harga",
-    "searchHint": "Cari HP, misalnya A12",
+    "searchHint": "Cari tipe HP",
     "allTypes": "Semua",
     "empty": "Belum ada harga",
     "emptyHint": "Daftar harga diisi oleh pemilik.",

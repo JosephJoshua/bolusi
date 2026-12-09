@@ -93,6 +93,7 @@ import {
 } from './intake-options.js';
 import {
   customerDetailsCorrectedRule,
+  customerEditedRule,
   customerRegisteredRule,
   deviceReturnedRule,
   cancelFeeChangedRule,
@@ -702,6 +703,19 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     // The customer list is shared with selling, which a Gudang does too.
+    places: CUSTOMER_PLACES,
+    entityType: REPAIR_CUSTOMER_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.customer, severity: 'minor' },
+  },
+  [REPAIR_OP.customerEdited]: {
+    schemaVersion: 1,
+    payload: customerDetailsCorrectedPayload,
+    reversal: 'Reversed by another repair.customer_edited with the previous details.',
+    // The same change as a correction at the counter; only who may make it differs.
+    apply: customerDetailsCorrectedApplier,
+    rule: customerEditedRule,
+    permission: REPAIR_PERMISSION.editCustomer,
+    read: REPAIR_PERMISSION.read,
     places: CUSTOMER_PLACES,
     entityType: REPAIR_CUSTOMER_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.customer, severity: 'minor' },

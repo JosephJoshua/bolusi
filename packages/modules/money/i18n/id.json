@@ -212,7 +212,7 @@
     "receiptRetake": "Foto ulang",
     "photoUnavailable": "Belum ada di perangkat ini",
     "photoMismatch": "Foto rusak",
-    "receiptHintScan": "Foto nota untuk mengisi jumlah, keterangan dan kategori. Tanpa nota, foto barang yang dibeli."
+    "receiptHintScan": "Foto nota untuk mengisi otomatis. Tanpa nota, foto barang yang dibeli."
   },
   "settle": {
     "title": "Selisih kas",
@@ -486,8 +486,8 @@
     "recorded": "Uang keluar dicatat.",
     "rejected": "{name} menolak uang keluar {amount}.",
     "rejectedNote": "{name} menolak uang keluar {amount}: {note}",
-    "recordReceiptBody": "Ambil uang dari laci.",
-    "recordReceipt": "Foto nota",
+    "recordReceiptBody": "Ambil uang dari laci, lalu foto nota sebagai bukti.",
+    "recordReceipt": "Foto nota dan catat",
     "asked": "Permintaan dikirim ke pemilik.",
     "fromNamed": "Laci: {drawer}",
     "fromCash": "Dari laci kas",

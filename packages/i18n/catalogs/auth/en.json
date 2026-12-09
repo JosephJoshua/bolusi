@@ -470,8 +470,8 @@
       "salesViewHint": "Sell prices, price categories, and each customer’s category",
       "salesSell": "Sell goods",
       "salesSellHint": "Sell at the counter at the customer’s category price",
-      "salesCustomerCategory": "Change customer category",
-      "salesCustomerCategoryHint": "Put a customer in Reseller, Grosir or another category",
+      "salesCustomerCategory": "Change customer details",
+      "salesCustomerCategoryHint": "A customer’s price category, name and phone number",
       "payKasbon": "Kasbon",
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
@@ -632,6 +632,7 @@
   },
   "aiLimits": {
     "title": "AI spending limits",
+    "monthHeading": "Cost in {month}",
     "settingsSummary": "This month’s AI cost and its limits",
     "intro": "Past 80% of a limit, AI uses cheaper models. At 100%, AI stops.",
     "business": "Whole business",

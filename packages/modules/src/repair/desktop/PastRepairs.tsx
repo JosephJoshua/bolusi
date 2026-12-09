@@ -12,10 +12,13 @@ export function PastRepairs({
   customerId,
   ticketId,
   onOpenTicket,
+  title = tn('repair.pastRepairs.title'),
   testId,
 }: {
   readonly customerId: string;
+  /** This servisan, left out of the list; '' lists them all (the customer's page). */
   readonly ticketId: string;
+  readonly title?: string | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element | null {
@@ -25,7 +28,7 @@ export function PastRepairs({
   if (repairs.status !== 'ready' || repairs.data.length === 0) return null;
   const rows = all ? repairs.data : repairs.data.slice(0, PAST_REPAIRS_SHOWN);
   return (
-    <Section title={tn('repair.pastRepairs.title')} testId={testId}>
+    <Section title={title} testId={testId}>
       <ul className="divide-y divide-border">
         {rows.map((row) => {
           const line = pastRepairLine(row);

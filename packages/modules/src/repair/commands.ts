@@ -231,6 +231,42 @@ export async function correctCustomerDetailsHandler(
   };
 }
 
+/**
+ * Pelanggan: an owner or Manajer fixes a customer's name or number, whatever servisan they have.
+ * Their servisan, sales and bon follow the customer, so they read the new details from then on.
+ */
+export async function editCustomerHandler(
+  input: z.output<typeof correctCustomerDetailsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ customerId: string }>> {
+  const customer = (await ctx.query(getCustomerQuery, { customerId: input.customerId })).rows[0];
+  if (customer === undefined) {
+    throw new DomainError(
+      'ENTITY_NOT_FOUND',
+      { entityType: REPAIR_CUSTOMER_ENTITY, entityId: input.customerId },
+      'no such customer at this store',
+    );
+  }
+  if (customer.name === input.name && customer.phone === input.phone) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'name', issue: 'nothing changed' },
+      'the new details are identical to the current ones',
+    );
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.customerEdited,
+        entityType: REPAIR_CUSTOMER_ENTITY,
+        entityId: input.customerId,
+        payload: { name: input.name, phone: input.phone },
+      }),
+    ],
+    result: { customerId: input.customerId },
+  };
+}
+
 /** Repair types picked by id, each once. */
 const zRepairTypeIds = z
   .array(zOptionId)

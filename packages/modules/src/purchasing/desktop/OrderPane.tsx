@@ -173,7 +173,8 @@ export function OrderPane({
 
   function renderHeader(row: OrderDetailRow): React.JSX.Element {
     const actions = offeredOrderActions(row.stage, runtime);
-    const more = orderMoreMoves(row, runtime);
+    // Cancel already ends the pane (below), so the menu does not offer it a second time.
+    const more = orderMoreMoves(row, runtime).filter((move) => move.key !== 'cancel');
     const chip = STAGE_CHIP[row.stage];
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">

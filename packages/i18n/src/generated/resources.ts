@@ -758,8 +758,8 @@ const source = {
           salesViewHint: 'Harga jual, kategori harga, dan kategori tiap pelanggan',
           salesSell: 'Jual barang',
           salesSellHint: 'Menjual barang di kasir dengan harga kategori pelanggan',
-          salesCustomerCategory: 'Ubah kategori pelanggan',
-          salesCustomerCategoryHint: 'Memasukkan pelanggan ke Reseller, Grosir, atau kategori lain',
+          salesCustomerCategory: 'Ubah data pelanggan',
+          salesCustomerCategoryHint: 'Kategori harga, nama, dan nomor HP pelanggan',
           payKasbon: 'Kasbon',
           payKasbonHint: 'Memberi kasbon dan menerima pembayarannya',
           payView: 'Lihat gaji',
@@ -921,6 +921,7 @@ const source = {
       },
       aiLimits: {
         title: 'Batas biaya AI',
+        monthHeading: 'Biaya {month}',
         settingsSummary: 'Biaya AI bulan ini dan batasnya',
         intro:
           'Setelah 80% dari batas, AI menggunakan model yang lebih hemat. Di 100%, AI berhenti.',
@@ -2313,8 +2314,8 @@ export const resources = {
             salesViewHint: 'Sell prices, price categories, and each customer’s category',
             salesSell: 'Sell goods',
             salesSellHint: 'Sell at the counter at the customer’s category price',
-            salesCustomerCategory: 'Change customer category',
-            salesCustomerCategoryHint: 'Put a customer in Reseller, Grosir or another category',
+            salesCustomerCategory: 'Change customer details',
+            salesCustomerCategoryHint: 'A customer’s price category, name and phone number',
             payKasbon: 'Kasbon',
             payKasbonHint: 'Give kasbon and take repayments',
             payView: 'See pay',
@@ -2475,6 +2476,7 @@ export const resources = {
         },
         aiLimits: {
           title: 'AI spending limits',
+          monthHeading: 'Cost in {month}',
           settingsSummary: 'This month’s AI cost and its limits',
           intro: 'Past 80% of a limit, AI uses cheaper models. At 100%, AI stops.',
           business: 'Whole business',

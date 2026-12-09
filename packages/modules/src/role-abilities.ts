@@ -125,10 +125,10 @@ export const ROLE_ABILITY_GROUPS = [
         requires: ['salesView', 'moneyReceive', 'stockView'],
       },
       // Reseller or Grosir is a standing discount, so moving a customer is a decision (owners and
-      // Manajer, Joseph 2026-12-01).
+      // Manajer, Joseph 2026-12-01); so is fixing their name or number on Pelanggan (2026-12-09).
       {
         id: 'salesCustomerCategory',
-        permissionIds: [SALES_PERMISSION.setCustomerCategory],
+        permissionIds: [SALES_PERMISSION.setCustomerCategory, REPAIR_PERMISSION.editCustomer],
         requires: ['salesView'],
       },
     ],

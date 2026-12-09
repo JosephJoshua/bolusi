@@ -300,6 +300,22 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
 
+    // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his
+    // price category and bon limit but does not change them.
+    await page.getByTestId('nav.customers').click();
+    const customers = page.getByTestId('sales.desk.customers.table');
+    await customers.waitFor();
+    await check(`pelanggan-${size}`);
+    await page.getByTestId('sales.desk.customers.search').fill('yakobus');
+    await customers.getByRole('row').nth(1).click();
+    const customerPane = page.getByTestId('sales.desk.customers.pane');
+    await expect(customerPane.getByTestId('sales.desk.customers.pane.sales')).toContainText(
+      'Tempered glass',
+    );
+    await expect(page.getByTestId('sales.desk.customers.pane.category.change')).toHaveCount(0);
+    await check(`pelanggan-customer-${size}`);
+    await customerPane.getByTestId('sales.desk.customers.pane.close').click();
+
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page
       .getByRole('navigation')
@@ -327,6 +343,32 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     // An owner opens on Beranda; Perlu dicek is a tab away and keeps the rules too.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
+    // The owner sets a customer's price category and own bon limit on Pelanggan.
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yakobus');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.customers.pane.category.change').click();
+    await expect(page.getByTestId('sales.desk.customers.category')).toBeVisible();
+    await check(`pelanggan-category-${size}`);
+    await page
+      .getByTestId('sales.desk.customers.category.options')
+      .getByText('Grosir', { exact: true })
+      .click();
+    await page.getByTestId('sales.desk.customers.category.submit').click();
+    await expect(page.getByTestId('sales.desk.customers.pane.category')).toContainText('Grosir');
+    await page.getByTestId('sales.desk.customers.pane.bon.change').click();
+    await page.getByTestId('sales.desk.customers.bon.amount').fill('750000');
+    await check(`pelanggan-bon-${size}`);
+    await page.getByTestId('sales.desk.customers.bon.submit').click();
+    await expect(page.getByTestId('sales.desk.customers.pane.bon')).toContainText('750.000');
+    await check(`pelanggan-owner-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.edit').click();
+    await page.getByTestId('sales.desk.customers.edit.name').fill('Yakobus Mandowen Rumbiak');
+    await check(`pelanggan-edit-${size}`);
+    await page.getByTestId('sales.desk.customers.edit.submit').click();
+    await expect(page.getByTestId('sales.desk.customers.pane')).toContainText(
+      'Yakobus Mandowen Rumbiak',
+    );
     // Laporan beside Beranda: each store beside the period before, then money by method and age.
     await page.getByTestId('nav.reports').click();
     await page.getByTestId('desktop.reports.table.stores').waitFor();
@@ -670,7 +712,9 @@ for (const [width, height] of [
     await check(`receipt-printer-${size}`);
     // What AI cost this month against each limit, and changing one.
     await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
-    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
+    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText(
+      'Biaya November 2026',
+    );
     await check(`ai-limits-${size}`);
     await page.getByTestId('desktop.settings.aiLimits.row.business:.edit').click();
     await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();

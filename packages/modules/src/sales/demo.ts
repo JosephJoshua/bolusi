@@ -19,7 +19,7 @@ export interface DemoSalesDeps {
   readonly customers?: (() => readonly DemoCustomer[]) | undefined;
   /** A sale's pieces out of stock and its money into the drawer. */
   readonly sell?: ((sale: DemoSale) => void) | undefined;
-  /** An item's name, as a sale line keeps it. */
+  /** An item's name, as a sale line and a customer's purchases on Pelanggan keep it. */
   readonly itemName?: ((itemId: string) => string) | undefined;
   /** Who is signed in, as the sale names its seller. */
   readonly sellerName?: (() => string) | undefined;
@@ -30,6 +30,9 @@ export interface DemoCustomer {
   readonly name: string;
   readonly phone: string | null;
   readonly createdAt: number;
+  /** Servisan they brought in, and the last one's day (Pelanggan). */
+  readonly repairs?: number | undefined;
+  readonly lastRepairAt?: number | undefined;
 }
 
 export interface DemoSale {
@@ -67,8 +70,25 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const recorded = new Map<string, SaleRow>();
   /** Customers added at the till, before the demo's own. */
   const added: DemoCustomer[] = [];
-  /** Every third customer buys at Reseller, as a shop's regular resellers would. */
+  /** Categories and own bon limits set in this preview, over the demo's own. */
+  const categorySet = new Map<string, string>();
+  const bonSet = new Map<string, number | null>();
+  /** Sales rung up to a named customer in this preview, newest last. */
+  const sold: {
+    id: string;
+    customerId: string;
+    saleNumber: string;
+    total: number;
+    pieces: number;
+    soldAt: number;
+    items: string[];
+  }[] = [];
+  /** Every third customer with a number buys at Reseller, as a shop's regular resellers would. */
   const categoryOf = (customerId: string): string => {
+    const set = categorySet.get(customerId);
+    if (set !== undefined) return set;
+    const known = deps.customers?.().find((one) => one.id === customerId);
+    if (known !== undefined && known.phone === null) return deps.tenantId;
     let hash = 0;
     for (const char of customerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
     return hash % 3 === 0 ? 'c-reseller' : deps.tenantId;
@@ -169,6 +189,61 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
+      const termsOf = (customerId: string) => {
+        const categoryId = added.some((row) => row.id === customerId)
+          ? (categorySet.get(customerId) ?? deps.tenantId)
+          : categoryOf(customerId);
+        const ownBonLimit = bonSet.get(customerId) ?? null;
+        const category = categories.find((row) => row.id === categoryId) ?? categories[0]!;
+        return { customerId, categoryId, ownBonLimit, bonLimit: ownBonLimit ?? category.bonLimit };
+      };
+      if (name === 'customers') {
+        const rows = everyone().map((row) => {
+          const bought = sold.filter((sale) => sale.customerId === row.id);
+          return {
+            id: row.id,
+            name: row.name,
+            phone: row.phone,
+            categoryId: termsOf(row.id).categoryId,
+            repairs: row.repairs ?? 0,
+            purchases: bought.length,
+            lastAt: Math.max(
+              row.createdAt,
+              row.lastRepairAt ?? 0,
+              ...bought.map((sale) => sale.soldAt),
+            ),
+          };
+        });
+        rows.sort((a, b) => b.lastAt - a.lastAt);
+        return Promise.resolve({ rows, nextCursor: null });
+      }
+      if (name === 'customer') {
+        const row = everyone().find((one) => one.id === input['customerId']);
+        return Promise.resolve({
+          rows:
+            row === undefined
+              ? []
+              : [
+                  {
+                    ...termsOf(row.id),
+                    id: row.id,
+                    name: row.name,
+                    phone: row.phone,
+                    createdAt: row.createdAt,
+                    updatedBy: null,
+                    updatedAt: null,
+                  },
+                ],
+          nextCursor: null,
+        });
+      }
+      if (name === 'customerSales') {
+        return Promise.resolve({
+          rows: sold.filter((sale) => sale.customerId === input['customerId']).reverse(),
+          nextCursor: null,
+        });
+      }
       if (name === 'sale') {
         const sale = recorded.get(String(input['saleId']));
         return Promise.resolve({ rows: sale === undefined ? [] : [sale], nextCursor: null });
@@ -176,6 +251,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
+      if (name === 'setCustomerCategory') {
+        if (!deps.hasPermission(SALES_PERMISSION.setCustomerCategory)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const categoryId = input['categoryId'] as string | null;
+        categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
+        deps.notify();
+        return Promise.resolve(null);
+      }
+      if (name === 'setCustomerBonLimit') {
+        if (!deps.hasPermission(SALES_PERMISSION.setBonLimit)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        bonSet.set(input['customerId'] as string, input['bonLimit'] as number | null);
+        deps.notify();
+        return Promise.resolve(null);
+      }
       if (name === 'addSaleCustomer') {
         const customer = {
           id: `cust-new-${String(added.length + 1)}`,
@@ -256,6 +348,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           })),
         });
         deps.sell?.(sale);
+        if (customerId !== null) {
+          sold.push({
+            id: sale.id,
+            customerId,
+            saleNumber: sale.saleNumber,
+            total,
+            pieces: lines.reduce((sum, line) => sum + line.qty, 0),
+            soldAt: Date.now(),
+            items: lines.map((line) => deps.itemName?.(line.itemId) ?? line.itemId),
+          });
+        }
         deps.notify();
         return Promise.resolve({ saleId: sale.id, saleNumber: sale.saleNumber, total });
       }
