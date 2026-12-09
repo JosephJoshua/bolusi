@@ -540,7 +540,7 @@
     "openLabel": "Open the {name} bill",
     "received": "Shipments received",
     "paid": "Paid",
-    "unpriced": "{count, plural, one {# part has} other {# parts have}} no shipping price yet. It comes in after the next sync.",
+    "unpriced": "{count, plural, one {# part has} other {# parts have}} no shipping price yet. The owner sets it at the Gudang.",
     "unpricedLine": "{count, plural, one {# part} other {# parts}} without a price yet",
     "pay": "Pay the Gudang",
     "payments": "Payments",

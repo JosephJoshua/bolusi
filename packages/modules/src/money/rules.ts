@@ -321,7 +321,7 @@ async function latestCount(
 ): Promise<LatestCount | null> {
   const row = await db
     .selectFrom('moneyEntries')
-    .select(['id', 'amount', 'reason', 'createdAt', 'firstCounted', 'relatedEntryId'])
+    .select(['id', 'amount', 'reason', 'createdAt', 'createdBy', 'firstCounted', 'relatedEntryId'])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_counted')
     .where((eb) =>
@@ -348,6 +348,7 @@ async function latestCount(
     id: row.id,
     counted,
     note: row.reason,
+    countedBy: row.createdBy,
     createdAt,
     firstCounted: row.firstCounted === null ? null : Number(row.firstCounted),
     checkedCount: row.relatedEntryId,
@@ -363,7 +364,12 @@ async function latestCount(
  * the drawer's latest count, keeps its figure (as `firstCounted` where it differs), and, still off,
  * says why. A first figure is only ever a check's.
  */
-async function requireCheckFollowed(db: Db, op: SignedOperation, drawer: string): Promise<void> {
+async function requireCheckFollowed(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  drawer: string,
+): Promise<void> {
+  const { db } = ctx;
   const { counted, note, firstCounted, checkedCount } = payloadOf<{
     counted: number;
     note: string;
@@ -379,7 +385,16 @@ async function requireCheckFollowed(db: Db, op: SignedOperation, drawer: string)
     });
   if ((checkedCount ?? null) === null) {
     if ((firstCounted ?? null) !== null) throw notFollowed();
-    if (latest !== null && isOpenCheck(latest, op.timestamp)) {
+    // Counting blind is not seeing the drawer's figure (kas.ts `seesExpected`): neither an owner's
+    // power over cash nor cancelling payments above Rp 0. Only asked, never used.
+    const asked = { uses: false } as const;
+    const blind = async () =>
+      !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.adjustCash, asked)) &&
+      !(await ctx.withinLimit(op.userId, MONEY_PERMISSION.voidPayment, 1, asked));
+    if (
+      latest !== null &&
+      isOpenCheck(latest, op.timestamp, { userId: op.userId, blind: await blind() })
+    ) {
       throw refuse('checkSkipped', {
         code: 'VALIDATION_FAILED',
         details: { field: 'checkedCount', entityId: latest.id },
@@ -1486,7 +1501,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     await requireFreshEntry(ctx.db, op);
     const drawer = payloadOf<{ drawer?: string }>(op).drawer ?? CASH_ACCOUNT;
     await requireDrawer(ctx, op, drawer);
-    await requireCheckFollowed(ctx.db, op, drawer);
+    await requireCheckFollowed(ctx, op, drawer);
   };
 
   /**

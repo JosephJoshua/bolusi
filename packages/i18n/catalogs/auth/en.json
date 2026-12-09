@@ -926,14 +926,19 @@
   },
   "reports": {
     "title": "Reports",
+    "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "tab": {
       "stores": "Stores",
-      "money": "Money"
+      "money": "Money",
+      "sales": "Sales",
+      "repairs": "Repairs"
     },
     "summary": "Summary",
     "report": {
       "stores": "Store comparison",
-      "money": "Money"
+      "money": "Money",
+      "sales": "Sales",
+      "repairs": "Repairs"
     },
     "period": {
       "thisMonth": "This month",
@@ -967,13 +972,24 @@
       "notDue": "Not yet due",
       "late30": "1–30 days late",
       "late60": "31–60 days late",
-      "lateMore": "Over 60 days late"
+      "lateMore": "Over 60 days late",
+      "item": "Item",
+      "category": "Category",
+      "sold": "Sold",
+      "cost": "Cost",
+      "technician": "Technician",
+      "repairType": "Repair type",
+      "cancelled": "Cancelled"
     },
     "table": {
       "stores": "By store",
       "methods": "How customers paid",
       "owed": "Unpaid pay-later",
-      "suppliers": "Owed to suppliers"
+      "suppliers": "Owed to suppliers",
+      "items": "By item",
+      "categories": "By category",
+      "technicians": "By technician",
+      "repairTypes": "By repair type"
     },
     "row": {
       "total": "Total",
@@ -988,7 +1004,10 @@
         "upTo60": "31–60 days",
         "upTo90": "61–90 days",
         "over90": "Over 90 days"
-      }
+      },
+      "others": "Other items",
+      "noTechnician": "No technician yet",
+      "noCategory": "No category"
     },
     "empty": "There are no figures you can see in this report yet.",
     "emptyTable": "None.",

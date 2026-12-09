@@ -67,7 +67,7 @@ export interface ShippingPriceRow {
   readonly setPrice: number | null;
   /** What a piece arrives at, or null while nothing prices it. */
   readonly price: number | null;
-  /** Some has arrived: its price is settled. */
+  /** Some has arrived: its price is settled, unless it arrived with none (`price` null). */
   readonly arrived: boolean;
 }
 

@@ -374,6 +374,12 @@ for (const [width, height] of [
     await page.getByTestId('desktop.reports.table.stores').waitFor();
     await expect(page.getByTestId('desktop.reports.table.stores.download')).toBeVisible();
     await check(`reports-stores-${size}`);
+    await page.getByRole('tab', { name: 'Penjualan' }).click();
+    await page.getByTestId('desktop.reports.table.categories').waitFor();
+    await check(`reports-sales-${size}`);
+    await page.getByRole('tab', { name: 'Servisan' }).click();
+    await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
+    await check(`reports-repairs-${size}`);
     await page.getByRole('tab', { name: 'Uang' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);

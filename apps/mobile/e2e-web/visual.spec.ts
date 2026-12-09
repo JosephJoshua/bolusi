@@ -126,6 +126,18 @@ const MATRIX: readonly Row[] = [
   { screen: 'reports', state: 'money', testId: 'reports-table-methods', text: 'QRIS' },
   {
     screen: 'reports',
+    state: 'sales',
+    testId: 'reports-table-items',
+    text: 'Tempered glass 9D Samsung A15',
+  },
+  {
+    screen: 'reports',
+    state: 'repairs',
+    testId: 'reports-table-technicians',
+    text: 'Yohanis Wenda',
+  },
+  {
+    screen: 'reports',
     state: 'offline',
     testId: 'reports-screen',
     text: 'Laporan perlu koneksi internet.',
@@ -709,6 +721,12 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-table-suppliers').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-suppliers')).toContainText('Telat 1–30 hari');
   await check(page, 'screens', 'reports-suppliers');
+
+  // Many parts read one line each under their total.
+  await page.getByTestId('beranda-sections').getByText('Penjualan').click();
+  await page.getByTestId('reports-table-items-i1').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-items-i1')).toContainText('Terjual');
+  await check(page, 'screens', 'reports-sales-rows');
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

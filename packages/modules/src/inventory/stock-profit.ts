@@ -5,8 +5,8 @@
 // - Parts used: a part taken for a servisan (or any other use) costs its average when it was taken,
 //   and one put back returns it at the average when it came back.
 // - Goods sold: pieces sold at the counter cost their average when sold.
-// - Counts: a count that finds fewer parts than the book is a loss at the average, one that finds
-//   more a gain. The first record of a part in the store is where its stock starts, not a gain.
+// - Counts: a count that finds fewer parts than the book held just before it (`CostFold.counts`, never
+//   what the counting phone expected) is a loss at the average, one that finds more a gain. The first record of a part in the store is where its stock starts, not a gain.
 //
 // Receipts, sends and moves between places change what the store holds, not its profit: parts set
 // aside as Rusak still cost what they cost until a count writes them off or a supplier takes them.
@@ -52,16 +52,17 @@ export function stockProfitOfItem(
       movement.useKind !== OPNAME_USE_KIND;
     const isSale = movement.kind === 'sold';
     const isCount = movement.kind === 'counted' && movement !== first;
-    if ((!isUse && !isSale && !isCount) || movement.qty === 0) continue;
+    const qty = isCount ? (fold.counts.get(movement.id) ?? movement.qty) : movement.qty;
+    if ((!isUse && !isSale && !isCount) || qty === 0) continue;
     const average = fold.at.get(movement.id) ?? null;
     if (average === null) {
-      unpriced += Math.abs(movement.qty);
+      unpriced += Math.abs(qty);
     } else if (isUse) {
-      used += movement.qty * average;
+      used += qty * average;
     } else if (isSale) {
-      sold += movement.qty * average;
+      sold += qty * average;
     } else {
-      counted += movement.qty * average;
+      counted += qty * average;
     }
   }
   return { used, sold, counted, unpriced };

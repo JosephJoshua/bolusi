@@ -173,11 +173,11 @@ export function createModuleRuntime<DB>(
           const store = (await readStores(db)).find((row) => row.id === storeId);
           return store === undefined ? null : (store.kind ?? 'store');
         },
-        withinLimit: (userId, permissionId, amount) =>
+        withinLimit: (userId, permissionId, amount, check) =>
           Promise.resolve(
             used(
               userId,
-              permissionId,
+              check?.uses === false ? null : permissionId,
               allowanceCovers(
                 options.evaluator.allowance({
                   userId,

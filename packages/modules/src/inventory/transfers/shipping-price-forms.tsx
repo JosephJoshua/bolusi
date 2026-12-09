@@ -105,13 +105,16 @@ export function useLinePrices(
   };
 }
 
-/** The line can still take a price: none of it has arrived, and this person sets prices. */
+/**
+ * The line can still take a price: none of it has arrived, or it arrived with no price, and this
+ * person sets prices.
+ */
 export function canPriceLine(
   row: ShippingPriceRow,
   transfer: Pick<TransferDetailRow, 'stage'>,
   access: { readonly sets: boolean },
 ): boolean {
-  return access.sets && !row.arrived && transfer.stage !== 'cancelled';
+  return access.sets && (!row.arrived || row.price === null) && transfer.stage !== 'cancelled';
 }
 
 export interface LinePriceForm {
@@ -155,8 +158,9 @@ export function useLinePriceForm(
     },
     missing,
     markupPrice: row.setPrice === null ? null : markupPriceOf(row),
-    hint:
-      markupPriceOf(row) === null
+    hint: row.arrived
+      ? ti('inventory.shippingPrice.hintArrived')
+      : markupPriceOf(row) === null
         ? ti('inventory.shippingPrice.hint')
         : ti('inventory.shippingPrice.hintMarkup', {
             price: formatMoney(markupPriceOf(row) ?? 0),
