@@ -79,7 +79,7 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 | Ambil (claim)           | open; not already yours; v2 names whom it takes from                                               | open, not yours, not repaired              |
 | Ganti teknisi           | open; new person holds `repair.work`                                                               | open + assign                              |
 | Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                | same three outcomes                        |
-| Tunggu sparepart        | received or in repair                                                                              | same                                       |
+| Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                 | same                                       |
 | Selesai                 | in repair; an after photo since the last start; author holds it (takes over)                       | in repair                                  |
 | Ubah harga / usul harga | open; owner permission for anything lowering the bill                                              | open; counter changes, technician proposes |
 | Batalkan                | open; never handed over; fee below the store's (a repaired phone's price) counts against the limit | open, never handed over                    |
@@ -94,7 +94,16 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the
 latest Cek HP missed it), **Kualitas lain** (a part in a grade the customer did
-not agree to). A **warranty claim** is a new servisan linking to a repaired one
+not agree to). The server also flags, in Perlu dicek until an owner marks them
+checked (`sync/repair-conflicts.ts`): **Harga di bawah daftar** (a price below
+the price list's), **Harga tanpa jenis perbaikan** (Selesai on a priced
+servisan with no repair type, which the list never judged; once while one
+waits), and **Kelengkapan dihapus** (Ubah data took an accessory off intake's
+list, so the handover no longer asks for it; who removed what is in the
+history). Tunggu sparepart may name the part awaited from Barang: the servisan
+shows it while it waits, and its technician gets a `part` push when it comes into
+the store's stock (`repair/awaited-part.ts`). One op carries one flag, so a correction that also leaves the price
+below the list is flagged below the list. A **warranty claim** is a new servisan linking to a repaired one
 that went home; it runs the same machine.
 
 **Price lines:** `intake` at opening; a technician's proposal or a counter
@@ -281,7 +290,9 @@ shared hook.
 Put to Joseph after this map was drawn; he agreed to 1, 2, 4 and 5.
 
 1. Selesai on a servisan someone else holds takes it over, so the commission
-   goes to whoever finished it.
+   goes to whoever finished it. Since 2026-12-09 it stays with whoever first
+   finished it: reopening a finished repair and finishing it again takes none
+   (`repair/paid-work.ts`).
 2. A phone never collected gets an owner-only end state besides handover
    (Lepas HP, above).
 3. Not wanted: warranty claims stay at the store that did the repair.

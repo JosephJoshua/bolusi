@@ -416,7 +416,10 @@
     "beforeShot": "Before photo {n}",
     "beforeTitle": "Photos before the repair",
     "partsNote": "Which part is needed? (optional)",
-    "repairNote": "What was done (optional)"
+    "repairNote": "What was done (optional)",
+    "awaitedPart": "Part awaited",
+    "awaitedPartOptional": "Part awaited (optional)",
+    "pickPart": "Choose a part"
   },
   "done": {
     "claim": "This repair is now yours.",
@@ -1084,7 +1087,8 @@
   "changed": {
     "line": "{field}: {from} → {to}",
     "only": "{field} changed",
-    "empty": "empty"
+    "empty": "empty",
+    "removed": "Accessories removed: {items}"
   },
   "history": {
     "technician": "Technician: {name}",
@@ -1157,7 +1161,9 @@
       "notaDate": "Nota date",
       "receivedAt": "Received",
       "ordered": "Ordered",
-      "arrived": "Came in"
+      "arrived": "Came in",
+      "finishedAt": "Finished",
+      "removedAt": "Removed"
     },
     "intoRusak": {
       "title": "Into Rusak",
@@ -1185,6 +1191,12 @@
     "belowList": {
       "title": "Priced below the list",
       "listed": "list {amount}"
+    },
+    "noRepairType": {
+      "title": "Price with no repair type"
+    },
+    "accessoryRemoved": {
+      "title": "Accessories removed"
     },
     "margins": {
       "title": "Margin below minimum"

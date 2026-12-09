@@ -348,6 +348,10 @@ export const REPAIR_CONFLICT_KEY = {
   details: 'repair_ticket.details',
   /** Not two devices: the server flags a servisan's first price set below the list's. */
   belowList: 'repair_ticket.below_list',
+  /** Not two devices: the server flags a priced servisan finished with no repair type. */
+  noRepairType: 'repair_ticket.no_repair_type',
+  /** Not two devices: the server flags an accessory taken off intake's list. */
+  accessoryRemoved: 'repair_ticket.accessory_removed',
 } as const;
 
 /** The servisan decisions an owner may hand out through an approval request (approval-kinds.ts). */

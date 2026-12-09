@@ -548,16 +548,31 @@ export async function startWorkHandler(
   return { ops, result: { ticketId: ticket.id } };
 }
 
-export const markWaitingForPartsInput = ticketNoteInput;
+/** Waiting for parts: what is awaited, and optionally the part from the store's Barang. */
+export const markWaitingForPartsInput = ticketNoteInput
+  .extend({
+    part: z
+      .object({ itemId: z.string().min(1), name: zRequiredText(200) })
+      .strict()
+      .nullable()
+      .default(null),
+  })
+  .strict();
 export type TicketNoteInput = z.input<typeof ticketNoteInput>;
+export type MarkWaitingForPartsInput = z.input<typeof markWaitingForPartsInput>;
 
 export async function markWaitingForPartsHandler(
-  input: z.output<typeof ticketNoteInput>,
+  input: z.output<typeof markWaitingForPartsInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
-    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.workPaused, { note: input.note })],
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.workPaused, {
+        note: input.note,
+        ...(input.part === null ? {} : { part: input.part }),
+      }),
+    ],
     result: { ticketId: ticket.id },
   };
 }

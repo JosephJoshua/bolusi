@@ -923,6 +923,8 @@ export function demoCountConflicts(options: {
     readonly detectedAt: number;
     readonly conflictKey?: string;
     readonly entityType?: string;
+    /** The flagged op, where the screen reads its history entry; else a made-up id. */
+    readonly opAId?: string;
     /** Who made the flagged change; nobody but the main owner checks their own. */
     readonly authors?: readonly string[];
     /** What the nota says, for a store cost flagged by the nota check. */
@@ -940,7 +942,7 @@ export function demoCountConflicts(options: {
     conflictKey: flag.conflictKey ?? MONEY_CONFLICT_KEY.beforeCount,
     severity: 'significant',
     status: 'surfaced',
-    opAId: `op-count-${String(n + 1)}`,
+    opAId: flag.opAId ?? `op-count-${String(n + 1)}`,
     opBId: `op-entry-${String(n + 1)}`,
     detectedAt: flag.detectedAt,
     acknowledgedBy: null,

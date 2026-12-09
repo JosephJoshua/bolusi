@@ -5,7 +5,8 @@
 //
 // v0 route registry (api/04-push §4): `conflicts` → conflict detail (`conflictId`); `devices` →
 // device detail (`deviceId`); `summary` → the evening summary of a store day (`day`); `approvals` →
-// a request waiting for a decision (`requestId`). Any other `route` — including a `sync` data-only wake, which has no
+// a request waiting for a decision (`requestId`); `servisan` → a servisan whose awaited part came
+// in (`ticketId`). Any other `route` — including a `sync` data-only wake, which has no
 // route at all — resolves to `null` and is safely ignored (never navigate on an unknown key).
 
 /** A resolved navigation target from a push payload. */
@@ -17,7 +18,8 @@ export type PushNavigation =
       readonly screen: 'approvals';
       /** `storeId`: the request's store, opened first when it is not the one shown (a store visit). */
       readonly params: { readonly requestId: string; readonly storeId?: string };
-    };
+    }
+  | { readonly screen: 'servisan'; readonly params: { readonly ticketId: string } };
 
 const STORE_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -55,6 +57,9 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
         ...(typeof storeId === 'string' ? { storeId } : {}),
       },
     };
+  }
+  if (d['route'] === 'servisan' && typeof params['ticketId'] === 'string') {
+    return { screen: 'servisan', params: { ticketId: params['ticketId'] } };
   }
   return null;
 }

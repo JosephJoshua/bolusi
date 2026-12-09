@@ -73,6 +73,50 @@ test('Escape closes the dialog and keeps the servisan open; a second Escape clos
   await expect(page.getByTestId('repair.desk.ticket.customer')).toBeHidden();
 });
 
+test('Tunggu sparepart can name the part awaited, shown on the servisan', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Budi Santoso' }).click();
+  await page.getByText('Maria Kogoya').click();
+  await page.getByTestId('repair.desk.ticket.action.waitForParts').click();
+  await page.getByTestId('repair.desk.waitForParts.note').fill('Menunggu kiriman');
+  await page.getByTestId('repair.desk.waitForParts.part.pick').click();
+  const choices = page.locator('[data-testid^="repair.desk.waitForParts.pick.choice."]');
+  await choices.first().waitFor();
+  const name = (await choices.first().innerText()).split('\n')[0] ?? '';
+  await choices.first().click();
+  await expect(page.getByTestId('repair.desk.waitForParts')).toContainText(name);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'part', 'picked.png') });
+  await page.getByTestId('repair.desk.waitForParts.submit').click();
+  await expect(page.getByTestId('repair.desk.ticket.awaitedPart')).toContainText(name);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'part', 'awaited.png') });
+});
+
+test('Perlu dicek lists a priced servisan with no repair type and a removed accessory', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
+  await page.getByTestId('repair.desk.attention').waitFor();
+  await page.getByRole('tab', { name: /Harga tanpa jenis perbaikan/ }).click();
+  await page.getByTestId('repair.desk.attention.noRepairTypes').waitFor();
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'part', 'no-repair-type.png'),
+  });
+  await page.getByRole('tab', { name: /Kelengkapan dihapus/ }).click();
+  await page.getByTestId('repair.desk.attention.accessoryRemoveds').waitFor();
+  await page
+    .locator('[data-testid^="repair.desk.attention.accessoryRemoveds.row."]')
+    .first()
+    .click();
+  await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('Casing');
+  // The pane fades in; the picture waits for it to settle.
+  await page.waitForTimeout(400);
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'part', 'accessory-removed.png'),
+  });
+});
+
 test('a wrong Tunggu sparepart is taken back from the Batalkan toast, over the open servisan', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();

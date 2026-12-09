@@ -1218,9 +1218,20 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     // A pause tapped by mistake and taken back with Batalkan.
-    { ...onTicket('repair.work_paused', { note: 'Tunggu sparepart' }), id: id(0x2f0) },
+    {
+      ...onTicket('repair.work_paused', { note: 'Tunggu sparepart' }),
+      schemaVersion: 2,
+      id: id(0x2f0),
+    },
     onTicket('repair.change_reverted', { undoes: [id(0x2f0)] }),
-    onTicket('repair.work_paused', { note: 'Tunggu sparepart' }),
+    // Naming the part it waits for, so its technician is told when it comes in.
+    {
+      ...onTicket('repair.work_paused', {
+        note: 'Tunggu sparepart',
+        part: { itemId: part, name: 'LCD Samsung Galaxy A14 Original' },
+      }),
+      schemaVersion: 2,
+    },
     { ...onTicket('repair.work_started', {}), schemaVersion: 2 },
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },

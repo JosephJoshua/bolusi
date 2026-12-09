@@ -3,7 +3,12 @@ export { payModule, PAY_PERMISSIONS, type PayModule, type PayModuleManifest } fr
 export * from './constants.js';
 export type * from './schema.js';
 export { PAY_REFUSALS, payableMonth } from './rules.js';
-export { commissionOn, type CommissionBalance, type EarnedServisan } from './commission.js';
+export {
+  commissionOn,
+  earnedServisan,
+  type CommissionBalance,
+  type EarnedServisan,
+} from './commission.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
 export type {
   AdjustCommissionInput,

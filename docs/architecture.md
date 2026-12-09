@@ -379,6 +379,11 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   Each request is claimed in `approval_pushes` before it is told, and a sweep every
   30 s tells any request from the last day whose timer a restart dropped, so it is
   told once. The PC has no push.
+- `part` (2026-12-09): a part a servisan waits for (Tunggu sparepart names it) comes
+  into its store's stock from a supplier delivery or a Kiriman's arrival; the
+  technician holding the servisan is told on that store's devices where they are
+  the current person, once per servisan and delivery. The text names no servisan
+  number (lock screen); a tap opens the servisan.
 
 A device's current person is the owner of a personal phone, or on a shared device
 whoever holds a live person session there (signed in, online). A push token's

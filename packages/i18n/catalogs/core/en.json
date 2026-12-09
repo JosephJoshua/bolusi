@@ -48,6 +48,7 @@
     "notifyDevice": "Problems with store devices",
     "notifySummary": "Nightly store summary",
     "notifyApproval": "Requests from staff",
+    "notifyPart": "Parts you wait for",
     "deviceName": "Phone name",
     "store": "Store",
     "business": "Business",

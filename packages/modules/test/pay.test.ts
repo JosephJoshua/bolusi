@@ -175,6 +175,31 @@ describe('commission on servisan', () => {
     expect((await statement(h, h.technician2Id)).commission.owed).toBe(0);
   });
 
+  test('stays with whoever first finished it when someone reopens and finishes it again', async () => {
+    const h = await harness(9109);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    const { itemId } = await stockedLcd(h);
+    const ticketId = await repairedWithLcd(h, itemId);
+    // Reopened by another technician on an old before photo, then marked repaired again.
+    await h.run('startWork', { ticketId, beforePhotos: [] }, h.technician2Id);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(22)] }, h.technician2Id);
+    await handedOver(h, ticketId);
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(180_000);
+    expect((await statement(h, h.technician2Id)).commission.owed).toBe(0);
+  });
+
+  test('a Selesai taken back did not finish it: the next finisher earns it', async () => {
+    const h = await harness(9110);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    const { itemId } = await stockedLcd(h);
+    const ticketId = await repairedWithLcd(h, itemId);
+    await h.run('undoChange', { ticketId, change: 'repair.marked_repaired' }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(23)] }, h.technician2Id);
+    await handedOver(h, ticketId);
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(0);
+    expect((await statement(h, h.technician2Id)).commission.owed).toBe(180_000);
+  });
+
   test("a technician's own rate wins over the store's", async () => {
     const h = await harness(9103);
     await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);

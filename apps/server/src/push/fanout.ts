@@ -10,6 +10,8 @@
 //              owner of a personal phone, or whoever is signed in on a shared one (currentPeople).
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
+//   part     → devices of the store whose current person holds a servisan waiting for a part that
+//              just came into the store's stock (a supplier delivery, a Kiriman's arrival).
 //
 // Dispatch is POST-COMMIT, fire-and-forget (api/04-push §6): a sender that throws never fails the
 // triggering request, and a push failure is logged, never surfaced as a sync error. The trigger
@@ -22,6 +24,7 @@ import { allowanceCovers, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
+import { ticketsAwaitingParts } from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import type { Kysely } from 'kysely';
 
@@ -38,6 +41,7 @@ import {
   composeApproval,
   composeConflict,
   composeDevice,
+  composePart,
   composeSummary,
   composeSync,
   resolveLocale,
@@ -450,6 +454,45 @@ export async function sendApprovalRequested(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'approval',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `part` (owner decision 2026-12-09): `itemIds` came into `storeId`'s stock. Tells the technician
+ * holding each of the store's servisan waiting for one of them, on the devices of that store they are
+ * the current person of, while they still work there. One push per servisan.
+ */
+export async function sendPartArrived(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; storeId: string; itemIds: readonly string[] },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const waiting = await ticketsAwaitingParts(
+        db as unknown as Parameters<typeof ticketsAwaitingParts>[0],
+        { tenantId: params.tenantId, storeId: params.storeId },
+        params.itemIds,
+      );
+      if (waiting.length === 0) return [];
+      const people = await currentPeople(db, deps.now(), params.storeId);
+      const out: OutgoingPush[] = [];
+      for (const ticket of waiting) {
+        if (!(await usableOnDevice(db, { storeId: params.storeId }, ticket.technicianId))) continue;
+        const theirs = people.filter((p) => p.userId === ticket.technicianId);
+        out.push(
+          ...outgoing(theirs, (r) => composePart(ticket.ticketId, resolveLocale(localeRow(r)))),
+        );
+      }
+      return out;
+    });
+    await dispatch(deps, params.tenantId, 'part', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'part',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

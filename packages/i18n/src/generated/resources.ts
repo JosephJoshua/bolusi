@@ -53,6 +53,7 @@ const source = {
         notifyDevice: 'Masalah perangkat toko',
         notifySummary: 'Ringkasan toko setiap malam',
         notifyApproval: 'Permintaan dari karyawan',
+        notifyPart: 'Sparepart yang ditunggu',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -1401,6 +1402,10 @@ const source = {
         title: 'Permintaan persetujuan baru',
         body: 'Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat.',
       },
+      part: {
+        title: 'Sparepart sudah datang',
+        body: 'Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -1475,6 +1480,7 @@ export const resources = {
           notifyDevice: 'Problems with store devices',
           notifySummary: 'Nightly store summary',
           notifyApproval: 'Requests from staff',
+          notifyPart: 'Parts you wait for',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -2837,6 +2843,7 @@ export const resources = {
           title: 'New approval request',
           body: 'A request is waiting for your decision. Tap to view.',
         },
+        part: { title: 'Part arrived', body: 'The part for your repair has arrived. Tap to view.' },
         permission: {
           title: 'Turn on notifications?',
           message: 'So you know when something needs a look, even when the app is closed.',

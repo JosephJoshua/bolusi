@@ -1,15 +1,20 @@
-// "Harga di bawah daftar": servisan taken in at Rp 0 whose first price came in below the price
-// list's (server sync/repair-conflicts.ts). Each is a price an owner did not set, so the owner looks
-// at it and marks it checked. Shared by Perlu dicek on the phone and the PC.
+// What the server flags on a servisan for an owner (server sync/repair-conflicts.ts): "Harga di bawah
+// daftar", a first price below the price list's; "Harga tanpa jenis perbaikan", a priced servisan
+// finished with no repair type, which the list never judged; "Kelengkapan dihapus", an accessory
+// taken off intake's list. The owner looks at each and marks it checked. Shared by Perlu dicek on
+// the phone and the PC.
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
+  type ConflictRow,
   type ModulePort,
   type platformModule,
 } from '@bolusi/core';
 
+import { removedAccessories } from './applier.js';
+
 import { APPROVALS_VIEW_MAX } from './flows.js';
-import { repairTypeLabel } from './labels.js';
+import { optionLabel, repairTypeLabel } from './labels.js';
 import { listFloor, listedLines } from './listed-quote.js';
 import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from './constants.js';
 import type { TicketSummaryRow } from './queries.js';
@@ -25,13 +30,17 @@ export interface BelowListTicket {
 }
 
 /**
- * The flagged servisan still to be checked, newest first, but for one this person priced, which
- * someone else checks. Null for someone who cannot check them: their Perlu dicek leaves it out.
+ * The servisan flagged under `conflictKey` still to be checked, newest first, each with its flag, but
+ * for one about this person's own change, which someone else checks. Null for someone who cannot
+ * check them: their Perlu dicek leaves it out.
  */
-export async function readBelowList(
+async function flaggedTickets(
   rt: RepairRuntime,
   conflicts: ModulePort<typeof platformModule> | undefined,
-): Promise<readonly BelowListTicket[] | null> {
+  conflictKey: string,
+): Promise<
+  readonly { readonly conflict: ConflictRow; readonly ticket: TicketSummaryRow }[] | null
+> {
   if (
     conflicts === undefined ||
     !conflicts.hasPermission(PLATFORM_PERMISSION.conflictAcknowledge) ||
@@ -41,22 +50,36 @@ export async function readBelowList(
   }
   const flagged = (
     await conflicts.query('listConflicts', {
-      conflictKey: REPAIR_CONFLICT_KEY.belowList,
+      conflictKey,
       status: 'surfaced',
       limit: APPROVALS_VIEW_MAX,
     })
   ).rows.filter((row) => mayCheckConflict(row, conflicts));
   if (flagged.length === 0) return [];
-  const byTicket = new Map(flagged.map((row) => [row.entityId, row.id]));
   const page = await rt.query('listTickets', {
-    filter: { ids: [...byTicket.keys()] },
+    filter: { ids: [...new Set(flagged.map((row) => row.entityId))] },
     sort: 'createdAt.desc',
     limit: APPROVALS_VIEW_MAX,
   });
-  const rows = await Promise.all(
-    page.rows.map(async (ticket): Promise<BelowListTicket | null> => {
-      const conflictId = byTicket.get(ticket.id);
-      if (conflictId === undefined) return null;
+  const byId = new Map(page.rows.map((ticket) => [ticket.id, ticket]));
+  return flagged.flatMap((conflict) => {
+    const ticket = byId.get(conflict.entityId);
+    return ticket === undefined ? [] : [{ conflict, ticket }];
+  });
+}
+
+/** The servisan whose price came in below the list's, with what the list asks for them now. */
+export async function readBelowList(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly BelowListTicket[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.belowList);
+  if (flagged === null) return null;
+  // One row per servisan, as it stands now.
+  const seen = new Set<string>();
+  const rows = flagged.filter(({ ticket }) => !seen.has(ticket.id) && seen.add(ticket.id));
+  return Promise.all(
+    rows.map(async ({ conflict, ticket }): Promise<BelowListTicket> => {
       // What it was for and what the list asks, so the owner judges the price without opening it.
       const types =
         (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.repairTypes ?? [];
@@ -73,12 +96,79 @@ export async function readBelowList(
         })),
       );
       return {
-        conflictId,
+        conflictId: conflict.id,
         ticket,
         repairs: types.map((type) => repairTypeLabel(type)).join(', '),
         listed: lines.length === 0 ? null : listFloor(lines),
       };
     }),
   );
-  return rows.filter((row): row is BelowListTicket => row !== null);
+}
+
+/** A priced servisan finished with no repair type: who finished it and when. */
+export interface NoRepairTypeTicket {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** Who marked it repaired, by name; null when this device does not know them. */
+  readonly finishedBy: string | null;
+  readonly finishedAt: number;
+}
+
+/** The servisan finished with a price and no repair type, for an owner to check the price. */
+export async function readNoRepairType(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly NoRepairTypeTicket[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.noRepairType);
+  if (flagged === null) return null;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
+      const event = events.find((row) => row.id === conflict.opAId);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        finishedBy: event?.actorName ?? null,
+        finishedAt: event?.at ?? conflict.detectedAt,
+      };
+    }),
+  );
+}
+
+/** Accessories taken off a servisan's intake list: what, who, when and why. */
+export interface AccessoryRemoval {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** The accessories removed, by the names intake showed: "Charger, Kotak". */
+  readonly removed: string;
+  readonly by: string | null;
+  readonly at: number;
+  /** The reason given with the correction; null when none was. */
+  readonly reason: string | null;
+}
+
+/** Each correction that took an accessory off a servisan's list, for an owner to check. */
+export async function readAccessoryRemovals(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly AccessoryRemoval[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.accessoryRemoved);
+  if (flagged === null) return null;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
+      const event = events.find((row) => row.id === conflict.opAId);
+      const reason = typeof event?.detail['reason'] === 'string' ? event.detail['reason'] : '';
+      return {
+        conflictId: conflict.id,
+        ticket,
+        removed: removedAccessories(event?.detail ?? null)
+          .map((option) => optionLabel('accessories', { id: option.item, label: option.label }))
+          .join(', '),
+        by: event?.actorName ?? null,
+        at: event?.at ?? conflict.detectedAt,
+        reason: reason.trim() === '' ? null : reason,
+      };
+    }),
+  );
 }

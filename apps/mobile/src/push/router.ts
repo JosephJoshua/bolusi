@@ -56,6 +56,8 @@ export interface PushRouteRequest {
   readonly approvalRequestId?: string;
   /** That request's store: Perlu dicek opens it first when another one is shown (a store visit). */
   readonly approvalStoreId?: string;
+  /** A servisan whose awaited part came in, which Servisan opens (route `home`). */
+  readonly ticketId?: string;
 }
 
 /**
@@ -72,8 +74,8 @@ export function resolvePushShellRoute(data: unknown): ShellRoute | null {
 
 /**
  * The navigation one tapped notification asks for, or `null`. The evening summary opens Tanya AI on
- * its store day, an approval request opens Perlu dicek on it; the other categories land on Sync
- * Status.
+ * its store day, an approval request opens Perlu dicek on it, a part that came in opens its
+ * servisan; the other categories land on Sync Status.
  */
 export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   const nav = resolvePushRoute(data);
@@ -87,6 +89,7 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
       ...(storeId === undefined ? {} : { approvalStoreId: storeId }),
     };
   }
+  if (nav.screen === 'servisan') return { route: 'home', ticketId: nav.params.ticketId };
   // `conflicts` and `devices` both surface on the Sync Status screen (SyncProblem: rejected/
   // quarantined/deviceRevoked/pushHalted) — the one reachable "something needs attention" surface.
   return { route: 'syncStatus' };

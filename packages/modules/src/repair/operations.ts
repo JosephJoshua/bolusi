@@ -133,7 +133,7 @@ import {
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
 import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
-import { zPartFit } from '../inventory/operations.js';
+import { MAX_PART_NAME, zPartFit } from '../inventory/operations.js';
 import { STATUS_CODE_PATTERN, STATUS_NONCE_PATTERN } from './status-link.js';
 
 const MAX_TEXT = 2000;
@@ -404,6 +404,19 @@ const emptyPayload = z.object({}).strict();
 export const ticketClaimedPayload = z.object({ from: zUuid.nullable() }).strict();
 export const technicianAssignedPayload = z.object({ technicianId: zUuid }).strict();
 export const notePayload = z.object({ note: zLongText }).strict();
+
+/**
+ * `repair.work_paused` v2: what is awaited, and optionally the part from the store's Barang, by id
+ * and the name it showed, so its technician is told when it comes in (owner decision 2026-12-09).
+ */
+export const workPausedPayload = notePayload
+  .extend({
+    part: z
+      .object({ itemId: z.string().min(1), name: z.string().trim().min(1).max(MAX_PART_NAME) })
+      .strict()
+      .optional(),
+  })
+  .strict();
 /** A fee a customer can owe: integer IDR, never negative. */
 const zFee = zMoneyIdr.min(0).max(MAX_LINE_AMOUNT);
 
@@ -762,8 +775,11 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
   },
   [REPAIR_OP.workPaused]: {
-    schemaVersion: 1,
-    payload: notePayload,
+    // v2 may name the part awaited; v1 carries only the note.
+    schemaVersion: 2,
+    payload: workPausedPayload,
+    payloadByVersion: { 1: notePayload },
+    minPushVersion: 2,
     reversal: 'Reversed by repair.work_started when the parts arrive.',
     apply: workPausedApplier,
     rule: workPausedRule,

@@ -445,6 +445,7 @@ const NOTIFICATION_KEY = {
   device: 'core.settings.notifyDevice',
   summary: 'core.settings.notifySummary',
   approval: 'core.settings.notifyApproval',
+  part: 'core.settings.notifyPart',
 } as const satisfies Record<MutablePushCategory, string>;
 
 /** Brand names, the same in every language. */

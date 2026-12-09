@@ -1634,3 +1634,25 @@ test('the counter is not offered HP hilang', async ({ page }) => {
   await expect(page.getByTestId('repair.ticket.action.cancel').first()).toBeVisible();
   await expect(page.getByTestId('repair.ticket.action.markLost')).toHaveCount(0);
 });
+
+test('Tunggu sparepart can name the part awaited, and the servisan shows it', async ({ page }) => {
+  await open(page, 'technician');
+  await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.action.waitForParts');
+  await fill(page, 'repair.note.waitForParts.text', 'Menunggu kiriman');
+  await shoot(page, 'wait-for-parts-step');
+  await tap(page, 'repair.note.waitForParts.part.pick');
+  const choices = page.locator('[data-testid^="repair.note.waitForParts.pick.choice."]');
+  await expect(choices.first()).toBeVisible();
+  await shoot(page, 'wait-for-parts-pick');
+  const name = (await choices.first().innerText()).split('\n')[0] ?? '';
+  await choices.first().click();
+  await expect(page.getByTestId('repair.note.waitForParts.part')).toContainText(name);
+  await shoot(page, 'wait-for-parts-picked');
+  await tap(page, 'repair.note.waitForParts.primary');
+  const awaited = page.getByTestId('repair.ticket.awaitedPart');
+  await awaited.scrollIntoViewIfNeeded();
+  await expect(awaited).toContainText(name);
+  await shoot(page, 'wait-for-parts-awaited');
+});

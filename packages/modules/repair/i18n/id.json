@@ -416,7 +416,10 @@
     "beforeShot": "Foto sebelum {n}",
     "beforeTitle": "Foto sebelum dikerjakan",
     "partsNote": "Sparepart yang dibutuhkan (opsional)",
-    "repairNote": "Yang diperbaiki (opsional)"
+    "repairNote": "Yang diperbaiki (opsional)",
+    "awaitedPart": "Sparepart ditunggu",
+    "awaitedPartOptional": "Sparepart ditunggu (opsional)",
+    "pickPart": "Pilih sparepart"
   },
   "done": {
     "claim": "Servisan ini sekarang menjadi tugas Anda.",
@@ -1084,7 +1087,8 @@
   "changed": {
     "line": "{field}: {from} → {to}",
     "only": "{field} diubah",
-    "empty": "kosong"
+    "empty": "kosong",
+    "removed": "Kelengkapan dihapus: {items}"
   },
   "history": {
     "technician": "Teknisi: {name}",
@@ -1157,7 +1161,9 @@
       "notaDate": "Tanggal nota",
       "receivedAt": "Diterima",
       "ordered": "Dipesan",
-      "arrived": "Datang"
+      "arrived": "Datang",
+      "finishedAt": "Selesai",
+      "removedAt": "Dihapus"
     },
     "intoRusak": {
       "title": "Masuk Rusak",
@@ -1185,6 +1191,12 @@
     "belowList": {
       "title": "Harga di bawah daftar",
       "listed": "daftar {amount}"
+    },
+    "noRepairType": {
+      "title": "Harga tanpa jenis perbaikan"
+    },
+    "accessoryRemoved": {
+      "title": "Kelengkapan dihapus"
     },
     "margins": {
       "title": "Margin di bawah minimum"

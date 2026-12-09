@@ -25,7 +25,14 @@ import { pushChannelId } from '@bolusi/schemas';
 import { z } from 'zod';
 
 /** v0 category set (api/04-push §3). Closed — new categories are additive `/v1` changes. */
-export const PUSH_CATEGORIES = ['sync', 'conflict', 'device', 'summary', 'approval'] as const;
+export const PUSH_CATEGORIES = [
+  'sync',
+  'conflict',
+  'device',
+  'summary',
+  'approval',
+  'part',
+] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
 /**
@@ -55,6 +62,13 @@ export type ApprovalPushData = {
   readonly category: 'approval';
   readonly route: 'approvals';
   readonly params: { readonly requestId: string; readonly storeId: string };
+};
+
+/** The part a servisan waited for came into its store: opens that servisan. Its id, never the part. */
+export type PartPushData = {
+  readonly category: 'part';
+  readonly route: 'servisan';
+  readonly params: { readonly ticketId: string };
 };
 
 /**
@@ -89,6 +103,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.approval';
+    }
+  | {
+      readonly data: PartPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.part';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -126,6 +146,12 @@ const zApprovalData = z.strictObject({
   params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
 });
 
+const zPartData = z.strictObject({
+  category: z.literal('part'),
+  route: z.literal('servisan'),
+  params: z.strictObject({ ticketId: z.uuid() }),
+});
+
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
   z.strictObject({
@@ -155,6 +181,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.approval'),
+  }),
+  z.strictObject({
+    __kind: z.literal('part'),
+    data: zPartData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.part'),
   }),
 ]);
 
@@ -249,5 +282,15 @@ export function composeApproval(requestId: string, storeId: string, locale: Loca
     title: pushString(locale, 'push.approval.title'),
     body: pushString(locale, 'push.approval.body'),
     channelId: pushChannelId('approval'),
+  };
+}
+
+/** `part` — visible; the part a servisan waited for came in, deep link to that servisan. */
+export function composePart(ticketId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'part', route: 'servisan', params: { ticketId } },
+    title: pushString(locale, 'push.part.title'),
+    body: pushString(locale, 'push.part.body'),
+    channelId: pushChannelId('part'),
   };
 }
