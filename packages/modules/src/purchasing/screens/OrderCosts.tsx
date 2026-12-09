@@ -30,7 +30,7 @@ import {
 import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
-import { pricedTotal } from '../order-form.js';
+import { pricedTotal, unpricedCount } from '../order-form.js';
 import type { ReceiptCostRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 
@@ -76,7 +76,7 @@ function CostLines({
   readonly testID: string;
 }): React.JSX.Element {
   const total = pricedTotal(rows);
-  const unpriced = rows.filter((row) => row.unitCost === null).length;
+  const unpriced = unpricedCount(rows);
   return (
     <View>
       <Rows>
@@ -113,7 +113,9 @@ function CostLines({
                       />
                     }
                   >
-                    <Text style={styles.meta}>{tp('purchasing.order.qty', { qty: row.qty })}</Text>
+                    <Text style={styles.meta}>
+                      {tp('purchasing.order.items', { count: row.qty })}
+                    </Text>
                   </InlineAction>
                 )}
               </View>
@@ -176,7 +178,7 @@ export function PriceStep({
       testID={testID}
     >
       <Text style={styles.stepName}>{line.name}</Text>
-      <Text style={styles.meta}>{tp('purchasing.order.qty', { qty: line.qty })}</Text>
+      <Text style={styles.meta}>{tp('purchasing.order.items', { count: line.qty })}</Text>
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.price.field')}

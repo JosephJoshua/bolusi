@@ -272,6 +272,8 @@ export function IntakeWizard({
   return (
     <FlowScreen
       chrome={chrome}
+      // Staff hand the phone over mid-intake: the colleague switches in here and carries on.
+      account
       title={tn(draft.claimOf === null ? 'repair.action.newIntake' : 'repair.warrantyClaim.title')}
       onBack={back}
       help={stepHelp}

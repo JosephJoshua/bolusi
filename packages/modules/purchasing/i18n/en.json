@@ -111,8 +111,9 @@
     "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
-    "receiptTitle": "Received: {count} parts",
-    "receiptLine": "{name} × {qty}",
+    "receiptTitle": "Received: {count}\u00a0items",
+    "receiptLine": "{name}\u00a0×\u00a0{qty}",
+    "items": "{count}\u00a0items",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
     "costMissing": "Not filled in",
@@ -490,9 +491,11 @@
     "overReason": "Over order {order}"
   },
   "receiptVoid": {
-    "action": "Void delivery of {when} ({count}\u00a0parts)",
+    "choice": "{when} · {count}\u00a0items",
+    "which": "Choose a delivery",
+    "pickFirst": "Choose a delivery first.",
     "title": "Void receipt",
-    "hint": "Stock goes down by {count} and the order waits for these parts again.",
+    "hint": "Stock goes down by {count}\u00a0items and the order waits for them again.",
     "confirm": "Void delivery"
   },
   "sheet": {

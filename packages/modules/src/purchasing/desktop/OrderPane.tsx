@@ -59,7 +59,7 @@ export interface OrderPaneProps {
 type Task =
   | { readonly kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill' }
   | { readonly kind: 'price'; readonly line: ReceiptCostRow }
-  | { readonly kind: 'voidReceipt'; readonly receipt: ReceiptRow }
+  | { readonly kind: 'voidReceipt'; readonly receipts: readonly ReceiptRow[] }
   | { readonly kind: 'return'; readonly draft: ReturnDraft };
 
 export function OrderPane({
@@ -205,7 +205,7 @@ export function OrderPane({
                   onSelect: () => {
                     say(null);
                     if (move.key === 'voidReceipt') {
-                      setTaskState({ kind: 'voidReceipt', receipt: move.receipt });
+                      setTaskState({ kind: 'voidReceipt', receipts: move.receipts });
                     } else setTask('cancel');
                   },
                 }))}
@@ -270,7 +270,7 @@ export function OrderPane({
 
   function renderBody(row: OrderDetailRow): React.JSX.Element {
     const actions = offeredOrderActions(row.stage, runtime);
-    const placed = showsReceived(row.stage);
+    const placed = showsReceived(row);
     return (
       <>
         {row.note === null && !cameOver(row.lines) ? null : (
@@ -413,7 +413,7 @@ export function OrderPane({
         return (
           <VoidReceiptDialog
             order={row}
-            receipt={task.receipt}
+            receipts={task.receipts}
             onClose={() => setTask('none')}
             onDone={() => {
               setTask('none');

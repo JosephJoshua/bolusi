@@ -47,6 +47,7 @@ import {
   orderMoreMoves,
   orderMoveId,
   orderMoveLabel,
+  receiptChoiceLabel,
   showsReceived,
   type OrderMove,
 } from '../order-form.js';
@@ -108,6 +109,8 @@ export function OrderDetail({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Which delivery to void, when more than one can be.
+  const [voidChoice, setVoidChoice] = useState<readonly ReceiptRow[] | null>(null);
   const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const query = usePurchasingQuery(
     async (rt) => (await rt.query('getOrder', { orderId })).rows[0],
@@ -128,8 +131,9 @@ export function OrderDetail({
   };
 
   const perform = (row: OrderDetailRow, move: OrderMove): void => {
-    if (move.key === 'voidReceipt') onVoidReceipt(row, move.receipt);
-    else setConfirmCancel(true);
+    if (move.key === 'cancel') setConfirmCancel(true);
+    else if (move.receipts.length === 1) onVoidReceipt(row, move.receipts[0]!);
+    else setVoidChoice(move.receipts);
   };
 
   const cancel = (row: OrderDetailRow): void => {
@@ -164,6 +168,8 @@ export function OrderDetail({
           : null;
   // "Pesan" becomes "Terima barang" in the same spot: a double tap does not open the next step.
   const primaryHeld = useJustReplaced(primary);
+  // With nothing left to place or receive, the likeliest next step leads instead.
+  const followUp = useOrderFollowUp(primary === null ? order : undefined);
 
   return (
     <AppShell
@@ -211,10 +217,27 @@ export function OrderDetail({
         ) : undefined
       }
       bottomAction={
-        order === undefined || (primary === null && more.length === 0) ? undefined : (
+        order === undefined ||
+        (primary === null && followUp === null && more.length === 0) ? undefined : (
           <BottomActions
             primary={
-              primary === null ? undefined : primary === 'place' ? (
+              primary === null ? (
+                followUp === null ? undefined : followUp.kind === 'price' ? (
+                  <Button
+                    label={tp('purchasing.action.fillPrice')}
+                    onPress={() => onPrice(followUp.line)}
+                    disabled={runner.busy}
+                    testID={`${testID}.fillPrice`}
+                  />
+                ) : (
+                  <Button
+                    label={tp('purchasing.bill.new')}
+                    onPress={() => onNewBill(order)}
+                    disabled={runner.busy}
+                    testID={`${testID}.newBill`}
+                  />
+                )
+              ) : primary === 'place' ? (
                 <Button
                   label={tp('purchasing.action.place')}
                   onPress={() => place(order)}
@@ -260,6 +283,17 @@ export function OrderDetail({
             }))}
             onClose={() => setMoreOpen(false)}
             testID={`${testID}.more`}
+          />
+        ) : voidChoice !== null && order !== undefined ? (
+          <MoreSheet
+            title={tp('purchasing.receiptVoid.title')}
+            moves={voidChoice.map((receipt) => ({
+              key: receipt.id,
+              label: receiptChoiceLabel(receipt),
+              onPress: () => onVoidReceipt(order, receipt),
+            }))}
+            onClose={() => setVoidChoice(null)}
+            testID={`${testID}.voidChoice`}
           />
         ) : confirmCancel && order !== undefined ? (
           <ConfirmSheet
@@ -360,7 +394,7 @@ export function OrderDetail({
                         style={[styles.lineQty, line.received > line.qty ? styles.over : null]}
                         testID={`${testID}.line.${line.itemId}.qty`}
                       >
-                        {showsReceived(row.stage)
+                        {showsReceived(row)
                           ? tp('purchasing.order.receivedOf', {
                               received: line.received,
                               qty: line.qty,
@@ -420,6 +454,50 @@ export function OrderDetail({
   }
 }
 
+/** What an order leads with once nothing is left to place or receive. */
+type FollowUp =
+  { readonly kind: 'price'; readonly line: ReceiptCostRow } | { readonly kind: 'bill' } | null;
+
+/**
+ * The likeliest next step on an order whose parts are in, for the bottom bar: a part's buy price
+ * still to fill in (for those who see buy prices), else the supplier's bill when none is recorded
+ * (for those who record bills). Null for an order still to place or receive (`undefined`), one with
+ * nothing standing, or when neither can be read here; the sections below say why.
+ */
+function useOrderFollowUp(order: OrderDetailRow | undefined): FollowUp {
+  const runtime = usePurchasingRuntime();
+  const standing = order?.receipts.some((receipt) => receipt.voidedAt === null) === true;
+  const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
+  const bills = opensBills(runtime);
+  const asks = order !== undefined && standing && order.stage !== 'cancelled';
+  const query = usePurchasingQuery(
+    async (rt): Promise<FollowUp> => {
+      if (!asks) return null;
+      try {
+        if (seesCosts) {
+          const costs = (await rt.query('orderCosts', { orderId: order.id })).rows;
+          const unpriced = costs.find((line) => line.unitCost === null);
+          if (unpriced !== undefined) return { kind: 'price', line: unpriced };
+        }
+        if (bills) {
+          const recorded = await rt.query('listBills', {
+            filter: 'open',
+            orderId: order.id,
+            limit: 1,
+            offset: 0,
+          });
+          if (recorded.rows.length === 0) return { kind: 'bill' };
+        }
+      } catch {
+        // Costs or bills this device cannot read: their own sections say so.
+      }
+      return null;
+    },
+    `orderFollowUp:${order?.id ?? ''}:${String(asks)}`,
+  );
+  return query.status === 'ready' ? query.data : null;
+}
+
 export interface VoidReceiptStepProps {
   readonly chrome: ScreenChrome;
   readonly order: OrderDetailRow;
@@ -454,9 +532,11 @@ export function VoidReceiptStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
+      {/* When it came leads, whole on its line; the order and what came sit muted under it. */}
       <Text style={styles.stepValue} testID={`${testID}.reference`}>
-        {form.reference}
+        {form.when}
       </Text>
+      <Text style={styles.meta}>{order.orderNumber}</Text>
       <Text style={styles.meta}>{form.summary}</Text>
       <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
       <View style={styles.stepReason}>

@@ -1,7 +1,7 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
-import { formatDateTime, joinFactsWhole } from '@bolusi/i18n';
+import { joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -11,7 +11,14 @@ import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.j
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { PURCHASING_PERMISSION } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
-import { draftOf, orderInput, receiveInput, type OrderDraft } from './order-form.js';
+import {
+  draftOf,
+  orderInput,
+  receiptCount,
+  receiptWhen,
+  receiveInput,
+  type OrderDraft,
+} from './order-form.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from './queries.js';
 import {
   returnInput,
@@ -207,38 +214,45 @@ export function useVoidBill(
 /** Voids a delivery received by mistake, with why: its parts leave stock and the order waits again. */
 export function useVoidReceipt(
   order: OrderDetailRow,
-  receipt: ReceiptRow,
+  receipt: ReceiptRow | null,
   onDone: () => void,
 ): {
   readonly runner: ActionRunner;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
-  /** Which delivery: the order's number and when it came ("PO-W4M-0003 · 21/07/2026 03.01"). */
+  /** When the delivery came, never split ("21/07/2026 03.01"); empty until one is chosen. */
+  readonly when: string;
+  /** Which delivery on one line, where there is room (the PC): "PO-W4M-0003 · 21/07/2026 03.01". */
   readonly reference: string;
   /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
   readonly summary: string;
   /** What voiding it does, in one sentence. */
   readonly consequence: string;
-  /** A save waits for the reason. */
+  /** A save waits for the delivery and the reason. */
   readonly ready: boolean;
   readonly save: () => void;
 } {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
+  const when = receipt === null ? '' : receiptWhen(receipt);
   return {
     runner,
     reason,
     setReason,
-    reference: joinFactsWhole([order.orderNumber, formatDateTime(receipt.at)]),
-    summary: receipt.lines
-      .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
-      .join(', '),
-    consequence: tp('purchasing.receiptVoid.hint', {
-      count: receipt.lines.reduce((sum, line) => sum + line.qty, 0),
-    }),
-    ready: reason.trim() !== '',
+    when,
+    reference: joinFactsWhole([order.orderNumber, when]),
+    summary:
+      receipt === null
+        ? ''
+        : receipt.lines
+            .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
+            .join(', '),
+    consequence:
+      receipt === null ? '' : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
+    ready: receipt !== null && reason.trim() !== '',
     save: () => {
+      if (receipt === null) return;
       void runner
         .run(() => runtime.run('voidReceipt', { orderId: order.id, receiptId: receipt.id, reason }))
         .then((result) => {
