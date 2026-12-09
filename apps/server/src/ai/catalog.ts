@@ -52,14 +52,14 @@ const STORE_OFFSET_MS = 9 * 3_600_000;
 const DAY_MS = 86_400_000;
 
 /** One measure's rows before labels: the breakdown key and its value. */
-interface RawRow {
+export interface RawRow {
   readonly key: string;
   readonly value: number;
   /** The row's name where the query already knows it (a brand as the counter wrote it). */
   readonly label?: string;
 }
 
-interface MeasureArgs {
+export interface MeasureArgs {
   readonly storeIds: readonly string[];
   /** Epoch ms, the first instant of `from`'s store day. */
   readonly fromMs: number;
@@ -480,93 +480,133 @@ async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly 
   return [...sums.values()].filter((row) => row.value !== 0);
 }
 
+/** A supplier bill still owed at a moment: what is left of it after payments and credit notes. */
+export interface StandingBill {
+  readonly storeId: string;
+  readonly supplierId: string;
+  /** Epoch ms. */
+  readonly billedOn: number;
+  /** Epoch ms, or null for a bill with no due date. */
+  readonly dueOn: number | null;
+  readonly owed: number;
+}
+
 /**
- * What the stores owed their suppliers at the end of the last day: each standing bill billed by
- * then, less the payments and credit notes recorded by then, allocated as the bills page reads it
- * (a payment to its bill first, the rest pays the supplier's bills in the order they fall due).
- * `overdue` keeps only bills whose due date had passed before that day.
+ * The bills the stores still owed at `beforeMs`: each standing bill billed by then, less the
+ * payments and credit notes recorded by then, allocated as the bills page reads it (a payment to
+ * its bill first, the rest pays the supplier's bills in the order they fall due).
+ */
+export async function standingBills(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+  supplierWords?: string,
+): Promise<StandingBill[]> {
+  if (storeIds.length === 0) return [];
+  const supplier =
+    supplierWords === undefined
+      ? sql<boolean>`TRUE`
+      : namedIn(sql.ref('supplier_id'), 'purchasing_suppliers', supplierWords);
+  const billRows = await db
+    .selectFrom('purchasingBills as b')
+    .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
+    .select([
+      'b.id',
+      'b.storeId',
+      'b.supplierId',
+      'b.billNumber',
+      'b.billedOn',
+      'b.dueOn',
+      'b.charges',
+      sql<string>`COALESCE(SUM(l.qty * l.unit_price), 0)`.as('parts'),
+    ])
+    .where('b.storeId', 'in', [...storeIds])
+    .where('b.status', '=', 'open')
+    .where('b.billedOn', '<', String(beforeMs))
+    .where(sql<boolean>`${supplier}`.$castTo<boolean>())
+    .groupBy([
+      'b.id',
+      'b.storeId',
+      'b.supplierId',
+      'b.billNumber',
+      'b.billedOn',
+      'b.dueOn',
+      'b.charges',
+    ])
+    .execute();
+  const paid = async (table: 'purchasingPayments' | 'purchasingCredits') => {
+    let query = db
+      .selectFrom(table)
+      .select([
+        'storeId',
+        'supplierId',
+        'billId',
+        sql<string>`COALESCE(SUM(amount), 0)`.as('amount'),
+      ])
+      .where('storeId', 'in', [...storeIds])
+      .where('createdAt', '<', String(beforeMs))
+      .where(supplier);
+    if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+    return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
+  };
+  const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
+  const standing: StandingBill[] = [];
+  for (const storeId of storeIds) {
+    const bills: (BillToPay & { readonly storeId: string })[] = billRows
+      .filter((row) => row.storeId === storeId)
+      .map((row) => ({
+        id: row.id,
+        storeId,
+        supplierId: row.supplierId,
+        billNumber: row.billNumber,
+        billedOn: Number(row.billedOn),
+        dueOn: row.dueOn === null ? null : Number(row.dueOn),
+        total: Number(row.charges) + Number(row.parts),
+      }));
+    if (bills.length === 0) continue;
+    const { paid: settled } = allocate(
+      bills,
+      payments
+        .filter((row) => row.storeId === storeId)
+        .map((row) => ({
+          supplierId: row.supplierId,
+          billId: row.billId,
+          amount: Number(row.amount),
+        })),
+    );
+    for (const bill of bills) {
+      const owed = bill.total - (settled.get(bill.id) ?? 0);
+      if (owed <= 0) continue;
+      standing.push({
+        storeId,
+        supplierId: bill.supplierId,
+        billedOn: bill.billedOn,
+        dueOn: bill.dueOn,
+        owed,
+      });
+    }
+  }
+  return standing;
+}
+
+/**
+ * What the stores owed their suppliers at the end of the last day (`standingBills`); `overdue`
+ * keeps only bills whose due date had passed before that day.
  */
 function owedToSuppliers(overdue: boolean) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
-    const supplier =
-      args.filter.supplier === undefined
-        ? sql<boolean>`TRUE`
-        : namedIn(sql.ref('supplier_id'), 'purchasing_suppliers', args.filter.supplier);
-    const billRows = await db
-      .selectFrom('purchasingBills as b')
-      .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
-      .select([
-        'b.id',
-        'b.storeId',
-        'b.supplierId',
-        'b.billNumber',
-        'b.billedOn',
-        'b.dueOn',
-        'b.charges',
-        sql<string>`COALESCE(SUM(l.qty * l.unit_price), 0)`.as('parts'),
-      ])
-      .where('b.storeId', 'in', [...args.storeIds])
-      .where('b.status', '=', 'open')
-      .where('b.billedOn', '<', String(args.beforeMs))
-      .where(sql<boolean>`${supplier}`.$castTo<boolean>())
-      .groupBy([
-        'b.id',
-        'b.storeId',
-        'b.supplierId',
-        'b.billNumber',
-        'b.billedOn',
-        'b.dueOn',
-        'b.charges',
-      ])
-      .execute();
-    const paid = async (table: 'purchasingPayments' | 'purchasingCredits') => {
-      let query = db
-        .selectFrom(table)
-        .select([
-          'storeId',
-          'supplierId',
-          'billId',
-          sql<string>`COALESCE(SUM(amount), 0)`.as('amount'),
-        ])
-        .where('storeId', 'in', [...args.storeIds])
-        .where('createdAt', '<', String(args.beforeMs))
-        .where(supplier);
-      if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
-      return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
-    };
-    const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
     const dueBefore = args.beforeMs - DAY_MS;
     const sums = new Map<string, number>();
-    for (const storeId of args.storeIds) {
-      const bills: (BillToPay & { readonly storeId: string })[] = billRows
-        .filter((row) => row.storeId === storeId)
-        .map((row) => ({
-          id: row.id,
-          storeId,
-          supplierId: row.supplierId,
-          billNumber: row.billNumber,
-          billedOn: Number(row.billedOn),
-          dueOn: row.dueOn === null ? null : Number(row.dueOn),
-          total: Number(row.charges) + Number(row.parts),
-        }));
-      if (bills.length === 0) continue;
-      const { paid: settled } = allocate(
-        bills,
-        payments
-          .filter((row) => row.storeId === storeId)
-          .map((row) => ({
-            supplierId: row.supplierId,
-            billId: row.billId,
-            amount: Number(row.amount),
-          })),
-      );
-      for (const bill of bills) {
-        const owed = bill.total - (settled.get(bill.id) ?? 0);
-        if (owed <= 0) continue;
-        if (overdue && (bill.dueOn === null || bill.dueOn >= dueBefore)) continue;
-        const key = args.by === 'store' ? storeId : args.by === 'supplier' ? bill.supplierId : '';
-        sums.set(key, (sums.get(key) ?? 0) + owed);
-      }
+    for (const bill of await standingBills(
+      db,
+      args.storeIds,
+      args.beforeMs,
+      args.filter.supplier,
+    )) {
+      if (overdue && (bill.dueOn === null || bill.dueOn >= dueBefore)) continue;
+      const key =
+        args.by === 'store' ? bill.storeId : args.by === 'supplier' ? bill.supplierId : '';
+      sums.set(key, (sums.get(key) ?? 0) + bill.owed);
     }
     return [...sums].map(([key, value]) => ({ key, value }));
   };
@@ -838,13 +878,26 @@ export function measureFilters(measure: AiMeasure): readonly AiFilter[] {
   return MEASURES[measure].filters;
 }
 
+/**
+ * One measure's rows for stores already checked by the caller (Laporan checks each column's
+ * permission store by store), keyed as `by` asks, unlabelled.
+ */
+export function measureRows(
+  db: TenantDb,
+  measure: AiMeasure,
+  args: Omit<MeasureArgs, 'filter'>,
+): Promise<readonly RawRow[]> {
+  if (args.storeIds.length === 0) return Promise.resolve([]);
+  return MEASURES[measure].run(db, { ...args, filter: {} });
+}
+
 /** Whether a measure counts what stood at the end of its last day. */
 export function measureIsSnapshot(measure: AiMeasure): boolean {
   return MEASURES[measure].snapshot === true;
 }
 
 /** A store day's first instant, epoch ms. */
-function dayStart(day: string): number {
+export function dayStart(day: string): number {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return Date.UTC(y, m - 1, d) - STORE_OFFSET_MS;
 }

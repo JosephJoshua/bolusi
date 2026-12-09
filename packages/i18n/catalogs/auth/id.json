@@ -923,5 +923,80 @@
       "lastNone": "{month}: {amount}",
       "unpriced": "Laba belum lengkap: {count} sparepart belum ada harga beli"
     }
+  },
+  "reports": {
+    "title": "Laporan",
+    "tab": {
+      "stores": "Toko",
+      "money": "Uang"
+    },
+    "summary": "Ringkasan",
+    "report": {
+      "stores": "Perbandingan toko",
+      "money": "Uang"
+    },
+    "period": {
+      "thisMonth": "Bulan ini",
+      "lastMonth": "Bulan lalu",
+      "last7": "7 hari",
+      "thisYear": "Tahun ini",
+      "pickMonth": "Bulan lain",
+      "monthsTitle": "Pilih bulan"
+    },
+    "compared": "Dibandingkan dengan {range}",
+    "asOf": "Per {day}",
+    "days": "{count} hari",
+    "points": "{points}\u00a0poin",
+    "new": "Baru",
+    "column": {
+      "store": "Toko",
+      "payments": "Uang masuk",
+      "income": "Pendapatan",
+      "profit": "Laba",
+      "margin": "Margin",
+      "returned": "Servisan selesai",
+      "cashDifference": "Selisih kas",
+      "method": "Cara bayar",
+      "amount": "Jumlah",
+      "share": "Bagian",
+      "age": "Umur",
+      "owed": "Sisa utang",
+      "unpaid": "Belum dibayar",
+      "records": "Nota",
+      "supplier": "Supplier",
+      "notDue": "Belum jatuh tempo",
+      "late30": "Telat 1–30 hari",
+      "late60": "Telat 31–60 hari",
+      "lateMore": "Telat > 60 hari"
+    },
+    "table": {
+      "stores": "Per toko",
+      "methods": "Cara pelanggan membayar",
+      "owed": "Bayar nanti yang belum lunas",
+      "suppliers": "Utang ke supplier"
+    },
+    "row": {
+      "total": "Total",
+      "method": {
+        "cash": "Tunai",
+        "qris": "QRIS",
+        "edc": "EDC",
+        "transfer": "Transfer"
+      },
+      "age": {
+        "upTo30": "0–30 hari",
+        "upTo60": "31–60 hari",
+        "upTo90": "61–90 hari",
+        "over90": "> 90 hari"
+      }
+    },
+    "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
+    "emptyTable": "Tidak ada.",
+    "failure": {
+      "offline": "Laporan perlu koneksi internet.",
+      "denied": "Anda tidak dapat membuka Laporan.",
+      "unavailable": "Laporan belum dapat dibuka. Coba lagi."
+    },
+    "noFigure": "Tidak dapat Anda lihat"
   }
 }

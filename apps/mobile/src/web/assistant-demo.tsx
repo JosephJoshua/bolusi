@@ -6,10 +6,12 @@ import {
   createDemoAssistantControls,
   createDemoVoiceRecorder,
 } from '@bolusi/device/models/assistant/demo';
+import type { ReportId } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { AssistantScreen } from '../screens/assistant/AssistantScreen.js';
 import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
+import { BerandaSections, ReportsScreen } from '../screens/assistant/ReportsScreen.js';
 
 export function AssistantDemo({
   offline = false,
@@ -60,6 +62,7 @@ export function BerandaDemo({
           ...demo,
           charts: () => Promise.resolve({ kind: 'offline' as const }),
           overview: () => Promise.resolve({ kind: 'offline' as const }),
+          report: () => Promise.resolve({ kind: 'offline' as const }),
           latestSummary: () => Promise.resolve({ kind: 'offline' as const }),
         }
       : demo;
@@ -73,6 +76,39 @@ export function BerandaDemo({
       onAsk={() => undefined}
       onOpen={() => undefined}
       onOpenSummary={() => undefined}
+    />
+  );
+}
+
+/** Laporan in the visual harness: the real screen over the demo's two stores. */
+export function ReportsDemo({
+  offline = false,
+  report: initialReport = 'stores',
+}: {
+  readonly offline?: boolean;
+  readonly report?: ReportId;
+}): React.JSX.Element {
+  const [report, setReport] = useState<ReportId>(initialReport);
+  const controls = useMemo(() => {
+    const demo = createDemoAssistantControls({ charts: 'none' });
+    return offline
+      ? { ...demo, report: () => Promise.resolve({ kind: 'offline' as const }) }
+      : demo;
+  }, [offline]);
+  return (
+    <ReportsScreen
+      controls={controls}
+      report={report}
+      syncChip={null}
+      avatar={null}
+      sections={
+        <BerandaSections
+          value={report}
+          onChange={(section) => {
+            if (section !== 'summary') setReport(section);
+          }}
+        />
+      }
     />
   );
 }
