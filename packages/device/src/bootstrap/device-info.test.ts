@@ -67,6 +67,7 @@ describe('an UNENROLLED device shows the honest empty block, never a fake (task 
       deviceId: '',
       deviceName: '',
       storeName: '',
+      storeKind: 'store',
       tenantName: '',
       platform: 'android',
       appVersion: '',
