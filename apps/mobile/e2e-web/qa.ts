@@ -41,6 +41,8 @@ export async function shoot(
 ): Promise<void> {
   const info = test.info();
   const fontScale = (info.project.use as { fontScale?: number }).fontScale ?? 1;
+  // A sheet still rising is checked where it will rest, whichever spec opened it.
+  await sheetsUp(page);
   await page.screenshot({
     path: path.join(__dirname, 'artifacts', info.project.name, folder, `${name}.png`),
     animations: 'disabled',
@@ -57,6 +59,27 @@ export async function shoot(
     },
     `${folder}/${name}`,
   );
+}
+
+/**
+ * Waits for every open sheet to finish rising (its place unchanged across a few frames), so a check
+ * sees each where it rests, whichever spec opened it and wherever the sheet rests on that screen.
+ */
+async function sheetsUp(page: Page): Promise<void> {
+  const places = () =>
+    page.locator('[data-testid$=".sheet"]').evaluateAll((all) =>
+      all.map((one) => {
+        const rect = one.getBoundingClientRect();
+        return `${rect.x},${rect.y},${rect.width},${rect.height}`;
+      }),
+    );
+  await base
+    .expect(async () => {
+      const before = await places();
+      await page.waitForTimeout(100);
+      base.expect(await places()).toStrictEqual(before);
+    })
+    .toPass({ timeout: 5_000 });
 }
 
 /**
