@@ -80,7 +80,7 @@ const source = {
         PIN_RATE_LIMITED: 'Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.',
         PIN_LOCKED: 'PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.',
         LAST_ADMIN_PROTECTED: 'Harus selalu ada minimal satu pemilik utama yang aktif.',
-        ROLE_IN_USE: 'Jabatan ini masih dipakai karyawan, jadi belum dapat dihapus.',
+        ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.',
         CLOCK_AHEAD:
           'Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
@@ -133,7 +133,7 @@ const source = {
         collapse: 'Ciutkan menu',
         expand: 'Lebarkan menu',
         trail: 'Lokasi halaman',
-        nothingHere: 'Belum ada yang bisa dibuka di sini',
+        nothingHere: 'Belum ada yang dapat dibuka di sini',
         nothingHereHint: 'Minta pemilik memberi Anda akses ke Barang atau Kas di toko ini.',
       },
       update: {
@@ -151,7 +151,7 @@ const source = {
         denied:
           'Kamera belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Kamera, lalu coba lagi.',
         failed:
-          'Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.',
+          'Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang menggunakan kamera, lalu coba lagi.',
         saveFailed: 'Foto belum dapat disimpan. Coba lagi.',
         fromFile: 'Pilih berkas foto',
         notSaved: 'Foto belum dapat disimpan.',
@@ -261,7 +261,7 @@ const source = {
         filterTitle: 'Filter',
         filter: 'Filter',
         show: 'Terapkan',
-        clearFilters: 'Reset',
+        clearFilters: 'Hapus filter',
       },
       stores: {
         switch: 'Ganti toko',
@@ -434,7 +434,8 @@ const source = {
         problem: {
           nameMissing: 'Tulis nama terlebih dahulu.',
           nameTooLong: 'Nama terlalu panjang. Maksimal 64 huruf.',
-          nameTaken: 'Nama ini sudah dipakai karyawan lain. Tambahkan nama belakang agar berbeda.',
+          nameTaken:
+            'Nama ini sudah digunakan karyawan lain. Tambahkan nama belakang agar berbeda.',
           roleMissing: 'Pilih jabatan terlebih dahulu.',
         },
         failure: {
@@ -462,7 +463,7 @@ const source = {
         deactivate: 'Nonaktifkan karyawan',
         deactivateTitle: 'Nonaktifkan {name}?',
         deactivateBody:
-          'Karyawan ini tidak dapat masuk lagi. HP pribadinya juga diblokir dan datanya dihapus. Riwayat kerjanya tetap ada.',
+          'Karyawan ini tidak dapat masuk lagi. HP pribadinya diblokir dan datanya dihapus; riwayat kerja tetap ada.',
         deactivateUnsynced:
           'Perangkat {devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek untuk Anda terima atau tolak.',
         deactivateUnsyncedNever:
@@ -567,7 +568,8 @@ const source = {
           micNone: 'Mikrofon tidak ditemukan. Video kepemilikan memerlukan suara pelanggan.',
           micDenied:
             'Mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Mikrofon.',
-          micFailed: 'Mikrofon tidak dapat dinyalakan. Tutup aplikasi lain yang memakai mikrofon.',
+          micFailed:
+            'Mikrofon tidak dapat dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon.',
         },
         idleLocked: 'Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan.',
       },
@@ -589,7 +591,7 @@ const source = {
         checkAmount: 'Jumlah ini sangat besar untuk satu servisan. Periksa kembali.',
         save: 'Simpan',
         saved: 'Batas {role} disimpan.',
-        missing: 'Isi semua batas. Tulis 0 jika harus pemilik toko.',
+        missing: 'Isi semua batas. Isi 0 jika semuanya perlu persetujuan pemilik toko.',
         empty: 'Belum ada jabatan dengan batas',
         emptyBody:
           'Batas berlaku untuk jabatan seperti Manajer. Batas jabatan Anda sendiri diatur pemilik lain.',
@@ -661,11 +663,11 @@ const source = {
         deleted: '{role} dihapus.',
         inUse: 'Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.',
         nothing: 'Belum ada hak',
-        holders: 'Dipakai {count} orang',
+        holders: '{count} karyawan',
         problem: {
           missing: 'Isi nama jabatan.',
           tooLong: 'Nama jabatan maksimal {max} huruf.',
-          taken: 'Nama ini sudah dipakai jabatan lain.',
+          taken: 'Nama ini sudah digunakan jabatan lain.',
         },
         failure: {
           offline: 'Perlu internet untuk mengubah jabatan. Hubungkan HP, lalu ulangi.',
@@ -769,9 +771,9 @@ const source = {
           syncProblems: 'Masalah sinkronisasi',
           syncProblemsHint: 'Melihat dan menandai perubahan yang bentrok',
           aiScan: 'Baca kertas dengan AI',
-          aiScanHint: 'Nota supplier dan lembar hitung, memakai anggaran AI',
+          aiScanHint: 'Nota supplier dan lembar hitung, menggunakan anggaran AI',
           aiAsk: 'Tanya AI',
-          aiAskHint: 'Pertanyaan tentang angka usaha, memakai anggaran AI',
+          aiAskHint: 'Pertanyaan tentang angka usaha, menggunakan anggaran AI',
           overview: 'Beranda',
           overviewHint: 'Angka usaha yang boleh dilihat, tanpa AI',
         },
@@ -843,7 +845,7 @@ const source = {
           },
           proofHint: {
             current: 'Jika ingin mengganti PIN.',
-            password: 'Jika belum punya atau lupa PIN.',
+            password: 'Jika belum memiliki atau lupa PIN.',
             owner: 'Pemilik memasukkan PIN persetujuan di HP ini.',
           },
           currentPrompt: 'Masukkan PIN persetujuan lama',
@@ -863,7 +865,7 @@ const source = {
           wrongPassword: 'Kata sandi salah.',
           wrongOwner: 'PIN persetujuan pemilik salah.',
           offline: 'Perlu internet untuk menyimpan PIN persetujuan.',
-          denied: 'Cara ini tidak dapat dipakai untuk akun Anda.',
+          denied: 'Cara ini tidak dapat digunakan untuk akun Anda.',
           rateLimited: 'Terlalu sering salah. Coba lagi nanti.',
           failed: 'PIN persetujuan belum tersimpan. Coba lagi.',
           done: 'PIN persetujuan tersimpan',
@@ -886,18 +888,19 @@ const source = {
       aiLimits: {
         title: 'Batas biaya AI',
         settingsSummary: 'Biaya AI bulan ini dan batasnya',
-        intro: 'Lewat 80% dari batas, AI memakai model yang lebih hemat. Di 100%, AI berhenti.',
+        intro:
+          'Setelah 80% dari batas, AI menggunakan model yang lebih hemat. Di 100%, AI berhenti.',
         business: 'Seluruh usaha',
         businessHint: '20% dari batas ini disisihkan untuk membaca nota dan kertas.',
         stores: 'Per toko',
         features: 'Per fitur',
         people: 'Per orang',
         ownHint: 'Tanpa batas sendiri, ikut batas seluruh usaha.',
-        level: { cheaper: 'Memakai model hemat', stopped: 'Berhenti, batas habis' },
+        level: { cheaper: 'Menggunakan model hemat', stopped: 'Berhenti, batas habis' },
         edit: 'Ubah',
         editTitle: 'Batas {name}',
         field: 'Batas per bulan',
-        emptyBusiness: 'Kosongkan untuk memakai batas bawaan {amount}.',
+        emptyBusiness: 'Kosongkan untuk menggunakan batas bawaan {amount}.',
         emptyOwn: 'Kosongkan agar hanya ikut batas seluruh usaha.',
         save: 'Simpan',
         saved: '{title} disimpan.',
@@ -984,7 +987,7 @@ const source = {
         },
         failure: {
           offline: 'Perlu internet untuk bertanya. Sambungkan ke internet, lalu coba lagi.',
-          denied: 'Anda belum diizinkan memakai Tanya AI. Minta pemilik.',
+          denied: 'Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.',
           budget: 'Batas biaya AI bulan ini sudah habis.',
           unavailable: 'AI sedang tidak dapat menjawab. Coba lagi sebentar lagi.',
         },
@@ -1049,7 +1052,7 @@ const source = {
             unheard: 'Tidak ada ucapan yang terdengar. Coba lagi lebih dekat ke mikrofon.',
             offline: 'Perlu internet untuk menulis ucapan. Sambungkan ke internet, lalu coba lagi.',
             budget: 'Batas biaya AI bulan ini sudah habis.',
-            denied: 'Anda belum diizinkan memakai Tanya AI. Minta pemilik.',
+            denied: 'Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.',
             unavailable: 'Ucapan belum dapat ditulis. Coba lagi sebentar lagi.',
           },
         },
@@ -1274,7 +1277,7 @@ const source = {
       },
       updateNeeded: {
         title: 'Perbarui aplikasi',
-        body: 'Perangkat lain sudah memakai versi baru. Perbarui aplikasi untuk menerima datanya; perubahan dari sini tetap disinkronkan.',
+        body: 'Perangkat lain sudah menggunakan versi baru. Perbarui aplikasi untuk menerima data terbaru.',
         check: 'Periksa pembaruan',
         checking: 'Memeriksa pembaruan…',
         none: 'Belum ada pembaruan untuk HP ini. Coba lagi nanti.',
@@ -1283,7 +1286,7 @@ const source = {
       },
     },
     conflict: {
-      list: { banner: '{count} data bentrok perlu diputuskan', title: 'Data Bentrok' },
+      list: { banner: '{count} data bentrok perlu diputuskan', title: 'Data bentrok' },
       status: {
         surfaced: 'Perlu diputuskan',
         autoResolved: 'Digabung otomatis',
@@ -1323,7 +1326,7 @@ const source = {
           'Penyimpanan hampir habis. Foto yang sudah disinkronkan dihapus dari HP ini; foto lainnya tetap aman.',
       },
       capture: {
-        refusedTitle: 'Penyimpanan penuh',
+        refusedTitle: 'Penyimpanan hampir habis',
         refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
       upload: { persistentFailure: '{count} foto belum sampai ke server.' },
@@ -1343,7 +1346,7 @@ const source = {
     platform: {
       opType: {
         conflictDetected: 'Data bentrok terdeteksi',
-        conflictAcknowledged: 'Tandai sudah dicek',
+        conflictAcknowledged: 'Ditandai sudah dicek',
         userLocaleChanged: 'Bahasa diubah',
         searchWordsChanged: 'Kata pencarian diubah',
       },

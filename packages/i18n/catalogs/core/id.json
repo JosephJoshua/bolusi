@@ -83,7 +83,7 @@
     "PIN_RATE_LIMITED": "Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.",
     "PIN_LOCKED": "PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.",
     "LAST_ADMIN_PROTECTED": "Harus selalu ada minimal satu pemilik utama yang aktif.",
-    "ROLE_IN_USE": "Jabatan ini masih dipakai karyawan, jadi belum dapat dihapus.",
+    "ROLE_IN_USE": "Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.",
     "CLOCK_AHEAD": "Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
     "NOT_ON_DEVICE": "Perlu internet untuk membuka ini.",
     "PIN_REFUSED": "PIN Anda tidak diterima server.",
@@ -132,7 +132,7 @@
     "collapse": "Ciutkan menu",
     "expand": "Lebarkan menu",
     "trail": "Lokasi halaman",
-    "nothingHere": "Belum ada yang bisa dibuka di sini",
+    "nothingHere": "Belum ada yang dapat dibuka di sini",
     "nothingHereHint": "Minta pemilik memberi Anda akses ke Barang atau Kas di toko ini."
   },
   "update": {
@@ -148,7 +148,7 @@
     "starting": "Menyalakan kamera…",
     "none": "Kamera tidak ditemukan. Pasang kamera, lalu coba lagi.",
     "denied": "Kamera belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Kamera, lalu coba lagi.",
-    "failed": "Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang memakai kamera, lalu coba lagi.",
+    "failed": "Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang menggunakan kamera, lalu coba lagi.",
     "saveFailed": "Foto belum dapat disimpan. Coba lagi.",
     "fromFile": "Pilih berkas foto",
     "notSaved": "Foto belum dapat disimpan."
@@ -252,7 +252,7 @@
     "filterTitle": "Filter",
     "filter": "Filter",
     "show": "Terapkan",
-    "clearFilters": "Reset"
+    "clearFilters": "Hapus filter"
   },
   "stores": {
     "switch": "Ganti toko",

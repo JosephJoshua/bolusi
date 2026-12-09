@@ -118,7 +118,7 @@ describe('Belanja on the PC', () => {
     );
     expect(byTestId('purchasing.desk.order.stage').textContent).toBe('Dipesan');
     expect(byTestId('toast').textContent).toContain(
-      'Pesanan dipesan. Kirim ke supplier melalui WhatsApp.',
+      'Pesanan dibuat. Kirim ke supplier melalui WhatsApp.',
     );
     expect(within(pane).getByText('5 pcs')).toBeTruthy();
   });

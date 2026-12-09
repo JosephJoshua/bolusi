@@ -585,7 +585,7 @@ describe('Settings on the PC', () => {
     const name = await screen.findByTestId('desktop.roles.add.name');
     fireEvent.change(name, { target: { value: 'kasir' } });
     fireEvent.click(byTestId('desktop.roles.add.save'));
-    await screen.findByText('Nama ini sudah dipakai jabatan lain.');
+    await screen.findByText('Nama ini sudah digunakan jabatan lain.');
     expect(callsTo('staff.createRole')).toEqual([]);
 
     fireEvent.change(name, { target: { value: '  Kasir pagi ' } });

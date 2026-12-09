@@ -736,7 +736,7 @@ describe('payment methods', () => {
 
   test("the list's line: kind, where it is used, and whether it is switched off", () => {
     expect(methodSummary(method({ storeIds: ['s2'], active: false }), stores)).toBe(
-      'QRIS · Bolusi Sorong · Tidak dipakai',
+      'QRIS · Bolusi Sorong · Nonaktif',
     );
     expect(methodSummary(method({ central: false, kind: 'edc' }), stores)).toBe('EDC');
   });

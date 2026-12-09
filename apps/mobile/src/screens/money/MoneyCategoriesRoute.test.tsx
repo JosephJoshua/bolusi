@@ -87,7 +87,7 @@ test('a built-in renamed and switched off keeps its id, so past records keep a n
 
   const cashback = (await lists(h)).income.find((item) => item.id === 'cashback');
   expect(cashback).toEqual({ id: 'cashback', name: 'Bonus supplier', active: false });
-  expect(text(screen, 'money.categories.income.row.cashback')).toContain('Tidak dipakai');
+  expect(text(screen, 'money.categories.income.row.cashback')).toContain('Nonaktif');
 });
 
 test('a built-in left under its app name stays translatable', async () => {
