@@ -18,6 +18,8 @@ export interface PrinterSettings {
   readonly printer: string | null;
   /** The paper as last saved, unchecked: the page validates it. */
   readonly paper: unknown;
+  /** The barcode label printer (a Gudang's), apart from the slips'; null until picked. */
+  readonly labelPrinter: string | null;
 }
 
 export interface PrintersBridge {
@@ -32,6 +34,9 @@ export interface PrintersBridge {
     html: string,
     paper: { readonly widthMm: number; readonly heightMm: number },
   ): Promise<PrintResult>;
+  chooseLabel(printer: string | null): Promise<void>;
+  /** TSPL bytes as one RAW job on the label printer. */
+  printLabels(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
 }
 
 export type UpdateState =

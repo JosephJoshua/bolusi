@@ -4,6 +4,8 @@ export {
   InventoryRuntimeProvider,
   useInventoryRuntime,
   type InventoryRuntime,
+  type LabelPrinter,
+  type LabelPrintProblem,
   type PhoneModelOption,
 } from '../runtime.js';
 export {

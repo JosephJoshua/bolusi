@@ -69,6 +69,7 @@ import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
 import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { REQUEST_OPERATIONS } from './transfers/requests.js';
+import { BARCODE_OPERATIONS } from './barcode-assign.js';
 import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
@@ -417,6 +418,7 @@ export function inventoryOperations(
     ...SHIPPING_PRICE_OPERATIONS,
     ...TRACKING_OPERATIONS,
     ...REQUEST_OPERATIONS,
+    ...BARCODE_OPERATIONS,
     ...OPNAME_OPERATIONS,
     [INVENTORY_OP.stockCosted]: {
       schemaVersion: 1,

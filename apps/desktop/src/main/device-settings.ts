@@ -16,12 +16,20 @@ export interface DeviceSettings {
   readonly printer: string | null;
   /** The paper as the renderer saved it; the renderer checks it on read. */
   readonly paper: unknown;
+  /** The Windows name of the barcode label printer (at a Gudang); null until someone picks one. */
+  readonly labelPrinter: string | null;
   /** Null: the first one Windows lists. */
   readonly camera: MediaInputChoice | null;
   readonly microphone: MediaInputChoice | null;
 }
 
-const EMPTY: DeviceSettings = { printer: null, paper: null, camera: null, microphone: null };
+const EMPTY: DeviceSettings = {
+  printer: null,
+  paper: null,
+  labelPrinter: null,
+  camera: null,
+  microphone: null,
+};
 const MAX_PRINTER_NAME = 256;
 const MAX_MEDIA_ID = 512;
 const MAX_MEDIA_LABEL = 256;
@@ -49,10 +57,11 @@ export function isPrinterName(value: unknown): value is string {
 function parse(text: string): DeviceSettings {
   const value: unknown = JSON.parse(text);
   if (typeof value !== 'object' || value === null) return EMPTY;
-  const { printer, paper, camera, microphone } = value as Record<string, unknown>;
+  const { printer, paper, labelPrinter, camera, microphone } = value as Record<string, unknown>;
   return {
     printer: isPrinterName(printer) ? printer : null,
     paper: paper ?? null,
+    labelPrinter: isPrinterName(labelPrinter) ? labelPrinter : null,
     camera: mediaChoice(camera),
     microphone: mediaChoice(microphone),
   };

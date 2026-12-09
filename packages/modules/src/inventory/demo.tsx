@@ -42,7 +42,8 @@ import {
   type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
-import type { InventoryRuntime } from './runtime.js';
+import type { InventoryRuntime, LabelPrinter } from './runtime.js';
+import { shopBarcode } from './barcode-label.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
 import { demoOpnames, demoSheetPicture } from './opname/demo.js';
@@ -74,6 +75,24 @@ export interface DemoInventoryOptions {
 }
 
 const DEMO_SCANNED_CODE = '6941059648208';
+
+/** The preview's printers: a label printer and the slip printer; a print always goes out. */
+function demoLabelPrinter(): LabelPrinter {
+  let chosen: string | null = null;
+  return {
+    list: () =>
+      Promise.resolve([
+        { name: 'Xprinter XP-365B', label: 'Xprinter XP-365B' },
+        { name: 'EPSON LX-310', label: 'EPSON LX-310' },
+      ]),
+    chosen: () => Promise.resolve(chosen),
+    choose: (name) => {
+      chosen = name;
+      return Promise.resolve();
+    },
+    print: () => Promise.resolve({ ok: true }),
+  };
+}
 
 /** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
 function demoStoreKind(): StoreKind {
@@ -961,6 +980,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       });
       return { itemIds, productId };
     },
+    assignBarcodes: (input) => {
+      require(I.receive);
+      let assigned = 0;
+      for (const itemId of input['itemIds'] as string[]) {
+        const item = find(itemId);
+        if (item.barcode !== null) continue;
+        item.barcode = shopBarcode(itemId);
+        assigned += 1;
+      }
+      return { assigned };
+    },
     editItem: (input) => {
       require(I.manageItems);
       const item = find(String(input['itemId']));
@@ -1215,6 +1245,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     now: () => now,
     otherStores: transfers.otherStores,
     storeKind: () => Promise.resolve(demoStoreKind()),
+    labelPrinter: demoLabelPrinter(),
     capturePhoto: options.capturePhoto,
     readCountSheet: async (): Promise<CountSheetReadOutcome> => {
       const read = opnames.readSheet();

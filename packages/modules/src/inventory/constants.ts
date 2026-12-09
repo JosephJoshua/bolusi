@@ -180,6 +180,8 @@ export const INVENTORY_OP = {
   stockRequestDeclined: 'inventory.stock_request_declined',
   /** The store that asked took it back. */
   stockRequestWithdrawn: 'inventory.stock_request_withdrawn',
+  /** A part with no barcode gets the shop's own, as its first label is printed at a Gudang. */
+  barcodeAssigned: 'inventory.barcode_assigned',
   /** An owner voided a Kiriman arrival recorded by mistake (owners). */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
   /** A voided delivery's or arrival's parts taken back out of stock, one part per op. */

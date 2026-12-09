@@ -24,6 +24,23 @@ export interface PickedFile {
   readonly bytes: Uint8Array;
 }
 
+/** Why a label job did not print: no label printer chosen, the chosen one is gone, or it failed. */
+export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
+
+/** This PC's barcode label printer, apart from the one slips go to. */
+export interface LabelPrinter {
+  /** The printers Windows knows, by name. */
+  readonly list: () => Promise<readonly { readonly name: string; readonly label: string }[]>;
+  /** The one labels go to; null until someone picks one. */
+  readonly chosen: () => Promise<string | null>;
+  readonly choose: (name: string | null) => Promise<void>;
+  /** A TSPL job (barcode-label.ts `labelsTspl`) sent as it is. */
+  readonly print: (
+    tspl: string,
+    jobName: string,
+  ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly problem: LabelPrintProblem }>;
+}
+
 export type InventoryRuntime = ModulePort<InventoryModule> &
   LiveSource & {
     /**
@@ -48,6 +65,11 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      * Absent: a shop.
      */
     readonly storeKind?: (() => Promise<StoreKind>) | undefined;
+    /**
+     * The barcode label printer, where this build can send to one (the counter PC). Absent: no
+     * labels are printed here.
+     */
+    readonly labelPrinter?: LabelPrinter | undefined;
     /** The camera, for a photo of a filled count sheet. Absent where there is none. */
     readonly capturePhoto?: PhotoCapture | undefined;
     /** The server's count-sheet reader for this person; absent where AI reading is off. */

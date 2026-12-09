@@ -27,6 +27,7 @@ import {
   withdrawStockRequestHandler,
   withdrawStockRequestInput,
 } from './transfers/requests.js';
+import { assignBarcodesHandler, assignBarcodesInput } from './barcode-assign.js';
 import {
   priceTransferLineHandler,
   priceTransferLineInput,
@@ -416,6 +417,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.transfer,
         input: withdrawStockRequestInput,
         handler: withdrawStockRequestHandler,
+      },
+      assignBarcodes: {
+        permission: INVENTORY_PERMISSION.receive,
+        input: assignBarcodesInput,
+        handler: assignBarcodesHandler,
       },
       setMarkup: {
         permission: INVENTORY_PERMISSION.setShippingPrice,

@@ -31,7 +31,7 @@ import { CORE_EVENTS } from '../core/api.js';
 import type { Client } from '../main/rpc.js';
 
 import { compressPhoto, pickPhotoFile, playableVideo, type PcCapture } from './capture.js';
-import { desktopPrinting } from './print.js';
+import { desktopPrinting, labelPrinting } from './print.js';
 
 // The ids a form takes up front (a new ticket's) are UUIDv7 like every other id; the window mints
 // its own so `newId()` stays synchronous, as the screens call it.
@@ -121,6 +121,9 @@ export function createCoreRepairRuntime(deps: {
     capturePhoto: (request) => runtime.capturePhoto(request),
     readCountSheet: (mediaId) => call('inventory.readCountSheet', mediaId),
     loadPhoto: (ref) => call('inventory.loadPhoto', ref),
+    otherStores: () => call('inventory.otherStores'),
+    storeKind: () => call('inventory.storeKind'),
+    labelPrinter: labelPrinting(),
   };
 
   // Orders to suppliers: the same person, permissions and change feed; the order message is signed

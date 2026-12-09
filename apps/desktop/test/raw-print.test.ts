@@ -81,17 +81,20 @@ describe('device settings file', () => {
     expect(await settings.read()).toEqual({
       printer: null,
       paper: null,
+      labelPrinter: null,
       camera: null,
       microphone: null,
     });
     await Promise.all([
       settings.update({ printer: 'EPSON LX-310' }),
+      settings.update({ labelPrinter: 'Xprinter XP-365B' }),
       settings.update({ paper: { preset: 'a4', widthMm: 210, heightMm: 297 } }),
       settings.update({ camera: { deviceId: 'cam-2', label: 'Logitech C270' } }),
     ]);
     expect(await new DeviceSettingsFile(dir).read()).toEqual({
       printer: 'EPSON LX-310',
       paper: { preset: 'a4', widthMm: 210, heightMm: 297 },
+      labelPrinter: 'Xprinter XP-365B',
       camera: { deviceId: 'cam-2', label: 'Logitech C270' },
       microphone: null,
     });
@@ -102,6 +105,7 @@ describe('device settings file', () => {
     expect(await new DeviceSettingsFile(dir).read()).toEqual({
       printer: null,
       paper: null,
+      labelPrinter: null,
       camera: null,
       microphone: null,
     });
@@ -112,6 +116,7 @@ describe('device settings file', () => {
     expect(await new DeviceSettingsFile(dir).read()).toEqual({
       printer: null,
       paper: null,
+      labelPrinter: null,
       camera: null,
       microphone: null,
     });

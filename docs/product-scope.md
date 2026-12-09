@@ -758,8 +758,14 @@ Agreed with the owner on 2026-12-09.
   supplier still on the list), each up to its minimum less what suppliers are
   already sending, drafts included. Parts never ordered are listed apart to add
   by hand. Nothing goes to a supplier until a draft is sent.
-- **Agreed, being built:** barcode labels printed only at the Gudang on one 40×30 mm thermal label printer;
-  factory barcodes scan as they are.
+- **Built (barcode labels):** only at a Gudang, from the counter PC, on one
+  40×30 mm thermal label printer that takes TSPL (we chose the Xprinter
+  XP-365B, USB, 203 dpi). "Cetak label" on Barang, on ticked parts and on a
+  part's pane: copies per part, a preview, the label printer kept apart from the
+  slip printer. A part with a factory barcode prints that code; one without gets
+  the shop's code (`20` + 14 digits worked out from its id, so PCs offline agree),
+  recorded as it prints, which every store can then scan. The server takes only
+  that code, only at a Gudang, only on a part with no barcode.
 
 ## Stock opname (2026-11-28)
 

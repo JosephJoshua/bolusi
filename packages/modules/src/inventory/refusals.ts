@@ -10,6 +10,9 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'optionTaken',
   'itemNotFound',
   'itemArchived',
+  // The shop's barcode (barcode-assign.ts): only the one worked out from the part's id, on a part with none.
+  'barcodeNotShops',
+  'hasBarcode',
   'moreThanTaken',
   'wrongUse',
   'wrongSource',

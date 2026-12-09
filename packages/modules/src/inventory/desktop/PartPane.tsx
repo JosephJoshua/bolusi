@@ -41,6 +41,8 @@ import { SALES_PERMISSION } from '../../sales/constants.js';
 import { ItemPricesSection } from '../../sales/desktop/ItemPrices.js';
 import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { useAverageCost } from '../average-cost.js';
+import { useLabelsHere } from '../label-form.js';
+import { LabelDialog } from './LabelDialog.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -52,7 +54,16 @@ export interface PartPaneProps {
   readonly onOpenPart?: ((itemId: string, notice?: string) => void) | undefined;
 }
 
-type Task = 'none' | 'edit' | 'addOption' | 'count' | 'archive' | 'minimum' | 'opening' | RusakMove;
+type Task =
+  | 'none'
+  | 'edit'
+  | 'addOption'
+  | 'count'
+  | 'archive'
+  | 'minimum'
+  | 'opening'
+  | 'labels'
+  | RusakMove;
 
 export function PartPane({
   itemId,
@@ -66,6 +77,7 @@ export function PartPane({
   const canCount = runtime.hasPermission(INVENTORY_PERMISSION.count);
   const canRestore = runtime.hasPermission(INVENTORY_PERMISSION.restoreRusak);
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
+  const labels = useLabelsHere();
   // Sell prices where the app wires selling too, for people who may see them.
   const sales = useOptionalSalesRuntime();
   const seesPrices = sales?.hasPermission(SALES_PERMISSION.read) ?? false;
@@ -230,17 +242,30 @@ export function PartPane({
               </div>
             ) : null}
           </div>
-          {canCount && !row.archived ? (
-            <Button
-              label={ti('inventory.action.count')}
-              onClick={() => {
-                say(null);
-                setTask('count');
-              }}
-              disabled={runner.busy}
-              data-testid="inventory.desk.part.count"
-            />
-          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {labels !== null && !row.archived ? (
+              <Button
+                label={ti('inventory.label.action')}
+                onClick={() => {
+                  say(null);
+                  setTask('labels');
+                }}
+                disabled={runner.busy}
+                data-testid="inventory.desk.part.labels"
+              />
+            ) : null}
+            {canCount && !row.archived ? (
+              <Button
+                label={ti('inventory.action.count')}
+                onClick={() => {
+                  say(null);
+                  setTask('count');
+                }}
+                disabled={runner.busy}
+                data-testid="inventory.desk.part.count"
+              />
+            ) : null}
+          </div>
         </div>
       </header>
     );
@@ -444,6 +469,18 @@ export function PartPane({
               setTask('none');
               if (onOpenPart === undefined) setDone(ti('inventory.done.added'));
               else onOpenPart(added, ti('inventory.done.added'));
+            }}
+          />
+        );
+      case 'labels':
+        return labels === null ? null : (
+          <LabelDialog
+            printer={labels}
+            start={[{ id: row.id, name: row.name }]}
+            onClose={() => setTask('none')}
+            onDone={(count) => {
+              setTask('none');
+              setDone(ti('inventory.label.done', { count }));
             }}
           />
         );
