@@ -24,6 +24,13 @@ const DEVICE_PRIVATE_KEY = 'bolusi.device_private_key';
 const DEVICE_TOKEN = 'bolusi.device_token';
 /** Decision sessions kept for decisions not sent yet (bootstrap/person-access.ts `held`). */
 export const HELD_DECISIONS = 'bolusi.held_decisions';
+/** Every secret the core keeps; a platform's store must allow each of these names. */
+export const CORE_SECRET_NAMES = [
+  DB_ENCRYPTION_KEY,
+  DEVICE_PRIVATE_KEY,
+  DEVICE_TOKEN,
+  HELD_DECISIONS,
+] as const;
 const DB_KEY_BYTES = 32;
 
 export class SecretDbKeyStore implements BootDbKeyStore {
