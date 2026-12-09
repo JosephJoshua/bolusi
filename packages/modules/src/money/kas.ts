@@ -17,7 +17,7 @@ import {
   type CashMoveKind,
   type CategoryKind,
 } from './constants.js';
-import { isOpenCheck } from './count-checks.js';
+import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -958,12 +958,17 @@ export function recountCash(form: CashCountForm): CashCountForm {
  * Cek, off, with no count after it) opens as checked, its figure shown, to count again or explain.
  * Null when there is none, so the form starts empty. `counts` newest first, as `cashDrawer` lists them.
  */
-export function resumeCount(counts: readonly CashCountRow[], now: number): CashCountForm | null {
+export function resumeCount(
+  counts: readonly CashCountRow[],
+  now: number,
+  me: NextCounter,
+): CashCountForm | null {
   const latest = counts[0];
   if (latest === undefined) return null;
   const open = isOpenCheck(
     {
       note: latest.note,
+      countedBy: latest.countedBy,
       firstCounted: latest.firstCounted,
       checkedCount: latest.checkedCount,
       difference: latest.difference,
@@ -971,6 +976,7 @@ export function resumeCount(counts: readonly CashCountRow[], now: number): CashC
       createdAt: latest.countedAt,
     },
     now,
+    me,
   );
   return open
     ? {

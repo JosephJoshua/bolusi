@@ -535,7 +535,7 @@
     "openLabel": "Buka tagihan {name}",
     "received": "Kiriman masuk",
     "paid": "Dibayar",
-    "unpriced": "{count} sparepart belum ada harga kirimnya. Harganya masuk setelah disinkronkan.",
+    "unpriced": "{count} sparepart belum ada harga kirimnya. Pemilik perlu mengisi harga kirim di Gudang.",
     "unpricedLine": "{count} sparepart belum ada harganya",
     "pay": "Bayar ke Gudang",
     "payments": "Pembayaran",

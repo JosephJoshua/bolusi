@@ -18,6 +18,7 @@ import {
 import type { SignedOperation } from '@bolusi/schemas';
 import { zUuidV7 } from '@bolusi/schemas';
 
+import { canonicalJson } from '../../shared/canonical-json.js';
 import { zOptionalPayloadText, zOptionalText } from '../../shared/optional-text.js';
 import { userNames } from '../../shared/user-names.js';
 import {
@@ -110,7 +111,7 @@ const stockRequestedApplier: ProjectionApplier<InventoryDatabase> = async (db, o
       tenantId: op.tenantId,
       storeId: op.storeId!,
       fromStoreId,
-      linesJson: JSON.stringify(lines),
+      linesJson: canonicalJson(lines),
       note,
       createdBy: op.userId,
       createdAt: op.timestamp,

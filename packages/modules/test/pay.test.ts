@@ -136,8 +136,27 @@ describe('commission figures', () => {
     expect(payableMonth('2026-09', at)).toBe(true);
     expect(payableMonth('2026-08', at)).toBe(false);
     expect(payableMonth('2026-12', at)).toBe(false);
-    // On the last evening of a month east of UTC, the next month has begun at the store.
+    // 20:00 UTC on 30 November is 05:00 on 1 December at the store (WIT): December has begun.
     expect(payableMonth('2026-12', Date.UTC(2026, 10, 30, 20))).toBe(true);
+  });
+
+  test('months turn at midnight store time (WIT), whatever the clock’s own zone', () => {
+    // 23:59:59.999 WIT on 30 November, then midnight WIT on 1 December.
+    const lastOfNovember = Date.UTC(2026, 10, 30, 15) - 1;
+    const firstOfDecember = Date.UTC(2026, 10, 30, 15);
+    expect(monthOf(lastOfNovember)).toBe('2026-11');
+    expect(monthOf(firstOfDecember)).toBe('2026-12');
+    // On the evening of 30 November at the store, December's pay is not due yet.
+    expect(payableMonth('2026-12', Date.UTC(2026, 10, 30, 11))).toBe(false);
+    expect(payableMonth('2026-12', lastOfNovember)).toBe(false);
+    expect(payableMonth('2026-12', firstOfDecember)).toBe(true);
+    // Two months back counts from the store's month: on 1 December, October still; not September.
+    expect(payableMonth('2026-10', firstOfDecember)).toBe(true);
+    expect(payableMonth('2026-09', firstOfDecember)).toBe(false);
+    expect(payableMonth('2026-09', lastOfNovember)).toBe(true);
+    // The new year at the store.
+    expect(monthOf(Date.UTC(2026, 11, 31, 15))).toBe('2027-01');
+    expect(monthOf(Date.UTC(2026, 11, 31, 15) - 1)).toBe('2026-12');
   });
 });
 
