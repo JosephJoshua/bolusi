@@ -156,7 +156,7 @@ export function BerandaPage({
           </div>
           {shown === null ? (
             overview.state.kind === 'loading' ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] gap-4">
                 <Skeleton className="h-40" />
                 <Skeleton className="h-40" />
                 <Skeleton className="h-40" />
@@ -188,7 +188,9 @@ export function BerandaPage({
                   testId={`${TEST_ID}.card.${card.id}`}
                   className={clsx(
                     'min-w-0',
-                    card.figure.days === null ? 'flex-[1_1_22rem]' : 'basis-full',
+                    // Wide enough that a title and its action share one line, so the totals of
+                    // cards side by side stay level.
+                    card.figure.days === null ? 'flex-[1_1_26rem]' : 'basis-full',
                   )}
                   action={
                     card.place === null ? null : (
