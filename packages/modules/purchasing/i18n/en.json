@@ -528,5 +528,21 @@
     "voidHint": "The Gudang bill goes up by this amount again, and the money goes back to {source}.",
     "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner.",
     "about": "Shipping price of the parts received, less what was paid."
+  },
+  "restock": {
+    "action": "Order what runs low",
+    "button": "Running low",
+    "title": "Running low",
+    "lead": "Enough to reach minimum stock, less what is already ordered. Nothing goes to suppliers yet; quantities can be changed on the drafts.",
+    "line": "{count} pcs",
+    "stock": "{count} in stock",
+    "coming": "{count} already ordered",
+    "none": "Nothing running low needs ordering.",
+    "unknown": "Never ordered",
+    "unknownHint": "Add these to an order yourself.",
+    "save": "Make {count} order drafts",
+    "footer": "Nothing goes to suppliers yet. Quantities can be changed on the drafts.",
+    "done": "{count} order drafts made.",
+    "leadShort": "Enough to reach minimum stock, less what is already ordered."
   }
 }

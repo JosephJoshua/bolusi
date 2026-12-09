@@ -14,7 +14,7 @@ import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES, minimumUsedSince } from '../c
 import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
 import { overStockHint } from '../take-part.js';
-import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
 import { storeName, type SendDraft, type SendLine, type StoreChoice } from './form.js';
 import type { StockRequestDetailRow, StockRequestLine, StockRequestRow } from './requests.js';
 
@@ -275,16 +275,20 @@ export function useFillFromLow(): {
   };
 }
 
-async function lowLines(
-  runtime: ReturnType<typeof useInventoryRuntime>,
-  draft: SendDraft,
+/**
+ * Every part below this store's minimum but those in `skip`, each at what brings it back to the
+ * minimum, counting what is already on its way from another store. Shared by "Minta barang" and
+ * Belanja's "Pesan dari Hampir habis".
+ */
+export async function lowStockLines(
+  runtime: Pick<InventoryRuntime, 'query' | 'now'>,
+  skip: ReadonlySet<string> = new Set(),
+  room: number = MAX_TRANSFER_LINES,
 ): Promise<readonly SendLine[]> {
   const usedSince = minimumUsedSince(runtime.now?.() ?? Date.now());
-  const taken = new Set(draft.lines.map((line) => line.itemId));
-  const room = MAX_TRANSFER_LINES - draft.lines.length;
   const low = (
     await runtime.query('listItems', { filter: 'low', usedSince, limit: 200 })
-  ).rows.filter((item: ItemRow) => !taken.has(item.id));
+  ).rows.filter((item: ItemRow) => !skip.has(item.id));
   const lines: SendLine[] = [];
   for (const item of low.slice(0, Math.max(0, room))) {
     const minimum = (await runtime.query('itemMinimum', { itemId: item.id, usedSince })).rows[0];
@@ -294,6 +298,14 @@ async function lowLines(
       lines.push({ itemId: item.id, name: item.name, onHand: item.onHand, qty: short });
   }
   return lines;
+}
+
+function lowLines(runtime: InventoryRuntime, draft: SendDraft): Promise<readonly SendLine[]> {
+  return lowStockLines(
+    runtime,
+    new Set(draft.lines.map((line) => line.itemId)),
+    MAX_TRANSFER_LINES - draft.lines.length,
+  );
 }
 
 /** Declining a request asked of this store, with why. */
