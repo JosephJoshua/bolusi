@@ -467,8 +467,8 @@ export interface HistoryLine {
   /** The same amount as a number. */
   readonly signed: number;
   /**
-   * No money moved (kasbon taken off pay or written off): drawn plain, never as money in, and left
-   * out of what came in.
+   * No money moved (a drawer count, kasbon taken off pay or written off): drawn plain, never as
+   * money in, and left out of what came in.
    */
   readonly neutral: boolean;
   readonly voided: boolean;
@@ -501,6 +501,29 @@ export function firstCountLine(firstCounted: number | null): string | null {
 /** When a count was made and who made it, each kept whole. */
 export function countedLine(countedAt: number, countedBy: string | null): string {
   return joinFactsWhole([formatDateTime(countedAt), countedBy ?? '']);
+}
+
+/**
+ * The day's records as Riwayat lists them. A blind count saved at its check and then followed by
+ * the count saved after it is one closing: the later count stands for both and names the first
+ * figure ("Hitungan pertama"), so the check is not listed again. Whoever counts blind does not see
+ * a count's difference.
+ */
+export function historyRecords(
+  rows: readonly MoneyEntryRow[],
+  seesDrawer: boolean,
+): MoneyEntryRow[] {
+  const followed = new Set(
+    rows.flatMap((row) => (row.checkedCount === null ? [] : [row.checkedCount])),
+  );
+  return rows
+    .filter((row) => !(row.kind === 'cash_counted' && followed.has(row.id)))
+    .map((row) => {
+      if (seesDrawer || row.countDifference === undefined) return row;
+      const rest = { ...row };
+      delete rest.countDifference;
+      return rest;
+    });
 }
 
 /** One record as the history lists it. */
@@ -544,7 +567,8 @@ export function historyLine(
           entry.kind === 'charge_reduced'
         ? -entry.amount
         : entry.amount;
-  const neutral = move === null && settledWithoutMoney(entry);
+  // A count is a figure read off the drawer, not money that moved.
+  const neutral = move === null && (settledWithoutMoney(entry) || entry.kind === 'cash_counted');
   return {
     label,
     details: [
@@ -558,6 +582,8 @@ export function historyLine(
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
           : reasonText(entry.reason),
+      // How far the count was off what the drawer should have held, for whoever sees that figure.
+      entry.countDifference === undefined ? null : differenceText(entry.countDifference),
       entry.createdByName,
       // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
       entry.aiDrafted ? tm('money.history.fromAi') : null,
@@ -827,7 +853,12 @@ export interface CashCountForm {
    * The count saved when it was checked (blind), which the count saved next follows; also one
    * left open earlier today and taken up again. Null before any check.
    */
-  readonly check: { readonly id: string; readonly counted: number } | null;
+  readonly check: {
+    readonly id: string;
+    readonly counted: number;
+    /** When the check was saved. */
+    readonly at: number;
+  } | null;
 }
 
 export const NEW_CASH_COUNT: CashCountForm = {
@@ -851,6 +882,11 @@ export interface CashCountView {
   readonly mayRecount: boolean;
   /** Saving a count that is off needs a reason in its note, for the owner who settles it. */
   readonly noteRequired: boolean;
+  /**
+   * The amount shown is the count saved at its check, kept as it is: when that was. Null while
+   * typing and for a recount, which is saved only next.
+   */
+  readonly keptAt: number | null;
 }
 
 /**
@@ -876,6 +912,7 @@ export function cashCountView(
     locked: blind && form.checked,
     mayRecount: blind && form.checked && !form.recounted && off,
     noteRequired: off && !(blind && !form.checked),
+    keptAt: blind && form.checked && !form.recounted ? (form.check?.at ?? null) : null,
   };
 }
 
@@ -911,7 +948,7 @@ export function resumeCount(counts: readonly CashCountRow[], now: number): CashC
         counted: String(latest.counted),
         checked: true,
         recounted: false,
-        check: { id: latest.id, counted: latest.counted },
+        check: { id: latest.id, counted: latest.counted, at: latest.countedAt },
       }
     : null;
 }

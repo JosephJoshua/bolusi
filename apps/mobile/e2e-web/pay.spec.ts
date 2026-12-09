@@ -38,6 +38,8 @@ test('an owner reads the people, and a person with a kasbon', async ({ page }) =
 
   await tap(page, 'pay.list.row.u-siti');
   await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
+  await expect(page.getByTestId('pay.person.title')).toHaveText('Siti Rahayu');
+  await expect(page.getByTestId('pay.person.former')).toHaveCount(0);
   await shoot(page, '02-siti');
   await page.getByTestId('pay.person.payouts').scrollIntoViewIfNeeded();
   await shoot(page, '03-siti-history');
@@ -52,6 +54,10 @@ test('someone who left stays listed, marked, while their kasbon is owed', async 
   await shoot(page, '01b-list-former');
   await row.click();
   await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
+  // Their name leads, marked; their terms are no longer set (the server refuses them anyway).
+  await expect(page.getByTestId('pay.person.title')).toHaveText('Yohan Tabuni');
+  await expect(page.getByTestId('pay.person.former.label')).toHaveText('Nonaktif');
+  await expect(page.getByTestId('pay.person.setTerms')).toHaveCount(0);
   await shoot(page, '02b-former-person');
 });
 

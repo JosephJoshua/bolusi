@@ -290,6 +290,12 @@ export function usePersonPay(userId: string, now: () => number) {
     async (rt) => (await readWaitingKasbon(rt)).filter((row) => row.userId === userId),
     `payWaiting:${userId}`,
   );
+  // Someone who left is no colleague any more, so their name comes from the people who left.
+  const left = usePayQuery(
+    async (rt) => (await rt.formerStaff()).find((person) => person.id === userId) ?? null,
+    `payLeft:${userId}`,
+  );
+  const leftPerson = left.status === 'ready' ? left.data : null;
   const shown = waiting.status === 'ready' ? waiting.data : [];
   // A kasbon this reader asked and no longer needs is taken back from the same page.
   const withdraw = useWithdrawRequest(runtime.approvals, PAY_APPROVAL_KIND.advance);
@@ -297,7 +303,11 @@ export function usePersonPay(userId: string, now: () => number) {
   return {
     pay,
     can,
-    name: runtime.nameOf(userId),
+    name: runtime.nameOf(userId) ?? leftPerson?.name ?? null,
+    /** No longer active at this store ("Nonaktif"): only what is owed is settled. */
+    former: leftPerson !== null,
+    /** Salary and commission are set for active staff only; the server refuses them otherwise. */
+    setsTerms: can.manage && left.status === 'ready' && leftPerson === null,
     waiting: shown,
     /**
      * "Beri kasbon" is offered, except while one for this person waits on the owner, and never to

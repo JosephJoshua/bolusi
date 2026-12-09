@@ -1,6 +1,12 @@
 // Riwayat's read, shared by the phone and the PC: one day's money records, newest first, with the
 // customer each is for and the methods' names, a page at a time.
-import { BUILT_IN_CATEGORY_LISTS, dayStart, inHistory } from './kas.js';
+import {
+  BUILT_IN_CATEGORY_LISTS,
+  dayStart,
+  historyRecords,
+  inHistory,
+  seesExpected,
+} from './kas.js';
 import type { MoneyKey } from './i18n.js';
 import type { DrawerRow, MoneyCategoryLists, MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, type MoneyRuntime } from './runtime.js';
@@ -79,7 +85,13 @@ export async function readDayRecords(
     rt.query('moneyCategories', {}).then((result) => result.rows[0] ?? BUILT_IN_CATEGORY_LISTS),
   ]);
   return {
-    rows,
+    rows: historyRecords(
+      rows,
+      seesExpected(
+        (id) => rt.hasPermission(id),
+        (id) => rt.limitOf(id),
+      ),
+    ),
     more: cursor !== null && cursor !== undefined,
     customers,
     accounts,

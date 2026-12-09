@@ -102,7 +102,11 @@ export function useCashCount(onDone: () => void, now: () => number) {
       void save({ counted: amount, note: '', checkedCount: null, firstCounted: null }).then(
         (result) => {
           if (result === undefined) return;
-          setForm({ ...form, checked: true, check: { id: result.entryId, counted: amount } });
+          setForm({
+            ...form,
+            checked: true,
+            check: { id: result.entryId, counted: amount, at: now() },
+          });
         },
       );
       return;

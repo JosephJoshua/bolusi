@@ -143,37 +143,41 @@ export function PayList({
       testID={testID}
     >
       {place.sections}
-      {ready !== null && can.view ? (
-        <View style={styles.header}>
-          <InlineAction
-            action={
-              can.manage ? (
-                // A TextButton's padding is hit area: its text ends on the content's right edge.
-                <View style={styles.rateAction}>
-                  <TextButton
-                    label={tpay('pay.board.setCommission')}
-                    onPress={() => onSetCommission(ready.storeCommission)}
-                    testID={`${testID}.setCommission`}
-                  />
-                </View>
-              ) : null
-            }
-          >
-            <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
-          </InlineAction>
-          <View style={styles.headTop}>
-            <Text style={styles.month}>
-              {tpay('pay.board.heading', { month: monthText(ready.month) })}
-            </Text>
-            <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
-          </View>
-        </View>
-      ) : null}
       <List
         state={listState}
         keyExtractor={(row) => row.person.id}
         renderRow={renderRow}
         edgeToEdge
+        // The month and its column label scroll with the rows, so a row half under them is never
+        // read as the month's figures.
+        header={
+          ready !== null && can.view ? (
+            <View style={styles.header}>
+              <InlineAction
+                action={
+                  can.manage ? (
+                    // A TextButton's padding is hit area: its text ends on the content's right edge.
+                    <View style={styles.rateAction}>
+                      <TextButton
+                        label={tpay('pay.board.setCommission')}
+                        onPress={() => onSetCommission(ready.storeCommission)}
+                        testID={`${testID}.setCommission`}
+                      />
+                    </View>
+                  ) : null
+                }
+              >
+                <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
+              </InlineAction>
+              <View style={styles.headTop}>
+                <Text style={styles.month}>
+                  {tpay('pay.board.heading', { month: monthText(ready.month) })}
+                </Text>
+                <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
+              </View>
+            </View>
+          ) : null
+        }
         testID={`${testID}.rows`}
       />
     </AppShell>
@@ -233,9 +237,15 @@ const PayListRow = memo(function PayListRow({
       ]}
     >
       <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.person.name}
-        </ValueText>
+        {/* Someone who left is marked beside their name; the chip wraps under a long one. */}
+        <View style={styles.nameLine}>
+          <ValueText lines={2} style={styles.name}>
+            {row.person.name}
+          </ValueText>
+          {former === null ? null : (
+            <Chip label={former} icon="former" testID={`${testID}.former`} />
+          )}
+        </View>
         {amount === null ? null : <Amount value={amount} testID={`${testID}.toPay`} />}
       </View>
       {parts.length === 0 ? null : (
@@ -248,12 +258,9 @@ const PayListRow = memo(function PayListRow({
         </View>
       )}
       {kasbon === null ? null : <Text style={styles.meta}>{kasbon}</Text>}
-      {paid === null && former === null ? null : (
+      {paid === null ? null : (
         <View style={styles.chipRow}>
-          {former === null ? null : (
-            <Chip label={former} icon="former" testID={`${testID}.former`} />
-          )}
-          {paid === null ? null : <Chip label={paid} icon="check" tone="success" />}
+          <Chip label={paid} icon="check" tone="success" />
         </View>
       )}
       {asked === null ? null : (
@@ -283,7 +290,15 @@ const styles = StyleSheet.create({
   header: { marginBottom: space.md, gap: space.xs },
   meta: { ...type.bodySm, color: color.textMuted },
   month: { ...type.heading, color: color.text, flexShrink: 1 },
-  name: { ...type.bodyBold, color: color.text, flex: 1 },
+  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  nameLine: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
   rateAction: { marginRight: -space.sm },
   rateText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   row: {

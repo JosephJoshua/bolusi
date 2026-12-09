@@ -35,6 +35,11 @@ export interface ListProps<TItem> {
    * dividers between them do too.
    */
   readonly edgeToEdge?: boolean | undefined;
+  /**
+   * What heads the rows (a month and its column label) and scrolls away with them, so a row scrolled
+   * under it is never read as part of it. Shown over the empty, error and other states too.
+   */
+  readonly header?: ReactElement | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -60,6 +65,7 @@ export function List<TItem>({
   keyExtractor,
   onEndReached,
   edgeToEdge = false,
+  header = null,
   testID = 'ui.list',
 }: ListProps<TItem>): React.JSX.Element {
   // Stable while `renderRow` is, so a screen re-render with the same items re-renders no rows.
@@ -71,24 +77,28 @@ export function List<TItem>({
     case 'loading':
       return (
         <View testID={`${testID}.loading`} style={styles.root}>
+          {header}
           <LoadingState variant="skeleton" />
         </View>
       );
     case 'empty':
       return (
         <View testID={`${testID}.empty`} style={styles.root}>
+          {header}
           <EmptyState {...shown.empty} />
         </View>
       );
     case 'error':
       return (
         <View testID={`${testID}.error`} style={styles.root}>
+          {header}
           <ErrorState {...shown.error} />
         </View>
       );
     case 'unauthorized':
       return (
         <View testID={`${testID}.unauthorized`} style={styles.root}>
+          {header}
           <UnauthorizedState {...shown.unauthorized} />
         </View>
       );
@@ -98,6 +108,7 @@ export function List<TItem>({
           testID={testID}
           style={[styles.root, edgeToEdge ? styles.edge : null]}
           contentContainerStyle={edgeToEdge ? styles.edgeContent : undefined}
+          ListHeaderComponent={header}
           data={shown.items as TItem[]}
           renderItem={renderItem}
           keyExtractor={keyExtractor}

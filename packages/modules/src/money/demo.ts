@@ -125,6 +125,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     voidedAt: null,
     voidReason: null,
     relatedEntryId: null,
+    checkedCount: null,
     provider: null,
     checkedOutcome: null,
     checkedBy: null,
@@ -500,11 +501,22 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const from = Number(input['from']);
           const to = Number(input['to']);
           const ids = Array.isArray(input['ids']) ? new Set(input['ids'] as string[]) : null;
+          // As the query: a count names the check it follows and its difference (the screens
+          // keep that from whoever counts blind).
           return page(
             entries
               .filter((e) => e.createdAt >= from && e.createdAt < to)
               .filter((e) => ids === null || ids.has(e.id))
-              .sort((a, b) => b.createdAt - a.createdAt),
+              .sort((a, b) => b.createdAt - a.createdAt)
+              .map((e) =>
+                e.kind === 'cash_counted'
+                  ? {
+                      ...e,
+                      checkedCount: e.relatedEntryId,
+                      countDifference: e.amount - countExpected(e),
+                    }
+                  : e,
+              ),
           );
         }
         case 'paymentChecks':

@@ -254,6 +254,7 @@ export const MONEY_KEYS = [
   'money.count.hint',
   'money.count.reason',
   'money.count.reasonHint',
+  'money.count.keptAt',
   'money.move.kind',
   'money.move.inDrawer',
   'money.move.account',

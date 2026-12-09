@@ -170,7 +170,8 @@
     "save": "Save count",
     "hint": "Count the drawer, then enter the amount.",
     "reason": "Reason",
-    "reasonHint": "Enter the reason first."
+    "reasonHint": "Enter the reason first.",
+    "keptAt": "Counted {time} · cannot be changed"
   },
   "move": {
     "drawerUntouched": "The cash in the drawer does not change.",

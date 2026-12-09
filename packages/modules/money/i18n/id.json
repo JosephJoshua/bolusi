@@ -170,7 +170,8 @@
     "save": "Simpan hitungan",
     "hint": "Hitung uang di laci, lalu isi jumlahnya.",
     "reason": "Alasan",
-    "reasonHint": "Tulis alasan terlebih dahulu."
+    "reasonHint": "Tulis alasan terlebih dahulu.",
+    "keptAt": "Dihitung {time} · tidak dapat diubah"
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",

@@ -36,6 +36,7 @@ import {
   countToSave,
   historyLine,
   historyPlaceOptions,
+  historyRecords,
   historyPlaces,
   inHistory,
   NEW_CASH_COUNT,
@@ -89,6 +90,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     checkedByName: null,
     checkedAt: null,
     aiDrafted: false,
+    checkedCount: null,
     drawer: null,
     firstCounted: null,
     category: null,
@@ -780,7 +782,7 @@ describe('the blind count', () => {
   });
 
   test('counted again, the check saved at Cek stays on the form for the count saved next', () => {
-    const check = { id: 'k', counted: 95_000 };
+    const check = { id: 'k', counted: 95_000, at: 0 };
     const first = { ...NEW_CASH_COUNT, counted: '95000', checked: true, check };
     expect(NEW_CASH_COUNT.check).toBeNull();
     expect(recountCash(first)).toEqual({ counted: '', checked: false, recounted: true, check });
@@ -811,7 +813,7 @@ describe('the blind count', () => {
       counted: '0',
       checked: true,
       recounted: false,
-      check: { id: 'k', counted: 0 },
+      check: { id: 'k', counted: 0, at: now - 60_000 },
     });
     // Its figure is locked and the difference shows; it may be counted again once.
     expect(cashCountView(resumeCount([open], now)!, 500_000, true)).toMatchObject({
@@ -829,6 +831,43 @@ describe('the blind count', () => {
     expect(resumeCount([{ ...open, firstCounted: 1 }], now)).toBeNull();
     expect(resumeCount([{ ...open, countedAt: Date.UTC(2026, 9, 27, 14, 0) }], now)).toBeNull();
     expect(resumeCount([], now)).toBeNull();
+  });
+
+  test('the figure saved at the check says when it was counted, a recount does not yet', () => {
+    const check = { id: 'k', counted: 95_000, at: 1_000 };
+    const kept = { ...NEW_CASH_COUNT, counted: '95000', checked: true, check };
+    expect(cashCountView(kept, 100_000, true).keptAt).toBe(1_000);
+    // Before the check, a recount being typed or checked, and a count seen up front: nothing kept.
+    expect(cashCountView({ ...kept, checked: false }, 100_000, true).keptAt).toBeNull();
+    const again = { ...recountCash(kept), counted: '96000' };
+    expect(cashCountView(again, 100_000, true).keptAt).toBeNull();
+    expect(cashCountView({ ...again, checked: true }, 100_000, true).keptAt).toBeNull();
+    expect(cashCountView({ ...kept, check: null }, 100_000, false).keptAt).toBeNull();
+  });
+
+  test('a check followed by its count is one closing in Riwayat, its difference for owners only', () => {
+    const check = entry({ id: 'k', kind: 'cash_counted', amount: 0, countDifference: -200_000 });
+    const final = entry({
+      id: 'f',
+      kind: 'cash_counted',
+      amount: 2_000,
+      firstCounted: 0,
+      checkedCount: 'k',
+      countDifference: -198_000,
+    });
+    const sale = entry({ id: 's', kind: 'payment_received', amount: 50_000 });
+    expect(historyRecords([final, check, sale], true).map((row) => row.id)).toEqual(['f', 's']);
+    // A check not followed yet stays: it is the drawer's count so far.
+    expect(historyRecords([check, sale], true).map((row) => row.id)).toEqual(['k', 's']);
+    // Whoever counts blind reads the count without how far off it was.
+    const blind = historyRecords([final], false)[0]!;
+    expect('countDifference' in blind).toBe(false);
+    const line = historyLine(final, [], [], C);
+    expect(line.details).toContain(`Kurang ${formatMoney(198_000)}`);
+    expect(line.firstCount).toBe(joinFactsWhole([`Hitungan pertama ${formatMoney(0)}`]));
+    // A count is a figure read off the drawer: drawn plain, never as money in.
+    expect(line.neutral).toBe(true);
+    expect(historyLine(blind, [], [], C).details).not.toContain(`Kurang ${formatMoney(198_000)}`);
   });
 
   test('a count that is off needs a reason once its difference shows, a right one does not', () => {

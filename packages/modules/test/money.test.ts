@@ -984,6 +984,18 @@ describe('the drawer', () => {
       const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
       expect(counts[0]).toMatchObject({ id: entryId, firstCounted: 0, difference: 0 });
       expect(counts[1]).toMatchObject({ id: checkId, counted: 0, difference: -100_000 });
+      // Riwayat's records name the check a count follows; how far off each was is the owner's.
+      const records = async (userId: string) =>
+        (
+          (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 1 }, userId))
+            .rows as MoneyEntryRow[]
+        ).filter((row) => row.kind === 'cash_counted');
+      expect(await records(h.storeOwnerId)).toMatchObject([
+        { id: entryId, checkedCount: checkId, countDifference: 0 },
+        { id: checkId, checkedCount: null, countDifference: -100_000 },
+      ]);
+      for (const row of await records(h.cashierId))
+        expect(row).not.toHaveProperty('countDifference');
       // A check is followed once.
       await expectRefused(
         h.money(

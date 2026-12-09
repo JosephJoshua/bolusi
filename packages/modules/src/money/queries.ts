@@ -178,6 +178,13 @@ export interface MoneyEntryRow {
   readonly receipt: MediaRef | null;
   /** A cash count counted blind and again: the first figure checked; null for everything else. */
   readonly firstCounted: number | null;
+  /** A cash count saved after a blind check: the count saved at that check; null otherwise. */
+  readonly checkedCount: string | null;
+  /**
+   * A cash count's difference from what the drawer should have held (short below zero). Only for
+   * whoever sees the drawer's figure (`seesExpected`); absent for everyone else and other records.
+   */
+  readonly countDifference?: number;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -239,6 +246,8 @@ function entryRow(
     category: (row['category'] as string | null) ?? null,
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
+    checkedCount:
+      row['kind'] === 'cash_counted' ? ((row['relatedEntryId'] as string | null) ?? null) : null,
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,
@@ -834,10 +843,24 @@ async function moneyEntriesHandler(
     sort: ENTRIES_SORT,
     cursorValues: (last) => [Number(last.createdAt), last.id],
   });
-  return {
-    rows: await entryRows(qctx, rows),
-    nextCursor,
-  };
+  const entries = await entryRows(qctx, rows);
+  // A count's difference shows the drawer's figure at that moment: only to those who see it.
+  const seesDrawer =
+    qctx.hasPermission(MONEY_PERMISSION.adjustCash) ||
+    qctx.hasPermission(MONEY_PERMISSION.voidPayment);
+  const withDifference: MoneyEntryRow[] = [];
+  for (const entry of entries) {
+    if (!seesDrawer || entry.kind !== 'cash_counted') {
+      withDifference.push(entry);
+      continue;
+    }
+    const expected = await countExpected(qctx.db, storeOf(qctx), entry.drawer ?? CASH_ACCOUNT, {
+      id: entry.id,
+      createdAt: entry.createdAt,
+    });
+    withDifference.push({ ...entry, countDifference: entry.amount - expected });
+  }
+  return { rows: withDifference, nextCursor };
 }
 
 export const moneyEntriesQuery = {

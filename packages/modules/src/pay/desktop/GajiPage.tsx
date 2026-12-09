@@ -326,12 +326,20 @@ function payColumns(can: PayAbilities): Column[] {
       meta: { track: 'minmax(180px, 320px)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
-          <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
           {row.former ? (
-            <span className="mt-1 flex" data-testid={`pay.desk.table.former.${row.person.id}`}>
-              <Chip label={tpay('pay.board.former')} icon={UserX} />
+            // Someone who left is marked beside their name; the chip wraps under a long one.
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <OverflowText
+                text={row.person.name}
+                className="min-w-0 text-body font-semibold text-text"
+              />
+              <span className="flex" data-testid={`pay.desk.table.former.${row.person.id}`}>
+                <Chip label={tpay('pay.board.former')} icon={UserX} />
+              </span>
             </span>
-          ) : null}
+          ) : (
+            <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
+          )}
           {row.paidThisMonth ? (
             <span className="mt-1 flex" data-testid={`pay.desk.table.paid.${row.person.id}`}>
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />
@@ -441,10 +449,8 @@ function PersonPane({
   readonly notice: string | null;
   readonly onNotice: (notice: string | null) => void;
 }): React.JSX.Element {
-  const { pay, can, name, waiting, offersKasbon, withdraw, askWithdraw } = usePersonPay(
-    userId,
-    now,
-  );
+  const { pay, can, name, former, setsTerms, waiting, offersKasbon, withdraw, askWithdraw } =
+    usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [task, setTask] = useState<PersonTask>({ kind: 'none' });
@@ -490,7 +496,14 @@ function PersonPane({
     >
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 text-title font-bold text-text">{title}</h2>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="min-w-0 text-title font-bold text-text">{title}</h2>
+            {former ? (
+              <span className="flex" data-testid={`${testId}.former`}>
+                <Chip label={tpay('pay.board.former')} icon={UserX} />
+              </span>
+            ) : null}
+          </div>
           {more.length === 0 ? null : (
             <Menu
               trigger={
@@ -588,7 +601,7 @@ function PersonPane({
                 {statement === null ? null : (
                   <Summary
                     statement={statement}
-                    onTerms={can.manage ? () => setTask({ kind: 'terms', statement }) : undefined}
+                    onTerms={setsTerms ? () => setTask({ kind: 'terms', statement }) : undefined}
                     testId={testId}
                   />
                 )}

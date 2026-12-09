@@ -191,6 +191,23 @@ for (const [width, height] of [
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
+        // The counter counts blind: a count checked is saved, so left and opened again it shows
+        // the same figure, said to be kept, to count again or explain.
+        if (size === '1024x520') {
+          await page.getByTestId('money.desk.kas.count').click();
+          await page.getByTestId('money.desk.count.counted').fill('0');
+          await page.getByRole('button', { name: 'Cek hitungan', exact: true }).click();
+          await expect(page.getByTestId('money.desk.count.recount')).toBeVisible();
+          await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+          await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
+          await page.getByTestId('money.desk.kas.count').click();
+          await expect(page.getByTestId('money.desk.count.keptAt')).toContainText(
+            'tidak dapat diubah',
+          );
+          await check(`kas-count-kept-${size}`);
+          await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+          await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
+        }
       }
     }
 
@@ -545,6 +562,12 @@ for (const [width, height] of [
     await check(`gaji-store-commission-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
+    // Someone who left: marked beside their name in the table and the open pane, terms not set.
+    await expect(page.getByTestId('pay.desk.table.former.u-yohan')).toBeVisible();
+    await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();
+    await expect(page.getByTestId('pay.desk.person.former')).toBeVisible();
+    await expect(page.getByTestId('pay.desk.person.setTerms')).toHaveCount(0);
+    await check(`gaji-former-${size}`);
 
     // An owner reads their own pay in Gaji itself, so the person menu has no "Gaji saya".
     await page.getByTestId('desktop.person').click();
