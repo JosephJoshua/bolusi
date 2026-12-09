@@ -251,6 +251,7 @@ export const AI_MEASURES = [
   'money.profit',
   'inventory.unpriced',
   'purchasing.gudangOwed',
+  'inventory.owedToGudang',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 

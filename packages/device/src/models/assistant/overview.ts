@@ -60,8 +60,10 @@ function placeOf(card: OverviewCard): OverviewPlace | null {
     case 'used':
       return warned ? 'low' : 'parts';
     case 'owed':
-    case 'gudang':
       return 'bills';
+    // A store pays its Gudang from its bills; a Gudang's own Belanja holds no store's debt to it.
+    case 'gudang':
+      return card.current.measure === 'purchasing.gudangOwed' ? 'bills' : null;
     case 'profit':
       return firstPart(card) === null ? null : 'price';
   }

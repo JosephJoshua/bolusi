@@ -1828,7 +1828,41 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
   // The Beranda card lists it by store; a Manajer does not read the stores' buying.
   const card = (await overview()).cards.find((one) => one.id === 'gudang');
   expect(card?.current.total).toBe(350_000);
+  expect(card?.current.measure).toBe('purchasing.gudangOwed');
   expect((await ask('total', manager, device.token)).body).toMatchObject({ stores: [], total: 0 });
+
+  // The Gudang's Manajer reads the same balance from the Gudang's side, by owing store, on the
+  // same card; nothing of the Gudang's own cost goes with it.
+  const gudangManager = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'GM',
+    storeIds: [storeB],
+    roleKeys: ['manager'],
+  });
+  const gudangDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  const res = await h.app.request('http://srv.test/v1/ai/overview', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${gudangDevice.token}`,
+      ...(await asPerson(h, gudangDevice.token, gudangManager)),
+    },
+    body: JSON.stringify({ period: 'today' }),
+  });
+  const atGudang = ((await res.json()) as OverviewRes).cards.find((one) => one.id === 'gudang');
+  expect(atGudang?.current).toMatchObject({
+    measure: 'inventory.owedToGudang',
+    total: 350_000,
+    rows: [{ key: storeA, label: 'Sorong Kota', value: 350_000 }],
+  });
+  // A shop's Manajer reads no Gudang's side: their store is owed nothing.
+  const shopSide = await measure(device.token, manager, {
+    measure: 'inventory.owedToGudang',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'store',
+  });
+  expect(shopSide.body).toMatchObject({ rows: [], total: 0 });
 });
 
 test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {

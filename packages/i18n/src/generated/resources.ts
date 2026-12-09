@@ -1012,6 +1012,7 @@ const source = {
             stock: 'Stok sparepart',
             low: 'Sparepart hampir habis',
             unpriced: 'Sparepart belum ada harga beli',
+            owedToGudang: 'Utang toko ke Gudang ini',
           },
           purchasing: {
             bought: 'Tagihan supplier',
@@ -2589,6 +2590,7 @@ export const resources = {
               stock: 'Parts in stock',
               low: 'Parts running low',
               unpriced: 'Parts without a buy price',
+              owedToGudang: 'Stores owe this Gudang',
             },
             purchasing: {
               bought: 'Supplier bills',
