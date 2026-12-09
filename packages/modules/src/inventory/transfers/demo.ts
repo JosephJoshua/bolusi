@@ -508,9 +508,20 @@ export function demoTransfers(options: DemoTransfersOptions) {
     },
   };
 
+  /** What is on its way here of a part, as `onTheWay` counts it on a device. */
+  const onTheWay = (itemId: string): number =>
+    transfers
+      .filter((t) => t.to === DEMO_STORE_ID)
+      .map(states)
+      .filter((state) => state.stage === 'sent' || state.stage === 'partial')
+      .flatMap((state) => state.lines)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.missing, 0);
+
   return {
     queries,
     commands,
+    onTheWay,
     otherStores: () => Promise.resolve(DEMO_OTHER_STORES),
   };
 }
