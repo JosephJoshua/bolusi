@@ -6,8 +6,9 @@
 //              tenant-wide op) AND that have no live realtime connection (the poke already covers
 //              connected devices, api/04-push §6), coalesced to ≤ 1 per device per 60 s.
 //   conflict → every active device of the conflict's store.
-//   device   → active devices whose CURRENT PERSON holds `auth.device_read` (owner devices): the
-//              owner of a personal phone, or whoever is signed in on a shared one (currentPeople).
+//   device   → active devices whose CURRENT PERSON holds `auth.device_read` at the store of the
+//              device the alert is about (owner devices): the owner of a personal phone, or whoever
+//              is signed in on a shared one (currentPeople).
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
 //   part     → devices of the store whose current person holds a servisan waiting for a part that
@@ -35,6 +36,7 @@ import {
   evaluateWithDirectory,
   hasPermission,
   loadUserDirectory,
+  storesGranting,
 } from '../auth/permissions.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
@@ -240,8 +242,9 @@ export async function sendConflictSurfaced(
 
 /**
  * `device` alert (api/04-push §3): a device anomaly/revocation about `aboutDeviceId`. Targets active
- * devices whose current person holds `auth.device_read` in that device's store scope — owner
- * devices; a shared device nobody is signed in on gets none. The anomaly path calls this.
+ * devices whose current person may read that device, as the device list decides it: holding
+ * `auth.device_read` at the store of the device the alert is about, or tenant-wide for a device with
+ * no store. A shared device nobody is signed in on gets none. The anomaly path calls this.
  */
 export async function sendDeviceAlert(
   deps: PushDeliveryDeps,
@@ -249,7 +252,23 @@ export async function sendDeviceAlert(
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const eligible = await holderRecipients(db, params.tenantId, deps.now(), [DEVICE_READ]);
+      const about = await db
+        .selectFrom('devices')
+        .select('storeId')
+        .where('id', '=', params.aboutDeviceId)
+        .executeTakeFirst();
+      const storeId = about?.storeId ?? null;
+      const eligible: PersonRecipient[] = [];
+      for (const c of await currentPeople(db, deps.now())) {
+        const granted = await storesGranting(db, {
+          userId: c.userId,
+          tenantId: params.tenantId,
+          permissionId: DEVICE_READ,
+        });
+        if (granted.tenantWide || (storeId !== null && granted.storeIds.includes(storeId))) {
+          eligible.push(c);
+        }
+      }
       return outgoing(eligible, (r) =>
         composeDevice(params.aboutDeviceId, resolveLocale(localeRow(r))),
       );

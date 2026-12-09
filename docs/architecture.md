@@ -201,7 +201,8 @@ fails a build, a boot or a test rather than waiting for review:
   (`user_stores`), judges its
   permission and rules at that store (`actingStoreOf`), and on a shared device only with
   the author's approval-PIN session, judged as the decision was made (its seq and time
-  inside the session), so a visit's decision pushed late still counts. The device's own folds write `main` tables only and
+  inside the session), so a visit's decision pushed late still counts. The first op the device
+  pushes stamped after the session ended seals it there; later seqs are not its. The device's own folds write `main` tables only and
   skip these ops (`withSchema('main')`, `skipVisits`), so a visit never touches the
   device's store. Media of another store is served only to such a visitor.
   The switch is a store button beside the avatar on Perlu dicek and Kas (phone) and the

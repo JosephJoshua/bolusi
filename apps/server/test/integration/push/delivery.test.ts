@@ -457,7 +457,12 @@ describe('composed revocation alert through createApp', () => {
       personal: true,
     });
 
-    const revokedDeviceId = detUuid('rev-target');
+    // The revoked device is the owner's store's counter: the alert goes to who may read that store's devices.
+    const revoked = await h.seedDeviceInTenant('rev-target', {
+      tenantId: owner.tenantId,
+      storeId: owner.storeId,
+    });
+    const revokedDeviceId = revoked.deviceId;
     await h.revocationHooks.fire({ deviceId: revokedDeviceId, tenantId: owner.tenantId });
     await h.deliveries.flush();
 
