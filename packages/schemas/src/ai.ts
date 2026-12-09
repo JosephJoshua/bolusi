@@ -248,6 +248,8 @@ export const AI_MEASURES = [
   'purchasing.overdue',
   'repair.late',
   'inventory.low',
+  'money.profit',
+  'inventory.unpriced',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -261,6 +263,8 @@ export const AI_BREAKDOWNS = [
   'item',
   'supplier',
   'account',
+  /** A store's Laba rugi by its lines (pendapatan, modal sparepart, biaya toko…), in that order. */
+  'line',
 ] as const;
 export type AiBreakdown = (typeof AI_BREAKDOWNS)[number];
 
@@ -750,6 +754,7 @@ export const OVERVIEW_CARDS = [
   'costs',
   'used',
   'owed',
+  'profit',
 ] as const;
 export type OverviewCardId = (typeof OVERVIEW_CARDS)[number];
 

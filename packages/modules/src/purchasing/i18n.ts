@@ -463,6 +463,20 @@ export const PURCHASING_KEYS = [
   'purchasing.receiptVoid.hint',
   'purchasing.receiptVoid.confirm',
   'purchasing.done.receiptVoided',
+  'purchasing.restock.action',
+  'purchasing.restock.button',
+  'purchasing.restock.title',
+  'purchasing.restock.lead',
+  'purchasing.restock.leadShort',
+  'purchasing.restock.line',
+  'purchasing.restock.stock',
+  'purchasing.restock.coming',
+  'purchasing.restock.none',
+  'purchasing.restock.unknown',
+  'purchasing.restock.unknownHint',
+  'purchasing.restock.save',
+  'purchasing.restock.footer',
+  'purchasing.restock.done',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];

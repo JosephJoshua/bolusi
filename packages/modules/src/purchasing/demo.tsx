@@ -494,6 +494,39 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     ...returns.queries,
+    // As restock.ts reads it: the supplier last ordered from, and what is still coming.
+    restockParts: (input) => {
+      const itemIds = input['itemIds'] as string[];
+      const live = orders.filter((order) => order.status !== 'cancelled');
+      return Promise.resolve({
+        rows: itemIds.map((itemId) => {
+          const coming = live
+            .flatMap(linesOf)
+            .filter((line) => line.itemId === itemId)
+            .reduce((sum, line) => sum + Math.max(0, line.qty - line.received), 0);
+          const last = live
+            .filter(
+              (order) =>
+                order.status === 'ordered' &&
+                order.orderedAt !== null &&
+                order.lines.some((line) => line.itemId === itemId),
+            )
+            .map((order) => ({
+              order,
+              supplier: suppliers.find((one) => one.id === order.supplierId),
+            }))
+            .filter(({ supplier }) => supplier !== undefined && !supplier.archived)
+            .sort((a, b) => (b.order.orderedAt ?? 0) - (a.order.orderedAt ?? 0))[0];
+          return {
+            itemId,
+            supplierId: last?.supplier?.id ?? null,
+            supplierName: last?.supplier?.name ?? null,
+            coming,
+          };
+        }),
+        nextCursor: null,
+      });
+    },
     gudangAccounts: () => {
       const { gudangId, received, paid, owed, unpriced } = gudangAccount();
       return Promise.resolve({
@@ -1007,6 +1040,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     );
     // Returns: one the supplier refused last week, one still partly with the supplier.
     await returns.seed(parts, ['sup-1', 'sup-2'], (days) => day(days) + 10 * 3_600_000);
+    // Running low for "Pesan dari Hampir habis": two last bought from Mitra Ponsel Jayapura, and one never
+    // ordered. A minimum above the shelf makes each low.
+    for (const [i, above] of [
+      [4, 6],
+      [3, 3],
+      [8, 5],
+    ] as const) {
+      await inventory.run('setMinimum', { itemId: pick(i).id, minimum: pick(i).onHand + above });
+    }
     options.notify();
   })();
 

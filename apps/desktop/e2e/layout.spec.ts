@@ -762,9 +762,17 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('bulan');
     await check(`beranda-month-${size}`);
+    // Laba rugi: each store's month, beside the whole of last month.
+    await page.getByTestId('desktop.beranda.card.profit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.beranda.card.profit')).toContainText('Rugi Rp');
+    await check(`beranda-profit-${size}`);
     await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
     await expect(page.getByTestId('desktop.beranda.card.cash')).not.toContainText('Abepura');
     await check(`beranda-store-${size}`);
+    // One store's month line by line.
+    await page.getByTestId('desktop.beranda.card.profit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.beranda.card.profit')).toContainText('Modal sparepart');
+    await check(`beranda-profit-store-${size}`);
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
     await page.getByTestId('desktop.beranda.chart').first().scrollIntoViewIfNeeded();
     await check(`beranda-${size}`);
@@ -780,6 +788,19 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.card.open.open').click();
     await expect(page.getByTestId('repair.desk.board')).toBeVisible();
     await check(`beranda-opened-${size}`);
+    // Laba rugi waits on a buy price: its card opens that part in Stok, where the price is filled in.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Beranda', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
+    await expect(page.getByTestId('desktop.beranda.card.profit.open')).toHaveText(
+      'Isi harga beli LCD iPhone 11',
+    );
+    await page.getByTestId('desktop.beranda.card.profit.open').click();
+    // The demo's figures name parts this PC's demo stock does not hold, so the pane says so.
+    await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
     // The latest evening summary on Beranda opens in Tanya AI.
     await page
       .getByRole('navigation')

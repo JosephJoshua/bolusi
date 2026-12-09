@@ -1,0 +1,119 @@
+// What stock does to a store's Laba rugi (owner decision 2026-12-09): parts used at the average they
+// left at, counts writing parts off or finding them, and the first record of a part as its start.
+import { describe, expect, test } from 'vitest';
+
+import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { stockProfitOfItem } from '../src/inventory/stock-profit.js';
+
+const DAY = 86_400_000;
+const DEC1 = Date.UTC(2026, 11, 1);
+const range = { fromMs: DEC1, beforeMs: DEC1 + 31 * DAY };
+
+function movement(
+  id: string,
+  at: number,
+  over: Partial<CostMovement> & Pick<CostMovement, 'kind' | 'qty'>,
+): CostMovement {
+  return {
+    id,
+    at,
+    place: 'stock',
+    fromPlace: null,
+    counted: null,
+    unitCost: null,
+    useKind: null,
+    useId: null,
+    ...over,
+  };
+}
+
+function profitOf(movements: CostMovement[]) {
+  return stockProfitOfItem(movements, foldCost(movements), range);
+}
+
+describe('stock in Laba rugi', () => {
+  test('parts used cost their average when taken, and a put-back brings it back', () => {
+    const movements = [
+      movement('a', DEC1 - 10 * DAY, {
+        kind: 'received',
+        qty: 2,
+        unitCost: 100_000,
+        useKind: 'purchase_receipt',
+        useId: 'r1',
+      }),
+      movement('b', DEC1 - 5 * DAY, {
+        kind: 'received',
+        qty: 2,
+        unitCost: 200_000,
+        useKind: 'purchase_receipt',
+        useId: 'r2',
+      }),
+      // Taken in November: last month's cost, not this one's.
+      movement('c', DEC1 - DAY, { kind: 'taken', qty: -1, useKind: 'repair_ticket', useId: 't0' }),
+      movement('d', DEC1 + DAY, { kind: 'taken', qty: -2, useKind: 'repair_ticket', useId: 't1' }),
+      movement('e', DEC1 + 2 * DAY, {
+        kind: 'put_back',
+        qty: 1,
+        useKind: 'repair_ticket',
+        useId: 't1',
+      }),
+    ];
+    // Average 150.000 from both receipts; two taken, one back.
+    expect(profitOf(movements)).toEqual({ used: -150_000, counted: 0, unpriced: 0 });
+  });
+
+  test('a count writes parts off or finds them at the average; the first count is the start', () => {
+    const movements = [
+      movement('a', DEC1 - 10 * DAY, {
+        kind: 'counted',
+        qty: 5,
+        counted: 5,
+        unitCost: 50_000,
+      }),
+      movement('b', DEC1 + DAY, { kind: 'counted', qty: -2, counted: 3, useKind: 'opname' }),
+      movement('c', DEC1 + 3 * DAY, { kind: 'counted', qty: 1, counted: 4 }),
+    ];
+    expect(profitOf(movements)).toEqual({ used: 0, counted: -50_000, unpriced: 0 });
+    // The opening count inside the month is not a gain either.
+    const opening = [movement('a', DEC1 + DAY, { kind: 'counted', qty: 5, counted: 5 })];
+    expect(profitOf(opening)).toEqual({ used: 0, counted: 0, unpriced: 0 });
+  });
+
+  test('receipts, sends and Rusak moves are not profit', () => {
+    const movements = [
+      movement('a', DEC1 + DAY, {
+        kind: 'received',
+        qty: 3,
+        unitCost: 10_000,
+        useKind: 'purchase_receipt',
+        useId: 'r1',
+      }),
+      movement('b', DEC1 + 2 * DAY, { kind: 'moved', qty: 1, place: 'rusak', fromPlace: 'stock' }),
+      movement('c', DEC1 + 3 * DAY, {
+        kind: 'sent',
+        qty: -1,
+        useKind: 'transfer',
+        useId: 'x1',
+      }),
+    ];
+    expect(profitOf(movements)).toEqual({ used: 0, counted: 0, unpriced: 0 });
+  });
+
+  test('a part with no cost yet is counted apart, never as free', () => {
+    const movements = [
+      movement('a', DEC1 + DAY, {
+        kind: 'received',
+        qty: 3,
+        useKind: 'purchase_receipt',
+        useId: 'r1',
+      }),
+      movement('b', DEC1 + 2 * DAY, {
+        kind: 'taken',
+        qty: -2,
+        useKind: 'repair_ticket',
+        useId: 't1',
+      }),
+    ];
+    expect(profitOf(movements)).toEqual({ used: 0, counted: 0, unpriced: 2 });
+  });
+});

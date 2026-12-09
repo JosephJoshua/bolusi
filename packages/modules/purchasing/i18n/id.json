@@ -528,5 +528,21 @@
     "voidHint": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke {source}.",
     "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik.",
     "about": "Harga kirim sparepart yang sudah diterima, dikurangi pembayaran."
+  },
+  "restock": {
+    "action": "Pesan dari Hampir habis",
+    "button": "Hampir habis",
+    "title": "Hampir habis",
+    "lead": "Cukup sampai stok minimum, dikurangi yang sudah dipesan. Pesanan belum dikirim ke supplier; jumlahnya dapat diubah di draf.",
+    "line": "{count} pcs",
+    "stock": "Stok {count}",
+    "coming": "{count} sudah dipesan",
+    "none": "Tidak ada barang hampir habis yang perlu dipesan.",
+    "unknown": "Belum pernah dipesan",
+    "unknownHint": "Tambahkan ke pesanan sendiri.",
+    "save": "Buat {count} draf pesanan",
+    "footer": "Pesanan belum dikirim ke supplier. Jumlahnya dapat diubah di draf.",
+    "done": "{count} draf pesanan dibuat.",
+    "leadShort": "Cukup sampai stok minimum, dikurangi yang sudah dipesan."
   }
 }
