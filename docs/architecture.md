@@ -272,9 +272,12 @@ its record form a unit (`core module/op-units.ts`): ops whose types declare
 `unit` and share its id, pushed next to each other, are accepted whole or
 refused together (`oplog/pipeline.ts`), so no money stands without its record.
 A voided delivery or Kiriman arrival is the same: its parts leave stock only
-with the void. A device's push batch never ends inside a unit (core `sync/push.ts`):
-a full batch leaves a trailing unit for the next one, and a unit longer than a batch
-is sent whole. A full push that still ends inside one is answered as a gap.
+with the void. A device's push batch never ends inside a command that holds a unit
+(core `sync/push.ts`): a full batch leaves that trailing command for the next one,
+and a command longer than a batch is sent whole. A batch aims at 500 ops, but a
+request holds up to `MAX_PUSH_REQUEST_OPS` so the largest command fits, and the
+command runtime refuses a command with more ops than that. A full push that still
+ends inside a command's unit is answered as a gap.
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).

@@ -73,11 +73,15 @@ const unitOf = (type: string): OperationUnit | undefined =>
 /** Insert a local (unsynced) op — the state the append path (04 §5.1) leaves behind. */
 async function seedLocalOp(
   seq: number,
-  /** One op of a unit: its role, and whether it starts a new command (a new stamp). */
-  unit?: { readonly role: 'part' | 'close'; readonly starts: boolean },
+  /**
+   * One op of a unit command: its role (`carried` is another type the command writes between its
+   * unit's ops), and whether it starts a new command (a new stamp).
+   */
+  unit?: { readonly role: 'part' | 'close' | 'carried'; readonly starts: boolean },
 ): Promise<SignedOperation> {
   const prng = prngFor(7000 + seq);
   if (unit === undefined || unit.starts) clockAt += 1000;
+  const role = unit?.role === 'carried' ? undefined : unit?.role;
   const op = makeSignedNoteOp({
     device,
     seq,
@@ -85,10 +89,10 @@ async function seedLocalOp(
     tenantId,
     storeId,
     userId,
-    entityId: unit === undefined ? uuidV7(prng, clockAt) : UNIT_RECORD,
+    entityId: role === undefined ? uuidV7(prng, clockAt) : UNIT_RECORD,
     payload: { title: `t${seq}`, body: `b${seq}` },
     prng,
-    ...(unit === undefined ? {} : { type: `test.unit_${unit.role}` }),
+    ...(role === undefined ? {} : { type: `test.unit_${role}` }),
   });
   // `signed_core_jcs` via the REAL canonicalizer — the push path rebuilds the wire op from these
   // bytes (05 §3 verbatim-storage), so a hand-rolled approximation here would test a fixture's
@@ -599,6 +603,51 @@ describe('batching (api/01 §3: ascending seq, ≤ 500 per batch)', () => {
       [4, 5, 6, 7],
     ]);
     expect(result).toMatchObject({ synced: 7, gapped: false, batches: 2 });
+  });
+
+  // Review 2026-12-09: the cut was decided by the unit's last part, so a batch ending on an op the
+  // command carries after a part (a receipt's price) sent the receipt without its later lines.
+  it('a full batch ending on an op carried inside a command leaves the whole command for the next', async () => {
+    await seedLocalOp(1);
+    await seedLocalOp(2);
+    await seedLocalOp(3, { role: 'close', starts: true });
+    await seedLocalOp(4, { role: 'part', starts: false });
+    await seedLocalOp(5, { role: 'carried', starts: false });
+    await seedLocalOp(6, { role: 'part', starts: false });
+    await seedLocalOp(7, { role: 'carried', starts: false });
+    harness.transport.scriptPush(
+      () => ackAll(harness.transport.pushes[0]?.ops ?? []),
+      () => ackAll(harness.transport.pushes[1]?.ops ?? []),
+    );
+
+    const result = await runPushPhase({ ...deps(), unitOf, batchSize: 5 });
+
+    expect(harness.transport.pushes.map((r) => r.ops.map((o) => o.seq))).toEqual([
+      [1, 2],
+      [3, 4, 5, 6, 7],
+    ]);
+    expect(result).toMatchObject({ synced: 7, gapped: false, batches: 2 });
+  });
+
+  it('a command longer than a whole batch is sent whole, its carried ops too', async () => {
+    await seedLocalOp(1, { role: 'close', starts: true });
+    await seedLocalOp(2, { role: 'part', starts: false });
+    await seedLocalOp(3, { role: 'carried', starts: false });
+    await seedLocalOp(4, { role: 'part', starts: false });
+    await seedLocalOp(5, { role: 'carried', starts: false });
+    await seedLocalOp(6);
+    harness.transport.scriptPush(
+      () => ackAll(harness.transport.pushes[0]?.ops ?? []),
+      () => ackAll(harness.transport.pushes[1]?.ops ?? []),
+    );
+
+    const result = await runPushPhase({ ...deps(), unitOf, batchSize: 2 });
+
+    expect(harness.transport.pushes.map((r) => r.ops.map((o) => o.seq))).toEqual([
+      [1, 2, 3, 4, 5],
+      [6],
+    ]);
+    expect(result.synced).toBe(6);
   });
 
   it('a unit longer than a whole batch is sent whole', async () => {

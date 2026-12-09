@@ -267,6 +267,31 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
     await check(`jual-done-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
+    // A cart held for later, then carried on with and emptied.
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    const heldGlass = page.getByTestId('sales.desk.sell.table').getByRole('row').nth(1);
+    await expect(heldGlass).toContainText('Tempered glass');
+    await heldGlass.click();
+    await page.getByTestId('sales.desk.sell.cart.hold').click();
+    await page.getByTestId('sales.desk.sell.search').fill('softcase 13');
+    await page
+      .getByTestId('sales.desk.sell.row.prod-case-ip13.options')
+      .getByText('Biru', { exact: true })
+      .click();
+    await page.getByTestId('sales.desk.sell.cart.hold').click();
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    await expect(heldGlass).toContainText('Tempered glass');
+    await heldGlass.click();
+    await page.getByTestId('sales.desk.sell.heldOpen').click();
+    await expect(page.getByTestId(/^sales\.desk\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
+    await check(`jual-held-${size}`);
+    await page
+      .getByTestId(/^sales\.desk\.sell\.held\.held-/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
+    await page.getByTestId('sales.desk.sell.cart.clear').click();
+    await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
 
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page

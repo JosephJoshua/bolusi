@@ -1067,7 +1067,11 @@ checked by the server, and the whole sale works offline.
   phone number already on the list picks that customer. A QRIS line on a method connected to
   Xendit is paid by its QR: the cart is opened on the server first under the number its sale
   will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
-  once the payment arrives, the QR counted. Still to come: held carts, receipts, discounts, bon, Batalkan penjualan and returns.
+  once the payment arrives, the QR counted. "Tahan" sets a cart aside on the device (up to 20)
+  while the next customer is served; anyone signed in on that device carries on with it, and
+  the cart in hand and the held ones survive a lock, a user switch and a restart. A cart with
+  an open QR cannot be held until the QR is paid or cancelled. Still to come: receipts,
+  discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

@@ -37,7 +37,7 @@ import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { judgeHeldOps } from '../oplog/pipeline.js';
-import { announceChange } from '../realtime/announce.js';
+import { announceChange, scopesOfOps } from '../realtime/announce.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 
 interface HeldRow {
@@ -250,8 +250,10 @@ export function createHeldWorkRouter(deps: ServerDeps) {
         const logged = new Set(results.filter((r) => r.status === 'accepted').map((r) => r.id));
         announceChange(
           deps,
-          [...new Set(ops.filter((op) => logged.has(op.id)).map((op) => op.storeId))].map(
-            (storeId) => ({ tenantId, storeId }),
+          scopesOfOps(
+            tenantId,
+            ops.filter((op) => logged.has(op.id)),
+            (type, payload) => deps.opRegistry.otherStoreOf(type, payload),
           ),
         );
         const answer: HeldWorkDecided = { accepted: taken.length, declined: 0, refused };

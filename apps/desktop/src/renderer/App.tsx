@@ -46,6 +46,11 @@ import {
   type IntakeDraft,
   type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
+import {
+  parseSalesDraft,
+  SALES_MODULE_ID,
+  type SaleDraftKeeping,
+} from '@bolusi/modules/sales/desktop';
 import { dataArriving } from '@bolusi/device/models/sync-status/model';
 import { setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, Users } from 'lucide-react';
@@ -578,6 +583,20 @@ function LiveCounter({
     [client],
   );
 
+  // The carts at Jual belong to this PC too: the one in hand and those held.
+  const salesSent = useRef<unknown>(session.deviceDrafts?.[SALES_MODULE_ID] ?? null);
+  const salesKeeping = useMemo<SaleDraftKeeping>(
+    () => ({
+      restored: parseSalesDraft(salesSent.current),
+      onChange: (draft) => {
+        if (JSON.stringify(salesSent.current) === JSON.stringify(draft)) return;
+        salesSent.current = draft;
+        client.call('session.updateDeviceDraft', SALES_MODULE_ID, draft).catch(() => undefined);
+      },
+    }),
+    [client],
+  );
+
   return (
     <SignInAgainContext.Provider value={signInAgain}>
       <RepairRuntimeProvider runtime={runtime}>
@@ -620,6 +639,7 @@ function LiveCounter({
           overview={overview}
           restoredDraft={restoredDraft}
           onDraftChange={onDraftChange}
+          salesKeeping={salesKeeping}
           setupPending={state.setupFor === userId}
           onSetupDone={() => void client.call('device.finishSetup').catch(() => undefined)}
         />

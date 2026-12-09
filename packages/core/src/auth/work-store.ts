@@ -69,17 +69,21 @@ export function createWorkStore<DB, TWork>(
 /**
  * Drop saved work of anyone not in `userIds` (the device's active users). A deactivated or removed
  * employee can never unlock again, so their drafts, with whatever customer data they hold, should
- * not stay on the device. The device's own work stays while anyone can still sign in here.
+ * not stay on the device. The device's own work stays while anyone can still sign in here. In its
+ * own transaction, as `save`: a bare delete could land inside an open command and be rolled back
+ * with it. Never called from inside a transaction.
  */
 export async function deleteWorkExcept<DB>(
   db: Kysely<DB>,
   userIds: readonly string[],
 ): Promise<void> {
-  if (userIds.length === 0) {
-    await sql`DELETE FROM user_work`.execute(db);
-    return;
-  }
-  await sql`
-    DELETE FROM user_work WHERE user_id NOT IN (${sql.join([...userIds, DEVICE_WORK_KEY])})
-  `.execute(db);
+  await db.transaction().execute(async (trx) => {
+    if (userIds.length === 0) {
+      await sql`DELETE FROM user_work`.execute(trx);
+      return;
+    }
+    await sql`
+      DELETE FROM user_work WHERE user_id NOT IN (${sql.join([...userIds, DEVICE_WORK_KEY])})
+    `.execute(trx);
+  });
 }
