@@ -59,7 +59,26 @@ describe('stock in Laba rugi', () => {
       }),
     ];
     // Average 150.000 from both receipts; two taken, one back.
-    expect(profitOf(movements)).toEqual({ used: -150_000, counted: 0, unpriced: 0 });
+    expect(profitOf(movements)).toEqual({ used: -150_000, sold: 0, counted: 0, unpriced: 0 });
+  });
+
+  test('goods sold at the counter cost their average when sold, apart from parts used', () => {
+    const movements = [
+      movement('a', DEC1 - 10 * DAY, {
+        kind: 'received',
+        qty: 4,
+        unitCost: 20_000,
+        useKind: 'purchase_receipt',
+        useId: 'r1',
+      }),
+      movement('b', DEC1 + DAY, { kind: 'sold', qty: -3, useKind: 'sale', useId: 's1' }),
+    ];
+    expect(profitOf(movements)).toEqual({ used: 0, sold: -60_000, counted: 0, unpriced: 0 });
+    // Sold before any price came: counted apart, never as free.
+    const unpriced = [
+      movement('a', DEC1 + DAY, { kind: 'sold', qty: -1, useKind: 'sale', useId: 's2' }),
+    ];
+    expect(profitOf(unpriced)).toEqual({ used: 0, sold: 0, counted: 0, unpriced: 1 });
   });
 
   test('a count writes parts off or finds them at the average; the first count is the start', () => {
@@ -73,10 +92,10 @@ describe('stock in Laba rugi', () => {
       movement('b', DEC1 + DAY, { kind: 'counted', qty: -2, counted: 3, useKind: 'opname' }),
       movement('c', DEC1 + 3 * DAY, { kind: 'counted', qty: 1, counted: 4 }),
     ];
-    expect(profitOf(movements)).toEqual({ used: 0, counted: -50_000, unpriced: 0 });
+    expect(profitOf(movements)).toEqual({ used: 0, sold: 0, counted: -50_000, unpriced: 0 });
     // The opening count inside the month is not a gain either.
     const opening = [movement('a', DEC1 + DAY, { kind: 'counted', qty: 5, counted: 5 })];
-    expect(profitOf(opening)).toEqual({ used: 0, counted: 0, unpriced: 0 });
+    expect(profitOf(opening)).toEqual({ used: 0, sold: 0, counted: 0, unpriced: 0 });
   });
 
   test('receipts, sends and Rusak moves are not profit', () => {
@@ -96,7 +115,7 @@ describe('stock in Laba rugi', () => {
         useId: 'x1',
       }),
     ];
-    expect(profitOf(movements)).toEqual({ used: 0, counted: 0, unpriced: 0 });
+    expect(profitOf(movements)).toEqual({ used: 0, sold: 0, counted: 0, unpriced: 0 });
   });
 
   test('a part with no cost yet is counted apart, never as free', () => {
@@ -114,6 +133,6 @@ describe('stock in Laba rugi', () => {
         useId: 't1',
       }),
     ];
-    expect(profitOf(movements)).toEqual({ used: 0, counted: 0, unpriced: 2 });
+    expect(profitOf(movements)).toEqual({ used: 0, sold: 0, counted: 0, unpriced: 2 });
   });
 });
