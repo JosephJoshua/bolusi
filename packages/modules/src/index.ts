@@ -60,6 +60,7 @@ import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
+import { keptDepositFollowUp, stockPricingFollowUp, type SystemFollowUp } from './system-writes.js';
 
 /**
  * The one `inventory` instance: stock rules ask the module that owns each use whether parts may be
@@ -88,6 +89,15 @@ export function serverStockCost(
 ): ReturnType<typeof systemStockCost> {
   return systemStockCost(db, { ...STOCK_SOURCES, ...TRANSFER_STOCK_SOURCES }, scope, movementId);
 }
+
+/** Every record the server writes itself after a push (system-writes.ts), in the order it runs them. */
+export const SERVER_FOLLOW_UPS: readonly SystemFollowUp[] = [
+  stockPricingFollowUp((db, scope, movementId) =>
+    serverStockCost(db as unknown as Parameters<typeof serverStockCost>[0], scope, movementId),
+  ),
+  keptDepositFollowUp,
+];
+export type { SystemFollowUp, SystemWrite } from './system-writes.js';
 
 export { purchasingModule, payModule, salesModule };
 

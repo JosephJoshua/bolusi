@@ -363,7 +363,7 @@ async function overpaidThrough(
 }
 
 /** What a document's customer paid in payments that still count (a voided one does not). */
-async function documentPaidIn(
+export async function documentPaidIn(
   db: Db,
   storeId: string,
   document: { kind: string; id: string },
@@ -885,6 +885,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'amount', issue: `at most ${charged - reduced}` },
       });
     }
+    // The server's own reduction follows a DP an owner gave back after Lepas HP; it judges nobody's
+    // limit.
+    if (ctx.bySystem === true) return;
     const takenOff = await takenOffBy(db, op, document, { reduced: amount });
     await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff);
   };

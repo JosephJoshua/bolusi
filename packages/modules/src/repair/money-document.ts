@@ -8,6 +8,7 @@ import type { Kysely } from 'kysely';
 
 import type { MoneyDocumentSource } from '../money/documents.js';
 import { SYSTEM_ACCOUNT, type RevenueAccount } from '../money/constants.js';
+import { documentPaidIn, documentTotal } from '../money/rules.js';
 import { REPAIR_TICKET_ENTITY } from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
@@ -20,7 +21,7 @@ function ticketQuery(
 ) {
   return (db as unknown as Kysely<RepairDatabase>)
     .selectFrom('repairTickets')
-    .select(['outcome', 'quoteTotal', 'cancelFee', 'location'])
+    .select(['outcome', 'quoteTotal', 'cancelFee', 'location', 'ticketNumber'])
     .where('id', '=', lookup.documentId)
     .where('tenantId', '=', lookup.tenantId)
     .where('storeId', '=', lookup.storeId)
@@ -34,12 +35,23 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return (await ticketQuery(db, lookup)) !== undefined;
   },
 
-  // A phone let go of (Lepas HP) or lost (HP hilang) is charged nothing, even by a handover signed before it was.
+  // A phone lost (HP hilang) is charged nothing: its DP goes back through Kas. One let go of (Lepas
+  // HP) is charged only the DP the store keeps, which the server charges itself (keptDepositWrite).
+  // Either way a handover signed before it charges nothing.
   async charge(db, lookup) {
     const ticket = await ticketQuery(db, lookup);
-    return ticket === undefined || ticket.location === 'released' || ticket.location === 'lost'
-      ? null
-      : ticketCharge(ticket);
+    if (ticket === undefined || ticket.location === 'lost') return null;
+    if (!released(ticket.location)) return ticketCharge(ticket);
+    // Charged in full, before what an owner took off it since: what is left is the DP kept.
+    const kept = Math.max(0, await keptDeposit(db, lookup));
+    const reduced = await documentTotal(
+      db as unknown as Parameters<typeof documentTotal>[0],
+      lookup.storeId,
+      { kind: REPAIR_DOCUMENT_KIND, id: lookup.documentId },
+      'charge_reduced',
+    );
+    const amount = kept + reduced;
+    return amount > 0 ? { amount, account: SYSTEM_ACCOUNT.keptDepositRevenue } : null;
   },
 
   // A cancelled servisan takes no DP (the work ended), so what is paid on it is the handover's money,
@@ -72,4 +84,56 @@ export function ticketCharge(ticket: {
     return { amount: Number(ticket.cancelFee ?? 0), account: SYSTEM_ACCOUNT.cancelFeeRevenue };
   }
   return null;
+}
+
+/** A phone an owner let go of (Lepas HP): the store keeps its DP (owner decision 2026-12-01). */
+function released(location: string): boolean {
+  return location === 'released';
+}
+
+/** What the customer paid on a servisan that still counts, less what went back to them. */
+async function keptDeposit(
+  db: Kysely<never>,
+  lookup: { storeId: string; documentId: string },
+): Promise<number> {
+  const document = { kind: REPAIR_DOCUMENT_KIND, id: lookup.documentId };
+  const money = db as unknown as Parameters<typeof documentTotal>[0];
+  return (
+    (await documentPaidIn(money, lookup.storeId, document)) -
+    (await documentTotal(money, lookup.storeId, document, 'refund_paid'))
+  );
+}
+
+/** A money record the server writes itself, as `money.charge_recorded` or `money.charge_reduced`. */
+export interface KeptDepositWrite {
+  readonly kind: 'charge' | 'reduce';
+  readonly document: { kind: string; id: string; label: string };
+  readonly amount: number;
+}
+
+/**
+ * What the server writes so a servisan whose phone was let go of is charged exactly the DP the
+ * store keeps: a charge for what was paid on it, or a reduction for what an owner gave back since.
+ * Null for any other servisan, or when the charge already matches.
+ */
+export async function keptDepositWrite(
+  db: Kysely<never>,
+  lookup: { tenantId: string; storeId: string; documentId: string },
+): Promise<KeptDepositWrite | null> {
+  const ticket = await ticketQuery(db, lookup);
+  if (ticket === undefined || !released(ticket.location)) return null;
+  const document = {
+    kind: REPAIR_DOCUMENT_KIND,
+    id: lookup.documentId,
+    label: ticket.ticketNumber,
+  };
+  const money = db as unknown as Parameters<typeof documentTotal>[0];
+  const bill =
+    (await documentTotal(money, lookup.storeId, document, 'charge_recorded')) -
+    (await documentTotal(money, lookup.storeId, document, 'charge_reduced'));
+  const kept = Math.max(0, await keptDeposit(db, lookup));
+  if (kept === bill) return null;
+  return kept > bill
+    ? { kind: 'charge', document, amount: kept - bill }
+    : { kind: 'reduce', document, amount: bill - kept };
 }

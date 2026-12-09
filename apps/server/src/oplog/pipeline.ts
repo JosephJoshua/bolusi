@@ -605,11 +605,11 @@ export async function processPushBatch(
       }
       surfaced.push(...detection.surfaced);
     }
-    if (deps.priceStock !== undefined && accepted.length > 0) {
-      // Folded like detection's ops: `appendSystemOp` already inserted each one.
-      for (const op of await deps.priceStock(db, identity.tenantId, accepted)) {
+    if (deps.systemWrites !== undefined && accepted.length > 0) {
+      // Folded like detection's ops (`appendSystemOp` already inserted each one), as each is written.
+      await deps.systemWrites(db, identity.tenantId, accepted, async (op) => {
         await projectionEngine.applyPulledOp(op);
-      }
+      });
     }
     await projectionEngine.advancePulledWatermarks();
 

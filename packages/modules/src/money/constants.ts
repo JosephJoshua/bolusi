@@ -193,6 +193,11 @@ export const SYSTEM_ACCOUNT = {
   receivable: 'receivable',
   serviceRevenue: 'service_revenue',
   cancelFeeRevenue: 'cancel_fee_revenue',
+  /**
+   * A down payment the store keeps because an owner let the phone go (Lepas HP). The server
+   * charges it, so the DP stops standing as money paid ahead.
+   */
+  keptDepositRevenue: 'kept_deposit_revenue',
   /** What owners took off customers' bills after they were charged (contra revenue). */
   revenueAdjustment: 'revenue_adjustment',
   cashOverShort: 'cash_over_short',
@@ -217,6 +222,7 @@ export const SYSTEM_ACCOUNT = {
 export const REVENUE_ACCOUNTS = [
   SYSTEM_ACCOUNT.serviceRevenue,
   SYSTEM_ACCOUNT.cancelFeeRevenue,
+  SYSTEM_ACCOUNT.keptDepositRevenue,
 ] as const;
 export type RevenueAccount = (typeof REVENUE_ACCOUNTS)[number];
 

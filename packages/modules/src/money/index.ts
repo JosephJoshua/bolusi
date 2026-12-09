@@ -12,6 +12,7 @@ export {
   accountVisibleTo,
   centralStoreIds,
   documentBalance,
+  documentPaidIn,
   documentTotal,
   overpaidByAccount,
   type OverpaymentEntry,

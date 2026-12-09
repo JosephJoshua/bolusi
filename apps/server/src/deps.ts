@@ -20,7 +20,7 @@ import {
   type ProjectionRegistry,
   type ReadScopeRegistry,
 } from '@bolusi/core';
-import { ALL_MODULES } from '@bolusi/modules';
+import { ALL_MODULES, SERVER_FOLLOW_UPS } from '@bolusi/modules';
 import type { Context } from 'hono';
 
 import { dbAuthDirectory, type AuthDirectory } from './auth/directory.js';
@@ -59,7 +59,7 @@ import {
   type DetectConflictsFn,
   type SystemKeyStore,
 } from './sync/conflict-wiring.js';
-import { buildStockPricing, type PriceStockFn } from './sync/stock-pricing.js';
+import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
 import { LocalDiskBlobStore } from './media/blob-store.js';
@@ -290,9 +290,9 @@ export interface ServerDeps {
    *  v0 default, because no `SystemKeyStore` is configured (conflict-wiring.ts). Built from
    *  SERVER_MODULES + the injected key store when one is present. */
   readonly detectConflicts?: DetectConflictsFn;
-  /** Stock the server prices itself, signed by the system device (sync/stock-pricing.ts). Built
-   *  with the system key store; `undefined` without one, and nothing is priced on push. */
-  readonly priceStock?: PriceStockFn;
+  /** Records the server writes itself, signed by the system device (sync/system-writes.ts). Built
+   *  with the system key store; `undefined` without one, and nothing is written on push. */
+  readonly systemWrites?: SystemWritesFn;
   /** The outward-facing push sender (api/04-push §7). Default in production is `ExpoPushSender`,
    *  built from `EXPO_ACCESS_TOKEN` and injected by main.ts (`pushPortFromConfig`); the field
    *  default here is `unconfiguredPushPort` (throws on use, never a silent no-op — task 134); tests
@@ -452,11 +452,12 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
         }));
 
   const opRegistry = overrides.opRegistry ?? serverOpRegistry;
-  const priceStock =
-    overrides.priceStock ??
+  const systemWrites =
+    overrides.systemWrites ??
     (overrides.systemKeyStore === undefined
       ? undefined
-      : buildStockPricing({
+      : buildSystemWrites({
+          followUps: SERVER_FOLLOW_UPS,
           keyStore: overrides.systemKeyStore,
           registry: opRegistry,
           crypto: serverCrypto,
@@ -501,7 +502,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
       photo: readPhoneModelPhoto,
     },
     ...(detectConflicts === undefined ? {} : { detectConflicts }),
-    ...(priceStock === undefined ? {} : { priceStock }),
+    ...(systemWrites === undefined ? {} : { systemWrites }),
     ...(overrides.systemKeyStore === undefined ? {} : { systemKeyStore: overrides.systemKeyStore }),
     ...(overrides.appUpdates === undefined ? {} : { appUpdates: overrides.appUpdates }),
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
