@@ -99,20 +99,18 @@ export function PriceAdjustStep({
               setUnit(next);
               setValue(null);
             }}
-            size="compact"
             testID={`${testID}.unit`}
           />
         )}
       </View>
       <TextInput
         label={tn(
-          percent
-            ? 'repair.prices.adjust.percent'
-            : mode === 'set'
-              ? 'repair.prices.adjust.newPrice'
-              : 'repair.prices.adjust.byAmount',
+          mode === 'set' && !percent
+            ? 'repair.prices.adjust.newPrice'
+            : 'repair.prices.adjust.byAmount',
         )}
         prefix={percent ? undefined : tn('repair.desk.currency')}
+        suffix={percent ? '%' : undefined}
         placeholder="0"
         value={value === null ? '' : percent ? String(value) : groupedRupiah(String(value))}
         onChangeText={(text) => {
