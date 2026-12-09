@@ -47,6 +47,8 @@ export interface PartFormProps {
   readonly onDone: (itemId: string) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  /** For a new item: bring many at once from an Olsera export instead; for whoever may. */
+  readonly onImportOlsera?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -58,6 +60,7 @@ export function PartForm({
   onDone,
   onCancel,
   onRegisterDiscardGuard,
+  onImportOlsera,
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
@@ -126,6 +129,17 @@ export function PartForm({
       testID={testID}
     >
       <View style={styles.fields}>
+        {onImportOlsera === undefined || !form.adding || form.optionOf !== null ? null : (
+          <View style={styles.olsera}>
+            <TextButton
+              label={ti('inventory.olsera.open')}
+              icon="attachment"
+              edge="start"
+              onPress={() => discard.requestLeave(onImportOlsera)}
+              testID={`${testID}.olsera`}
+            />
+          </View>
+        )}
         {form.optionOf === null ? null : (
           <Text style={styles.product} testID={`${testID}.product`}>
             {productName(form.optionOf)}
@@ -396,6 +410,7 @@ function FieldInput({
 }
 
 const styles = StyleSheet.create({
+  olsera: { alignSelf: 'flex-start' },
   fields: { gap: space.lg },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   nameBox: {

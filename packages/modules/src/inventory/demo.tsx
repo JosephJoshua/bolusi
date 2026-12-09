@@ -47,6 +47,7 @@ import { demoOpnames, demoSheetPicture } from './opname/demo.js';
 import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
 import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
+import { DEMO_OLSERA_FILE, demoOlseraWorkbook } from './demo-olsera.js';
 
 const I = INVENTORY_PERMISSION;
 
@@ -540,6 +541,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
 
   const queries: Record<string, (input: Input) => unknown> = {
+    importMatches: () => {
+      require(I.manageItems);
+      const moved = new Set(movements.map((m) => m.itemId));
+      return {
+        rows: items.map((item) => ({
+          id: item.id,
+          name: item.name,
+          barcode: item.barcode,
+          productId: item.productId,
+          categoryId: item.categoryId,
+          values: item.values,
+          stockedHere: moved.has(item.id),
+        })),
+        nextCursor: null,
+      };
+    },
     listItems: (input) => {
       const limit = Number(input['limit'] ?? 50);
       const offset = Number(input['offset'] ?? 0);
@@ -821,6 +838,58 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       });
       return { itemIds };
     },
+    importItems: (input) => {
+      require(I.manageItems);
+      require(I.count);
+      // As the command: stock, cost and prices for each unit, new items made first. The preview
+      // keeps no sell prices in Barang, so the prices stay with the command alone.
+      const lines = input['lines'] as readonly {
+        categoryId: string | null;
+        asOptions: boolean;
+        joinProductId: string | null;
+        units: readonly {
+          itemId: string | null;
+          name: string;
+          code: string | null;
+          barcode: string | null;
+          label: string | null;
+          counted: number;
+          unitCost: number | null;
+        }[];
+      }[];
+      const itemIds: string[] = [];
+      for (const line of lines) {
+        const category = categoryOf(line.categoryId);
+        const option = line.asOptions && category !== null ? stockedField(category) : null;
+        const productId = line.asOptions ? (line.joinProductId ?? newId('prod')) : null;
+        for (const unit of line.units) {
+          let id = unit.itemId;
+          if (id === null) {
+            id = newId('item');
+            items.push({
+              id,
+              name: unit.name,
+              nameAuto: false,
+              code: unit.code,
+              barcode: unit.barcode,
+              categoryId: line.categoryId,
+              values: option === null || unit.label === null ? {} : { [option.id]: [unit.label] },
+              tags: [],
+              models: [],
+              archived: false,
+              productId,
+            });
+          }
+          const counted = record(id, 'counted', unit.counted - onHand(id), {
+            counted: unit.counted,
+            note: null,
+          });
+          if (unit.unitCost !== null) costs.set(counted, unit.unitCost);
+          itemIds.push(id);
+        }
+      }
+      return { itemIds };
+    },
     addOptions: (input) => {
       require(I.manageItems);
       const base = details(input);
@@ -1030,6 +1099,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     searchModels: options.searchModels,
     // The preview has no camera: a scan reads the Redmi 9 battery's barcode, so the flow can be tried.
     scanCode: () => Promise.resolve(DEMO_SCANNED_CODE),
+    // No file picker in the preview: picking a file reads a made-up Olsera export.
+    pickSpreadsheet: () => Promise.resolve({ name: DEMO_OLSERA_FILE, bytes: demoOlseraWorkbook() }),
     now: () => now,
     otherStores: transfers.otherStores,
     capturePhoto: options.capturePhoto,

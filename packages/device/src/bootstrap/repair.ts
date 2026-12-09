@@ -26,6 +26,7 @@ import type { MediaClient } from '../media/client.js';
 import type { GalleryPort } from '../media/import.js';
 import { createPhotoSharer, type SharePlatform } from '../media/share.js';
 import { createInventoryRuntime } from '../models/inventory/runtime-adapter.js';
+import type { InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { createPurchasingRuntime } from '../models/purchasing/runtime-adapter.js';
 import { createRepairRuntime, type RepairMediaSeams } from '../models/repair/runtime-adapter.js';
 
@@ -106,6 +107,8 @@ export function createSessionRepairRuntime(deps: {
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
+  /** The system file picker for an Excel workbook (the Olsera import); absent ⇒ PC file input. */
+  readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
 }): RepairRuntime {
   const { app, identity } = deps;
   const printing =
@@ -139,6 +142,7 @@ export function createSessionRepairRuntime(deps: {
     capturePhoto: deps.media.capturePhoto,
     readCountSheet: deps.readCountSheet?.(identity.userId),
     loadPhoto: deps.media.loadThumbnail,
+    pickSpreadsheet: deps.pickSpreadsheet,
   });
   // Orders to suppliers ("Belanja"), signed with the name the slips print.
   const purchasing = createPurchasingRuntime({

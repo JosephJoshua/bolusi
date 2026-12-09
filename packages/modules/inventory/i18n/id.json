@@ -859,5 +859,83 @@
     "save": "Simpan modal",
     "empty": "Isi modal per pcs terlebih dahulu.",
     "done": "Modal awal disimpan."
+  },
+  "olsera": {
+    "open": "Impor dari Olsera",
+    "title": "Impor dari Olsera",
+    "pick": {
+      "hint": "Ekspor daftar produk dari Olsera ke file Excel, lalu pilih file itu di sini.",
+      "store": "Stok masuk ke toko di perangkat ini. Barang yang sudah ada tidak dibuat dua kali.",
+      "action": "Pilih file Excel",
+      "other": "Ganti file"
+    },
+    "reading": "Membaca file…",
+    "problem": {
+      "notExcel": "File ini bukan file Excel (.xlsx). Ekspor ulang dari Olsera.",
+      "noHeader": "Kolom Nama Produk tidak ditemukan. Pilih file ekspor produk dari Olsera.",
+      "noRows": "File ini tidak berisi produk."
+    },
+    "view": {
+      "add": "Baru",
+      "here": "Stok di toko ini",
+      "skip": "Dilewati",
+      "noted": "Perlu dilihat"
+    },
+    "categories": {
+      "title": "Kategori",
+      "hint": "Kategori Olsera dan tujuannya di Barang.",
+      "products": "{count} produk",
+      "new": "{name} (baru)",
+      "none": "Tanpa kategori",
+      "edit": "Atur kategori",
+      "sum": {
+        "new": "{count} baru",
+        "existing": "{count} sudah ada",
+        "none": "{count} tanpa kategori"
+      }
+    },
+    "col": {
+      "name": "Nama",
+      "category": "Kategori",
+      "stock": "Stok",
+      "cost": "Modal",
+      "price": "Harga jual",
+      "note": "Catatan",
+      "row": "Baris"
+    },
+    "note": {
+      "minusStock": "Stok Olsera minus, dicatat 0",
+      "noPrice": "Belum ada harga jual",
+      "cut": "Terlalu panjang, dipotong",
+      "variantsApart": "Varian menjadi barang sendiri",
+      "twice": "Baris ganda",
+      "stockedHere": "Sudah ada, stok tidak ditambah",
+      "storePrice": "Harga toko ini"
+    },
+    "empty": "Tidak ada.",
+    "file": "File: {name}",
+    "action": "Impor {count} barang",
+    "nothing": "Tidak ada yang perlu diimpor",
+    "confirm": {
+      "title": "Impor {count} barang?",
+      "action": "Impor"
+    },
+    "saving": "Mengimpor {done} dari {total}…",
+    "result": {
+      "saved": "{count} barang diimpor.",
+      "refused": "{count} produk tidak diimpor:",
+      "noCategory": "Kategorinya gagal dibuat.",
+      "again": "Impor file lain",
+      "done": "Selesai"
+    },
+    "preview": "Barang",
+    "more": "Tampilkan {count} lagi",
+    "will": {
+      "add": "{count} barang baru",
+      "here": "stok {count} barang di toko ini",
+      "categories": "{count} kategori baru dibuat",
+      "skip": "{count} dilewati",
+      "noted": "{count} perlu dilihat"
+    }
   }
 }

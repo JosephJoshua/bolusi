@@ -974,7 +974,14 @@ checked by the server, and the whole sale works offline.
   device matches them with Bolusi's search and learns each buyer's words. The cart is
   filled for review and nothing is sold until Bayar. It uses the "Baca kertas dengan
   AI" switch.
-- **Later:** Olsera import, barcode labels, minimum stock and reorder list.
+- **Olsera import** (Joseph 2026-12-09): an owner with item and count rights picks
+  Olsera's product export (.xlsx) in Barang on the PC or phone and sees a preview
+  before anything saves. Stock lands in the device's store. Harga Beli is the opening
+  cost, Harga Jual the Umum price (a different price for an item that already has
+  one becomes this store's price), price 0 means none. Variants become options;
+  minus stock comes in as 0; an item already stocked here is skipped, never counted
+  twice. Each Olsera category goes to a new category, an existing one or none.
+- **Later:** barcode labels, minimum stock and reorder list.
 - **Build order:** customers and price categories; options, sell prices and Cek
   harga; the sale with payments and receipts; corrections and bon payments; AI
   order reading.

@@ -1,10 +1,11 @@
 // Barang on the counter PC: the parts list, and the two places it leads to for those who keep it,
-// the categories page and the sheet for entering many items at once. Each is a page of its own
+// the categories page, the sheet for entering many items at once and the Olsera import. Each is a page of its own
 // with a way back; the list's search, filters and page wait for the person's return.
 import { useState } from 'react';
 
 import { BulkAddPage, type LeaveGuard } from './bulk.js';
 import { CategoriesPage } from './categories.js';
+import { OlseraImportPage } from './OlseraImport.js';
 import { PartsPage, type PartsPageProps, type PartsView } from './PartsPage.js';
 
 export interface PartsSectionProps {
@@ -16,7 +17,7 @@ export interface PartsSectionProps {
   readonly onRegisterLeaveGuard?: ((guard: LeaveGuard | null) => void) | undefined;
 }
 
-type View = 'list' | 'categories' | 'bulk';
+type View = 'list' | 'categories' | 'bulk' | 'olsera';
 
 export function PartsSection({
   place,
@@ -31,6 +32,8 @@ export function PartsSection({
       return <CategoriesPage onBack={back} />;
     case 'bulk':
       return <BulkAddPage onBack={back} onRegisterLeaveGuard={onRegisterLeaveGuard} />;
+    case 'olsera':
+      return <OlseraImportPage onBack={back} />;
     case 'list':
       return (
         <PartsPage
@@ -39,6 +42,7 @@ export function PartsSection({
           onViewChange={onViewChange}
           onOpenCategories={() => setView('categories')}
           onBulkAdd={() => setView('bulk')}
+          onImportOlsera={() => setView('olsera')}
         />
       );
   }
