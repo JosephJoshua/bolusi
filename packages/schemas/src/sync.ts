@@ -9,6 +9,15 @@ import { zBase64, zMsEpoch, zUuid, zUuidV7 } from './primitives.js';
 /** Batch cap (api/01 §3): ≤ 500 ops (and ≤ 1 MiB gzipped, enforced at transport). */
 export const MAX_PUSH_OPS = 500;
 
+/**
+ * The most ops one push request may hold. A batch aims at `MAX_PUSH_OPS`, but a command's ops travel
+ * in one request (a unit is judged whole), so a request admits the largest command: a purchase
+ * receipt of 500 priced lines is its receipt, 500 stock moves, 500 prices and its nota words
+ * (1002 ops). The command runtime refuses a command with more ops than this, so every recorded
+ * command can be pushed.
+ */
+export const MAX_PUSH_REQUEST_OPS = 1024;
+
 /** Pull page cap and per-endpoint default (api/01 §4; api/00 §10). */
 export const MAX_PULL_LIMIT = 500;
 
@@ -18,7 +27,7 @@ export const MAX_PULL_LIMIT = 500;
  */
 export const zPushRequest = z.strictObject({
   deviceId: zUuid,
-  ops: z.array(zSignedOperation).max(MAX_PUSH_OPS),
+  ops: z.array(zSignedOperation).max(MAX_PUSH_REQUEST_OPS),
   /**
    * Person sessions (`bps_…`) of the people signed in on this shared device, from the server's own
    * PIN check: the proof the server needs for an owner's or manager's decision among `ops`

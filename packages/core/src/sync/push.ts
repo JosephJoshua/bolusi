@@ -16,6 +16,7 @@
 // (`PushResponse` vs `SyncTransportError`) rather than one union.
 import {
   MAX_PUSH_OPS,
+  MAX_PUSH_REQUEST_OPS,
   REJECTION_CODES,
   type PushResult,
   type SignedOperation,
@@ -24,7 +25,7 @@ import { sql, type Kysely } from 'kysely';
 
 import { operationFromSignedCoreJcs } from '../crypto/signed-core.js';
 import { releaseRefusedOpMedia } from '../media/repository.js';
-import { findUnits, sameCommand, type OperationUnit } from '../module/op-units.js';
+import { sameCommand, type OperationUnit } from '../module/op-units.js';
 import {
   markSyncResult,
   type OpBookkeepingDatabase,
@@ -60,10 +61,12 @@ async function readLocalOps<DB>(db: Kysely<DB>, limit: number): Promise<SignedOp
 /**
  * The next batch of `local` ops, ascending seq, capped at api/01 §3's 500.
  *
- * A batch never ends inside a unit (module/op-units.ts): the server takes a unit whole or not at
- * all, and one cut short would wait for the next push. A full batch whose last ops may be a unit
- * that continues past it leaves that unit for the next batch; a unit longer than a whole batch is
- * sent whole.
+ * A full batch never ends inside a command that holds a unit (module/op-units.ts): the server
+ * takes a unit whole or not at all, and a command's last ops can be ops it carries after its
+ * unit's last part (a receipt's last price), so the cut is decided by command, not by unit. A full
+ * batch whose last command holds a unit leaves that command for the next batch; a command that
+ * starts the batch is read on to its end and sent whole, up to `MAX_PUSH_REQUEST_OPS`, which no
+ * command exceeds (runtime/execute.ts).
  *
  * Ops are rebuilt from `signed_core_jcs` VERBATIM (05 §3 verbatim-storage rule) rather than from
  * the typed columns. This is not a micro-optimization: re-serializing a core from typed storage can
@@ -87,18 +90,15 @@ async function nextPushBatch<DB>(
 ): Promise<{ readonly ops: SignedOperation[]; readonly more: boolean }> {
   const ops = await readLocalOps(db, limit);
   if (ops.length < limit) return { ops, more: false };
-  const last = findUnits(ops, unitOf, sameCommand).at(-1);
-  if (last === undefined || last.end !== ops.length - 1) return { ops, more: true };
-  if (last.start > 0) return { ops: ops.slice(0, last.start), more: true };
-  // One unit fills the whole batch: read on until it ends, and send it whole.
-  for (let wanted = limit * 2; ; wanted *= 2) {
-    const read = await readLocalOps(db, wanted);
-    const unit = findUnits(read, unitOf, sameCommand)[0];
-    if (read.length < wanted || unit === undefined || unit.end < read.length - 1) {
-      const end = (unit?.end ?? read.length - 1) + 1;
-      return { ops: read.slice(0, end), more: end < read.length || read.length === wanted };
-    }
-  }
+  let start = ops.length - 1;
+  while (start > 0 && sameCommand(ops[start - 1]!, ops[start]!)) start -= 1;
+  if (!ops.slice(start).some((op) => unitOf(op.type) !== undefined)) return { ops, more: true };
+  if (start > 0) return { ops: ops.slice(0, start), more: true };
+  // One command fills the whole batch: read on to its end, and send it whole.
+  const read = await readLocalOps(db, Math.max(limit, MAX_PUSH_REQUEST_OPS));
+  let end = 1;
+  while (end < read.length && sameCommand(read[end - 1]!, read[end]!)) end += 1;
+  return { ops: read.slice(0, end), more: true };
 }
 
 const KNOWN_CODES: ReadonlySet<string> = new Set(REJECTION_CODES);

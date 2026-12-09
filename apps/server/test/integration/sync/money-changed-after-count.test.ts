@@ -456,3 +456,45 @@ test('a full push that ends inside a unit sends it again whole in the next push'
   const second = await s.pushSigned(ops.slice(MAX_PUSH_OPS - 1));
   expect(statuses(second)).toEqual(['accepted', 'accepted']);
 }, 120_000);
+
+// Review 2026-12-09: the cut was judged at the unit's last part, so a full push ending on an op
+// its command carries after that part (a receipt's price) was refused for good as incomplete.
+test('a full push that ends on an op its unit command carries sends the command again whole', async () => {
+  const s = await store(7110);
+  const staff = id(0x92);
+  await s.staff(staff);
+  const counts = Array.from({ length: MAX_PUSH_OPS - 2 }, (_, n) =>
+    counted(0x2000 + n, T0 + 1_000 + n, { counted: 0 }),
+  );
+  const ops = s.signPhone([
+    ...counts,
+    {
+      ...money('money.kasbon_granted', 0x93, T0 + 5_000, { amount: 40_000, account: 'cash' }),
+      schemaVersion: 2,
+    },
+    // Carried by the same command, between its money and its record.
+    cashOut(0x94, T0 + 5_000),
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(0x93),
+      timestamp: T0 + 5_000,
+      schemaVersion: 2,
+      payload: {
+        userId: staff,
+        amount: 40_000,
+        account: 'cash',
+        reason: 'Sekolah',
+        installment: 10_000,
+      },
+    },
+  ]);
+  const first = await s.pushSigned(ops.slice(0, MAX_PUSH_OPS));
+  expect(statuses(first.slice(0, -2)).every((status) => status === 'accepted')).toBe(true);
+  expect(first.slice(-2)).toEqual([
+    expect.objectContaining({ status: 'rejected', code: 'CHAIN_GAP' }),
+    expect.objectContaining({ status: 'rejected', code: 'CHAIN_GAP' }),
+  ]);
+  const second = await s.pushSigned(ops.slice(MAX_PUSH_OPS - 2));
+  expect(statuses(second)).toEqual(['accepted', 'accepted', 'accepted']);
+}, 120_000);

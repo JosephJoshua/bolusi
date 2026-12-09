@@ -414,9 +414,15 @@ export async function readPinAttempt<DB>(
   };
 }
 
-/** Upsert the `(userId, deviceId)` attempt row (10-db §9.5). */
+/**
+ * Upsert the `(userId, deviceId)` attempt row (10-db §9.5), in its own transaction: a bare write on
+ * the one client connection runs at once, so with a command's transaction open it would land inside
+ * it and be lost when that command rolls back (a banked wrong PIN undone). Never called from inside a
+ * transaction: the queue does not nest.
+ */
 export async function writePinAttempt<DB>(db: Kysely<DB>, row: PinAttemptRow): Promise<void> {
-  await sql`
+  await db.transaction().execute(async (trx) => {
+    await sql`
     INSERT INTO pin_attempt_state
       (user_id, device_id, consecutive_failures, window_started_at, not_before)
     VALUES (${row.userId}, ${row.deviceId}, ${row.consecutiveFailures}, ${row.windowStartedAt}, ${row.notBefore})
@@ -424,7 +430,8 @@ export async function writePinAttempt<DB>(db: Kysely<DB>, row: PinAttemptRow): P
       consecutive_failures = excluded.consecutive_failures,
       window_started_at = excluded.window_started_at,
       not_before = excluded.not_before
-  `.execute(db);
+  `.execute(trx);
+  });
 }
 
 // ── directory membership / role checks (targeting restrictions, 02-permissions §5.4.6, §6.6) ──────

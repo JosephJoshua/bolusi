@@ -29,7 +29,12 @@
 //
 // WHY A DENIAL IS AN ERROR AND NEVER AN EMPTY RESULT. 02 §4 / FR-1036: an empty result leaks "the
 // store exists and is quiet". Every denial path here throws.
-import { containsUnstorableText, type Location, type OpSource } from '@bolusi/schemas';
+import {
+  containsUnstorableText,
+  MAX_PUSH_REQUEST_OPS,
+  type Location,
+  type OpSource,
+} from '@bolusi/schemas';
 
 import {
   DenialEmitter,
@@ -554,6 +559,16 @@ export class CommandRuntime {
         );
       }
       throw cause;
+    }
+
+    // A command's ops travel in one push request (a unit is judged whole), so a command with more
+    // ops than a request holds could never reach the server and would block every later push.
+    if (handlerResult.ops.length > MAX_PUSH_REQUEST_OPS) {
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        { command: command.name, issue: 'too many changes at once' },
+        `${command.name} emitted ${handlerResult.ops.length} ops; a push request holds ${MAX_PUSH_REQUEST_OPS}`,
+      );
     }
 
     // Step 3b — every emitted op type declares the permission its author must hold, and the server

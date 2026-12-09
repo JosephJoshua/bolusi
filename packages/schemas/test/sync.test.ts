@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  MAX_PUSH_REQUEST_OPS,
   zDeviceInfo,
   zPullRequest,
   zPullResponse,
@@ -19,18 +20,21 @@ describe('push request (api/01 §3) — request-direction: strict', () => {
     expect(result.success).toBe(true);
   });
 
-  test('a batch of exactly 500 ops parses (boundary)', () => {
+  // A batch aims at MAX_PUSH_OPS, but a request admits the largest command (one receipt of 500
+  // priced lines is 1002 ops), which must travel whole.
+  test('a request of exactly MAX_PUSH_REQUEST_OPS ops parses (boundary)', () => {
+    expect(MAX_PUSH_REQUEST_OPS).toBeGreaterThanOrEqual(1002);
     const result = zPushRequest.safeParse({
       deviceId: 'c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f',
-      ops: Array.from({ length: 500 }, () => validOp()),
+      ops: Array.from({ length: MAX_PUSH_REQUEST_OPS }, () => validOp()),
     });
     expect(result.success).toBe(true);
   });
 
-  test('a batch of 501 ops fails (max 500)', () => {
+  test('a request of one op more fails', () => {
     const result = zPushRequest.safeParse({
       deviceId: 'c3d4e5f6-a7b8-4c9d-8e0f-2a3b4c5d6e7f',
-      ops: Array.from({ length: 501 }, () => validOp()),
+      ops: Array.from({ length: MAX_PUSH_REQUEST_OPS + 1 }, () => validOp()),
     });
     expect(result.success).toBe(false);
   });
