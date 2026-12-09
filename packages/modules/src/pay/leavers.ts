@@ -4,8 +4,10 @@
 // whether they worked here is read from the store's own pay records instead, alike by the payout
 // rule and by the Gaji list.
 import {
+  earnedSales,
   earnedServisan,
   type CommissionDb,
+  type EarnedSale,
   type EarnedServisan,
   type PayScope,
 } from './commission.js';
@@ -15,7 +17,8 @@ export const LEFT_RECENTLY_MS = 60 * 86_400_000;
 
 /**
  * When `userId` last had anything to do with pay at this store up to `until`: terms set for them,
- * kasbon given or repaid, a payout, a change by hand, or a servisan that earned them commission.
+ * kasbon given or repaid, a payout, a change by hand, or a servisan or sale that earned them
+ * commission.
  * Null when they never did: then nothing says they worked here.
  */
 export async function lastPayRecord(
@@ -24,6 +27,7 @@ export async function lastPayRecord(
   userId: string,
   until: number,
   earned?: readonly EarnedServisan[],
+  sold?: readonly EarnedSale[],
 ): Promise<number | null> {
   const times: number[] = [];
   const terms = await db
@@ -71,6 +75,8 @@ export async function lastPayRecord(
   }
   const servisan = earned ?? (await earnedServisan(db, scope, { until, technicianId: userId }));
   for (const row of servisan) if (row.technicianId === userId) times.push(row.earnedAt);
+  const sales = sold ?? (await earnedSales(db, scope, { until, sellerId: userId }));
+  for (const row of sales) if (row.sellerId === userId) times.push(row.earnedAt);
   return times.length === 0 ? null : Math.max(...times);
 }
 

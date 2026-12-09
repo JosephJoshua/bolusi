@@ -679,8 +679,16 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.setCommission').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
-    await page.keyboard.press('Escape');
+    // Commission on sales: its own switch, then the seller's sales in their pay.
+    await page.getByTestId('pay.desk.storeCommission.salesOn').click();
+    await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('5');
+    await check(`gaji-store-commission-sales-${size}`);
+    await page.getByTestId('pay.desk.storeCommission.submit').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
+    await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
+    await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
+    await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
+    await check(`gaji-sales-${size}`);
     // Someone who left: marked beside their name in the table and the open pane, terms not set.
     await expect(page.getByTestId('pay.desk.table.former.u-yohan')).toBeVisible();
     await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();

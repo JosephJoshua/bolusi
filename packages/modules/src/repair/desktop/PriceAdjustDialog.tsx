@@ -102,7 +102,8 @@ export function PriceAdjustDialog({
         )}
         {percent ? (
           <TextField
-            label={tn('repair.prices.adjust.percent')}
+            label={tn('repair.prices.adjust.byAmount')}
+            suffix="%"
             hint={tn('repair.prices.adjust.rounded')}
             inputMode="numeric"
             selectOnFocus

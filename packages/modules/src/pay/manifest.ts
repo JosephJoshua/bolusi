@@ -7,6 +7,7 @@ import {
   payPayoutsTable,
   payRepaymentsTable,
   payStoreRatesTable,
+  payStoreSalesRatesTable,
   payTermsTable,
 } from './applier.js';
 import {
@@ -21,6 +22,7 @@ import {
   repayAdvanceHandler,
   repayAdvanceInput,
   setStoreCommissionHandler,
+  setStoreSalesCommissionHandler,
   setStoreCommissionInput,
   setTermsHandler,
   setTermsInput,
@@ -86,6 +88,7 @@ export const payModuleManifest = {
     tables: {
       [PAY_TABLE.terms]: payTermsTable,
       [PAY_TABLE.storeRates]: payStoreRatesTable,
+      [PAY_TABLE.storeSalesRates]: payStoreSalesRatesTable,
       [PAY_TABLE.advances]: payAdvancesTable,
       [PAY_TABLE.repayments]: payRepaymentsTable,
       [PAY_TABLE.payouts]: payPayoutsTable,
@@ -101,6 +104,11 @@ export const payModuleManifest = {
       permission: P.manage,
       input: setStoreCommissionInput,
       handler: setStoreCommissionHandler,
+    },
+    setStoreSalesCommission: {
+      permission: P.manage,
+      input: setStoreCommissionInput,
+      handler: setStoreSalesCommissionHandler,
     },
     adjustCommission: {
       permission: P.manage,

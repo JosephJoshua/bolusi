@@ -6,7 +6,7 @@
 import { DomainError } from '@bolusi/core';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
-import { commissionOn, type EarnedServisan } from './commission.js';
+import { commissionOn, type EarnedSale, type EarnedServisan } from './commission.js';
 import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
 import type {
   AdjustmentRow,
@@ -60,6 +60,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const userId = (input: Input): string => String(input['userId']);
 
   let storeRate: number | null = 10;
+  /** Commission on sales: off, as every store starts. */
+  let salesRate: number | null = null;
   const terms = new Map<string, PayTerms>([
     ['u-siti', { salary: 2_500_000, commissionPercent: null }],
     ['u-budi', { salary: 2_000_000, commissionPercent: 15 }],
@@ -173,6 +175,32 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     partCost: partCost as number | null,
   }));
 
+  /** Sales rung up and paid for, by whoever sold them. */
+  const soldPaid = [
+    ['s-31', 'J-WMN-0031', 'u-siti', 3, 185_000, 120_000],
+    ['s-32', 'J-WMN-0032', 'u-siti', 2, 450_000, 310_000],
+    ['s-33', 'J-WMN-0033', 'u-siti', 1, 95_000, null],
+  ].map(([saleId, saleNumber, sellerId, days, revenue, goodsCost]) => ({
+    saleId: saleId as string,
+    saleNumber: saleNumber as string,
+    sellerId: sellerId as string,
+    earnedAt: now - (days as number) * DAY,
+    revenue: revenue as number,
+    goodsCost: goodsCost as number | null,
+  }));
+  const sold = (id: string): EarnedSale[] => {
+    const percent = salesRate;
+    if (percent === null) return [];
+    return soldPaid
+      .filter((row) => row.sellerId === id)
+      .map((row) => ({
+        ...row,
+        percent,
+        commission:
+          row.goodsCost === null ? null : commissionOn(row.revenue - row.goodsCost, percent),
+      }));
+  };
+
   const percentOf = (id: string): number | null => {
     if (storeRate === null) return null;
     return terms.get(id)?.commissionPercent ?? storeRate;
@@ -196,7 +224,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   /** What is owed: commission earned and changed by hand since the last payout that stands. */
   const commission = (id: string) => {
     const since = lastPaidAt(id);
-    const rows = earned(id).filter((row) => row.earnedAt > since);
+    const rows = [...earned(id), ...sold(id)].filter((row) => row.earnedAt > since);
     const earnedSum = rows.reduce((sum, row) => sum + (row.commission ?? 0), 0);
     const adjusted = adjustments
       .filter((row) => row.userId === id && row.createdAt > since)
@@ -206,7 +234,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       adjusted,
       paid: 0,
       owed: earnedSum + adjusted,
-      pending: earned(id).filter((row) => row.commission === null).length,
+      pending: [...earned(id), ...sold(id)].filter((row) => row.commission === null).length,
     };
   };
   const kasbon = (id: string): KasbonStatement => {
@@ -250,6 +278,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       storePercent: storeRate,
       commission: commission(id),
       servisan: earned(id)
+        .filter((row) => row.earnedAt > since || row.commission === null)
+        .reverse(),
+      salesPercent: salesRate,
+      sales: sold(id)
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
       adjustments: adjustments
@@ -316,7 +348,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           lastPayRecord: lastRecord(id),
         };
       });
-      const board: PayPeople = { storeCommission: storeRate, month: monthOf(at), people };
+      const board: PayPeople = {
+        storeCommission: storeRate,
+        salesCommission: salesRate,
+        month: monthOf(at),
+        people,
+      };
       return [board];
     },
     payPerson: (input) => {
@@ -353,6 +390,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     setStoreCommission: (input) => {
       require(PAY_PERMISSION.manage);
       storeRate = input['commissionPercent'] === null ? null : Number(input['commissionPercent']);
+      return done(null);
+    },
+    setStoreSalesCommission: (input) => {
+      require(PAY_PERMISSION.manage);
+      salesRate = input['commissionPercent'] === null ? null : Number(input['commissionPercent']);
       return done(null);
     },
     giveAdvance: (input) => {

@@ -777,6 +777,15 @@ export interface PayStoreRates {
   tenantId: string;
 }
 
+export interface PayStoreSalesRates {
+  commissionPercent: number | null;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface PayTerms {
   commissionPercent: number | null;
   id: string;
@@ -1651,6 +1660,7 @@ export interface DB {
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreRates: PayStoreRates;
+  payStoreSalesRates: PayStoreSalesRates;
   payTerms: PayTerms;
   permissions: Permissions;
   personSessions: PersonSessions;

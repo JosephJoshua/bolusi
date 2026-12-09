@@ -1150,6 +1150,9 @@ Agreed with the owner on 2026-12-09.
 - **Sales commission** is an optional store setting, off by default, with the
   technician commission's rules: a percentage of the profit on a sale to whoever made
   it, earned once fully paid, taken back by a return or Batalkan, paid in Bayar gaji.
+  Set beside servisan commission in Gaji ("Komisi toko"); profit is the sale less its
+  goods' cost, a sale whose goods have no cost yet waits, and the rate in force when it
+  was earned applies.
 - **BPJS and PPh 21** are optional per business, off unless the owner turns them on.
   BPJS: per employee programmes, the worker's share held back in Bayar gaji, the
   store's share a cost, official rates filled in and editable, and the month's total

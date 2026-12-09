@@ -1079,7 +1079,6 @@ export const REPAIR_KEYS = [
   'repair.prices.adjust.unit',
   'repair.prices.adjust.byPercent',
   'repair.prices.adjust.byRupiah',
-  'repair.prices.adjust.percent',
   'repair.prices.adjust.rounded',
   'repair.prices.adjust.byAmount',
   'repair.prices.adjust.newPrice',

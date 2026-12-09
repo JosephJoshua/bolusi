@@ -21,10 +21,33 @@ import type {
 import { usePayQuery, usePayRuntime } from './runtime.js';
 
 /** "Komisi teknisi 10% dari laba", or that it is off. */
-export function storeCommissionLine(percent: number | null): string {
-  return percent === null
-    ? tpay('pay.board.commissionOff')
-    : tpay('pay.board.commissionOn', { percent });
+export function storeCommissionLine(rates: {
+  readonly storeCommission: number | null;
+  readonly salesCommission: number | null;
+}): string {
+  if (rates.salesCommission === null) {
+    return rates.storeCommission === null
+      ? tpay('pay.board.commissionOff')
+      : tpay('pay.board.commissionOn', { percent: rates.storeCommission });
+  }
+  return rates.storeCommission === null
+    ? tpay('pay.board.salesOnly', { percent: rates.salesCommission })
+    : tpay('pay.board.commissionBoth', {
+        servisan: rates.storeCommission,
+        sales: rates.salesCommission,
+      });
+}
+
+/** Whether this statement carries commission on sales: the servisan list is then named apart. */
+export function earnsOnSales(statement: PayStatement): boolean {
+  return statement.salesPercent !== null || statement.sales.length > 0;
+}
+
+/** The servisan list is left out when it is empty and sales carry the commission instead. */
+export function showsServisan(statement: PayStatement): boolean {
+  if (statement.servisan.length > 0 || statement.adjustments.length > 0) return true;
+  if (statement.percent === null) return false;
+  return statement.sales.length === 0;
 }
 
 /**
@@ -138,6 +161,11 @@ export function nameWhole(name: string): string {
 
 /** The commission rate: off, the store's, or this person's own. */
 export function rateText(statement: PayStatement, own = false): string {
+  if (statement.salesPercent !== null) {
+    return statement.percent === null
+      ? tpay('pay.person.rateSales', { percent: statement.salesPercent })
+      : tpay('pay.person.rateBoth', { servisan: statement.percent, sales: statement.salesPercent });
+  }
   if (statement.percent === null) return tpay('pay.person.rateOff');
   // Read by the person themselves, whose rate it is either way.
   return own || statement.terms === null || statement.terms.commissionPercent === null

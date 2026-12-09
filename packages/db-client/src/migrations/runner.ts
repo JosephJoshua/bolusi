@@ -64,6 +64,7 @@ import { salesCheckoutsMigration } from './068-sales-checkouts.js';
 import { rusakProofMigration } from './069-rusak-proof.js';
 import { supplierRefundsMigration } from './070-supplier-refunds.js';
 import { salesPriceHistoryMigration } from './071-sales-price-history.js';
+import { salesCommissionMigration } from './072-sales-commission.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -132,6 +133,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   rusakProofMigration,
   supplierRefundsMigration,
   salesPriceHistoryMigration,
+  salesCommissionMigration,
 ];
 
 export interface RunMigrationsOptions {

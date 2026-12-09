@@ -8,7 +8,8 @@
     "advanceVoided": "Kasbon cancelled",
     "salaryPaid": "Pay given",
     "payoutVoided": "Pay cancelled",
-    "commissionAdjusted": "Commission corrected"
+    "commissionAdjusted": "Commission corrected",
+    "storeSalesCommissionSet": "Sales commission set"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -56,6 +57,8 @@
   },
   "board": {
     "heading": "{month}",
+    "commissionBoth": "Commission on profit: servisan {servisan}%, sales {sales}%",
+    "salesOnly": "Commission on profit: sales {percent}%",
     "commissionOn": "Technician commission {percent}% of profit",
     "commissionOff": "Technician commission is off",
     "setCommission": "Set store commission",
@@ -91,7 +94,14 @@
     "adjust": "Correct commission",
     "more": "More",
     "servisan": "Commission not yet paid",
+    "servisanSplit": "Servisan commission not yet paid",
+    "waitingCost": "Waiting for the goods cost",
+    "rateSales": "Sales {percent}% of profit",
+    "rateBoth": "Servisan {servisan}%, sales {sales}% of profit",
     "servisanEmpty": "No servisan with commission since the last pay.",
+    "sales": "Sales commission not yet paid",
+    "salesEmpty": "No sales with commission since the last pay.",
+    "sold": "Sold {amount}",
     "profit": "Profit {amount}",
     "waitingPrice": "Waiting for a part price",
     "repaidSalary": "Taken off pay",
@@ -190,12 +200,14 @@
     "ownHint": "Applies to servisan finished after saving."
   },
   "storeCommission": {
-    "title": "Technician commission",
-    "on": "Pay commission on servisan profit",
+    "title": "Store commission",
+    "on": "Technician commission on repair profit",
     "hint": "Profit is the servisan price less its part cost. Commission counts once the phone is handed over and paid.",
     "percent": "Percent of profit",
     "save": "Save",
-    "done": "Technician commission saved."
+    "done": "Store commission saved.",
+    "salesOn": "Seller commission on sales profit",
+    "salesHint": "Profit is the selling price less what the goods cost. It goes to whoever sold, once the sale is paid in full."
   },
   "adjust": {
     "title": "Correct commission",
