@@ -28,7 +28,7 @@ export interface QrisDialogProps {
 }
 
 /** Big enough to scan from a phone held across the counter, smaller on a short screen. */
-const QR_SIZE = 'min(264px, 30vh)';
+const QR_SIZE = 'min(240px, 34vh)';
 
 export function QrisDialog({
   open,
@@ -73,12 +73,16 @@ export function QrisDialog({
       </>
     ) : state.kind === 'waiting' ? (
       <>
-        <Button
-          label={tm('money.qris.cancelQr')}
-          variant="dangerText"
-          onClick={onCancel}
-          data-testid={`${testId}.cancelQr`}
-        />
+        {/* Apart from closing: giving up on the QR is not the next step. */}
+        <span className="mr-auto">
+          <Button
+            label={tm('money.qris.cancelQr')}
+            variant="dangerText"
+            edge="start"
+            onClick={onCancel}
+            data-testid={`${testId}.cancelQr`}
+          />
+        </span>
         <Button label={tm('money.qris.close')} onClick={onClose} data-testid={`${testId}.close`} />
       </>
     ) : state.kind === 'failed' ? (
@@ -101,7 +105,7 @@ export function QrisDialog({
       onRequestClose={onClose}
       title={tm('money.qris.title')}
       closeLabel={tm('money.qris.close')}
-      size="sm"
+      size="md"
       banner={
         state.kind === 'waiting' && state.charge.environment === 'test' ? (
           <Banner
@@ -127,13 +131,8 @@ export function QrisDialog({
       {/* Read out when the QR turns paid, expired or failed. */}
       <div aria-live="polite">
         {state.kind === 'creating' || state.kind === 'waiting' ? (
-          <div className="flex flex-col items-center gap-3 py-2 text-center">
-            <p
-              className="tabular text-display font-bold text-text"
-              data-testid={`${testId}.amount`}
-            >
-              {amount}
-            </p>
+          // The QR beside what it is for, so it fits a short screen without scrolling.
+          <div className="flex items-center gap-6 py-1">
             {state.kind === 'waiting' ? (
               <QrCode
                 value={state.charge.qrString}
@@ -150,28 +149,38 @@ export function QrisDialog({
                 <Spinner size={24} />
               </div>
             )}
-            <p className="text-body text-text">
-              {tm(state.kind === 'waiting' ? 'money.qris.scan' : 'money.qris.creating')}
-            </p>
-            {state.kind === 'waiting' ? (
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
               <p
-                role="status"
-                className={
-                  state.reconnecting
-                    ? 'flex items-center gap-2 text-small text-warning'
-                    : 'flex items-center gap-2 text-small text-text-muted'
-                }
-                data-testid={`${testId}.status`}
+                className="tabular text-display font-bold text-text"
+                data-testid={`${testId}.amount`}
               >
-                <Spinner />
-                {state.reconnecting
-                  ? tm('money.qris.reconnecting')
-                  : tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
+                {amount}
               </p>
-            ) : null}
-            {view.simulateFailure === null ? null : (
-              <p className="text-small text-danger">{tm(QRIS_FAILURE_KEY[view.simulateFailure])}</p>
-            )}
+              <p className="text-body text-text">
+                {tm(state.kind === 'waiting' ? 'money.qris.scan' : 'money.qris.creating')}
+              </p>
+              {state.kind === 'waiting' ? (
+                <p
+                  role="status"
+                  className={
+                    state.reconnecting
+                      ? 'flex items-center gap-2 text-small text-warning'
+                      : 'flex items-center gap-2 text-small text-text-muted'
+                  }
+                  data-testid={`${testId}.status`}
+                >
+                  <Spinner />
+                  {state.reconnecting
+                    ? tm('money.qris.reconnecting')
+                    : tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
+                </p>
+              ) : null}
+              {view.simulateFailure === null ? null : (
+                <p className="text-small text-danger">
+                  {tm(QRIS_FAILURE_KEY[view.simulateFailure])}
+                </p>
+              )}
+            </div>
           </div>
         ) : state.kind === 'paid' ? (
           <StatePanel

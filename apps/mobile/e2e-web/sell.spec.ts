@@ -98,7 +98,8 @@ test('a sale paid by QRIS opens on the server first and is saved once the QR is 
   await tap(page, 'sales.sell.checkout.pay.line0.showQr');
   await expect(page.getByTestId('sales.sell.qris.code').first()).toBeVisible();
   await shoot(page, 'qris-waiting');
-  await tap(page, 'sales.sell.qris.simulate');
+  // Test mode: the step's main button has Xendit pay it.
+  await tap(page, 'sales.sell.qris.primary');
   await expect(page.getByTestId('sales.sell.qris.paid').first()).toBeVisible();
   await tap(page, 'sales.sell.qris.primary');
   // Paid in full by the QR: nothing is left to take, and the sale saves.
