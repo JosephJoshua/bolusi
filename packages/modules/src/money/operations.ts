@@ -386,6 +386,7 @@ export function createMoneyOperations(
       entityType: MONEY_ENTRY_ENTITY,
     },
     [MONEY_OP.paymentChecked]: {
+      anyStore: true,
       schemaVersion: 1,
       payload: paymentCheckedPayload,
       reversal: 'Checked again with the other outcome.',

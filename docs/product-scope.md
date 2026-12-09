@@ -1057,6 +1057,11 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
 - Figures are counted on the server for what the person may read, never stored on the
   device. Offline, Beranda says so and the real lists still work.
+- Owners of several stores act on every store from one phone (2026-12-09): a store
+  switch on Perlu dicek and Kas reads that store live (online, signed in) and lets them
+  approve or reject requests, check Perlu dicek items and Cocokkan mutasi there. Other
+  work stays on that store's own devices. Approval pushes reach deciders' own phones in
+  every store; a tap opens that store and the request.
 
 ## Blocking a lost device (2026-11-25)
 

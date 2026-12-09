@@ -21,7 +21,7 @@ import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permis
 import type { DeviceRecord, OpRegistry } from '../types.js';
 import { isDecisionPermission } from './decision.js';
 import type { AuthorLookup } from './permission.js';
-import { storeKindIn } from './scope.js';
+import { actingStoreOf, storeKindIn } from './scope.js';
 
 export type RuleOutcome = null | { readonly reason: string };
 
@@ -40,6 +40,8 @@ export async function checkRules(
     if (held && userId === op.userId && isDecisionPermission(permissionId)) onDecision();
     return held;
   };
+  // The store the op is judged in: the device's, or the one a store visit writes into.
+  const storeId = actingStoreOf(op, device);
   try {
     await registry.checkRule(op, {
       db,
@@ -48,7 +50,7 @@ export async function checkRules(
       // Someone the op names (an assigned technician) must work at this store and hold the
       // permission there, by the server's directory: the same test the author passed.
       holdsPermission: async (userId, permissionId, options) => {
-        if (device.storeId === null || !(await lookup.stores(userId)).includes(device.storeId)) {
+        if (storeId === null || !(await lookup.stores(userId)).includes(storeId)) {
           return false;
         }
         return used(
@@ -57,7 +59,7 @@ export async function checkRules(
           evaluateWithDirectory(await lookup.directory(userId), {
             userId,
             tenantId: op.tenantId,
-            storeId: device.storeId,
+            storeId,
             permissionId,
           }).allowed,
         );
@@ -66,20 +68,20 @@ export async function checkRules(
       // The roles the user holds at this store by the server's directory; none for someone who
       // does not work here.
       rolesOf: async (userId) => {
-        if (device.storeId === null || !(await lookup.stores(userId)).includes(device.storeId)) {
+        if (storeId === null || !(await lookup.stores(userId)).includes(storeId)) {
           return [];
         }
         return rolesHeld(await lookup.directory(userId), {
           userId,
           tenantId: op.tenantId,
-          storeId: device.storeId,
+          storeId,
         });
       },
       storeKind: (storeId) => storeKindIn(db, storeId),
       // The limit a limited role has at this store by the server's current directory: an owner who
       // lowered it since the device acted is the one who counts.
       withinLimit: async (userId, permissionId, amount) => {
-        if (device.storeId === null || !(await lookup.stores(userId)).includes(device.storeId)) {
+        if (storeId === null || !(await lookup.stores(userId)).includes(storeId)) {
           return false;
         }
         return used(
@@ -89,7 +91,7 @@ export async function checkRules(
             allowanceWithDirectory(await lookup.directory(userId), {
               userId,
               tenantId: op.tenantId,
-              storeId: device.storeId,
+              storeId,
               permissionId,
             }),
             amount,

@@ -55,8 +55,29 @@ export interface ScopeLookup {
   /** What the store is (a shop or a Gudang); asked only of a store that exists. */
   storeKind(storeId: string): Promise<StoreKind>;
   userExists(userId: string): Promise<boolean>;
+  /** Whether the user is a member of the store (`user_stores`). */
+  worksAt(userId: string, storeId: string): Promise<boolean>;
   /** May the actor reset or unlock the target's PIN as far as owner powers go (auth/permissions). */
   mayManageOwnerPin(actorUserId: string, targetUserId: string): Promise<boolean>;
+}
+
+/**
+ * The store an op is judged in: its own, or the pushing device's for a tenant-scoped op. A device's
+ * ops are its store's, except a store visit's, which are the visited store's (`checkScope`).
+ */
+export function actingStoreOf(
+  op: Pick<SignedOperation, 'storeId'>,
+  device: Pick<DeviceRecord, 'storeId'>,
+): string | null {
+  return op.storeId ?? device.storeId;
+}
+
+/** Whether `op` is written into a store other than the pushing device's own (a store visit). */
+export function visitsAnotherStore(
+  op: Pick<SignedOperation, 'storeId'>,
+  device: Pick<DeviceRecord, 'storeId'>,
+): boolean {
+  return op.storeId !== null && op.storeId !== device.storeId;
 }
 
 /** What kind of store `storeId` is by the server's own record; null for no such store. */
@@ -106,6 +127,15 @@ export function createScopeLookup(db: TenantDb, tenantId: string): ScopeLookup {
     userExists: (userId) =>
       once(`user:${userId}`, () =>
         db.selectFrom('users').select('id').where('id', '=', userId).executeTakeFirst(),
+      ),
+    worksAt: (userId, storeId) =>
+      once(`member:${userId}:${storeId}`, () =>
+        db
+          .selectFrom('userStores')
+          .select('userId')
+          .where('userId', '=', userId)
+          .where('storeId', '=', storeId)
+          .executeTakeFirst(),
       ),
     mayManageOwnerPin: (actorUserId, targetUserId) =>
       once(`ownerPin:${actorUserId}:${targetUserId}`, () =>
@@ -159,32 +189,30 @@ export async function checkScope(
     return { reason: 'a store-scoped op type must carry a storeId, not null' };
   }
 
-  // §9.2 (D22, task 157): a device may write ONLY its OWN store's ops — closing the gap where a
-  // device at store A could write an op INTO store B of the same tenant (a mechanic recording a
-  // repair note in another branch's book). Reject a NON-NULL `storeId` that is a store of the
-  // tenant OTHER than the pushing device's own store. This is ADDITIONAL to the tenant/store checks
-  // above and to RLS — a narrower scope, never a replacement.
+  // §9.2 (D22, task 157): a device writes its own store's ops, and another store's only as someone
+  // who works there (a store visit, owner decision 2026-12-09: an owner answers store B's requests
+  // from the phone set up at store A). The author must be a member of the op's store, so a mechanic
+  // cannot record a note in another branch's book; whether they may do the thing there is the
+  // permission and rule steps', judged in the op's store (`actingStoreOf`), and a shared device
+  // needs the author's decision session for it (pipeline step 9). Membership is checked for the
+  // author named, which the personal-device rule below and the decision proof bind to a real person.
   //
   // A TENANT-scoped op (`storeId = null`) is NOT a cross-store write and passes: a MEMBER device
-  // legitimately emits `platform.user_locale_changed` (tenant-scoped, 01 §6). Member devices always
-  // carry a `store_id` (10-db §4 CHECK `kind = 'system' OR store_id IS NOT NULL`), and the runtime
-  // stamps that store into every STORE-scoped op it appends (02-permissions §5.2), so for those
-  // `op.storeId == device.storeId`.
+  // legitimately emits `platform.user_locale_changed` (tenant-scoped, 01 §6).
   //
-  // WHY NO SYSTEM-DEVICE BRANCH — and it is NOT because a store-less device "has no store to be
-  // constrained to". That reasoning would be false: the tenant system device's only op,
-  // `platform.conflict_detected`, carries a NON-null `storeId` (the conflicted entity's store —
-  // sync/conflict-detection.ts), so this rule WOULD reject it if it ever reached here. The carve-out
-  // rests ENTIRELY on the fact that it never does: system ops are built by `appendSystemOp`, which
-  // INSERTs straight through `insertOperationRow` inside the push transaction and never calls
-  // `checkScope` (01 §3.6 — "no carve-outs to §9's scope checks"; there is no push path for the
-  // system device, whose key is server-held). If a refactor ever routes system ops through this
-  // step, conflict detection breaks HERE — that is the intended tripwire, and this comment is the
-  // notice, not a claim that the case is impossible.
+  // WHY NO SYSTEM-DEVICE BRANCH: system ops are built by `appendSystemOp`, which INSERTs straight
+  // through `insertOperationRow` inside the push transaction and never calls `checkScope` (01 §3.6).
+  // If a refactor ever routes system ops through this step, conflict detection's ops (which carry
+  // the conflicted entity's store) are refused here: that is the intended tripwire.
   if (op.storeId !== null && op.storeId !== device.storeId) {
-    return {
-      reason: "op storeId is a store of the tenant other than the pushing device's own store",
-    };
+    if (!registry.anyStore(op.type)) {
+      return { reason: `op type ${op.type} is written only by its own store's devices` };
+    }
+    if (!(await lookup.worksAt(op.userId, op.storeId))) {
+      return {
+        reason: 'op storeId is another store of the tenant, where its author does not work',
+      };
+    }
   }
 
   // A module that does not work in every kind of store (`ModuleManifest.places`: a Gudang takes no

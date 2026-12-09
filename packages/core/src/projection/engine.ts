@@ -23,7 +23,7 @@
 // ops are applied ONE AT A TIME (exactly the append seam's shape). Idempotent replay is the
 // insert layer's job (05 §5: a duplicate `id` is not inserted, so apply is never called for it)
 // — the engine's re-fold is inherently idempotent, and this contract keeps head-apply so too.
-import { sql, type Kysely } from 'kysely';
+import { sql, SqliteAdapter, type Kysely } from 'kysely';
 
 import type { ProjectionApply } from '../oplog/append.js';
 import type { ModuleProjectionManifest, ProjectionOperation } from './manifest.js';
@@ -108,6 +108,8 @@ export interface ProjectionEngineOptions<DB> {
    * person store. The re-fold's deletes name it, so the two never clear each other's rows.
    */
   readonly tableSchema?: string;
+  /** `FoldReadOptions.skipVisits`: a device's log, holding a store visit's own decisions. */
+  readonly skipVisits?: boolean;
 }
 
 /**
@@ -141,6 +143,7 @@ export class ProjectionEngine<DB> {
       opTable: this.opTable,
       ...(options.folds === undefined ? {} : { folds: options.folds }),
       ...(options.tableSchema === undefined ? {} : { tableSchema: options.tableSchema }),
+      ...(options.skipVisits === true ? { skipVisits: true } : {}),
     };
     this.makeRebuildStore = options.makeRebuildStore;
     this.batchPulledWatermarks = options.batchPulledWatermarks ?? false;
@@ -399,6 +402,10 @@ export class ProjectionEngine<DB> {
   }
 }
 
+function isSqlite<DB>(db: Kysely<DB>): boolean {
+  return db.getExecutor().adapter instanceof SqliteAdapter;
+}
+
 /**
  * Convenience wiring for the CLIENT: an engine over `projection_watermarks` + `meta_kv`
  * (10-db §9.1). The server (task 16) constructs the engine with its own store implementations.
@@ -414,7 +421,12 @@ export function createProjectionEngine<DB>(
   },
 ): ProjectionEngine<DB> {
   return new ProjectionEngine<DB>({
-    db,
+    // Every table the device's folds write or read is its own (`main`), named so: a store visit's
+    // or a signed-in person's in-memory tables of the same names (SQLite `temp`, which unqualified
+    // names reach first) are never written by the device's pull, refold or rebuild. Raw SQL (the op
+    // log reads, the re-fold's deletes) names its tables itself. Postgres (the applier conformance
+    // runs) has no `main` schema and no such in-memory tables, so there the names stay plain.
+    db: isSqlite(db) ? db.withSchema('main') : db,
     registry,
     watermarks: createSqlWatermarkStore(db),
     // The CLIENT log numbers pulled ops with a local arrival counter (10-db §9.2, D20 §4) — the
@@ -423,6 +435,8 @@ export function createProjectionEngine<DB>(
     logKeepsRefusedOps: true,
     makeRebuildStore: (handle) => createSqlRebuildStore(handle),
     tableSchema: 'main',
+    // A store visit's own decisions fold in its in-memory store only (sync/person-store.ts).
+    skipVisits: true,
     ...(options?.invalidation !== undefined ? { invalidation: options.invalidation } : {}),
     ...(options?.stats !== undefined ? { stats: options.stats } : {}),
     ...(options?.folds !== undefined ? { folds: options.folds } : {}),

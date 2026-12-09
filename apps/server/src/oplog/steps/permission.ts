@@ -5,14 +5,14 @@
 // a device runs before a command, fed the SERVER's directory. A device's own check is a fast offline
 // answer; this is the one that decides whether the op enters the log.
 //
-// Evaluated in the pushing device's store, exactly as the device evaluated it (02-permissions §5.2:
-// the evaluation store is the enrolled device's store). The scope step has already proven
-// `op.storeId` is that store or null for a tenant-scoped type.
+// Evaluated in the op's store, exactly as the device evaluated it: the device's own store, or for a
+// store visit the store visited (scope.ts `actingStoreOf`; the scope step has proven the author is a
+// member there). A tenant-scoped op is evaluated in the device's store.
 //
 // A deactivated author is refused like an unpermitted one (owner decision, 2026-10-26): the
 // evaluator denies inactive users, and the server applies that to work still unsynced.
 //
-// The author must also be an employee of the device's store. The envelope's userId is the device's
+// The author must also be an employee of that store. The envelope's userId is the device's
 // claim (it verified the PIN locally); without this a device could credit its op to any user of the
 // tenant, for instance an owner of another store, and borrow that user's grants. Within the store
 // the device remains the trust root for who is signed in, as for X-Acting-User (api/02-auth §4.5).
@@ -22,7 +22,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { evaluateWithDirectory, loadUserDirectory } from '../../auth/permissions.js';
 import type { DeviceRecord, OpRegistry } from '../types.js';
-import { AUTH_PIN_LOCKOUT_CLEARED, AUTH_PIN_RESET, GENESIS_TYPE } from './scope.js';
+import { actingStoreOf, AUTH_PIN_LOCKOUT_CLEARED, AUTH_PIN_RESET, GENESIS_TYPE } from './scope.js';
 
 export type PermissionOutcome = null | { readonly reason: string };
 
@@ -86,7 +86,8 @@ export async function checkPermission(
   // which is where that authority was checked, and the device's chain cannot start without it.
   if (op.type === GENESIS_TYPE) return null;
 
-  if (device.storeId !== null && !(await lookup.stores(op.userId)).includes(device.storeId)) {
+  const storeId = actingStoreOf(op, device);
+  if (storeId !== null && !(await lookup.stores(op.userId)).includes(storeId)) {
     return { reason: `${op.type} was written by a user who does not work at this store` };
   }
 
@@ -106,7 +107,7 @@ export async function checkPermission(
       storeId,
       permissionId: permission,
     });
-  const decision = evaluate(device.storeId);
+  const decision = evaluate(storeId);
   if (!decision.allowed) {
     return {
       reason: `${op.type} requires ${permission}, which its author lacks (${decision.reason})`,

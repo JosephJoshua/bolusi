@@ -119,6 +119,8 @@ export const authOperationRegistry: OperationRegistry = {
   conflictFor: () => undefined,
   // No auth op is recorded as part of a unit with another (module/op-units.ts).
   unitFor: () => undefined,
+  // Sign-in, PIN and device records are the device's own store's.
+  anyStoreFor: () => false,
   // Typed by `AuthOpType`, so a type added to AUTH_OP without a permission entry does not compile.
   permissionFor: (type) =>
     AUTH_OP_SCHEMA_VERSIONS.has(type) ? AUTH_OP_PERMISSION[type as AuthOpType] : undefined,

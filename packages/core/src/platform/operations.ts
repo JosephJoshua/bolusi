@@ -112,6 +112,7 @@ export const platformOperations: Readonly<Record<string, OperationDeclaration<Pl
     },
 
     [PLATFORM_OP.conflictAcknowledged]: {
+      anyStore: true,
       schemaVersion: 1,
       payload: conflictAcknowledgedPayload,
       reversal:
