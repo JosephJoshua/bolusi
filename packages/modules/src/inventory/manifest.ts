@@ -17,6 +17,17 @@ import {
 import { inventoryMarkupsTable, inventoryTransferPricesTable } from './transfers/shipping-price.js';
 import { inventoryTransferTrackingTable } from './transfers/tracking.js';
 import {
+  declineStockRequestHandler,
+  declineStockRequestInput,
+  getStockRequestQuery,
+  inventoryStockRequestsTable,
+  listStockRequestsQuery,
+  requestStockHandler,
+  requestStockInput,
+  withdrawStockRequestHandler,
+  withdrawStockRequestInput,
+} from './transfers/requests.js';
+import {
   priceTransferLineHandler,
   priceTransferLineInput,
   setMarkupHandler,
@@ -289,6 +300,7 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.markups]: inventoryMarkupsTable,
         [INVENTORY_TABLE.transferPrices]: inventoryTransferPricesTable,
         [INVENTORY_TABLE.transferTracking]: inventoryTransferTrackingTable,
+        [INVENTORY_TABLE.stockRequests]: inventoryStockRequestsTable,
       },
     },
 
@@ -390,6 +402,21 @@ export function inventoryModuleManifest(
         input: trackTransferInput,
         handler: trackTransferHandler,
       },
+      requestStock: {
+        permission: INVENTORY_PERMISSION.transfer,
+        input: requestStockInput,
+        handler: requestStockHandler,
+      },
+      declineStockRequest: {
+        permission: INVENTORY_PERMISSION.transfer,
+        input: declineStockRequestInput,
+        handler: declineStockRequestHandler,
+      },
+      withdrawStockRequest: {
+        permission: INVENTORY_PERMISSION.transfer,
+        input: withdrawStockRequestInput,
+        handler: withdrawStockRequestHandler,
+      },
       setMarkup: {
         permission: INVENTORY_PERMISSION.setShippingPrice,
         input: setMarkupInput,
@@ -468,6 +495,8 @@ export function inventoryModuleManifest(
       findByCode: findByCodeQuery,
       itemsInCategory: itemsInCategoryQuery,
       listTransfers: listTransfersQuery,
+      listStockRequests: listStockRequestsQuery,
+      getStockRequest: getStockRequestQuery,
       getTransfer: getTransferQuery,
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
