@@ -31,6 +31,7 @@ import {
   opensSale,
   receiptPrinter,
   SalePage,
+  SalesHistoryPage,
   SalesRuntimeProvider,
   tsales,
   type SaleDraftKeeping,
@@ -108,6 +109,7 @@ import {
   Package,
   Settings,
   ShoppingBag,
+  History,
   ShoppingCart,
   Tags,
   Wallet,
@@ -142,6 +144,7 @@ type Page =
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
   | { readonly kind: 'sell' }
+  | { readonly kind: 'salesHistory' }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -674,14 +677,28 @@ function CounterPages({
                   },
                 ]
               : []),
+            // Jual, with Riwayat: the store's sales by day, as on the phone.
             ...(showsSale
               ? [
                   {
-                    key: 'sell',
+                    key: 'sellPlace',
                     label: tsales('sales.sell.title'),
-                    icon: ShoppingBag,
-                    active: page.kind === 'sell',
-                    onSelect: () => go({ kind: 'sell' }),
+                    items: [
+                      {
+                        key: 'sell',
+                        label: tsales('sales.sell.title'),
+                        icon: ShoppingBag,
+                        active: page.kind === 'sell',
+                        onSelect: () => go({ kind: 'sell' }),
+                      },
+                      {
+                        key: 'salesHistory',
+                        label: tsales('sales.history.title'),
+                        icon: History,
+                        active: page.kind === 'salesHistory',
+                        onSelect: () => go({ kind: 'salesHistory' }),
+                      },
+                    ],
                   },
                 ]
               : []),
@@ -708,6 +725,7 @@ function CounterPages({
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
                           (page.kind === 'sell' && !showsSale) ||
+                          (page.kind === 'salesHistory' && !showsSale) ||
                           (page.kind === 'opname' && !showsOpname),
                         onSelect: () => go({ kind: 'board' }),
                       },
@@ -932,6 +950,18 @@ function CounterPages({
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
+      ) : page.kind === 'salesHistory' && showsSale && sales !== null ? (
+        <SalesRuntimeProvider runtime={sales}>
+          <SalesHistoryPage
+            place={{
+              title: tsales('sales.history.title'),
+              trail: [{ key: 'sell', label: tsales('sales.sell.title') }],
+            }}
+            now={Date.now}
+            receiptPrinter={saleReceipts}
+            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+          />
+        </SalesRuntimeProvider>
       ) : page.kind === 'priceCheck' &&
         showsPriceCheck &&
         inventory !== undefined &&

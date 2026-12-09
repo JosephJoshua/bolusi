@@ -299,6 +299,20 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
+    // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
+      .first()
+      .click();
+    const sold = page.getByTestId('sales.desk.history.table').getByRole('row').nth(1);
+    await expect(sold).toContainText('Tempered glass');
+    await check(`jual-history-${size}`);
+    await sold.click();
+    await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
+    await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
+    await check(`jual-history-sale-${size}`);
+    await page.getByTestId('sales.desk.history.sale.close').click();
 
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page

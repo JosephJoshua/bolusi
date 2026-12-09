@@ -10,7 +10,7 @@
 import { z } from 'zod';
 
 import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zMsEpoch, zUuid } from '@bolusi/schemas';
 
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
@@ -396,6 +396,96 @@ export const saleQuery = {
   permission: SALES_PERMISSION.read,
   input: saleInput,
   handler: saleHandler,
+} as const;
+
+/** A sale in Riwayat penjualan: enough to find it and see what it was. */
+export interface DaySaleRow {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly soldAt: number;
+  readonly customerName: string | null;
+  readonly sellerName: string | null;
+  readonly total: number;
+  readonly pieces: number;
+  /** The lines' names in the order rung up, for the row and the search. */
+  readonly itemNames: readonly string[];
+}
+
+/** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
+const DAY_SALES_LIMIT = 1000;
+
+export const daySalesInput = z.object({ from: zMsEpoch, to: zMsEpoch }).strict();
+
+/** This store's sales between `from` and `to`, newest first. */
+async function daySalesHandler(
+  input: z.output<typeof daySalesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<DaySaleRow>> {
+  const sales = await qctx.db
+    .selectFrom('salesSales')
+    .select(['id', 'saleNumber', 'soldAt', 'customerId', 'soldBy', 'total', 'pieces'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('soldAt', '>=', input.from)
+    .where('soldAt', '<', input.to)
+    .orderBy('soldAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(DAY_SALES_LIMIT + 1)
+    .execute();
+  const shown = sales.slice(0, DAY_SALES_LIMIT);
+  if (shown.length === 0) return { rows: [], nextCursor: null };
+  const ids = shown.map((sale) => sale.id);
+  const customerIds = [
+    ...new Set(shown.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId]))),
+  ];
+  const [lines, customers, names] = await Promise.all([
+    qctx.db
+      .selectFrom('salesSaleLines')
+      .select(['saleId', 'name'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('saleId', 'in', ids)
+      .orderBy('position')
+      .execute(),
+    customerIds.length === 0
+      ? Promise.resolve([])
+      : qctx.db
+          .selectFrom('repairCustomers')
+          .select(['id', 'name'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('id', 'in', customerIds)
+          .execute(),
+    userNames(
+      qctx.db,
+      shown.map((sale) => sale.soldBy),
+    ),
+  ]);
+  const itemNames = new Map<string, string[]>();
+  for (const line of lines) {
+    const list = itemNames.get(line.saleId) ?? [];
+    list.push(line.name);
+    itemNames.set(line.saleId, list);
+  }
+  const customerName = new Map(customers.map((row) => [row.id, row.name]));
+  return {
+    rows: shown.map((sale) => ({
+      id: sale.id,
+      saleNumber: sale.saleNumber,
+      soldAt: Number(sale.soldAt),
+      customerName: sale.customerId === null ? null : (customerName.get(sale.customerId) ?? null),
+      sellerName: names.get(sale.soldBy) ?? null,
+      total: Number(sale.total),
+      pieces: Number(sale.pieces),
+      itemNames: itemNames.get(sale.id) ?? [],
+    })),
+    nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
+  };
+}
+
+export const daySalesQuery = {
+  name: 'daySales',
+  permission: SALES_PERMISSION.read,
+  input: daySalesInput,
+  handler: daySalesHandler,
 } as const;
 
 export interface SaleCustomerRow {

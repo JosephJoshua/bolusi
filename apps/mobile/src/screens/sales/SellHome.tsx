@@ -1,19 +1,23 @@
 /**
  * SellHome — the Jual place at the shell's Jual tab: the counter sale, with the item list it reads
- * from Barang and the drawer it pays into from Kas. It stays mounted once opened, so a cart is still
- * there after a look at another place. While a step is open it publishes its back to the shell.
+ * from Barang and the drawer it pays into from Kas, and Riwayat, the store's sales by day. It stays
+ * mounted once opened, so a cart is still there after a look at another place or the history. While
+ * a step is open it publishes its back to the shell.
  */
 import { InventoryRuntimeProvider, type InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { type PlaceStep, type ReceiptPrinter, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   SaleSurface,
+  SalesHistorySurface,
   SalesRuntimeProvider,
   tsales,
   type SaleDraftKeeping,
   type SalesRuntime,
 } from '@bolusi/modules/sales/screens';
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { SegmentedControl, space } from '@bolusi/ui';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
@@ -21,6 +25,8 @@ export interface SellHomeProps {
   readonly sales: SalesRuntime;
   readonly inventory: InventoryRuntime;
   readonly money: MoneyRuntime;
+  /** The clock Riwayat counts its store days from. */
+  readonly now: () => number;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
@@ -36,6 +42,7 @@ export function SellHome({
   sales,
   inventory,
   money,
+  now,
   syncChip,
   avatar,
   onOpenSyncStatus,
@@ -44,41 +51,87 @@ export function SellHome({
   receiptPrinter = null,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
-  const registerStep = useCallback(
-    (step: PlaceStep | null) => {
-      onRegisterSurfaceNav?.(
-        step === null
-          ? null
-          : {
-              handleBack: () => {
-                step.back();
-                return true;
-              },
-              // The cart stays while the place stays mounted: nothing is lost by leaving.
-              requestLeave: (proceed) => proceed(),
-              listBeside: step.listBeside,
-            },
-      );
-    },
-    [onRegisterSurfaceNav],
+  const [section, setSection] = useState<Section>('sale');
+  const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
+  const registerSaleStep = useCallback(
+    (step: PlaceStep | null) => setSteps((current) => ({ ...current, sale: step })),
+    [],
   );
+  const registerHistoryStep = useCallback(
+    (step: PlaceStep | null) => setSteps((current) => ({ ...current, history: step })),
+    [],
+  );
+  // The section shown publishes its open step to the shell, so back closes it.
+  const step = steps[section];
+  useEffect(() => {
+    onRegisterSurfaceNav?.(
+      step === null
+        ? null
+        : {
+            handleBack: () => {
+              step.back();
+              return true;
+            },
+            // Both sections stay mounted: nothing is lost by leaving.
+            requestLeave: (proceed) => proceed(),
+            listBeside: step.listBeside,
+          },
+    );
+  }, [step, onRegisterSurfaceNav]);
   useEffect(() => () => onRegisterSurfaceNav?.(null), [onRegisterSurfaceNav]);
+  const sections = (
+    <View key={section} style={styles.sections}>
+      <SegmentedControl<Section>
+        options={[
+          { value: 'sale', label: tsales('sales.sell.title') },
+          { value: 'history', label: tsales('sales.history.short') },
+        ]}
+        value={section}
+        onChange={setSection}
+        testID="sell.sections"
+      />
+    </View>
+  );
   const title = tsales('sales.sell.title');
-  const place = useMemo(() => ({ title, onOpenSyncStatus }), [title, onOpenSyncStatus]);
+  const place = useMemo(
+    () => ({ title, sections, onOpenSyncStatus }),
+    [title, sections, onOpenSyncStatus],
+  );
   const chrome = useMemo(() => ({ syncChip, avatar }), [syncChip, avatar]);
   return (
     <MoneyRuntimeProvider runtime={money}>
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
-          <SaleSurface
-            chrome={chrome}
-            place={place}
-            onRegisterStep={registerStep}
-            keeping={keeping}
-            receiptPrinter={receiptPrinter}
-          />
+          <View style={section === 'sale' ? styles.fill : styles.hidden}>
+            <SaleSurface
+              chrome={chrome}
+              place={place}
+              onRegisterStep={registerSaleStep}
+              keeping={keeping}
+              receiptPrinter={receiptPrinter}
+            />
+          </View>
+          <View style={section === 'history' ? styles.fill : styles.hidden}>
+            <SalesHistorySurface
+              chrome={chrome}
+              place={place}
+              now={now}
+              receiptPrinter={receiptPrinter}
+              onRegisterStep={registerHistoryStep}
+            />
+          </View>
         </SalesRuntimeProvider>
       </InventoryRuntimeProvider>
     </MoneyRuntimeProvider>
   );
 }
+
+type Section = 'sale' | 'history';
+
+const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = { sale: null, history: null };
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
+  sections: { marginBottom: space.md },
+});

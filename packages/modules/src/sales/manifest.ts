@@ -44,6 +44,7 @@ import {
   saleCustomersQuery,
   saleItemsQuery,
   saleQuery,
+  daySalesQuery,
 } from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
 import type { SalesDatabase } from './schema.js';
@@ -172,6 +173,7 @@ export const salesModuleManifest = {
     saleCheckout: saleCheckoutQuery,
     saleItems: saleItemsQuery,
     sale: saleQuery,
+    daySales: daySalesQuery,
     saleCustomers: saleCustomersQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;

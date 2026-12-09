@@ -11,12 +11,8 @@ import {
   Button,
   color,
   EmptyState,
-  Icon,
-  radius,
-  size,
   space,
   Text,
-  touch,
   TextInput,
   type,
   PhotoViewer,
@@ -39,6 +35,7 @@ import { listDownload, type ListDownload } from '../../screen-kit/sheet.js';
 import { moneySheet } from '../sheets.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 
 import { MAX_REASON } from '../constants.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
@@ -292,25 +289,14 @@ export function KasHistory({
           testID={testID}
         />
       </View>
-      {/* The day leads; the arrows either side keep it on one line at any font size. */}
-      <View style={styles.days}>
-        <DayArrow
-          icon="previous"
-          label={tm('money.history.previousDay')}
-          onPress={() => goTo(shiftDay(day, -1))}
-          testID={`${testID}.previous`}
-        />
-        <Text style={styles.day} testID={`${testID}.day`}>
-          {day === today ? tm('money.history.today') : formatDate(day)}
-        </Text>
-        <DayArrow
-          icon="next"
-          label={tm('money.history.nextDay')}
-          onPress={() => goTo(shiftDay(day, 1))}
-          disabled={day >= today}
-          testID={`${testID}.next`}
-        />
-      </View>
+      <DayStepper
+        label={day === today ? tm('money.history.today') : formatDate(day)}
+        previousLabel={tm('money.history.previousDay')}
+        nextLabel={tm('money.history.nextDay')}
+        onPrevious={() => goTo(shiftDay(day, -1))}
+        onNext={day >= today ? null : () => goTo(shiftDay(day, 1))}
+        testID={testID}
+      />
       <QueryView
         query={records}
         onBack={onBack}
@@ -512,59 +498,11 @@ const ORDER_SORT = {
 const styles = StyleSheet.create({
   tools: { marginBottom: space.sm },
   receipt: { height: 360, marginBottom: space.md },
-  days: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: space.sm,
-  },
-  day: { ...type.bodyBold, color: color.text, flex: 1, textAlign: 'center' },
-  arrow: {
-    width: touch.min,
-    height: touch.min,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: { backgroundColor: color.surfaceAlt },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });
-
-/** One step of the day pager: an arrow, named for whoever reads the screen aloud. */
-function DayArrow({
-  icon,
-  label,
-  onPress,
-  disabled = false,
-  testID,
-}: {
-  readonly icon: 'previous' | 'next';
-  readonly label: string;
-  readonly onPress: () => void;
-  readonly disabled?: boolean | undefined;
-  readonly testID: string;
-}): React.JSX.Element {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      onPress={disabled ? undefined : onPress}
-      disabled={disabled}
-      style={({ pressed }) => [styles.arrow, pressed && !disabled ? styles.pressed : null]}
-      testID={testID}
-    >
-      <Icon
-        name={icon}
-        size={size.iconInline}
-        color={disabled ? color.textDisabled : color.primary}
-      />
-    </Pressable>
-  );
-}
 
 /** The line that names a receipt's record: its amount and reason. */
 function receiptCaption(entry: MoneyEntryRow): string {

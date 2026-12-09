@@ -11,3 +11,4 @@ export { parseSalesDraft, type SalesDraft } from '../cart-draft.js';
 export type { SaleDraftKeeping } from '../sale.js';
 export { SALES_MODULE_ID } from '../constants.js';
 export { receiptPrinter } from '../receipt-printer.js';
+export { SalesHistorySurface, type SalesHistorySurfaceProps } from './SalesHistory.js';

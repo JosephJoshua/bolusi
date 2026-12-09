@@ -211,5 +211,34 @@
     "number": "No.",
     "greeting": "Hello {name},",
     "openSettings": "Open settings"
+  },
+  "history": {
+    "short": "History",
+    "title": "Sales history",
+    "today": "Today",
+    "previousDay": "Previous",
+    "nextDay": "Next",
+    "search": "Search sales",
+    "noneToday": "No sales yet today.",
+    "noneDay": "No sales on that day.",
+    "noMatches": "No sales match.",
+    "pieces": "{count} items",
+    "more": "Only the last 1,000 sales of that day are shown.",
+    "col": {
+      "time": "Time",
+      "number": "Sale no.",
+      "customer": "Customer",
+      "items": "Items",
+      "pieces": "Quantity",
+      "seller": "Cashier",
+      "total": "Total"
+    },
+    "detail": {
+      "title": "Sale {number}",
+      "items": "Items",
+      "payments": "Payments"
+    },
+    "andMore": "{name} and {count} more",
+    "summary": "{count} sales · {amount}"
   }
 }
