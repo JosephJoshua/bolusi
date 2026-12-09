@@ -113,7 +113,7 @@ async function pushServisan(
   seed: number,
   claim?: string,
   more: (at: {
-    onTicket: typeof onTicketOf;
+    onTicket: ReturnType<typeof onTicketOf>;
     document: object;
     id: (n: number) => string;
   }) => OpSpec[] = () => [],
