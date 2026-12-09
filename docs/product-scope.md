@@ -1156,7 +1156,11 @@ Agreed with the owner on 2026-12-09.
 - **BPJS and PPh 21** are optional per business, off unless the owner turns them on.
   BPJS: per employee programmes, the worker's share held back in Bayar gaji, the
   store's share a cost, official rates filled in and editable, and the month's total
-  to pay shown (Bolusi does not pay it). PPh 21: each person's PTKP status, the
+  to pay shown (Bolusi does not pay it). Built: the main owner turns it on for the
+  business ("Atur BPJS" in Gaji, its own permission); each person's programmes and an
+  optional reported wage sit in "Atur gaji"; the payout records the worker's share
+  held and the store's share; the owner records the actual BPJS payment in Kas as a
+  cost. PPh 21: each person's PTKP status, the
   monthly withholding from the TER table, the yearly total for the A1 slip; no
   e-Bupot filing.
 

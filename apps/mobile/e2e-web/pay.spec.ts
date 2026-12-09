@@ -137,6 +137,36 @@ test('an owner sets the store commission', async ({ page }) => {
   await shoot(page, '10c-siti-sales');
 });
 
+test('the main owner turns BPJS on, and Bayar gaji holds the worker’s share back', async ({
+  page,
+}) => {
+  await openPay(page, 'owner');
+  await expect(page.getByTestId('pay.list.bpjs')).toHaveText('BPJS tidak aktif');
+  await tap(page, 'pay.list.bpjs.set');
+  await expect(page.getByTestId('pay.bpjs')).toBeVisible();
+  await tap(page, 'pay.bpjs.on');
+  await expect(page.getByTestId('pay.bpjs.kesehatan.worker.field').first()).toHaveValue('1');
+  await shoot(page, '19-bpjs');
+  await page.getByTestId('pay.bpjs.jkm').scrollIntoViewIfNeeded();
+  await shoot(page, '19b-bpjs-end');
+  await tap(page, 'pay.bpjs.primary');
+  await expect(page.getByTestId('pay.list.bpjs')).toContainText('Setor BPJS bulan ini');
+  await shoot(page, '20-list-bpjs');
+
+  // Siti is in every programme: her month shows what is held back and the store's share.
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.bpjs')).toBeVisible();
+  await shoot(page, '21-siti-bpjs');
+  await tap(page, 'pay.person.setTerms');
+  await expect(page.getByTestId('pay.terms.bpjs')).toBeVisible();
+  await page.getByTestId('pay.terms.bpjs').scrollIntoViewIfNeeded();
+  await shoot(page, '22-terms-bpjs');
+  await tap(page, 'pay.terms.back');
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout.bpjs')).toBeVisible();
+  await shoot(page, '23-payout-bpjs');
+});
+
 test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await openPay(page, 'manager');
   await shoot(page, '11-manager-list');

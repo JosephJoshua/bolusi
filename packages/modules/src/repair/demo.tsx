@@ -258,7 +258,8 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(M).filter(
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
-      ...Object.values(PAY_PERMISSION),
+      // BPJS for the business is the business owner's alone.
+      ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],

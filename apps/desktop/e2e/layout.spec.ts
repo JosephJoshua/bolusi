@@ -689,6 +689,21 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
     await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
     await check(`gaji-sales-${size}`);
+    // BPJS: the main owner turns it on for the business, then Siti's month holds her share back.
+    await page.getByTestId('pay.desk.setBpjs').click();
+    await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
+    await page.getByTestId('pay.desk.bpjs.on').click();
+    await check(`gaji-bpjs-${size}`);
+    await page.getByTestId('pay.desk.bpjs.submit').click();
+    await expect(page.getByTestId('pay.desk.bpjs')).toHaveCount(0);
+    await expect(page.getByTestId('pay.desk.person.bpjs')).toBeVisible();
+    await page.getByTestId('pay.desk.person.bpjs').scrollIntoViewIfNeeded();
+    await check(`gaji-person-bpjs-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await expect(page.getByTestId('pay.desk.terms.bpjs')).toBeVisible();
+    await check(`gaji-terms-bpjs-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
     // Someone who left: marked beside their name in the table and the open pane, terms not set.
     await expect(page.getByTestId('pay.desk.table.former.u-yohan')).toBeVisible();
     await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();
