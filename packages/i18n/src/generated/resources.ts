@@ -1281,6 +1281,8 @@ const source = {
           rusakPieces: 'Stok rusak',
           stockLoss: 'Nilai selisih',
           lastMoved: 'Lama tidak keluar',
+          record: 'Catatan',
+          when: 'Waktu',
         },
         table: {
           stores: 'Per toko',
@@ -1295,6 +1297,7 @@ const source = {
           stockStores: 'Stok per toko',
           stockLosses: 'Selisih stok',
           slowItems: 'Barang lama tidak keluar',
+          records: 'Catatan',
         },
         row: {
           total: 'Total',
@@ -1308,6 +1311,7 @@ const source = {
           others: 'Barang lainnya',
           noTechnician: 'Belum ada teknisi',
           noCategory: 'Tanpa kategori',
+          record: { payment: 'Pembayaran', cashCount: 'Hitung kas', kas: 'Catatan Kas' },
         },
         empty: 'Belum ada angka yang dapat Anda lihat di laporan ini.',
         emptyTable: 'Tidak ada.',
@@ -1317,6 +1321,11 @@ const source = {
           unavailable: 'Laporan belum dapat dibuka. Coba lagi.',
         },
         noFigure: 'Tidak dapat Anda lihat',
+        detail: 'Keterangan',
+        recordsCount: '{count} catatan',
+        recordsCut: 'Hanya {count} catatan terbaru yang ditampilkan.',
+        recordsEmpty: 'Tidak ada catatan.',
+        openRecords: 'Lihat catatan',
       },
     },
     sync: {
@@ -2823,6 +2832,8 @@ export const resources = {
             rusakPieces: 'Damaged stock',
             stockLoss: 'Difference value',
             lastMoved: 'Not out for',
+            record: 'Record',
+            when: 'Time',
           },
           table: {
             stores: 'By store',
@@ -2837,6 +2848,7 @@ export const resources = {
             stockStores: 'Stock per store',
             stockLosses: 'Stock differences',
             slowItems: 'Slow parts',
+            records: 'Records',
           },
           row: {
             total: 'Total',
@@ -2850,6 +2862,7 @@ export const resources = {
             others: 'Other items',
             noTechnician: 'No technician yet',
             noCategory: 'No category',
+            record: { payment: 'Payment', cashCount: 'Cash count', kas: 'Kas record' },
           },
           empty: 'There are no figures you can see in this report yet.',
           emptyTable: 'None.',
@@ -2859,6 +2872,11 @@ export const resources = {
             unavailable: 'The report cannot be opened yet. Try again.',
           },
           noFigure: 'Not visible to you',
+          detail: 'Details',
+          recordsCount: '{count} records',
+          recordsCut: 'Only the latest {count} records are shown.',
+          recordsEmpty: 'No records.',
+          openRecords: 'See records',
         },
       },
       sync: {

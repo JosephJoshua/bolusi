@@ -116,7 +116,15 @@ export {
   type SavedFile,
 } from './download.js';
 export { useAsk, type AskState } from './ask.js';
-export { reportDownload, useReport, type Report, type ReportSheetTable } from './reports.js';
+export {
+  reportDownload,
+  useReport,
+  useReportRecords,
+  type RecordsState,
+  type Report,
+  type ReportRecords,
+  type ReportSheetTable,
+} from './reports.js';
 export {
   useChat,
   useChatHistory,

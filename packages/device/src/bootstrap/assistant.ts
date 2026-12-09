@@ -8,6 +8,7 @@ import {
   type ChartSpec,
   type OverviewPeriod,
   type ReportId,
+  type ReportOpen,
 } from '@bolusi/schemas';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
@@ -142,6 +143,8 @@ export interface OverviewControls {
     report: ReportId,
     range: { readonly from: string; readonly to: string },
     storeId: string | null,
+    /** The records behind one figure instead (one `records` table); null for the report. */
+    open: ReportOpen | null,
   ) => Promise<ReportOutcome>;
 }
 
@@ -278,9 +281,14 @@ export const NO_AI_PARTS: Pick<AssistantControls, 'latestSummary' | 'charts' | '
 export function reportLoader(
   controls: OverviewControls,
   now: () => number = Date.now,
-): (report: ReportId, period: string, storeId: string | null) => Promise<ReportOutcome> {
-  return (report, period, storeId) =>
-    controls.report(report, reportRange(reportPeriodOf(period), storeDayOf(now())), storeId);
+): (
+  report: ReportId,
+  period: string,
+  storeId: string | null,
+  open?: ReportOpen | null,
+) => Promise<ReportOutcome> {
+  return (report, period, storeId, open = null) =>
+    controls.report(report, reportRange(reportPeriodOf(period), storeDayOf(now())), storeId, open);
 }
 
 export function createOverviewControls(deps: {
@@ -299,12 +307,17 @@ export function createOverviewControls(deps: {
         ? { kind: 'listed', overview: overviewModel(outcome.res, period), at: Date.now() }
         : outcome;
     },
-    report: async (report, range, storeId) => {
+    report: async (report, range, storeId, open) => {
       const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
       if (actingUserId === null) return { kind: 'denied' };
       const outcome = await deps.charts.report({
         actingUserId,
-        req: { report, ...range, ...(storeId === null ? {} : { storeId }) },
+        req: {
+          report,
+          ...range,
+          ...(storeId === null ? {} : { storeId }),
+          ...(open === null ? {} : { open }),
+        },
       });
       return outcome.kind === 'listed'
         ? { kind: 'listed', overview: reportModel(outcome.res), at: Date.now() }

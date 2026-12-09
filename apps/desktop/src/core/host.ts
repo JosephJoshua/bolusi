@@ -138,6 +138,7 @@ import {
   type QrisChargeBody,
   type ReceiptCategoryChoice,
   type VideoMime,
+  type ReportOpen,
 } from '@bolusi/schemas';
 
 import type { Handlers } from '../main/rpc.js';
@@ -1293,7 +1294,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       report: ReportId,
       range: { readonly from: string; readonly to: string },
       storeId: string | null,
-    ) => overviewFor(userId).report(report, range, storeId),
+      open: ReportOpen | null,
+    ) => overviewFor(userId).report(report, range, storeId, open),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.

@@ -729,12 +729,24 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-table-items-i1').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-items-i1')).toContainText('Terjual');
   await check(page, 'screens', 'reports-sales-rows');
+  // A part's line opens the sales behind it, newest first.
+  await page.getByTestId('reports-table-items-i1').click();
+  await expect(page.getByTestId('reports-records')).toContainText('J-4410');
+  await check(page, 'screens', 'reports-records');
+  await page.getByTestId('reports-records.close').click();
+  await expect(page.getByTestId('reports-records')).toHaveCount(0);
 
   // Kontrol staf: each person on one line, only what they did.
   await page.getByTestId('beranda-sections').getByText('Staf').click();
   await page.getByTestId('reports-table-staff-t1').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-staff-t1')).toContainText('Ke Rusak');
   await check(page, 'screens', 'reports-staff-rows');
+  // A person's line opens what they did, one figure at a time.
+  await page.getByTestId('reports-table-staff-t1').click();
+  await expect(page.getByTestId('reports-records-figures')).toBeVisible();
+  await expect(page.getByTestId('reports-records')).toContainText('K-01290');
+  await check(page, 'screens', 'reports-records-staff');
+  await page.getByTestId('reports-records.close').click();
 
   // Stok: the parts that sat longest, with how long.
   await page.getByTestId('beranda-sections').getByText('Stok').click();
