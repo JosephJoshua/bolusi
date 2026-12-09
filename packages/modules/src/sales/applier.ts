@@ -1,7 +1,8 @@
 // The `sales` projection appliers and table manifests. The category list is one entity, the
 // business, saved whole: a category left out of a save is archived, never deleted, so a customer's
 // history still names it. A customer's category and bon limit are history, one row per change keyed
-// by the op. Appliers stay total: the rules refuse what must not be recorded.
+// by the op, and so is every sell price set, so a sale is judged at the prices of its own time.
+// Appliers stay total: the rules refuse what must not be recorded.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
 import {
@@ -102,6 +103,39 @@ export const salesStorePricesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesPriceHistoryTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    price: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id', 'category_id'],
+  entityType: SALES_PRICES_ENTITY,
+  entityIdColumn: 'item_id',
+  projectionVersion: 1,
+};
+
+export const salesStorePriceHistoryTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    price: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id', 'item_id', 'category_id'],
+  entityType: SALES_STORE_PRICES_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
 export const salesSalesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -137,6 +171,22 @@ export const salesSaleLinesTable: ProjectionTableManifest = {
   primaryKey: ['sale_id', 'item_id'],
   entityType: SALES_SALE_ENTITY,
   entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesCheckoutsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    sale_number: 'text',
+    total: 'integer',
+    opened_by: 'text',
+    opened_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_SALE_ENTITY,
+  entityIdColumn: 'id',
   projectionVersion: 1,
 };
 
@@ -230,20 +280,17 @@ export const customerBonLimitSetApplier: Applier = async (db, op) => {
     .execute();
 };
 
-/** The item's prices on the business's list: each one listed is set, or cleared when null. */
+/**
+ * The item's prices on the business's list: each one listed is set, or cleared when null, from the
+ * op's time on. The price now is the latest in the history, whatever order the ops fold in.
+ */
 export const pricesSetApplier: Applier = async (db, op) => {
   const { prices } = payloadOf<PricesSetPayload>(op);
   for (const { categoryId, price } of prices) {
     await db
-      .deleteFrom('salesPrices')
-      .where('tenantId', '=', op.tenantId)
-      .where('itemId', '=', op.entityId)
-      .where('categoryId', '=', categoryId)
-      .execute();
-    if (price === null) continue;
-    await db
-      .insertInto('salesPrices')
+      .insertInto('salesPriceHistory')
       .values({
+        id: op.id,
         tenantId: op.tenantId,
         itemId: op.entityId,
         categoryId,
@@ -252,10 +299,41 @@ export const pricesSetApplier: Applier = async (db, op) => {
         setAt: op.timestamp,
       })
       .execute();
+    const latest = await db
+      .selectFrom('salesPriceHistory')
+      .select(['price', 'setBy', 'setAt'])
+      .where('tenantId', '=', op.tenantId)
+      .where('itemId', '=', op.entityId)
+      .where('categoryId', '=', categoryId)
+      .orderBy('setAt', 'desc')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    await db
+      .deleteFrom('salesPrices')
+      .where('tenantId', '=', op.tenantId)
+      .where('itemId', '=', op.entityId)
+      .where('categoryId', '=', categoryId)
+      .execute();
+    if (latest.price === null) continue;
+    await db
+      .insertInto('salesPrices')
+      .values({
+        tenantId: op.tenantId,
+        itemId: op.entityId,
+        categoryId,
+        price: Number(latest.price),
+        setBy: latest.setBy,
+        setAt: Number(latest.setAt),
+      })
+      .execute();
   }
 };
 
-/** This store's own prices: each one listed is set, or back to the list's when null. */
+/**
+ * This store's own prices: each one listed is set, or back to the list's when null, from the op's
+ * time on. The price now is the latest in the history, as for the list.
+ */
 export const storePricesSetApplier: Applier = async (db, op) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   const storeId = storeOf(op);
@@ -263,16 +341,9 @@ export const storePricesSetApplier: Applier = async (db, op) => {
   if (op.entityId !== storeId) return;
   for (const { itemId, categoryId, price } of prices) {
     await db
-      .deleteFrom('salesStorePrices')
-      .where('tenantId', '=', op.tenantId)
-      .where('storeId', '=', storeId)
-      .where('itemId', '=', itemId)
-      .where('categoryId', '=', categoryId)
-      .execute();
-    if (price === null) continue;
-    await db
-      .insertInto('salesStorePrices')
+      .insertInto('salesStorePriceHistory')
       .values({
+        id: op.id,
         tenantId: op.tenantId,
         storeId,
         itemId,
@@ -280,6 +351,37 @@ export const storePricesSetApplier: Applier = async (db, op) => {
         price,
         setBy: op.userId,
         setAt: op.timestamp,
+      })
+      .execute();
+    const latest = await db
+      .selectFrom('salesStorePriceHistory')
+      .select(['price', 'setBy', 'setAt'])
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', storeId)
+      .where('itemId', '=', itemId)
+      .where('categoryId', '=', categoryId)
+      .orderBy('setAt', 'desc')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    await db
+      .deleteFrom('salesStorePrices')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', storeId)
+      .where('itemId', '=', itemId)
+      .where('categoryId', '=', categoryId)
+      .execute();
+    if (latest.price === null) continue;
+    await db
+      .insertInto('salesStorePrices')
+      .values({
+        tenantId: op.tenantId,
+        storeId,
+        itemId,
+        categoryId,
+        price: Number(latest.price),
+        setBy: latest.setBy,
+        setAt: Number(latest.setAt),
       })
       .execute();
   }

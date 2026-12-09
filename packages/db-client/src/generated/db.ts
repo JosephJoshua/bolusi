@@ -1138,6 +1138,16 @@ export interface SalesPriceCategories {
   updatedBy: string;
 }
 
+export interface SalesPriceHistory {
+  categoryId: string;
+  id: string;
+  itemId: string;
+  price: number | null;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesPrices {
   categoryId: string;
   itemId: string;
@@ -1171,6 +1181,17 @@ export interface SalesSales {
   storeId: string;
   tenantId: string;
   total: number;
+}
+
+export interface SalesStorePriceHistory {
+  categoryId: string;
+  id: string;
+  itemId: string;
+  price: number | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface SalesStorePrices {
@@ -1338,9 +1359,11 @@ export interface DB {
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;
+  salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;
   salesSaleLines: SalesSaleLines;
   salesSales: SalesSales;
+  salesStorePriceHistory: SalesStorePriceHistory;
   salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
   syncState: SyncState;

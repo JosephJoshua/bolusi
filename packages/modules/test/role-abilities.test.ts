@@ -62,6 +62,20 @@ test('switching one on brings what it needs; off takes down what needs it', () =
   expect([...noView]).toStrictEqual([]);
 });
 
+test('selling brings taking money and seeing stock: a sale records both', () => {
+  const sell = toggleAbility(new Set(), 'salesSell', true);
+  expect([...sell].sort()).toStrictEqual([
+    'moneyReceive',
+    'moneyView',
+    'salesSell',
+    'salesView',
+    'stockView',
+  ]);
+  expect(toggleAbility(sell, 'moneyReceive', false).has('salesSell')).toBe(false);
+  expect(toggleAbility(sell, 'stockView', false).has('salesSell')).toBe(false);
+  expect(normalizeRolePermissions(['sales.read', 'sales.sell'])).toBeNull();
+});
+
 describe('what the server takes', () => {
   test('a list the switches make, base included', () => {
     const list = permissionsFor(new Set(['repairView', 'repairWork']));
