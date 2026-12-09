@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { ta } from '../approvals/i18n.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
-import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, type RepairOutcome } from './constants.js';
+import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
 import { asksApproval, askedBecauseKey, cancelRefund } from './flows.js';
 import { tn } from './i18n.js';
 import { cancelConsequenceKey } from './labels.js';
@@ -16,8 +16,8 @@ import { useCancelFees, useRepairRuntime } from './runtime.js';
 
 export interface CancelTicketFacts {
   readonly ticketId: string;
-  /** Where the servisan stands: a repaired phone is cancelled down from its price. */
-  readonly outcome: RepairOutcome;
+  /** Whether it was finished (`finishedRepair`): it is then cancelled down from its price. */
+  readonly finished: boolean;
   readonly workStarted: boolean;
   /** The agreed repair price, which the store's fee never goes above. */
   readonly price: number;
@@ -56,7 +56,7 @@ export function useCancelTicket(
         )
       : null;
   const basis: CancelBasis | null =
-    standard === null ? null : { standard, cancelledFrom: facts.outcome, quoteTotal: facts.price };
+    standard === null ? null : { standard, finished: facts.finished, quoteTotal: facts.price };
   const charged = changing ? fee : standard;
   const changed = standard !== null && charged !== null && charged !== standard;
   const complete = charged !== null && reason.trim() !== '';

@@ -12,6 +12,7 @@ import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/mo
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
+import type { ReportReq } from '@bolusi/schemas';
 import {
   AiUsageRes,
   AskEvent,
@@ -19,6 +20,7 @@ import {
   type AskStep,
   ChartsRes,
   OverviewRes,
+  ReportRes,
   type OverviewReq,
   ConversationRes,
   ConversationsRes,
@@ -422,6 +424,13 @@ export interface ChartsPort {
   }): Promise<
     { readonly kind: 'listed'; readonly res: OverviewRes } | { readonly kind: ChartsFailure }
   >;
+  /** A Laporan report for a period, counted now. */
+  report(input: {
+    readonly actingUserId: string;
+    readonly req: ReportReq;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: ReportRes } | { readonly kind: ChartsFailure }
+  >;
   /** A store day's evening summary, counted now, for Beranda's card. */
   summary(input: {
     readonly actingUserId: string;
@@ -501,6 +510,16 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = OverviewRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    report: async ({ actingUserId, req }) => {
+      const response = await personCall(config, actingUserId, '/reports', {
+        method: 'POST',
+        body: JSON.stringify(req),
+      });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = ReportRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
     summary: async ({ actingUserId, day }) => {

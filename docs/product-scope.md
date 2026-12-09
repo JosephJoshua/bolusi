@@ -1067,11 +1067,12 @@ checked by the server, and the whole sale works offline.
   phone number already on the list picks that customer. A QRIS line on a method connected to
   Xendit is paid by its QR: the cart is opened on the server first under the number its sale
   will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
-  once the payment arrives, the QR counted. "Tahan" sets a cart aside on the device (up to 20)
-  while the next customer is served; anyone signed in on that device carries on with it, and
-  the cart in hand and the held ones survive a lock, a user switch and a restart. A cart with
-  an open QR cannot be held until the QR is paid or cancelled. Still to come: receipts,
-  discounts, bon, Batalkan penjualan and returns.
+  once the payment arrives, the QR counted. A cart whose QR was paid twice (a cancelled QR paid
+  anyway) is rung up as it was opened, and the extra shows in Kas as Lebih bayar to give back.
+  "Tahan" sets a cart aside on the device (up to 20) while the next customer is served; anyone
+  signed in on that device carries on with it, and the cart in hand and the held ones survive a
+  lock, a user switch and a restart. A cart with an open QR cannot be held until the QR is paid
+  or cancelled. Still to come: receipts, discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1149,6 +1150,32 @@ Agreed with the owner on 2026-12-09.
   to pay shown (Bolusi does not pay it). PPh 21: each person's PTKP status, the
   monthly withholding from the TER table, the yearly total for the A1 slip; no
   e-Bupot filing.
+
+## Laporan and Pembukuan (2026-12-09)
+
+Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the
+server from what the stores already record, never kept on a device.
+
+- Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
+  and kategori; Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
+  differences, stock corrections per person); Stok (value, slow movers, losses); Uang (payment method
+  mix, Bayar nanti still owed and supplier debt by age). Any period beside the one before; every
+  figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.
+  Reports need internet.
+- One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
+  modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim
+  margin.
+- What the stores do not record is entered through guided forms, never debit or credit: opening
+  balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
+  taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca
+  saldo) with its Excel file; there are no free-form journal entries.
+- Tutup bulan: from the 5th of the next month the owner closes a month with the approval PIN and its
+  figures stay fixed. A later record for a closed month lands in the next open month as "Koreksi
+  bulan lalu". Reopening needs the PIN and is logged.
+- Tax is optional and off by default. The owner sets the business form (perorangan, CV or PT) and
+  whether it is PKP. Omzet dan PPh final gives the month's 0.5% (PP 20/2026 made it permanent for
+  individuals) with an Excel file; PPN and e-Faktur only when PKP. Sales commission and BPJS stay
+  optional as well.
 
 ## Blocking a lost device (2026-11-25)
 

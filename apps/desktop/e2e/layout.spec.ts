@@ -362,6 +362,18 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.customers.pane')).toContainText(
       'Yakobus Mandowen Rumbiak',
     );
+    // Laporan beside Beranda: each store beside the period before, then money by method and age.
+    await page.getByTestId('nav.reports').click();
+    await page.getByTestId('desktop.reports.table.stores').waitFor();
+    await expect(page.getByTestId('desktop.reports.table.stores.download')).toBeVisible();
+    await check(`reports-stores-${size}`);
+    await page.getByRole('tab', { name: 'Uang' }).click();
+    await page.getByTestId('desktop.reports.table.suppliers').waitFor();
+    await check(`reports-money-${size}`);
+    await page.getByTestId('desktop.reports.month').click();
+    await page.getByRole('menuitem', { name: 'Oktober 2026' }).click();
+    await expect(page.getByTestId('desktop.reports.range')).toContainText('Oktober');
+    await check(`reports-month-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();

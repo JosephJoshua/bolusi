@@ -1121,6 +1121,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: { name: 'Yohanis Wenda', phone: '081234567890' },
     },
+    {
+      type: 'repair.customer_edited',
+      entityType: 'repair_customer',
+      entityId: customer,
+      payload: { name: 'Yohanis Wenda Kogoya', phone: '081234567890' },
+    },
     // sales: the business's price categories, then the customer at Reseller with their own bon
     // limit
     {

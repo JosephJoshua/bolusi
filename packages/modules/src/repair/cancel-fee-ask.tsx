@@ -12,7 +12,7 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { ta } from '../approvals/i18n.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
-import { askedBecauseKey, discountsStanding, reopenTarget } from './flows.js';
+import { askedBecauseKey, discountsStanding, finishedRepair } from './flows.js';
 import { tn } from './i18n.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
@@ -26,7 +26,7 @@ import { useCancelFees, useRepairQuery, useRepairRuntime } from './runtime.js';
 
 export type CancelFeeTicket = Pick<
   TicketDetailRow,
-  'id' | 'workStarted' | 'claimOfTicketId' | 'quoteLines' | 'quoteTotal' | 'events'
+  'id' | 'outcome' | 'workStarted' | 'claimOfTicketId' | 'quoteLines' | 'quoteTotal' | 'events'
 >;
 
 /** Where a fee change stands against a limit, from what the servisan's money says now. */
@@ -111,7 +111,7 @@ export function useCancelFeeAsk(
           },
           {
             standard: fees.status === 'ready' ? standardCancelFee(ticket, fees.data) : 0,
-            cancelledFrom: reopenTarget(ticket),
+            finished: finishedRepair(ticket),
             quoteTotal: ticket.quoteTotal,
           },
         );

@@ -38,6 +38,8 @@ export const SALES_TABLE = {
   customerBonLimits: 'sales_customer_bon_limits',
   prices: 'sales_prices',
   storePrices: 'sales_store_prices',
+  priceHistory: 'sales_price_history',
+  storePriceHistory: 'sales_store_price_history',
   sales: 'sales_sales',
   saleLines: 'sales_sale_lines',
   checkouts: 'sales_checkouts',

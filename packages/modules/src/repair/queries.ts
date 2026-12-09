@@ -1286,24 +1286,22 @@ export function standardCancelFee(
 }
 
 /**
- * What a cancel's fee is measured from against a limited role's limit. A finished (repaired) phone
- * was to be paid its price, so a fee below that price is a drop as much as one below the store's
+ * What a cancel's fee is measured from against a limited role's limit. A finished phone was to
+ * be paid its price, so a fee below that price is a drop as much as one below the store's
  * fee on unfinished work: cancelling a finished repair at the fee must not send it home cheaper for
  * free.
  */
 export interface CancelBasis {
   /** The store's fee for this servisan now. */
   readonly standard: number;
-  /** Where the servisan stood when cancelled (before its latest cancel, once cancelled). */
-  readonly cancelledFrom: RepairOutcome;
+  /** Whether it was finished (`finishedRepair`), even if its work was reopened since. */
+  readonly finished: boolean;
   readonly quoteTotal: number;
 }
 
-/** The bill a cancel's fee drops from: a repaired phone's price, else the store's fee. */
+/** The bill a cancel's fee drops from: a finished phone's price, else the store's fee. */
 export function cancelBase(basis: CancelBasis): number {
-  return basis.cancelledFrom === 'repaired'
-    ? Math.max(basis.standard, basis.quoteTotal)
-    : basis.standard;
+  return basis.finished ? Math.max(basis.standard, basis.quoteTotal) : basis.standard;
 }
 
 /**
@@ -1319,7 +1317,7 @@ export function cancelDrop(basis: CancelBasis, fee: number, discounts: number): 
 
 /**
  * How far below the store's fee a limited role may cut a cancel's fee without asking, or null when
- * it is not limited or has no room (any cut is then asked, and the step says so). A repaired phone
+ * it is not limited or has no room (any cut is then asked, and the step says so). A finished phone
  * cancelled at the store's fee already uses its price less that fee.
  */
 export function cancelRoom(

@@ -354,6 +354,8 @@ export const REPAIR_CONFLICT_KEY = {
   belowList: 'repair_ticket.below_list',
   /** Not two devices: the server flags a priced servisan finished with no repair type. */
   noRepairType: 'repair_ticket.no_repair_type',
+  /** Not two devices: the server flags a cancel charging less than its record shows. */
+  cancelFeeLow: 'repair_ticket.cancel_fee_low',
   /** Not two devices: the server flags an accessory taken off intake's list. */
   accessoryRemoved: 'repair_ticket.accessory_removed',
 } as const;

@@ -1,0 +1,114 @@
+// Laporan as both apps draw it: the periods offered, each figure in words beside the period before.
+import { comparedPeriod } from '@bolusi/schemas';
+import { expect, test } from 'vitest';
+
+import { demoReport } from './demo.js';
+import {
+  reportModel,
+  reportMonths,
+  reportPeriodKey,
+  reportPeriodOf,
+  reportRange,
+  reportRangeText,
+} from './model.js';
+
+test('each quick period and a picked month cover store days up to today', () => {
+  const today = '2026-12-09';
+  const range = (key: string) => reportRange(reportPeriodOf(key), today);
+  expect(range('thisMonth')).toStrictEqual({ from: '2026-12-01', to: '2026-12-09' });
+  expect(range('lastMonth')).toStrictEqual({ from: '2026-11-01', to: '2026-11-30' });
+  expect(range('last7')).toStrictEqual({ from: '2026-12-03', to: '2026-12-09' });
+  expect(range('thisYear')).toStrictEqual({ from: '2026-01-01', to: '2026-12-09' });
+  expect(range('month:2026-02')).toStrictEqual({ from: '2026-02-01', to: '2026-02-28' });
+  // This month picked by name still stops at today.
+  expect(range(reportPeriodKey({ kind: 'month', month: '2026-12' }))).toStrictEqual({
+    from: '2026-12-01',
+    to: '2026-12-09',
+  });
+  // January's last month is last year's December.
+  expect(reportRange({ kind: 'preset', preset: 'lastMonth' }, '2026-01-15')).toStrictEqual({
+    from: '2025-12-01',
+    to: '2025-12-31',
+  });
+  const months = reportMonths(today);
+  // This month is "Bulan ini"; the picker offers the twelve before it.
+  expect(months).toHaveLength(12);
+  expect(months[0]).toStrictEqual({ month: '2026-11', label: 'November 2026' });
+  expect(months[11]!.month).toBe('2025-12');
+});
+
+test('a period is compared with the same days a month or a year back, else the days before', () => {
+  expect(comparedPeriod('2026-12-01', '2026-12-09')).toStrictEqual({
+    from: '2026-11-01',
+    to: '2026-11-09',
+  });
+  // A whole month beside the whole month before, 31 days or 30 or 28.
+  expect(comparedPeriod('2026-10-01', '2026-10-31')).toStrictEqual({
+    from: '2026-09-01',
+    to: '2026-09-30',
+  });
+  expect(comparedPeriod('2026-09-01', '2026-09-30')).toStrictEqual({
+    from: '2026-08-01',
+    to: '2026-08-31',
+  });
+  expect(comparedPeriod('2026-03-01', '2026-03-31')).toStrictEqual({
+    from: '2026-02-01',
+    to: '2026-02-28',
+  });
+  expect(comparedPeriod('2026-03-01', '2026-03-30')).toStrictEqual({
+    from: '2026-02-01',
+    to: '2026-02-28',
+  });
+  expect(comparedPeriod('2026-01-01', '2026-12-09')).toStrictEqual({
+    from: '2025-01-01',
+    to: '2025-12-09',
+  });
+  expect(comparedPeriod('2026-12-03', '2026-12-09')).toStrictEqual({
+    from: '2026-11-26',
+    to: '2026-12-02',
+  });
+});
+
+test('a range reads as days of one month, of one year, or across years', () => {
+  expect(reportRangeText('2026-11-01', '2026-11-30')).toBe('1\u2060–\u206030 November 2026');
+  expect(reportRangeText('2026-01-01', '2026-12-09')).toBe('1 Januari\u2060–\u20609 Desember 2026');
+  expect(reportRangeText('2025-12-31', '2026-01-01')).toBe(
+    '31 Desember 2025\u2060–\u20601 Januari 2026',
+  );
+});
+
+test('figures read in rupiah, shares and counts, each with how it moved', () => {
+  const model = reportModel(
+    demoReport('stores', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  expect(model.range).toBe('1\u2060–\u206030 November 2026');
+  expect(model.compared).toBe('Dibandingkan dengan 1\u2060–\u206031 Oktober 2026');
+  const [table] = model.tables;
+  expect(table!.title).toBe('Per toko');
+  expect(table!.label.header).toBe('Toko');
+  expect(table!.columns.map((column) => column.header)).toStrictEqual([
+    'Uang masuk',
+    'Pendapatan',
+    'Laba',
+    'Margin',
+    'Servisan selesai',
+    'Selisih kas',
+  ]);
+  const abepura = table!.rows.find((row) => row.label === 'Toko Abepura')!;
+  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 48.350.000', change: '▲\u00a010%' });
+  // A share moves by points; a shortfall keeps its sign.
+  expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
+  expect(abepura.cells[3]!.change).toMatch(/^▼\u00a0[\d,]+\u00a0poin$/);
+  expect(abepura.cells[5]).toMatchObject({ text: '\u2212Rp 35.000', change: '▼\u00a0Rp 35.000' });
+  expect(table!.total!.label).toBe('Total');
+
+  const money = reportModel(
+    demoReport('money', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  const [methods, owed] = money.tables;
+  expect(methods!.rows.map((row) => row.label)).toStrictEqual(['Tunai', 'QRIS', 'EDC', 'Transfer']);
+  // What is still owed stood at the end of the period, and is not compared.
+  expect(owed!.asOf).toBe('Per 30 November 2026');
+  expect(owed!.rows[0]).toMatchObject({ label: '0–30 hari' });
+  expect(owed!.rows[0]!.cells.every((cell) => cell.change === null)).toBe(true);
+});

@@ -78,8 +78,11 @@ export function PinEntry({
   // right, so the whole pad fits a short landscape screen without scrolling.
   const sideBySide =
     person !== undefined && viewport.widthClass !== 'compact' && viewport.width > viewport.height;
+  // A short screen at a large font (a 360 x 640 phone, or 1.3x text): the big avatar and roomy keys
+  // would push 0 and backspace below the bottom edge, so the person is one line and the keys close up.
+  const tight = !sideBySide && viewport.height / viewport.textScale < TIGHT_HEIGHT;
   const who =
-    person === undefined ? null : personSize === 'compact' ? (
+    person === undefined ? null : personSize === 'compact' || tight ? (
       <PinPersonLine person={person} testID={`${testID}-person`} />
     ) : (
       <PinPerson person={person} testID={`${testID}-person`} />
@@ -121,6 +124,7 @@ export function PinEntry({
       message={message}
       entryLabel={prompt}
       backspaceLabel={backspaceLabel}
+      dense={tight}
       testID={`${testID}-pad`}
     />
   );
@@ -179,6 +183,9 @@ function PinPersonLine({
     </View>
   );
 }
+
+/** Screen height (dp, divided by the font scale) under which the hero person and full keys do not fit. */
+const TIGHT_HEIGHT = 640;
 
 const styles = StyleSheet.create({
   root: { alignItems: 'center', paddingTop: space.md },

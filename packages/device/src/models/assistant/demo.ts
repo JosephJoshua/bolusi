@@ -14,6 +14,8 @@ import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 import { savedCharts } from './charts.js';
 import { demoOverview } from './demo-overview.js';
 import { overviewModel } from './overview.js';
+import { demoReport } from '../reports/demo.js';
+import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
   assistantConversations,
@@ -621,6 +623,14 @@ export function createDemoAssistantControls({
       return {
         kind: 'listed',
         overview: overviewModel(demoOverview(period, storeId), period),
+        at: Date.now(),
+      };
+    },
+    report: async (report, range, storeId) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return {
+        kind: 'listed',
+        overview: reportModel(demoReport(report, range, storeId, DEMO_TODAY)),
         at: Date.now(),
       };
     },

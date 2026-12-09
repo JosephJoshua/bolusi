@@ -52,6 +52,7 @@ import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import {
   REPAIR_ACCESSORY_REMOVED,
   REPAIR_BELOW_LIST,
+  REPAIR_CANCEL_FEE_LOW,
   REPAIR_NO_REPAIR_TYPE,
 } from './repair-conflicts.js';
 
@@ -181,6 +182,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_BELOW_LIST,
       REPAIR_ACCESSORY_REMOVED,
       REPAIR_NO_REPAIR_TYPE,
+      REPAIR_CANCEL_FEE_LOW,
       PURCHASING_ORDER_OVER,
     ],
     systemIdentity,

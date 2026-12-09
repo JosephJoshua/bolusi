@@ -1,0 +1,368 @@
+/**
+ * Laporan on the phone (docs/product-scope.md, "Laporan and Pembukuan"): Beranda's second section.
+ * Beranda's sections pick the report; chips pick the period and the store; then the report's tables, each
+ * figure with how it moved since the period before under it. A table of one or two figures reads as
+ * rows; a wider one as a block per row (the total first), its figures listed under its name and an
+ * empty one left out. Counted on the server as it opens and never kept on the device
+ * (permission-scoped sync): with no connection the screen says so and offers to try again. Owners
+ * share each table as an Excel file.
+ */
+import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/assistant';
+import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
+import {
+  REPORT_PERIODS,
+  reportMonths,
+  reportPeriodKey,
+  reportPeriodLabel,
+  type ReportModel,
+  type ReportRowModel,
+  type ReportTableModel,
+} from '@bolusi/device/models/reports/model';
+import { formatTime, t } from '@bolusi/i18n';
+import { reportDownload, useListDownload, useReport } from '@bolusi/modules/screen-kit';
+import { REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import {
+  ActionChip,
+  AmountRow,
+  AppShell,
+  Banner,
+  EmptyState,
+  ListRow,
+  LoadingState,
+  Rows,
+  Sheet,
+  Text,
+  SegmentedControl,
+  TextButton,
+  color,
+  space,
+  type,
+} from '@bolusi/ui';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+export interface ReportsScreenProps {
+  readonly controls: OverviewControls;
+  readonly syncChip: ReactNode;
+  readonly avatar: ReactNode;
+  /** Beranda's sections (`BerandaSections`), first on the page. */
+  readonly sections: ReactNode;
+  /** The report shown, picked in Beranda's sections. */
+  readonly report: ReportId;
+}
+
+export function ReportsScreen({
+  controls,
+  syncChip,
+  avatar,
+  sections,
+  report: shownReport,
+}: ReportsScreenProps): React.JSX.Element {
+  const load = useMemo(() => reportLoader(controls), [controls]);
+  const report = useReport<ReportModel, ReportId, ChartsFailure>(load, shownReport, 'thisMonth');
+  const [picking, setPicking] = useState<'period' | 'store' | null>(null);
+  const { setReport } = report;
+  useEffect(() => setReport(shownReport), [setReport, shownReport]);
+  const [stores, setStores] = useState<ReportModel['stores']>([]);
+  useEffect(() => {
+    if (report.storeId === null && report.state.kind === 'listed') {
+      setStores(report.state.overview.stores);
+    }
+  }, [report.state, report.storeId]);
+  const shown = 'overview' in report.state ? report.state.overview : report.state.last;
+  const failed =
+    report.state.kind === 'listed' || report.state.kind === 'loading' ? null : report.state.kind;
+  const months = reportMonths(storeDayOf(Date.now()));
+  return (
+    <AppShell
+      scrollable
+      title={t('auth.charts.title')}
+      syncChip={syncChip}
+      avatar={avatar}
+      banner={
+        failed === null ? undefined : (
+          <Banner
+            variant={failed === 'offline' ? 'warning' : 'danger'}
+            message={t(`auth.reports.failure.${failed}`)}
+            actionLabel={t('auth.charts.retry')}
+            onAction={report.reload}
+            testID="reports-failure"
+          />
+        )
+      }
+      overlay={
+        picking === 'period' ? (
+          <Sheet
+            title={t('auth.overview.periodLabel')}
+            closeLabel={t('core.action.close')}
+            onClose={() => setPicking(null)}
+            testID="reports-periods"
+          >
+            <Rows>
+              {[
+                ...REPORT_PERIODS.map((preset) => preset as string),
+                ...months.map((month) => reportPeriodKey({ kind: 'month', month: month.month })),
+              ].map((key) => (
+                <ListRow
+                  key={key}
+                  primaryText={reportPeriodLabel(key)}
+                  selected={report.period === key}
+                  onPress={() => {
+                    setPicking(null);
+                    report.setPeriod(key);
+                  }}
+                  testID={`reports-period-${key}`}
+                />
+              ))}
+            </Rows>
+          </Sheet>
+        ) : picking === 'store' ? (
+          <Sheet
+            title={t('auth.overview.storeLabel')}
+            closeLabel={t('core.action.close')}
+            onClose={() => setPicking(null)}
+            testID="reports-stores"
+          >
+            <Rows>
+              {[{ id: '', name: t('auth.overview.allStores') }, ...stores].map((store) => (
+                <ListRow
+                  key={store.id}
+                  primaryText={store.name}
+                  selected={(report.storeId ?? '') === store.id}
+                  onPress={() => {
+                    setPicking(null);
+                    report.setStoreId(store.id === '' ? null : store.id);
+                  }}
+                  testID={`reports-store-${store.id || 'all'}`}
+                />
+              ))}
+            </Rows>
+          </Sheet>
+        ) : null
+      }
+      testID="reports-screen"
+    >
+      <View style={styles.page}>
+        {sections}
+        <View style={styles.filters} testID="reports-filters">
+          <ActionChip
+            label={reportPeriodLabel(report.period)}
+            icon="calendar"
+            active={report.period !== 'thisMonth'}
+            onPress={() => setPicking('period')}
+            testID="reports-period"
+          />
+          {stores.length > 1 ? (
+            <ActionChip
+              label={
+                stores.find((store) => store.id === report.storeId)?.name ??
+                t('auth.overview.allStores')
+              }
+              icon="store"
+              active={report.storeId !== null}
+              onPress={() => setPicking('store')}
+              testID="reports-store"
+            />
+          ) : null}
+        </View>
+        {shown === null ? null : (
+          <View style={styles.rangeBlock} testID="reports-range">
+            <Text style={styles.range}>{shown.range}</Text>
+            <Text style={styles.compared}>{shown.compared}</Text>
+            {report.state.kind === 'listed' ? (
+              <Text style={styles.compared}>
+                {t('auth.overview.updated', { time: formatTime(report.state.at) })}
+              </Text>
+            ) : null}
+          </View>
+        )}
+        {shown === null ? (
+          report.state.kind === 'loading' ? (
+            <LoadingState variant="skeleton" testID="reports-loading" />
+          ) : null
+        ) : shown.tables.length === 0 ? (
+          <EmptyState title={t('auth.reports.empty')} testID="reports-empty" />
+        ) : (
+          <View style={[styles.tables, report.state.kind === 'loading' && styles.stale]}>
+            {shown.tables.map((table) => (
+              <ReportTable
+                key={`${shown.report}.${table.id}`}
+                table={table}
+                fileTitle={`${t(`auth.reports.report.${shown.report}`)} ${table.title} ${shown.range}`}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+    </AppShell>
+  );
+}
+
+function ReportTable({
+  table,
+  fileTitle,
+}: {
+  readonly table: ReportTableModel;
+  readonly fileTitle: string;
+}): React.JSX.Element {
+  const download = useListDownload(reportDownload(table, fileTitle), false);
+  const testID = `reports-table-${table.id}`;
+  const rows = table.total === null ? table.rows : [...table.rows, table.total];
+  return (
+    <View testID={testID}>
+      <View style={styles.tableHeader}>
+        <View style={styles.tableTitle}>
+          <Text style={styles.heading} accessibilityRole="header">
+            {table.title}
+          </Text>
+          {table.asOf === null ? null : <Text style={styles.compared}>{table.asOf}</Text>}
+        </View>
+        {download === null ? null : (
+          <TextButton
+            label={download.label}
+            onPress={download.start}
+            disabled={download.busy}
+            edge="end"
+            testID={`${testID}-download`}
+          />
+        )}
+      </View>
+      {table.rows.length === 0 ? (
+        <Text style={styles.compared}>{t('auth.reports.emptyTable')}</Text>
+      ) : table.columns.length <= 2 ? (
+        <Rows>
+          {rows.map((row) => (
+            <ShortRow
+              key={row.key || 'total'}
+              table={table}
+              row={row}
+              total={row === table.total}
+              testID={`${testID}-${row.key || 'total'}`}
+            />
+          ))}
+        </Rows>
+      ) : (
+        <View style={styles.blocks}>
+          {(table.total === null ? table.rows : [table.total, ...table.rows]).map((row) => {
+            const total = row === table.total;
+            // A figure that is nothing and was nothing says nothing: a supplier owed only on time
+            // lists no late groups. The first figure always stays.
+            const shownColumns = table.columns
+              .map((column, index) => ({ column, cell: row.cells[index]! }))
+              .filter(({ cell }, index) => index === 0 || cell.value !== 0 || cell.change !== null);
+            return (
+              <View
+                key={row.key || 'total'}
+                style={total ? styles.totalBlock : undefined}
+                testID={`${testID}-${row.key || 'total'}`}
+              >
+                <Text style={total ? styles.totalTitle : styles.blockTitle}>{row.label}</Text>
+                <Rows>
+                  {shownColumns.map(({ column, cell }) => (
+                    <AmountRow
+                      key={column.id}
+                      label={column.header}
+                      value={cell.text}
+                      valueDetail={cell.change}
+                      testID={`${testID}-${row.key || 'total'}-${column.id}`}
+                    />
+                  ))}
+                </Rows>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * A row of a table of one or two figures: the first beside its name with how it moved under it,
+ * the second under the name. The total's share (all of it) is not repeated.
+ */
+function ShortRow({
+  table,
+  row,
+  total,
+  testID,
+}: {
+  readonly table: ReportTableModel;
+  readonly row: ReportRowModel;
+  readonly total: boolean;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [first, second] = row.cells;
+  const secondColumn = table.columns[1];
+  // "Bagian 52,8%" stays on one line, never its word on one and its figure on the next.
+  const detail =
+    second === undefined || secondColumn === undefined || total
+      ? undefined
+      : `${secondColumn.header}\u00a0${second.text}`;
+  return (
+    <AmountRow
+      label={row.label}
+      value={first?.text ?? '–'}
+      valueDetail={first?.change}
+      detail={detail}
+      strong={total}
+      testID={testID}
+    />
+  );
+}
+
+/** What Beranda shows on the phone: its cards (Ringkasan), or one of the reports. */
+export type BerandaSection = 'summary' | ReportId;
+
+/**
+ * Beranda's one row of tabs: Ringkasan, then each report by its short name. Past three it scrolls
+ * sideways rather than squeezing each tab's words.
+ */
+export function BerandaSections({
+  value,
+  onChange,
+}: {
+  readonly value: BerandaSection;
+  readonly onChange: (section: BerandaSection) => void;
+}): React.JSX.Element {
+  const options = [
+    { value: 'summary' as BerandaSection, label: t('auth.reports.summary') },
+    ...REPORTS.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
+  ];
+  return (
+    <SegmentedControl<BerandaSection>
+      options={options}
+      value={value}
+      onChange={onChange}
+      layout={options.length > 3 ? 'scroll' : 'fill'}
+      testID="beranda-sections"
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  // A readable column on a tablet; the phone fills it.
+  page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  range: { ...type.bodySm, fontWeight: '600', color: color.text },
+  compared: { ...type.caption, color: color.textMuted },
+  // All three in sight: wrapped to a second line rather than scrolled past the edge.
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  rangeBlock: { gap: space.xs },
+  tables: { gap: space.xl },
+  // The last report stays, quieter, until the new one arrives.
+  stale: { opacity: 0.5 },
+  tableHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: space.md,
+    marginBottom: space.sm,
+  },
+  tableTitle: { flex: 1, gap: space.xs },
+  heading: { ...type.heading, color: color.text },
+  blocks: { gap: space.lg },
+  blockTitle: { ...type.bodySm, fontWeight: '600', color: color.text, marginBottom: space.xs },
+  // The total leads the stores, set apart by more room under it.
+  totalBlock: { paddingBottom: space.md },
+  totalTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
+});

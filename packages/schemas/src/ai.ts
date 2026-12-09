@@ -276,7 +276,7 @@ export const AI_REST_ROW_KEY = '*';
 export const AI_MEASURE_MAX_DAYS = 400;
 
 /** A real calendar day as `YYYY-MM-DD`: 2026-02-31 is refused, never rolled into March. */
-const zDay = z
+export const zStoreDay = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((day) => {
@@ -311,8 +311,8 @@ export const MeasureReq = z
   .object({
     measure: z.enum(AI_MEASURES),
     /** Store days (WIT), both ends included. */
-    from: zDay,
-    to: zDay,
+    from: zStoreDay,
+    to: zStoreDay,
     by: z.enum(AI_BREAKDOWNS),
     /** Only these stores; absent, every store the person may read it in. */
     storeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
@@ -325,8 +325,8 @@ export type MeasureReq = z.infer<typeof MeasureReq>;
 export const MeasureRes = z.object({
   measure: z.enum(AI_MEASURES),
   unit: z.enum(['count', 'rupiah']),
-  from: zDay,
-  to: zDay,
+  from: zStoreDay,
+  to: zStoreDay,
   by: z.enum(AI_BREAKDOWNS),
   /** The stores the figures cover: those asked, or every one the person may read it in. */
   stores: z.array(z.object({ id: z.string().uuid(), name: z.string() })),
@@ -387,7 +387,7 @@ export function latestSummaryDay(now: number): string {
   return new Date(local.getTime() - (closed ? 0 : 86_400_000)).toISOString().slice(0, 10);
 }
 
-export const SummaryReq = z.object({ day: zDay.optional() }).strict();
+export const SummaryReq = z.object({ day: zStoreDay.optional() }).strict();
 export type SummaryReq = z.infer<typeof SummaryReq>;
 
 export const SummaryFigure = z.object({
@@ -436,7 +436,7 @@ export const FindingVerdictReq = z
 export type FindingVerdictReq = z.infer<typeof FindingVerdictReq>;
 
 export const SummaryRes = z.object({
-  day: zDay,
+  day: zStoreDay,
   /** What the nightly AI look found that the person may read; absent before it ran. */
   findings: z.array(SummaryFinding).optional(),
   stores: z.array(
@@ -457,7 +457,7 @@ export type SummaryRes = z.infer<typeof SummaryRes>;
  * POST /v1/ai/summary/open: the person's summary of a store day (today by default) as a Tanya AI
  * conversation of theirs, so follow-up questions read it; the same day opens the same conversation.
  */
-export const SummaryOpenReq = z.object({ day: zDay.optional() }).strict();
+export const SummaryOpenReq = z.object({ day: zStoreDay.optional() }).strict();
 export type SummaryOpenReq = z.infer<typeof SummaryOpenReq>;
 
 // ============ POST /v1/ai/ask ============
@@ -564,7 +564,7 @@ export const AskRes = z.object({
   /** The figures the answer was worded from, to show beside it. */
   results: z.array(MeasureRes),
   /** The store day (WIT) it was asked on, so a figure kept as a chart keeps "this month". */
-  today: zDay.optional(),
+  today: zStoreDay.optional(),
   /** The conversation it belongs to, to ask the next question in. */
   conversationId: z.string().uuid().optional(),
   /** This question and answer within it. */
@@ -667,7 +667,7 @@ export const ConversationTurn = z.object({
   answer: z.string().nullable(),
   results: z.array(MeasureRes),
   hidden: z.literal(true).optional(),
-  today: zDay,
+  today: zStoreDay,
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
   /** Work drafted from it, to open filled again. */
   drafts: z.array(AiDraft).max(1).optional(),
@@ -703,7 +703,7 @@ export const ChartPeriod = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('days'), days: z.number().int().min(1).max(AI_MEASURE_MAX_DAYS) })
     .strict(),
-  z.object({ kind: z.literal('range'), from: zDay, to: zDay }).strict(),
+  z.object({ kind: z.literal('range'), from: zStoreDay, to: zStoreDay }).strict(),
 ]);
 export type ChartPeriod = z.infer<typeof ChartPeriod>;
 
@@ -734,7 +734,7 @@ export type SaveChartRes = z.infer<typeof SaveChartRes>;
  * when the person may no longer read that figure in any of its stores.
  */
 export const ChartsRes = z.object({
-  today: zDay,
+  today: zStoreDay,
   charts: z.array(
     z.object({ id: z.string().uuid(), spec: ChartSpec, result: MeasureRes.nullable() }),
   ),
@@ -786,9 +786,9 @@ export type OverviewCard = z.infer<typeof OverviewCard>;
 
 /** The cards the person may read, each counted now; a card they may not read is left out. */
 export const OverviewRes = z.object({
-  today: zDay,
-  from: zDay,
-  to: zDay,
+  today: zStoreDay,
+  from: zStoreDay,
+  to: zStoreDay,
   /** The store the asking device belongs to: cards for it alone open its lists there. */
   deviceStoreId: z.string().nullable(),
   cards: z.array(OverviewCard),

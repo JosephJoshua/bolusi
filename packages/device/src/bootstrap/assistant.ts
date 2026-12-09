@@ -3,13 +3,21 @@
 // counted there each time. Online only: no figure is kept on the device. NODE-SAFE.
 import {
   latestSummaryDay,
+  storeDayOf,
   type AiFindingVerdict,
   type ChartSpec,
   type OverviewPeriod,
+  type ReportId,
 } from '@bolusi/schemas';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
 import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
+import {
+  reportModel,
+  reportPeriodOf,
+  reportRange,
+  type ReportModel,
+} from '../models/reports/model.js';
 import { summaryCardTitle, summaryView, type SummaryView } from '../models/assistant/summary.js';
 import {
   assistantAnswer,
@@ -33,6 +41,10 @@ import type { AppSessionController } from './session.js';
 
 export type SaveChartOutcome = 'saved' | 'full' | ChartsFailure;
 export type RemoveChartOutcome = 'removed' | ChartsFailure;
+
+export type ReportOutcome =
+  | { readonly kind: 'listed'; readonly overview: ReportModel; readonly at: number }
+  | { readonly kind: ChartsFailure };
 
 export type OverviewOutcome =
   | { readonly kind: 'listed'; readonly overview: OverviewModel; readonly at: number }
@@ -122,6 +134,15 @@ export interface AssistantControls {
 export interface OverviewControls {
   /** Beranda's built-in cards for a period, in one store or every one. Never rejects. */
   readonly overview: (period: OverviewPeriod, storeId: string | null) => Promise<OverviewOutcome>;
+  /**
+   * A Laporan report over store days (both ends included), in one store or every one. Never
+   * rejects.
+   */
+  readonly report: (
+    report: ReportId,
+    range: { readonly from: string; readonly to: string },
+    storeId: string | null,
+  ) => Promise<ReportOutcome>;
 }
 
 export function createAssistantControls(deps: {
@@ -250,8 +271,20 @@ export const NO_AI_PARTS: Pick<AssistantControls, 'latestSummary' | 'charts' | '
  * Beranda's cards as the signed-in person (`platform.view_overview`): counted on the server, no
  * AI involved, so they stay when Tanya AI is off for this person.
  */
+/**
+ * A report as the screens ask for it: by report, period key (`reportPeriodKey`) and store, the
+ * period counted in store days up to today.
+ */
+export function reportLoader(
+  controls: OverviewControls,
+  now: () => number = Date.now,
+): (report: ReportId, period: string, storeId: string | null) => Promise<ReportOutcome> {
+  return (report, period, storeId) =>
+    controls.report(report, reportRange(reportPeriodOf(period), storeDayOf(now())), storeId);
+}
+
 export function createOverviewControls(deps: {
-  readonly charts: Pick<ChartsPort, 'overview'>;
+  readonly charts: Pick<ChartsPort, 'overview' | 'report'>;
   readonly session: Pick<AppSessionController, 'staffContext'>;
 }): OverviewControls {
   return {
@@ -264,6 +297,17 @@ export function createOverviewControls(deps: {
       });
       return outcome.kind === 'listed'
         ? { kind: 'listed', overview: overviewModel(outcome.res, period), at: Date.now() }
+        : outcome;
+    },
+    report: async (report, range, storeId) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.charts.report({
+        actingUserId,
+        req: { report, ...range, ...(storeId === null ? {} : { storeId }) },
+      });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', overview: reportModel(outcome.res), at: Date.now() }
         : outcome;
     },
   };

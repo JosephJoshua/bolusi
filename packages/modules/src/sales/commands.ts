@@ -195,7 +195,10 @@ export const recordSaleInput = z
      * when nothing was paid by QR.
      */
     checkoutId: zUuid.nullable().default(null),
-    /** How the rest is paid: with what the QR already took, exactly its total. */
+    /**
+     * How the rest is paid: with what the QR already took, exactly its total. None when the QR took
+     * more than the total (paid twice).
+     */
     payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
   })
   .strict();
@@ -320,8 +323,14 @@ export async function recordSaleHandler(
     throw invalid('checkoutId', 'not opened');
   }
   const before = checkout === undefined ? 0 : await paidOnCheckout(ctx, checkout.id);
-  const paid = before + input.payments.reduce((sum, payment) => sum + payment.amount, 0);
-  if (paid !== total) throw invalid('payments', `expected ${String(total - before)}`);
+  const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (before > total) {
+    // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
+    if (given > 0) throw invalid('payments', 'already paid in full');
+    if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
+  } else if (before + given !== total) {
+    throw invalid('payments', `expected ${String(total - before)}`);
+  }
 
   const saleNumber =
     checkout?.saleNumber ??

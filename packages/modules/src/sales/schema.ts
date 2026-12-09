@@ -47,7 +47,7 @@ export interface SalesCustomerBonLimitsTable {
   setAt: number;
 }
 
-/** One item's price for one category on the business's list. The op log keeps every change. */
+/** One item's price for one category on the business's list now: its latest set in the history. */
 export interface SalesPricesTable {
   tenantId: string;
   itemId: string;
@@ -66,6 +66,34 @@ export interface SalesStorePricesTable {
   itemId: string;
   categoryId: string;
   price: number;
+  setBy: string;
+  setAt: number;
+}
+
+/**
+ * One price set or cleared on the business's list, keyed by the op: what an item cost in a category
+ * from `setAt` on, so a sale is judged at the price in force when it was made.
+ */
+export interface SalesPriceHistoryTable {
+  id: string;
+  tenantId: string;
+  itemId: string;
+  categoryId: string;
+  /** Integer IDR, or null: cleared. */
+  price: number | null;
+  setBy: string;
+  setAt: number;
+}
+
+/** One store price set or cleared, keyed by the op, as `SalesPriceHistoryTable` for the list. */
+export interface SalesStorePriceHistoryTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  itemId: string;
+  categoryId: string;
+  /** Integer IDR, or null: the list's price again. */
+  price: number | null;
   setBy: string;
   setAt: number;
 }
@@ -128,6 +156,8 @@ export interface SalesDatabase {
   salesCustomerBonLimits: SalesCustomerBonLimitsTable;
   salesPrices: SalesPricesTable;
   salesStorePrices: SalesStorePricesTable;
+  salesPriceHistory: SalesPriceHistoryTable;
+  salesStorePriceHistory: SalesStorePriceHistoryTable;
   salesSales: SalesSalesTable;
   salesSaleLines: SalesSaleLinesTable;
   salesCheckouts: SalesCheckoutsTable;
