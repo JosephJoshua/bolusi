@@ -52,6 +52,7 @@ import { sql, type Kysely } from 'kysely';
 import type { CryptoPort } from '../crypto/port.js';
 import { signedCoreJcsOf } from '../crypto/signed-core.js';
 import { insertOpLogRow } from '../oplog/row.js';
+import { markSyncResult, type OpBookkeepingDatabase } from '../oplog/bookkeeping.js';
 import { clearHeldText, isClearedOp, restoreClearedOp, type DeviceReads } from './device-reads.js';
 import type { ClockPort } from '../runtime/ports.js';
 import { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
@@ -91,6 +92,13 @@ export interface PullPhaseDeps<DB> {
   readonly clock: ClockPort;
   /** `ProjectionEngine.applyPulledOp` (task 08). Runs INSIDE the batch transaction. */
   readonly applyPulledOp: (op: SignedOperation) => Promise<unknown>;
+  /**
+   * Re-fold the record of an own change the server refused and later took in after all (an owner
+   * accepting work of someone who has left the store, server oplog/steps/departed.ts), once it is
+   * marked synced again (`ProjectionEngine.refoldEntityOf`). Runs inside the batch transaction.
+   * Absent, such a change stays refused here.
+   */
+  readonly refoldReinstated?: (op: SignedOperation) => Promise<unknown>;
   /**
    * Can this build fold `op` (its type is registered, at a schemaVersion it knows)? An op from a
    * newer app stops the pull before its batch, see {@link AppUpdateRequiredError}. Absent means
@@ -438,6 +446,11 @@ async function applyBatchAtomically<DB>(
       // own change held only as a chain link (its text cleared, device-reads.ts) that the device
       // may read again gets its text back from the server and folds.
       const held = await hasOp(deps.db, op.id);
+      // An own change the server refused, then took in after all: synced now, and back in its record.
+      if (held && (await reinstate(deps, op))) {
+        applied += 1;
+        continue;
+      }
       if (held && !(await isClearedOp(deps.db, op.id))) continue;
 
       const verification = verifyPulledOp(op, registry, deps.crypto);
@@ -628,6 +641,28 @@ async function releaseQuarantined<DB>(
 }
 
 /** Put a cleared own change's text back, when the server's copy is the very op the log links. */
+/**
+ * Mark a refused op this device holds synced again when the server sends it as accepted, and
+ * re-fold its record. Only the very op (same hash) that was refused here; anything else is left
+ * to the ordinary dedup. Returns whether it was reinstated.
+ */
+async function reinstate<DB>(deps: PullPhaseDeps<DB>, op: SignedOperation): Promise<boolean> {
+  if (deps.refoldReinstated === undefined) return false;
+  // Single-word aliases: the device's Kysely may rename snake_case result keys.
+  const row = await sql<{ hash: string; status: string }>`
+    SELECT hash, sync_status AS status FROM operations WHERE id = ${op.id} LIMIT 1
+  `.execute(deps.db);
+  const local = row.rows[0];
+  if (local?.status !== 'rejected' || local.hash !== op.hash) return false;
+  await markSyncResult(deps.db as unknown as Kysely<OpBookkeepingDatabase>, {
+    id: op.id,
+    currentStatus: 'rejected',
+    event: { kind: 'reinstated', syncedAt: deps.clock.now() },
+  });
+  await deps.refoldReinstated(op);
+  return true;
+}
+
 async function hasOp<DB>(db: Kysely<DB>, id: string): Promise<boolean> {
   const result = await sql<{ one: number }>`
     SELECT 1 AS one FROM operations WHERE id = ${id} LIMIT 1

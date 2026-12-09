@@ -59,7 +59,9 @@ import {
   createDecisionProofs,
   isDecisionPermission,
 } from './steps/decision.js';
+import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
+import type { Departure } from '../identity/departures.js';
 import { checkRules } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
 import { checkScope, createScopeLookup, visitsAnotherStore } from './steps/scope.js';
@@ -137,11 +139,49 @@ class ApplyUniqueViolation extends Error {
   }
 }
 
-export async function processPushBatch(
+/**
+ * How a batch is judged: as a device's push, or as work of someone who has since left the store
+ * that the owner takes in (steps/departed.ts). Held ops already spent their chain positions when
+ * they were refused, so they are judged in their device's order without moving its chain head, and
+ * each op's author is judged as they were at the store until `departures` (by op id) ended it.
+ */
+type JudgeMode =
+  | { readonly kind: 'push' }
+  | { readonly kind: 'held'; readonly departures: ReadonlyMap<string, Departure> };
+
+export function processPushBatch(
   deps: OplogPipelineDeps,
   identity: PushIdentity,
   ops: PushBatch,
 ): Promise<ProcessPushResult> {
+  return judgeBatch(deps, identity, ops, { kind: 'push' });
+}
+
+/**
+ * Judge again held ops of one device (all refused there as `departed`, in seq order) that the owner
+ * takes in: every step of a push except the chain and the clock, which they passed on arrival, with
+ * their author as they were at the store. Accepted ones enter the log as ever; refused ones keep
+ * their refusal, and their answer says why.
+ */
+export function judgeHeldOps(
+  deps: OplogPipelineDeps,
+  identity: Pick<PushIdentity, 'deviceId' | 'tenantId'>,
+  ops: PushBatch,
+  departures: ReadonlyMap<string, Departure>,
+): Promise<ProcessPushResult> {
+  return judgeBatch(deps, { ...identity, personSessions: [] }, ops, {
+    kind: 'held',
+    departures,
+  });
+}
+
+async function judgeBatch(
+  deps: OplogPipelineDeps,
+  identity: PushIdentity,
+  ops: PushBatch,
+  mode: JudgeMode,
+): Promise<ProcessPushResult> {
+  const held = mode.kind === 'held' ? mode.departures : null;
   // Collected INSIDE the transaction, fired AFTER it commits (see the tail of this function).
   const surfacedOut: SurfacedConflict[] = [];
   /** Devices that had ≥1 anomaly row written in this (committed) batch — the `device`-alert set. */
@@ -174,7 +214,8 @@ export async function processPushBatch(
 
     // Revoked device: every op received after revocation → DEVICE_REVOKED (05 §8, receipt-time
     // cut, api/02-auth §7.2). No anomaly rows of tamper kinds; nothing allocated or inserted.
-    if (device.status === 'revoked') {
+    // A held op was received before any revocation (it was refused then, for another reason).
+    if (device.status === 'revoked' && held === null) {
       return {
         results: ops.map<PushOpResult>((op) => ({
           id: op.id,
@@ -249,6 +290,11 @@ export async function processPushBatch(
     };
     // Refuse such an op: spend its position and answer with the refusal.
     const refuse = async (op: SignedOperation, code: RejectionCode, reason: string) => {
+      if (held !== null) {
+        // Its position was spent when it was first refused; it keeps that refusal.
+        reject(op, code, reason);
+        return;
+      }
       await spendPosition(op, reason, code);
       if (!verdicts.refused.has(op.id))
         verdicts.refused.set(op.id, { hash: op.hash, code, reason });
@@ -308,7 +354,7 @@ export async function processPushBatch(
         op.deviceId === identity.deviceId && op.seq <= head.seq
           ? findRefusal(verdicts, op)
           : undefined;
-      if (refusal !== undefined) {
+      if (refusal !== undefined && held === null) {
         reject(op, refusal.code, refusal.reason);
         return;
       }
@@ -330,8 +376,16 @@ export async function processPushBatch(
         return;
       }
 
-      // 4. chain continuity (05 §4).
-      const chain = classifyChain(op, head);
+      // 4. chain continuity (05 §4). A held op holds the position its refusal spent: the very op
+      // (same hash) refused there, whose author left (`held` names its departure).
+      if (held !== null) {
+        if (findRefusal(verdicts, op) === undefined || !held.has(op.id)) {
+          reject(op, 'SCOPE_VIOLATION', 'not an op held for the owner');
+          return;
+        }
+      }
+      const chain: ReturnType<typeof classifyChain> =
+        held === null ? classifyChain(op, head) : { kind: 'ok' };
       if (chain.kind === 'gap') {
         // Resend from the gap — not tamper, no anomaly, no halt (api/01 §3). Head unchanged.
         reject(op, 'CHAIN_GAP', 'seq skips ahead of the last accepted op');
@@ -349,7 +403,7 @@ export async function processPushBatch(
 
       // 4a. clock: last-writer-wins orders by device timestamp, so an op stamped in the future would
       // beat every honest change until then. A clock that far ahead is worth an owner's attention.
-      if (isAheadOfServer(op.timestamp, deps.now())) {
+      if (held === null && isAheadOfServer(op.timestamp, deps.now())) {
         const reason = 'timestamp is ahead of the server clock';
         await anomaly(op, 'CLOCK_SKEW', reason);
         await refuse(op, 'CLOCK_AHEAD', reason);
@@ -387,9 +441,19 @@ export async function processPushBatch(
 
       // 7. authorization: the author must hold the op type's declared permission, judged by the
       // server's directory. No anomaly: an author whose role changed while offline is not tamper.
-      const permission = await checkPermission(op, device, deps.registry, authors);
+      // A held op's author is judged as they were at the store, here and by the rules.
+      const departure = held?.get(op.id);
+      const author =
+        departure === undefined ? authors : asTheyWere(db, identity.tenantId, authors, departure);
+      const permission = await checkPermission(op, device, deps.registry, author);
       if (permission !== null) {
+        // Refused only because its author left, and made before they did: kept for the owner.
+        const holding =
+          held === null && permission.departed === true
+            ? await departureHolding(db, op, device, deps.registry, authors)
+            : null;
         await refuse(op, 'PERMISSION_DENIED', permission.reason);
+        if (holding !== null) await holdOp(db, op, device, deps.now());
         return;
       }
       // An op written into another store from a shared device (a store visit) is taken only with
@@ -405,7 +469,7 @@ export async function processPushBatch(
         op,
         device,
         deps.registry,
-        authors,
+        author,
         deps.crypto,
         deps.now(),
         () => (usedDecision = true),
@@ -431,7 +495,9 @@ export async function processPushBatch(
 
       // Accepted: take the next gapless serverSeq, flag skew, insert with verbatim JCS.
       const receivedAt = deps.now();
-      const clockSkewFlagged = isClockSkewed(op.timestamp, receivedAt, device.lastSyncAt);
+      // A held op's lateness is the owner's knowing decision, not a clock to flag.
+      const clockSkewFlagged =
+        held === null && isClockSkewed(op.timestamp, receivedAt, device.lastSyncAt);
       const serverSeq = nextServerSeq;
       if (careful) await sql`SAVEPOINT push_op`.execute(db);
 
@@ -630,16 +696,19 @@ export async function processPushBatch(
     }
     await projectionEngine.advancePulledWatermarks();
 
-    // Advance the device chain-head cache + record contact once (10-db §3 tail).
-    await db
-      .updateTable('devices')
-      .set({
-        lastSeq: head.seq,
-        lastHash: head.hash,
-        lastSyncAt: deps.now(),
-      })
-      .where('id', '=', device.id)
-      .execute();
+    // Advance the device chain-head cache + record contact once (10-db §3 tail). Judging held ops is
+    // not the device's contact, and its head already stands past them.
+    if (held === null) {
+      await db
+        .updateTable('devices')
+        .set({
+          lastSeq: head.seq,
+          lastHash: head.hash,
+          lastSyncAt: deps.now(),
+        })
+        .where('id', '=', device.id)
+        .execute();
+    }
 
     surfacedOut.push(...surfaced);
     for (const id of anomalyDevices) anomalyDevicesOut.add(id);

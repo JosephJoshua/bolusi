@@ -240,6 +240,25 @@ export interface Devices {
   tokenHash: string | null;
 }
 
+export interface HeldOperations {
+  decidedAt: Int8 | null;
+  decidedBy: string | null;
+  deviceId: string;
+  entityId: string;
+  entityType: string;
+  heldAt: Int8;
+  id: string;
+  op: Json;
+  opAt: Int8;
+  reason: string | null;
+  seq: Int8;
+  status: Generated<string>;
+  storeId: string;
+  tenantId: string;
+  type: string;
+  userId: string;
+}
+
 export interface IdempotencyKeys {
   createdAt: Int8;
   endpoint: string;
@@ -1570,6 +1589,7 @@ export interface DB {
   costNotaChecks: CostNotaChecks;
   deviceAnomalies: DeviceAnomalies;
   devices: Devices;
+  heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;
   inventoryCategories: InventoryCategories;

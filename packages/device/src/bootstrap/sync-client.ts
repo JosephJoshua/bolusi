@@ -26,6 +26,7 @@
 import {
   clearHeldText,
   drainPendingVerifiers,
+  mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
   readSyncState,
   SyncLoop,
@@ -65,6 +66,7 @@ import type {
 import { registerSyncTask } from './background-sync.js';
 import { readOldestOpAt } from './sync-status-reads.js';
 import { knowsOp } from './known-op.js';
+import { attachMediaToOperation } from '../media/queue.js';
 import { createFetchPersonTransport, createFetchSyncTransport } from './transport.js';
 import {
   createSyncTriggers,
@@ -89,6 +91,8 @@ export interface SyncClientDeps {
   readonly applyPulledOp: (op: SignedOperation) => Promise<unknown>;
   /** `ProjectionEngine.refoldRefused` — the push phase takes a refused op out of its record. */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** `ProjectionEngine.refoldEntityOf` — a refused own change the server took in later folds back. */
+  readonly refoldReinstated?: (op: SignedOperation) => Promise<unknown>;
   /** Which unit each op type belongs to, so a push batch never splits one (core push.ts). */
   readonly unitOf: UnitOf;
   /** Can this build fold the op? One from a newer app pauses the pull until this app updates. */
@@ -238,6 +242,7 @@ class SyncClientImpl implements SyncClient {
       knowsOp: deps.knowsOp,
       readScope: deps.readScope,
       refoldRefused: deps.refoldRefused,
+      ...(deps.refoldReinstated === undefined ? {} : { refoldReinstated: deps.refoldReinstated }),
       unitOf: deps.unitOf,
       ...(deps.pushBatchSize === undefined ? {} : { pushBatchSize: deps.pushBatchSize }),
       ...(deps.pullLimit === undefined ? {} : { pullLimit: deps.pullLimit }),
@@ -595,6 +600,14 @@ export function createSyncClientForApp(
     refoldRefused: async (op) => {
       await app.engine.refoldRefused(op);
       await app.person.refuse(op);
+    },
+    // The owner took it in after all (work of someone who has since left): it counts again, and
+    // its photos not yet sent, released at the refusal, go back on the upload queue.
+    refoldReinstated: async (op) => {
+      await app.engine.refoldEntityOf(op);
+      for (const ref of mediaRefsInPayload(op.payload)) {
+        await attachMediaToOperation(app.db.db, ref, op);
+      }
     },
     crypto: config.crypto,
     clock: config.clock,

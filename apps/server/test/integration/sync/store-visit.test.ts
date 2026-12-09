@@ -8,6 +8,8 @@ import { buildPinVerifier, FLOOR_KDF_PARAMS, utf8ToBytes } from '@bolusi/core';
 import { buildPinVerifierRow } from '@bolusi/db-server';
 import {
   PERSON_SESSION_HEADER,
+  type HeldWorkDecided,
+  type HeldWorkResponse,
   type PersonSessionResponse,
   type PullResponse,
   type SignedOperation,
@@ -292,6 +294,83 @@ describe('a change written into the store visited', () => {
     expect(await noteStore(made.entityId)).toBe(w.storeB);
     // The session proves nothing stamped after it ended.
     expect(results[1]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+  });
+
+  test('by someone since moved out of that store waits for its owner, apart from the device’s store', async () => {
+    const w = await world();
+    // Store A's staff person works at B too, and has a phone of their own set up at A.
+    const staff = `${w.storeA.slice(0, 24)}57aff0000000`;
+    await h.db
+      .insertInto('userStores')
+      .values({ userId: staff, storeId: w.storeB, tenantId: w.tenantId })
+      .execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({
+        tenantId: w.tenantId,
+        userId: staff,
+        roleId: `${w.tenantId.slice(0, 24)}5aff00000000`,
+        storeId: w.storeB,
+      })
+      .execute();
+    const phone = await h.seedDeviceIn(w.tenantId, w.storeA, 9508);
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: staff })
+      .where('id', '=', phone.world.deviceId)
+      .execute();
+    const genesis = phone.builder.genesis({ userId: staff });
+    expect((await push(phone, [genesis]))[0]?.status).toBe('accepted');
+    const visit = note(phone, 'for B', { storeId: w.storeB, userId: staff });
+
+    // The owner moves them back to A alone before the phone syncs.
+    const owner = h.controlAuth(w.tenantId, w.owner);
+    const moved = await h.app.request(`${URL}/v1/users/${staff}`, {
+      method: 'PATCH',
+      headers: { Authorization: owner, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeIds: [w.storeA] }),
+    });
+    expect(moved.status).toBe(200);
+
+    // Refused as theirs who left (not as tamper), and held for store B.
+    expect((await push(phone, [visit]))[0]).toMatchObject({
+      status: 'rejected',
+      code: 'PERMISSION_DENIED',
+    });
+    const anomalies = await h.db
+      .selectFrom('deviceAnomalies')
+      .select('kind')
+      .where('deviceId', '=', phone.world.deviceId)
+      .execute();
+    expect(anomalies).toEqual([]);
+    const listed = await h.app.request(`${URL}/v1/held-work`, {
+      headers: { Authorization: owner },
+    });
+    const { groups } = (await listed.json()) as HeldWorkResponse;
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      deviceId: phone.world.deviceId,
+      userId: staff,
+      storeId: w.storeB,
+    });
+
+    const decide = (storeId: string) =>
+      h.app.request(`${URL}/v1/held-work/decide`, {
+        method: 'POST',
+        headers: { Authorization: owner, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deviceId: phone.world.deviceId,
+          userId: staff,
+          storeId,
+          decision: 'accept',
+        }),
+      });
+    // Nothing of theirs waits at the device's own store.
+    expect((await decide(w.storeA)).status).toBe(404);
+    const taken = await decide(w.storeB);
+    expect(taken.status).toBe(200);
+    expect(((await taken.json()) as HeldWorkDecided).accepted).toBe(1);
+    expect(await noteStore(visit.entityId)).toBe(w.storeB);
   });
 
   test('never by someone who does not work at that store', async () => {

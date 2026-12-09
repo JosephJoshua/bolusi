@@ -373,3 +373,57 @@ describe('an op from a newer app pauses the pull until this app updates', () => 
     expect(await cursor()).toBe(0);
   });
 });
+
+describe('an own change the server refused, then took in after all', () => {
+  // The owner accepted work of someone who has since left the store (server oplog/steps/departed.ts):
+  // the server logs the very op it refused, and the device that made it pulls it back.
+  async function refusedHere(op: SignedOperation): Promise<void> {
+    await insertOpLogRow(harness.db, opRowOf(op), {
+      syncStatus: 'rejected',
+      syncedAt: null,
+      arrivalSeq: null,
+    });
+  }
+
+  const statusOf = async (id: string): Promise<string | undefined> =>
+    (
+      await sql<{
+        syncStatus: string;
+      }>`SELECT sync_status FROM operations WHERE id = ${id}`.execute(harness.db)
+    ).rows[0]?.syncStatus;
+
+  it('turns synced and folds into its record when pulled back', async () => {
+    const op = ops[0]!;
+    await refusedHere(op);
+    expect(await countRows(harness.db, 'notes')).toBe(0);
+    harness.transport.scriptPull({ ops: [op], nextCursor: 1, hasMore: false, serverTime: 1 });
+
+    await runPullPhase({
+      ...pullDeps((pulled) => harness.engine.applyPulledOp(pulled)),
+      refoldReinstated: (pulled) => harness.engine.refoldEntityOf(pulled),
+    });
+
+    expect(await statusOf(op.id)).toBe('synced');
+    expect(await countRows(harness.db, 'operations')).toBe(1);
+    expect(await countRows(harness.db, 'notes')).toBe(1);
+  });
+
+  it('stays refused when the server sends another op under its id', async () => {
+    const op = ops[0]!;
+    await refusedHere(op);
+    harness.transport.scriptPull({
+      ops: [{ ...ops[1]!, id: op.id }],
+      nextCursor: 1,
+      hasMore: false,
+      serverTime: 1,
+    });
+
+    await runPullPhase({
+      ...pullDeps((pulled) => harness.engine.applyPulledOp(pulled)),
+      refoldReinstated: (pulled) => harness.engine.refoldEntityOf(pulled),
+    });
+
+    expect(await statusOf(op.id)).toBe('rejected');
+    expect(await countRows(harness.db, 'notes')).toBe(0);
+  });
+});

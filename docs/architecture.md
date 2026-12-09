@@ -313,7 +313,19 @@ key.
   chain (so later ops keep syncing), and gets the same answer when pushed again.
   A deactivated user's unsynced ops are all refused, and an op is only credited
   to an employee of the device's store (PINs are verified on the device, so
-  within a store the device's claim of who is signed in is trusted). Refused
+  within a store the device's claim of who is signed in is trusted). One refused
+  only because its author left (deactivated or moved, `staff_departures`) and
+  stamped before they left is also kept whole in `held_operations`
+  (`oplog/steps/departed.ts`). Owners who may deactivate staff there see it in
+  Perlu dicek and take in or turn down one person's changes from one device at
+  one store together (`/v1/held-work`, an owner's decision, so the approval PIN on
+  a shared device). A store visit's change is held at the store visited, and its
+  scope step lets through someone who worked there when they made it, so it is
+  refused as theirs who left rather than as tamper. Taking in judges them again through the push pipeline
+  (`judgeHeldOps`) with the author as they were at the store: every other rule
+  still applies, a decision needs its own proof and is refused, and the device's
+  chain head does not move. The device that made them pulls them back and marks
+  them synced again (core pull `reinstate`). Refused
   positions leave gaps in a device's logged chain that `refused_operations`
   (seq and hash) accounts for. Each refusal carries a reason the module
   declares (`defineRefusals`), with its own copy in every language.

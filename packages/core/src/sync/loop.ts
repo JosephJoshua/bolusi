@@ -123,6 +123,8 @@ export interface SyncLoopOptions<DB> {
   readonly readScope?: PullReadScope;
   /** `ProjectionEngine.refoldRefused`: the push phase takes a refused op back out of its record. */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** Passed to the pull phase: a refused own change the server took in later folds back in. */
+  readonly refoldReinstated?: (op: SignedOperation) => Promise<unknown>;
   /** Which unit each op type belongs to (registry `unitFor`), so a push never splits one. */
   readonly unitOf: UnitOf;
   readonly pushBatchSize?: number;
@@ -336,6 +338,9 @@ export class SyncLoop<DB> {
         crypto: this.options.crypto,
         clock: this.options.clock,
         applyPulledOp: this.options.applyPulledOp,
+        ...(this.options.refoldReinstated === undefined
+          ? {}
+          : { refoldReinstated: this.options.refoldReinstated }),
         ...(this.options.knowsOp === undefined ? {} : { knowsOp: this.options.knowsOp }),
         ...(this.options.readScope === undefined ? {} : { readScope: this.options.readScope }),
         ...(this.options.pullLimit === undefined ? {} : { limit: this.options.pullLimit }),

@@ -28,7 +28,9 @@ export type SyncResultEvent =
   | { readonly kind: 'accepted'; readonly syncedAt: number }
   | { readonly kind: 'duplicate'; readonly syncedAt: number }
   | { readonly kind: 'rejected'; readonly rejectionCode: string; readonly rejectionReason: string }
-  | { readonly kind: 'chain_gap' };
+  | { readonly kind: 'chain_gap' }
+  /** A refused op the server took in later (pulled back): `synced`, its refusal cleared. */
+  | { readonly kind: 'reinstated'; readonly syncedAt: number };
 
 /**
  * The bookkeeping columns a transition writes — EXACTLY the four the client may mutate on
@@ -67,6 +69,7 @@ export function resolveSyncTransition(from: OpSyncStatus, event: SyncResultEvent
   switch (event.kind) {
     case 'accepted':
     case 'duplicate':
+    case 'reinstated':
       return {
         kind: 'transition',
         to,
