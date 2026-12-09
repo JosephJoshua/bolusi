@@ -981,7 +981,7 @@
   },
   "markup": {
     "title": "Shipping price markup",
-    "hint": "The transfer price is the warehouse's average cost plus the category markup. Applies to transfers not yet received.",
+    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to transfers not yet received.",
     "field": "Markup",
     "suffix": "%",
     "placeholder": "0",

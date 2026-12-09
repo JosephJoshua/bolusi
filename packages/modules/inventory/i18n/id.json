@@ -972,7 +972,7 @@
     "hint": "Tidak dapat diubah setelah barang diterima.",
     "field": "Per pcs",
     "save": "Simpan",
-    "useMarkup": "Pakai harga markup ({price})",
+    "useMarkup": "Gunakan harga markup ({price})",
     "empty": "Isi harga terlebih dahulu.",
     "saved": "Harga kirim disimpan.",
     "arrived": "Sudah diterima",
