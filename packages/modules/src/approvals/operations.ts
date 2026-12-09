@@ -56,6 +56,7 @@ export function createApprovalOperations(
       rule: rules.requestedRule,
     },
     [APPROVAL_OP.approved]: {
+      anyStore: true,
       ...common,
       schemaVersion: 1,
       payload: answeredPayload,
@@ -64,6 +65,7 @@ export function createApprovalOperations(
       rule: rules.approvedRule,
     },
     [APPROVAL_OP.rejected]: {
+      anyStore: true,
       ...common,
       schemaVersion: 1,
       payload: answeredPayload,

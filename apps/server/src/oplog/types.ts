@@ -66,6 +66,8 @@ export interface OpRegistry {
    * when its module works in every kind, or no module declares the type.
    */
   placesOf(type: string): readonly StoreKind[] | undefined;
+  /** Whether an op of this type may be written from another store's device (`OperationDeclaration.anyStore`). */
+  anyStore(type: string): boolean;
   /** The unit ops of this type are accepted in (`OperationDeclaration.unit`), if any. */
   unitOf(type: string): OperationUnit | undefined;
   /**

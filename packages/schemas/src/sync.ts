@@ -82,6 +82,11 @@ export const zPullRequest = z.strictObject({
    * after checking their PIN; the response's `readSet` is that extra, never the device's own.
    */
   person: z.literal(true).optional(),
+  /**
+   * A store visit (a person pull only): everything the person may read in this other store they
+   * work at, rather than their extra here. The response's `readSet` is what they read there.
+   */
+  store: z.string().uuid().optional(),
 });
 export type PullRequest = z.infer<typeof zPullRequest>;
 

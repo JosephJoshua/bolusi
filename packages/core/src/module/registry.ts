@@ -130,6 +130,8 @@ export interface OperationRegistry {
   conflictFor(type: string): ConflictDeclaration | undefined;
   /** The unit an op type's ops are recorded in (`OperationDeclaration.unit`), if any. */
   unitFor(type: string): OperationUnit | undefined;
+  /** Whether a store visit may write an op type (`OperationDeclaration.anyStore`). */
+  anyStoreFor(type: string): boolean;
   /** Every registered op type, sorted. The T-14 denominator for any sweep over op types. */
   types(): readonly string[];
   readonly size: number;
@@ -215,6 +217,7 @@ export function registerModules<DB>(
   const entityTypes = new Map<string, string>();
   const rules = new Map<string, OpRule<DB>>();
   const units = new Map<string, OperationUnit>();
+  const anyStore = new Set<string>();
   for (const module of modules) {
     for (const [type, declaration] of Object.entries(module.operations)) {
       schemaVersions.set(type, declaration.schemaVersion);
@@ -227,6 +230,7 @@ export function registerModules<DB>(
       scopes.set(type, declaration.scope ?? 'store');
       if (declaration.conflict !== undefined) conflicts.set(type, declaration.conflict);
       if (declaration.unit !== undefined) units.set(type, declaration.unit);
+      if (declaration.anyStore === true) anyStore.add(type);
     }
   }
 
@@ -251,6 +255,7 @@ export function registerModules<DB>(
     readPermissionFor: (type) => readPermissions.get(type),
     entityTypeFor: (type) => entityTypes.get(type),
     unitFor: (type) => units.get(type),
+    anyStoreFor: (type) => anyStore.has(type),
     types: () => [...schemaVersions.keys()].sort(),
     get size() {
       return schemaVersions.size;

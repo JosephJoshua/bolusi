@@ -95,6 +95,7 @@ export const fixtureOperations: OperationRegistry = {
   readPermissionFor: (type) => (FIXTURE_OP_SCHEMA_VERSIONS.has(type) ? 'notes.read' : undefined),
   entityTypeFor: (type) => (FIXTURE_OP_SCHEMA_VERSIONS.has(type) ? 'note' : undefined),
   unitFor: () => undefined,
+  anyStoreFor: () => false,
   types: () => [...FIXTURE_OP_SCHEMA_VERSIONS.keys()].sort(),
   get size() {
     return FIXTURE_OP_SCHEMA_VERSIONS.size;

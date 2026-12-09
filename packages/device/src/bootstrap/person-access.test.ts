@@ -20,6 +20,7 @@ const registry = {
 interface FakeStore extends PersonStoreLike {
   closed: boolean;
   pulls: number;
+  appended: string[];
 }
 
 function harness(readSet: readonly string[] | null = [REPAIR]) {
@@ -30,6 +31,10 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
   let openFails: string | null = null;
   let pullFails: string | null = null;
   let serverReads: readonly string[] = [COSTS];
+  // What the person reads in another store they visit, and whether the server lets them.
+  let visitReads: readonly string[] = [COSTS, REPAIR];
+  let visitRefused = false;
+  const visitPulls: (string | undefined)[] = [];
   let pinPending = false;
   let pinsSent = 0;
   let pinsStuck = false;
@@ -60,8 +65,24 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
         readSet: serverReads.length === 0 ? [] : [COSTS],
       });
     },
-    pull(): Promise<PullResponse> {
-      return Promise.reject(new Error('the fake store pulls through its own port'));
+    pull(_token, request): Promise<PullResponse> {
+      if (request.store === undefined) {
+        return Promise.reject(new Error('the fake store pulls through its own port'));
+      }
+      visitPulls.push(request.store);
+      if (!online) return Promise.reject(offline());
+      if (visitRefused) {
+        return Promise.reject(
+          new SyncTransportError('no', { code: 'PERMISSION_DENIED', status: 403 }),
+        );
+      }
+      return Promise.resolve({
+        ops: [],
+        nextCursor: 0,
+        hasMore: false,
+        serverTime: 0,
+        readSet: [...visitReads],
+      });
     },
     openDecision(request) {
       decisionOpens.push({ ...request });
@@ -109,22 +130,28 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
     knowsOp: () => true,
     pinPending: () => Promise.resolve(pinPending),
     unpushed: () => Promise.resolve(unpushedWork),
-    openStore(reads) {
+    openStore(reads, visitStoreId) {
       const store: FakeStore = {
         reads: [...reads].sort(),
         tables: reads.length === 0 ? [] : ['part_costs'],
+        visitStoreId,
         closed: false,
         pulls: 0,
+        appended: [],
         async pull() {
           store.pulls += 1;
           if (!online) throw offline();
           if (pullFails !== null) {
             throw new SyncTransportError('no', { code: pullFails, status: 401 });
           }
-          const same = [...serverReads].sort().join() === store.reads.join();
-          return same ? { kind: 'current' } : { kind: 'reopen', reads: serverReads };
+          const wanted = visitStoreId === null ? serverReads : visitReads;
+          const same = [...wanted].sort().join() === store.reads.join();
+          return same ? { kind: 'current' } : { kind: 'reopen', reads: wanted };
         },
-        applyAppended: () => Promise.resolve(),
+        applyAppended: (op) => {
+          store.appended.push(op.id);
+          return Promise.resolve();
+        },
         refuse: () => Promise.resolve(),
         async close() {
           store.closed = true;
@@ -156,6 +183,9 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
     decisionOpens,
     approvalPinIs: (pin: string | null) => (approvalPin = pin),
     failDecision: (code: string | null) => (decisionFails = code),
+    visitPulls,
+    visitGrants: (reads: readonly string[]) => (visitReads = reads),
+    refuseVisits: (refused: boolean) => (visitRefused = refused),
   };
 }
 
@@ -803,5 +833,89 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     expect(h.access.proofs(['mgr-1'])).toEqual([]);
     await h.access.pushed();
     expect(h.ended).toEqual(['bpd_1']);
+  });
+});
+
+describe('a store visit (owner decision 2026-12-09)', () => {
+  const B = 'store-b';
+  const op = (id: string, storeId: string | null) =>
+    ({ id, storeId, type: 'repair.ticket_opened' }) as never;
+
+  test('reads the other store in place of the device’s own, with all they read there', async () => {
+    const h = harness();
+    await h.access.begin(owner);
+    await h.access.sync();
+    const extra = h.opened[0]!;
+
+    expect(await h.access.visit(B)).toBe('opened');
+    await settle();
+    expect(h.visitPulls).toEqual([B]);
+    expect(extra.closed).toBe(true);
+    const visit = h.opened[1]!;
+    expect(visit.visitStoreId).toBe(B);
+    expect(visit.reads).toEqual([COSTS, REPAIR].sort());
+    expect(h.access.visiting()).toEqual({ storeId: B, ready: true });
+    // What the device holds is its own store's: a visit's reads are only the visit's.
+    expect(h.access.readHere(REPAIR)).toBe(true);
+    h.visitGrants([COSTS]);
+    await h.access.leaveVisit();
+    expect(await h.access.visit(B)).toBe('opened');
+    await settle();
+    expect(h.access.readHere(REPAIR)).toBe(false);
+  });
+
+  test('its decisions fold into the visit only, and the device’s own changes never do', async () => {
+    const h = harness();
+    await h.access.begin(owner);
+    await h.access.sync();
+    await h.access.visit(B);
+    await settle();
+    const visit = h.opened[1]!;
+    await h.access.applyVisit(op('decided', B));
+    await h.access.applyAppended(op('home', 'store-a'));
+    expect(visit.appended).toEqual(['decided']);
+    await expect(h.access.applyVisit(op('elsewhere', 'store-c'))).rejects.toThrow();
+  });
+
+  test('leaving drops the visit and opens their extra at the device’s store again', async () => {
+    const h = harness();
+    await h.access.begin(owner);
+    await h.access.sync();
+    await h.access.visit(B);
+    await settle();
+    const visit = h.opened[1]!;
+    await h.access.leaveVisit();
+    await settle();
+    expect(visit.closed).toBe(true);
+    expect(h.access.visiting()).toBeNull();
+    const back = h.opened[2]!;
+    expect(back.visitStoreId).toBeNull();
+    expect(back.reads).toEqual([COSTS]);
+    expect(h.access.readHere(COSTS)).toBe(true);
+  });
+
+  test('offline, refused, or nobody signed in opens nothing', async () => {
+    const h = harness();
+    expect(await h.access.visit(B)).toBe('failed');
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.goOffline();
+    expect(await h.access.visit(B)).toBe('offline');
+    h.goOnline();
+    h.refuseVisits(true);
+    expect(await h.access.visit(B)).toBe('failed');
+    expect(h.access.visiting()).toBeNull();
+    expect(h.opened).toHaveLength(1);
+  });
+
+  test('signing out ends the visit with the person', async () => {
+    const h = harness();
+    await h.access.begin(owner);
+    await h.access.sync();
+    await h.access.visit(B);
+    await settle();
+    await h.access.end();
+    expect(h.opened[1]?.closed).toBe(true);
+    expect(h.access.visiting()).toBeNull();
   });
 });

@@ -66,8 +66,22 @@ export type HarnessDatabase = ClientDatabase & FixtureDatabase;
  * fixture-module.ts): it imports `@bolusi/core` for types only, so nothing here crosses the
  * src/dist boundary. `defineModule` below is `src`'s, which is the copy under test.
  */
-export function defineFixtureModule(): AnyModuleDefinition<HarnessDatabase> {
-  const manifest = makeFixtureModuleManifest({ encodeCursor, decodeCursor });
+export function defineFixtureModule(
+  options: { readonly anyStore?: boolean } = {},
+): AnyModuleDefinition<HarnessDatabase> {
+  const base = makeFixtureModuleManifest({ encodeCursor, decodeCursor });
+  // A store visit may write the fixture's item (`OperationDeclaration.anyStore`).
+  const created = base.operations['fixture.item_created'];
+  const manifest: typeof base =
+    options.anyStore === true && created !== undefined
+      ? {
+          ...base,
+          operations: {
+            ...base.operations,
+            'fixture.item_created': { ...created, anyStore: true },
+          },
+        }
+      : base;
   return defineModule<FixtureDatabase, typeof manifest>(
     manifest,
   ) as unknown as AnyModuleDefinition<HarnessDatabase>;
@@ -157,7 +171,14 @@ class SqliteOpStore implements OpAppendStore {
 /** Build a fully-seeded L2 harness. Two calls with the same seed reproduce bit-for-bit (T-6). */
 export async function openModuleHarness(
   seed: number,
-  options: { readonly dataHere?: DataHerePort } = {},
+  options: {
+    readonly dataHere?: DataHerePort;
+    /** A store visit's runtime: acting in this store, the device's own being `storeId`. */
+    readonly visitStoreId?: string;
+    readonly decisionProven?: (userId: string) => boolean;
+    /** The fixture's item may be written by a store visit. */
+    readonly anyStore?: boolean;
+  } = {},
 ): Promise<ModuleHarness> {
   const startMs = 1_726_000_000_000;
   let nowMs = startMs;
@@ -170,7 +191,9 @@ export async function openModuleHarness(
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
   });
 
-  const module = defineFixtureModule();
+  const module = defineFixtureModule(
+    options.anyStore === undefined ? {} : { anyStore: options.anyStore },
+  );
   // The fixture's own DDL (04 §4.4) — its table is not part of the client schema.
   for (const migration of module.projections.migrations ?? []) {
     await migration.up(db);
@@ -239,8 +262,26 @@ export async function openModuleHarness(
   const appended: SignedOperation[] = [];
   const store = new SqliteOpStore(driver, db);
 
-  const runtime = createModuleRuntime<HarnessDatabase>(registry, db, {
+  const home = createModuleRuntime<HarnessDatabase>(registry, db, {
     device: { tenantId, storeId, deviceId },
+    evaluator,
+    store: new SqliteOpStore(driver, db),
+    crypto: noblePort,
+    clock: { now: () => nowMs },
+    idSource: newId,
+    location: { getBestFix: (): Location | null => null },
+    signingKey: { getSigningKey: () => keypair.secretKey },
+    applyProjection: (op: SignedOperation) => engine.applyAppendedOp(op).then(() => undefined),
+    syncScheduler: { schedule: () => undefined },
+  });
+  const runtime = createModuleRuntime<HarnessDatabase>(registry, db, {
+    ...(options.visitStoreId === undefined
+      ? { device: { tenantId, storeId, deviceId } }
+      : {
+          device: { tenantId, storeId: options.visitStoreId, deviceId },
+          homeStoreId: storeId,
+        }),
+    ...(options.decisionProven === undefined ? {} : { decisionProven: options.decisionProven }),
     evaluator,
     store,
     crypto: noblePort,
@@ -263,7 +304,7 @@ export async function openModuleHarness(
   // `appended` is cleared afterwards so each test's assertions count ITS ops — a genesis op sitting
   // in the array would make `appended[0]` mean "the enrolment", and `toHaveLength(1)` would be
   // asserting the wrong op.
-  await runtime.commands.emitRuntimeOp({
+  await home.commands.emitRuntimeOp({
     type: 'auth.device_enrolled',
     entityType: 'device',
     entityId: deviceId,
