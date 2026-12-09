@@ -156,10 +156,13 @@ fails a build, a boot or a test rather than waiting for review:
   and re-folds; when it grows, it catches up on the older ones. `null` is for records
   every device needs (sign-in, PIN, device).
 - Photos and videos follow the same reads: each accepted op notes the media it names
-  (`media_reads`), and `GET /v1/media/:id` and Tanya AI's paper reads serve an item
-  only to a reader that may read one of those op types (the device's read set, plus the
-  signed-in person's extra when the download sends their `bps_` session), or to the
-  device that uploaded it before any op names it (`apps/server/src/media/reads.ts`).
+  under its own type and device (`media_reads`), and `GET /v1/media/:id` and Tanya AI's
+  paper reads serve an item only to a reader that may read one of those op types from the
+  device that took the item (the device's read set, plus the signed-in person's extra
+  when the download sends their `bps_` session), or to that device before any op names it
+  (`apps/server/src/media/reads.ts`). Citing another device's media id opens nothing. A
+  download only the person's extra allowed comes back `X-Media-Read: person`, and the
+  device shows it from memory, never its media cache (`device media/remote-cache.ts`).
 - Someone who may read more than the device holds (an owner on the counter PC) gets
   the rest only while signed in: the server checks their PIN (`POST
 /v1/sync/person-session`, a `bps_` token bound to device and person), and their
@@ -196,7 +199,8 @@ fails a build, a boot or a test rather than waiting for review:
   `storeId` is not the device's only of such a type and from a member of that store
   (`user_stores`), judges its
   permission and rules at that store (`actingStoreOf`), and on a shared device only with
-  the author's approval-PIN session. The device's own folds write `main` tables only and
+  the author's approval-PIN session, judged as the decision was made (its seq and time
+  inside the session), so a visit's decision pushed late still counts. The device's own folds write `main` tables only and
   skip these ops (`withSchema('main')`, `skipVisits`), so a visit never touches the
   device's store. Media of another store is served only to such a visitor.
   The switch is a store button beside the avatar on Perlu dicek and Kas (phone) and the
@@ -267,8 +271,9 @@ its record form a unit (`core module/op-units.ts`): ops whose types declare
 `unit` and share its id, pushed next to each other, are accepted whole or
 refused together (`oplog/pipeline.ts`), so no money stands without its record.
 A voided delivery or Kiriman arrival is the same: its parts leave stock only
-with the void. A full push that ends inside a unit answers it as a gap, and the
-device sends it whole at the start of the next push.
+with the void. A device's push batch never ends inside a unit (core `sync/push.ts`):
+a full batch leaves a trailing unit for the next one, and a unit longer than a batch
+is sent whole. A full push that still ends inside one is answered as a gap.
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).
@@ -378,7 +383,8 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   and then the request in Perlu dicek.
   Each request is claimed in `approval_pushes` before it is told, and a sweep every
   30 s tells any request from the last day whose timer a restart dropped, so it is
-  told once. The PC has no push.
+  told once. A claim is a 2-minute lease, and it counts as told only once the push went
+  out, so the sweep tries again a send that failed. The PC has no push.
 - `part` (2026-12-09): a part a servisan waits for (Tunggu sparepart names it) comes
   into its store's stock from a supplier delivery or a Kiriman's arrival; the
   technician holding the servisan is told on that store's devices where they are
@@ -406,14 +412,16 @@ limits key by the socket address, which behind a proxy is the proxy's, so all
 clients share one bucket. Set it to the proxy's address in production; a request from
 it is keyed by the rightmost forwarded address that is not a trusted proxy.
 
-`SYSTEM_KEY_DIR` enables server conflict detection and the server's own stock
-prices (a delivery counted in after its bill gets the bill's price, and a Kiriman
-arrival the sender's average when sent; `sync/stock-pricing.ts`). It contains one mode-0600
+`SYSTEM_KEY_DIR` is required. The server signs its own records with these keys:
+conflicts, its stock prices (a delivery counted in after its bill gets the bill's
+price, and a Kiriman arrival the sender's average when sent; `sync/stock-pricing.ts`),
+the charge of a kept down payment, and QRIS payments. It contains one mode-0600
 `system-device-<tenantId>.key` per tenant: a base64 Ed25519 private key created by
-tenant provisioning. Unset means detection is off. When enabled, missing/invalid
-keys can fail colliding pushes; provision every served tenant before enabling it.
-Signers are cached, so restart after changing keys. See
-`apps/server/src/sync/system-key-store.ts` and the provisioning CLI.
+tenant provisioning. The server refuses to boot without the directory, or while a
+business with an active device has no key there that matches its system device
+(`assertSystemKeys`), so put a new business's key in place before restarting. Signers
+are cached, so restart after changing keys. See `apps/server/src/sync/system-key-store.ts`
+and the provisioning CLI.
 
 `PAYMENT_SECRETS_KEY` (32 bytes, base64) and `PUBLIC_URL` together turn on QRIS
 through Xendit (production: `PUBLIC_URL=https://api.bolusi.id`, or wherever the

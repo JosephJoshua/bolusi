@@ -62,15 +62,23 @@ export async function insertOperationRow(db: TenantDb, input: OperationInsert): 
 const MEDIA_ID = /"mediaId":"([0-9a-f-]{36})"/g;
 
 /**
- * Notes each media item the op names, under the op's type, so the item is downloaded or read by AI
- * only by whoever may read that type (media/reads.ts).
+ * Notes each media item the op names, under the op's type and device, so the item is downloaded or
+ * read by AI only by whoever may read that type, and only through the device that took it
+ * (media/reads.ts).
  */
 async function recordMediaReads(db: TenantDb, op: SignedOperation): Promise<void> {
   const ids = new Set([...JSON.stringify(op.payload).matchAll(MEDIA_ID)].map((m) => m[1]!));
   if (ids.size === 0) return;
   await db
     .insertInto('mediaReads')
-    .values([...ids].map((mediaId) => ({ tenantId: op.tenantId, mediaId, opType: op.type })))
+    .values(
+      [...ids].map((mediaId) => ({
+        tenantId: op.tenantId,
+        mediaId,
+        opType: op.type,
+        deviceId: op.deviceId,
+      })),
+    )
     .onConflict((oc) => oc.doNothing())
     .execute();
 }

@@ -42,6 +42,7 @@ import {
   type SyncTransportPort,
   type SyncTriggerReason,
   type TimerPort,
+  type UnitOf,
 } from '@bolusi/core';
 import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
 import type { SignedOperation } from '@bolusi/schemas';
@@ -88,6 +89,8 @@ export interface SyncClientDeps {
   readonly applyPulledOp: (op: SignedOperation) => Promise<unknown>;
   /** `ProjectionEngine.refoldRefused` — the push phase takes a refused op out of its record. */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** Which unit each op type belongs to, so a push batch never splits one (core push.ts). */
+  readonly unitOf: UnitOf;
   /** Can this build fold the op? One from a newer app pauses the pull until this app updates. */
   readonly knowsOp: (op: Pick<SignedOperation, 'type' | 'schemaVersion'>) => boolean;
   /** Follow the server's read set: drop what this device may no longer read, catch up on the new. */
@@ -235,6 +238,7 @@ class SyncClientImpl implements SyncClient {
       knowsOp: deps.knowsOp,
       readScope: deps.readScope,
       refoldRefused: deps.refoldRefused,
+      unitOf: deps.unitOf,
       ...(deps.pushBatchSize === undefined ? {} : { pushBatchSize: deps.pushBatchSize }),
       ...(deps.pullLimit === undefined ? {} : { pullLimit: deps.pullLimit }),
       onPullBatch: (batch) => void this.noteFirstSyncBatch(batch),
@@ -584,6 +588,7 @@ export function createSyncClientForApp(
     bundle: bundleThenCatalog,
     applyPulledOp: (op) => app.engine.applyPulledOp(op),
     knowsOp: (op) => knowsOp(app.registry.operations, op),
+    unitOf: (type) => app.registry.operations.unitFor(type),
     readScope: readScopeOf(app),
     // A refused change never happened, on disk or in the signed-in person's store.
     refoldRefused: async (op) => {

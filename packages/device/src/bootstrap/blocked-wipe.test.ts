@@ -17,6 +17,7 @@ import {
 } from './blocked-wipe.js';
 import { bootstrap, type Bootstrapped } from './bootstrap.js';
 import { resolveShellInputs } from './shell-inputs.js';
+import { memorySecretItem } from '../ports/secret-keystores.js';
 
 const clock = { now: () => 1_765_000_000_000 };
 
@@ -62,6 +63,7 @@ async function boot(): Promise<Bootstrapped> {
     aead: nodeColumnAead,
     crypto: noblePort,
     clock,
+    heldDecisions: memorySecretItem(),
     databaseLocation: dbPath,
   });
   open.push(app);

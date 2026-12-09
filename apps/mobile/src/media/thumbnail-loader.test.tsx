@@ -70,6 +70,7 @@ function mediaClientServing(bytes: Uint8Array): MediaClient {
       loadMediaForRender(
         {
           transport: { download: () => Promise.resolve(bytes) } as never,
+          personRead: () => false,
           crypto: {
             sha256: (data: Uint8Array) =>
               new Uint8Array(createHash('sha256').update(data).digest()),

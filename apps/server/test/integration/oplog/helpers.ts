@@ -695,6 +695,7 @@ export async function provenIdentity(
         createdAt: 1_726_000_000_000n,
         expiresAt: 4_000_000_000_000n,
         provesDecisions: true,
+        afterSeq: 0n,
       })
       .onConflict((oc) => oc.column('tokenHash').doNothing())
       .execute();

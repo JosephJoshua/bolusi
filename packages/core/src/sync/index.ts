@@ -53,6 +53,7 @@ export {
   type PushPhaseDeps,
   type PushPhaseResult,
   type PushSettled,
+  type UnitOf,
 } from './push.js';
 export {
   insertQuarantinedOp,

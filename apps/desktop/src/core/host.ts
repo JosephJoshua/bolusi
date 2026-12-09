@@ -99,6 +99,7 @@ import { systemClock } from '@bolusi/device/ports/clock';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import {
   SecretDbKeyStore,
+  heldDecisionsItem,
   SecretKeyStore,
   type SecretsPort,
 } from '@bolusi/device/ports/secret-keystores';
@@ -837,6 +838,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
           aead: nodeColumnAead,
           clock,
           databaseLocation: location,
+          heldDecisions: heldDecisionsItem(deps.secrets),
         }),
       wipeLocalData: async () => {
         await dbKeyStore.wipe();

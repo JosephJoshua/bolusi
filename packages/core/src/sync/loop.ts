@@ -45,7 +45,7 @@ import {
   type PulledBatch,
   type PullReadScope,
 } from './pull.js';
-import { runPushPhase, type PushSettled } from './push.js';
+import { runPushPhase, type PushSettled, type UnitOf } from './push.js';
 import {
   pendingMediaCount,
   pendingOperationCount,
@@ -123,6 +123,8 @@ export interface SyncLoopOptions<DB> {
   readonly readScope?: PullReadScope;
   /** `ProjectionEngine.refoldRefused`: the push phase takes a refused op back out of its record. */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** Which unit each op type belongs to (registry `unitFor`), so a push never splits one. */
+  readonly unitOf: UnitOf;
   readonly pushBatchSize?: number;
   readonly pullLimit?: number;
   /** Passed to the pull phase: called after each committed batch (progress display only). */
@@ -311,6 +313,7 @@ export class SyncLoop<DB> {
           onBatchSettled: (settled) => this.notifyPushed(settled),
           transaction: this.options.transaction,
           refoldRefused: this.options.refoldRefused,
+          unitOf: this.options.unitOf,
           onChainBroken: async () => {
             this.pushHalted = true;
             await this.persist({ pushHalted: true });

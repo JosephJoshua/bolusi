@@ -59,6 +59,7 @@ import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap
 import { createAppRuntime, type AppRuntimeDeps } from '@bolusi/device/bootstrap/runtime';
 import { SecureStoreDbKeyStore } from '../ports/db-keystore.js';
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
+import { memorySecretItem } from '@bolusi/device/ports/secret-keystores';
 
 const FIXED_NOW = 1_726_000_000_000;
 const clock = { now: () => FIXED_NOW };
@@ -123,6 +124,7 @@ beforeEach(async () => {
     aead: nodeColumnAead,
     crypto: dbFakeCrypto,
     clock,
+    heldDecisions: memorySecretItem(),
     databaseLocation: ':memory:',
   });
 });

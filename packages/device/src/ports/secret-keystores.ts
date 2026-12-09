@@ -10,6 +10,7 @@ import {
   type KeyStorePort,
 } from '@bolusi/core';
 import type { BootDbKeyStore } from '../bootstrap/bootstrap.js';
+import type { SecretItemPort } from '../bootstrap/person-access.js';
 
 /** A platform's secret storage: small strings, sealed at rest. */
 export interface SecretsPort {
@@ -21,6 +22,8 @@ export interface SecretsPort {
 const DB_ENCRYPTION_KEY = 'bolusi.db_encryption_key';
 const DEVICE_PRIVATE_KEY = 'bolusi.device_private_key';
 const DEVICE_TOKEN = 'bolusi.device_token';
+/** Decision sessions kept for decisions not sent yet (bootstrap/person-access.ts `held`). */
+export const HELD_DECISIONS = 'bolusi.held_decisions';
 const DB_KEY_BYTES = 32;
 
 export class SecretDbKeyStore implements BootDbKeyStore {
@@ -93,5 +96,31 @@ export class SecretKeyStore implements KeyStorePort {
     this.#signingKey = null;
     await this.secrets.delete(DEVICE_PRIVATE_KEY);
     await this.secrets.delete(DEVICE_TOKEN);
+    await this.secrets.delete(HELD_DECISIONS);
   }
+}
+
+/** The held decision sessions' item in a platform's secret storage. */
+export function heldDecisionsItem(secrets: SecretsPort): SecretItemPort {
+  return {
+    get: () => secrets.get(HELD_DECISIONS),
+    set: (value) => secrets.set(HELD_DECISIONS, value),
+    delete: () => secrets.delete(HELD_DECISIONS),
+  };
+}
+
+/** A secret item held in memory only: for tests and runs that keep nothing between starts. */
+export function memorySecretItem(): SecretItemPort {
+  let value: string | null = null;
+  return {
+    get: () => Promise.resolve(value),
+    set: (next) => {
+      value = next;
+      return Promise.resolve();
+    },
+    delete: () => {
+      value = null;
+      return Promise.resolve();
+    },
+  };
 }

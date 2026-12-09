@@ -171,6 +171,7 @@ export async function seedPersonSession(
       createdAt: BigInt(h.clock.now()),
       expiresAt: BigInt(params.expiresAt ?? h.clock.now() + 600_000),
       provesDecisions: params.decides === true,
+      afterSeq: params.decides === true ? 0n : null,
     })
     .execute();
   return token;

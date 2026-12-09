@@ -173,6 +173,7 @@ export function pushDevice(
     deviceId: device.identity.deviceId,
     transaction: (fn) => device.transaction(fn),
     refoldRefused: (op) => device.refoldRefused(op),
+    unitOf: (type) => device.unitOf(type),
     onChainBroken: options.onChainBroken ?? (() => Promise.resolve()),
     ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
   });

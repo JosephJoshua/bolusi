@@ -4,6 +4,10 @@
 // photo its asker could not open. Each accepted change records the items it names in `media_reads`
 // (oplog/persist.ts). An item no change names yet is its uploading device's alone: the change that
 // will name it is still on its way.
+//
+// Only a change from the device that took the item counts: an honest change cites its own device's
+// captures (the scope step binds each ref to the signer), so a tampered app that names an owner's
+// receipt photo in its own note opens nothing.
 import type { ReadScopeRegistry } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 
@@ -18,6 +22,7 @@ export async function mayReadMedia(
     .selectFrom('mediaReads')
     .select('opType')
     .where('mediaId', '=', media.id)
+    .where('deviceId', '=', media.deviceId)
     .execute();
   const held = new Set(reader.readSet);
   return rows.some(({ opType }) => {

@@ -122,9 +122,10 @@ export interface AiTurns {
 }
 
 export interface ApprovalPushes {
+  claimedAt: Int8;
   requestId: string;
   tenantId: string;
-  toldAt: Int8;
+  toldAt: Int8 | null;
 }
 
 export interface ApprovalRequests {
@@ -542,6 +543,7 @@ export interface MediaChunks {
 }
 
 export interface MediaReads {
+  deviceId: string;
   mediaId: string;
   opType: string;
   tenantId: string;
@@ -777,6 +779,7 @@ export interface Permissions {
 }
 
 export interface PersonSessions {
+  afterSeq: Int8 | null;
   createdAt: Int8;
   deviceId: string;
   expiresAt: Int8;

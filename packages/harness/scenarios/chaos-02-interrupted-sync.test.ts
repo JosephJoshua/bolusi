@@ -245,6 +245,7 @@ function buildLoop(
     deviceId: fx.device.identity.deviceId,
     applyPulledOp: (op) => fx.device.pullApply(op),
     refoldRefused: (op) => fx.device.refoldRefused(op),
+    unitOf: (type) => fx.device.unitOf(type),
     pushBatchSize: PUSH_BATCH,
     pullLimit: PULL_LIMIT,
   });

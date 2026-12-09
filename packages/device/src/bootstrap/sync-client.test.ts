@@ -215,6 +215,7 @@ async function build(options: BuildOptions = {}) {
       return Promise.resolve();
     },
     refoldRefused: () => Promise.resolve(),
+    unitOf: () => undefined,
     knowsOp: () => true,
     crypto: noblePort,
     clock: { now: () => T },

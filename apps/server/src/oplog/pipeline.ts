@@ -33,7 +33,14 @@
 // below, which is exactly why that throw must propagate (task 139), not be mislabeled `duplicate`.
 // A new module is added by appending to the ONE module list (deps.ts) — never by touching this
 // orchestrator.
-import { base64ToBytes, DomainError, findUnits, isAheadOfServer, refusalKeyOf } from '@bolusi/core';
+import {
+  base64ToBytes,
+  DomainError,
+  findUnits,
+  isAheadOfServer,
+  refusalKeyOf,
+  sameCommand,
+} from '@bolusi/core';
 import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
 import { MAX_PUSH_OPS, type RejectionCode, type SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -122,19 +129,6 @@ export const UNIT_REFUSED_REASON = 'refused with the rest of its change';
 export const UNIT_INCOMPLETE_REASON = 'pushed without the rest of its change';
 /** Why a unit a full batch cut short is sent again. */
 export const UNIT_SPLIT_REASON = 'the rest of this change comes in the next push';
-
-/**
- * Two neighbouring ops of one command: the same device, one right after the other, with the one
- * stamp a command gives all its ops. A later command on the same record is always stamped later
- * (core oplog/append.ts `commandTimestamp`), so a kasbon and its cancel pushed together stay apart.
- */
-function sameCommand(previous: SignedOperation, next: SignedOperation): boolean {
-  return (
-    previous.deviceId === next.deviceId &&
-    next.seq === previous.seq + 1 &&
-    next.timestamp === previous.timestamp
-  );
-}
 
 /** An applier hit a unique violation on the batch's fast path; the batch is re-run op by op. */
 class ApplyUniqueViolation extends Error {
@@ -261,7 +255,7 @@ export async function processPushBatch(
       reject(op, code, reason);
     };
     const authors = createAuthorLookup(db, identity.tenantId);
-    const proofs = createDecisionProofs(db, device, identity.personSessions ?? [], deps.now());
+    const proofs = createDecisionProofs(db, device, identity.personSessions ?? []);
     const scopeLookup = createScopeLookup(db, identity.tenantId);
     const anomaly = async (
       op: SignedOperation,

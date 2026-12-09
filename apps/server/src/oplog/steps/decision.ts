@@ -14,40 +14,72 @@
 import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { personOfSession } from '../../auth/person-sessions.js';
+import { sha256Hex } from '../../crypto/index.js';
+import { usableOnDevice } from '../../auth/person-sessions.js';
 import type { DeviceRecord } from '../types.js';
 
 export { isDecisionPermission } from '../../auth/permissions.js';
 
-/** The people a push proves, resolved once per batch from the person sessions it carries. */
+/** The people a push proves, resolved once per batch from the decision sessions it carries. */
 export interface DecisionProofs {
-  proves(userId: string): Promise<boolean>;
+  /** Whether a session the push carries proves `op`'s author for that op. */
+  proves(op: Pick<SignedOperation, 'userId' | 'seq' | 'timestamp'>): Promise<boolean>;
 }
 
+interface Proof {
+  readonly userId: string;
+  /** The device's last accepted position when the session opened. */
+  readonly afterSeq: number;
+  /** When it stopped proving: its expiry, or its end if it was ended sooner. */
+  readonly until: number;
+}
+
+/**
+ * A decision is judged by the session as it stood when the decision was made, not when the push
+ * arrived: a refund recorded at minute 9 of the approval PIN's session and pushed an hour later (the
+ * connection dropped, the app restarted) is still the owner's. A session proves an op of its person
+ * on its device placed after the session opened (`op.seq` above the device's position then, so
+ * nothing recorded earlier borrows it) and stamped before the session expired or was ended. Never
+ * from a revoked device, and never for a person who no longer works here.
+ */
 export function createDecisionProofs(
   db: TenantDb,
-  device: Pick<DeviceRecord, 'id' | 'storeId'>,
+  device: Pick<DeviceRecord, 'id' | 'storeId' | 'status'>,
   tokens: readonly string[],
-  now: number,
 ): DecisionProofs {
-  let people: Promise<ReadonlySet<string>> | null = null;
-  const resolve = async (): Promise<ReadonlySet<string>> => {
-    const found = new Set<string>();
-    for (const token of tokens) {
-      const userId = await personOfSession(db, {
-        token,
-        device: { deviceId: device.id, storeId: device.storeId },
-        now,
-        decision: true,
-      });
-      if (userId !== null) found.add(userId);
+  let proofs: Promise<readonly Proof[]> | null = null;
+  const resolve = async (): Promise<readonly Proof[]> => {
+    if (device.status === 'revoked' || tokens.length === 0) return [];
+    const rows = await db
+      .selectFrom('personSessions')
+      .select(['userId', 'deviceId', 'expiresAt', 'revokedAt', 'afterSeq', 'provesDecisions'])
+      .where(
+        'tokenHash',
+        'in',
+        tokens.map((token) => sha256Hex(token)),
+      )
+      .execute();
+    const found: Proof[] = [];
+    const usable = new Map<string, boolean>();
+    for (const row of rows) {
+      if (row.deviceId !== device.id || !row.provesDecisions || row.afterSeq === null) continue;
+      if (!usable.has(row.userId)) {
+        usable.set(row.userId, await usableOnDevice(db, { storeId: device.storeId }, row.userId));
+      }
+      if (usable.get(row.userId) !== true) continue;
+      const expiresAt = Number(row.expiresAt);
+      const until = row.revokedAt === null ? expiresAt : Math.min(expiresAt, Number(row.revokedAt));
+      found.push({ userId: row.userId, afterSeq: Number(row.afterSeq), until });
     }
     return found;
   };
   return {
-    async proves(userId) {
-      people ??= resolve();
-      return (await people).has(userId);
+    async proves(op) {
+      proofs ??= resolve();
+      return (await proofs).some(
+        (proof) =>
+          proof.userId === op.userId && op.seq > proof.afterSeq && op.timestamp <= proof.until,
+      );
     },
   };
 }
@@ -63,7 +95,7 @@ export async function checkDecisionProof(
   proofs: DecisionProofs,
 ): Promise<{ readonly reason: string } | null> {
   if (!usedDecision || device.personalUserId !== null) return null;
-  if (await proofs.proves(op.userId)) return null;
+  if (await proofs.proves(op)) return null;
   // The refusal key, so the author reads why (platform rules.ts `decisionNeedsPin`).
   return { reason: 'platform.refusal.decisionNeedsPin' };
 }

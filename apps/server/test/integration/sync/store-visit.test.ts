@@ -272,6 +272,28 @@ describe('a change written into the store visited', () => {
     expect(await noteStore(proven.entityId)).toBe(w.storeB);
   });
 
+  test('from a shared device pushed late, after its decision session ended, is still the author’s', async () => {
+    const w = await world();
+    const decided = await decisionSession(w.counterA, w.owner);
+    // Made for store B inside the session; the connection drops until long after it ended.
+    const made = note(w.counterA, 'late', { storeId: w.storeB, userId: w.owner });
+    h.clock.advance(2 * 60 * 60 * 1000);
+    const after = w.counterA.builder.append({
+      type: 'notes.note_created',
+      entityType: 'note',
+      schemaVersion: 3,
+      payload: { title: 'after it ended', body: 'b', mediaRef: null },
+      storeId: w.storeB,
+      userId: w.owner,
+      timestamp: h.clock.now(),
+    });
+    const results = await push(w.counterA, [made, after], [decided]);
+    expect(results[0]?.status).toBe('accepted');
+    expect(await noteStore(made.entityId)).toBe(w.storeB);
+    // The session proves nothing stamped after it ended.
+    expect(results[1]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+  });
+
   test('never by someone who does not work at that store', async () => {
     const w = await world();
     const staffPhone = await h.seedDeviceIn(w.tenantId, w.storeA, 9507);

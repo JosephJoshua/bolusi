@@ -93,6 +93,12 @@ export type PullRequest = z.infer<typeof zPullRequest>;
 /** Header carrying a person session token (`bps_…`) on a person pull. */
 export const PERSON_SESSION_HEADER = 'X-Person-Session';
 
+/**
+ * On a media download, set to `person` when only the signed-in person's session let the device have
+ * it: the device shows it from memory and never keeps it on its disk.
+ */
+export const MEDIA_READ_HEADER = 'X-Media-Read';
+
 /** `POST /v1/sync/person-session`: the person's PIN, checked by the server itself. */
 export const zPersonSessionRequest = z.strictObject({
   userId: z.string().uuid(),

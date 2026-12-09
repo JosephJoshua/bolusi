@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import {
   APPROVAL_PUSH_DELAY_MS,
+  APPROVAL_PUSH_LEASE_MS,
   APPROVAL_PUSH_LOOKBACK_MS,
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
@@ -538,6 +539,47 @@ test('a request whose push a restart dropped is told by the sweep, once', async 
   expect(port.allSent).toHaveLength(1);
   await sendApprovalRequested(deps(), { tenantId: asker.tenantId, requestId: fresh });
   expect(port.allSent).toHaveLength(2);
+});
+
+// Review 2026-12-09: the claim was recorded as told before the push went out, so a send that
+// failed lost the request for good. Now a claim is told only once sent, and its lease lets the sweep
+// try again.
+test('a request whose send failed is told by a later sweep once its claim lapses, still once', async () => {
+  const asker = await h.seedDevice('ap6-asker');
+  const owner = await h.seedDeviceInTenant('ap6-owner', {
+    tenantId: asker.tenantId,
+    storeId: asker.storeId,
+  });
+  await h.grantPermissions(
+    { tenantId: owner.tenantId, storeId: owner.storeId, userId: owner.userId },
+    [PAY_PERMISSION.advances],
+  );
+  await personal(owner);
+  const tOwner = await token(owner);
+  const now = h.clock.now();
+  const request = await askKasbon(asker, {
+    seed: 'ap6-req',
+    asker: asker.userId,
+    employee: owner.userId,
+    amount: 50_000,
+  });
+  await took(asker, request, now - APPROVAL_PUSH_DELAY_MS - 1);
+  const sweepAt = (at: number) => ({
+    authDirectory: { findEveningTenants: () => Promise.resolve([asker.tenantId]) },
+    pushDelivery: { ...deps(), now: () => at },
+  });
+
+  port.throwOnNextSend = true;
+  await sendDueApprovalPushes(sweepAt(now));
+  expect(port.allSent).toHaveLength(0);
+  // Claimed and not told: within the lease, nobody else takes it.
+  await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS - 1));
+  expect(port.allSent).toHaveLength(0);
+
+  await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent.map((m) => m.to)).toEqual([tOwner]);
+  await sendDueApprovalPushes(sweepAt(now + 3 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent).toHaveLength(1);
 });
 
 test('an owner who signed out of a shared phone is not told the evening summary there', async () => {

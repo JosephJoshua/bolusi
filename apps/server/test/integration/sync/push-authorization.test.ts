@@ -20,6 +20,7 @@ import { resolveDeps } from '../../../src/deps.js';
 import { DEFAULT_ROLES, type RoleKey } from '../../../src/identity/permissions.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import { createDecisionProofs } from '../../../src/oplog/steps/decision.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import {
   readAnomalies,
@@ -608,11 +609,13 @@ describe('a decision on a shared device needs its author’s PIN, checked by the
       deviceId?: string;
       expiresAt?: bigint;
       revokedAt?: bigint;
+      /** The device's last accepted position when it opened. */
+      afterSeq?: bigint;
       /** A sign-in session, opened on the sign-in PIN: proves no decision. */
       signIn?: boolean;
     } = {},
   ): Promise<string> {
-    const token = `bps_decision_${userId}_${options.deviceId ?? world.deviceId}_${String(options.expiresAt ?? 0n)}_${String(options.revokedAt ?? 0n)}_${String(options.signIn ?? false)}`;
+    const token = `bps_decision_${userId}_${options.deviceId ?? world.deviceId}_${String(options.expiresAt ?? 0n)}_${String(options.revokedAt ?? 0n)}_${String(options.signIn ?? false)}_${String(options.afterSeq ?? 0n)}`;
     await db
       .insertInto('personSessions')
       .values({
@@ -625,6 +628,7 @@ describe('a decision on a shared device needs its author’s PIN, checked by the
         expiresAt: options.expiresAt ?? 1_726_200_000_000n,
         revokedAt: options.revokedAt ?? null,
         provesDecisions: options.signIn !== true,
+        afterSeq: options.afterSeq ?? (options.signIn === true ? null : 0n),
       })
       .execute();
     return token;
@@ -677,6 +681,59 @@ describe('a decision on a shared device needs its author’s PIN, checked by the
     const result = await pushWith(world, [cancel(builder)], proofs);
 
     expect(result.results[0]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+  });
+
+  // Review 2026-12-09: the owner enters the approval PIN on the counter PC, records a refund at
+  // minute 9, and the connection drops for 20 minutes. The decision is judged by the session as it
+  // stood when it was made, not when the push arrived.
+  test('a decision made inside its session is accepted however late it arrives, even after the session ended', async () => {
+    const { world, builder } = await setupWorld(3606);
+    await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3606);
+    const op = cancel(builder);
+    // Expired and ended long before this push (the pipeline's clock reads 1_726_100_000_000).
+    const proof = await sessionFor(world, world.userId, {
+      afterSeq: 1n,
+      expiresAt: BigInt(op.timestamp + 60_000),
+      revokedAt: BigInt(op.timestamp + 30_000),
+    });
+
+    const result = await pushWith(world, [op], [proof]);
+
+    expect(result.results[0]).toMatchObject({ status: 'accepted' });
+  });
+
+  test('a session proves nothing its device placed before it opened, nor anything stamped after it ended', async () => {
+    const { world, builder } = await setupWorld(3607);
+    await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3607);
+    const early = cancel(builder);
+    const late = startWork(builder);
+    const later = cancel(builder);
+    // Opened when the device stood at seq 2 (`early` was already in its chain), ended before `later`.
+    const proof = await sessionFor(world, world.userId, {
+      afterSeq: BigInt(early.seq),
+      revokedAt: BigInt(later.timestamp - 1),
+    });
+
+    const result = await pushWith(world, [early, late, later], [proof]);
+
+    expect(result.results[0]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+    expect(result.results[2]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+  });
+
+  test('a session of a revoked device proves nothing', async () => {
+    const { world, builder } = await setupWorld(3608);
+    await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3608);
+    const proof = await sessionFor(world, world.userId);
+    const op = cancel(builder);
+    const device = { id: world.deviceId, storeId: world.storeId };
+
+    const proves = (status: 'active' | 'revoked') =>
+      appForTenant(world.tenantId, (tdb) =>
+        createDecisionProofs(tdb, { ...device, status }, [proof]).proves(op),
+      );
+
+    expect(await proves('active')).toBe(true);
+    expect(await proves('revoked')).toBe(false);
   });
 
   test('a discount the rule finds is a decision too; an ordinary price change is not', async () => {
