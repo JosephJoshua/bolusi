@@ -191,3 +191,22 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await expect(page.getByTestId('purchasing.bill.pay').first()).toBeVisible();
   await shoot(page, '15-payment-voided');
 });
+
+test('a store pays what it owes its Gudang from the Tagihan list', async ({ page }) => {
+  await openBills(page);
+  const gudang = page.locator('[data-testid^="purchasing.orders.gudang."]').first();
+  await expect(gudang).toContainText('Rp\u00a02.170.000');
+  await shoot(page, '20-gudang-line');
+  await gudang.click();
+  await expect(page.getByTestId('purchasing.gudang.summary')).toBeVisible();
+  await shoot(page, '21-gudang-account');
+  await tap(page, 'purchasing.gudang.pay');
+  const amount = page.getByTestId('purchasing.gudangPay.amount.field').first();
+  await amount.fill('100000');
+  await tap(page, 'purchasing.gudangPay.source.cash');
+  await shoot(page, '22-gudang-pay');
+  await page.getByText('Bayar Rp\u00a0100.000', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('purchasing.gudang.summary')).toBeVisible();
+  await shoot(page, '23-gudang-paid');
+});
