@@ -16,7 +16,7 @@ import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import { REPAIR_PERMISSION, emptyIntakeDraft } from '@bolusi/modules/repair';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
-import { SALES_PERMISSIONS } from '@bolusi/modules/sales';
+import { type PriceCategoryRow, SALES_PERMISSIONS } from '@bolusi/modules/sales';
 import { registerSalesCatalog } from '@bolusi/modules/sales/desktop';
 import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
 import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
@@ -553,10 +553,7 @@ describe('the PC over the offline core', () => {
     );
     core.answers['money.qris.connections'] = () => [];
     const umum = (
-      (await core.demo.sales!.query('priceCategories', {})).rows as {
-        id: string;
-        isUmum: boolean;
-      }[]
+      (await core.demo.sales!.query('priceCategories', {})).rows as readonly PriceCategoryRow[]
     ).find((row) => row.isUmum)!.id;
     // Held at Reseller; the owner has since put them back at Umum.
     core.answers['sales.query'] = (_user, name, input) =>
