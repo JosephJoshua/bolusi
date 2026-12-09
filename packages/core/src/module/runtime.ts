@@ -105,6 +105,8 @@ export function createModuleRuntime<DB>(
   };
 
   const { search, dataHere, decisionProven, askDecision, ...commandOptions } = options;
+  const homeStoreId =
+    options.homeStoreId === undefined ? options.device.storeId : options.homeStoreId;
   const isDecision = (permissionId: string | null | undefined): boolean =>
     permissionId != null && registry.permissions.get(permissionId)?.decision === true;
   const commands = new CommandRuntime({
@@ -117,7 +119,9 @@ export function createModuleRuntime<DB>(
     // through its rule, needs their proof on a shared device: the same test the server makes.
     checkOp: async (op) => {
       const own = registry.operations.permissionFor(op.type);
-      let usedDecision = isDecision(own);
+      // An op written into another store (a store visit) needs its author's proof on a shared
+      // device like a decision does: the server takes it only with their decision session.
+      let usedDecision = isDecision(own) || (op.storeId !== null && op.storeId !== homeStoreId);
       // The decision the prompt names beside the op: one its rule used, with the amount a limit was
       // checked for (a discount's size), so the owner sees what they approve. The op's own
       // permission with no amount adds nothing to the op's name.

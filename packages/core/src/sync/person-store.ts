@@ -36,6 +36,7 @@ import type { ClockPort } from '../runtime/ports.js';
 import { readDeviceRegistry } from './devices.js';
 import { AppUpdateRequiredError, firstUnknownOp, parsePullResponse } from './pull.js';
 import { verifyPulledOp } from './quarantine.js';
+import { storeRecordTypes } from './read-scope.js';
 
 /**
  * The permission each projection table is read with: the one read of every op type folding into it
@@ -65,6 +66,16 @@ export function projectionTableReads<DB>(
     }
   }
   return reads;
+}
+
+/** How a person store is opened. */
+export interface PersonStoreOptions {
+  /**
+   * A store visit (owner decision 2026-12-09): another store the person works at, read live from
+   * the server. The store holds everything they read there, shadowing every table of the device's
+   * own store, and folds the decisions they make there; it is dropped when they leave it.
+   */
+  readonly visitStoreId?: string;
 }
 
 /** The person pull's wire: `POST /v1/sync/pull` with `person: true` and the person's session. */
@@ -117,6 +128,9 @@ export class PersonStore<DB> {
     /** The tables it holds, shadowing the device's. */
     readonly tables: readonly string[],
     private readonly engine: ProjectionEngine<DB>,
+    /** The other store a store visit reads (`PersonStoreOptions.visitStoreId`), or null. */
+    readonly visitStoreId: string | null,
+    private readonly foldsType: (type: string) => boolean,
   ) {}
 
   /**
@@ -127,15 +141,31 @@ export class PersonStore<DB> {
   static async open<DB>(
     deps: PersonStoreDeps<DB>,
     reads: readonly string[],
+    options: PersonStoreOptions = {},
   ): Promise<PersonStore<DB>> {
     const tableReads = projectionTableReads(deps.projections, deps.operations);
+    const visit = options.visitStoreId ?? null;
     return deps.transaction(async () => {
       await dropPersonStoreTables(deps.db);
-      const wanted = new Set(reads.filter((read) => deps.deviceHolds?.(read) !== true));
+      // A visit holds all the person reads in the store visited: the device holds none of it, so
+      // every table they read there shadows the device's own store's.
+      const wanted = new Set(
+        visit !== null ? reads : reads.filter((read) => deps.deviceHolds?.(read) !== true),
+      );
+      // A visit also holds the store's own records every device of it reads (its conflicts).
+      const records = new Set(visit === null ? [] : storeRecordTypes(deps.operations));
+      const recordKinds = new Set([...records].map((type) => deps.operations.entityTypeFor(type)));
+      const recordTables = new Set<string>();
+      for (const module of deps.projections.modules()) {
+        for (const [table, manifest] of Object.entries(module.tables)) {
+          if (recordKinds.has(manifest.entityType)) recordTables.add(table);
+        }
+      }
       const tables = [...tableReads]
-        .filter(([, read]) => read !== null && wanted.has(read))
+        .filter(([table, read]) => (read !== null && wanted.has(read)) || recordTables.has(table))
         .map(([table]) => table);
       const folds = (type: string): boolean => {
+        if (records.has(type)) return true;
         const read = deps.operations.readPermissionFor(type);
         return typeof read === 'string' && wanted.has(read);
       };
@@ -143,14 +173,16 @@ export class PersonStore<DB> {
         invalidation: deps.invalidation,
         folds,
       });
-      const store = new PersonStore(deps, [...wanted].sort(), tables, engine);
+      const store = new PersonStore(deps, [...wanted].sort(), tables, engine, visit, folds);
       if (tables.length > 0) {
         await copyTable(deps.db, 'operations', PERSON_OP_TABLE);
         for (const table of tables) await copyTable(deps.db, table, table);
         // The person's own changes on this device fold at once, sent or not: the server may not
-        // have them yet, and a lock and unlock must not hide them.
+        // have them yet, and a lock and unlock must not hide them. A visit's: those written there.
         const types = deps.operations.types().filter(folds);
-        for (const op of await readOwnOps(deps.db, types)) await store.fold(op, 'append');
+        for (const op of await readOwnOps(deps.db, types, visit ?? undefined)) {
+          await store.fold(op, 'append');
+        }
       }
       return store;
     });
@@ -158,8 +190,7 @@ export class PersonStore<DB> {
 
   /** Whether this store folds `type`: a type read with one of its permissions. */
   folds(type: string): boolean {
-    const read = this.deps.operations.readPermissionFor(type);
-    return !this.closed && typeof read === 'string' && this.reads.includes(read);
+    return !this.closed && this.foldsType(type);
   }
 
   /** Whether the store holds anything: an empty extra needs no pull and holds no table. */
@@ -181,6 +212,7 @@ export class PersonStore<DB> {
         limit: this.deps.limit ?? MAX_PULL_LIMIT,
         devicesDirectoryVersion: 0,
         person: true,
+        ...(this.visitStoreId === null ? {} : { store: this.visitStoreId }),
       });
       const parsed = parsePullResponse(response);
       const reads = parsed.envelope.readSet ?? [];
@@ -217,15 +249,24 @@ export class PersonStore<DB> {
    * transaction: the person sees it at once. The device's log keeps it for the chain and the push.
    */
   async applyAppended(op: SignedOperation): Promise<void> {
-    if (!this.folds(op.type)) return;
+    if (!this.folds(op.type) || !this.ownsStore(op.storeId)) return;
     await this.fold(op, 'append');
+  }
+
+  /**
+   * Whether an op of `storeId` belongs here: a visit's, the store visited (and the tenant's); a
+   * person's extra, the device's own store, so a visit's decision never folds into it.
+   */
+  private ownsStore(storeId: string | null): boolean {
+    if (storeId === null) return true;
+    return this.visitStoreId === null ? true : storeId === this.visitStoreId;
   }
 
   /** A change the server refused never happened: take it back out of the record it changed. */
   async refuse(
-    op: Pick<SignedOperation, 'id' | 'type' | 'entityType' | 'entityId'>,
+    op: Pick<SignedOperation, 'id' | 'type' | 'entityType' | 'entityId' | 'storeId'>,
   ): Promise<void> {
-    if (!this.folds(op.type)) return;
+    if (!this.folds(op.type) || !this.ownsStore(op.storeId)) return;
     await sql`
       UPDATE ${sql.table(PERSON_OP_TABLE)} SET sync_status = 'rejected' WHERE id = ${op.id}
     `.execute(this.deps.db);

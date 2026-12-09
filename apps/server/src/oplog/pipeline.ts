@@ -55,7 +55,7 @@ import {
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
 import { checkRules } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
-import { checkScope, createScopeLookup } from './steps/scope.js';
+import { checkScope, createScopeLookup, visitsAnotherStore } from './steps/scope.js';
 import { verifyPushedSignature } from './steps/signature.js';
 import type {
   DeviceRecord,
@@ -398,7 +398,10 @@ export async function processPushBatch(
         await refuse(op, 'PERMISSION_DENIED', permission.reason);
         return;
       }
-      let usedDecision = isDecisionPermission(deps.registry.permissionOf(op.type));
+      // An op written into another store from a shared device (a store visit) is taken only with
+      // its author's decision session, like a decision: the device's word alone names nobody there.
+      let usedDecision =
+        isDecisionPermission(deps.registry.permissionOf(op.type)) || visitsAnotherStore(op, device);
 
       // 8. the op type's rules, against the server's records as of this op (earlier ops of the
       // batch are already folded). No anomaly: two people changing one ticket offline is not tamper.

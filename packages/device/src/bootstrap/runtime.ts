@@ -87,6 +87,12 @@ export interface AppRuntime {
    */
   moduleRuntimeFor(device: DeviceIdentity): ModuleRuntime<ClientDatabase>;
   /**
+   * The same composition acting in `storeId`, another store the signed-in person is visiting
+   * (person-access.ts `visit`): its queries and decisions are that store's, its changes fold only
+   * into the visit's in-memory store, and only op types declared `anyStore` are written (core CommandRuntime).
+   */
+  visitRuntimeFor(device: DeviceIdentity, storeId: string): ModuleRuntime<ClientDatabase>;
+  /**
    * Point step 7 (04 §5.1 — "schedule sync (debounced)") at the live loop's append trigger, or
    * `null` to detach it on teardown (task 136).
    *
@@ -139,10 +145,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
   // Pulled ops never pass through here, and a foreign device's media has no local row anyway.
   let mediaAttached: (() => void) | null = null;
   let decisionPrompt: DecisionPrompt | null = null;
-  const applyProjection: ProjectionApply = async (op) => {
-    await projectAppended(op);
-    // A type the device does not hold folds in the signed-in person's store instead (person-access).
-    await app.person.applyAppended(op);
+  const attachMedia = async (op: Parameters<ProjectionApply>[0]): Promise<void> => {
     const refs = mediaRefsInPayload(op.payload);
     for (const ref of refs) {
       await attachMediaToOperation(app.db.db, ref, op);
@@ -150,6 +153,22 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     // Newly attached evidence is drainable for the first time; the trigger is debounced, so it runs
     // after this transaction commits.
     if (refs.length > 0) mediaAttached?.();
+  };
+  const applyProjection: ProjectionApply = async (op) => {
+    await projectAppended(op);
+    // A type the device does not hold folds in the signed-in person's store instead (person-access).
+    await app.person.applyAppended(op);
+    await attachMedia(op);
+  };
+  // A store visit's decisions fold only into the visit: the device's own records are its store's.
+  const applyVisit: ProjectionApply = async (op) => {
+    // A tenant-wide change (a price list) is the device's own store's too.
+    if (op.storeId === null) {
+      await projectAppended(op);
+      return attachMedia(op);
+    }
+    await app.person.applyVisit(op);
+    await attachMedia(op);
   };
   // One live search cache for the app, fed by the engine's applies (search/live-index.ts), so every
   // runtime this composition mints searches the same warm indexes.
@@ -196,64 +215,76 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
       return this.moduleRuntimeFor(device).commands;
     },
     moduleRuntimeFor(device: DeviceIdentity): ModuleRuntime<ClientDatabase> {
-      if (personalUserId === null) readPersonal();
-      return createModuleRuntime<never>(app.registry, app.db.db as never, {
-        device,
-        evaluator,
-        store,
-        crypto: deps.crypto,
-        clock: deps.clock,
-        idSource: deps.idSource,
-        location: deps.location,
-        signingKey: deps.signingKey,
-        applyProjection,
-        syncScheduler,
-        search,
-        // An owner's or manager's decision is saved on a shared device only while the server has
-        // checked their approval PIN here, as the server requires (oplog/steps/decision.ts). A
-        // personal phone proves its own person; a shared device, a decision session opened on the
-        // approval PIN (person-access.ts `openDecision`). Without one the save is refused at once,
-        // the bound prompt asks for the approval PIN, and the command runs once more (core port.ts).
-        decisionProven: (userId) =>
-          personalUserId === undefined || personalUserId === userId || app.person.canProve(userId),
-        askDecision: () => decisionPrompt,
-        // A query touching data that is not here says so (`NOT_ON_DEVICE`), after waiting for a
-        // pull of the person's store that is under way.
-        dataHere: {
-          readHere: (permissionId) => app.person.readHere(permissionId),
-          whenHere: (permissionId) => app.person.whenHere(permissionId),
-          pinRefused: () => app.person.status() === 'refused',
-        },
-        // Task 40's liveness bound, ACTIVATED here (task 102). The mechanism (`#recordBounded` in
-        // core's enforcement point) is OFF unless a `RuntimeTimerPort` is wired: a denied command's
-        // best-effort `auth.permission_denied` append is otherwise awaited UNBOUNDED, so a stuck
-        // op-sqlite WAL lock on the one path an attacker can provoke at will (a denial) would wedge
-        // `execute()` forever on-device. `systemTimer` — the app's single `setTimeout` binding, already
-        // the sync loop's `TimerPort` — structurally satisfies `RuntimeTimerPort` (identical
-        // `schedule(delayMs, fn) => cancel`), so this reuses it rather than adding a second timer
-        // (§2.8). No budget override: the default `DENIAL_AUDIT_EMIT_TIMEOUT_MS` (2 s) applies. The deny
-        // itself is NEVER conditional on the audit — a bounded-out emit is thrown-through regardless
-        // (runtime/enforce.ts); this only stops it waiting FOREVER. Proven by runtime.test.ts, which
-        // wedges when this line is removed.
-        denialAuditTimer: systemTimer,
-        // Task 99's surfacing, ACTIVATED here (task 112) — same shape as the line above, one task
-        // later. The denial-audit emit is best-effort by design (a decided denial is not un-decided
-        // because its record failed to append), so core SWALLOWS an append failure and throws
-        // PERMISSION_DENIED regardless. Correct for the decision — but the swallow is also SILENT
-        // unless a sink is wired, so a PERSISTENTLY failing append (full disk, corrupt DB, migration
-        // drift) makes the FR-1045 trail quietly incomplete with nothing able to notice. Absent =
-        // pre-task-99 behaviour byte-for-byte, which is exactly what the app shipped until now.
-        // `denialAuditDiagnostics` is the app's ONE client diagnostics channel (ports/diagnostics.ts),
-        // the same object `bootstrapI18n` binds as the `I18nLogger` (§2.8 — one channel, not two).
-        // It NEVER affects the denial: the record is surfaced and the deny is thrown either way, and
-        // core guards the sink call so even a throwing sink cannot change a decided denial.
-        // Proven by runtime.test.ts, which stops observing the loss when this line is removed.
-        denialAuditDiagnostics,
-        // A phone whose clock ran ahead at the last sync saves nothing until the clock is fixed:
-        // the server would refuse every op it stamps (sync/clock-guard.ts).
-        guardClock: async () =>
-          assertDeviceClockTrusted(await readSyncState(app.db.db), deps.clock.now()),
-      }) as unknown as ModuleRuntime<ClientDatabase>;
+      return compose(device, null);
+    },
+    visitRuntimeFor(device: DeviceIdentity, storeId: string): ModuleRuntime<ClientDatabase> {
+      return compose(device, storeId);
     },
   };
+
+  function compose(
+    device: DeviceIdentity,
+    visitStoreId: string | null,
+  ): ModuleRuntime<ClientDatabase> {
+    if (personalUserId === null) readPersonal();
+    return createModuleRuntime<never>(app.registry, app.db.db as never, {
+      ...(visitStoreId === null
+        ? { device }
+        : { device: { ...device, storeId: visitStoreId }, homeStoreId: device.storeId }),
+      evaluator,
+      store,
+      crypto: deps.crypto,
+      clock: deps.clock,
+      idSource: deps.idSource,
+      location: deps.location,
+      signingKey: deps.signingKey,
+      applyProjection: visitStoreId === null ? applyProjection : applyVisit,
+      syncScheduler,
+      search,
+      // An owner's or manager's decision is saved on a shared device only while the server has
+      // checked their approval PIN here, as the server requires (oplog/steps/decision.ts). A
+      // personal phone proves its own person; a shared device, a decision session opened on the
+      // approval PIN (person-access.ts `openDecision`). Without one the save is refused at once,
+      // the bound prompt asks for the approval PIN, and the command runs once more (core port.ts).
+      decisionProven: (userId) =>
+        personalUserId === undefined || personalUserId === userId || app.person.canProve(userId),
+      askDecision: () => decisionPrompt,
+      // A query touching data that is not here says so (`NOT_ON_DEVICE`), after waiting for a
+      // pull of the person's store that is under way.
+      dataHere: {
+        readHere: (permissionId) => app.person.readHere(permissionId),
+        whenHere: (permissionId) => app.person.whenHere(permissionId),
+        pinRefused: () => app.person.status() === 'refused',
+      },
+      // Task 40's liveness bound, ACTIVATED here (task 102). The mechanism (`#recordBounded` in
+      // core's enforcement point) is OFF unless a `RuntimeTimerPort` is wired: a denied command's
+      // best-effort `auth.permission_denied` append is otherwise awaited UNBOUNDED, so a stuck
+      // op-sqlite WAL lock on the one path an attacker can provoke at will (a denial) would wedge
+      // `execute()` forever on-device. `systemTimer` — the app's single `setTimeout` binding, already
+      // the sync loop's `TimerPort` — structurally satisfies `RuntimeTimerPort` (identical
+      // `schedule(delayMs, fn) => cancel`), so this reuses it rather than adding a second timer
+      // (§2.8). No budget override: the default `DENIAL_AUDIT_EMIT_TIMEOUT_MS` (2 s) applies. The deny
+      // itself is NEVER conditional on the audit — a bounded-out emit is thrown-through regardless
+      // (runtime/enforce.ts); this only stops it waiting FOREVER. Proven by runtime.test.ts, which
+      // wedges when this line is removed.
+      denialAuditTimer: systemTimer,
+      // Task 99's surfacing, ACTIVATED here (task 112) — same shape as the line above, one task
+      // later. The denial-audit emit is best-effort by design (a decided denial is not un-decided
+      // because its record failed to append), so core SWALLOWS an append failure and throws
+      // PERMISSION_DENIED regardless. Correct for the decision — but the swallow is also SILENT
+      // unless a sink is wired, so a PERSISTENTLY failing append (full disk, corrupt DB, migration
+      // drift) makes the FR-1045 trail quietly incomplete with nothing able to notice. Absent =
+      // pre-task-99 behaviour byte-for-byte, which is exactly what the app shipped until now.
+      // `denialAuditDiagnostics` is the app's ONE client diagnostics channel (ports/diagnostics.ts),
+      // the same object `bootstrapI18n` binds as the `I18nLogger` (§2.8 — one channel, not two).
+      // It NEVER affects the denial: the record is surfaced and the deny is thrown either way, and
+      // core guards the sink call so even a throwing sink cannot change a decided denial.
+      // Proven by runtime.test.ts, which stops observing the loss when this line is removed.
+      denialAuditDiagnostics,
+      // A phone whose clock ran ahead at the last sync saves nothing until the clock is fixed:
+      // the server would refuse every op it stamps (sync/clock-guard.ts).
+      guardClock: async () =>
+        assertDeviceClockTrusted(await readSyncState(app.db.db), deps.clock.now()),
+    }) as unknown as ModuleRuntime<ClientDatabase>;
+  }
 }

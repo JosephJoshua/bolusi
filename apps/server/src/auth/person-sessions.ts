@@ -65,11 +65,16 @@ export async function usableOnDevice(
     .executeTakeFirst();
   if (user === undefined || user.isSystem || user.status !== 'active') return false;
   if (device.storeId === null) return true;
+  return worksAt(db, userId, device.storeId);
+}
+
+/** Whether the user is a member of the store (`user_stores`): where they work, and may visit. */
+export async function worksAt(db: TenantDb, userId: string, storeId: string): Promise<boolean> {
   const membership = await db
     .selectFrom('userStores')
     .select('userId')
     .where('userId', '=', userId)
-    .where('storeId', '=', device.storeId)
+    .where('storeId', '=', storeId)
     .executeTakeFirst();
   return membership !== undefined;
 }

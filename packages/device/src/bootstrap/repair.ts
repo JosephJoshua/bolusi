@@ -112,21 +112,34 @@ export function createSessionRepairRuntime(deps: {
   readonly statusSite?: string | null;
   /** The system file picker for an Excel workbook (the Olsera import); absent ⇒ PC file input. */
   readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
+  /**
+   * Another store the signed-in person is visiting (person-access.ts `visit`): the screens read
+   * that store and make its decisions, through a runtime acting there. Nothing that belongs to the
+   * device itself (its printer) is offered.
+   */
+  readonly visitStoreId?: string;
 }): RepairRuntime {
-  const { app, identity } = deps;
+  const { app } = deps;
+  const visit = deps.visitStoreId;
+  const home = {
+    tenantId: deps.identity.tenantId,
+    storeId: deps.identity.storeId,
+    deviceId: deps.identity.deviceId,
+  };
+  const identity: CommandIdentity =
+    visit === undefined ? deps.identity : { ...deps.identity, storeId: visit };
   const printing =
-    deps.print === undefined
+    deps.print === undefined || visit !== undefined
       ? undefined
       : createRepairPrinting({
           db: app.db.db,
           loadThumbnail: deps.media.loadThumbnail,
           platform: deps.print,
         });
-  const runtime = deps.runtime.moduleRuntimeFor({
-    tenantId: identity.tenantId,
-    storeId: identity.storeId,
-    deviceId: identity.deviceId,
-  });
+  const runtime =
+    visit === undefined
+      ? deps.runtime.moduleRuntimeFor(home)
+      : deps.runtime.visitRuntimeFor(home, visit);
   const qrisPort = deps.qris?.(identity.userId);
   const askDecision = (about: DecisionAbout | null): Promise<boolean> => {
     const ask = runtime.askDecision?.() ?? null;

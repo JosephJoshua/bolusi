@@ -10,11 +10,12 @@ import {
   operationFromSignedCoreJcs,
   readPermissionsOf,
   typesReadWith,
-  type ReadScopeRegistry,
+  visitTypes,
+  type VisitScopeRegistry,
 } from '@bolusi/core';
 import type { DeviceInfo, PullRequest, PullResponse, SignedOperation } from '@bolusi/schemas';
 
-import { deviceReadSet, personExtraReadSet } from './read-set.js';
+import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
 
 /** The token-authenticated device pulling (api/00 §3; store null = system/tenant-scoped device). */
 export interface PullIdentity {
@@ -26,13 +27,19 @@ export interface PullIdentity {
    * Served only what they may read beyond the device, for their session; never the device's own.
    */
   readonly personUserId?: string;
+  /**
+   * A store visit (with `personUserId`): the other store the person works at whose ops they read,
+   * all they may read there (the route checked they work there). Its ops replace the device's own
+   * store's for the pull; the device holds none of them.
+   */
+  readonly visitStoreId?: string;
 }
 
 export interface PullDeps {
   readonly forTenant: ForTenant;
   readonly now: () => number;
   /** Which permission each op type is read with: a device is sent only what its read set covers. */
-  readonly readScope: ReadScopeRegistry;
+  readonly readScope: VisitScopeRegistry;
 }
 
 /**
@@ -138,18 +145,28 @@ export async function runPull(
       personalUserId: device?.personalUserId ?? null,
     };
     const person = identity.personUserId;
+    const visit = person === undefined ? undefined : identity.visitStoreId;
+    const storeId = visit ?? identity.storeId;
     const readSet =
       person === undefined
         ? await deviceReadSet(db, identity.tenantId, readDevice, deps.readScope)
-        : await personExtraReadSet(db, identity.tenantId, readDevice, person, deps.readScope);
+        : visit !== undefined
+          ? await personalDeviceReadSet(db, identity.tenantId, person, visit, deps.readScope)
+          : await personExtraReadSet(db, identity.tenantId, readDevice, person, deps.readScope);
     const allowed = new Set(readSet);
     const hidden = typesReadWith(
       deps.readScope,
       readPermissionsOf(deps.readScope).filter((read) => !allowed.has(read)),
     );
     // A person pull is the same stream cut to the person's extra reads: only types read with one of
-    // them, so nothing the device already holds (or every device reads) comes twice.
-    const only = person === undefined ? undefined : typesReadWith(deps.readScope, readSet);
+    // them, so nothing the device already holds (or every device reads) comes twice. A visit's is cut
+    // to what they read in the store visited, which the device holds none of.
+    const only =
+      person === undefined
+        ? undefined
+        : visit !== undefined
+          ? visitTypes(deps.readScope, readSet)
+          : typesReadWith(deps.readScope, readSet);
     // A catch-up pull asks for older ops of newly readable types only, up to where its normal pull
     // already is. What it asks for is still limited to what the device may read now.
     const backfill =
@@ -177,10 +194,10 @@ export async function runPull(
             .where('serverSeq', '>', String(request.cursor))
             .where((eb) =>
               eb.or([
-                eb('storeId', '=', identity.storeId),
+                eb('storeId', '=', storeId),
                 eb('storeId', 'is', null),
                 // An op another store sent this one (a transfer to it, or its arrival back home).
-                eb('otherStoreId', '=', identity.storeId),
+                eb('otherStoreId', '=', storeId),
               ]),
             )
             .$if(hidden.length > 0, (qb) => qb.where('type', 'not in', hidden))

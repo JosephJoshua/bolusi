@@ -1,0 +1,329 @@
+// Store visits (owner decision 2026-12-09): someone who works at several stores reads another of
+// them online from the device in front of them, and makes the decisions that live there. The visit's
+// pull serves what they read in the store visited; their changes there are written into that store,
+// judged by their grants there, and taken from a shared device only with their decision session.
+// Real Postgres, real routes, the production op registry; a note stands in for a decision (the
+// registry lets a visit write it), and one test checks the real registry refuses it.
+import { buildPinVerifier, FLOOR_KDF_PARAMS, utf8ToBytes } from '@bolusi/core';
+import { buildPinVerifierRow } from '@bolusi/db-server';
+import {
+  PERSON_SESSION_HEADER,
+  type PersonSessionResponse,
+  type PullResponse,
+  type SignedOperation,
+} from '@bolusi/schemas';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+
+import { storeApprovalPin } from '../../../src/auth/approval-pins.js';
+import { serverOpRegistry } from '../../../src/deps.js';
+import { serverCryptoPort } from '../../../src/oplog/index.js';
+import type { OpRegistry } from '../../../src/oplog/types.js';
+import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
+
+/** The production registry, letting a visit write a note too. */
+const visitNotes: OpRegistry = {
+  ...serverOpRegistry,
+  anyStore: (type) => type === 'notes.note_created' || serverOpRegistry.anyStore(type),
+};
+
+let h: SyncHarness;
+let registry: OpRegistry = visitNotes;
+beforeEach(async () => {
+  h = await makeSyncHarness({ registry });
+}, 120_000);
+afterEach(async () => {
+  await h.close();
+});
+
+const PIN = '482915';
+const APPROVAL = '730264';
+const NIL_DEVICE = '00000000-0000-0000-0000-000000000000';
+const URL = 'http://srv.test';
+
+interface PushResult {
+  readonly id: string;
+  readonly status: string;
+  readonly code?: string;
+  readonly reason?: string;
+}
+
+async function setPin(tenantId: string, userId: string): Promise<void> {
+  const verifier = await buildPinVerifier(
+    serverCryptoPort,
+    utf8ToBytes(PIN),
+    FLOOR_KDF_PARAMS,
+    new Uint8Array(16).fill(7),
+    { timestamp: 1, deviceId: NIL_DEVICE, seq: 0 },
+  );
+  await h.db
+    .insertInto('userPinVerifiers')
+    .values(buildPinVerifierRow(verifier, { userId, tenantId }))
+    .execute();
+}
+
+async function session(dev: SeededDevice, userId: string): Promise<PersonSessionResponse> {
+  const res = await h.app.request(`${URL}/v1/sync/person-session`, {
+    method: 'POST',
+    headers: { Authorization: dev.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, pin: PIN }),
+  });
+  expect(res.status).toBe(200);
+  return (await res.json()) as PersonSessionResponse;
+}
+
+async function decisionSession(dev: SeededDevice, userId: string): Promise<string> {
+  await h.forTenant(dev.world.tenantId, (db) =>
+    storeApprovalPin(db, serverCryptoPort, {
+      tenantId: dev.world.tenantId,
+      userId,
+      pin: APPROVAL,
+      setBy: userId,
+      now: h.clock.now(),
+      salt: new Uint8Array(16).fill(3),
+    }),
+  );
+  const res = await h.app.request(`${URL}/v1/sync/decision-session`, {
+    method: 'POST',
+    headers: { Authorization: dev.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, approvalPin: APPROVAL }),
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { token: string }).token;
+}
+
+async function visitPull(
+  dev: SeededDevice,
+  token: string | undefined,
+  store: string,
+): Promise<Response> {
+  return h.app.request(`${URL}/v1/sync/pull`, {
+    method: 'POST',
+    headers: {
+      Authorization: dev.auth,
+      'Content-Type': 'application/json',
+      ...(token === undefined ? {} : { [PERSON_SESSION_HEADER]: token }),
+    },
+    body: JSON.stringify({
+      cursor: 0,
+      devicesDirectoryVersion: 0,
+      ...(token === undefined ? {} : { person: true }),
+      store,
+    }),
+  });
+}
+
+async function push(
+  dev: SeededDevice,
+  ops: readonly SignedOperation[],
+  personSessions: readonly string[] = [],
+): Promise<readonly PushResult[]> {
+  const res = await h.app.request(`${URL}/v1/sync/push`, {
+    method: 'POST',
+    headers: { Authorization: dev.auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      deviceId: dev.world.deviceId,
+      ops,
+      ...(personSessions.length === 0 ? {} : { personSessions }),
+    }),
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { results: readonly PushResult[] }).results;
+}
+
+async function errorCode(res: Response): Promise<string> {
+  return ((await res.json()) as { error: { code: string } }).error.code;
+}
+
+function note(dev: SeededDevice, title: string, at: { storeId: string; userId: string }) {
+  return dev.builder.append({
+    type: 'notes.note_created',
+    entityType: 'note',
+    schemaVersion: 3,
+    payload: { title, body: 'b', mediaRef: null },
+    storeId: at.storeId,
+    userId: at.userId,
+  });
+}
+
+async function noteStore(id: string): Promise<string | undefined> {
+  const row = await h.db
+    .selectFrom('notes')
+    .select('storeId')
+    .where('id', '=', id)
+    .executeTakeFirst();
+  return row?.storeId;
+}
+
+/**
+ * Two stores of one business: a counter device at each, and an owner who works at both (the counter
+ * at A's seeded person, made a member of B). Each store has a note of its own.
+ */
+async function world() {
+  const counterA = await h.seedDevice(9501);
+  const { tenantId, storeId: storeA, userId: owner } = counterA.world;
+  const storeB = await h.seedStore(tenantId, 9502);
+  const counterB = await h.seedDeviceIn(tenantId, storeB, 9503);
+  await h.db
+    .insertInto('userStores')
+    .values({ userId: owner, storeId: storeB, tenantId })
+    .execute();
+  await setPin(tenantId, owner);
+  const genesisA = counterA.builder.genesis();
+  const noteA = note(counterA, 'a', { storeId: storeA, userId: owner });
+  expect((await push(counterA, [genesisA, noteA])).map((r) => r.status)).toEqual([
+    'accepted',
+    'accepted',
+  ]);
+  const genesisB = counterB.builder.genesis();
+  const noteB = note(counterB, 'b', { storeId: storeB, userId: counterB.world.userId });
+  expect((await push(counterB, [genesisB, noteB])).map((r) => r.status)).toEqual([
+    'accepted',
+    'accepted',
+  ]);
+  return { tenantId, storeA, storeB, owner, counterA, counterB, noteA, noteB };
+}
+
+/** The owner's own phone, set up at store A. */
+async function ownerPhone(w: Awaited<ReturnType<typeof world>>): Promise<SeededDevice> {
+  const phone = await h.seedDeviceIn(w.tenantId, w.storeA, 9504);
+  await h.db
+    .updateTable('devices')
+    .set({ personalUserId: w.owner })
+    .where('id', '=', phone.world.deviceId)
+    .execute();
+  return phone;
+}
+
+describe("a visit's pull reads the other store", () => {
+  test('what the person reads there, and nothing of the device’s own store', async () => {
+    const w = await world();
+    const signedIn = await session(w.counterA, w.owner);
+    const res = await visitPull(w.counterA, signedIn.token, w.storeB);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as PullResponse;
+    const ids = body.ops.map((op) => op.id);
+    expect(ids).toContain(w.noteB.id);
+    expect(ids).not.toContain(w.noteA.id);
+    expect(body.ops.every((op) => op.storeId === w.storeB || op.storeId === null)).toBe(true);
+    expect(body.readSet).toContain('notes.read');
+    expect(body.devices).toBeUndefined();
+  });
+
+  test('never without a person, for the device’s own store, or a store they do not work at', async () => {
+    const w = await world();
+    const signedIn = await session(w.counterA, w.owner);
+    expect(await errorCode(await visitPull(w.counterA, undefined, w.storeB))).toBe(
+      'PERMISSION_DENIED',
+    );
+    expect(await errorCode(await visitPull(w.counterA, signedIn.token, w.storeA))).toBe(
+      'PERMISSION_DENIED',
+    );
+    const storeC = await h.seedStore(w.tenantId, 9505);
+    expect(await errorCode(await visitPull(w.counterA, signedIn.token, storeC))).toBe(
+      'PERMISSION_DENIED',
+    );
+    // Someone who works only at A cannot read B, whatever their grants.
+    const staffA = await h.seedDeviceIn(w.tenantId, w.storeA, 9506);
+    await setPin(w.tenantId, staffA.world.userId);
+    const staff = await session(w.counterA, staffA.world.userId);
+    expect(await errorCode(await visitPull(w.counterA, staff.token, w.storeB))).toBe(
+      'PERMISSION_DENIED',
+    );
+  });
+});
+
+describe('a change written into the store visited', () => {
+  test('from the person’s own phone it is taken, folds into that store, and reaches its devices', async () => {
+    const w = await world();
+    const phone = await ownerPhone(w);
+    const genesis = phone.builder.genesis({ userId: w.owner });
+    const visit = note(phone, 'from A', { storeId: w.storeB, userId: w.owner });
+    const results = await push(phone, [genesis, visit]);
+    expect(results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
+    expect(await noteStore(visit.entityId)).toBe(w.storeB);
+    const atB = (await (
+      await h.pull(w.counterB.auth, { cursor: 0, devicesDirectoryVersion: 0 })
+    ).json()) as PullResponse;
+    expect(atB.ops.map((op) => op.id)).toContain(visit.id);
+    const atA = (await (
+      await h.pull(w.counterA.auth, { cursor: 0, devicesDirectoryVersion: 0 })
+    ).json()) as PullResponse;
+    expect(atA.ops.map((op) => op.id)).not.toContain(visit.id);
+  });
+
+  test('from a shared device only with the author’s decision session', async () => {
+    const w = await world();
+    const without = note(w.counterA, 'no proof', { storeId: w.storeB, userId: w.owner });
+    const refused = await push(w.counterA, [without]);
+    expect(refused[0]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+    expect(await noteStore(without.entityId)).toBeUndefined();
+
+    // A sign-in session proves no decision.
+    const signedIn = await session(w.counterA, w.owner);
+    const signedOnly = note(w.counterA, 'sign-in only', { storeId: w.storeB, userId: w.owner });
+    expect((await push(w.counterA, [signedOnly], [signedIn.token]))[0]).toMatchObject({
+      status: 'rejected',
+      code: 'PERMISSION_DENIED',
+    });
+
+    const decided = await decisionSession(w.counterA, w.owner);
+    const proven = note(w.counterA, 'proven', { storeId: w.storeB, userId: w.owner });
+    expect((await push(w.counterA, [proven], [decided]))[0]?.status).toBe('accepted');
+    expect(await noteStore(proven.entityId)).toBe(w.storeB);
+  });
+
+  test('never by someone who does not work at that store', async () => {
+    const w = await world();
+    const staffPhone = await h.seedDeviceIn(w.tenantId, w.storeA, 9507);
+    const staff = staffPhone.world.userId;
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: staff })
+      .where('id', '=', staffPhone.world.deviceId)
+      .execute();
+    const genesis = staffPhone.builder.genesis();
+    const op = note(staffPhone, 'elsewhere', { storeId: w.storeB, userId: staff });
+    const results = await push(staffPhone, [genesis, op]);
+    expect(results[1]).toMatchObject({ status: 'rejected', code: 'SCOPE_VIOLATION' });
+    expect(await noteStore(op.entityId)).toBeUndefined();
+  });
+
+  test('judged by the author’s grants in that store, not in the device’s', async () => {
+    const w = await world();
+    const phone = await ownerPhone(w);
+    // The owner's grants become store A's only: at B they hold nothing.
+    const allRole = `${w.tenantId.slice(0, 24)}${w.owner.slice(24)}`;
+    await h.db
+      .updateTable('userRoles')
+      .set({ storeId: w.storeA })
+      .where('userId', '=', w.owner)
+      .where('roleId', '=', allRole)
+      .execute();
+    await h.db.updateTable('roles').set({ scopeType: 'store' }).where('id', '=', allRole).execute();
+    const genesis = phone.builder.genesis({ userId: w.owner });
+    const op = note(phone, 'no grant there', { storeId: w.storeB, userId: w.owner });
+    const results = await push(phone, [genesis, op]);
+    expect(results[1]).toMatchObject({ status: 'rejected', code: 'PERMISSION_DENIED' });
+  });
+});
+
+describe('with the production registry', () => {
+  beforeAll(() => {
+    registry = serverOpRegistry;
+  });
+  afterAll(() => {
+    registry = visitNotes;
+  });
+
+  test('a change its type keeps to the store’s own devices is refused from another store', async () => {
+    expect(serverOpRegistry.anyStore('notes.note_created')).toBe(false);
+    expect(serverOpRegistry.anyStore('approvals.request_approved')).toBe(true);
+    const w = await world();
+    const phone = await ownerPhone(w);
+    const genesis = phone.builder.genesis({ userId: w.owner });
+    const op = note(phone, 'not a decision', { storeId: w.storeB, userId: w.owner });
+    const results = await push(phone, [genesis, op]);
+    expect(results[1]).toMatchObject({ status: 'rejected', code: 'SCOPE_VIOLATION' });
+    expect(await noteStore(op.entityId)).toBeUndefined();
+  });
+});
