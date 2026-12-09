@@ -8,7 +8,8 @@
     "advanceVoided": "Kasbon dibatalkan",
     "salaryPaid": "Gaji dibayar",
     "payoutVoided": "Pembayaran gaji dibatalkan",
-    "commissionAdjusted": "Komisi dikoreksi"
+    "commissionAdjusted": "Komisi dikoreksi",
+    "storeSalesCommissionSet": "Komisi penjualan diatur"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -56,6 +57,8 @@
   },
   "board": {
     "heading": "{month}",
+    "commissionBoth": "Komisi dari laba: servisan {servisan}%, penjualan {sales}%",
+    "salesOnly": "Komisi dari laba: penjualan {percent}%",
     "commissionOn": "Komisi teknisi {percent}% dari laba",
     "commissionOff": "Komisi teknisi tidak aktif",
     "setCommission": "Atur komisi toko",
@@ -91,7 +94,14 @@
     "adjust": "Koreksi komisi",
     "more": "Lainnya",
     "servisan": "Komisi belum dibayar",
+    "servisanSplit": "Komisi servisan belum dibayar",
+    "waitingCost": "Menunggu modal barang",
+    "rateSales": "Penjualan {percent}% dari laba",
+    "rateBoth": "Servisan {servisan}%, penjualan {sales}% dari laba",
     "servisanEmpty": "Belum ada servisan berkomisi sejak gaji terakhir.",
+    "sales": "Komisi penjualan belum dibayar",
+    "salesEmpty": "Belum ada penjualan berkomisi sejak gaji terakhir.",
+    "sold": "Terjual {amount}",
     "profit": "Laba {amount}",
     "waitingPrice": "Menunggu harga sparepart",
     "repaidSalary": "Dipotong dari gaji",
@@ -190,12 +200,14 @@
     "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan."
   },
   "storeCommission": {
-    "title": "Komisi teknisi",
-    "on": "Beri komisi dari laba servisan",
+    "title": "Komisi toko",
+    "on": "Komisi teknisi dari laba servisan",
     "hint": "Laba adalah harga servisan dikurangi modal sparepart. Komisi dihitung saat HP diserahkan dan lunas.",
     "percent": "Persen dari laba",
     "save": "Simpan",
-    "done": "Komisi teknisi disimpan."
+    "done": "Komisi toko disimpan.",
+    "salesOn": "Komisi penjual dari laba penjualan",
+    "salesHint": "Laba adalah harga jual dikurangi modal barang. Komisi dihitung saat penjualan lunas."
   },
   "adjust": {
     "title": "Koreksi komisi",

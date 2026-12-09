@@ -30,6 +30,17 @@ export interface PayStoreRatesTable {
   setAt: number;
 }
 
+/** Commission on sales at a store (owner decision 2026-12-09): off unless an owner turns it on. */
+export interface PayStoreSalesRatesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Percent, or null: no commission on sales at this store. */
+  commissionPercent: number | null;
+  setBy: string;
+  setAt: number;
+}
+
 export interface PayAdvancesTable {
   id: string;
   tenantId: string;
@@ -105,6 +116,7 @@ export interface PayAdjustmentsTable {
 export interface PayDatabase {
   payTerms: PayTermsTable;
   payStoreRates: PayStoreRatesTable;
+  payStoreSalesRates: PayStoreSalesRatesTable;
   payAdvances: PayAdvancesTable;
   payRepayments: PayRepaymentsTable;
   payPayouts: PayPayoutsTable;

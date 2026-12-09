@@ -25,6 +25,7 @@ export const PAY_ADJUSTMENT_ENTITY = 'pay_adjustment' as const;
 export const PAY_TABLE = {
   terms: 'pay_terms',
   storeRates: 'pay_store_rates',
+  storeSalesRates: 'pay_store_sales_rates',
   advances: 'pay_advances',
   repayments: 'pay_repayments',
   payouts: 'pay_payouts',
@@ -36,6 +37,8 @@ export const PAY_OP = {
   termsSet: 'pay.terms_set',
   /** An owner turns commission on at a store with a percentage, or off (null). */
   storeCommissionSet: 'pay.store_commission_set',
+  /** An owner turns commission on sales on at a store with a percentage, or off (null). */
+  storeSalesCommissionSet: 'pay.store_sales_commission_set',
   advanceGranted: 'pay.advance_granted',
   /** Kasbon back into Kas, off a payout (`salary`), or written off by an owner. */
   advanceSettled: 'pay.advance_settled',

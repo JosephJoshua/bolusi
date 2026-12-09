@@ -58,6 +58,7 @@ import {
   type PayAbilities,
   type PayRow,
   type PayUndo,
+  type StoreRates,
 } from '../forms.js';
 import { tpay } from '../i18n.js';
 import { paySheet } from '../sheets.js';
@@ -73,7 +74,9 @@ import {
   monthText,
   nameWhole,
   payoutParts,
+  earnsOnSales,
   rateText,
+  showsServisan,
   repaymentLabel,
   storeCommissionLine,
   rowFigures,
@@ -104,7 +107,7 @@ export interface GajiPageProps {
 type Task =
   | { readonly kind: 'none' }
   | { readonly kind: 'kasbon'; readonly userId: string | null }
-  | { readonly kind: 'storeCommission'; readonly current: number | null };
+  | { readonly kind: 'storeCommission'; readonly current: StoreRates };
 
 export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
   const { board, can } = usePayBoard(now);
@@ -158,7 +161,12 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               <Button
                 label={tpay('pay.board.setCommission')}
                 icon={Percent}
-                onClick={() => setTask({ kind: 'storeCommission', current: ready.storeCommission })}
+                onClick={() =>
+                  setTask({
+                    kind: 'storeCommission',
+                    current: { servisan: ready.storeCommission, sales: ready.salesCommission },
+                  })
+                }
                 data-testid={`${testId}.setCommission`}
               />
             ) : null}
@@ -198,15 +206,18 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               paged={false}
               lead={
                 ready !== null && can.view ? (
-                  <p className="flex items-baseline gap-4 whitespace-nowrap">
+                  <p className="flex flex-wrap items-baseline gap-x-4">
                     <span
-                      className="text-heading font-semibold text-text"
+                      className="whitespace-nowrap text-heading font-semibold text-text"
                       data-testid={`${testId}.month`}
                     >
                       {tpay('pay.board.heading', { month: monthText(ready.month) })}
                     </span>
-                    <span className="text-body text-text-muted" data-testid={`${testId}.rate`}>
-                      {storeCommissionLine(ready.storeCommission)}
+                    <span
+                      className="whitespace-nowrap text-body text-text-muted"
+                      data-testid={`${testId}.rate`}
+                    >
+                      {storeCommissionLine(ready)}
                     </span>
                   </p>
                 ) : undefined
@@ -608,6 +619,9 @@ function PersonPane({
                 {statement === null ? null : (
                   <Servisan statement={statement} testId={`${testId}.servisan`} />
                 )}
+                {statement === null ? null : (
+                  <Sales statement={statement} testId={`${testId}.sales`} />
+                )}
                 {kasbon === null ? null : (
                   <KasbonHistory
                     kasbon={kasbon}
@@ -949,6 +963,79 @@ function KasbonHistory({
 /** The most servisan shown before "Lihat semua". */
 const SERVISAN_SHOWN = 5;
 
+function Sales({
+  statement,
+  testId,
+}: {
+  readonly statement: PayStatement;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  const [all, setAll] = useState(false);
+  if (statement.salesPercent === null && statement.sales.length === 0) return null;
+  const newest = [...statement.sales].reverse();
+  const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
+  return (
+    <Section title={tpay('pay.person.sales')} testId={testId}>
+      {statement.sales.length === 0 ? (
+        <p className="text-body text-text-muted">{tpay('pay.person.salesEmpty')}</p>
+      ) : (
+        <ul data-testid={`${testId}.lines`}>
+          {shown.map((row) => (
+            <li
+              key={row.saleId}
+              className="border-b border-border py-2 last:border-b-0"
+              data-testid={`${testId}.${row.saleId}`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-baseline justify-between gap-4">
+                  <span className="min-w-0 text-body font-semibold text-text">
+                    {keepCodeWhole(row.saleNumber)}
+                  </span>
+                  {row.commission === null ? (
+                    <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
+                  ) : (
+                    <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
+                      {formatMoney(row.commission)}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
+                  <span className="flex min-w-0 flex-wrap gap-x-3">
+                    <span className="whitespace-nowrap">
+                      {tpay('pay.person.sold', { amount: formatMoney(row.revenue) })}
+                    </span>
+                    {row.goodsCost === null ? null : (
+                      <span className="whitespace-nowrap">
+                        {tpay('pay.person.profit', {
+                          amount: formatMoney(row.revenue - row.goodsCost),
+                        })}
+                      </span>
+                    )}
+                  </span>
+                  <span className="tabular shrink-0 whitespace-nowrap">
+                    {dayText(row.earnedAt)}
+                  </span>
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {all || newest.length <= SERVISAN_SHOWN ? null : (
+        <div>
+          <Button
+            label={tpay('pay.person.showAll', { count: newest.length })}
+            variant="text"
+            className="-ml-2"
+            onClick={() => setAll(true)}
+            data-testid={`${testId}.all`}
+          />
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function Servisan({
   statement,
   testId,
@@ -957,11 +1044,14 @@ function Servisan({
   readonly testId: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
-  if (statement.percent === null && statement.servisan.length === 0) return null;
+  if (!showsServisan(statement)) return null;
   const newest = [...statement.servisan].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
-    <Section title={tpay('pay.person.servisan')} testId={testId}>
+    <Section
+      title={tpay(earnsOnSales(statement) ? 'pay.person.servisanSplit' : 'pay.person.servisan')}
+      testId={testId}
+    >
       {statement.servisan.length === 0 ? (
         <p className="text-body text-text-muted">{tpay('pay.person.servisanEmpty')}</p>
       ) : (
@@ -1140,6 +1230,7 @@ export function OwnPayDialog({
         <div className="flex flex-col gap-8">
           <Summary statement={pay.data} own testId={testId} />
           <Servisan statement={pay.data} testId={`${testId}.servisan`} />
+          <Sales statement={pay.data} testId={`${testId}.sales`} />
           {pay.data.kasbon === undefined ? null : (
             <KasbonHistory kasbon={pay.data.kasbon} hideEmpty testId={`${testId}.kasbon`} />
           )}

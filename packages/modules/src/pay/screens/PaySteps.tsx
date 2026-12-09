@@ -35,6 +35,7 @@ import {
   useUndoForm,
   type PayAccountChoice,
   type PayUndo,
+  type StoreRates,
 } from '../forms.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText, nameWhole, undoCopy } from '../statement-view.js';
@@ -547,7 +548,7 @@ export function StoreCommissionStep({
   onRegisterDiscardGuard,
   testID = 'pay.storeCommission',
 }: StepProps & {
-  readonly current: number | null;
+  readonly current: StoreRates;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useStoreCommissionForm(current, onDone);
@@ -572,17 +573,36 @@ export function StoreCommissionStep({
       <SwitchRow
         label={tpay('pay.storeCommission.on')}
         caption={tpay('pay.storeCommission.hint')}
-        value={form.on}
-        onValueChange={form.setOn}
+        value={form.servisan.on}
+        onValueChange={form.servisan.setOn}
         testID={`${testID}.on`}
       />
-      {form.on ? (
+      {form.servisan.on ? (
         <View style={styles.gap}>
           <PercentField
             label={tpay('pay.storeCommission.percent')}
-            digits={form.percentDigits}
-            onChange={form.setPercentDigits}
+            digits={form.servisan.percentDigits}
+            onChange={form.servisan.setPercentDigits}
             testID={`${testID}.percent`}
+          />
+        </View>
+      ) : null}
+      <View style={styles.apart}>
+        <SwitchRow
+          label={tpay('pay.storeCommission.salesOn')}
+          caption={tpay('pay.storeCommission.salesHint')}
+          value={form.sales.on}
+          onValueChange={form.sales.setOn}
+          testID={`${testID}.salesOn`}
+        />
+      </View>
+      {form.sales.on ? (
+        <View style={styles.gap}>
+          <PercentField
+            label={tpay('pay.storeCommission.percent')}
+            digits={form.sales.percentDigits}
+            onChange={form.sales.setPercentDigits}
+            testID={`${testID}.salesPercent`}
           />
         </View>
       ) : null}
@@ -707,6 +727,12 @@ export function UndoStep({
 
 const styles = StyleSheet.create({
   gap: { marginTop: space.lg },
+  apart: {
+    marginTop: space.xl,
+    paddingTop: space.xl,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+  },
   sum: { gap: space.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.border },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
