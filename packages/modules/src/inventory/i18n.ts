@@ -832,6 +832,8 @@ export const INVENTORY_KEYS = [
   'inventory.markup.save',
   'inventory.markup.saved',
   'inventory.markup.empty',
+  'inventory.movement.sold',
+  'inventory.opType.itemSold',
 ] as const;
 
 export type InventoryKey = (typeof INVENTORY_KEYS)[number];

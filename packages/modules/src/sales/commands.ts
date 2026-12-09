@@ -4,7 +4,17 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
+import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
+import { chargeOp, paymentOp, zPaymentInput } from '../money/commands.js';
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
+  MAX_PAYMENTS,
+  MAX_SALE_LINE_NAME,
+  MAX_SALE_LINES,
+  MAX_SALE_QTY,
+  SALE_SINK_KIND,
+  SALES_DOCUMENT_KIND,
+  SALES_SALE_ENTITY,
   MAX_PRICE_CATEGORIES,
   SALES_CUSTOMER_ENTITY,
   SALES_OP,
@@ -13,6 +23,12 @@ import {
   SALES_STORE_PRICES_ENTITY,
 } from './constants.js';
 import { pricesSetPayload, storePricesSetPayload, zBonLimit, zCategoryName } from './operations.js';
+import {
+  customerTermsQuery,
+  itemPricesQuery,
+  nextSaleNumberQuery,
+  saleItemsQuery,
+} from './queries.js';
 
 export const setPriceCategoriesInput = z
   .object({
@@ -153,5 +169,105 @@ export function setStorePricesHandler(
       }),
     ],
     result: null,
+  };
+}
+
+// ── a sale ─────────────────────────────────────────────────────────────────────────────────────
+
+export const recordSaleInput = z
+  .object({
+    /** The customer; null for an anonymous sale at Umum. */
+    customerId: zUuid.nullable(),
+    lines: z
+      .array(z.object({ itemId: zUuid, qty: z.number().int().min(1).max(MAX_SALE_QTY) }).strict())
+      .min(1)
+      .max(MAX_SALE_LINES),
+    /** How it is paid: together exactly its total. */
+    payments: z.array(zPaymentInput).min(1).max(MAX_PAYMENTS),
+  })
+  .strict();
+export type RecordSaleInput = z.input<typeof recordSaleInput>;
+
+function invalid(field: string, issue: string): DomainError {
+  return new DomainError('VALIDATION_FAILED', { field, issue }, issue);
+}
+
+/**
+ * Ring up a sale: each item at the customer's category price here, its pieces out of stock, the
+ * total charged and paid, then the sale settled. Every op is judged again by its rule.
+ */
+export async function recordSaleHandler(
+  input: z.output<typeof recordSaleInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
+  requireStore(ctx, 'lines');
+  // One line per item: the same item picked twice is one line of both.
+  const qtyOf = new Map<string, number>();
+  for (const line of input.lines) qtyOf.set(line.itemId, (qtyOf.get(line.itemId) ?? 0) + line.qty);
+  const itemIds = [...qtyOf.keys()];
+
+  const categoryId =
+    input.customerId === null
+      ? ctx.tenantId
+      : (await ctx.query(customerTermsQuery, { customerIds: [input.customerId] })).rows[0]!
+          .categoryId;
+  const prices = new Map(
+    (await ctx.query(itemPricesQuery, { itemIds })).rows.map((row) => [
+      row.itemId,
+      row.prices.find((price) => price.categoryId === categoryId)?.price ?? null,
+    ]),
+  );
+  const names = new Map(
+    (await ctx.query(saleItemsQuery, { itemIds })).rows.map((row) => [row.id, row.name]),
+  );
+  const lines = itemIds.map((itemId) => {
+    const name = names.get(itemId);
+    const unitPrice = prices.get(itemId) ?? null;
+    if (name === undefined) throw invalid('lines', `item ${itemId} not found`);
+    if (unitPrice === null) throw invalid('lines', `item ${itemId} has no price`);
+    const qty = qtyOf.get(itemId)!;
+    if (qty > MAX_SALE_QTY) throw invalid('lines', `at most ${String(MAX_SALE_QTY)} a line`);
+    return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
+  });
+  const total = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const paid = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (paid !== total) throw invalid('payments', `expected ${String(total)}`);
+
+  const { saleNumber } = (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId }))
+    .rows[0]!;
+  const saleId = ctx.newId();
+  const sink = { kind: SALE_SINK_KIND, id: saleId, label: saleNumber };
+  const document = { kind: SALES_DOCUMENT_KIND, id: saleId, label: saleNumber };
+  const saleOp = (type: string, payload: Record<string, unknown>) =>
+    ctx.op({ type, entityType: SALES_SALE_ENTITY, entityId: saleId, payload });
+  return {
+    ops: [
+      saleOp(SALES_OP.saleRecorded, {
+        saleNumber,
+        customerId: input.customerId,
+        categoryId,
+        lines,
+        total,
+      }),
+      ...lines.map((line) =>
+        ctx.op({
+          type: INVENTORY_OP.itemSold,
+          entityType: INVENTORY_MOVEMENT_ENTITY,
+          entityId: ctx.newId(),
+          payload: { itemId: line.itemId, qty: line.qty, sink },
+        }),
+      ),
+      chargeOp(ctx, document, total, SYSTEM_ACCOUNT.salesRevenue),
+      ...input.payments.map((payment) =>
+        paymentOp(ctx, document, {
+          account: payment.account,
+          amount: payment.amount,
+          reference: payment.reference,
+          tendered: payment.tendered,
+        }),
+      ),
+      saleOp(SALES_OP.saleSettled, {}),
+    ],
+    result: { saleId, saleNumber, total },
   };
 }

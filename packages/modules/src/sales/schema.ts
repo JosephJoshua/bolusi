@@ -70,12 +70,51 @@ export interface SalesStorePricesTable {
   setAt: number;
 }
 
+/** One sale at the counter, as it was rung up. */
+export interface SalesSalesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** `J-K7Q-0042`, minted on the device that rang it up. */
+  saleNumber: string;
+  /** The customer it was sold to, or null for an anonymous sale (Umum). */
+  customerId: string | null;
+  /** The category its prices came from; Umum's is the tenant id. */
+  categoryId: string;
+  /** Integer IDR: the sum of its lines. */
+  total: number;
+  /** Pieces sold, across its lines. */
+  pieces: number;
+  soldBy: string;
+  soldAt: number;
+  /** Who recorded it paid in full, and when; null while it is not. */
+  settledBy: string | null;
+  settledAt: number | null;
+}
+
+/** One item on a sale, at the price it sold for. An item is on a sale once. */
+export interface SalesSaleLinesTable {
+  saleId: string;
+  tenantId: string;
+  storeId: string;
+  /** Its place on the sale, from 0. */
+  position: number;
+  itemId: string;
+  /** The item's name when it sold, as the receipt printed it. */
+  name: string;
+  qty: number;
+  /** Integer IDR a piece. */
+  unitPrice: number;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
   salesCustomerBonLimits: SalesCustomerBonLimitsTable;
   salesPrices: SalesPricesTable;
   salesStorePrices: SalesStorePricesTable;
+  salesSales: SalesSalesTable;
+  salesSaleLines: SalesSaleLinesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */
   inventoryItems: InventoryItemsTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */

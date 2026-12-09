@@ -4,9 +4,11 @@
 import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
+  saleRecordedApplier,
+  saleSettledApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
   priceCategoriesSetApplier,
@@ -14,6 +16,11 @@ import {
   storePricesSetApplier,
 } from './applier.js';
 import {
+  MAX_SALE_LINE_NAME,
+  MAX_SALE_LINES,
+  MAX_SALE_QTY,
+  SALE_PLACES,
+  SALES_SALE_ENTITY,
   MAX_BON_LIMIT,
   MAX_CATEGORY_NAME,
   MAX_PRICE_CATEGORIES,
@@ -27,6 +34,8 @@ import {
   SALES_STORE_PRICES_ENTITY,
 } from './constants.js';
 import {
+  saleRecordedRule,
+  saleSettledRule,
   customerBonLimitSetRule,
   customerCategorySetRule,
   priceCategoriesSetRule,
@@ -96,6 +105,40 @@ export const storePricesSetPayload = z
   .strict();
 export type StorePricesSetPayload = z.infer<typeof storePricesSetPayload>;
 
+/** One item on a sale: how many, at the price its customer's category pays here. */
+export const zSaleLine = z
+  .object({
+    itemId: zUuidV7,
+    /** The item's name when it sold, for the receipt and history. */
+    name: z.string().trim().min(1).max(MAX_SALE_LINE_NAME),
+    qty: z.number().int().min(1).max(MAX_SALE_QTY),
+    unitPrice: zSellPrice,
+  })
+  .strict();
+
+/**
+ * A sale as rung up: its number, the customer (null for Umum) and the category its prices came
+ * from, each item once, and the total. Its money and stock moves are ops of their own, naming it.
+ */
+export const saleRecordedPayload = z
+  .object({
+    saleNumber: z.string().min(1).max(30),
+    customerId: zUuid.nullable(),
+    categoryId: zUuid,
+    lines: z
+      .array(zSaleLine)
+      .min(1)
+      .max(MAX_SALE_LINES)
+      .refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length, {
+        message: 'an item is listed twice',
+      }),
+    total: z.number().int().min(1),
+  })
+  .strict();
+export type SaleRecordedPayload = z.infer<typeof saleRecordedPayload>;
+
+export const saleSettledPayload = z.object({}).strict();
+
 const P = SALES_PERMISSION;
 
 export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<SalesDatabase>>> = {
@@ -150,5 +193,27 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setStorePrices,
     read: P.read,
     entityType: SALES_STORE_PRICES_ENTITY,
+  },
+  [SALES_OP.saleRecorded]: {
+    schemaVersion: 1,
+    payload: saleRecordedPayload,
+    reversal: 'Never edited: Batalkan penjualan or a return takes it back.',
+    apply: saleRecordedApplier,
+    rule: saleRecordedRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_SALE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.saleSettled]: {
+    schemaVersion: 1,
+    payload: saleSettledPayload,
+    reversal: 'Not reversible: the sale was paid in full. A return gives money back.',
+    apply: saleSettledApplier,
+    rule: saleSettledRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_SALE_ENTITY,
+    places: SALE_PLACES,
   },
 };

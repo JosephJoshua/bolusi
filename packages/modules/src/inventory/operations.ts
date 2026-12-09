@@ -18,6 +18,7 @@ import {
   stockReturnedApplier,
   receiptReversedApplier,
   stockSentApplier,
+  itemSoldApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
   minimumSetApplier,
@@ -37,7 +38,7 @@ import {
   MAX_ITEM_TAGS,
   MAX_MOVEMENT_QTY,
   MAX_UNIT_COST,
-  OUTSIDE_STOCK_SINK_KINDS,
+  RETURN_SINK_KINDS,
   PART_USE_KINDS,
   STOCK_PLACES,
   VOIDABLE_SOURCE_KINDS,
@@ -58,6 +59,7 @@ import {
   stockReturnedRule,
   receiptReversedRule,
   stockSentRule,
+  itemSoldRule,
   stockMovedRule,
   movedFromRusakRule,
   minimumSetRule,
@@ -70,6 +72,7 @@ import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
+import { SALE_PLACES, SALE_SINK_KIND, SALES_PERMISSION } from '../sales/constants.js';
 
 /** The receipt a reversal takes parts out of: its unit closes with that receipt's void. */
 const receiptOfReversal: OperationUnit['key'] = (op) => {
@@ -196,9 +199,16 @@ export const stockReturnedPayload = z
     itemId: zUuidV7,
     qty: zQty,
     place: z.enum(STOCK_PLACES),
-    sink: z
-      .object({ kind: z.enum(OUTSIDE_STOCK_SINK_KINDS), id: zUuidV7, label: zSinkLabel })
-      .strict(),
+    sink: z.object({ kind: z.enum(RETURN_SINK_KINDS), id: zUuidV7, label: zSinkLabel }).strict(),
+  })
+  .strict();
+
+/** Pieces sold at the counter, and the sale (its number) that sold them. */
+export const itemSoldPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    sink: z.object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel }).strict(),
   })
   .strict();
 
@@ -337,6 +347,17 @@ export function inventoryOperations(
       permission: INVENTORY_PERMISSION.transfer,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
+    },
+    [INVENTORY_OP.itemSold]: {
+      schemaVersion: 1,
+      payload: itemSoldPayload,
+      reversal: 'Brought back by a return of the sale (sales), never edited.',
+      apply: itemSoldApplier,
+      rule: itemSoldRule(sinks),
+      permission: SALES_PERMISSION.sell,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+      places: SALE_PLACES,
     },
     [INVENTORY_OP.movedToRusak]: {
       schemaVersion: 1,

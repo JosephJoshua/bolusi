@@ -1107,6 +1107,32 @@ export interface SalesPrices {
   tenantId: string;
 }
 
+export interface SalesSaleLines {
+  itemId: string;
+  name: string;
+  position: number;
+  qty: number;
+  saleId: string;
+  storeId: string;
+  tenantId: string;
+  unitPrice: number;
+}
+
+export interface SalesSales {
+  categoryId: string;
+  customerId: string | null;
+  id: string | null;
+  pieces: number;
+  saleNumber: string;
+  settledAt: number | null;
+  settledBy: string | null;
+  soldAt: number;
+  soldBy: string;
+  storeId: string;
+  tenantId: string;
+  total: number;
+}
+
 export interface SalesStorePrices {
   categoryId: string;
   itemId: string;
@@ -1270,6 +1296,8 @@ export interface DB {
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;
   salesPrices: SalesPrices;
+  salesSaleLines: SalesSaleLines;
+  salesSales: SalesSales;
   salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
   syncState: SyncState;

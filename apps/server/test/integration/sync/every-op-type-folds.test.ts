@@ -1128,6 +1128,50 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: world.storeId,
       payload: { prices: [{ itemId: part, categoryId: world.tenantId, price: 475_000 }] },
     },
+    // sales: the Reseller customer buys two at the Reseller price, paid in cash
+    {
+      type: 'sales.sale_recorded',
+      entityType: 'sales_sale',
+      entityId: id(0x950),
+      payload: {
+        saleNumber: `J-${formatTicketNumber(world.deviceId, 1)}`,
+        customerId: customer,
+        categoryId: id(0x900),
+        lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 2, unitPrice: 400_000 }],
+        total: 800_000,
+      },
+    },
+    {
+      type: 'inventory.item_sold',
+      entityType: 'inventory_movement',
+      entityId: id(0x951),
+      payload: {
+        itemId: part,
+        qty: 2,
+        sink: { kind: 'sale', id: id(0x950), label: `J-${formatTicketNumber(world.deviceId, 1)}` },
+      },
+    },
+    money('money.charge_recorded', 0x952, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x950),
+        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+      },
+      amount: 800_000,
+      account: 'sales_revenue',
+    }),
+    money('money.payment_received', 0x953, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x950),
+        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+      },
+      account: 'cash',
+      amount: 800_000,
+      reference: null,
+      tendered: 800_000,
+    }),
+    { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x950), payload: {} },
     ...purchasing(),
     ...transfers(),
     ...opname(),

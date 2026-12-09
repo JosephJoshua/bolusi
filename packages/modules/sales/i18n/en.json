@@ -4,7 +4,9 @@
     "customerCategorySet": "Customer price category set",
     "customerBonLimitSet": "Customer bon limit set",
     "pricesSet": "Sell prices set",
-    "storePricesSet": "Store sell prices set"
+    "storePricesSet": "Store sell prices set",
+    "saleRecorded": "Sale",
+    "saleSettled": "Sale paid in full"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -14,7 +16,20 @@
     "categoryNotFound": "This price category is no longer on the list.",
     "needsPhone": "Add the customer’s phone number first.",
     "itemNotFound": "This item is not on the list.",
-    "otherStore": "These prices belong to another store."
+    "otherStore": "These prices belong to another store.",
+    "saleRecordedTwice": "This sale is already recorded.",
+    "saleNumberNotThisDevice": "The sale number is not from this device.",
+    "saleNumberUsed": "The sale number is already used.",
+    "wrongCategory": "The price category does not match the customer's category.",
+    "itemArchived": "The item is no longer sold.",
+    "noPrice": "The item has no sell price yet.",
+    "wrongPrice": "The price does not match the store's sell price.",
+    "wrongTotal": "The sale total does not add up.",
+    "saleNotFound": "The sale is not in this store.",
+    "alreadySettled": "This sale is already paid in full.",
+    "notCharged": "The sale is not charged in full.",
+    "notPaid": "The sale is not paid in full.",
+    "notOnSale": "The stock out does not match the sale."
   },
   "category": {
     "umum": "Umum"

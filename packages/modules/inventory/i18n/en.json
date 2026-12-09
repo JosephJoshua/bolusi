@@ -31,7 +31,8 @@
     "receiptReversed": "Voided receipt taken out of stock",
     "markupSet": "Shipping price markup changed",
     "transferPriced": "Shipping price changed",
-    "transferTracked": "Shipping info changed"
+    "transferTracked": "Shipping info changed",
+    "itemSold": "Item sold"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -207,7 +208,8 @@
     "fromRusak": "Moved from Rusak back to stock",
     "putBackRusak": "Put back damaged from {use}",
     "rusakChange": "{change} Rusak",
-    "receiptVoided": "Receipt on {source} voided"
+    "receiptVoided": "Receipt on {source} voided",
+    "sold": "Sold, {sale}"
   },
   "stepper": {
     "decrease": "Fewer",

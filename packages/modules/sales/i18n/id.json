@@ -4,7 +4,9 @@
     "customerCategorySet": "Kategori harga pelanggan diubah",
     "customerBonLimitSet": "Batas bon pelanggan diubah",
     "pricesSet": "Harga jual diatur",
-    "storePricesSet": "Harga jual toko diatur"
+    "storePricesSet": "Harga jual toko diatur",
+    "saleRecorded": "Penjualan",
+    "saleSettled": "Penjualan lunas"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -14,7 +16,20 @@
     "categoryNotFound": "Kategori harga ini sudah tidak ada di daftar.",
     "needsPhone": "Isi nomor HP pelanggan terlebih dahulu.",
     "itemNotFound": "Barang ini tidak ada di daftar.",
-    "otherStore": "Harga ini milik toko lain."
+    "otherStore": "Harga ini milik toko lain.",
+    "saleRecordedTwice": "Penjualan ini sudah tercatat.",
+    "saleNumberNotThisDevice": "Nomor penjualan bukan dari perangkat ini.",
+    "saleNumberUsed": "Nomor penjualan sudah dipakai.",
+    "wrongCategory": "Kategori harga tidak sesuai dengan kategori pelanggan.",
+    "itemArchived": "Barang sudah tidak dijual.",
+    "noPrice": "Barang belum punya harga jual.",
+    "wrongPrice": "Harga tidak sesuai dengan harga jual toko.",
+    "wrongTotal": "Total penjualan tidak sesuai.",
+    "saleNotFound": "Penjualan tidak ditemukan di toko ini.",
+    "alreadySettled": "Penjualan ini sudah lunas.",
+    "notCharged": "Penjualan belum ditagih penuh.",
+    "notPaid": "Penjualan belum dibayar penuh.",
+    "notOnSale": "Barang keluar tidak sesuai dengan penjualan."
   },
   "category": {
     "umum": "Umum"

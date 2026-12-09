@@ -31,7 +31,8 @@
     "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok",
     "markupSet": "Markup harga kirim diubah",
     "transferPriced": "Harga kirim diubah",
-    "transferTracked": "Info pengiriman diubah"
+    "transferTracked": "Info pengiriman diubah",
+    "itemSold": "Barang terjual"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -207,7 +208,8 @@
     "fromRusak": "Dikembalikan dari Rusak ke stok",
     "putBackRusak": "Dikembalikan rusak dari {use}",
     "rusakChange": "{change} Rusak",
-    "receiptVoided": "Penerimaan {source} dibatalkan"
+    "receiptVoided": "Penerimaan {source} dibatalkan",
+    "sold": "Terjual, {sale}"
   },
   "stepper": {
     "decrease": "Kurangi",

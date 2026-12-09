@@ -72,6 +72,21 @@ export const SALES_KEYS = [
   'sales.discard.message',
   'sales.discard.confirm',
   'sales.discard.keep',
+  'sales.opType.saleRecorded',
+  'sales.opType.saleSettled',
+  'sales.refusal.saleRecordedTwice',
+  'sales.refusal.saleNumberNotThisDevice',
+  'sales.refusal.saleNumberUsed',
+  'sales.refusal.wrongCategory',
+  'sales.refusal.itemArchived',
+  'sales.refusal.noPrice',
+  'sales.refusal.wrongPrice',
+  'sales.refusal.wrongTotal',
+  'sales.refusal.saleNotFound',
+  'sales.refusal.alreadySettled',
+  'sales.refusal.notCharged',
+  'sales.refusal.notPaid',
+  'sales.refusal.notOnSale',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

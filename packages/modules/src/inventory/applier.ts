@@ -541,6 +541,24 @@ export const stockReturnedApplier: Applier = async (db, op) => {
   });
 };
 
+/** Pieces sold at the counter: they leave the store's stock, filed under the sale. */
+export const itemSoldApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{
+    itemId: string;
+    qty: number;
+    sink: { kind: string; id: string; label: string };
+  }>(op);
+  await insertMovement(db, op, {
+    itemId: payload.itemId,
+    kind: 'sold',
+    place: 'stock',
+    qty: -payload.qty,
+    counted: null,
+    use: payload.sink,
+    note: null,
+  });
+};
+
 interface MovePayload {
   readonly itemId: string;
   readonly qty: number;

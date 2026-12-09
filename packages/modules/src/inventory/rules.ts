@@ -823,6 +823,52 @@ export const stockSentRule: Rule = async (op, ctx) => {
 };
 
 /**
+ * Pieces leave stock for a sale only as the sale says: this item, in this quantity, once. The sales
+ * module checks its own record (a sink wired at the composition root). Selling past the stock this
+ * store shows is allowed (the count can be wrong); stock below zero goes to Perlu dicek.
+ */
+export function itemSoldRule(sinks: StockSinkTargets): Rule {
+  return async (op, ctx) => {
+    await requireFreshMovement(ctx.db, op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly qty: number;
+      readonly sink: { readonly kind: 'sale'; readonly id: string; readonly label: string };
+    }>(op);
+    await requirePart(ctx.db, op, payload.itemId);
+    const { label } = await sinks[payload.sink.kind].check({
+      op,
+      sourceId: payload.sink.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+      db: ctx.db,
+      holdsPermission: (userId, permissionId, options) =>
+        ctx.holdsPermission(userId, permissionId, options),
+    });
+    if (label !== payload.sink.label) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.label', issue: `expected ${label}` },
+      });
+    }
+    const already = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('useId', '=', payload.sink.id)
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'sold')
+      .executeTakeFirst();
+    if (already !== undefined) {
+      throw refuse('alreadyRecorded', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.id', issue: 'already sold' },
+      });
+    }
+  };
+}
+
+/**
  * Parts go back to a supplier only as their return says: this part, from this place, in this
  * quantity, by the same person, once. The module that keeps returns (purchasing) checks the record.
  * Out of Rusak, never more than Rusak held then.
