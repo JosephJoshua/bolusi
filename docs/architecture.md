@@ -372,7 +372,10 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   to devices of its store whose current person can decide it as Perlu dicek reads
   it (approvals `decisionNeeds`: the decision's and command's permission, within
   their limit for what approving counts, not the asker). Withdrawn, decided or
-  changed by then, it is told to nobody. A tap opens Perlu dicek on the request.
+  changed by then, it is told to nobody. A decider's own phone is told wherever it
+  is kept, if they work at the request's store; shared devices of other stores are
+  not. The push names the request's store, and a tap opens that store (a visit)
+  and then the request in Perlu dicek.
   Each request is claimed in `approval_pushes` before it is told, and a sweep every
   30 s tells any request from the last day whose timer a restart dropped, so it is
   told once. The PC has no push.

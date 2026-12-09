@@ -3,7 +3,7 @@
 // the rules the server runs again on every op.
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { salesModule } from '../src/sales/index.js';
@@ -388,5 +388,133 @@ describe('the server judges each op of a sale again', () => {
     await h.deliverPulled(unpaid, 1_000);
     const settle = { ...settled!, entityId: unpaidId } as SignedOperation;
     expect(await refusalOf(h, settle)).toBe('sales.refusal.notCharged');
+  });
+});
+
+describe('a cart paid by QR before it is rung up', () => {
+  const ids = createUuidV7Generator({
+    now: () => 1_726_000_000_000,
+    randomBytes: (n) => new Uint8Array(n).map((_, i) => (i * 37 + 11) % 256),
+  });
+
+  async function openCart(h: RepairHarness, checkoutId: string, qty: number) {
+    return (await h.sales(
+      'openCheckout',
+      { checkoutId, customerId: null, lines: [{ itemId: (await shopOnce(h)).softcase, qty }] },
+      h.cashierId,
+    )) as { saleNumber: string; total: number };
+  }
+
+  // The shop is set up once a harness: opening a cart again must find the same items.
+  const shops = new WeakMap<RepairHarness, Promise<Shop>>();
+  function shopOnce(h: RepairHarness): Promise<Shop> {
+    let found = shops.get(h);
+    if (found === undefined) {
+      found = shop(h);
+      shops.set(h, found);
+    }
+    return found;
+  }
+
+  /** What the server records when the customer pays the QR, as a payment on the cart. */
+  async function payQr(h: RepairHarness, checkoutId: string, label: string, amount: number) {
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: checkoutId, label },
+        payments: [{ account: 'cash', amount }],
+      },
+      h.cashierId,
+    );
+  }
+
+  test('the cart opens under the number its sale takes, and the sale counts the QR', async () => {
+    const h = await harness(41);
+    const { softcase } = await shopOnce(h);
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 2);
+    expect(opened).toEqual({ saleNumber: expect.stringMatching(/-0001$/), total: 70_000 });
+    // Opened again at the same total: nothing new is written.
+    expect(await openCart(h, checkoutId, 2)).toEqual(opened);
+    expect(await ops(h, 'sales.checkout_opened')).toHaveLength(1);
+    // Nothing left stock and nothing was charged.
+    expect(await onHand(h, softcase)).toBe(5);
+
+    await payQr(h, checkoutId, opened.saleNumber, 70_000);
+    const sale = await h.sales(
+      'recordSale',
+      { customerId: null, lines: [{ itemId: softcase, qty: 2 }], checkoutId, payments: [] },
+      h.cashierId,
+    );
+    expect(sale).toEqual({ saleId: checkoutId, saleNumber: opened.saleNumber, total: 70_000 });
+    const row = (await h.salesQuery('sale', { saleId: checkoutId }, h.cashierId)).rows[0];
+    expect(row).toMatchObject({ settled: true, total: 70_000 });
+    expect(await onHand(h, softcase)).toBe(3);
+    // The cart's number is used: the next sale takes the one after it.
+    const next = await sell(h, {
+      lines: [{ itemId: softcase, qty: 1 }],
+      payments: [{ account: 'cash', amount: 35_000 }],
+    });
+    expect(next.saleNumber).toMatch(/-0002$/);
+  });
+
+  test('a part paid by QR leaves the rest to pay another way', async () => {
+    const h = await harness(42);
+    const { softcase } = await shopOnce(h);
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 2);
+    await payQr(h, checkoutId, opened.saleNumber, 50_000);
+    const lines = [{ itemId: softcase, qty: 2 }];
+    await expectRefused(
+      h.sales('recordSale', { customerId: null, lines, checkoutId, payments: [] }, h.cashierId),
+      'VALIDATION_FAILED',
+    );
+    await h.sales(
+      'recordSale',
+      { customerId: null, lines, checkoutId, payments: [{ account: 'cash', amount: 20_000 }] },
+      h.cashierId,
+    );
+    const row = (await h.salesQuery('sale', { saleId: checkoutId }, h.cashierId)).rows[0];
+    expect(row).toMatchObject({ settled: true });
+  });
+
+  test('the QR takes no more than the cart, and the cart never drops below what was paid', async () => {
+    const h = await harness(43);
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 2);
+    await expectRefused(payQr(h, checkoutId, opened.saleNumber, 70_001), 'VALIDATION_FAILED');
+    await payQr(h, checkoutId, opened.saleNumber, 70_000);
+    await expectRefused(openCart(h, checkoutId, 1), 'VALIDATION_FAILED', 'sales.refusal.belowPaid');
+    // A bigger cart opens again under the same number.
+    expect(await openCart(h, checkoutId, 3)).toEqual({
+      saleNumber: opened.saleNumber,
+      total: 105_000,
+    });
+  });
+
+  test('a cart keeps its number, and its sale is rung up under it', async () => {
+    const h = await harness(44);
+    const { softcase } = await shopOnce(h);
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 1);
+    const [openOp] = await ops(h, 'sales.checkout_opened');
+    const renumbered = withPayload(openOp!, {
+      saleNumber: opened.saleNumber.replace(/-0001$/, '-0007'),
+      total: 70_000,
+    });
+    expect(await refusalOf(h, renumbered)).toBe('sales.refusal.saleNumberUsed');
+
+    await payQr(h, checkoutId, opened.saleNumber, 35_000);
+    await h.sales(
+      'recordSale',
+      { customerId: null, lines: [{ itemId: softcase, qty: 1 }], checkoutId, payments: [] },
+      h.cashierId,
+    );
+    const [saleOp] = await ops(h, 'sales.sale_recorded');
+    // Opening a cart that was already rung up is refused.
+    expect(await refusalOf(h, withPayload(openOp!, { total: 35_000 }))).toBe(
+      'sales.refusal.saleRecordedTwice',
+    );
+    expect(saleOp!.entityId).toBe(checkoutId);
   });
 });

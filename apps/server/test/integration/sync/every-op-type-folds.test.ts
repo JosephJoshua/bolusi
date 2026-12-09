@@ -1679,7 +1679,14 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { reason: 'manual_lock' },
     },
     // sales: the Reseller customer buys two at the Reseller price, paid in cash after the drawer's
-    // count, so the count's difference stays as counted
+    // count, so the count's difference stays as counted. The cart was opened for a QR first, which
+    // the customer did not use.
+    {
+      type: 'sales.checkout_opened',
+      entityType: 'sales_sale',
+      entityId: id(0x950),
+      payload: { saleNumber: `J-${formatTicketNumber(world.deviceId, 1)}`, total: 800_000 },
+    },
     {
       type: 'sales.sale_recorded',
       entityType: 'sales_sale',

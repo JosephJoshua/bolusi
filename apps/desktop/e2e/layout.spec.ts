@@ -222,6 +222,12 @@ for (const [width, height] of [
     await check(`jual-customer-new-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yakobus');
+    // QRIS through Xendit is connected, so the payment starts on its QR; the customer pays cash
+    // instead, so the QR is cancelled first.
+    await page.getByTestId('sales.desk.sell.cart.pay.line0.showQr').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.qris.amount')).toBeVisible();
+    await check(`jual-qris-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.qris.cancelQr').click();
     const pay = page.getByTestId('sales.desk.sell.cart.pay');
     await pay.getByText('Tunai', { exact: true }).click();
     await page.getByTestId('sales.desk.sell.cart.pay.line0.tendered').fill('2000000');

@@ -6,7 +6,8 @@
     "pricesSet": "Harga jual diatur",
     "storePricesSet": "Harga jual toko diatur",
     "saleRecorded": "Penjualan",
-    "saleSettled": "Penjualan lunas"
+    "saleSettled": "Penjualan lunas",
+    "checkoutOpened": "Keranjang dibuka untuk QRIS"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -29,7 +30,8 @@
     "alreadySettled": "Penjualan ini sudah lunas.",
     "notCharged": "Penjualan belum ditagih penuh.",
     "notPaid": "Penjualan belum dibayar penuh.",
-    "notOnSale": "Barang keluar tidak sesuai dengan penjualan."
+    "notOnSale": "Barang keluar tidak sesuai dengan penjualan.",
+    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS."
   },
   "category": {
     "umum": "Umum"
@@ -139,7 +141,11 @@
     "noPrice": "Ada barang yang belum punya harga.",
     "pick": "Pilih metode pembayaran.",
     "payment": "Isi pembayaran sampai pas dengan total.",
-    "ready": "Stok berkurang dan uang masuk ke Kas."
+    "ready": "Stok berkurang dan uang masuk ke Kas.",
+    "showQr": "Tampilkan QR untuk dipindai pelanggan.",
+    "qrOpen": "Menunggu pembayaran QR. Batalkan QR jika pelanggan tidak jadi membayar.",
+    "qrComing": "QRIS sudah dibayar. Menunggu pembayaran masuk…",
+    "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS."
   },
   "done": {
     "title": "Penjualan tersimpan",

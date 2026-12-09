@@ -1083,6 +1083,16 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SalesCheckouts {
+  id: string | null;
+  openedAt: number;
+  openedBy: string;
+  saleNumber: string;
+  storeId: string;
+  tenantId: string;
+  total: number;
+}
+
 export interface SalesCustomerBonLimits {
   bonLimit: number | null;
   customerId: string;
@@ -1309,6 +1319,7 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;

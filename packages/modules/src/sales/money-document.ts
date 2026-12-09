@@ -1,5 +1,7 @@
 // A sale as a money document (money/documents.ts): what the money module may charge for it. A sale
-// is charged its total the moment it is rung up, and the goods leave with the customer at once.
+// is charged its total the moment it is rung up, and the goods leave with the customer at once. A
+// cart paid by QR is a document before that (`sales_checkouts`): the QR may take up to its total,
+// and nothing is charged or delivered until the sale is rung up.
 import type { Kysely } from 'kysely';
 
 import type { MoneyDocumentSource } from '../money/documents.js';
@@ -20,11 +22,26 @@ function saleQuery(
     .executeTakeFirst();
 }
 
+function checkoutQuery(
+  db: Kysely<never>,
+  lookup: { tenantId: string; storeId: string; documentId: string },
+) {
+  return (db as unknown as Kysely<SalesDatabase>)
+    .selectFrom('salesCheckouts')
+    .select(['total'])
+    .where('id', '=', lookup.documentId)
+    .where('tenantId', '=', lookup.tenantId)
+    .where('storeId', '=', lookup.storeId)
+    .executeTakeFirst();
+}
+
 export const salesMoneyDocument: MoneyDocumentSource = {
   entityType: SALES_SALE_ENTITY,
 
   async exists(db, lookup) {
-    return (await saleQuery(db, lookup)) !== undefined;
+    return (
+      (await saleQuery(db, lookup)) !== undefined || (await checkoutQuery(db, lookup)) !== undefined
+    );
   },
 
   async charge(db, lookup) {
@@ -35,7 +52,8 @@ export const salesMoneyDocument: MoneyDocumentSource = {
   },
 
   async price(db, lookup) {
-    return Number((await saleQuery(db, lookup))?.total ?? 0);
+    const sale = await saleQuery(db, lookup);
+    return Number((sale ?? (await checkoutQuery(db, lookup)))?.total ?? 0);
   },
 
   async delivered(db, lookup) {

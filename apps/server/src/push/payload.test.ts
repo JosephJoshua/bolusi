@@ -25,6 +25,7 @@ beforeAll(() => {
 const CONFLICT_ID = '018f4e2a-1111-7abc-8def-000000000001';
 const DEVICE_ID = '018f4e2a-2222-7abc-8def-000000000002';
 const REQUEST_ID = '018f4e2a-3333-7abc-8def-000000000003';
+const STORE_ID = '01920000-0000-7000-8000-0000000057a1';
 
 /** Serialize what actually goes on the wire: the recipient token + the composed push. */
 function wire(push: ComposedPush): string {
@@ -117,8 +118,8 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push ยง4; security-guide ย
       composeConflict(CONFLICT_ID, 'en'),
       composeDevice(DEVICE_ID, 'id'),
       composeDevice(DEVICE_ID, 'en'),
-      composeApproval(REQUEST_ID, 'id'),
-      composeApproval(REQUEST_ID, 'en'),
+      composeApproval(REQUEST_ID, STORE_ID, 'id'),
+      composeApproval(REQUEST_ID, STORE_ID, 'en'),
     ]) {
       expect(validateComposedPush(push).success).toBe(true);
     }
@@ -165,12 +166,12 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push ยง4; security-guide ย
     expect(zComposedPush.safeParse(approvalWithAmount).success).toBe(false);
   });
 
-  test('approval carries exactly route "approvals", params {requestId}, channelId "bolusi.approval"', () => {
-    const push = composeApproval(REQUEST_ID, 'id');
+  test('approval carries exactly route "approvals", params {requestId, storeId}, channelId "bolusi.approval"', () => {
+    const push = composeApproval(REQUEST_ID, STORE_ID, 'id');
     expect(push.data).toEqual({
       category: 'approval',
       route: 'approvals',
-      params: { requestId: REQUEST_ID },
+      params: { requestId: REQUEST_ID, storeId: STORE_ID },
     });
     expect((push as { channelId: string }).channelId).toBe(pushChannelId('approval'));
   });

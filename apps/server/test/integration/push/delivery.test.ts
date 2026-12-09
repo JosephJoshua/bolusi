@@ -372,7 +372,11 @@ describe('composed delivery through createApp (signed push path)', () => {
     expect(told().map((m) => [m.to, m.push.data])).toEqual([
       [
         ownerTok,
-        { category: 'approval', route: 'approvals', params: { requestId: asked.entityId } },
+        {
+          category: 'approval',
+          route: 'approvals',
+          params: { requestId: asked.entityId, storeId: asker.world.storeId },
+        },
       ],
     ]);
   });
