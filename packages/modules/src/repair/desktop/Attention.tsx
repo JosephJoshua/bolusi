@@ -77,6 +77,11 @@ export interface AttentionPageProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /**
+   * Another store's Perlu dicek, opened from this PC (a store visit): every request is answered in
+   * its dialog, naming its servisan, and what is worked off in the store's other places only reads.
+   */
+  readonly visiting?: boolean | undefined;
 }
 
 const TEST_ID = 'repair.desk.attention';
@@ -90,6 +95,7 @@ export function AttentionPage({
   onOpenSyncStatus,
   onStartClaim,
   servisan = true,
+  visiting = false,
 }: AttentionPageProps): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
@@ -322,9 +328,13 @@ export function AttentionPage({
                         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
                         selectedId={shownOpen?.section === current.section ? shownOpen.id : null}
                         onSelect={(item) => {
-                          if (item.section === 'requests' && answersInPlace(item.request.request))
+                          if (
+                            item.section === 'requests' &&
+                            (visiting || answersInPlace(item.request.request))
+                          )
                             setDeciding(item.request);
-                          else setOpen(item);
+                          // Another store's servisan is worked on its own devices.
+                          else if (!(visiting && item.section === 'wrongGrades')) setOpen(item);
                         }}
                         bodyRef={tableRef}
                         // Two lines a row when some text in the section wraps, one when all of
@@ -361,21 +371,35 @@ export function AttentionPage({
                     <span className="shrink-0 text-small font-semibold text-text-muted">
                       {tn('repair.attention.elsewhere')}
                     </span>
-                    {lists.map((list) => (
-                      <button
-                        key={list.key}
-                        type="button"
-                        onClick={() => onOpenList(list.key)}
-                        className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                        data-testid={`${TEST_ID}.list.${list.key}`}
-                      >
-                        {tn(ATTENTION_COUNT_KEY[list.key])}
-                        {/* The same count badge as the tabs above, so the screen counts one way. */}
-                        <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
-                          {list.count}
+                    {lists.map((list) =>
+                      visiting ? (
+                        // Another store's lists are worked off on its own devices: counted only.
+                        <span
+                          key={list.key}
+                          className="flex min-h-8 shrink-0 items-center gap-2 text-body text-text"
+                          data-testid={`${TEST_ID}.list.${list.key}`}
+                        >
+                          {tn(ATTENTION_COUNT_KEY[list.key])}
+                          <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
+                            {list.count}
+                          </span>
                         </span>
-                      </button>
-                    ))}
+                      ) : (
+                        <button
+                          key={list.key}
+                          type="button"
+                          onClick={() => onOpenList(list.key)}
+                          className="flex min-h-8 shrink-0 items-center gap-2 rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                          data-testid={`${TEST_ID}.list.${list.key}`}
+                        >
+                          {tn(ATTENTION_COUNT_KEY[list.key])}
+                          {/* The same count badge as the tabs above, so the screen counts one way. */}
+                          <span className="tabular rounded-full bg-surface-alt px-2 text-small font-semibold text-text-muted">
+                            {list.count}
+                          </span>
+                        </button>
+                      ),
+                    )}
                   </nav>
                 )}
               </>
@@ -385,7 +409,7 @@ export function AttentionPage({
             <ApprovalDialog
               port={runtime.approvals}
               request={deciding.request}
-              description={describeAttentionRequest(deciding)}
+              description={describeAttentionRequest(deciding, { namesTicket: visiting })}
               askedAt={attentionTime(deciding.request.requestedAt, readAt)}
               onDone={() => {
                 setDeciding(null);

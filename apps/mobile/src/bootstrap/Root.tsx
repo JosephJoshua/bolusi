@@ -117,6 +117,7 @@ import {
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
+  readVisitableStores,
   type CommandIdentity,
   type DecisionPrompt,
   type PinVerifierUploadPort,
@@ -125,6 +126,7 @@ import {
 } from '@bolusi/core';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
+import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import {
   useTick,
   type PhotoCapture,
@@ -270,6 +272,8 @@ export interface RootProps {
       /** Reads a barcode or QR code for the items screens and the IMEI; absent without a camera. */
       readonly scanCode: ScanCode | undefined;
     },
+    /** Another store the person has open (a store visit): the surface acts there. */
+    visitStoreId?: string,
   ) => RepairRuntime;
   /**
    * RN `AppState`, injected — the idle ticker's foreground/resume signal (api/02-auth §6.4).
@@ -1149,6 +1153,85 @@ export function Root({
   ]);
 
   /**
+   * A STORE VISIT (owner decision 2026-12-09): another store the signed-in person works at, opened
+   * live from the server, and the repair surface acting there. It ends when they go back, and with
+   * the person store under it (sign-out, switch, lock), which the subscription notices.
+   */
+  const [visit, setVisit] = useState<{
+    readonly userId: string;
+    readonly store: VisitStore;
+    readonly repair: RepairRuntime;
+  } | null>(null);
+  useEffect(() => {
+    if (app === null || visit === null) return;
+    const check = (): void => {
+      if (app.person.visiting()?.storeId !== visit.store.id) setVisit(null);
+    };
+    check();
+    return app.person.subscribe(check);
+  }, [app, visit]);
+  const storeVisits = useMemo((): StoreVisits | undefined => {
+    if (
+      app === null ||
+      enrollment === null ||
+      createRepair === undefined ||
+      notes === null ||
+      deviceInfo === null
+    ) {
+      return undefined;
+    }
+    const { identity } = notes;
+    if (identity.storeId === null) return undefined;
+    const home = { id: identity.storeId, name: deviceInfo.storeName };
+    return {
+      home,
+      visiting: visit !== null && visit.userId === notes.userId ? visit.store : null,
+      others: () => readVisitableStores(app.db.db, identity.userId),
+      visit: async (store) => {
+        const outcome = await app.person.visit(store.id);
+        if (outcome !== 'opened') return outcome;
+        setVisit({
+          userId: identity.userId,
+          store,
+          repair: createRepair(
+            app,
+            enrollment.runtime,
+            identity,
+            media,
+            {
+              capturePhoto: capture.capturePhoto,
+              captureSignature: signature.captureSignature,
+              recordVideo: videoAvailable ? video.recordVideo : undefined,
+              playVideo: videoAvailable ? video.playVideo : undefined,
+              scanCode: scan.scanCode,
+            },
+            store.id,
+          ),
+        });
+        return outcome;
+      },
+      leave: async () => {
+        setVisit(null);
+        await app.person.leaveVisit();
+      },
+    };
+  }, [
+    app,
+    enrollment,
+    createRepair,
+    notes,
+    deviceInfo,
+    visit,
+    media,
+    capture.capturePhoto,
+    signature.captureSignature,
+    videoAvailable,
+    video.recordVideo,
+    video.playVideo,
+    scan.scanCode,
+  ]);
+
+  /**
    * PROJECTION UPGRADES (04 §4.4). An app update that bumps a module's projectionVersion re-folds that
    * module from the op log, in the background: every screen keeps its rows and every command keeps
    * working while it runs (core projection/rebuild.ts). It pauses on the timer between batches so the
@@ -1277,7 +1360,9 @@ export function Root({
       : undefined;
   const repairForSession =
     openSession !== null && notes !== null && notes.userId === openSession.userId
-      ? (notes.repair ?? undefined)
+      ? visit !== null && visit.userId === openSession.userId
+        ? visit.repair
+        : (notes.repair ?? undefined)
       : undefined;
 
   return opening(
@@ -1314,6 +1399,7 @@ export function Root({
         session={openSession === null ? null : { userId: openSession.userId }}
         notes={notesForSession}
         repair={repairForSession}
+        stores={openSession === null ? undefined : storeVisits}
         // DERIVED, never a literal (task 133). `false` here made an idle lock indistinguishable from
         // a sign-out: `resolveZone` would render the switcher in `choose` mode, with a header back
         // that walks straight into the previous user's session (design-system §8.2).

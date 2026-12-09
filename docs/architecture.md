@@ -191,7 +191,7 @@ fails a build, a boot or a test rather than waiting for review:
   that store (`personalDeviceReadSet`) into the same in-memory store, which then holds
   that store only. While visiting, the runtime acts as that store and writes only op
   types declared `anyStore: true` (decisions: approvals, Perlu dicek checks, Cocokkan
-  mutasi, price-list keeps); anything else throws `HOME_STORE_ONLY`, since numbers,
+  mutasi, price-list keeps and prices); anything else throws `HOME_STORE_ONLY`, since numbers,
   drawers and printers belong to a store's own devices. The server takes an op whose
   `storeId` is not the device's only of such a type and from a member of that store
   (`user_stores`), judges its
@@ -199,6 +199,10 @@ fails a build, a boot or a test rather than waiting for review:
   the author's approval-PIN session. The device's own folds write `main` tables only and
   skip these ops (`withSchema('main')`, `skipVisits`), so a visit never touches the
   device's store. Media of another store is served only to such a visitor.
+  The switch is a store button beside the avatar on Perlu dicek and Kas (phone) and the
+  store name in the title bar (PC), both driven by screen-kit `useStoreSwitch`. A visit
+  shows only Perlu dicek (requests answered in place) and Kas (Cocokkan mutasi and Posisi
+  kas), under a banner naming the store with the way back.
 - When a type's rule judges only newer versions, set `minPushVersion` on the type. The
   server refuses a new push below it as `SCHEMA_INVALID`; stored ops still fold at every version.
   Signed ops can't be upgraded, so raise a floor only once the app that signs the newer

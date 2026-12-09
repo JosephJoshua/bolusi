@@ -153,3 +153,11 @@ export {
   type SavedCharts,
   type SavedChartsState,
 } from './charts.js';
+export {
+  useStoreSwitch,
+  type StoreList,
+  type StoreSwitch,
+  type StoreVisits,
+  type VisitOutcome,
+  type VisitStore,
+} from './store-visits.js';

@@ -55,6 +55,13 @@ export interface AttentionHomeProps {
    */
   readonly openRequestId?: string | undefined;
   readonly onOpenedRequest?: () => void;
+  /**
+   * Another store's Perlu dicek, opened from this phone (a store visit): every request is answered
+   * here, and what is worked off in its other places only reads, since those are its own devices'.
+   */
+  readonly visiting?: boolean | undefined;
+  /** The place's lasting banner (another store open). */
+  readonly banner?: ReactNode;
 }
 
 export function AttentionHome({
@@ -67,11 +74,13 @@ export function AttentionHome({
   onOpenSyncStatus,
   openRequestId,
   onOpenedRequest,
+  visiting = false,
+  banner,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
   const openRequest = (item: AttentionRequest): void => {
     const { request } = item;
-    if (answersInPlace(request)) {
+    if (visiting || answersInPlace(request)) {
       setDeciding(item);
       return;
     }
@@ -104,10 +113,10 @@ export function AttentionHome({
       // A step with a back arrow owns the bottom: the place tabs make way as in every other flow.
       <ShellTabsProvider tabs={null}>
         <ApprovalStep
-          chrome={{ syncChip, avatar: null }}
+          chrome={{ syncChip, avatar: null, banner }}
           port={runtime.approvals}
           request={deciding.request}
-          description={describeAttentionRequest(deciding)}
+          description={describeAttentionRequest(deciding, { namesTicket: visiting })}
           now={now()}
           askedAt={attentionTime(deciding.request.requestedAt, now())}
           onDone={() => setDeciding(null)}
@@ -119,14 +128,21 @@ export function AttentionHome({
   return (
     <RepairRuntimeProvider runtime={runtime}>
       <AttentionList
-        chrome={{ syncChip, avatar }}
+        chrome={{ syncChip, avatar, banner }}
         now={now}
-        refused={refused}
+        refused={visiting ? 0 : refused}
         onOpenRequest={openRequest}
-        onOpenTicket={(ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })}
-        onOpenList={(list) => onOpen(LIST_TARGET[list])}
-        onOpenOrder={(orderId) =>
-          onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
+        onOpenTicket={
+          visiting
+            ? undefined
+            : (ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })
+        }
+        onOpenList={visiting ? undefined : (list) => onOpen(LIST_TARGET[list])}
+        onOpenOrder={
+          visiting
+            ? undefined
+            : (orderId) =>
+                onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
         }
         onOpenSyncStatus={onOpenSyncStatus}
       />
