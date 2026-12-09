@@ -94,6 +94,29 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
 
   await tap(page, 'sales.sell.done.primary');
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+
+  // Riwayat: today's sale, found by its item, opened to print its receipt again.
+  await tap(page, 'sell.sections.history');
+  const row = page.getByTestId(/^sales\.history\.row\.[^.]+$/).first();
+  await expect(row).toContainText('Tempered glass');
+  await expect(page.getByTestId('sales.history.day').first()).toHaveText('Hari ini');
+  await shoot(page, 'history');
+  await fill(page, 'sales.history.search', 'zzzz');
+  await expect(page.getByTestId('sales.history.noMatches').first()).toBeVisible();
+  await fill(page, 'sales.history.search', 'tempered');
+  await row.click();
+  await expect(page.getByTestId('sales.history.sale.total').first()).toContainText('Rp');
+  await shoot(page, 'history-sale');
+  await expect(page.getByTestId('sales.history.sale.print').first()).toBeVisible();
+  await expect(page.getByTestId('sales.history.sale.send').first()).toBeEnabled();
+  await tap(page, 'sales.history.sale.back');
+  // A past day: nothing sold in the demo, and no later day to go to from today.
+  await tap(page, 'sales.history.previous');
+  await expect(page.getByTestId('sales.history.empty').first()).toContainText(
+    'Tidak ada penjualan',
+  );
+  await tap(page, 'sales.history.next');
+  await expect(page.getByTestId('sales.history.day').first()).toHaveText('Hari ini');
 });
 
 test('a sale paid by QRIS opens on the server first and is saved once the QR is paid', async ({

@@ -258,5 +258,34 @@
     "number": "No.",
     "greeting": "Halo {name},",
     "openSettings": "Buka pengaturan"
+  },
+  "history": {
+    "short": "Riwayat",
+    "title": "Riwayat penjualan",
+    "today": "Hari ini",
+    "previousDay": "Sebelumnya",
+    "nextDay": "Berikutnya",
+    "search": "Cari penjualan",
+    "noneToday": "Belum ada penjualan hari ini.",
+    "noneDay": "Tidak ada penjualan di hari itu.",
+    "noMatches": "Tidak ada penjualan yang cocok.",
+    "pieces": "{count} barang",
+    "more": "Hanya 1.000 penjualan terakhir di hari itu yang tampil.",
+    "col": {
+      "time": "Waktu",
+      "number": "No. penjualan",
+      "customer": "Pelanggan",
+      "items": "Barang",
+      "pieces": "Jumlah",
+      "seller": "Kasir",
+      "total": "Total"
+    },
+    "detail": {
+      "title": "Penjualan {number}",
+      "items": "Barang",
+      "payments": "Pembayaran"
+    },
+    "andMore": "{name} dan {count} barang lainnya",
+    "summary": "{count} penjualan · {amount}"
   }
 }

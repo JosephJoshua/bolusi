@@ -2495,6 +2495,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     sales={salesRuntime}
                                     inventory={itemsRuntime}
                                     money={moneyRuntime}
+                                    now={props.clock ?? systemClock.now}
                                     repair={props.repair}
                                     onOpenTicket={openTicketFromSell}
                                     syncChip={homeSyncChip}
