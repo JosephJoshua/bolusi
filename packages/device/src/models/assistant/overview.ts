@@ -60,6 +60,7 @@ function placeOf(card: OverviewCard): OverviewPlace | null {
     case 'used':
       return warned ? 'low' : 'parts';
     case 'owed':
+    case 'gudang':
       return 'bills';
     case 'profit':
       return firstPart(card) === null ? null : 'price';

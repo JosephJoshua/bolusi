@@ -689,7 +689,8 @@
       "purchasing": {
         "bought": "Supplier bills",
         "owed": "Owed to suppliers",
-        "overdue": "Owed past due date"
+        "overdue": "Owed past due date",
+        "gudangOwed": "Stores owe the Gudang"
       }
     },
     "failure": {
@@ -863,6 +864,7 @@
       "costs": "Store costs",
       "used": "Parts used",
       "owed": "Owed to suppliers",
+      "gudang": "Stores owe the Gudang",
       "profit": "Profit and loss this month"
     },
     "period": {

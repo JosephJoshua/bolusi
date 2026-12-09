@@ -56,6 +56,8 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
     'rupiah of profit (laba rugi): repairs charged less discounts, other income, less parts used at average buy price, store costs, pay and commission when paid, stock written off at counts and cash short; negative is a loss',
   'inventory.unpriced':
     'number of spare parts counted in profit whose buy price is not entered yet, so the profit is not complete',
+  'purchasing.gudangOwed':
+    "rupiah each store still owes the business's Gudang (warehouse) for parts sent at harga kirim, less what it paid (Bayar ke Gudang); negative means paid ahead",
 };
 
 /** What each breakdown splits a measure by, as the model reads it. */

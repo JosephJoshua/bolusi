@@ -689,7 +689,8 @@
       "purchasing": {
         "bought": "Tagihan supplier",
         "owed": "Utang ke supplier",
-        "overdue": "Utang lewat jatuh tempo"
+        "overdue": "Utang lewat jatuh tempo",
+        "gudangOwed": "Utang toko ke Gudang"
       }
     },
     "failure": {
@@ -863,6 +864,7 @@
       "costs": "Biaya toko",
       "used": "Sparepart terpakai",
       "owed": "Utang ke supplier",
+      "gudang": "Utang toko ke Gudang",
       "profit": "Laba rugi bulan ini"
     },
     "period": {

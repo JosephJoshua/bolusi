@@ -54,6 +54,7 @@ test("this device's store opens its lists, another store only its Kas", () => {
     costs: 'kas',
     used: 'low',
     owed: 'bills',
+    gudang: 'bills',
     // Laba rugi opens the part whose buy price it still waits on.
     profit: 'price',
   });

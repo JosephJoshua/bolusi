@@ -308,6 +308,22 @@ export function demoOverview(
         true,
       ),
     },
+    {
+      id: 'gudang',
+      current: ranked(
+        'purchasing.gudangOwed',
+        'rupiah',
+        'store',
+        stores.map((store, i) => ({
+          key: store.id,
+          label: store.name,
+          value: [3_150_000, 1_720_000][i] ?? 0,
+        })),
+        true,
+      ),
+      previous: null,
+      aside: null,
+    },
     profitCard(stores, storeId, today),
   ];
   // The demo device is in Toko Sentani.
