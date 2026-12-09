@@ -144,27 +144,30 @@ export function ReportsScreen({
     >
       <View style={styles.page}>
         {sections}
-        <View style={styles.filters} testID="reports-filters">
-          <ActionChip
-            label={reportPeriodLabel(report.period)}
-            icon="calendar"
-            active={report.period !== 'thisMonth'}
-            onPress={() => setPicking('period')}
-            testID="reports-period"
-          />
-          {stores.length > 1 ? (
+        {shown === null ? null : (
+          // Offline before any report came, a period alone would pick nothing to show.
+          <View style={styles.filters} testID="reports-filters">
             <ActionChip
-              label={
-                stores.find((store) => store.id === report.storeId)?.name ??
-                t('auth.overview.allStores')
-              }
-              icon="store"
-              active={report.storeId !== null}
-              onPress={() => setPicking('store')}
-              testID="reports-store"
+              label={reportPeriodLabel(report.period)}
+              icon="calendar"
+              active={report.period !== 'thisMonth'}
+              onPress={() => setPicking('period')}
+              testID="reports-period"
             />
-          ) : null}
-        </View>
+            {stores.length > 1 ? (
+              <ActionChip
+                label={
+                  stores.find((store) => store.id === report.storeId)?.name ??
+                  t('auth.overview.allStores')
+                }
+                icon="store"
+                active={report.storeId !== null}
+                onPress={() => setPicking('store')}
+                testID="reports-store"
+              />
+            ) : null}
+          </View>
+        )}
         {shown === null ? null : (
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
@@ -208,6 +211,8 @@ function ReportTable({
   const download = useListDownload(reportDownload(table, fileTitle), false);
   const testID = `reports-table-${table.id}`;
   const rows = table.total === null ? table.rows : [...table.rows, table.total];
+  // Many rows of many figures (parts, technicians) read as one line each, the total in full above.
+  const long = table.columns.length > 2 && table.rows.length > LONG_TABLE;
   return (
     <View testID={testID}>
       <View style={styles.tableHeader}>
@@ -243,68 +248,113 @@ function ReportTable({
         </Rows>
       ) : (
         <View style={styles.blocks}>
-          {(table.total === null ? table.rows : [table.total, ...table.rows]).map((row) => {
-            const total = row === table.total;
-            // A figure that is nothing and was nothing says nothing: a supplier owed only on time
-            // lists no late groups. The first figure always stays.
-            const shownColumns = table.columns
-              .map((column, index) => ({ column, cell: row.cells[index]! }))
-              .filter(({ cell }, index) => index === 0 || cell.value !== 0 || cell.change !== null);
-            return (
-              <View
-                key={row.key || 'total'}
-                style={total ? styles.totalBlock : undefined}
-                testID={`${testID}-${row.key || 'total'}`}
-              >
-                <Text style={total ? styles.totalTitle : styles.blockTitle}>{row.label}</Text>
-                <Rows>
-                  {shownColumns.map(({ column, cell }) => (
-                    <AmountRow
-                      key={column.id}
-                      label={column.header}
-                      value={cell.text}
-                      valueDetail={cell.change}
-                      testID={`${testID}-${row.key || 'total'}-${column.id}`}
-                    />
-                  ))}
-                </Rows>
-              </View>
-            );
-          })}
+          {(table.total === null || long ? [] : [table.total])
+            .concat(long ? [] : table.rows)
+            .map((row) => {
+              const total = row === table.total;
+              // A figure that is nothing and was nothing says nothing: a supplier owed only on time
+              // lists no late groups. The first figure always stays.
+              const shownColumns = table.columns
+                .map((column, index) => ({ column, cell: row.cells[index]! }))
+                .filter(
+                  ({ cell }, index) =>
+                    index === 0 ||
+                    (cell.value !== 0 && cell.value !== null) ||
+                    cell.change !== null,
+                );
+              return (
+                <View
+                  key={row.key || 'total'}
+                  style={total ? styles.totalBlock : undefined}
+                  testID={`${testID}-${row.key || 'total'}`}
+                >
+                  <Text style={total ? styles.totalTitle : styles.blockTitle}>{row.label}</Text>
+                  <Rows>
+                    {shownColumns.map(({ column, cell }) => (
+                      <AmountRow
+                        key={column.id}
+                        label={column.header}
+                        value={cell.text}
+                        valueDetail={cell.change}
+                        testID={`${testID}-${row.key || 'total'}-${column.id}`}
+                      />
+                    ))}
+                  </Rows>
+                  {total && table.note !== null ? (
+                    <Text style={styles.compared}>{table.note}</Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          {long ? (
+            <Rows>
+              {(table.total === null ? table.rows : [table.total, ...table.rows]).map((row) => (
+                <ShortRow
+                  key={row.key || 'total'}
+                  table={table}
+                  row={row}
+                  total={row === table.total}
+                  oneLine
+                  testID={`${testID}-${row.key || 'total'}`}
+                />
+              ))}
+            </Rows>
+          ) : null}
+          {long && table.note !== null ? <Text style={styles.compared}>{table.note}</Text> : null}
         </View>
       )}
     </View>
   );
 }
 
+/** Past this many rows, a table of several figures lists each row on one line. */
+const LONG_TABLE = 2;
+
 /**
- * A row of a table of one or two figures: the first beside its name with how it moved under it,
- * the second under the name. The total's share (all of it) is not repeated.
+ * A table's row on one line: its money taken (else its first figure) beside its name with how it
+ * moved under it, the other figures under the name. Nothing that was and is nothing is listed.
+ * The total's share (all of it) is not repeated.
  */
 function ShortRow({
   table,
   row,
   total,
+  oneLine = false,
   testID,
 }: {
   readonly table: ReportTableModel;
   readonly row: ReportRowModel;
   readonly total: boolean;
+  /** Many figures under the name: how the lead one moved leads them, level with the rest. */
+  readonly oneLine?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
-  const [first, second] = row.cells;
-  const secondColumn = table.columns[1];
+  const lead = Math.max(
+    0,
+    table.columns.findIndex((column) => column.unit === 'rupiah'),
+  );
+  const first = row.cells[lead];
   // "Bagian 52,8%" stays on one line, never its word on one and its figure on the next.
+  // A total of shares is all of it: not repeated. A one-line total lists its other figures too.
+  const others =
+    total && !oneLine
+      ? ''
+      : table.columns
+          .map((column, index) => ({ column, cell: row.cells[index]!, index }))
+          .filter(({ cell, index }) => index !== lead && (cell.value !== 0 || cell.change !== null))
+          .map(({ column, cell }) => `${column.header}\u00a0${cell.text}`)
+          .join('\u00a0· ');
   const detail =
-    second === undefined || secondColumn === undefined || total
-      ? undefined
-      : `${secondColumn.header}\u00a0${second.text}`;
+    oneLine && first?.change != null
+      ? [first.change, others].filter((part) => part !== '').join('\u00a0· ')
+      : others;
   return (
     <AmountRow
       label={row.label}
       value={first?.text ?? '–'}
-      valueDetail={first?.change}
-      detail={detail}
+      valueDetail={oneLine ? undefined : first?.change}
+      detail={detail === '' ? undefined : detail}
+      detailWide={oneLine}
       strong={total}
       testID={testID}
     />
