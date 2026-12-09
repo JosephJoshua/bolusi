@@ -476,6 +476,7 @@ export async function openRepairHarness(
         withinLimit,
         sha256: (data) => noblePort.sha256(data),
         rolesOf: () => Promise.resolve([]),
+        storeKind: () => Promise.resolve(null),
         ...extra,
       }),
     tenantId,

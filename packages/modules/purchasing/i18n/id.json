@@ -366,6 +366,7 @@
       "all": "Semua tagihan"
     },
     "paid": "Dibayar",
+    "balance": "Sisa",
     "settled": "Lunas",
     "balanceDue": "Sisa {amount}",
     "overdue": "Lewat jatuh tempo {date}",
