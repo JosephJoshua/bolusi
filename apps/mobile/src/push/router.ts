@@ -54,6 +54,8 @@ export interface PushRouteRequest {
   readonly summaryDay?: string;
   /** A request waiting for a decision, which Perlu dicek opens on (route `home`). */
   readonly approvalRequestId?: string;
+  /** That request's store: Perlu dicek opens it first when another one is shown (a store visit). */
+  readonly approvalStoreId?: string;
 }
 
 /**
@@ -78,7 +80,12 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   if (nav === null) return null;
   if (nav.screen === 'summary') return { route: 'assistant', summaryDay: nav.params.day };
   if (nav.screen === 'approvals') {
-    return { route: 'home', approvalRequestId: nav.params.requestId };
+    const { requestId, storeId } = nav.params;
+    return {
+      route: 'home',
+      approvalRequestId: requestId,
+      ...(storeId === undefined ? {} : { approvalStoreId: storeId }),
+    };
   }
   // `conflicts` and `devices` both surface on the Sync Status screen (SyncProblem: rejected/
   // quarantined/deviceRevoked/pushHalted) — the one reachable "something needs attention" surface.

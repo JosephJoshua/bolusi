@@ -277,7 +277,7 @@ test('a waiting request is told to whoever can decide it, on the phone where the
     expect(message.push.data).toEqual({
       category: 'approval',
       route: 'approvals',
-      params: { requestId },
+      params: { requestId, storeId: asker.storeId },
     });
     if (!('channelId' in message.push)) throw new Error('expected a visible push');
     expect(message.push.channelId).toBe('bolusi.approval');
@@ -297,6 +297,57 @@ test('a waiting request is told to whoever can decide it, on the phone where the
   const managerPush = port.allSent.find((m) => m.to === tBig)!;
   if (!('title' in managerPush.push)) throw new Error('expected a visible push');
   expect(managerPush.push.title).toBe('Permintaan persetujuan baru');
+});
+
+test("an owner of several stores is told on their own phone kept at another store, not on that store's shared ones", async () => {
+  const asker = await h.seedDevice('ap-far-asker');
+  const elsewhere = {
+    tenantId: asker.tenantId,
+    storeId: await h.seedStore(asker.tenantId, 'ap-far'),
+  };
+  // The owner's own phone is registered at the other store; they work at both.
+  const phone = await h.seedDeviceInTenant('ap-far-phone', elsewhere);
+  const owner = phone.userId;
+  for (const storeId of [asker.storeId!, elsewhere.storeId]) {
+    await h.grantPermissions({ tenantId: asker.tenantId, storeId, userId: owner }, [
+      PAY_PERMISSION.advances,
+    ]);
+    await h.db
+      .insertInto('userStores')
+      .values({ tenantId: asker.tenantId, userId: owner, storeId })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  }
+  await personal(phone);
+  const tPhone = await token(phone);
+  // A shared phone of the other store where the owner is signed in: that store's decisions only.
+  const counter = await h.seedDeviceInTenant('ap-far-counter', elsewhere);
+  await signedIn(counter, owner);
+  await token(counter, owner);
+  // The other store's own owner, on their own phone: they decide there, not at the asker's store.
+  const stranger = await h.seedDeviceInTenant('ap-far-stranger', elsewhere);
+  await h.grantPermissions(
+    { tenantId: asker.tenantId, storeId: elsewhere.storeId, userId: stranger.userId },
+    [PAY_PERMISSION.advances],
+  );
+  await personal(stranger);
+  await token(stranger);
+
+  const requestId = await askKasbon(asker, {
+    seed: 'far',
+    asker: asker.userId,
+    employee: asker.userId,
+    amount: 50_000,
+  });
+  await sendApprovalRequested(deps(), { tenantId: asker.tenantId, requestId });
+
+  expect(sentTokens()).toEqual([tPhone]);
+  // The tap opens the request's store on that phone.
+  expect(port.allSent[0]!.push.data).toEqual({
+    category: 'approval',
+    route: 'approvals',
+    params: { requestId, storeId: asker.storeId },
+  });
 });
 
 test('a request withdrawn, decided or no longer standing before the push goes is not told', async () => {
@@ -400,7 +451,14 @@ test('the push waits a short while, so a request answered at once is never told'
   await scheduler.runFirst();
 
   expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
-    [tOwner, { category: 'approval', route: 'approvals', params: { requestId: waiting } }],
+    [
+      tOwner,
+      {
+        category: 'approval',
+        route: 'approvals',
+        params: { requestId: waiting, storeId: asker.storeId },
+      },
+    ],
   ]);
 });
 
@@ -464,7 +522,14 @@ test('a request whose push a restart dropped is told by the sweep, once', async 
   };
   await sendDueApprovalPushes(sweep);
   expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
-    [tOwner, { category: 'approval', route: 'approvals', params: { requestId: dropped } }],
+    [
+      tOwner,
+      {
+        category: 'approval',
+        route: 'approvals',
+        params: { requestId: dropped, storeId: asker.storeId },
+      },
+    ],
   ]);
 
   // Told once: a second sweep, or a timer that survived after all, tells nobody again.

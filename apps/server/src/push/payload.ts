@@ -54,7 +54,7 @@ export type SummaryPushData = {
 export type ApprovalPushData = {
   readonly category: 'approval';
   readonly route: 'approvals';
-  readonly params: { readonly requestId: string };
+  readonly params: { readonly requestId: string; readonly storeId: string };
 };
 
 /**
@@ -123,7 +123,7 @@ const zSummaryData = z.strictObject({
 const zApprovalData = z.strictObject({
   category: z.literal('approval'),
   route: z.literal('approvals'),
-  params: z.strictObject({ requestId: z.uuid() }),
+  params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
 });
 
 export const zComposedPush = z.discriminatedUnion('__kind', [
@@ -243,9 +243,9 @@ export function composeSummary(day: string, locale: Locale): ComposedPush {
 }
 
 /** `approval` — visible; a request waits for the recipient's decision, deep link to it in Perlu dicek. */
-export function composeApproval(requestId: string, locale: Locale): ComposedPush {
+export function composeApproval(requestId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'approval', route: 'approvals', params: { requestId } },
+    data: { category: 'approval', route: 'approvals', params: { requestId, storeId } },
     title: pushString(locale, 'push.approval.title'),
     body: pushString(locale, 'push.approval.body'),
     channelId: pushChannelId('approval'),

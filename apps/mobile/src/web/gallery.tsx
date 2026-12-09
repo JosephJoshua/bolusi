@@ -68,6 +68,7 @@ import { SyncStatusScreen } from '../screens/sync-status/SyncStatusScreen.js';
 import { SwitcherScreen } from '../screens/switcher/SwitcherScreen.js';
 import type { AppProps } from '../../App.js';
 import type { PermissionPort } from '../push/permission.js';
+import { resolvePushRequest } from '../push/router.js';
 
 import {
   DEMO_REPAIR_ROLES,
@@ -460,6 +461,17 @@ function AppMode({
       },
     };
   }, [repairRole, visit]);
+  // `?tap=<requestId>@<storeId>`: the app opened from that request's notification.
+  const [pushRoute] = useState(() => {
+    const tap = /[?&]tap=([^&@]+)@([^&]+)/.exec(window.location.search);
+    return tap === null
+      ? null
+      : resolvePushRequest({
+          category: 'approval',
+          route: 'approvals',
+          params: { requestId: tap[1], storeId: tap[2] },
+        });
+  });
   const [camera] = useState(() => previewPermission(false));
   const [notifications] = useState(() => previewPermission(true));
   const onSubmitPin = (userId: string): Promise<boolean> => {
@@ -481,6 +493,7 @@ function AppMode({
       notes={notes}
       repair={visit?.repair ?? repair}
       stores={stores}
+      pushRoute={pushRoute}
       locked={false}
       sync={demoSyncInput()}
       onSyncNow={noop}
