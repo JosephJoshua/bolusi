@@ -90,7 +90,7 @@ import {
   StaffDemo,
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
-import { AssistantDemo, BerandaDemo } from './assistant-demo.js';
+import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
 import { DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -1039,6 +1039,23 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="beranda" state={state}>
         <BerandaDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Laporan (owner) — Perbandingan toko, Uang, no connection.
+  ...(
+    [
+      ['stores', {}],
+      ['money', { report: 'money' }],
+      ['offline', { offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'reports',
+    state,
+    render: () => (
+      <ApproxFrame screen="reports" state={state}>
+        <ReportsDemo {...props} />
       </ApproxFrame>
     ),
   })),

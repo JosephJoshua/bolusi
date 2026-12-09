@@ -469,12 +469,44 @@ describe('a finished servisan cancelled by a Manajer', () => {
     });
   });
 
+  test('reopening the finished work first still counts the cancel from its price', async () => {
+    h = await openRepairHarness(9523);
+    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    const ticketId = await repaired(h);
+    // Mulai again on the finished phone: it is in repair, but its Selesai still stands.
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(22)] }, h.technicianId);
+    expect((await ticket(h, ticketId)).outcome).toBe('in_repair');
+    const input = { ticketId, reason: 'Pelanggan batal', fee: 50_000 };
+    await refused(h.run('cancelTicket', input, h.managerId), 'repair.refusal.overLimit');
+    const requestId = await ask(h, 'repair.cancel', input, h.managerId);
+    expect(await request(h, requestId, h.storeOwnerId)).toMatchObject({
+      amount: 700_000,
+      counted: 700_000,
+    });
+    // Cancelled at its price by the Manajer, a later Ubah biaya to the fee is still past the limit.
+    await h.run('cancelTicket', { ...input, fee: 750_000 }, h.managerId);
+    await refused(
+      h.run('changeCancelFee', { ticketId, fee: 50_000, reason: 'Kenal' }, h.managerId),
+      'repair.refusal.overLimit',
+    );
+  });
+
+  test('a Selesai taken back by its undo leaves the store fee as the base', async () => {
+    h = await openRepairHarness(9524);
+    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    const ticketId = await repaired(h);
+    await h.run('undoChange', { ticketId, change: 'repair.marked_repaired' }, h.technicianId);
+    expect((await ticket(h, ticketId)).outcome).toBe('in_repair');
+    await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 50_000 }, h.managerId);
+    expect((await ticket(h, ticketId)).outcome).toBe('cancelled');
+  });
+
   test('the step shows the room left below the store fee after the cut from the price', () => {
-    const basis = { standard: 50_000, cancelledFrom: 'repaired', quoteTotal: 80_000 } as const;
+    const basis = { standard: 50_000, finished: true, quoteTotal: 80_000 } as const;
     // 30.000 of the 50.000 limit goes on the price down to the fee; 20.000 is left below it.
     expect(cancelRoom(50_000, basis, 0)).toBe(20_000);
     expect(cancelRoom(50_000, { ...basis, quoteTotal: 750_000 }, 0)).toBeNull();
-    expect(cancelRoom(50_000, { ...basis, cancelledFrom: 'in_repair' }, 0)).toBe(50_000);
+    expect(cancelRoom(50_000, { ...basis, finished: false }, 0)).toBe(50_000);
   });
 });
 
@@ -574,7 +606,7 @@ describe('a cancelled servisan’s fee lowered beyond a manager’s limit (Ubah 
       70_000,
       20_000,
       { cancel: 50_000, refund: 30_000 },
-      { standard: 0, cancelledFrom: 'received', quoteTotal: 0 },
+      { standard: 0, finished: false, quoteTotal: 0 },
     );
     expect(asked?.kind).toBe('repair.cancelFeeCharged');
     const requestId = await ask(h, asked!.kind, { ...asked!.input, reason: 'Kenal' }, h.managerId);

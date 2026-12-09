@@ -112,6 +112,7 @@ import {
   Wallet,
   Wrench,
   LayoutDashboard,
+  ChartColumn,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -124,6 +125,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
+import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
@@ -159,6 +161,8 @@ type Page =
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
   | { readonly kind: 'assistant'; readonly summaryDay?: string }
   | { readonly kind: 'beranda' }
+  // Laporan, beside Beranda for whoever may open it.
+  | { readonly kind: 'reports' }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -619,21 +623,44 @@ function CounterPages({
           collapsed={collapsed}
           onToggle={toggleSidebar}
           nav={[
-            ...(overview === undefined && assistant === undefined
-              ? []
-              : [
+            ...(overview !== undefined
+              ? [
                   {
-                    key: 'beranda',
-                    // Tanya AI opens from Beranda, so the sidebar keeps one place for both; it is
-                    // Tanya AI itself for someone who may ask but not open Beranda.
-                    label:
-                      overview === undefined ? t('auth.assistant.title') : t('auth.charts.title'),
-                    icon: LayoutDashboard,
-                    active: page.kind === 'beranda' || page.kind === 'assistant',
-                    onSelect: () =>
-                      go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
+                    key: 'berandaPlace',
+                    label: t('auth.charts.title'),
+                    items: [
+                      {
+                        key: 'beranda',
+                        label: t('auth.charts.title'),
+                        icon: LayoutDashboard,
+                        active: page.kind === 'beranda' || page.kind === 'assistant',
+                        onSelect: () => go({ kind: 'beranda' }),
+                      },
+                      {
+                        key: 'reports',
+                        label: t('auth.reports.title'),
+                        icon: ChartColumn,
+                        active: page.kind === 'reports',
+                        onSelect: () => go({ kind: 'reports' }),
+                      },
+                    ],
                   },
-                ]),
+                ]
+              : assistant === undefined
+                ? []
+                : [
+                    {
+                      key: 'beranda',
+                      // Tanya AI opens from Beranda, so the sidebar keeps one place for both; it is
+                      // Tanya AI itself for someone who may ask but not open Beranda.
+                      label:
+                        overview === undefined ? t('auth.assistant.title') : t('auth.charts.title'),
+                      icon: LayoutDashboard,
+                      active: page.kind === 'beranda' || page.kind === 'assistant',
+                      onSelect: () =>
+                        go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
+                    },
+                  ]),
             ...(showsAttention
               ? [
                   {
@@ -886,6 +913,8 @@ function CounterPages({
           onOpen={openFromBeranda}
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
         />
+      ) : page.kind === 'reports' && overview !== undefined ? (
+        <ReportsPage controls={overview} />
       ) : page.kind === 'settings' ? (
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (

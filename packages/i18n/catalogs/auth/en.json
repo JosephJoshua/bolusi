@@ -961,5 +961,80 @@
       "lastNone": "{month}: {amount}",
       "unpriced": "Profit not complete: {count} parts have no buy price yet"
     }
+  },
+  "reports": {
+    "title": "Reports",
+    "tab": {
+      "stores": "Stores",
+      "money": "Money"
+    },
+    "summary": "Summary",
+    "report": {
+      "stores": "Store comparison",
+      "money": "Money"
+    },
+    "period": {
+      "thisMonth": "This month",
+      "lastMonth": "Last month",
+      "last7": "7 days",
+      "thisYear": "This year",
+      "pickMonth": "Other month",
+      "monthsTitle": "Pick a month"
+    },
+    "compared": "Compared with {range}",
+    "asOf": "As of {day}",
+    "days": "{count} days",
+    "points": "{points}\u00a0pts",
+    "new": "New",
+    "column": {
+      "store": "Store",
+      "payments": "Money in",
+      "income": "Income",
+      "profit": "Profit",
+      "margin": "Margin",
+      "returned": "Repairs done",
+      "cashDifference": "Cash difference",
+      "method": "Payment method",
+      "amount": "Amount",
+      "share": "Share",
+      "age": "Age",
+      "owed": "Still owed",
+      "unpaid": "Unpaid",
+      "records": "Records",
+      "supplier": "Supplier",
+      "notDue": "Not yet due",
+      "late30": "1–30 days late",
+      "late60": "31–60 days late",
+      "lateMore": "Over 60 days late"
+    },
+    "table": {
+      "stores": "By store",
+      "methods": "How customers paid",
+      "owed": "Unpaid pay-later",
+      "suppliers": "Owed to suppliers"
+    },
+    "row": {
+      "total": "Total",
+      "method": {
+        "cash": "Cash",
+        "qris": "QRIS",
+        "edc": "EDC",
+        "transfer": "Transfer"
+      },
+      "age": {
+        "upTo30": "0–30 days",
+        "upTo60": "31–60 days",
+        "upTo90": "61–90 days",
+        "over90": "Over 90 days"
+      }
+    },
+    "empty": "There are no figures you can see in this report yet.",
+    "emptyTable": "None.",
+    "failure": {
+      "offline": "Reports need an internet connection.",
+      "denied": "You cannot open Reports.",
+      "unavailable": "The report cannot be opened yet. Try again."
+    },
+    "noFigure": "Not visible to you"
   }
 }

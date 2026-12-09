@@ -1186,7 +1186,8 @@
       "ordered": "Ordered",
       "arrived": "Came in",
       "finishedAt": "Finished",
-      "removedAt": "Removed"
+      "removedAt": "Removed",
+      "cancelledAt": "Cancelled"
     },
     "intoRusak": {
       "title": "Into Rusak",
@@ -1217,6 +1218,11 @@
     },
     "noRepairType": {
       "title": "Price with no repair type"
+    },
+    "cancelFeeLow": {
+      "title": "Cancellation fee lower",
+      "price": "repair price {amount}",
+      "storeFee": "store fee {amount}"
     },
     "accessoryRemoved": {
       "title": "Accessories removed"

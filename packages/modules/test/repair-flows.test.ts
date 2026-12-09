@@ -19,6 +19,7 @@ import {
   balanceAfterDownPayment,
   balanceLabelKey,
   discountsStanding,
+  finishedRepair,
   downPaymentAction,
   downPaymentEntry,
   printableSlips,
@@ -211,7 +212,7 @@ async function perform(
       const counted = cancelDrop(
         {
           standard: standardCancelFee(ticket, fees),
-          cancelledFrom: ticket.outcome,
+          finished: finishedRepair(ticket),
           quoteTotal: ticket.quoteTotal,
         },
         input.fee,
