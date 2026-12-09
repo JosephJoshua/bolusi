@@ -91,10 +91,8 @@ test('a whole store day: every module agrees on both devices and the server', as
   })) as { itemId: string };
   await ownerAt('inventory')('countStock', { counts: [{ itemId: lcd, counted: 1 }], note: null });
   // The owner is still signed in on the PC, which now holds only what its staff may read: the
-  // owner's own reads beyond that (buy prices, pay, bills) must come down for them. They do not:
-  // the owner's online staff calls opened a person session while the PC still held everything, so
-  // when the PC came to hold less, person-access.ts `run`/`once` see a session and no store to
-  // reopen, and never open one until the owner signs in again.
+  // owner's own reads beyond that (buy prices, pay, bills) come down for them on the session their
+  // online staff calls opened, without signing in again.
   await until(
     () =>
       read(counter, 'inventory', 'itemCost', { itemId: lcd }).then(
@@ -102,7 +100,7 @@ test('a whole store day: every module agrees on both devices and the server', as
         (error: unknown) => String(error),
       ),
     (outcome) => outcome === 'readable',
-    "BREAK: the owner's buy prices to open on the counter PC once it has staff",
+    "the owner's buy prices to open on the counter PC once it has staff",
     10_000,
   );
   await ownerAt('inventory')('setOpeningCost', { itemId: lcd, unitCost: OLD_LCD_COST });

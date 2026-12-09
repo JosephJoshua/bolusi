@@ -135,6 +135,11 @@ export interface PullReadScope {
    * folds would land in its in-memory tables of the same names and be lost with them.
    */
   readonly beforeGrow?: (added: readonly string[]) => Promise<void>;
+  /**
+   * The device no longer holds `removed`, inside the batch transaction: a signed-in person who may
+   * read any of them gets them from the server instead, once the batch is done.
+   */
+  readonly shrank?: (removed: readonly string[]) => void;
 }
 
 /** What one committed pull batch carried, for progress display. */
@@ -532,6 +537,7 @@ async function followReadSet<DB>(
   if (added.length > 0) await scope.beforeGrow?.(added);
   scope.deviceReads?.set(now);
   if (removed.length > 0) {
+    scope.shrank?.(removed);
     const dropped = typesReadWith(scope.registry, removed);
     await purgePulledOps(
       { db: deps.db, refold: scope.refold, catchUpWatermarks: scope.catchUpWatermarks },

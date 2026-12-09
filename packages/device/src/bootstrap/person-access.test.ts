@@ -538,6 +538,60 @@ describe('what the device holds itself can change under a signed-in person', () 
     expect(h.access.readHere(COSTS)).toBe(true);
   });
 
+  test('after an online call opened their session, a device that comes to hold less still opens the extra', async () => {
+    const h = harness([REPAIR, COSTS]);
+    await h.access.begin(owner);
+    await h.access.sync();
+    // The owner adds staff online: the session opens while the device still holds everything.
+    h.serverGrants([]);
+    expect(await h.access.sessionFor('owner-1')).toBe('bps_1');
+    await settle();
+    expect(h.opened).toEqual([]);
+
+    // The first staff person shrinks the device's read set; the server now has costs for them.
+    h.serverGrants([COSTS]);
+    h.deviceReads.set([REPAIR]);
+    h.access.afterDeviceShrinks([COSTS]);
+    await settle();
+    await h.access.sync();
+
+    // The same session, no second PIN check, and costs are here.
+    expect(h.opens).toHaveLength(1);
+    expect(h.opened.at(-1)?.reads).toEqual([COSTS]);
+    expect(h.access.status()).toBe('open');
+    expect(h.access.readHere(COSTS)).toBe(true);
+    expect(h.access.readingSession()).toBe('bps_1');
+  });
+
+  test('the device holding less starts the sync itself, with no screen or cycle asking', async () => {
+    const h = harness([REPAIR, COSTS]);
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.serverGrants([]);
+    await h.access.sessionFor('owner-1');
+    h.serverGrants([COSTS]);
+    h.deviceReads.set([REPAIR]);
+
+    h.access.afterDeviceShrinks([COSTS]);
+    await settle();
+    await settle();
+    expect(h.access.readHere(COSTS)).toBe(true);
+  });
+
+  test('a shrink of reads they may not have starts nothing', async () => {
+    const h = harness([REPAIR, COSTS]);
+    const cashier = { userId: 'staff-1', pin: '135790', mayRead: holding(REPAIR) };
+    h.serverGrants([]);
+    await h.access.begin(cashier);
+    await h.access.sync();
+    await h.access.sessionFor('staff-1');
+    h.deviceReads.set([REPAIR]);
+    h.access.afterDeviceShrinks([COSTS]);
+    await settle();
+    await h.access.sync();
+    expect(h.opened).toEqual([]);
+  });
+
   test('signing out forgets a PIN that never had to leave the device', async () => {
     const h = harness([REPAIR, COSTS]);
     await h.access.begin(owner);

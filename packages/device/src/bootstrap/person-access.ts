@@ -113,6 +113,12 @@ export interface PersonAccess {
    * of them closes first, so the device's folds reach its own tables, and opens again after.
    */
   beforeDeviceGrows(added: readonly string[]): Promise<void>;
+  /**
+   * The device no longer holds `removed` (inside its pull's transaction, which may still roll
+   * back): a signed-in person who may read any of them gets their extra opened right after, so it
+   * is here before their next command rather than after the sync cycle settles.
+   */
+  afterDeviceShrinks(removed: readonly string[]): void;
   /** Fold one of this device's own new changes into the person's store (inside the append). */
   applyAppended(op: SignedOperation): Promise<void>;
   /**
@@ -445,6 +451,19 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       const reads = target.reopen;
       target.reopen = null;
       await openStore(target, reads);
+    } else if (target.store === null || target.store.tables.length === 0) {
+      // A session opened while the device held all they may read (an online call, `sessionFor`)
+      // holds no store. Once the device holds less, their extra opens on that session: the server's
+      // pull says what it is, starting the store over if it differs (`reopen` below).
+      const extra = deps.deviceReads.heldReads().filter(target.mayRead);
+      if (extra.length > 0) {
+        const empty = target.store;
+        target.store = null;
+        await empty?.close();
+        if (person !== target) return;
+        await openStore(target, extra);
+        setStatus(target, 'open');
+      }
     }
     for (;;) {
       const store = target.store;
@@ -719,6 +738,16 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       await store.close({ withinTransaction: true });
       notify();
       // After the device's transaction: the store opens again with what is still extra.
+      setTimeout(() => void access.sync(), 0);
+    },
+
+    afterDeviceShrinks(removed) {
+      const target = person;
+      if (target === null || !removed.some(target.mayRead)) return;
+      // Asked for by the read set itself, not a screen: no back-off to wait out.
+      retryAt = 0;
+      retryGap = RETRY_FIRST_MS;
+      // After the device's transaction, like `beforeDeviceGrows`.
       setTimeout(() => void access.sync(), 0);
     },
 

@@ -510,6 +510,7 @@ export function readScopeOf(
   return {
     deviceReads: app.deviceReads,
     beforeGrow: (added) => app.person.beforeDeviceGrows(added),
+    shrank: (removed) => app.person.afterDeviceShrinks(removed),
     registry: {
       types: () => app.registry.operations.types(),
       readPermissionFor: (type) => app.registry.operations.readPermissionFor(type),
