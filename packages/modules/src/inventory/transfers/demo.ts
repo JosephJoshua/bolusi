@@ -244,6 +244,17 @@ export function demoTransfers(options: DemoTransfersOptions) {
     arrivals: [],
     settlements: [],
   });
+  // To Jayapura this morning: still on its way.
+  send(
+    DEMO_OTHER_STORES[1].id,
+    [
+      { itemId: lcd, qty: 2 },
+      { itemId: battery, qty: 2 },
+    ],
+    null,
+    now - 3 * hour,
+    owner,
+  );
   // To Jayapura: one battery has not arrived, for the owner to settle.
   const partial = send(
     DEMO_OTHER_STORES[1].id,

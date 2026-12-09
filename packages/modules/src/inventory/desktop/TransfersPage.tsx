@@ -19,7 +19,7 @@ import {
   Progress,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { ArrowLeftRight, Send } from 'lucide-react';
+import { ArrowLeftRight, Percent, Send } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
@@ -48,6 +48,8 @@ import {
 } from '../transfers/form.js';
 import { TRANSFER_FILTERS, type TransferFilter, type TransferRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
+import { useShippingPriceAccess } from '../transfers/shipping-price-forms.js';
+import { MarkupsDialog } from './ShippingPrices.js';
 import { STAGE_ICON } from './stage.js';
 import { SendDialog } from './transfer-dialogs.js';
 import { TransferPane } from './TransferPane.js';
@@ -97,6 +99,8 @@ export function TransfersPage({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useToastScope(selectedId);
   const [sending, setSending] = useState(false);
+  const [markups, setMarkups] = useState(false);
+  const shippingAccess = useShippingPriceAccess();
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -234,16 +238,29 @@ export function TransfersPage({
         trail={place.trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          sends ? (
-            <Button
-              label={ti('inventory.transfer.list.new')}
-              // One filled button in view: with an open pane, its next step is the primary.
-              variant={selectedId === null ? 'primary' : 'secondary'}
-              icon={Send}
-              shortcut="F2"
-              onClick={() => setSending(true)}
-              data-testid={`${testId}.new`}
-            />
+          sends || shippingAccess.sets ? (
+            <>
+              {shippingAccess.sets ? (
+                <Button
+                  label={ti('inventory.markup.title')}
+                  variant="secondary"
+                  icon={Percent}
+                  onClick={() => setMarkups(true)}
+                  data-testid={`${testId}.markups`}
+                />
+              ) : null}
+              {sends ? (
+                <Button
+                  label={ti('inventory.transfer.list.new')}
+                  // One filled button in view: with an open pane, its next step is the primary.
+                  variant={selectedId === null ? 'primary' : 'secondary'}
+                  icon={Send}
+                  shortcut="F2"
+                  onClick={() => setSending(true)}
+                  data-testid={`${testId}.new`}
+                />
+              ) : null}
+            </>
           ) : undefined
         }
       >
@@ -334,6 +351,15 @@ export function TransfersPage({
           )}
         </div>
       </div>
+      {markups ? (
+        <MarkupsDialog
+          onClose={() => setMarkups(false)}
+          onDone={() => {
+            setMarkups(false);
+            setNotice('inventory.markup.saved');
+          }}
+        />
+      ) : null}
       {sending ? (
         <SendDialog
           onClose={() => setSending(false)}

@@ -21,3 +21,21 @@ export function useStores(): readonly StoreChoice[] {
   }, [runtime]);
   return stores;
 }
+
+/** Whether this device works in a Gudang (its Kiriman are priced at harga kirim). */
+export function useAtGudang(): boolean {
+  const runtime = useInventoryRuntime();
+  const [atGudang, setAtGudang] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void (runtime.storeKind?.() ?? Promise.resolve('store'))
+      .then((kind) => {
+        if (live) setAtGudang(kind !== 'store');
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [runtime]);
+  return atGudang;
+}

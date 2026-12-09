@@ -43,6 +43,8 @@ export interface TransferListProps {
   readonly place: PlaceHeader;
   readonly onOpen: (transferId: string) => void;
   readonly onSend: () => void;
+  /** Opens a Gudang's markup per category; absent where nobody here sets harga kirim. */
+  readonly onMarkups?: (() => void) | undefined;
   /** The transfer open beside the list on a wide screen: its row is marked, "Kirim" steps back. */
   readonly selectedId?: string | null | undefined;
   /** Told while the filter step is open, so back closes it and the place hides its tabs. */
@@ -57,6 +59,7 @@ export function TransferList({
   place,
   onOpen,
   onSend,
+  onMarkups,
   selectedId = null,
   onFilterStep,
   testID = 'inventory.transfers',
@@ -234,6 +237,16 @@ export function TransferList({
             badge: pickedCount(picked),
             testID: `${testID}.filterOpen`,
           },
+          ...(onMarkups === undefined
+            ? []
+            : [
+                {
+                  icon: 'markup' as const,
+                  label: ti('inventory.markup.title'),
+                  onPress: onMarkups,
+                  testID: `${testID}.markups`,
+                },
+              ]),
         ]}
         download={download}
         narrowed={text.trim() !== '' || pickedCount(picked) > 0}

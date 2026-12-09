@@ -1576,6 +1576,20 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(6),
       payload: { reason: 'manual_lock' },
     },
+    // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
+    // on the LCD category, and an owner's price on the settled transfer's line.
+    {
+      type: 'inventory.markup_set',
+      entityType: 'inventory_markup',
+      entityId: id(9),
+      payload: { percent: 15 },
+    },
+    {
+      type: 'inventory.transfer_priced',
+      entityType: 'inventory_transfer_price',
+      entityId: id(0x703),
+      payload: { itemId: id(8), unitPrice: 150_000 },
+    },
     // Last, and pushed on its own once the server's clock is past it: nobody collected the
     // cancelled phone, so after the store's 45 days an owner lets it go (Lepas HP).
     {
@@ -1598,6 +1612,9 @@ test('the journey covers every op type a device can push, across every registere
   expect([...sampled].sort()).toEqual(pushable);
   for (const type of SERVER_WRITTEN) expect(declared).toContain(type);
 });
+
+/** The journey's ops just before Lepas HP that only a Gudang writes (harga kirim). */
+const GUDANG_OPS = 2;
 
 test('every sampled op is accepted and folds on PostgreSQL', async () => {
   const world = makeWorld(3202, serverCryptoPort);
@@ -1700,14 +1717,26 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
   const ops = [builder.genesis(), ...signAsCommands(builder, journey(world))];
 
   const identity = await provenIdentity(db, world);
-  const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1));
+  const result = await processPushBatch(productionDeps(), identity, ops.slice(0, -1 - GUDANG_OPS));
+  // Harga kirim is written only at a Gudang: the store is one for these two.
+  await db
+    .updateTable('stores')
+    .set({ kind: 'warehouse' })
+    .where('id', '=', world.storeId)
+    .execute();
+  const atGudang = await processPushBatch(
+    productionDeps(),
+    identity,
+    ops.slice(-1 - GUDANG_OPS, -1),
+  );
+  await db.updateTable('stores').set({ kind: 'store' }).where('id', '=', world.storeId).execute();
   const released = await processPushBatch(
     productionDeps(RELEASED_AT + 60_000),
     identity,
     ops.slice(-1),
   );
 
-  const refused = [...result.results, ...released.results]
+  const refused = [...result.results, ...atGudang.results, ...released.results]
     .map((r, i) => ({ type: ops[i]!.type, ...r }))
     .filter((r) => r.status !== 'accepted');
   expect(refused).toEqual([]);

@@ -28,7 +28,9 @@
     "minimumSet": "Stok minimum diubah",
     "openingCostSet": "Modal awal diisi",
     "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
-    "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok"
+    "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok",
+    "markupSet": "Markup harga kirim diubah",
+    "transferPriced": "Harga kirim diubah"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -74,7 +76,9 @@
     "openingCostTaken": "Sparepart ini sudah punya modal di toko ini.",
     "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
     "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
-    "alreadyVoided": "Penerimaan ini sudah dibatalkan."
+    "alreadyVoided": "Penerimaan ini sudah dibatalkan.",
+    "priceAfterArrival": "Harga kirim tidak dapat diubah karena sparepart ini sudah diterima.",
+    "costFromSender": "Harga sparepart ini mengikuti harga dari toko pengirim."
   },
   "list": {
     "title": "Barang",
@@ -954,5 +958,36 @@
       "skip": "{count} dilewati",
       "noted": "{count} perlu dilihat"
     }
+  },
+  "shippingPrice": {
+    "section": "Harga kirim",
+    "perPiece": "{price} / pcs",
+    "none": "Tanpa harga kirim",
+    "fromAverage": "Modal {average}, tanpa markup",
+    "fromMarkup": "Modal {average} + markup {percent}%",
+    "set": "Harga diubah · harga markup {price}",
+    "setNoAverage": "Harga diubah",
+    "noAverage": "Modal gudang belum ada",
+    "edit": "Ubah",
+    "hint": "Tidak dapat diubah setelah barang diterima.",
+    "field": "Per pcs",
+    "save": "Simpan",
+    "useMarkup": "Pakai harga markup ({price})",
+    "empty": "Isi harga terlebih dahulu.",
+    "saved": "Harga kirim disimpan.",
+    "arrived": "Sudah diterima",
+    "hintMarkup": "Harga markup {price}. Tidak dapat diubah setelah barang diterima.",
+    "total": "Total harga kirim"
+  },
+  "markup": {
+    "title": "Markup harga kirim",
+    "hint": "Harga kirim dihitung dari modal rata-rata gudang ditambah markup kategori. Berlaku untuk kiriman yang belum diterima.",
+    "field": "Markup",
+    "suffix": "%",
+    "placeholder": "0",
+    "bad": "Isi 0 sampai {max}.",
+    "save": "Simpan",
+    "saved": "Markup disimpan.",
+    "empty": "Belum ada kategori."
   }
 }

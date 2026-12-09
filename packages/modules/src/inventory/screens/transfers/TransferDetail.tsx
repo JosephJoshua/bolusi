@@ -49,6 +49,13 @@ import {
   transferMoreMoves,
 } from '../../transfers/view.js';
 import { useStores } from '../../transfers/stores.js';
+import {
+  canPriceLine,
+  useLinePrices,
+  useShippingPriceAccess,
+} from '../../transfers/shipping-price-forms.js';
+import type { ShippingPriceRow } from '../../transfers/shipping-price-queries.js';
+import { LinePrice, LinePriceSheet, ShippingTotal } from './ShippingPrices.js';
 
 export interface TransferDetailProps {
   readonly transferId: string;
@@ -85,12 +92,15 @@ export function TransferDetail({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const shippingAccess = useShippingPriceAccess();
+  const [pricing, setPricing] = useState<ShippingPriceRow | null>(null);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const query = useInventoryQuery(
     async (rt) => (await rt.query('getTransfer', { transferId })).rows[0],
     `transfer:${transferId}:${String(reloadNonce)}`,
   );
   const transfer = query.status === 'ready' ? query.data : undefined;
+  const prices = useLinePrices(transfer, shippingAccess, reloadNonce);
   const lead = transfer === undefined ? null : transferLead(transfer, runtime);
   const steps = lead?.steps ?? [];
   const primary = lead?.primary ?? null;
@@ -181,7 +191,19 @@ export function TransferDetail({
         )
       }
       overlay={
-        moreOpen && transfer !== undefined ? (
+        pricing !== null && transfer !== undefined ? (
+          <LinePriceSheet
+            transferId={transfer.id}
+            row={pricing}
+            onDone={() => {
+              setPricing(null);
+              setReloadNonce((n) => n + 1);
+              say('inventory.shippingPrice.saved');
+            }}
+            onClose={() => setPricing(null)}
+            testID={`${testID}.linePrice`}
+          />
+        ) : moreOpen && transfer !== undefined ? (
           <MoreSheet
             title={ti('inventory.transfer.action.more')}
             moves={more.map((move) => ({
@@ -257,15 +279,34 @@ export function TransferDetail({
                 testID={`${testID}.lines`}
               >
                 <Rows>
-                  {row.lines.map((line) => (
-                    <TransferLine
-                      key={line.itemId}
-                      line={line}
-                      stage={row.stage}
-                      testID={`${testID}.line.${line.itemId}`}
-                    />
-                  ))}
+                  {row.lines.map((line) => {
+                    const price = prices.of(line.itemId);
+                    return (
+                      <TransferLine
+                        key={line.itemId}
+                        line={line}
+                        stage={row.stage}
+                        price={
+                          price === undefined ? null : (
+                            <LinePrice
+                              row={price}
+                              editable={canPriceLine(price, row, shippingAccess)}
+                              onEdit={() => setPricing(price)}
+                              testID={`${testID}.shippingPrice.${line.itemId}`}
+                            />
+                          )
+                        }
+                        testID={`${testID}.line.${line.itemId}`}
+                      />
+                    );
+                  })}
                 </Rows>
+                <ShippingTotal
+                  prices={prices}
+                  onBack={onBack}
+                  onRetry={() => setReloadNonce((n) => n + 1)}
+                  testID={testID}
+                />
               </Section>
             </>
           }
@@ -299,10 +340,13 @@ export function TransferDetail({
 function TransferLine({
   line,
   stage,
+  price,
   testID,
 }: {
   readonly line: TransferLineState;
   readonly stage: TransferDetailRow['stage'];
+  /** The line's harga kirim at a Gudang, under what came of it. */
+  readonly price: React.ReactNode;
   readonly testID: string;
 }): React.JSX.Element {
   const status = lineStatus(line, stage);
@@ -323,6 +367,7 @@ function TransferLine({
           </>
         )}
       </Text>
+      {price}
     </View>
   );
 }

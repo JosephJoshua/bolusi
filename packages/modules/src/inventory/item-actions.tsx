@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../shared/rupiah.js';
 
 import { countNeedsReason, MAX_UNIT_COST } from './constants.js';
 import { ti } from './i18n.js';
@@ -195,7 +195,7 @@ export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostF
   const unitCost = parseRupiah(digits, MAX_UNIT_COST);
   return {
     runner,
-    text: rupiahFieldText(digits, MAX_UNIT_COST),
+    text: groupedRupiah(digits),
     setText: (next) => {
       if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
       setDigits(next.replace(/\D/g, ''));

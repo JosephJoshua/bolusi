@@ -5,6 +5,7 @@
  * names, filters and refusals.
  */
 import { DomainError, FuzzyIndex } from '@bolusi/core';
+import { StoreKindSchema, type StoreKind } from '@bolusi/schemas';
 
 import {
   categoryProblem,
@@ -19,6 +20,7 @@ import {
 import {
   INVENTORY_PERMISSION,
   placeQty,
+  shippingPrice,
   suggestedMinimum,
   TAG_FACET,
   type MovementKind,
@@ -72,6 +74,16 @@ export interface DemoInventoryOptions {
 }
 
 const DEMO_SCANNED_CODE = '6941059648208';
+
+/** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
+function demoStoreKind(): StoreKind {
+  const asked = StoreKindSchema.safeParse(
+    new URLSearchParams(
+      (globalThis as { location?: { search?: string } }).location?.search ?? '',
+    ).get('store'),
+  );
+  return asked.success ? asked.data : 'store';
+}
 
 interface DemoItem {
   id: string;
@@ -184,6 +196,13 @@ interface Seed {
   /** The product it is an option of. */
   readonly productId?: string;
 }
+
+/** What a counted piece cost when the demo shelf was first counted, by category. */
+const OPENING_COST: Readonly<Record<string, number>> = {
+  'cat-lcd': 120_000,
+  'cat-bat': 65_000,
+  'cat-con': 8_000,
+};
 
 /** A store's shelf: screens, batteries, small parts and goods, a couple below zero to sort out. */
 const SEED: readonly Seed[] = [
@@ -384,7 +403,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       productId: seed.productId ?? null,
     });
     if (seed.stock !== 0) {
-      record(id, 'counted', seed.stock, { counted: seed.stock, at: now - 86_400_000 });
+      const counted = record(id, 'counted', seed.stock, {
+        counted: seed.stock,
+        at: now - 86_400_000,
+      });
+      const opening = seed.category === null ? undefined : OPENING_COST[seed.category];
+      if (seed.stock > 0 && opening !== undefined) costs.set(counted, opening);
     }
   }
   // iPhone 11 screens went fast this month, before the day's count: that part now runs low.
@@ -1044,6 +1068,79 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   Object.assign(queries, transfers.queries);
   Object.assign(commands, transfers.commands);
 
+  // Harga kirim at a Gudang (opened with `?store=warehouse`): a markup per category, and an
+  // owner's price per line of a Kiriman sent from here. Each line at the part's average now.
+  const markups = new Map<string, number>([['cat-lcd', 15]]);
+  const linePrices = new Map<string, number>();
+  const averageOf = (itemId: string): number | null => {
+    const own = movements
+      .filter((m) => m.itemId === itemId)
+      .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
+    return foldCost(own).average;
+  };
+  Object.assign(queries, {
+    markups: () => {
+      require(I.readCost);
+      return page(
+        categories
+          .filter((category) => !category.archived)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((category) => ({
+            categoryId: category.id,
+            name: category.name,
+            percent: markups.get(category.id) ?? null,
+          })),
+      );
+    },
+    shippingPrices: (input: Input) => {
+      require(I.readCost);
+      const transferId = String(input['transferId']);
+      const transfer = (
+        transfers.queries['getTransfer']!({ transferId }) as {
+          rows: {
+            direction: string;
+            lines: { itemId: string; name: string; sent: number; arrived: number }[];
+          }[];
+        }
+      ).rows[0];
+      if (transfer === undefined || transfer.direction !== 'out') return page([]);
+      return page(
+        transfer.lines.map((line) => {
+          const average = averageOf(line.itemId);
+          const categoryId = find(line.itemId).categoryId;
+          const percent = categoryId === null ? null : (markups.get(categoryId) ?? null);
+          const setPrice = linePrices.get(`${transferId}:${line.itemId}`) ?? null;
+          return {
+            itemId: line.itemId,
+            name: line.name,
+            qty: line.sent,
+            average,
+            percent,
+            setPrice,
+            price: setPrice ?? (average === null ? null : shippingPrice(average, percent ?? 0)),
+            arrived: line.arrived > 0,
+          };
+        }),
+      );
+    },
+  });
+  Object.assign(commands, {
+    setMarkup: (input: Input) => {
+      require(I.setShippingPrice);
+      const categoryId = String(input['categoryId']);
+      if (input['percent'] === null) markups.delete(categoryId);
+      else markups.set(categoryId, Number(input['percent']));
+      return { categoryId, percent: input['percent'] };
+    },
+    priceTransferLine: (input: Input) => {
+      require(I.setShippingPrice);
+      const key = `${String(input['transferId'])}:${String(input['itemId'])}`;
+      if (input['unitPrice'] === null) linePrices.delete(key);
+      else linePrices.set(key, Number(input['unitPrice']));
+      return { transferId: input['transferId'], itemId: input['itemId'] };
+    },
+  });
+
   // The store's stock opnames: one open, partly counted, and last month's approved one.
   let ticks = 0;
   const opnames = demoOpnames({
@@ -1103,6 +1200,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     pickSpreadsheet: () => Promise.resolve({ name: DEMO_OLSERA_FILE, bytes: demoOlseraWorkbook() }),
     now: () => now,
     otherStores: transfers.otherStores,
+    storeKind: () => Promise.resolve(demoStoreKind()),
     capturePhoto: options.capturePhoto,
     readCountSheet: async (): Promise<CountSheetReadOutcome> => {
       const read = opnames.readSheet();

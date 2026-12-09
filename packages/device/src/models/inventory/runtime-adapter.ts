@@ -5,6 +5,7 @@
  */
 import {
   bindModulePort,
+  readStoreKind,
   readStores,
   type CommandIdentity,
   type InvalidationBus,
@@ -47,6 +48,7 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
     readCountSheet: deps.readCountSheet,
     loadPhoto: deps.loadPhoto,
     pickSpreadsheet: deps.pickSpreadsheet,
+    storeKind: () => readStoreKind(deps.db),
     otherStores: async () =>
       (await readStores(deps.db)).filter((store) => store.id !== deps.identity.storeId),
   };

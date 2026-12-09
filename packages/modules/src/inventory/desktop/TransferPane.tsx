@@ -37,6 +37,13 @@ import {
 } from '../transfers/view.js';
 import { STAGE_ICON } from './stage.js';
 import { ReceiveTransferDialog, SettleDialog, VoidArrivalDialog } from './transfer-dialogs.js';
+import { LinePrice, LinePriceDialog, ShippingTotal } from './ShippingPrices.js';
+import {
+  canPriceLine,
+  useLinePrices,
+  useShippingPriceAccess,
+} from '../transfers/shipping-price-forms.js';
+import type { ShippingPriceRow } from '../transfers/shipping-price-queries.js';
 
 export interface TransferPaneProps {
   readonly transferId: string;
@@ -46,7 +53,7 @@ export interface TransferPaneProps {
   readonly onClearNotice: () => void;
 }
 
-type Task = 'none' | 'receive' | 'settle' | 'cancel' | 'voidArrival';
+type Task = 'none' | 'receive' | 'settle' | 'cancel' | 'voidArrival' | 'linePrice';
 
 export function TransferPane({
   transferId,
@@ -60,6 +67,8 @@ export function TransferPane({
   const stores = useStores();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTask] = useState<Task>('none');
+  const shippingAccess = useShippingPriceAccess();
+  const [pricing, setPricing] = useState<ShippingPriceRow | null>(null);
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
   const say = (key: InventoryKey | null): void => {
     onClearNotice();
@@ -70,6 +79,7 @@ export function TransferPane({
     `desk.transfer:${transferId}:${String(reloadNonce)}`,
   );
   const transfer = query.status === 'ready' ? query.data : undefined;
+  const prices = useLinePrices(transfer, shippingAccess, reloadNonce);
   const shown = done ?? notice;
   const testId = 'inventory.desk.transfer';
 
@@ -238,6 +248,7 @@ export function TransferPane({
           <ul>
             {row.lines.map((line) => {
               const status = lineStatus(line, row.stage);
+              const price = prices.of(line.itemId);
               return (
                 <li
                   key={line.itemId}
@@ -263,10 +274,28 @@ export function TransferPane({
                       </>
                     )}
                   </span>
+                  {price === undefined ? null : (
+                    <div className="pt-1">
+                      <LinePrice
+                        row={price}
+                        editable={canPriceLine(price, row, shippingAccess)}
+                        onEdit={() => {
+                          setPricing(price);
+                          setTask('linePrice');
+                        }}
+                        testId={`${testId}.shippingPrice.${line.itemId}`}
+                      />
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ul>
+          <ShippingTotal
+            prices={prices}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+            testId={testId}
+          />
         </Section>
 
         {history.length === 0 ? null : (
@@ -295,6 +324,19 @@ export function TransferPane({
     switch (task) {
       case 'none':
         return null;
+      case 'linePrice':
+        return pricing === null ? null : (
+          <LinePriceDialog
+            transferId={row.id}
+            row={pricing}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setReloadNonce((n) => n + 1);
+              setDone('inventory.shippingPrice.saved');
+            }}
+          />
+        );
       case 'receive':
         return (
           <ReceiveTransferDialog

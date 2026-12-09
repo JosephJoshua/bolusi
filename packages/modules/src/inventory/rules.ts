@@ -529,6 +529,23 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
       }
       return;
     }
+    // A Kiriman arrival the server priced from its sender (the sender's average, or a Gudang's harga
+    // kirim, which is what the store owes the Gudang) keeps that price: only a price this person
+    // gave it themselves, on an arrival the sender had no cost for, may be fixed.
+    if (movement.useKind === 'transfer_arrival') {
+      const given = await ctx.db
+        .selectFrom('inventoryCosts')
+        .select('userId')
+        .where('movementId', '=', op.entityId)
+        .where('tenantId', '=', op.tenantId)
+        .executeTakeFirst();
+      if (given !== undefined && given.userId !== op.userId) {
+        throw refuse('costFromSender', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'unitCost', issue: 'priced from the sending store' },
+        });
+      }
+    }
     if (await ctx.holdsPermission(op.userId, INVENTORY_PERMISSION.readCost)) return;
     // Who buys from this source; none for inventory's own (a transfer's arrival).
     const source: StockSourceTarget | undefined = (

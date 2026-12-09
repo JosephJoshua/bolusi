@@ -155,6 +155,11 @@ export interface OperationDeclaration<DB> {
    */
   readonly unit?: OperationUnit;
   /**
+   * The kinds of store this one type is written in, narrower than its module's `places`: a Gudang's
+   * harga kirim. The server refuses it written anywhere else. Absent: the module's places.
+   */
+  readonly places?: readonly StoreKind[];
+  /**
    * The permission the op's author must hold, in the emitting device's store, for the server to
    * accept a pushed op of this type. A device checks it locally before writing; the server checks
    * it again against its own directory, so a tampered client cannot record what its user may not

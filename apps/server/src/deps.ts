@@ -138,7 +138,8 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
   for (const module of registry.modules) {
     for (const [type, declaration] of Object.entries(module.operations)) {
       byType.set(type, declaration);
-      if (module.places !== undefined) placesByType.set(type, module.places);
+      const places = declaration.places ?? module.places;
+      if (places !== undefined) placesByType.set(type, places);
     }
   }
   return {

@@ -6,7 +6,7 @@ import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
 
-import type { SettlementOutcome, StockSinkKind } from '../constants.js';
+import { shippingPrice, type SettlementOutcome, type StockSinkKind } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
 import type { StockSourceTarget, SystemCostInput } from '../stock-source.js';
@@ -159,7 +159,43 @@ async function arrivalCost({
   const sender = await costedItems(db as never, { tenantId, storeId: arrival.fromStoreId }, [
     itemId,
   ]);
-  return sender.get(itemId)?.fold.at.get(sent.id) ?? null;
+  const average = sender.get(itemId)?.fold.at.get(sent.id) ?? null;
+  return harga(
+    db as Db,
+    { tenantId, storeId: arrival.fromStoreId, transferId: arrival.transferId, itemId },
+    average,
+  );
+}
+
+/**
+ * Harga kirim (shipping-price.ts): the owner's price for the part on this Kiriman, else the sender's
+ * average when it sent the part plus its category's markup. Only a Gudang has either (the server
+ * refuses them written elsewhere), so a shop's Kiriman come in at its average.
+ */
+async function harga(
+  db: Db,
+  line: { tenantId: string; storeId: string; transferId: string; itemId: string },
+  average: number | null,
+): Promise<number | null> {
+  const set = await db
+    .selectFrom('inventoryTransferPrices')
+    .select('unitPrice')
+    .where('tenantId', '=', line.tenantId)
+    .where('transferId', '=', line.transferId)
+    .where('itemId', '=', line.itemId)
+    .executeTakeFirst();
+  if (set !== undefined) return Number(set.unitPrice);
+  if (average === null) return null;
+  const markup = await db
+    .selectFrom('inventoryItems as i')
+    .innerJoin('inventoryMarkups as m', (join) =>
+      join.onRef('m.categoryId', '=', 'i.categoryId').on('m.storeId', '=', line.storeId),
+    )
+    .select('m.percent')
+    .where('i.id', '=', line.itemId)
+    .where('i.tenantId', '=', line.tenantId)
+    .executeTakeFirst();
+  return shippingPrice(average, markup === undefined ? 0 : Number(markup.percent));
 }
 
 /** Parts coming in from a transfer: at the receiving store, or back at the sender. */

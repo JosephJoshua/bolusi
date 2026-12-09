@@ -721,9 +721,15 @@ Agreed with the owner on 2026-12-09.
   The server refuses a servisan change written at a Gudang, and Tanya AI and
   Beranda leave Gudangs out of servisan figures. A module that a kind of store
   does not keep says so in its manifest (`places`).
-- **Agreed, being built:** a store's cost of Gudang goods is the harga kirim
-  (average cost plus a markup % per category, an owner may change a line); only
-  the main owner sees the Gudang's own cost and margin. Each store runs a
+- **Built (harga kirim):** a store's cost of Gudang goods is the harga kirim.
+  The Gudang owner sets a markup % per category ("Markup harga kirim" on
+  Kiriman) and may type a line's price until any of it arrives; each line of an
+  outgoing Kiriman shows its price and where it comes from, with the total. The
+  server prices the arrival (line price, else the Gudang's average when sent
+  plus the markup) and the receiving store cannot change it. Markups and line
+  prices sync only to Gudang devices of people who read costs; setting them is
+  owner-only and refused outside a Gudang (op-level `places`).
+- **Agreed, being built:** each store runs a
   balance with the Gudang, settled by an owner's "Bayar ke Gudang". Permintaan
   barang from Hampir habis to the Gudang or another store, which the sender
   turns into a Kiriman (partly, if need be); nothing moves until it is sent.
