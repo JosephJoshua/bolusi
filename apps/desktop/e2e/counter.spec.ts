@@ -356,7 +356,16 @@ test('the page gets only the narrow print, update, startup, camera, window and c
   });
   expect(shape).toEqual({
     keys: ['core', 'media', 'printers', 'startup', 'updates', 'window'],
-    printers: ['choose', 'list', 'printPage', 'printRaw', 'setPaper', 'settings'],
+    printers: [
+      'choose',
+      'chooseLabel',
+      'list',
+      'printLabels',
+      'printPage',
+      'printRaw',
+      'setPaper',
+      'settings',
+    ],
     core: ['connect'],
     window: ['fullscreen', 'onFullscreenChange'],
     startup: ['get', 'set'],
