@@ -149,7 +149,8 @@ export function Sidebar({
         className={clsx(
           // The icon rail is denser, so most places fit a short window (1024×520) as they are; when
           // more do not, the list scrolls rather than cutting the last ones off.
-          'flex min-h-0 flex-1 flex-col overflow-y-auto pb-2',
+          // An item scrolled into sight (the active one, or focus) keeps the list's padding below.
+          'flex min-h-0 flex-1 scroll-py-2 flex-col overflow-y-auto pb-2',
           collapsed ? 'gap-0.5 px-2' : 'gap-1 px-3',
           header === undefined && toggle === null && 'pt-3',
         )}

@@ -6,6 +6,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 
 import {
   SALES_CUSTOMER_ENTITY,
+  SALES_SALE_ENTITY,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
@@ -13,6 +14,7 @@ import {
 import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  SaleRecordedPayload,
   StorePricesSetPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
@@ -96,6 +98,44 @@ export const salesStorePricesTable: ProjectionTableManifest = {
   primaryKey: ['tenant_id', 'store_id', 'item_id', 'category_id'],
   entityType: SALES_STORE_PRICES_ENTITY,
   entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const salesSalesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    sale_number: 'text',
+    customer_id: 'text',
+    category_id: 'text',
+    total: 'integer',
+    pieces: 'integer',
+    sold_by: 'text',
+    sold_at: 'integer',
+    settled_by: 'text',
+    settled_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_SALE_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const salesSaleLinesTable: ProjectionTableManifest = {
+  columns: {
+    sale_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    position: 'integer',
+    item_id: 'text',
+    name: 'text',
+    qty: 'integer',
+    unit_price: 'integer',
+  },
+  primaryKey: ['sale_id', 'item_id'],
+  entityType: SALES_SALE_ENTITY,
+  entityIdColumn: 'sale_id',
   projectionVersion: 1,
 };
 
@@ -242,4 +282,55 @@ export const storePricesSetApplier: Applier = async (db, op) => {
       })
       .execute();
   }
+};
+
+/** A sale as it was rung up: its head and each item at the price it sold for. */
+export const saleRecordedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<SaleRecordedPayload>(op);
+  const storeId = storeOf(op);
+  await db
+    .insertInto('salesSales')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId,
+      saleNumber: payload.saleNumber,
+      customerId: payload.customerId,
+      categoryId: payload.categoryId,
+      total: payload.total,
+      pieces: payload.lines.reduce((sum, line) => sum + line.qty, 0),
+      soldBy: op.userId,
+      soldAt: op.timestamp,
+      settledBy: null,
+      settledAt: null,
+    })
+    .execute();
+  await db
+    .insertInto('salesSaleLines')
+    .values(
+      payload.lines.map((line, position) => ({
+        saleId: op.entityId,
+        tenantId: op.tenantId,
+        storeId,
+        position,
+        itemId: line.itemId,
+        name: line.name,
+        qty: line.qty,
+        unitPrice: line.unitPrice,
+      })),
+    )
+    .execute();
+};
+
+/**
+ * The sale is paid in full. It is stamped after the sale it names (core `commandTimestamp`), so it
+ * always folds onto the sale's row.
+ */
+export const saleSettledApplier: Applier = async (db, op) => {
+  await db
+    .updateTable('salesSales')
+    .set({ settledBy: op.userId, settledAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
 };

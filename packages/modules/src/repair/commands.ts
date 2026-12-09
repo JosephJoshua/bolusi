@@ -110,7 +110,7 @@ function statusLinkFor(ctx: CommandContext, ticketId: string): { code: string; n
 const zText = (max: number) => z.string().trim().max(max);
 const zRequiredText = (max: number) => z.string().trim().min(1).max(max);
 /** A customer's number, stored one way (`normalizePhone`); one that can't be dialled is refused. */
-const zPhone = z
+export const zPhone = z
   .string()
   .trim()
   .max(40)

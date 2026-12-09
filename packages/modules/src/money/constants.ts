@@ -219,6 +219,8 @@ export const SYSTEM_ACCOUNT = {
    * charges it, so the DP stops standing as money paid ahead.
    */
   keptDepositRevenue: 'kept_deposit_revenue',
+  /** Goods sold at the counter (sales). */
+  salesRevenue: 'sales_revenue',
   /** What owners took off customers' bills after they were charged (contra revenue). */
   revenueAdjustment: 'revenue_adjustment',
   cashOverShort: 'cash_over_short',
@@ -246,6 +248,7 @@ export const REVENUE_ACCOUNTS = [
   SYSTEM_ACCOUNT.serviceRevenue,
   SYSTEM_ACCOUNT.cancelFeeRevenue,
   SYSTEM_ACCOUNT.keptDepositRevenue,
+  SYSTEM_ACCOUNT.salesRevenue,
 ] as const;
 export type RevenueAccount = (typeof REVENUE_ACCOUNTS)[number];
 

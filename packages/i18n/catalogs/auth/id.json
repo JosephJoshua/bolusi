@@ -465,6 +465,8 @@
       "stockOpnameApproveHint": "Ubah stok sesuai hitungan, dalam batas selisih stok",
       "salesView": "Lihat harga jual",
       "salesViewHint": "Harga jual, kategori harga, dan kategori tiap pelanggan",
+      "salesSell": "Jual barang",
+      "salesSellHint": "Menjual barang di kasir dengan harga kategori pelanggan",
       "salesCustomerCategory": "Ubah kategori pelanggan",
       "salesCustomerCategoryHint": "Memasukkan pelanggan ke Reseller, Grosir, atau kategori lain",
       "payKasbon": "Kasbon",

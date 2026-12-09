@@ -143,6 +143,8 @@ export const ICON_GLYPHS = Object.freeze({
   parts: 'package-variant-closed',
   /** Buying parts from suppliers ("Belanja"). */
   buy: 'cart-outline',
+  /** Selling over the counter: the Jual place. */
+  sell: 'shopping-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */
