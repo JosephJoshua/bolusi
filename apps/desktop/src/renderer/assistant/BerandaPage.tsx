@@ -55,8 +55,8 @@ export function BerandaPage({
   readonly assistant?: AssistantControls | undefined;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
-  /** Opens the list a card of this PC's store comes from. */
-  readonly onOpen: (place: OverviewPlace) => void;
+  /** Opens the list a card of this PC's store comes from, or the part it names. */
+  readonly onOpen: (place: OverviewPlace, partId: string | null) => void;
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
 }): React.JSX.Element {
@@ -156,7 +156,7 @@ export function BerandaPage({
           </div>
           {shown === null ? (
             overview.state.kind === 'loading' ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(26rem,1fr))] gap-4">
                 <Skeleton className="h-40" />
                 <Skeleton className="h-40" />
                 <Skeleton className="h-40" />
@@ -171,7 +171,8 @@ export function BerandaPage({
           ) : (
             <div
               className={clsx(
-                'grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] items-stretch gap-4 transition-opacity',
+                // Cards wrap and the last row's cards widen, so no card sits beside an empty hole.
+                'flex flex-wrap items-stretch gap-4 transition-opacity',
                 // The cards of the last switch stay, quieter, until the new ones arrive.
                 overview.state.kind === 'loading' && 'opacity-50',
               )}
@@ -185,13 +186,21 @@ export function BerandaPage({
                   aside={card.aside}
                   legend={card.legend}
                   testId={`${TEST_ID}.card.${card.id}`}
+                  className={clsx(
+                    'min-w-0',
+                    // Wide enough that a title and its action share one line, so the totals of
+                    // cards side by side stay level.
+                    card.figure.days === null ? 'flex-[1_1_26rem]' : 'basis-full',
+                  )}
                   action={
                     card.place === null ? null : (
                       <Button
                         variant="text"
-                        label={t(`auth.overview.open.${card.place}`)}
+                        label={t(`auth.overview.open.${card.place}`, {
+                          part: card.part?.name ?? '',
+                        })}
                         onClick={() => {
-                          if (card.place !== null) onOpen(card.place);
+                          if (card.place !== null) onOpen(card.place, card.part?.id ?? null);
                         }}
                         data-testid={`${TEST_ID}.card.${card.id}.open`}
                       />

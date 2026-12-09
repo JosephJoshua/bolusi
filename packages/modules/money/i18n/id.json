@@ -532,5 +532,15 @@
   "sheet": {
     "details": "Rincian",
     "voided": "Dibatalkan"
+  },
+  "profitLine": {
+    "revenue": "Pendapatan servis",
+    "otherIncome": "Pendapatan lain",
+    "shipped": "Selisih harga kirim",
+    "parts": "Modal sparepart",
+    "costs": "Biaya toko",
+    "salaries": "Gaji dan komisi",
+    "stock": "Selisih stok",
+    "cash": "Selisih kas"
   }
 }

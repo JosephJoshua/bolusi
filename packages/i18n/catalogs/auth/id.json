@@ -372,7 +372,7 @@
     "deleted": "{role} dihapus.",
     "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
     "nothing": "Belum ada hak",
-    "holders": "Dipakai {count} orang",
+    "holders": "Dipakai\u00a0{count}\u00a0orang",
     "problem": {
       "missing": "Isi nama jabatan.",
       "tooLong": "Nama jabatan maksimal {max} huruf.",
@@ -672,12 +672,14 @@
         "refunds": "Pengembalian dana",
         "costs": "Biaya toko",
         "income": "Uang masuk lain",
-        "cash": "Uang tunai di laci"
+        "cash": "Uang tunai di laci",
+        "profit": "Laba rugi"
       },
       "inventory": {
         "used": "Sparepart terpakai",
         "stock": "Stok sparepart",
-        "low": "Sparepart hampir habis"
+        "low": "Sparepart hampir habis",
+        "unpriced": "Sparepart belum ada harga beli"
       },
       "purchasing": {
         "bought": "Tagihan supplier",
@@ -855,7 +857,8 @@
       "cash": "Uang tunai di laci",
       "costs": "Biaya toko",
       "used": "Sparepart terpakai",
-      "owed": "Utang ke supplier"
+      "owed": "Utang ke supplier",
+      "profit": "Laba rugi bulan ini"
     },
     "period": {
       "today": "Hari ini",
@@ -880,7 +883,8 @@
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
       "low": "Lihat yang hampir habis",
-      "bills": "Buka Tagihan supplier"
+      "bills": "Buka Tagihan supplier",
+      "price": "Isi harga beli {part}"
     },
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",
@@ -902,6 +906,14 @@
     "empty": "Belum ada angka yang dapat Anda lihat di sini.",
     "savedCharts": "Grafik tersimpan",
     "periodLabel": "Periode",
-    "storeLabel": "Toko"
+    "storeLabel": "Toko",
+    "profit": {
+      "gain": "Laba {amount}",
+      "loss": "Rugi {amount}",
+      "lastGain": "{month}: laba {amount}",
+      "lastLoss": "{month}: rugi {amount}",
+      "lastNone": "{month}: {amount}",
+      "unpriced": "Laba belum lengkap: {count} sparepart belum ada harga beli"
+    }
   }
 }

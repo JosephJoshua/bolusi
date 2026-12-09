@@ -51,8 +51,8 @@ export interface BerandaScreenProps {
   readonly avatar: ReactNode;
   /** Opens Tanya AI, where charts are made. */
   readonly onAsk: () => void;
-  /** Opens the list a card of this device's store comes from. */
-  readonly onOpen: (place: OverviewPlace) => void;
+  /** Opens the list a card of this device's store comes from, or the part it names. */
+  readonly onOpen: (place: OverviewPlace, partId: string | null) => void;
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
 }
@@ -188,9 +188,9 @@ export function BerandaScreen({
                 footer={
                   card.place === null ? null : (
                     <TextButton
-                      label={t(`auth.overview.open.${card.place}`)}
+                      label={t(`auth.overview.open.${card.place}`, { part: card.part?.name ?? '' })}
                       onPress={() => {
-                        if (card.place !== null) onOpen(card.place);
+                        if (card.place !== null) onOpen(card.place, card.part?.id ?? null);
                       }}
                       edge="start"
                       testID={`beranda-open-${card.id}`}

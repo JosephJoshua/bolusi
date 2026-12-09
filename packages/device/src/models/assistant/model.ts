@@ -59,6 +59,8 @@ export interface AssistantFigure {
   readonly meta: string;
   /** "3" or "Rp 150.000". */
   readonly totalText: string;
+  /** The total is a loss ("Rugi Rp 500.000"), drawn in the danger colour beside its word. */
+  readonly totalDanger?: boolean;
   /** The breakdown, largest first (days in order); empty for a total. */
   readonly rows: readonly {
     readonly key: string;
@@ -68,6 +70,8 @@ export interface AssistantFigure {
     readonly quiet: boolean;
     /** Its length against the largest row, 0 to 1, for the bar under it. */
     readonly share: number;
+    /** A loss, drawn in the danger colour beside its word. */
+    readonly danger?: boolean;
   }[];
   /** Rows per store, person, brand, category or part: each row carries a bar. */
   readonly bars: boolean;

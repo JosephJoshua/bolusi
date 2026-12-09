@@ -22,7 +22,9 @@ import {
   CASH_ACCOUNT,
   DRAWER_KIND,
   MONEY_PERMISSION,
+  PROFIT_LINES,
   categoryList,
+  type ProfitLine,
   paymentAccountRef,
   type CategoryKind,
   type MoneyCategory,
@@ -36,6 +38,7 @@ import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
 import { ApiError } from '../errors.js';
+import { storeProfits } from './profit.js';
 
 /** The kinds of store each module works in, for those that do not work in every kind. */
 const PLACES_BY_MODULE: ReadonlyMap<string, readonly StoreKind[]> = new Map(
@@ -157,8 +160,9 @@ function keyOf(
       return sql<string>`COALESCE(${columns.item ?? sql`NULL`}::text, '')`;
     case 'supplier':
       return sql<string>`COALESCE(${columns.supplier ?? sql`NULL`}::text, '')`;
-    // Only drawers break down by account, counted in code (`cashInDrawers`).
+    // Only drawers break down by account, and Laba rugi by line, counted in code.
     case 'account':
+    case 'line':
       return sql<string>`''`;
   }
 }
@@ -580,6 +584,36 @@ const REPAIR_FILTERS = ['brand', 'model', 'technician'] as const;
 const CASH_BREAKDOWNS = ['total', 'store', 'account'] as const;
 const LATE_BREAKDOWNS = ['total', 'store', 'technician'] as const;
 const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
+const PROFIT_BREAKDOWNS = ['total', 'store', 'line'] as const;
+
+/** Each store's Laba rugi over the days (profit.ts), by store, by line, or in one figure. */
+async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const profits = await storeProfits(db, args.storeIds, args);
+  const sums = new Map<string, number>();
+  for (const [storeId, one] of profits) {
+    for (const line of PROFIT_LINES) {
+      const key = args.by === 'store' ? storeId : args.by === 'line' ? line : '';
+      sums.set(key, (sums.get(key) ?? 0) + one.lines[line]);
+    }
+  }
+  // A line nothing moved is left out; a store keeps its row, even at nothing.
+  return [...sums]
+    .filter(([key, value]) => value !== 0 || args.by === 'store' || key === '')
+    .map(([key, value]) => ({ key, value }));
+}
+
+/** Pieces counted in Laba rugi whose buy price is not known yet, so its figure is not complete. */
+async function unpricedParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
+  const profits = await storeProfits(db, args.storeIds, args);
+  const sums = new Map<string, number>();
+  for (const [storeId, one] of profits) {
+    for (const [itemId, pieces] of one.unpricedItems) {
+      const key = args.by === 'store' ? storeId : args.by === 'item' ? itemId : '';
+      sums.set(key, (sums.get(key) ?? 0) + pieces);
+    }
+  }
+  return [...sums].map(([key, value]) => ({ key, value }));
+}
 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   // Servisan taken in.
@@ -712,6 +746,21 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     snapshot: true,
     run: owedToSuppliers(true),
   },
+  // Laba rugi: it shows what parts cost, so it needs "Lihat harga beli" (owners by default).
+  'money.profit': {
+    unit: 'rupiah',
+    permission: INVENTORY_PERMISSION.readCost,
+    breakdowns: PROFIT_BREAKDOWNS,
+    filters: [],
+    run: profit,
+  },
+  'inventory.unpriced': {
+    unit: 'count',
+    permission: INVENTORY_PERMISSION.readCost,
+    breakdowns: ['total', 'store', 'item'],
+    filters: [],
+    run: unpricedParts,
+  },
 };
 
 /** Which breakdowns a measure takes, for the planner and the screens. */
@@ -810,7 +859,9 @@ export async function runMeasure(
     .sort((a, b) =>
       query.by === 'day'
         ? a.key.localeCompare(b.key)
-        : b.value - a.value || a.label.localeCompare(b.label),
+        : query.by === 'line'
+          ? PROFIT_LINES.indexOf(a.key as ProfitLine) - PROFIT_LINES.indexOf(b.key as ProfitLine)
+          : b.value - a.value || a.label.localeCompare(b.label),
     );
   return {
     measure: query.measure,
@@ -886,6 +937,8 @@ async function labelsOf(
     // A drawer's row is named as it is counted.
     case 'account':
       return new Map();
+    case 'line':
+      return new Map(PROFIT_LINES.map((line) => [line, MONEY_ID_CATALOG.profitLine[line]]));
     case 'category':
       return categoryLabels(db, measure === 'money.income' ? 'income' : 'expense');
     case 'item': {
