@@ -1,0 +1,371 @@
+// Riwayat penjualan on the counter PC: the store's sales one day at a time in the shared table
+// (search, sort, columns, paging, "Unduh Excel"). A sale picked in the table opens beside it with
+// what was sold and how it was paid, and its receipt to print again or send.
+import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  Button,
+  IconButton,
+  OverflowText,
+  PageHeader,
+  SearchField,
+  StatePanel,
+  type ColumnDef,
+  type Crumb,
+} from '@bolusi/ui-web';
+import { ChevronLeft, ChevronRight, Inbox, ReceiptText, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { QueryPanel } from '../../screen-kit/desktop/index.js';
+import { TableFrame } from '../../screen-kit/desktop/table.js';
+import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import { useShopSynonyms } from '../../screen-kit/shop-words.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+} from '../../screen-kit/table-view.js';
+import { SALE_ROWS, saleWhoLine, useSalesDay } from '../history.js';
+import { tsales } from '../i18n.js';
+import type { DaySaleRow } from '../queries.js';
+import { useSaleReceipt } from '../receipt-actions.js';
+import { receiptChange } from '../receipt.js';
+import { ReceiptButtons } from './ReceiptButtons.js';
+
+const testId = 'sales.desk.history';
+const SORTABLE = ['time', 'total'] as const;
+/** The columns left beside an open sale. */
+const BRIEF = new Set(['time', 'items', 'total']);
+
+export interface SalesHistoryPageProps {
+  readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+  readonly now: () => number;
+  /** This PC's receipt printer; null where it prints none. */
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** Opens this PC's settings, where the receipt printer is picked. */
+  readonly onOpenPrinterSettings?: (() => void) | undefined;
+}
+
+export function SalesHistoryPage({
+  place,
+  now,
+  receiptPrinter = null,
+  onOpenPrinterSettings,
+}: SalesHistoryPageProps): React.JSX.Element {
+  const [selected, setSelected] = useState<string | null>(null);
+  // The day shown; null for today, so a page left open overnight moves on with the clock.
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [view, setView] = useTableView('sales.history', () => tableView({}), {
+    sortable: SORTABLE,
+  });
+  const synonyms = useShopSynonyms();
+  const history = useSalesDay(now, chosen, (next) => {
+    setSelected(null);
+    // Another day's sales: the same search, from its first page.
+    setView(changeView(view, {}));
+    setChosen(next);
+  });
+  const shown = useMemo(
+    () => viewRows(history.all, view, SALE_ROWS, synonyms),
+    [history.all, view, synonyms],
+  );
+  const loaded = history.query.status === 'ready' ? history.query.data : null;
+
+  const columns = useMemo(
+    (): ColumnDef<DaySaleRow, unknown>[] => [
+      {
+        id: 'time',
+        accessorFn: (row) => row.soldAt,
+        header: tsales('sales.history.col.time'),
+        meta: { track: '72px' },
+        cell: ({ row: { original } }) => (
+          <span className="tabular text-body text-text-muted">{formatTime(original.soldAt)}</span>
+        ),
+      },
+      {
+        id: 'number',
+        header: tsales('sales.history.col.number'),
+        enableSorting: false,
+        meta: { track: '124px' },
+        cell: ({ row: { original } }) => (
+          <span className="tabular text-body text-text">{original.saleNumber}</span>
+        ),
+      },
+      {
+        id: 'items',
+        header: tsales('sales.history.col.items'),
+        enableSorting: false,
+        meta: { track: 'minmax(220px, 2fr)' },
+        cell: ({ row: { original } }) => (
+          // Two lines at most, the rest in a tooltip: the row keeps its height.
+          <OverflowText
+            text={original.itemNames.join(', ')}
+            lines={2}
+            className="text-body text-text"
+          />
+        ),
+      },
+      {
+        id: 'customer',
+        header: tsales('sales.history.col.customer'),
+        enableSorting: false,
+        meta: { track: 'minmax(140px, 1fr)' },
+        cell: ({ row: { original } }) => (
+          <span
+            className={
+              original.customerName === null ? 'text-body text-text-muted' : 'text-body text-text'
+            }
+          >
+            {original.customerName ?? tsales('sales.customers.anyone')}
+          </span>
+        ),
+      },
+      {
+        id: 'seller',
+        header: tsales('sales.history.col.seller'),
+        enableSorting: false,
+        meta: { track: 'minmax(120px, 1fr)' },
+        cell: ({ row: { original } }) => (
+          <span className="text-body text-text-muted">{original.sellerName ?? '–'}</span>
+        ),
+      },
+      {
+        id: 'total',
+        accessorFn: (row) => row.total,
+        header: tsales('sales.history.col.total'),
+        meta: { track: '136px', align: 'end' },
+        cell: ({ row: { original } }) => (
+          <span className="tabular text-body font-semibold text-text">
+            {formatMoney(original.total)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1" data-testid={testId}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
+          <SearchField
+            value={view.text}
+            onChange={(text) => setView(changeView(view, { text }))}
+            placeholder={tsales('sales.history.search')}
+            label={t('core.action.search')}
+            clearLabel={t('core.table.clearSearch')}
+            shortcut="/"
+            className="w-full max-w-[360px]"
+            testId={`${testId}.search`}
+          />
+        </PageHeader>
+        {loaded?.more === true ? (
+          <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
+            {tsales('sales.history.more')}
+          </p>
+        ) : null}
+        <TableFrame
+          view={view}
+          onViewChange={setView}
+          rows={shown.rows}
+          total={loaded === null ? null : shown.total}
+          loading={history.query.status === 'loading'}
+          // With a sale open beside it, the pane names its number, customer and cashier.
+          columns={
+            selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
+          }
+          lockedColumns={['items', 'total']}
+          lead={
+            <div className="flex items-center gap-1 whitespace-nowrap">
+              <Button
+                label={tsales('sales.history.previousDay')}
+                icon={ChevronLeft}
+                variant="text"
+                size="sm"
+                onClick={history.previous}
+                data-testid={`${testId}.previous`}
+              />
+              <span
+                className="min-w-28 text-center text-body font-semibold text-text"
+                data-testid={`${testId}.day`}
+              >
+                {history.dayLabel}
+              </span>
+              <Button
+                label={tsales('sales.history.nextDay')}
+                icon={ChevronRight}
+                variant="text"
+                size="sm"
+                onClick={history.next ?? (() => undefined)}
+                disabled={history.next === null}
+                data-testid={`${testId}.next`}
+              />
+              {history.summary === null ? null : (
+                <span
+                  className="tabular ml-2 text-body text-text-muted"
+                  data-testid={`${testId}.summary`}
+                >
+                  {history.summary}
+                </span>
+              )}
+              {history.isToday ? null : (
+                <Button
+                  label={tsales('sales.history.today')}
+                  size="sm"
+                  onClick={history.toToday}
+                  data-testid={`${testId}.today`}
+                />
+              )}
+            </div>
+          }
+          getRowId={(row) => row.id}
+          filtered={false}
+          download={history.download(
+            () => viewRows(history.all, everyRow(view), SALE_ROWS, synonyms).rows,
+          )}
+          onResetFilters={() => undefined}
+          selectedId={selected}
+          onSelect={(row) => setSelected(row.id)}
+          activateOnClick
+          onActivate={(row) => setSelected(row.id)}
+          empty={
+            <StatePanel
+              icon={history.isToday ? Inbox : ReceiptText}
+              title={history.emptyTitle}
+              testId={`${testId}.empty`}
+            />
+          }
+          problem={
+            history.query.status === 'unauthorized' || history.query.status === 'error' ? (
+              <QueryPanel query={history.query} onRetry={history.retry}>
+                {() => null}
+              </QueryPanel>
+            ) : undefined
+          }
+          label={tsales('sales.history.title')}
+          testId={`${testId}.table`}
+        />
+      </div>
+      {selected === null ? null : (
+        <SalePane
+          saleId={selected}
+          printer={receiptPrinter}
+          onOpenSettings={onOpenPrinterSettings}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The picked sale as it was rung up: its lines, its payments and its receipt. */
+function SalePane({
+  saleId,
+  printer,
+  onOpenSettings,
+  onClose,
+}: {
+  readonly saleId: string;
+  readonly printer: ReceiptPrinter | null;
+  readonly onOpenSettings: (() => void) | undefined;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const receipt = useSaleReceipt(saleId, printer);
+  const sale = receipt.sale;
+  const pane = `${testId}.sale`;
+  return (
+    <aside
+      className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
+      data-testid={pane}
+    >
+      <div className="flex items-start gap-2 px-4 pb-3 pt-[17px]">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-title font-semibold text-text">
+            {sale === null
+              ? tsales('sales.history.title')
+              : tsales('sales.history.detail.title', { number: sale.saleNumber })}
+          </h2>
+          {sale === null ? null : (
+            <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
+              {formatDateTime(sale.soldAt)}
+              <br />
+              {saleWhoLine(sale)}
+            </p>
+          )}
+        </div>
+        <IconButton
+          icon={X}
+          label={t('core.action.close')}
+          onClick={onClose}
+          data-testid={`${pane}.close`}
+        />
+      </div>
+      {sale === null ? null : (
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-4">
+          <section>
+            <h3 className="pb-1 text-heading font-semibold text-text">
+              {tsales('sales.history.detail.items')}
+            </h3>
+            <ul className="divide-y divide-border" data-testid={`${pane}.items`}>
+              {sale.lines.map((line, index) => (
+                <li key={index} className="flex items-start gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-body text-text">{line.name}</div>
+                    <div className="tabular text-small text-text-muted">
+                      {tsales('sales.receipt.lineDetail', {
+                        qty: line.qty,
+                        price: formatMoney(line.unitPrice),
+                      })}
+                    </div>
+                  </div>
+                  <span className="tabular text-body text-text">
+                    {formatMoney(line.qty * line.unitPrice)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div
+              className="flex items-baseline justify-between border-t border-border pt-2"
+              data-testid={`${pane}.total`}
+            >
+              <span className="text-body font-semibold text-text">
+                {tsales('sales.receipt.total')}
+              </span>
+              <span className="tabular text-heading font-semibold text-text">
+                {formatMoney(sale.total)}
+              </span>
+            </div>
+          </section>
+          <section>
+            <h3 className="pb-1 text-heading font-semibold text-text">
+              {tsales('sales.history.detail.payments')}
+            </h3>
+            <ul data-testid={`${pane}.payments`}>
+              {sale.payments.map((payment, index) => (
+                <li key={index} className="flex items-baseline justify-between py-1">
+                  <span className="text-body text-text">{payment.method}</span>
+                  {/* As the receipt says it: the cash handed over, the change under it. */}
+                  <span className="tabular text-body text-text">
+                    {formatMoney(payment.tendered ?? payment.amount)}
+                  </span>
+                </li>
+              ))}
+              {receiptChange(sale) > 0 ? (
+                <li className="flex items-baseline justify-between py-1">
+                  <span className="text-body text-text-muted">
+                    {tsales('sales.receipt.change')}
+                  </span>
+                  <span className="tabular text-body text-text-muted">
+                    {formatMoney(receiptChange(sale))}
+                  </span>
+                </li>
+              ) : null}
+            </ul>
+          </section>
+          <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
+        </div>
+      )}
+    </aside>
+  );
+}

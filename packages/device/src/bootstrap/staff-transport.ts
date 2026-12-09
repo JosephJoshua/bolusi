@@ -1,6 +1,7 @@
 // The fetch adapter for the owner's staff changes (api/02-auth §5.4; owner decision 2026-10-27):
 // `POST /v1/users`, `PATCH /v1/users/:id`, `POST /v1/users/:id/deactivate|reactivate`, a store's
-// limits for a limited role (`PUT /v1/role-limits`), the role editor (`/v1/roles`) and this device's
+// limits for a limited role (`PUT /v1/role-limits`), the role editor (`/v1/roles`), the business's
+// stores (`/v1/tenant/stores`) and this device's
 // name (`PATCH /v1/devices/me`), each made as the signed-in owner (`X-Acting-User`) on this device's
 // bearer, the same shape as `pin-verifier-transport.ts`. The server is the authority; this only
 // translates its answer into the closed `StaffAdminFailure` set the screens explain.
@@ -147,6 +148,18 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
         ...(permissionIds === undefined ? {} : { permissionIds }),
         ...(limited === undefined ? {} : { limited }),
       });
+    },
+
+    async addStore({ actingUserId, name, kind }) {
+      const json = (await call(actingUserId, 'POST', '/v1/tenant/stores', { name, kind })) as {
+        readonly store?: { readonly id?: unknown };
+      } | null;
+      if (typeof json?.store?.id !== 'string') throw new StaffAdminError('unexpected');
+      return { storeId: json.store.id };
+    },
+
+    async renameStore({ actingUserId, storeId, name }) {
+      await call(actingUserId, 'PATCH', `/v1/tenant/stores/${storeId}`, { name });
     },
 
     async deleteRole({ actingUserId, roleId }) {

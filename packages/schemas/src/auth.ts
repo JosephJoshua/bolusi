@@ -399,6 +399,18 @@ export const TenantSettingsReq = z
   .strict();
 export type TenantSettingsReq = z.infer<typeof TenantSettingsReq>;
 
+// ============ POST /v1/tenant/stores, PATCH /v1/tenant/stores/:storeId ============
+/** The longest store name: it heads receipts, Kiriman and every store picker. */
+export const STORE_NAME_MAX = 60;
+/** A store's name as the main owner types it: trimmed, never blank. */
+const zStoreName = z.string().trim().min(1).max(STORE_NAME_MAX);
+
+export const CreateStoreReq = z.object({ name: zStoreName, kind: StoreKindSchema }).strict();
+export type CreateStoreReq = z.infer<typeof CreateStoreReq>;
+
+export const RenameStoreReq = z.object({ name: zStoreName }).strict();
+export type RenameStoreReq = z.infer<typeof RenameStoreReq>;
+
 export const IDLE_LOCK_MIN = 60;
 export const IDLE_LOCK_MAX = 3600;
 export const IDLE_LOCK_DEFAULT = 300;

@@ -1181,6 +1181,44 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticatedRequest: unauthLeg('PATCH', () => '/v1/tenant/settings'),
   },
 
+  'POST /v1/tenant/stores': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/tenant/stores',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ name: 'Probe', kind: 'store' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'a new store has no store to be assigned to yet; only the main owner makes one',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/tenant/stores'),
+  },
+  'PATCH /v1/tenant/stores/:storeId': {
+    // Stores are the business's own; another business's store is refused like one that exists nowhere.
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/tenant/stores/${ctx.tenantBStoreId}`,
+      init: {
+        method: 'PATCH',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ name: 'Probe' }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'renaming is the main owner’s alone, who belongs to every store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PATCH', (ctx) => `/v1/tenant/stores/${ctx.tenantBStoreId}`),
+  },
+
   // ── sync ──────────────────────────────────────────────────────────────────────────────────────
   'POST /v1/sync/push': {
     crossTenant: {

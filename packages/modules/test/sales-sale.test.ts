@@ -156,6 +156,17 @@ describe('a sale at the counter', () => {
       payments: [{ account: 'cash', amount: 120_000 }],
     });
     expect(next.saleNumber).toBe(sale.saleNumber.replace(/0001$/, '0002'));
+
+    // Riwayat penjualan: the day's sales, newest first, each with its items' names.
+    const day = (await h.salesQuery('daySales', { from: 0, to: Date.now() + 60_000 }, h.cashierId))
+      .rows as { saleNumber: string; total: number; pieces: number; itemNames: string[] }[];
+    expect(day.map((row) => row.saleNumber)).toEqual([next.saleNumber, sale.saleNumber]);
+    expect(day[1]).toMatchObject({
+      total: 225_000,
+      pieces: 4,
+      itemNames: ['Softcase iPhone 13', 'Charger Samsung 25W'],
+    });
+    expect((await h.salesQuery('daySales', { from: 0, to: 1 }, h.cashierId)).rows).toEqual([]);
   });
 
   test("a named customer buys at their category's price", async () => {
