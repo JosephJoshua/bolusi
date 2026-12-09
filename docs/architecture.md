@@ -147,8 +147,9 @@ fails a build, a boot or a test rather than waiting for review:
 - Every op type also declares `read`: the permission a person needs to see its ops.
   Sync follows least privilege, the same rule for every person and role. A device is
   sent only the ops its read set covers (`sync/read-scope.ts`): a shared store device
-  gets what its store's active non-owner staff may read (its owners' reads while it has
-  no staff yet), and a phone set up as one
+  gets what its store's active non-owner staff may read (when they have all left, what the
+  last of them could read, from `staff_departures`; its owners' reads only for a store that
+  never had staff), and a phone set up as one
   person's own (`devices.personal_user_id`, chosen at setup) gets what that person may
   read, and only they sign in on it. The server takes a personal phone's ops only as
   that person (its genesis and re-enrolment record aside), so a deactivated person's

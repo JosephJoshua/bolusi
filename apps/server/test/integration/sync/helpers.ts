@@ -105,6 +105,8 @@ export interface SyncHarness {
   ): Promise<SeededDevice>;
   /** Revoke a seeded device in place (directory mutation — bumps the devices-directory version). */
   revokeDevice(deviceId: string, at?: number): Promise<void>;
+  /** A control-session bearer for `userId` (the owner's own login), for the online staff routes. */
+  controlAuth(tenantId: string, userId: string): string;
   push(auth: string, deviceId: string, ops: readonly SignedOperation[]): Promise<Response>;
   pull(auth: string, body: PullBody): Promise<Response>;
   close(): Promise<void>;
@@ -315,6 +317,19 @@ export async function makeSyncHarness(
       .execute();
   }
 
+  let controlTokens = 0;
+  function controlAuth(tenantId: string, userId: string): string {
+    controlTokens += 1;
+    const token = `bcs_${controlTokens.toString(16).padStart(32, '0')}`;
+    tokenStore.add(token, {
+      kind: 'control',
+      userId,
+      tenantId,
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    });
+    return `Bearer ${token}`;
+  }
+
   async function push(
     auth: string,
     deviceId: string,
@@ -348,6 +363,7 @@ export async function makeSyncHarness(
     seedStore,
     seedDeviceIn,
     revokeDevice,
+    controlAuth,
     push,
     pull,
     pushPort,

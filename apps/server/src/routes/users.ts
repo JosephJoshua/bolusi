@@ -38,6 +38,7 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { revokeDevice } from '../identity/revocation.js';
 import { appendAudit } from '../identity/audit.js';
+import { closeDepartures, recordDepartures } from '../identity/departures.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
@@ -369,7 +370,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const acting = await resolveActingUser(c, db, deps.now());
             const target = await db
               .selectFrom('users')
-              .select(['id'])
+              .select(['id', 'status'])
               .where('id', '=', targetUserId)
               .executeTakeFirst();
             if (target === undefined) throw new ApiError('NOT_FOUND');
@@ -408,6 +409,21 @@ export function createUsersRouter(deps: ServerDeps) {
                   .where('id', '=', storeId)
                   .executeTakeFirst();
                 if (store === undefined) throw new ApiError('PERMISSION_DENIED');
+              }
+              // Leaving a store and coming back to one are noted while their grants still stand
+              // (identity/departures.ts). A deactivated person's departures stay open.
+              if (target.status === 'active') {
+                await recordDepartures(db, {
+                  tenantId,
+                  userId: targetUserId,
+                  storeIds: currentStores.filter((s) => !body.storeIds?.includes(s)),
+                  at: t,
+                });
+                await closeDepartures(db, {
+                  userId: targetUserId,
+                  storeIds: body.storeIds.filter((s) => !currentStores.includes(s)),
+                  at: t,
+                });
               }
               await db.deleteFrom('userStores').where('userId', '=', targetUserId).execute();
               for (const storeId of body.storeIds) {
@@ -495,6 +511,15 @@ export function createUsersRouter(deps: ServerDeps) {
               if (remaining === 0) throw new IdentityError('LAST_ADMIN_PROTECTED');
             }
 
+            // Each store they leave keeps when, and the roles they held there (departures.ts).
+            if (target.status === 'active') {
+              await recordDepartures(db, {
+                tenantId,
+                userId: targetUserId,
+                storeIds: await targetStoreIds(db, targetUserId),
+                at: t,
+              });
+            }
             await db
               .updateTable('users')
               .set({ status: 'deactivated' })
@@ -563,6 +588,11 @@ export function createUsersRouter(deps: ServerDeps) {
               await requireTenantAdmin(db, acting, PERM.userDeactivate);
             }
             enforceUsersQuota(deps, tenantId, t);
+            await closeDepartures(db, {
+              userId: targetUserId,
+              storeIds: await targetStoreIds(db, targetUserId),
+              at: t,
+            });
             await db
               .updateTable('users')
               .set({ status: 'active' })

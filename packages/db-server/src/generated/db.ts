@@ -1458,6 +1458,16 @@ export interface SearchWords {
   updatedBy: string;
 }
 
+export interface StaffDepartures {
+  id: Generated<string>;
+  leftAt: Int8;
+  returnedAt: Int8 | null;
+  roleIds: string[];
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface Stores {
   createdAt: Int8;
   id: string;
@@ -1659,6 +1669,7 @@ export interface DB {
   salesSales: SalesSales;
   salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
+  staffDepartures: StaffDepartures;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
   tenantOpCounters: TenantOpCounters;
