@@ -7,6 +7,9 @@ import { zUuid } from '@bolusi/schemas';
 import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
 import { chargeOp, paymentOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { zPhone } from '../repair/commands.js';
+import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
+import { sameCustomer } from '../repair/contact.js';
 import {
   MAX_PAYMENTS,
   MAX_SALE_LINE_NAME,
@@ -27,6 +30,7 @@ import {
   customerTermsQuery,
   itemPricesQuery,
   nextSaleNumberQuery,
+  saleCustomersQuery,
   saleItemsQuery,
 } from './queries.js';
 
@@ -269,5 +273,39 @@ export async function recordSaleHandler(
       saleOp(SALES_OP.saleSettled, {}),
     ],
     result: { saleId, saleNumber, total },
+  };
+}
+
+export const addSaleCustomerInput = z
+  .object({ name: z.string().trim().min(1).max(200), phone: zPhone.default(null) })
+  .strict();
+export type AddSaleCustomerInput = z.input<typeof addSaleCustomerInput>;
+
+/**
+ * A new customer added at the till, into the list Servisan shares. The same name and number
+ * already here is that customer again, never a second one.
+ */
+export async function addSaleCustomerHandler(
+  input: z.output<typeof addSaleCustomerInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ customerId: string }>> {
+  requireStore(ctx, 'name');
+  if (input.phone !== null) {
+    const found = (await ctx.query(saleCustomersQuery, { text: input.phone, limit: 20 })).rows.find(
+      (row) => sameCustomer(row, input),
+    );
+    if (found !== undefined) return { ops: [], result: { customerId: found.id } };
+  }
+  const customerId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.customerRegistered,
+        entityType: REPAIR_CUSTOMER_ENTITY,
+        entityId: customerId,
+        payload: { name: input.name, phone: input.phone },
+      }),
+    ],
+    result: { customerId },
   };
 }

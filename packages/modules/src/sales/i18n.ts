@@ -137,6 +137,13 @@ export const SALES_KEYS = [
   'sales.sell.addShort',
   'sales.sell.price',
   'sales.checkout.qtyOf',
+  'sales.customers.add',
+  'sales.customers.newTitle',
+  'sales.customers.name',
+  'sales.customers.phone',
+  'sales.customers.phoneHint',
+  'sales.customers.phoneInvalid',
+  'sales.customers.save',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

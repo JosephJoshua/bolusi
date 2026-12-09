@@ -14,6 +14,8 @@ import {
 } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery } from '../money/runtime.js';
+import { phoneInvalid } from '../repair/contact.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
 import { categoryName } from './category-settings.js';
@@ -315,4 +317,77 @@ export function useSaleCustomers(
     },
     `saleCustomers:${text}:${String(retry)}`,
   );
+}
+
+/** "Tambah pelanggan" at the till: a name, and a number when there is one. */
+export interface NewCustomerForm {
+  /** Whoever takes in servisan may add customers; the list is the same one. */
+  readonly canAdd: boolean;
+  readonly name: string;
+  readonly setName: (name: string) => void;
+  readonly phone: string;
+  readonly setPhone: (phone: string) => void;
+  readonly phoneWrong: boolean;
+  readonly ready: boolean;
+  readonly runner: ActionRunner;
+  /** Saves the customer (or finds the same one) and picks them for the sale. */
+  readonly save: () => void;
+  readonly reset: () => void;
+}
+
+export function useNewCustomer(
+  sale: Pick<Sale, 'setCustomer'>,
+  onSaved: () => void,
+): NewCustomerForm {
+  const runtime = useSalesRuntime();
+  const runner = useActionRunner();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const phoneWrong = phone.trim() !== '' && phoneInvalid(phone);
+  const ready = name.trim() !== '' && !phoneWrong;
+  const reset = (): void => {
+    setName('');
+    setPhone('');
+    runner.clearError();
+  };
+  return {
+    canAdd: runtime.hasPermission(REPAIR_PERMISSION.intake),
+    name,
+    setName,
+    phone,
+    setPhone,
+    phoneWrong,
+    ready,
+    runner,
+    reset,
+    save: () => {
+      if (!ready) return;
+      const typed = { name: name.trim(), phone: phone.trim() === '' ? null : phone.trim() };
+      void runner
+        .run(async () => {
+          const { customerId } = await runtime.run('addSaleCustomer', typed);
+          // Their category, when the number found someone already here.
+          const found = (
+            await runtime.query('saleCustomers', { text: typed.phone ?? typed.name, limit: 50 })
+          ).rows.find((row: SaleCustomerRow) => row.id === customerId);
+          const umum = (await runtime.query('priceCategories', {})).rows.find(
+            (row: PriceCategoryRow) => row.isUmum,
+          );
+          return (
+            found ?? {
+              id: customerId,
+              name: typed.name,
+              phone: typed.phone,
+              categoryId: umum?.id ?? '',
+            }
+          );
+        })
+        .then((customer) => {
+          if (customer === undefined) return;
+          sale.setCustomer(customer);
+          reset();
+          onSaved();
+        });
+    },
+  };
 }

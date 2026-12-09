@@ -213,6 +213,15 @@ for (const [width, height] of [
       .getByText('Hitam', { exact: true })
       .click();
     await check(`jual-cart-${size}`);
+    // A new customer from the pick: the name typed in the search comes along.
+    await page.getByTestId('sales.desk.sell.cart.customer').click();
+    await page.getByTestId('sales.desk.sell.customers.search').fill('Yakobus');
+    await page.getByTestId('sales.desk.sell.customers.add').click();
+    await expect(page.getByTestId('sales.desk.sell.customers.new.name')).toHaveValue('Yakobus');
+    await page.getByTestId('sales.desk.sell.customers.new.phone').fill('081234567890');
+    await check(`jual-customer-new-${size}`);
+    await page.getByTestId('sales.desk.sell.customers.new.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yakobus');
     const pay = page.getByTestId('sales.desk.sell.cart.pay');
     await pay.getByText('Tunai', { exact: true }).click();
     await page.getByTestId('sales.desk.sell.cart.pay.line0.tendered').fill('2000000');

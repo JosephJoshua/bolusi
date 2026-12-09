@@ -239,6 +239,46 @@ describe('a sale at the counter', () => {
   });
 });
 
+describe('a customer added at the till', () => {
+  test('joins the shared list at Umum, and the same name and number is the same customer', async () => {
+    const h = await harness(21);
+    const first = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Yakobus Wenda', phone: '0812-3456-7890' },
+      h.cashierId,
+    )) as { customerId: string };
+    const again = (await h.sales(
+      'addSaleCustomer',
+      { name: ' yakobus  wenda ', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    expect(again.customerId).toBe(first.customerId);
+    const found = (await h.salesQuery('saleCustomers', { text: 'Yakobus' }, h.cashierId)).rows;
+    expect(found).toEqual([
+      {
+        id: first.customerId,
+        name: 'Yakobus Wenda',
+        phone: '081234567890',
+        categoryId: h.tenantId,
+      },
+    ]);
+    expect((await ops(h, 'repair.customer_registered')).length).toBe(1);
+    // Someone who takes in no servisan adds no customer either.
+    await expectRefused(
+      h.sales('addSaleCustomer', { name: 'Orang lain', phone: null }, h.technicianId),
+      'PERMISSION_DENIED',
+    );
+  });
+
+  test('a Gudang that sells may add customers, though it takes in no servisan', async () => {
+    const { repairModule } = await import('../src/repair/index.js');
+    for (const type of ['repair.customer_registered', 'repair.customer_details_corrected']) {
+      expect(repairModule.operations[type]?.places).toEqual(['store', 'warehouse']);
+    }
+    expect(repairModule.places).toEqual(['store']);
+  });
+});
+
 describe('the server judges each op of a sale again', () => {
   async function rungUp(h: RepairHarness) {
     const shopItems = await shop(h);

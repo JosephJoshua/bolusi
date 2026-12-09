@@ -12,6 +12,7 @@ import {
   PageHeader,
   SearchField,
   StatePanel,
+  TextField,
   type Crumb,
 } from '@bolusi/ui-web';
 import { CircleCheck, Plus, ShoppingCart, Tags, X } from 'lucide-react';
@@ -35,6 +36,7 @@ import {
   qtyInCart,
   saleHintKey,
   useSale,
+  useNewCustomer,
   useSaleCustomers,
   type CartPick,
   type Sale,
@@ -487,6 +489,8 @@ function CustomerDialog({
     sale.setCustomer(customer);
     onClose();
   };
+  const [adding, setAdding] = useState(false);
+  const form = useNewCustomer(sale, onClose);
   const dialog = `${testId}.customers`;
   const item =
     'flex w-full items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
@@ -494,73 +498,138 @@ function CustomerDialog({
     <Dialog
       open
       onRequestClose={onClose}
-      title={tsales('sales.customers.title')}
+      title={tsales(adding ? 'sales.customers.newTitle' : 'sales.customers.title')}
       closeLabel={t('core.action.close')}
       size="md"
       testId={dialog}
+      footer={
+        adding ? (
+          <div className="flex justify-end gap-2">
+            <Button
+              label={t('core.action.back')}
+              variant="secondary"
+              onClick={() => {
+                form.reset();
+                setAdding(false);
+              }}
+              data-testid={`${dialog}.new.back`}
+            />
+            <Button
+              label={tsales('sales.customers.save')}
+              variant="primary"
+              onClick={form.save}
+              disabled={!form.ready}
+              busy={form.runner.busy}
+              data-testid={`${dialog}.new.save`}
+            />
+          </div>
+        ) : undefined
+      }
     >
-      <SearchField
-        value={text}
-        onChange={setText}
-        placeholder={tsales('sales.customers.search')}
-        label={t('core.action.search')}
-        clearLabel={t('core.action.clearSearch')}
-        autoFocus
-        className="w-full"
-        testId={`${dialog}.search`}
-      />
-      <div className="mt-3 max-h-[360px] overflow-auto">
-        {text.trim() === '' ? (
-          <button
-            type="button"
-            className={item}
-            onClick={() => pick(null)}
-            data-testid={`${dialog}.anyone`}
-          >
-            <span className="flex-1 text-body font-semibold text-text">
-              {tsales('sales.customers.anyone')}
-            </span>
-          </button>
-        ) : null}
-        <QueryPanel query={customers} onRetry={() => setRetry((n) => n + 1)}>
-          {(rows) =>
-            rows.length === 0 && text.trim() !== '' ? (
-              <p className="px-3 py-2 text-body text-text-muted">
-                {tsales('sales.customers.none')}
-              </p>
-            ) : (
-              <ul className="flex flex-col">
-                {rows.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className={`${item} ${sale.customer?.id === row.id ? 'bg-info-bg' : ''}`}
-                      onClick={() => pick(row)}
-                      data-testid={`${dialog}.${row.id}`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block break-words text-body font-semibold text-text">
-                          {row.name}
-                        </span>
-                        {row.phone === null ? null : (
-                          <span className="tabular block text-small text-text-muted">
-                            {row.phone}
+      {adding ? (
+        <div className="flex flex-col gap-4" data-testid={`${dialog}.new`}>
+          <ActionError errorCode={form.runner.errorCode} onDismiss={form.runner.clearError} />
+          <TextField
+            label={tsales('sales.customers.name')}
+            value={form.name}
+            onChange={(event) => form.setName(event.target.value)}
+            maxLength={200}
+            autoFocus
+            data-testid={`${dialog}.new.name`}
+          />
+          <TextField
+            label={tsales('sales.customers.phone')}
+            hint={tsales('sales.customers.phoneHint')}
+            error={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
+            value={form.phone}
+            onChange={(event) => form.setPhone(event.target.value)}
+            inputMode="tel"
+            maxLength={40}
+            data-testid={`${dialog}.new.phone`}
+          />
+        </div>
+      ) : (
+        <>
+          <SearchField
+            value={text}
+            onChange={setText}
+            placeholder={tsales('sales.customers.search')}
+            label={t('core.action.search')}
+            clearLabel={t('core.action.clearSearch')}
+            autoFocus
+            className="w-full"
+            testId={`${dialog}.search`}
+          />
+          {form.canAdd ? (
+            <Button
+              label={tsales('sales.customers.add')}
+              icon={Plus}
+              variant="text"
+              edge="start"
+              onClick={() => {
+                // What was searched for and not found is most likely the new customer.
+                if (/\d/.test(text)) form.setPhone(text.trim());
+                else form.setName(text.trim());
+                setAdding(true);
+              }}
+              className="mt-2"
+              data-testid={`${dialog}.add`}
+            />
+          ) : null}
+          <div className="mt-2 max-h-[360px] overflow-auto">
+            {text.trim() === '' ? (
+              <button
+                type="button"
+                className={item}
+                onClick={() => pick(null)}
+                data-testid={`${dialog}.anyone`}
+              >
+                <span className="flex-1 text-body font-semibold text-text">
+                  {tsales('sales.customers.anyone')}
+                </span>
+              </button>
+            ) : null}
+            <QueryPanel query={customers} onRetry={() => setRetry((n) => n + 1)}>
+              {(rows) =>
+                rows.length === 0 && text.trim() !== '' ? (
+                  <p className="px-3 py-2 text-body text-text-muted">
+                    {tsales('sales.customers.none')}
+                  </p>
+                ) : (
+                  <ul className="flex flex-col">
+                    {rows.map((row) => (
+                      <li key={row.id}>
+                        <button
+                          type="button"
+                          className={`${item} ${sale.customer?.id === row.id ? 'bg-info-bg' : ''}`}
+                          onClick={() => pick(row)}
+                          data-testid={`${dialog}.${row.id}`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-body font-semibold text-text">
+                              {row.name}
+                            </span>
+                            {row.phone === null ? null : (
+                              <span className="tabular block text-small text-text-muted">
+                                {row.phone}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                      {row.atUmum ? null : (
-                        <span className="text-small font-semibold text-primary">
-                          {row.categoryName}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )
-          }
-        </QueryPanel>
-      </div>
+                          {row.atUmum ? null : (
+                            <span className="text-small font-semibold text-primary">
+                              {row.categoryName}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              }
+            </QueryPanel>
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }

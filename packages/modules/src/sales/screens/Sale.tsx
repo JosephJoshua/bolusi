@@ -23,6 +23,7 @@ import {
   space,
   Text,
   TextButton,
+  TextInput,
   touch,
   type,
   ValueText,
@@ -48,6 +49,7 @@ import {
   qtyInCart,
   saleHintKey,
   useSale,
+  useNewCustomer,
   useSaleCustomers,
   type CartPick,
   type Sale,
@@ -437,6 +439,49 @@ function CustomerStep({
   const settled = useSettledValue(text.trim());
   const customers = useSaleCustomers(text.trim() === '' ? '' : settled);
   const rows = customers.status === 'ready' ? customers.data : [];
+  const [adding, setAdding] = useState(false);
+  const form = useNewCustomer(sale, onDone);
+  if (adding) {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={tsales('sales.customers.newTitle')}
+        onBack={() => {
+          form.reset();
+          setAdding(false);
+        }}
+        primaryLabel={tsales('sales.customers.save')}
+        onPrimary={form.save}
+        primaryDisabled={!form.ready}
+        busy={form.runner.busy}
+        errorCode={form.runner.errorCode}
+        onClearError={form.runner.clearError}
+        testID={`${testID}.new`}
+      >
+        <View style={styles.fields}>
+          <TextInput
+            label={tsales('sales.customers.name')}
+            value={form.name}
+            onChangeText={form.setName}
+            maxLength={200}
+            autoCapitalize="words"
+            autoFocus
+            testID={`${testID}.new.name`}
+          />
+          <TextInput
+            label={tsales('sales.customers.phone')}
+            value={form.phone}
+            onChangeText={form.setPhone}
+            keyboardType="phone-pad"
+            maxLength={40}
+            errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
+            testID={`${testID}.new.phone`}
+          />
+          <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
+        </View>
+      </FlowScreen>
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
@@ -455,6 +500,22 @@ function CustomerStep({
         onChangeText={setText}
         testID={`${testID}.search`}
       />
+      {form.canAdd ? (
+        <View style={styles.add}>
+          <TextButton
+            label={tsales('sales.customers.add')}
+            icon="add"
+            edge="start"
+            onPress={() => {
+              // What was searched for and not found is most likely the new customer's name.
+              if (text.trim() !== '' && !/\d/.test(text)) form.setName(text.trim());
+              else if (/\d/.test(text)) form.setPhone(text.trim());
+              setAdding(true);
+            }}
+            testID={`${testID}.add`}
+          />
+        </View>
+      ) : null}
       <Rows style={styles.pickList}>
         {text.trim() === '' ? (
           <ListRow
@@ -749,6 +810,8 @@ const styles = StyleSheet.create({
   optionLabel: { ...type.bodyBold, color: color.text },
   optionStock: { ...type.caption, color: color.textMuted, ...numeric },
   pickList: { marginHorizontal: -space.lg, marginTop: space.sm },
+  add: { marginTop: space.sm },
+  fields: { gap: space.lg },
   rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   line: { paddingVertical: space.md, gap: space.sm },
   lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },

@@ -53,6 +53,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   ];
   let minted = 0;
   let sales = 0;
+  /** Customers added at the till, before the demo's own. */
+  const added: DemoCustomer[] = [];
   /** Every third customer buys at Reseller, as a shop's regular resellers would. */
   const categoryOf = (customerId: string): string => {
     let hash = 0;
@@ -135,7 +137,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'saleCustomers') {
         const text = String(input['text'] ?? '').toLowerCase();
-        const all = [...(deps.customers?.() ?? [])].sort((a, b) => b.createdAt - a.createdAt);
+        const all = [...added, ...(deps.customers?.() ?? [])].sort(
+          (a, b) => b.createdAt - a.createdAt,
+        );
         const found = all.filter(
           (row) =>
             text === '' ||
@@ -147,7 +151,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             id: row.id,
             name: row.name,
             phone: row.phone,
-            categoryId: categoryOf(row.id),
+            // New customers start at Umum.
+            categoryId: added.includes(row) ? deps.tenantId : categoryOf(row.id),
           })),
           nextCursor: null,
         });
@@ -155,6 +160,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
+      if (name === 'addSaleCustomer') {
+        const customer = {
+          id: `cust-new-${String(added.length + 1)}`,
+          name: String(input['name']),
+          phone: (input['phone'] as string | null) ?? null,
+          createdAt: Date.now(),
+        };
+        added.push(customer);
+        deps.notify();
+        return Promise.resolve({ customerId: customer.id });
+      }
       if (name === 'recordSale') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));

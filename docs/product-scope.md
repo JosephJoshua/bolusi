@@ -1016,7 +1016,9 @@ checked by the server, and the whole sale works offline.
   device's drawer, then "settled". The server checks every price against the
   lists as of the sale (a price changed later does not refuse it) and that the
   sale is charged and paid in full. Selling past the stock warns on the line; the
-  stock below zero shows in Perlu dicek. Still to come: QRIS by QR for a sale, held
+  stock below zero shows in Perlu dicek. Whoever may register a customer (Kasir,
+  Manajer) adds one from the sale's customer pick, also at a selling Gudang; a
+  phone number already on the list picks that customer. Still to come: QRIS by QR for a sale, held
   carts, receipts, discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.

@@ -11,7 +11,10 @@ import {
   salesPricesTable,
   salesStorePricesTable,
 } from './applier.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
 import {
+  addSaleCustomerHandler,
+  addSaleCustomerInput,
   recordSaleHandler,
   recordSaleInput,
   setCustomerBonLimitHandler,
@@ -109,6 +112,12 @@ export const salesModuleManifest = {
   permissions: SALES_PERMISSIONS,
 
   commands: {
+    // A customer added at the till joins the list Servisan keeps, under the same permission.
+    addSaleCustomer: {
+      permission: REPAIR_PERMISSION.intake,
+      input: addSaleCustomerInput,
+      handler: addSaleCustomerHandler,
+    },
     setPriceCategories: {
       permission: P.manageCategories,
       input: setPriceCategoriesInput,

@@ -153,6 +153,13 @@
     "search": "Search name or phone",
     "anyone": "Walk-in, no name",
     "none": "No matching customer.",
-    "newest": "Newest customers"
+    "newest": "Newest customers",
+    "add": "Add customer",
+    "newTitle": "New customer",
+    "name": "Name",
+    "phone": "Phone number",
+    "phoneHint": "Optional. Reseller, Grosir and bon customers need a phone number.",
+    "phoneInvalid": "This phone number is not valid.",
+    "save": "Save and pick"
   }
 }

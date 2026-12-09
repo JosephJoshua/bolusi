@@ -153,6 +153,13 @@
     "search": "Cari nama atau nomor HP",
     "anyone": "Umum, tanpa nama",
     "none": "Tidak ada pelanggan yang cocok.",
-    "newest": "Pelanggan terbaru"
+    "newest": "Pelanggan terbaru",
+    "add": "Tambah pelanggan",
+    "newTitle": "Pelanggan baru",
+    "name": "Nama",
+    "phone": "Nomor HP",
+    "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib punya nomor HP.",
+    "phoneInvalid": "Nomor HP ini belum benar.",
+    "save": "Simpan dan pilih"
   }
 }

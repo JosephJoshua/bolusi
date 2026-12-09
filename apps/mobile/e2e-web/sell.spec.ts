@@ -43,6 +43,23 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   );
   await shoot(page, 'customer-picked');
 
+  // A new customer is added from the pick, and buys at Umum.
+  await tap(page, 'sales.sell.customer');
+  await fill(page, 'sales.sell.customer.search', 'Yakobus');
+  await tap(page, 'sales.sell.customer.add');
+  await expect(page.getByTestId('sales.sell.customer.new.name.field').first()).toHaveValue(
+    'Yakobus',
+  );
+  await fill(page, 'sales.sell.customer.new.phone', '0812345');
+  await shoot(page, 'customer-new-invalid');
+  await fill(page, 'sales.sell.customer.new.phone', '081234567890');
+  await shoot(page, 'customer-new');
+  await tap(page, 'sales.sell.customer.new.primary');
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText('Yakobus');
+  // Back to the Reseller, whose price the rest of the sale uses.
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+
   await tap(page, 'sales.sell.cart.pay');
   await expect(page.getByTestId('sales.sell.checkout.total').first()).toContainText('Rp');
   await shoot(page, 'checkout');
