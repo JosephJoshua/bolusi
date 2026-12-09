@@ -594,6 +594,7 @@
   },
   "aiLimits": {
     "title": "Batas biaya AI",
+    "monthHeading": "Biaya {month}",
     "settingsSummary": "Biaya AI bulan ini dan batasnya",
     "intro": "Setelah 80% dari batas, AI menggunakan model yang lebih hemat. Di 100%, AI berhenti.",
     "business": "Seluruh usaha",

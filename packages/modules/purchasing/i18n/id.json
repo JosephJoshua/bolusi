@@ -110,7 +110,7 @@
     "created": "Dibuat {date}",
     "ordered": "Dipesan {date}",
     "fromAi": "Diisi Tanya AI",
-    "overHint": "Barang datang lebih dari pesanan. Retur ke supplier, atau simpan dan catat di tagihan.",
+    "overHint": "Datang lebih dari pesanan. Retur ke supplier atau catat di tagihan.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
     "receiptTitle": "Diterima: {count}\u00a0barang",
@@ -280,7 +280,7 @@
     "emptyHint": "Pesanan ke supplier akan muncul di sini.",
     "suppliersHint": "Supplier digunakan di semua toko.",
     "currency": "Rp",
-    "searchHint": "Cari supplier atau nomor",
+    "searchHint": "Cari pesanan",
     "filter": {
       "supplier": "Supplier",
       "stage": "Status",

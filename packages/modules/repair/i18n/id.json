@@ -734,7 +734,7 @@
     "copied": "Nomor disalin.",
     "copyPhone": "Salin nomor HP",
     "currency": "Rp",
-    "amountColumn": "Harga (Rp)",
+    "amountColumn": "Harga",
     "done": {
       "handover": "HP sudah diserahkan ke pelanggan."
     },
@@ -1120,7 +1120,7 @@
     "yesterday": "Kemarin {time}",
     "elsewhere": "Juga menunggu",
     "uncollected": "HP belum diambil",
-    "belowZero": "Stok di bawah nol",
+    "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
@@ -1251,7 +1251,7 @@
   "prices": {
     "section": "Harga",
     "title": "Daftar harga",
-    "searchHint": "Cari HP, misalnya A12",
+    "searchHint": "Cari tipe HP",
     "allTypes": "Semua",
     "empty": "Belum ada harga",
     "emptyHint": "Daftar harga diisi oleh pemilik.",

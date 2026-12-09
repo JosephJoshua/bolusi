@@ -734,7 +734,7 @@
     "copied": "Number copied",
     "copyPhone": "Copy phone number",
     "currency": "Rp",
-    "amountColumn": "Amount (Rp)",
+    "amountColumn": "Amount",
     "done": {
       "handover": "Handed back to the customer."
     },

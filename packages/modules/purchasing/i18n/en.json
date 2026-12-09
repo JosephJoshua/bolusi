@@ -110,7 +110,7 @@
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
-    "overHint": "More came than was ordered. Return it to the supplier, or keep it and add it to the bill.",
+    "overHint": "More came than ordered. Return it or add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
     "receiptTitle": "Received: {count}\u00a0items",
