@@ -142,6 +142,15 @@ export interface InventoryItems {
   updatedBy: string;
 }
 
+export interface InventoryMarkups {
+  categoryId: string;
+  percent: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface InventoryMinimums {
   itemId: string;
   minimum: number;
@@ -249,6 +258,16 @@ export interface InventoryTransferLines {
   qty: number;
   tenantId: string;
   transferId: string;
+}
+
+export interface InventoryTransferPrices {
+  itemId: string;
+  storeId: string;
+  tenantId: string;
+  transferId: string;
+  unitPrice: number;
+  updatedAt: number;
+  updatedBy: string;
 }
 
 export interface InventoryTransfers {
@@ -1119,6 +1138,7 @@ export interface DB {
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
+  inventoryMarkups: InventoryMarkups;
   inventoryMinimums: InventoryMinimums;
   inventoryMovements: InventoryMovements;
   inventoryOpnameCounts: InventoryOpnameCounts;
@@ -1128,6 +1148,7 @@ export interface DB {
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;
+  inventoryTransferPrices: InventoryTransferPrices;
   inventoryTransfers: InventoryTransfers;
   inventoryTransferSettlementLines: InventoryTransferSettlementLines;
   inventoryTransferSettlements: InventoryTransferSettlements;
