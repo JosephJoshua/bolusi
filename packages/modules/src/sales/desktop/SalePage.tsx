@@ -15,7 +15,7 @@ import {
   TextField,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CircleCheck, Plus, ShoppingCart, Tags, X } from 'lucide-react';
+import { CircleCheck, PauseCircle, Plus, ShoppingCart, Tags, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
@@ -32,6 +32,7 @@ import {
   typingInField,
 } from '../../screen-kit/desktop/index.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
+import { heldSummary, heldWhen } from '../held.js';
 import { tsales } from '../i18n.js';
 import {
   qtyInCart,
@@ -41,16 +42,20 @@ import {
   useSaleCustomers,
   type CartPick,
   type Sale,
+  type SaleDraftKeeping,
 } from '../sale.js';
 
 const testId = 'sales.desk.sell';
 
 export interface SalePageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+  /** The PC's kept carts: the one in hand and those held. */
+  readonly keeping?: SaleDraftKeeping | undefined;
 }
 
-export function SalePage({ place }: SalePageProps): React.JSX.Element {
-  const sale = useSale();
+export function SalePage({ place, keeping }: SalePageProps): React.JSX.Element {
+  const sale = useSale(keeping);
+  const [viewingHeld, setViewingHeld] = useState(false);
   const [text, setText] = useState('');
   const typed = text.trim();
   const settled = useSettledValue(typed);
@@ -90,6 +95,16 @@ export function SalePage({ place }: SalePageProps): React.JSX.Element {
             className="w-full max-w-[520px]"
             testId={`${testId}.search`}
           />
+          {sale.held.length > 0 ? (
+            <Button
+              label={tsales('sales.held.openCount', { count: sale.held.length })}
+              icon={PauseCircle}
+              variant="secondary"
+              onClick={() => setViewingHeld(true)}
+              className="ml-3 shrink-0"
+              data-testid={`${testId}.heldOpen`}
+            />
+          ) : null}
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
           {sale.full ? (
@@ -158,6 +173,7 @@ export function SalePage({ place }: SalePageProps): React.JSX.Element {
       </div>
       <CartPane sale={sale} onPickCustomer={() => setPicking(true)} />
       {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
+      {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
     </div>
   );
 }
@@ -355,15 +371,26 @@ function CartPane({
               <span className="text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
               </span>
-              <Button
-                label={tsales('sales.checkout.clear')}
-                variant="dangerText"
-                size="sm"
-                edge="end"
-                onClick={() => setClearing(true)}
-                disabled={sale.heldByQr}
-                data-testid={`${pane}.clear`}
-              />
+              <span className="flex items-center gap-1">
+                <Button
+                  label={tsales('sales.held.hold')}
+                  icon={PauseCircle}
+                  variant="text"
+                  size="sm"
+                  onClick={sale.hold}
+                  disabled={!sale.canHold}
+                  data-testid={`${pane}.hold`}
+                />
+                <Button
+                  label={tsales('sales.checkout.clear')}
+                  variant="dangerText"
+                  size="sm"
+                  edge="end"
+                  onClick={() => setClearing(true)}
+                  disabled={sale.heldByQr}
+                  data-testid={`${pane}.clear`}
+                />
+              </span>
             </div>
             <ul className="flex flex-col" data-testid={`${pane}.lines`}>
               {sale.lines.map((line) => (
@@ -487,6 +514,61 @@ function CartPane({
         testId={`${pane}.clearConfirm`}
       />
     </aside>
+  );
+}
+
+/** The carts held on this PC: a click carries on with one. */
+function HeldDialog({
+  sale,
+  onClose,
+}: {
+  readonly sale: Sale;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const dialog = `${testId}.held`;
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tsales('sales.held.title')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId={dialog}
+    >
+      <ul className="-mx-3 flex flex-col">
+        {sale.held.map((cart) => (
+          <li key={cart.key} className="border-b border-border last:border-b-0">
+            <button
+              type="button"
+              onClick={() => {
+                sale.resume(cart.key);
+                onClose();
+              }}
+              className="flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              data-testid={`${dialog}.${cart.key}`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-body font-semibold text-text">
+                  {cart.customer?.name ?? tsales('sales.customers.anyone')}
+                </span>
+                <span className="text-small text-text-muted">{heldSummary(cart)}</span>
+                {cart.checkout === null ? null : (
+                  <span className="text-small text-text-muted">
+                    {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}
+                  </span>
+                )}
+              </span>
+              <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                <span className="text-body font-semibold tabular-nums text-text">
+                  {cart.total === null ? '' : formatMoney(cart.total)}
+                </span>
+                <span className="text-small tabular-nums text-text-muted">{heldWhen(cart)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }
 

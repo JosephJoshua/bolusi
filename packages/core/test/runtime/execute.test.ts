@@ -1,7 +1,7 @@
 // The 04-module-contract §5.1 sequence and the §2.1 envelope it completes.
 import { describe, expect, it } from 'vitest';
 
-import { zSignedCore, type SignedOperation } from '@bolusi/schemas';
+import { MAX_PUSH_REQUEST_OPS, zSignedCore, type SignedOperation } from '@bolusi/schemas';
 
 import {
   expectDomainError,
@@ -124,6 +124,34 @@ describe('step 1 — strict input parse (04 §5.1)', () => {
 
     expectDomainError(error, 'VALIDATION_FAILED');
     expect(appendedOps(fixture), 'nothing appended').toEqual([]);
+  });
+
+  // Review 2026-12-09: a command's ops travel in one push request, so one with more ops than a
+  // request holds would be recorded, refused by the server's schema, and block every later push.
+  it('refuses a command with more ops than one push request holds, appending nothing', async () => {
+    const fixture = await ready(7);
+    const command = makeCommandSpy(fixture.log, { extraOps: MAX_PUSH_REQUEST_OPS });
+
+    const error = await fixture.runtime
+      .execute(command, { title: 't', body: 'b' }, fixture.runtime.createContext(fixture.ownerId))
+      .catch((e: unknown) => e);
+
+    expectDomainError(error, 'VALIDATION_FAILED');
+    expect(appendedOps(fixture), 'nothing appended').toEqual([]);
+    expect(fixture.projected, 'projections untouched').toEqual([]);
+  });
+
+  it('records a command of exactly as many ops as one push request holds', async () => {
+    const fixture = await ready(8);
+    const command = makeCommandSpy(fixture.log, { extraOps: MAX_PUSH_REQUEST_OPS - 1 });
+
+    await fixture.runtime.execute(
+      command,
+      { title: 't', body: 'b' },
+      fixture.runtime.createContext(fixture.ownerId),
+    );
+
+    expect(appendedOps(fixture)).toHaveLength(MAX_PUSH_REQUEST_OPS);
   });
 });
 
