@@ -28,7 +28,9 @@
     "ownerSupplierPaymentVoided": "Supplier payment cancelled (owner)",
     "ownerGudangPaid": "Payment to Gudang (owner)",
     "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)",
-    "ownerSupplierRefunded": "Money from supplier received (owner)"
+    "ownerSupplierRefunded": "Money from supplier received (owner)",
+    "depositLossRecorded": "Missing deposit recorded as a loss",
+    "depositKasbonRecorded": "Missing deposit made a kasbon"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -78,7 +80,12 @@
     "checkedByOwner": "An owner checked this payment. Only an owner can change it.",
     "receiptUsed": "This receipt photo is already on another cost. Take a photo of the right receipt.",
     "checkSkipped": "This drawer was already checked today. Open Count drawer again to carry on.",
-    "checkNotFollowed": "This count does not match the drawer’s latest count. Count the cash again."
+    "checkNotFollowed": "This count does not match the drawer’s latest count. Count the cash again.",
+    "depositNotMissing": "This deposit is not marked missing.",
+    "depositSettled": "This deposit is already settled.",
+    "depositMismatch": "The amount or account is not the deposit’s.",
+    "depositOwnersOnly": "Only an owner settles a missing deposit.",
+    "notDepositor": "This kasbon must be for whoever made the deposit."
   },
   "method": {
     "cash": "Cash",
@@ -149,7 +156,8 @@
     "kasbonSettled": "Kasbon installment",
     "salaryPaid": "Pay",
     "moveHint": "Costs, deposits, drawer moves",
-    "gudangPaid": "Payment to Gudang"
+    "gudangPaid": "Payment to Gudang",
+    "depositLoss": "Missing deposit"
   },
   "moveKind": {
     "withdrawal": "To the owner",
@@ -527,7 +535,22 @@
     "openTitle": "Not checked yet",
     "reference": "Ref. {value}",
     "matchedBy": "Matched by {name}",
-    "matchedTitle": "Matched today"
+    "matchedTitle": "Matched today",
+    "settle": {
+      "action": "Settle",
+      "title": "Settle deposit",
+      "kasbon": "Make it a kasbon",
+      "loss": "Record as a loss",
+      "kasbonHint": "{name} owes {amount} as a kasbon. The {account} balance goes down.",
+      "lossHint": "{amount} is recorded as the store’s loss. The {account} balance goes down.",
+      "reason": "Reason",
+      "reasonFirst": "Enter the reason first.",
+      "confirmKasbon": "Make {amount} a kasbon for {name}?",
+      "confirmLoss": "Record {amount} as a loss?",
+      "confirmMessage": "This deposit is settled and leaves Check statement.",
+      "doneKasbon": "Deposit made a kasbon for {name}.",
+      "doneLoss": "Deposit recorded as a loss."
+    }
   },
   "receiptScan": {
     "reading": "Reading the receipt…",

@@ -25,6 +25,16 @@ export function repaymentAccountOf(via: string): string {
 export const kasbonGrantedPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.advances,
   voidPermission: PAY_PERMISSION.manage,
+  async recipient(db, { tenantId, storeId, id }) {
+    const row = await asPay(db)
+      .selectFrom('payAdvances')
+      .select('userId')
+      .where('id', '=', id)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .executeTakeFirst();
+    return row?.userId ?? null;
+  },
 };
 
 export const kasbonSettledPayout: MoneyPayoutSource = {

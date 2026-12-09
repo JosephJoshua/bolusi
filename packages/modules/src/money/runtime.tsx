@@ -20,6 +20,15 @@ import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
 
+/** What "Jadikan kasbon" records: the deposit, who owes it, and its amount and bank account. */
+export interface KasbonFromDeposit {
+  readonly depositId: string;
+  readonly userId: string;
+  readonly amount: number;
+  readonly account: string;
+  readonly reason: string;
+}
+
 /** A store of the business, by name. */
 export interface MoneyStore {
   readonly id: string;
@@ -58,6 +67,11 @@ export interface MoneyRuntime extends MoneyPort, LiveSource {
   readonly loadThumbnail: ThumbnailLoader;
   /** A colleague's name for "counted by"; null for someone this device does not know. */
   nameOf(userId: string): string | null;
+  /**
+   * "Jadikan kasbon": a deposit found missing made a kasbon for whoever deposited it, through pay
+   * (its `kasbonFromDeposit`). Absent on a build with no pay, where only the loss is offered.
+   */
+  readonly kasbonFromDeposit?: ((input: KasbonFromDeposit) => Promise<unknown>) | undefined;
   /**
    * The customer each document is for, by document id, from the module that owns it (a servisan's
    * customer). Documents it cannot name are left out, and the lists show only their label.

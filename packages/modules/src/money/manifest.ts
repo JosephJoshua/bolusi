@@ -38,6 +38,8 @@ import {
   voidPaymentInput,
   checkPaymentHandler,
   checkPaymentInput,
+  writeOffDepositHandler,
+  writeOffDepositInput,
   voidCashMoveHandler,
   voidCashMoveInput,
 } from './commands.js';
@@ -199,6 +201,11 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         permission: MONEY_PERMISSION.voidPayment,
         input: voidPaymentInput,
         handler: voidPaymentHandler,
+      },
+      writeOffDeposit: {
+        permission: MONEY_PERMISSION.checkPayments,
+        input: writeOffDepositInput,
+        handler: writeOffDepositHandler,
       },
       checkPayment: {
         permission: MONEY_PERMISSION.checkPayments,

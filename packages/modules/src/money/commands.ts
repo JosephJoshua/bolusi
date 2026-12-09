@@ -290,6 +290,28 @@ export function checkPaymentHandler(
   };
 }
 
+export const writeOffDepositInput = z
+  .object({ depositId: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .strict();
+export type WriteOffDepositInput = z.input<typeof writeOffDepositInput>;
+
+/**
+ * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement as the
+ * store's loss. Its amount and bank account are the deposit's, as the rule checks.
+ */
+export function writeOffDepositHandler(
+  input: z.output<typeof writeOffDepositInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ entryId: string }> {
+  const op = entryOp(ctx, MONEY_OP.depositLossRecorded, {
+    deposit: input.depositId,
+    amount: input.amount,
+    account: input.account,
+    reason: input.reason,
+  });
+  return { ops: [op], result: { entryId: op.entityId } };
+}
+
 export const voidCashMoveInput = voidPaymentInput;
 export type VoidCashMoveInput = z.input<typeof voidCashMoveInput>;
 

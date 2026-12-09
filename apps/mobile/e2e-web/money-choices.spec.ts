@@ -100,3 +100,52 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await tap(page, 'purchasing.suppliers.row.sup-6');
   await expect(page.getByTestId('purchasing.supplierForm.credit')).toContainText('50.000');
 });
+
+test('a deposit missing from the statement becomes the depositor’s kasbon, after a confirm', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.checks.open');
+  const deposit = page
+    .getByTestId('money.checks.open')
+    .getByTestId(/^money\.checks\.entry\.[^.]+$/)
+    .filter({ hasText: 'Disetor oleh' });
+  await deposit.locator('[data-testid$=".missing"]').click();
+  const flagged = page
+    .getByTestId('money.checks.missing')
+    .getByTestId(/^money\.checks\.entry\.[^.]+$/)
+    .filter({ hasText: 'Disetor oleh' });
+  await expect(flagged.locator('[data-testid$=".settle"]')).toBeEnabled();
+  await flagged.scrollIntoViewIfNeeded();
+  await shoot(page, 'deposit-missing');
+  await flagged.locator('[data-testid$=".settle"]').click();
+
+  // A kasbon for whoever deposited it, first; the reason before it can be saved.
+  await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
+    'Siti Rahayu berutang Rp 1.500.000 sebagai kasbon.',
+  );
+  await expect(page.getByText('Isi alasan terlebih dahulu.').first()).toBeVisible();
+  await shoot(page, 'settle-kasbon');
+  await page.getByTestId('money.checks.settle.choice').getByText('Catat sebagai kerugian').click();
+  await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
+    'Rp 1.500.000 dicatat sebagai kerugian toko.',
+  );
+  await shoot(page, 'settle-loss');
+  await page.getByTestId('money.checks.settle.choice').getByText('Jadikan kasbon').click();
+  await page
+    .getByTestId('money.checks.settle.reason.field')
+    .first()
+    .fill('Uang tidak sampai di bank');
+  await page.getByText('Jadikan kasbon', { exact: true }).last().click();
+  await expect(page.getByText('Jadikan kasbon Siti Rahayu Rp 1.500.000?')).toBeVisible();
+  await shoot(page, 'settle-confirm');
+  await tap(page, 'money.checks.settle.confirm.confirm');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Setoran dijadikan kasbon Siti Rahayu.',
+  );
+  // Settled: it waits on nobody now.
+  await expect(flagged).toHaveCount(0);
+  await shoot(page, 'settled');
+});

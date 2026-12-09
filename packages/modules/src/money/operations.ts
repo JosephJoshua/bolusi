@@ -16,6 +16,7 @@ import {
   paymentCheckedApplier,
   ownerPayoutApplier,
   ownerPayoutVoidedApplier,
+  depositKasbonRecordedApplier,
   paymentVoidedApplier,
   payoutVoidedApplier,
 } from './applier.js';
@@ -233,6 +234,14 @@ export const kasbonSettledPayload = z
   })
   .strict();
 
+/** "Catat sebagai kerugian": the deposit it settles, its amount and bank account, and why. */
+export const depositLossRecordedPayload = z
+  .object({ deposit: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .strict();
+
+/** "Jadikan kasbon": the deposit the kasbon recorded under this id settles. */
+export const depositKasbonRecordedPayload = z.object({ deposit: zUuid }).strict();
+
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
 export function createMoneyOperations(
@@ -404,6 +413,30 @@ export function createMoneyOperations(
       apply: paymentVoidedApplier,
       rule: rules.paymentVoidedRule,
       permission: MONEY_PERMISSION.voidPayment,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_ENTRY_ENTITY,
+    },
+    [MONEY_OP.depositLossRecorded]: {
+      // A Cocokkan mutasi decision, which an owner also makes visiting another store.
+      anyStore: true,
+      ...entry,
+      schemaVersion: 1,
+      payload: depositLossRecordedPayload,
+      reversal:
+        'Final: the loss stays recorded. A deposit found later is recorded as other income.',
+      rule: rules.depositLossRecordedRule,
+      permission: MONEY_PERMISSION.checkPayments,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.depositKasbonRecorded]: {
+      schemaVersion: 1,
+      // In the kasbon's unit (pay's kasbonFromDeposit): only beside that kasbon's money and record.
+      unit: entityUnit('part'),
+      payload: depositKasbonRecordedPayload,
+      reversal: 'Cancelling the kasbon (pay) opens the deposit again in Cocokkan mutasi.',
+      apply: depositKasbonRecordedApplier,
+      rule: rules.depositKasbonRecordedRule,
+      permission: MONEY_PERMISSION.checkPayments,
       read: MONEY_PERMISSION.read,
       entityType: MONEY_ENTRY_ENTITY,
     },

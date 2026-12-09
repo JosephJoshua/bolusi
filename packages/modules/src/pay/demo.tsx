@@ -40,6 +40,10 @@ export interface DemoPayOptions {
   readonly owners: readonly string[];
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
+  /** The kasbon's money in the money demo, naming the deposit found missing it settles. */
+  readonly recordDepositKasbon?:
+    | ((kasbon: { id: string; depositId: string; amount: number; account: string }) => void)
+    | undefined;
 }
 
 const DAY = 86_400_000;
@@ -367,6 +371,28 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         account: String(input['account']),
         reason: String(input['reason']),
         installment: Number(input['installment']),
+        createdBy: actor().userId,
+        createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
+      });
+      return done({ advanceId: id });
+    },
+    kasbonFromDeposit: (input) => {
+      require(PAY_PERMISSION.advances);
+      requireStaff(userId(input));
+      const id = newId('kb');
+      const amount = Number(input['amount']);
+      const account = String(input['account']);
+      // The money first, as the command records it: it refuses a deposit not missing or settled.
+      options.recordDepositKasbon?.({ id, depositId: String(input['depositId']), amount, account });
+      advances.push({
+        id,
+        userId: userId(input),
+        amount,
+        account,
+        reason: String(input['reason']),
+        installment: amount,
         createdBy: actor().userId,
         createdAt: clock(),
         voidedAt: null,

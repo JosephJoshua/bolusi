@@ -21,6 +21,7 @@ import { approvedPermitInputs } from '../approvals/permits.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
+  DEPOSIT_SETTLING_KINDS,
   DRAWER_KIND,
   MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
@@ -97,6 +98,12 @@ export const MONEY_REFUSALS = defineRefusals(
     'receiptUsed',
     'checkSkipped',
     'checkNotFollowed',
+    // A deposit found missing, settled as a kasbon or a loss.
+    'depositNotMissing',
+    'depositSettled',
+    'depositMismatch',
+    'depositOwnersOnly',
+    'notDepositor',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -637,6 +644,30 @@ export function statementChecked(entry: { kind: string; subKind: string | null }
     entry.kind === 'payment_received' ||
     (entry.kind === 'cash_moved' && entry.subKind === 'deposit')
   );
+}
+
+/** The standing entry that settles a deposit found missing (a kasbon or a loss), if any. */
+export async function depositSettlement(
+  db: Db,
+  op: SignedOperation,
+  depositId: string,
+): Promise<{ readonly id: string; readonly kind: string } | undefined> {
+  return db
+    .selectFrom('moneyEntries')
+    .select(['id', 'kind'])
+    .where('relatedEntryId', '=', depositId)
+    .where('storeId', '=', storeOf(op))
+    .where('kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+    .where('voidedAt', 'is', null)
+    .executeTakeFirst();
+}
+
+async function requireDepositUnsettled(db: Db, op: SignedOperation, depositId: string) {
+  if ((await depositSettlement(db, op, depositId)) === undefined) return;
+  throw refuse('depositSettled', {
+    code: 'INVALID_TRANSITION',
+    details: { entityType: MONEY_ENTRY_ENTITY, entityId: depositId },
+  });
 }
 
 /** Whether an account kind is cash in a drawer. */
@@ -1241,6 +1272,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.checkedOutcome === outcome) {
       throw refuse('alreadyChecked', { details: { entityId: op.entityId, outcome } });
     }
+    // Settled as a kasbon or a loss, the deposit already left the bank's book: found after all,
+    // the kasbon is cancelled first (pay), which opens it again.
+    await requireDepositUnsettled(db, op, op.entityId);
     // A claim is checked by someone other than whoever made it (a Manajer given Cocokkan mutasi
     // cannot pass their own transfer). An owner checks anything: the money is theirs.
     if (entry.createdBy === op.userId && !(await isOwner(ctx, op.userId))) {
@@ -1286,6 +1320,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (entry.voidedBy !== null) {
       throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
     }
+    await requireDepositUnsettled(db, op, op.entityId);
     // A transfer moved cash in two drawers: a settled count of either stops its void.
     for (const drawer of [
       entry.drawer ?? CASH_ACCOUNT,
@@ -1704,7 +1739,107 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       }
     };
 
+  /**
+   * A deposit an owner found missing from the statement, as a settling entry names it: a live
+   * deposit of this store, flagged missing and not settled yet, for its amount through its bank
+   * account. Only an owner settles it: the money is theirs.
+   */
+  async function requireMissingDeposit(
+    ctx: Parameters<Rule>[1],
+    op: SignedOperation,
+    depositId: string,
+    settles: { readonly amount: number; readonly account: string | null },
+  ): Promise<{ readonly createdBy: string }> {
+    const { db } = ctx;
+    if (!(await isOwner(ctx, op.userId))) {
+      throw refuse('depositOwnersOnly', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'an owner settles it' },
+      });
+    }
+    const deposit = await db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'subKind', 'amount', 'account', 'voidedBy', 'checkedOutcome', 'createdBy'])
+      .where('id', '=', depositId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst();
+    if (
+      deposit === undefined ||
+      deposit.kind !== 'cash_moved' ||
+      deposit.subKind !== 'deposit' ||
+      deposit.voidedBy !== null ||
+      deposit.checkedOutcome !== 'missing'
+    ) {
+      throw refuse('depositNotMissing', {
+        code: 'INVALID_TRANSITION',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: depositId },
+      });
+    }
+    await requireDepositUnsettled(db, op, depositId);
+    if (Number(deposit.amount) !== settles.amount || deposit.account !== settles.account) {
+      throw refuse('depositMismatch', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: 'not the deposit’s amount and account' },
+      });
+    }
+    return { createdBy: deposit.createdBy };
+  }
+
+  /** "Catat sebagai kerugian": the deposit's whole amount off its bank account, as a loss. */
+  const depositLossRecordedRule: Rule = async (op, ctx) => {
+    await requireFreshEntry(ctx.db, op);
+    const { deposit, amount, account } = payloadOf<{
+      deposit: string;
+      amount: number;
+      account: string;
+    }>(op);
+    await requireMissingDeposit(ctx, op, deposit, { amount, account });
+  };
+
+  /**
+   * "Jadikan kasbon": names the deposit on the kasbon's money, recorded just before it in the same
+   * unit, for the deposit's amount from its bank account, owed by whoever deposited it.
+   */
+  const depositKasbonRecordedRule: Rule = async (op, ctx) => {
+    const { db } = ctx;
+    const { deposit } = payloadOf<{ deposit: string }>(op);
+    const kasbon = await db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'amount', 'account', 'voidedBy', 'relatedEntryId'])
+      .where('id', '=', op.entityId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst();
+    if (
+      kasbon === undefined ||
+      kasbon.kind !== 'kasbon_granted' ||
+      kasbon.voidedBy !== null ||
+      kasbon.relatedEntryId !== null
+    ) {
+      throw refuse('payoutNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+    const { createdBy } = await requireMissingDeposit(ctx, op, deposit, {
+      amount: Number(kasbon.amount),
+      account: kasbon.account,
+    });
+    const recipient = await payouts.kasbon_granted.recipient?.(db as unknown as Kysely<never>, {
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      id: op.entityId,
+    });
+    if (recipient !== createdBy) {
+      throw refuse('notDepositor', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'userId', issue: 'not who deposited it' },
+      });
+    }
+  };
+
   return {
+    depositLossRecordedRule,
+    depositKasbonRecordedRule,
     chargeRecordedRule,
     chargeReducedRule,
     paymentReceivedRule,

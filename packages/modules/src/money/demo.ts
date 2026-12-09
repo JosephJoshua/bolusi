@@ -23,6 +23,7 @@ import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
+  DEPOSIT_SETTLING_KINDS,
   MONEY_CONFLICT_KEY,
   movesOut,
   type CashMoveKind,
@@ -93,6 +94,13 @@ export interface DemoMoneyLedger {
   }): void;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** A deposit found missing made a kasbon (pay's demo): its money, naming the deposit. */
+  recordDepositKasbon(kasbon: {
+    readonly id: string;
+    readonly depositId: string;
+    readonly amount: number;
+    readonly account: string;
+  }): void;
 }
 
 /** An entry as the ledger stores it, with the debt it settles when it is one. */
@@ -201,7 +209,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             account: `account:${transfer.id}`,
             amount: 1_500_000,
             reason: 'Setor hasil minggu ini',
-            createdBy: 'u-andi',
+            createdBy: 'u-siti',
             createdAt: now - 30 * HOUR,
           }),
           entry({
@@ -387,8 +395,37 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   const page = (rows: unknown[]) => Promise.resolve({ rows, nextCursor: null });
+  /** A deposit found missing and settled, as the query reads it: a standing kasbon or loss. */
+  const depositSettled = (depositId: string): boolean =>
+    entries.some(
+      (e) =>
+        e.relatedEntryId === depositId &&
+        (DEPOSIT_SETTLING_KINDS as readonly string[]).includes(e.kind) &&
+        e.voidedAt === null,
+    );
+  /** As the rule: a live deposit flagged missing and not settled yet; an owner's alone. */
+  const missingDeposit = (depositId: string): Stored => {
+    const deposit = entries.find((e) => e.id === depositId);
+    if (
+      deposit?.kind !== 'cash_moved' ||
+      deposit.subKind !== 'deposit' ||
+      deposit.voidedAt !== null ||
+      deposit.checkedOutcome !== 'missing'
+    ) {
+      throw MONEY_REFUSALS.refuse('depositNotMissing', { code: 'INVALID_TRANSITION' });
+    }
+    if (depositSettled(depositId)) {
+      throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+    }
+    return deposit;
+  };
+
   return {
     documentMoney,
+    recordDepositKasbon: ({ id, depositId, amount, account }) => {
+      missingDeposit(depositId);
+      add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
+    },
     recordPayment: ({ id, document: doc, account, amount, at, provider }) => {
       add({
         id,
@@ -543,6 +580,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   e.voidedAt === null &&
                   e.account?.startsWith('account:') === true &&
                   e.provider === null &&
+                  !depositSettled(e.id) &&
                   (typeof input['matchedSince'] === 'number'
                     ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
                     : input['open'] === false || e.checkedOutcome !== 'matched'),
@@ -701,6 +739,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           accounts.sort((a, b) => a.name.localeCompare(b.name));
           notify();
           return Promise.resolve({ accountId });
+        }
+        case 'writeOffDeposit': {
+          const deposit = missingDeposit(String(input['depositId']));
+          const entryId = add({
+            kind: 'deposit_loss_recorded',
+            amount: deposit.amount,
+            account: deposit.account,
+            reason: String(input['reason']).trim(),
+            relatedEntryId: deposit.id,
+          });
+          return Promise.resolve({ entryId });
         }
         case 'checkPayment': {
           const at = entries.findIndex((e) => e.id === input['entryId']);

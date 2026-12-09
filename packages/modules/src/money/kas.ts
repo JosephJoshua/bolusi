@@ -458,6 +458,7 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   payment_received: 'money.opType.paymentReceived',
   refund_paid: 'money.opType.refundPaid',
   cash_counted: 'money.opType.cashCounted',
+  deposit_loss_recorded: 'money.kas.depositLoss',
 };
 
 export interface HistoryLine {
@@ -561,7 +562,9 @@ export function historyLine(
   const method =
     entry.account === null ||
     !(
-      ['payment_received', 'refund_paid', 'cash_moved'].includes(entry.kind) || isPayout(entry.kind)
+      ['payment_received', 'refund_paid', 'cash_moved', 'deposit_loss_recorded'].includes(
+        entry.kind,
+      ) || isPayout(entry.kind)
     )
       ? null
       : accountLabel(entry.account, accounts, drawers);
@@ -579,7 +582,8 @@ export function historyLine(
       ? move.delta
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||
-          entry.kind === 'charge_reduced'
+          entry.kind === 'charge_reduced' ||
+          entry.kind === 'deposit_loss_recorded'
         ? -entry.amount
         : entry.amount;
   // A count is a figure read off the drawer, not money that moved.

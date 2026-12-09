@@ -151,6 +151,53 @@ export async function giveAdvanceHandler(
   return { ops: [money, op], result: { advanceId } };
 }
 
+export const kasbonFromDepositInput = z
+  .object({
+    depositId: z.string().uuid(),
+    /** Whoever deposited it, who owes it now. */
+    userId: zUserId,
+    amount: zAmount,
+    /** The deposit's bank account, which the kasbon takes it back off. */
+    account: zPayAccount,
+    reason: zReason,
+  })
+  .strict();
+export type KasbonFromDepositInput = z.input<typeof kasbonFromDepositInput>;
+
+/**
+ * "Jadikan kasbon": a deposit an owner found missing from the statement becomes a kasbon for
+ * whoever deposited it, owed back whole. One unit (core op-units.ts): the kasbon's money off the
+ * bank account, its record in Gaji, and the note on its money naming the deposit it settles.
+ */
+export function kasbonFromDepositHandler(
+  input: z.output<typeof kasbonFromDepositInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ advanceId: string }> {
+  const advanceId = ctx.newId();
+  return {
+    ops: [
+      moneyOp(ctx, MONEY_OP.kasbonGranted, advanceId, {
+        amount: input.amount,
+        account: input.account,
+      }),
+      ctx.op({
+        type: PAY_OP.advanceGranted,
+        entityType: PAY_ADVANCE_ENTITY,
+        entityId: advanceId,
+        payload: {
+          userId: input.userId,
+          amount: input.amount,
+          account: input.account,
+          reason: input.reason,
+          installment: input.amount,
+        },
+      }),
+      moneyOp(ctx, MONEY_OP.depositKasbonRecorded, advanceId, { deposit: input.depositId }),
+    ],
+    result: { advanceId },
+  };
+}
+
 export const repayAdvanceInput = z
   .object({
     userId: zUserId,

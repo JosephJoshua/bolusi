@@ -69,6 +69,11 @@ export interface MoneyPayoutSource {
    * For a month's pay and the installment held back from it: the record goes first, and the
    * ledger's side for an account `follows` matches the record `find` reads.
    */
+  /**
+   * Who a record of this kind is for (a kasbon's person), or null when there is none: a deposit
+   * found missing becomes a kasbon only for whoever deposited it (rules.ts).
+   */
+  readonly recipient?: (db: Kysely<never>, lookup: PayoutLookup) => Promise<string | null>;
   readonly recordFirst?: {
     follows(account: string): boolean;
     /** The record in this store, or null when there is none. */

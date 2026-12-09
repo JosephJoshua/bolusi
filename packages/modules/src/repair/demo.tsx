@@ -2493,6 +2493,7 @@ export function demoRepairRuntime(
       return () => listeners.delete(listener);
     },
     notify,
+    recordDepositKasbon: (kasbon) => ledger.recordDepositKasbon(kasbon),
   });
   const runtime = {
     inventory,

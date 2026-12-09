@@ -81,6 +81,16 @@ export const MONEY_OP = {
   ownerSupplierRefunded: 'money.owner_supplier_refunded',
   /** A kasbon given out, recorded only with pay's kasbon under the same id. */
   kasbonGranted: 'money.kasbon_granted',
+  /**
+   * A deposit the owner found missing from the statement, written off as the store's loss: the
+   * bank account it named is taken back down by it ("Catat sebagai kerugian").
+   */
+  depositLossRecorded: 'money.deposit_loss_recorded',
+  /**
+   * A deposit found missing turned into a kasbon for whoever deposited it ("Jadikan kasbon"): names
+   * the deposit on that kasbon's money, in the kasbon's own unit (pay's `kasbonFromDeposit`).
+   */
+  depositKasbonRecorded: 'money.deposit_kasbon_recorded',
   /** That kasbon cancelled with pay's. */
   kasbonGrantedVoided: 'money.kasbon_granted_voided',
   /**
@@ -366,6 +376,13 @@ export const MAX_ACCOUNT_NAME = 60;
  */
 export const HANDOVER_REFUND_REASON = 'handover_refund';
 
+/**
+ * The entries that settle a deposit found missing, naming it as their related entry: a kasbon for
+ * whoever deposited it, or the loss written off. While one stands (not voided), the deposit is
+ * settled and leaves Cocokkan mutasi; a kasbon cancelled later opens it again.
+ */
+export const DEPOSIT_SETTLING_KINDS = ['kasbon_granted', 'deposit_loss_recorded'] as const;
+
 /** What an entry is, on its row: the op type without the module prefix. */
 export const ENTRY_KINDS = [
   'charge_recorded',
@@ -381,6 +398,7 @@ export const ENTRY_KINDS = [
   'kasbon_settled',
   'salary_paid',
   'supplier_refunded',
+  'deposit_loss_recorded',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

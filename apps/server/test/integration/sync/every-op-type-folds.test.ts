@@ -117,6 +117,9 @@ afterEach(async () => {
 const id = (n: number): string =>
   `01920000-0000-7000-8000-0000000c${n.toString(16).padStart(4, '0')}`;
 
+/** The bank account the seeded missing deposits went into. */
+const MISSING_BANK = `account:${id(0x7a2)}`;
+
 /** A colleague who asks for approvals; only someone else may answer them. */
 const ASKER = id(0x5ff);
 
@@ -1465,6 +1468,40 @@ function journey(world: ChainWorld): OpSpec[] {
         installment: 100_000,
       },
     },
+    // Two deposits the cashier made that the owner found missing (seeded): one becomes their
+    // kasbon, the other the store's loss.
+    {
+      type: 'money.kasbon_granted',
+      entityType: 'money_entry',
+      schemaVersion: 2,
+      entityId: id(0x7b0),
+      payload: { amount: 300_000, account: MISSING_BANK },
+    },
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      schemaVersion: 2,
+      entityId: id(0x7b0),
+      payload: {
+        userId: ASKER,
+        amount: 300_000,
+        account: MISSING_BANK,
+        reason: 'Setoran tidak sampai',
+        installment: 300_000,
+      },
+    },
+    {
+      type: 'money.deposit_kasbon_recorded',
+      entityType: 'money_entry',
+      entityId: id(0x7b0),
+      payload: { deposit: id(0x7a0) },
+    },
+    {
+      type: 'money.deposit_loss_recorded',
+      entityType: 'money_entry',
+      entityId: id(0x7b1),
+      payload: { deposit: id(0x7a1), amount: 200_000, account: MISSING_BANK, reason: 'Hilang' },
+    },
     {
       type: 'money.kasbon_settled',
       entityType: 'money_entry',
@@ -1943,6 +1980,62 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
         closedAt: null,
         closeReason: null,
         transferId: null,
+      })
+      .execute();
+  }
+  // The store's bank account, and two deposits into it the cashier made and the owner flagged
+  // missing on the statement (the cashier's own phone, so not in the journey).
+  await db
+    .insertInto('moneyAccounts')
+    .values({
+      id: id(0x7a2),
+      tenantId: world.tenantId,
+      storeId: world.storeId,
+      kind: 'transfer',
+      name: 'BRI toko',
+      active: 1,
+      cashOutLimit: null,
+      roleIdsJson: null,
+      storeIdsJson: null,
+      createdAt: 1_726_000_000_000n,
+      updatedAt: 1_726_000_000_000n,
+      updatedBy: world.userId,
+    })
+    .execute();
+  for (const [n, amount] of [
+    [0x7a0, 300_000],
+    [0x7a1, 200_000],
+  ] as const) {
+    await db
+      .insertInto('moneyEntries')
+      .values({
+        id: id(n),
+        tenantId: world.tenantId,
+        storeId: world.storeId,
+        kind: 'cash_moved',
+        subKind: 'deposit',
+        amount: BigInt(amount),
+        account: MISSING_BANK,
+        drawer: 'cash',
+        reason: 'Setor',
+        createdBy: ASKER,
+        createdAt: 1_726_000_000_000n,
+        checkedOutcome: 'missing',
+        checkedBy: world.userId,
+        checkedAt: 1_726_000_100_000n,
+        documentId: null,
+        documentKind: null,
+        documentLabel: null,
+        category: null,
+        firstCounted: null,
+        provider: null,
+        receiptJson: null,
+        reference: null,
+        relatedEntryId: null,
+        tendered: null,
+        voidedAt: null,
+        voidedBy: null,
+        voidReason: null,
       })
       .execute();
   }

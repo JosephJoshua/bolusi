@@ -82,6 +82,9 @@ export function postingsFor(input: PostingInput): Posting[] {
     case 'supplier_refunded':
       // The supplier's credit is what they owe the store back (a debit on payable): paid out.
       return [dr(account ?? CASH_ACCOUNT, amount), cr(SYSTEM_ACCOUNT.payable, amount)];
+    case 'deposit_loss_recorded':
+      // The deposit put money in the bank's book that never reached it: the store's loss.
+      return [dr(SYSTEM_ACCOUNT.expense, amount), cr(account ?? CASH_ACCOUNT, amount)];
   }
 }
 

@@ -15,6 +15,7 @@ import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolu
 import type { MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
+  DEPOSIT_SETTLING_KINDS,
   CATEGORY_KINDS,
   DRAWER_KIND,
   MONEY_PERMISSION,
@@ -957,6 +958,20 @@ async function paymentChecksHandler(
       ),
     )
     .where('provider', 'is', null)
+    // A deposit found missing and settled as a kasbon or a loss waits on nobody now.
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('moneyEntries as s')
+            .select('s.id')
+            .whereRef('s.relatedEntryId', '=', 'moneyEntries.id')
+            .whereRef('s.storeId', '=', 'moneyEntries.storeId')
+            .where('s.kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+            .where('s.voidedAt', 'is', null),
+        ),
+      ),
+    )
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
   if (input.matchedSince !== undefined) {
