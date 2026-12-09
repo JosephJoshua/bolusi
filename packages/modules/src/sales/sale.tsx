@@ -58,6 +58,8 @@ export interface CartPick {
 
 /** A sale saved: what the done step shows. */
 export interface SaleDone {
+  /** For its receipt. */
+  readonly saleId: string;
   readonly saleNumber: string;
   readonly total: number;
   /** Change handed back on the cash lines. */
@@ -394,6 +396,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
         .then((result) => {
           if (result === undefined) return;
           setDone({
+            saleId: result.saleId,
             saleNumber: result.saleNumber,
             total: result.total,
             change,

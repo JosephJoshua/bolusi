@@ -1,7 +1,7 @@
 // Printing a page from any module the way this device prints: the store's header as its slips
 // carry it, this device's paper, and its printer or print dialog. The app builds one from the
 // repair printing it already has; a module only says what goes on the page.
-import type { PrintDocument, PrintHeader } from '@bolusi/core';
+import type { PrintDocument, PrintHeader, ReceiptDocument } from '@bolusi/core';
 
 export type PrintResult =
   | { readonly kind: 'done' }
@@ -13,4 +13,14 @@ export type PrintResult =
 
 export interface DocumentPrinter {
   print(build: (header: PrintHeader) => PrintDocument): Promise<PrintResult>;
+}
+
+/**
+ * This device's receipt printer: a thermal roll on the PC's receipt printer, or the phone's print
+ * dialog. The receipt is laid out for the roll the device has.
+ */
+export interface ReceiptPrinter {
+  /** The store as its receipts name it, for a message that goes with one. */
+  storeName(): Promise<string>;
+  print(build: (header: PrintHeader) => ReceiptDocument): Promise<PrintResult>;
 }

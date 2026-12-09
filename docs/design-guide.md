@@ -351,6 +351,7 @@ words where staff really say them. Do not coin forms like "tersinkron".
 | Supplier                        | supplier                                       | pemasok                                      |
 | Purchase order                  | pesanan                                        | order, PO                                    |
 | Deposit / receipt slip          | DP / nota                                      | uang muka, struk                             |
+| Sale receipt (thermal roll)     | struk                                          | nota (that is the repair slip)               |
 | Cash drawer and its records     | Kas, laci kas                                  | cash                                         |
 | Handover                        | Serah terima, serahkan                         | pengambilan                                  |
 | Refund                          | pengembalian dana; button "Kembalikan uang"    | refund                                       |

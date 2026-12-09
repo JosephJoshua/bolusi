@@ -20,6 +20,9 @@ export interface PrinterSettings {
   readonly paper: unknown;
   /** The barcode label printer (a Gudang's), apart from the slips'; null until picked. */
   readonly labelPrinter: string | null;
+  /** The thermal receipt printer for sales, apart from the slips'; null until picked. */
+  readonly receiptPrinter: string | null;
+  readonly receiptWidth: 58 | 80;
 }
 
 export interface PrintersBridge {
@@ -37,6 +40,10 @@ export interface PrintersBridge {
   chooseLabel(printer: string | null): Promise<void>;
   /** TSPL bytes as one RAW job on the label printer. */
   printLabels(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
+  chooseReceipt(printer: string | null): Promise<void>;
+  setReceiptWidth(width: 58 | 80): Promise<void>;
+  /** ESC/POS bytes as one RAW job on the receipt printer. */
+  printReceipt(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
 }
 
 export type UpdateState =
