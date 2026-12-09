@@ -2158,6 +2158,20 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     id: id(OCT),
   });
   await move(storeB, pin, NOV30 - 4 * DAY, 'taken', -1, { kind: 'repair_ticket', id: id(OCT) });
+  // Two softcases sold at the counter for 70.000, bought at 20.000 each.
+  const softcase = await item('Softcase Redmi 9');
+  await move(
+    storeA,
+    softcase,
+    OCT,
+    'received',
+    3,
+    { kind: 'purchase_receipt', id: id(OCT) },
+    20_000,
+  );
+  await move(storeA, softcase, NOV30 - DAY, 'sold', -2, { kind: 'sale', id: id(NOV30) });
+  await line(storeA, 'cash', NOV30 - DAY, 70_000);
+  await line(storeA, 'sales_revenue', NOV30 - DAY, 0, 70_000);
 
   const ownerDevice = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
   const ask = (by: string, storeIds?: string[], measureName = 'money.profit') =>
@@ -2172,18 +2186,20 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   expect(lines.status).toBe(200);
   expect(lines.body.rows).toStrictEqual([
     { key: 'revenue', label: 'Pendapatan servis', value: 950_000 },
+    { key: 'sales', label: 'Penjualan barang', value: 70_000 },
     { key: 'shipped', label: 'Selisih harga kirim', value: 10_000 },
     { key: 'parts', label: 'Modal sparepart', value: -100_000 },
+    { key: 'goods', label: 'Modal barang terjual', value: -40_000 },
     { key: 'costs', label: 'Biaya toko', value: -100_000 },
     { key: 'salaries', label: 'Gaji dan komisi', value: -300_000 },
     // The count's LCD, the battery lost on the way, and 10.000 less credit than the screens cost.
     { key: 'stock', label: 'Selisih stok', value: -160_000 },
     { key: 'cash', label: 'Selisih kas', value: -10_000 },
   ]);
-  expect(lines.body.total).toBe(290_000);
+  expect(lines.body.total).toBe(320_000);
   const stores = await ask('store');
   expect(stores.body.rows).toStrictEqual([
-    { key: storeA, label: 'Sorong Kota', value: 290_000 },
+    { key: storeA, label: 'Sorong Kota', value: 320_000 },
     { key: storeB, label: 'Sentani', value: 0 },
   ]);
   const unpriced = await ask('store', undefined, 'inventory.unpriced');
@@ -2205,7 +2221,7 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     body: JSON.stringify({ period: 'today', storeId: storeA }),
   });
   const card = ((await res.json()) as OverviewRes).cards.find((one) => one.id === 'profit')!;
-  expect(card.current).toMatchObject({ by: 'line', from: '2026-11-01', total: 290_000 });
+  expect(card.current).toMatchObject({ by: 'line', from: '2026-11-01', total: 320_000 });
   expect(card.previous).toMatchObject({ from: '2026-10-01', to: '2026-10-31', total: 400_000 });
   expect(card.aside).toMatchObject({ measure: 'inventory.unpriced', total: 0 });
 

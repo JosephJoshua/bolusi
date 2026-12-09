@@ -122,7 +122,7 @@ export async function storeProfits(
   if (tenant === undefined) return profits;
   const tenantId = tenant.tenantId;
 
-  // The parts whose fold each store needs: those used or counted in the days, and those of the
+  // The parts whose fold each store needs: those used, sold or counted in the days, and those of the
   // settlements, credits and arrivals below (each at the store the parts left).
   const needed = new Map<string, Set<string>>();
   const moved = await db
@@ -130,7 +130,7 @@ export async function storeProfits(
     .select(['storeId', 'itemId'])
     .distinct()
     .where('storeId', 'in', stores)
-    .where('kind', 'in', ['taken', 'put_back', 'counted'])
+    .where('kind', 'in', ['taken', 'put_back', 'sold', 'counted'])
     .where('at', '>=', from)
     .where('at', '<', before)
     .execute();
@@ -221,6 +221,7 @@ export async function storeProfits(
     for (const [itemId, { rows, fold }] of items) {
       const stock = rows.length === 0 ? NO_STOCK_PROFIT : stockProfitOfItem(rows, fold, range);
       add(storeId, 'parts', stock.used);
+      add(storeId, 'goods', stock.sold);
       add(storeId, 'stock', stock.counted);
       unpriced(storeId, itemId, stock.unpriced);
     }

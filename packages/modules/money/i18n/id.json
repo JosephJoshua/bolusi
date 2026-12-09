@@ -535,9 +535,11 @@
   },
   "profitLine": {
     "revenue": "Pendapatan servis",
+    "sales": "Penjualan barang",
     "otherIncome": "Pendapatan lain",
     "shipped": "Selisih harga kirim",
     "parts": "Modal sparepart",
+    "goods": "Modal barang terjual",
     "costs": "Biaya toko",
     "salaries": "Gaji dan komisi",
     "stock": "Selisih stok",

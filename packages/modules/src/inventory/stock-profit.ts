@@ -4,6 +4,7 @@
 //
 // - Parts used: a part taken for a servisan (or any other use) costs its average when it was taken,
 //   and one put back returns it at the average when it came back.
+// - Goods sold: pieces sold at the counter cost their average when sold.
 // - Counts: a count that finds fewer parts than the book is a loss at the average, one that finds
 //   more a gain. The first record of a part in the store is where its stock starts, not a gain.
 //
@@ -15,13 +16,15 @@ import type { CostFold, CostMovement } from './cost.js';
 export interface StockProfit {
   /** Rupiah: what the parts used cost, as a negative amount (put-backs bring it up). */
   readonly used: number;
+  /** Rupiah: what the pieces sold at the counter cost, as a negative amount. */
+  readonly sold: number;
   /** Rupiah: what counts wrote off (negative) or found (positive). */
   readonly counted: number;
   /** Pieces that moved in the days before their part had any cost here: not counted above. */
   readonly unpriced: number;
 }
 
-export const NO_STOCK_PROFIT: StockProfit = { used: 0, counted: 0, unpriced: 0 };
+export const NO_STOCK_PROFIT: StockProfit = { used: 0, sold: 0, counted: 0, unpriced: 0 };
 
 function byTime(a: CostMovement, b: CostMovement): number {
   return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
@@ -38,6 +41,7 @@ export function stockProfitOfItem(
 ): StockProfit {
   const first = [...movements].sort(byTime)[0];
   let used = 0;
+  let sold = 0;
   let counted = 0;
   let unpriced = 0;
   for (const movement of movements) {
@@ -46,16 +50,19 @@ export function stockProfitOfItem(
       (movement.kind === 'taken' || movement.kind === 'put_back') &&
       movement.useKind !== null &&
       movement.useKind !== OPNAME_USE_KIND;
+    const isSale = movement.kind === 'sold';
     const isCount = movement.kind === 'counted' && movement !== first;
-    if ((!isUse && !isCount) || movement.qty === 0) continue;
+    if ((!isUse && !isSale && !isCount) || movement.qty === 0) continue;
     const average = fold.at.get(movement.id) ?? null;
     if (average === null) {
       unpriced += Math.abs(movement.qty);
     } else if (isUse) {
       used += movement.qty * average;
+    } else if (isSale) {
+      sold += movement.qty * average;
     } else {
       counted += movement.qty * average;
     }
   }
-  return { used, counted, unpriced };
+  return { used, sold, counted, unpriced };
 }

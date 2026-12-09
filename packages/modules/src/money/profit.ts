@@ -5,15 +5,18 @@
 import { SYSTEM_ACCOUNT } from './constants.js';
 
 /**
- * The lines of a store's profit, in the order they are read: what came in (servisan charged, other
- * money in, and what a Gudang earns on parts it sends at harga kirim), then what it cost (parts
- * used, store costs, pay, stock written off or found, and cash short or over at a count).
+ * The lines of a store's profit, in the order they are read: what came in (servisan charged, goods
+ * sold at the counter, other money in, and what a Gudang earns on parts it sends at harga kirim),
+ * then what it cost (parts used, goods sold, store costs, pay, stock written off or found, and cash
+ * short or over at a count).
  */
 export const PROFIT_LINES = [
   'revenue',
+  'sales',
   'otherIncome',
   'shipped',
   'parts',
+  'goods',
   'costs',
   'salaries',
   'stock',
@@ -32,7 +35,7 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.serviceRevenue]: 'revenue',
   [SYSTEM_ACCOUNT.cancelFeeRevenue]: 'revenue',
   [SYSTEM_ACCOUNT.keptDepositRevenue]: 'revenue',
-  [SYSTEM_ACCOUNT.salesRevenue]: 'revenue',
+  [SYSTEM_ACCOUNT.salesRevenue]: 'sales',
   // Discounts and write-offs after a charge lower what came in.
   [SYSTEM_ACCOUNT.revenueAdjustment]: 'revenue',
   [SYSTEM_ACCOUNT.otherIncome]: 'otherIncome',
