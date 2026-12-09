@@ -8,7 +8,7 @@
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { storeMonth, zUuid } from '@bolusi/schemas';
 
 import { advanceBalance } from './advances.js';
 import type { PayoutFigures } from './commands.js';
@@ -108,10 +108,9 @@ export interface PayPeople {
   readonly people: readonly PayPersonRow[];
 }
 
-/** `2026-11`, in the device's own time: the month the store is in. */
+/** `2026-11`: the store month (WIT) `at` falls in, on any device or server clock zone. */
 export function monthOf(at: number): string {
-  const date = new Date(at);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  return storeMonth(at);
 }
 
 async function payPeopleHandler(

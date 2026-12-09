@@ -106,7 +106,7 @@ function ApprovalPinAskDialog({
   owners,
   onDone,
 }: {
-  /** What is being approved ("Menyetujui: Diskon Rp 50.000 (Servisan diterima)"). */
+  /** What is being approved ("Menyetujui: Diskon Rp 50.000"). */
   readonly about: string | null;
   readonly person: Person;
   readonly port: ApprovalPinPort;

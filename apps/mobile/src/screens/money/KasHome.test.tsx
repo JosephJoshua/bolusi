@@ -186,7 +186,8 @@ describe('the drawer', () => {
     await settle();
     expect(screen.all('money.settle.primary')[0]!.props['disabled']).toBe(false);
 
-    await h.money('countCash', { counted: 95_000, note: 'Kurang' }, h.cashierId);
+    // The Manajer recounts: a blind counter's own next count would have to follow the first as a check.
+    await h.money('countCash', { counted: 95_000, note: 'Kurang' }, h.managerId);
     await settle();
     expect(screen.all('money.settle.primary')[0]!.props['disabled']).toBe(true);
     expect(text(screen, 'money.settle.primaryHint')).toBe(

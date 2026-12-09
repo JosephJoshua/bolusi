@@ -1,7 +1,8 @@
 // The owner's choices of 2026-12-09 on the server's own Postgres, through the real push path and the
-// production modules: a priced servisan finished with no repair type and an accessory taken off
-// intake's list are accepted and flagged for an owner (01 §8.2 Rule 2), and commission stays with
-// whoever first finished a repair that someone else reopened and finished again.
+// production modules: a priced servisan finished with no repair type (or a finished one given its
+// first price), an accessory taken off intake's list and a cancel charging less than its record shows
+// are accepted and flagged for an owner (01 §8.2 Rule 2), and commission stays with whoever first
+// finished a repair that someone else reopened and finished again.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { earnedServisan } from '@bolusi/modules/pay';
@@ -164,8 +165,11 @@ const ticketOp = (
   payload,
 });
 
-/** A servisan priced at Rp 750.000 for its LCD, with no repair type, a charger and a case left. */
-function opened(world: ChainWorld): OpSpec[] {
+/**
+ * A servisan priced at Rp 750.000 for its LCD (or `price`), with no repair type, a charger and a case
+ * left.
+ */
+function opened(world: ChainWorld, price = 750_000): OpSpec[] {
   return [
     {
       type: 'repair.customer_registered',
@@ -187,7 +191,7 @@ function opened(world: ChainWorld): OpSpec[] {
           { item: 'case', label: null },
         ],
         estimatedReadyAt: null,
-        quoteLines: [{ lineId: id(0x22), kind: 'part', description: 'LCD', amount: 750_000 }],
+        quoteLines: [{ lineId: id(0x22), kind: 'part', description: 'LCD', amount: price }],
         photos: (['front', 'back', 'left', 'right', 'top', 'bottom'] as const).map((slot) => ({
           slot,
           label: null,
@@ -365,4 +369,99 @@ test('commission stays with whoever first finished a repair someone else reopene
   expect(earned).toEqual([
     expect.objectContaining({ ticketId: TICKET, technicianId: s.ani.userId, commission: 300_000 }),
   ]);
+});
+
+/** A price change the customer agreed to, counting at once. */
+const priced = (line: number, amount: number): OpSpec =>
+  ticketOp(
+    'repair.quote_changed',
+    {
+      lineId: id(line),
+      kind: 'labour',
+      description: 'Ganti LCD',
+      amount,
+      reason: 'Harga disepakati',
+      customerAgreed: true,
+      fromProposal: false,
+      waitsForCustomer: false,
+    },
+    2,
+  );
+
+test('a servisan taken in at Rp 0 and given its first price after Selesai is flagged once', async () => {
+  const s = await store(7404);
+  await s.pushPc(opened(s.pc, 0));
+  await s.pushAni(worked(s.ani, null, true));
+  // Finished at Rp 0: nothing to judge yet.
+  expect(await flags(REPAIR_CONFLICT_KEY.noRepairType)).toEqual([]);
+  const [first] = await s.pushPc([priced(0x30, 500_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.noRepairType)).toEqual([
+    expect.objectContaining({ entityId: TICKET, opAId: first!.id }),
+  ]);
+  // Priced again: its first price was the one judged.
+  await s.pushPc([priced(0x31, 50_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.noRepairType)).toHaveLength(1);
+});
+
+test('a Rp 0 servisan priced before its Selesai is flagged at the Selesai only', async () => {
+  const s = await store(7405);
+  await s.pushPc(opened(s.pc, 0));
+  await s.pushPc([priced(0x30, 500_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.noRepairType)).toEqual([]);
+  const done = await s.pushAni(worked(s.ani, null, true));
+  expect(await flags(REPAIR_CONFLICT_KEY.noRepairType)).toEqual([
+    expect.objectContaining({ opAId: done.at(-1)!.id }),
+  ]);
+});
+
+// Cancels and fees are decisions, so a person's own phone records them, after the work it shows.
+const fees = (beforeWork: number, afterWork: number): OpSpec => ({
+  type: 'repair.store_cancel_fees_changed',
+  entityType: 'repair_store_cancel_fees',
+  entityId: '',
+  payload: { beforeWork, afterWork },
+});
+const cancel = (fee: number, standardFee: number): OpSpec =>
+  ticketOp('repair.ticket_cancelled', { reason: 'Pelanggan batal', fee, standardFee }, 2);
+
+test('a cancel naming a store fee the records do not give is flagged; one showing its cut is not', async () => {
+  const s = await store(7406);
+  await s.pushAni([{ ...fees(50_000, 100_000), entityId: s.pc.storeId }]);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni([
+    ticketOp('repair.ticket_claimed', { from: null }, 2),
+    ticketOp('repair.work_photos_added', { stage: 'before', photos: [photo(s.ani)] }),
+    ticketOp('repair.work_started', {}, 2),
+  ]);
+  // Rp 0 beside the store's Rp 100.000: the owners' list of cancels shows the cut itself.
+  await s.pushBudi([cancel(0, 100_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([]);
+  await s.pushBudi([ticketOp('repair.ticket_reopened', {})]);
+  // Rp 0 beside a store fee of Rp 0, after work started at a Rp 100.000 store: nothing would show it.
+  const [hidden] = await s.pushBudi([cancel(0, 0)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([
+    expect.objectContaining({ entityId: TICKET, severity: 'significant', opAId: hidden!.id }),
+  ]);
+});
+
+test('a finished servisan cancelled at the store fee is flagged against its price', async () => {
+  const s = await store(7407);
+  await s.pushAni([{ ...fees(50_000, 100_000), entityId: s.pc.storeId }]);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni(worked(s.ani, null, true));
+  // Reopened, so it no longer stands repaired; its Selesai does.
+  await s.pushAni([ticketOp('repair.work_started', {}, 2)]);
+  const [low] = await s.pushBudi([cancel(100_000, 100_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([
+    expect.objectContaining({ opAId: low!.id }),
+  ]);
+});
+
+test('a finished servisan cancelled at its price is not flagged', async () => {
+  const s = await store(7408);
+  await s.pushAni([{ ...fees(50_000, 100_000), entityId: s.pc.storeId }]);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni(worked(s.ani, null, true));
+  await s.pushBudi([cancel(750_000, 100_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([]);
 });

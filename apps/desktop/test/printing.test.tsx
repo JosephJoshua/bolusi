@@ -15,7 +15,8 @@ import type {
   UpdateState,
 } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
-import { labelPrinting } from '../src/renderer/print.js';
+import { desktopPrinting, labelPrinting } from '../src/renderer/print.js';
+import { PrinterProblem, type RepairPrinting } from '@bolusi/modules/repair/desktop';
 
 const ESC = 0x1b;
 
@@ -23,6 +24,7 @@ interface FakePrinters extends PrintersBridge {
   readonly printRaw: ReturnType<typeof vi.fn<PrintersBridge['printRaw']>>;
   readonly printPage: ReturnType<typeof vi.fn<PrintersBridge['printPage']>>;
   readonly printLabels: ReturnType<typeof vi.fn<PrintersBridge['printLabels']>>;
+  readonly printReceipt: ReturnType<typeof vi.fn<PrintersBridge['printReceipt']>>;
 }
 
 function fakePrinters(
@@ -31,11 +33,13 @@ function fakePrinters(
   let printer = options.chosen ?? null;
   let paper: unknown = null;
   let labelPrinter: string | null = null;
+  let receiptPrinter: string | null = null;
+  let receiptWidth: 58 | 80 = 80;
   const result = options.result ?? { ok: true };
   const installed = options.installed ?? ['EPSON LX-310', 'Microsoft Print to PDF'];
   return {
     list: () => Promise.resolve(installed.map((name) => ({ name, displayName: name }))),
-    settings: () => Promise.resolve({ printer, paper, labelPrinter }),
+    settings: () => Promise.resolve({ printer, paper, labelPrinter, receiptPrinter, receiptWidth }),
     choose: (name) => {
       printer = name;
       return Promise.resolve();
@@ -51,6 +55,15 @@ function fakePrinters(
       return Promise.resolve();
     },
     printLabels: vi.fn<PrintersBridge['printLabels']>(() => Promise.resolve(result)),
+    chooseReceipt: (name) => {
+      receiptPrinter = name;
+      return Promise.resolve();
+    },
+    setReceiptWidth: (width) => {
+      receiptWidth = width;
+      return Promise.resolve();
+    },
+    printReceipt: vi.fn<PrintersBridge['printReceipt']>(() => Promise.resolve(result)),
   };
 }
 
@@ -287,6 +300,37 @@ describe('barcode labels', () => {
   });
 });
 
+describe('sale receipts', () => {
+  const base = {} as unknown as RepairPrinting;
+  const job = {
+    bytes: Uint8Array.from([0x1b, 0x40]),
+    html: '<p>struk</p>',
+    jobName: 'Struk J-K7Q-0042',
+    widthMm: 80,
+    heightMm: 120,
+  } as const;
+
+  it('go to the receipt printer as ESC/POS on the roll picked for it, never to the slip printer', async () => {
+    const printers = fakePrinters({ chosen: 'EPSON LX-310' });
+    const receipt = desktopPrinting(base, 'Toko Sorong Kota', printers).receipt!;
+    expect(await receipt.width()).toBe(80);
+    await receipt.printers!.choose('Xprinter XP-Q80A');
+    await receipt.printers!.setWidth(58);
+    expect(await receipt.printers!.chosen()).toBe('Xprinter XP-Q80A');
+    expect(await receipt.width()).toBe(58);
+    expect(await receipt.print(job)).toBe('done');
+    expect(printers.printReceipt).toHaveBeenCalledWith(job.bytes, 'Struk J-K7Q-0042');
+    expect(printers.printRaw).not.toHaveBeenCalled();
+    expect(printers.printPage).not.toHaveBeenCalled();
+  });
+
+  it('say why a receipt did not print', async () => {
+    const printers = fakePrinters({ result: { ok: false, problem: 'noPrinter' } });
+    const receipt = desktopPrinting(base, 'Toko Sorong Kota', printers).receipt!;
+    await expect(receipt.print(job)).rejects.toEqual(new PrinterProblem('noPrinter'));
+  });
+});
+
 describe('the printer reminder', () => {
   it('says no printer is chosen until one is, and leads to where it is chosen', async () => {
     setBridge(fakePrinters());
@@ -296,7 +340,9 @@ describe('the printer reminder', () => {
     fireEvent.click(reminder);
     await screen.findByTestId('desktop.settings.computer');
     // Gone as soon as the choice is saved, still in Settings.
-    fireEvent.click(await screen.findByText('EPSON LX-310'));
+    fireEvent.click(
+      await within(await screen.findByTestId('repair.desk.printing')).findByText('EPSON LX-310'),
+    );
     await waitFor(() => expect(screen.queryByTestId('desktop.printerReminder')).toBeNull());
   });
 

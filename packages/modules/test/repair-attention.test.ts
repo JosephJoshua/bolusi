@@ -265,3 +265,99 @@ describe('a cash-out asked of a store owner', () => {
     expect(answersInPlace({ kind: 'repair.discount' })).toBe(false);
   });
 });
+
+describe('a cancel charging less than its record shows', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  /** One flagged cancel on servisan `t-1`, finished (Selesai) or not, at Rp 50.000. */
+  function flagged(finished: boolean): RepairRuntime {
+    const summary = {
+      id: 't-1',
+      ticketNumber: 'K7Q-0001',
+      deviceBrand: 'Samsung',
+      deviceModel: 'A14',
+      customerName: 'Yohanis',
+      complaint: 'Layar retak',
+      quoteTotal: 750_000,
+      cancelFee: 50_000,
+      updatedAt: 0,
+    };
+    const events = [
+      {
+        id: 'e-1',
+        kind: 'repair.work_started',
+        actorId: 'u-budi',
+        actorName: 'Budi',
+        at: 1,
+        detail: {},
+      },
+      ...(finished
+        ? [
+            {
+              id: 'e-2',
+              kind: 'repair.marked_repaired',
+              actorId: 'u-budi',
+              actorName: 'Budi',
+              at: 2,
+              detail: {},
+            },
+          ]
+        : []),
+      {
+        id: 'e-3',
+        kind: 'repair.work_started',
+        actorId: 'u-budi',
+        actorName: 'Budi',
+        at: 3,
+        detail: {},
+      },
+      {
+        id: 'e-4',
+        kind: 'repair.ticket_cancelled',
+        actorId: 'u-mgr',
+        actorName: 'Manajer Ani',
+        at: 4,
+        detail: {},
+      },
+    ];
+    const queries: Record<string, unknown[]> = {
+      listTickets: [summary],
+      cancelFees: [{ beforeWork: 25_000, afterWork: 100_000 }],
+      getTicket: [
+        { ...summary, outcome: 'cancelled', workStarted: true, claimOfTicketId: null, events },
+      ],
+    };
+    return {
+      userId: 'u-owner',
+      hasPermission: () => true,
+      query: async (name: string) => ({ rows: queries[name] ?? [] }),
+      conflicts: {
+        userId: 'u-owner',
+        hasPermission: () => true,
+        query: async (_name: string, input: { conflictKey: string }) => ({
+          rows:
+            input.conflictKey === 'repair_ticket.cancel_fee_low'
+              ? [{ id: 'c-1', entityId: 't-1', opAId: 'e-4', detectedAt: 5, authors: ['u-mgr'] }]
+              : [],
+        }),
+      },
+    } as unknown as RepairRuntime;
+  }
+
+  test('a finished servisan reads against its price, after its work was reopened', async () => {
+    const { readCancelFeesLow } = await import('../src/repair/below-list-flags.js');
+    const rt = flagged(true);
+    const [low] = (await readCancelFeesLow(rt, rt.conflicts))!;
+    expect(low).toMatchObject({ fee: 50_000, base: 750_000, finished: true, by: 'Manajer Ani' });
+  });
+
+  test('an unfinished one reads against the store fee for work started', async () => {
+    const { readCancelFeesLow } = await import('../src/repair/below-list-flags.js');
+    const rt = flagged(false);
+    const [low] = (await readCancelFeesLow(rt, rt.conflicts))!;
+    expect(low).toMatchObject({ fee: 50_000, base: 100_000, finished: false, at: 4 });
+  });
+});

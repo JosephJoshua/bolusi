@@ -12,11 +12,18 @@ import type { PaymentRow, PaymentSourceRow } from './queries.js';
 /** The Tagihan list's views, in the order they are offered: what is owed first. */
 export const BILL_LIST_FILTERS: readonly BillListFilter[] = ['unpaid', 'overdue', 'all'];
 
-/** The bills' views, named the same on the phone's one row and beside the PC's Tagihan tab. */
+/** The bills' views in the phone's one row of Belanja views, where each names "tagihan" itself. */
 export const BILL_VIEW_LABEL: Readonly<Record<BillListFilter, PurchasingKey>> = {
   unpaid: 'purchasing.bill.view.unpaid',
   overdue: 'purchasing.bill.view.overdue',
   all: 'purchasing.bill.view.all',
+};
+
+/** The same views where "Tagihan" already heads them: the PC's Tagihan tab, a sheet's title. */
+export const BILL_VIEW_SHORT: Readonly<Record<BillListFilter, PurchasingKey>> = {
+  unpaid: 'purchasing.bill.viewShort.unpaid',
+  overdue: 'purchasing.bill.viewShort.overdue',
+  all: 'purchasing.bill.viewShort.all',
 };
 
 /** A view of the Belanja list on the phone: the orders' two, one of the bills', or the returns. */

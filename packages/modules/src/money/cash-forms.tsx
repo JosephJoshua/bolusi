@@ -74,9 +74,12 @@ export function useCashCount(onDone: () => void, now: () => number) {
   useEffect(() => {
     if (counts === null || resumed.current === cash.ref) return;
     resumed.current = cash.ref;
-    const open = resumeCount(counts, now());
+    const open = resumeCount(counts, now(), {
+      userId: runtime.userId,
+      blind: countsBlind(runtime),
+    });
     if (open !== null) setForm((typed) => (typed === NEW_CASH_COUNT ? open : typed));
-  }, [counts, cash.ref, now]);
+  }, [counts, cash.ref, now, runtime]);
   const view = cashCountView(
     form,
     drawer.status === 'ready' ? drawer.data.expected : null,

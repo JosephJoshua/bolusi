@@ -315,7 +315,7 @@
     "terms": "Jatuh tempo",
     "termNone": "Tanpa tempo",
     "termDays": "{count} hari",
-    "termOther": "Lainnya",
+    "termOther": "Hari lain",
     "termDaysField": "Jumlah hari",
     "due": "Jatuh tempo {date}",
     "noDue": "Tanpa tempo",
@@ -368,6 +368,11 @@
       "unpaid": "Tagihan belum lunas",
       "overdue": "Lewat jatuh tempo",
       "all": "Semua tagihan"
+    },
+    "viewShort": {
+      "unpaid": "Belum lunas",
+      "overdue": "Lewat jatuh tempo",
+      "all": "Semua"
     },
     "paid": "Dibayar",
     "balance": "Sisa",
@@ -535,7 +540,7 @@
     "openLabel": "Buka tagihan {name}",
     "received": "Kiriman masuk",
     "paid": "Dibayar",
-    "unpriced": "{count} sparepart belum ada harga kirimnya. Harganya masuk setelah disinkronkan.",
+    "unpriced": "{count} sparepart belum ada harga kirimnya. Pemilik perlu mengisi harga kirim di Gudang.",
     "unpricedLine": "{count} sparepart belum ada harganya",
     "pay": "Bayar ke Gudang",
     "payments": "Pembayaran",

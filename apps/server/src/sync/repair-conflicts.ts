@@ -7,10 +7,13 @@ import {
   REPAIR_CONFLICT_KEY,
   REPAIR_OP,
   accessoriesRemoved,
+  cancelFeeUnflagged,
   changeBelowList,
   firstPriceBelowList,
   pricedWithoutRepairType,
 } from '@bolusi/modules/repair';
+
+import type { TenantDb } from '@bolusi/db-server';
 
 import type { InvariantCheck } from './conflict-detection.js';
 
@@ -32,27 +35,49 @@ export const REPAIR_BELOW_LIST: InvariantCheck = {
       : changeBelowList(db as unknown as RepairDb, op),
 };
 
+/** Whether no flag of `conflictKey` on this servisan still waits for an owner. */
+async function noneWaiting(db: TenantDb, conflictKey: string, entityId: string): Promise<boolean> {
+  const waiting = await db
+    .selectFrom('conflicts')
+    .select('id')
+    .where('conflictKey', '=', conflictKey)
+    .where('entityId', '=', entityId)
+    .where('status', 'in', ['detected', 'surfaced'])
+    .executeTakeFirst();
+  return waiting === undefined;
+}
+
 /**
- * `repair:no_repair_type`: a Selesai on a priced servisan with no repair type (owner decision
- * 2026-12-09). Repair types are optional, so the list's floor never judged its price; an owner checks
- * it. A servisan reopened and finished again while its flag still waits is not flagged twice.
+ * `repair:no_repair_type`: a priced servisan with no repair type finished (owner decision
+ * 2026-12-09), or a finished one given its first price. Repair types are optional, so the list's
+ * floor never judged its price; an owner checks it. A servisan reopened and finished again, or priced
+ * again, while its flag still waits is not flagged twice.
  */
 export const REPAIR_NO_REPAIR_TYPE: InvariantCheck = {
   name: 'repair:no_repair_type',
-  appliesTo: [REPAIR_OP.markedRepaired],
+  appliesTo: [REPAIR_OP.markedRepaired, REPAIR_OP.quoteChanged],
   conflictKey: REPAIR_CONFLICT_KEY.noRepairType,
   severity: 'significant',
-  fires: async (db, op) => {
-    if (!(await pricedWithoutRepairType(db as unknown as RepairDb, op))) return false;
-    const waiting = await db
-      .selectFrom('conflicts')
-      .select('id')
-      .where('conflictKey', '=', REPAIR_CONFLICT_KEY.noRepairType)
-      .where('entityId', '=', op.entityId)
-      .where('status', 'in', ['detected', 'surfaced'])
-      .executeTakeFirst();
-    return waiting === undefined;
-  },
+  fires: async (db, op) =>
+    (await pricedWithoutRepairType(db as unknown as RepairDb, op)) &&
+    noneWaiting(db, REPAIR_CONFLICT_KEY.noRepairType, op.entityId),
+};
+
+/**
+ * `repair:cancel_fee_low`: a cancel, or a change to its fee, charging less than the servisan should
+ * have cost while its record does not show that cut (repair rules.ts `cancelFeeUnflagged`): a store's
+ * fee recorded that these records do not give, or a finished servisan cancelled below its price. Not
+ * refused, since a phone without internet may honestly have known older fees; an owner checks it.
+ * One waiting flag per servisan.
+ */
+export const REPAIR_CANCEL_FEE_LOW: InvariantCheck = {
+  name: 'repair:cancel_fee_low',
+  appliesTo: [REPAIR_OP.ticketCancelled, REPAIR_OP.cancelFeeChanged],
+  conflictKey: REPAIR_CONFLICT_KEY.cancelFeeLow,
+  severity: 'significant',
+  fires: async (db, op) =>
+    (await cancelFeeUnflagged(db as unknown as RepairDb, op)) &&
+    noneWaiting(db, REPAIR_CONFLICT_KEY.cancelFeeLow, op.entityId),
 };
 
 /**

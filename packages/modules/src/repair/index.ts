@@ -13,6 +13,7 @@ export {
   accessoriesRemoved,
   changeBelowList,
   firstPriceBelowList,
+  cancelFeeUnflagged,
   pricedWithoutRepairType,
 } from './rules.js';
 export { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';

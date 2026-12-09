@@ -804,6 +804,50 @@ test('a Kiriman arrival from a sender with no cost yet is priced once the sender
   ]);
 });
 
+test('a Gudang Kiriman that arrived with no price takes the owner’s harga kirim, once', async () => {
+  const s = await store(7508);
+  await db
+    .updateTable('stores')
+    .set({ kind: 'warehouse' })
+    .where('id', '=', s.pc.storeId)
+    .execute();
+  const b = await storeB(s, 7508);
+  await s.pushPc([
+    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: id(0x60),
+      timestamp: T0 + 1,
+      payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
+    },
+  ]);
+  const { send, arrive } = sendAndArrive(s.pc.deviceId, b.storeId, s.pc.storeId, T0 + 3);
+  await s.pushPc(send);
+  await b.push(arrive);
+  expect(await costs(b.storeId)).toEqual([]);
+
+  const priced = (unitPrice: number, at: number): OpSpec => ({
+    type: 'inventory.transfer_priced',
+    entityType: 'inventory_transfer_price',
+    entityId: id(0x61),
+    timestamp: at,
+    payload: { itemId: SCREEN, unitPrice },
+  });
+  // The Gudang had no cost when it sent them: the owner's harga kirim prices what arrived.
+  await s.pushPc([priced(125_000, T0 + 1_000)]);
+  expect(await costs(b.storeId)).toEqual([
+    { movementId: id(0x64), unitCost: '125000', userId: SYSTEM_USER },
+  ]);
+  // Priced once: a later price is refused.
+  expect(await s.tryPc([priced(130_000, T0 + 2_000)])).toEqual([
+    expect.objectContaining({
+      status: 'rejected',
+      reason: 'inventory.refusal.priceAfterArrival',
+    }),
+  ]);
+});
+
 test('a bill that prices the sender’s delivery prices the Kiriman that took its parts on', async () => {
   const s = await store(7507);
   const b = await storeB(s, 7507);

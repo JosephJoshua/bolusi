@@ -7,7 +7,12 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { REPAIR_UNDO_GRACE_MS } from '../src/repair/constants.js';
 
-import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import {
+  intake,
+  openRepairHarness,
+  paidHandover,
+  type RepairHarness,
+} from './support/repair-harness.js';
 import { judgedStore } from './support/judged-store.js';
 
 const open: RepairHarness[] = [];
@@ -114,6 +119,48 @@ describe('taking back a slip', () => {
     expect(read.kind === 'found' && read.status.steps.map((s) => s.step)).toStrictEqual([
       'received',
     ]);
+  });
+
+  test('the customer’s page shows a phone whose handover was taken back as in the store', async () => {
+    const h = await harness(942);
+    const ticketId = await opened(h);
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(2)] }, h.technicianId);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.ownerId);
+    const { readCustomerStatus } = await import('../src/repair/customer-status.js');
+    const read = async () => {
+      const found = await readCustomerStatus(
+        h.db as never,
+        { tenantId: h.tenantId, storeId: h.storeId, ticketId },
+        'Toko',
+        h.now(),
+      );
+      if (found.kind !== 'found') throw new Error(found.kind);
+      return found.status;
+    };
+    const back = await read();
+    expect(back.status).toBe('repaired');
+    expect(back.steps.map((s) => s.step)).toStrictEqual(['received', 'in_repair', 'repaired']);
+    // The warranty has not started while the phone is in the store.
+    expect(back.returnedAt).toBeNull();
+
+    // Handed over again, it is out, its warranty from the first handover.
+    const first = (await ticketOf(h, ticketId)).returnedAt as number;
+    await h.run(
+      'returnDevice',
+      (await paidHandover(h, ticketId, {}, [3, 4])) as never,
+      h.cashierId,
+    );
+    const out = await read();
+    expect(out.status).toBe('returned');
+    expect(out.steps.map((s) => s.step)).toStrictEqual([
+      'received',
+      'in_repair',
+      'repaired',
+      'returned',
+    ]);
+    expect(out.returnedAt).toBe(first);
   });
 });
 

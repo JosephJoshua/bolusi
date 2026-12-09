@@ -94,7 +94,9 @@ export async function readCustomerStatus(
   if (ticket === undefined) return { kind: 'missing' };
 
   const repairTypes = JSON.parse(ticket.repairTypesJson) as RecordedRepairType[];
-  const returnedAt = numOrNull(ticket.returnedAt);
+  // A handover an owner took back leaves the first handover's time on the record (the warranty
+  // counts from it once the phone goes home again), but the phone is in the store.
+  const returnedAt = ticket.location === 'in_store' ? null : numOrNull(ticket.returnedAt);
   const endsAt = statusPageEndsAt(repairTypes, returnedAt);
   if (endsAt !== null && now > endsAt) return { kind: 'ended' };
 
@@ -129,6 +131,13 @@ export async function readCustomerStatus(
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
       .flatMap((event) => (JSON.parse(event.detailJson) as { undoes: string[] }).undoes),
   );
+  // A handover an owner took back: the phone never left, so its step goes too. Each undo takes back
+  // one handover, whatever order they fold in (applier.ts `settleHandover`): the latest ones.
+  const handovers = events.filter((event) => event.kind === REPAIR_OP.deviceReturned);
+  const reversals = events.filter((event) => event.kind === REPAIR_OP.handoverReversed).length;
+  for (const handover of handovers.slice(Math.max(0, handovers.length - reversals))) {
+    undone.add(handover.id);
+  }
   const steps: { step: RepairStatusStep; at: number }[] = [];
   for (const event of events) {
     if (undone.has(event.id)) continue;

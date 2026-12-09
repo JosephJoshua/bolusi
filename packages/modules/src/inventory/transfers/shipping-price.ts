@@ -4,8 +4,9 @@
 // kept at the Gudang and read with "Lihat harga beli" there, so other stores never see the Gudang's
 // own cost or margin; the receiving store sees only the harga kirim, as its buy price.
 //
-// The server prices an arrival with it (sources.ts `arrivalCost`). An owner's line price is set only
-// while none of that part has arrived, so an arrival is priced once, at the price that stood.
+// The server prices an arrival with it (sources.ts `arrivalCost`). An owner's line price is set while
+// none of that part has arrived, or once it arrived with no price (the Gudang had no cost for it when
+// it was sent), which the server then prices it at: an arrival is priced once.
 import { z } from 'zod';
 
 import type {
@@ -145,7 +146,8 @@ export const markupSetRule: Rule = async (op, { db }) => {
 
 /**
  * A line price is for a part on a Kiriman this store sent, not cancelled, while none of that part
- * has arrived: an arrival is priced once, by the server, at the price that stood.
+ * has arrived, or while what arrived has no price: an arrival is priced once, by the server, at the
+ * price that stood. The arrivals' prices are judged where they are held (the server).
  */
 export const transferPricedRule: Rule = async (op, { db }) => {
   const state = await loadTransferState(db, op.tenantId, op.entityId);
@@ -166,13 +168,50 @@ export const transferPricedRule: Rule = async (op, { db }) => {
       details: { field: 'itemId', issue: `${itemId} is not on the transfer` },
     });
   }
-  if (line.arrived > 0) {
+  if (line.arrived > 0 && (await arrivalPriced(db, op.tenantId, state.id, itemId))) {
     throw refuse('priceAfterArrival', {
       code: 'VALIDATION_FAILED',
       details: { field: 'itemId', issue: 'already arrived' },
     });
   }
 };
+
+/** Some of this part arrived on the Kiriman with a price: one stood, or a person gave one. */
+async function arrivalPriced(
+  db: Parameters<Rule>[1]['db'],
+  tenantId: string,
+  transferId: string,
+  itemId: string,
+): Promise<boolean> {
+  const set = await db
+    .selectFrom('inventoryTransferPrices')
+    .select('itemId')
+    .where('tenantId', '=', tenantId)
+    .where('transferId', '=', transferId)
+    .where('itemId', '=', itemId)
+    .executeTakeFirst();
+  if (set !== undefined) return true;
+  const priced = await db
+    .selectFrom('inventoryTransferArrivals as a')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'a.id')
+        .onRef('m.storeId', '=', 'a.storeId')
+        .onRef('m.tenantId', '=', 'a.tenantId')
+        .on('m.useKind', '=', 'transfer_arrival')
+        .on('m.kind', '=', 'received'),
+    )
+    .innerJoin('inventoryCosts as c', (join) =>
+      join.onRef('c.movementId', '=', 'm.id').onRef('c.tenantId', '=', 'm.tenantId'),
+    )
+    .select('m.id')
+    .where('a.tenantId', '=', tenantId)
+    .where('a.transferId', '=', transferId)
+    .where('a.voidedAt', 'is', null)
+    .where('m.itemId', '=', itemId)
+    .executeTakeFirst();
+  return priced !== undefined;
+}
 
 const P = INVENTORY_PERMISSION;
 /** Harga kirim is a Gudang's: a shop's Kiriman come in at its average. */

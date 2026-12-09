@@ -1032,6 +1032,36 @@ describe('the drawer', () => {
       });
     });
 
+    test('a blind count with a note is still a check: its counter’s next count follows it', async () => {
+      h = await openRepairHarness(9625);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      // A note typed before saving does not make the count final for whoever counts blind.
+      const { entryId: noted } = (await h.money(
+        'countCash',
+        { counted: 0, note: 'Hitung dulu' },
+        h.cashierId,
+      )) as { entryId: string };
+      await expectRefused(
+        h.money('countCash', { counted: 100_000, note: 'Pas' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkSkipped',
+      );
+      // Followed, it keeps its figure for the owner.
+      await h.money(
+        'countCash',
+        { counted: 100_000, firstCounted: 0, checkedCount: noted, note: '' },
+        h.cashierId,
+      );
+      const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+      expect(counts[0]).toMatchObject({ firstCounted: 0, checkedCount: noted });
+      // Someone who sees the drawer's figure says why up front: their next count is free.
+      await h.money('countCash', { counted: 90_000, note: 'Kurang' }, h.managerId);
+      await h.money('countCash', { counted: 100_000, note: '' }, h.managerId);
+      // A Kasir's noted count leaves a colleague who sees the figure free to count, as before.
+      await h.money('countCash', { counted: 90_000, note: 'Kurang' }, h.cashierId);
+      await h.money('countCash', { counted: 100_000, note: '' }, h.managerId);
+    });
+
     test('a check that came out right, settled, or from an earlier store day leaves the next count free', async () => {
       h = await openRepairHarness(9624);
       await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
@@ -1052,14 +1082,15 @@ describe('the drawer', () => {
   test('only the latest count is settled: a later count finds the same difference again', async () => {
     h = await openRepairHarness(511);
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
-    const count = async (counted: number) =>
+    const count = async (counted: number, userId: string) =>
       (
-        (await h!.money('countCash', { counted, note: 'Kurang' }, h!.cashierId)) as {
+        (await h!.money('countCash', { counted, note: 'Kurang' }, userId)) as {
           entryId: string;
         }
       ).entryId;
-    const first = await count(90_000);
-    const second = await count(90_000);
+    // The Kasir counts blind; the Manajer, who sees the drawer's figure, counts it again.
+    const first = await count(90_000, h.cashierId);
+    const second = await count(90_000, h.managerId);
     const drawer = (await h.moneyQuery('cashDrawer', {}, h.cashierId)).rows[0];
     // The same 10.000, found twice.
     expect(drawer.counts.map((c: { difference: number }) => c.difference)).toEqual([
