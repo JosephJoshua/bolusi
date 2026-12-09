@@ -32,6 +32,7 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.serviceRevenue]: 'revenue',
   [SYSTEM_ACCOUNT.cancelFeeRevenue]: 'revenue',
   [SYSTEM_ACCOUNT.keptDepositRevenue]: 'revenue',
+  [SYSTEM_ACCOUNT.salesRevenue]: 'revenue',
   // Discounts and write-offs after a charge lower what came in.
   [SYSTEM_ACCOUNT.revenueAdjustment]: 'revenue',
   [SYSTEM_ACCOUNT.otherIncome]: 'otherIncome',
