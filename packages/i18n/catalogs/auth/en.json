@@ -723,7 +723,8 @@
         "used": "Spare parts used",
         "stock": "Parts in stock",
         "low": "Parts running low",
-        "unpriced": "Parts without a buy price"
+        "unpriced": "Parts without a buy price",
+        "owedToGudang": "Stores owe this Gudang"
       },
       "purchasing": {
         "bought": "Supplier bills",
