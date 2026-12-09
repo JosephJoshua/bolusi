@@ -149,6 +149,147 @@ function moneyTables(scale: number): ReportTable[] {
   ];
 }
 
+/** Rows of sold pieces, money taken and cost: profit and margin follow, and a total of them all. */
+function soldTable(
+  id: 'items' | 'categories' | 'technicians',
+  label: 'item' | 'category' | 'technician',
+  scale: number,
+  lines: readonly (readonly [
+    string,
+    string,
+    number,
+    number,
+    number | null,
+    number,
+    number,
+    number | null,
+    ReportTerm?,
+  ])[],
+  extra?: 'cancelled',
+): ReportTable {
+  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
+  const c = (n: number) => Math.round(n * scale);
+  const figures = (count: number, income: number, cost: number | null) => {
+    const profit = cost === null ? null : income - cost;
+    const margin = profit === null || income === 0 ? null : Math.round((profit * 1000) / income);
+    return [count, income, cost, profit, margin];
+  };
+  const rows = lines.map(
+    ([key, name, count, income, cost, beforeCount, beforeIncome, beforeCost, term]) =>
+      row(
+        key,
+        name,
+        [
+          ...figures(c(count), r(income), cost === null ? null : r(cost)),
+          ...(extra ? [count % 3] : []),
+        ],
+        [
+          ...figures(c(beforeCount), r(beforeIncome), beforeCost === null ? null : r(beforeCost)),
+          ...(extra ? [beforeCount % 4] : []),
+        ],
+        term,
+      ),
+  );
+  const sum = (pick: 'values' | 'before') => {
+    // A part with no price yet leaves the total's cost and profit unknown, as the server does.
+    const priced = rows.every((one) => one[pick][2] !== null);
+    const add = (i: number) => rows.reduce((total, one) => total + (one[pick][i] ?? 0), 0);
+    const income = add(1);
+    const profit = add(3);
+    return [
+      add(0),
+      income,
+      priced ? add(2) : null,
+      priced ? profit : null,
+      !priced || income === 0 ? null : Math.round((profit * 1000) / income),
+      ...(extra ? [add(5)] : []),
+    ];
+  };
+  return {
+    id,
+    columns: [
+      { id: label, unit: 'text', compares: false },
+      { id: id === 'technicians' ? 'returned' : 'sold', unit: 'count', compares: true },
+      { id: 'income', unit: 'rupiah', compares: true },
+      { id: 'cost', unit: 'rupiah', compares: true },
+      { id: 'profit', unit: 'rupiah', compares: true },
+      { id: 'margin', unit: 'permille', compares: true },
+      ...(extra ? [{ id: extra, unit: 'count' as const, compares: true }] : []),
+    ],
+    rows,
+    total: row('', 'Total', sum('values'), sum('before'), 'total'),
+    snapshot: false,
+  };
+}
+
+function salesTables(scale: number): ReportTable[] {
+  return [
+    soldTable('items', 'item', scale, [
+      ['i1', 'Tempered glass 9D Samsung A15', 148, 5_180_000, 1_480_000, 131, 4_585_000, 1_310_000],
+      [
+        'i2',
+        'Charger Vivo 33W Flash Charge Original',
+        37,
+        4_440_000,
+        2_960_000,
+        41,
+        4_920_000,
+        3_280_000,
+      ],
+      ['i3', 'Case silikon iPhone 13 bening', 64, 3_200_000, 1_280_000, 52, 2_600_000, 1_040_000],
+      ['i4', 'Kabel data Type-C 1 m', 58, 2_320_000, 870_000, 66, 2_640_000, 990_000],
+      ['i5', 'Earphone Oppo MH151', 21, 1_470_000, 840_000, 19, 1_330_000, 760_000],
+      ['others', 'others', 96, 3_850_000, 1_920_000, 88, 3_520_000, 1_760_000, 'others'],
+    ]),
+    soldTable('categories', 'category', scale, [
+      ['c1', 'Pelindung layar', 148, 5_180_000, 1_480_000, 131, 4_585_000, 1_310_000],
+      ['c2', 'Charger dan kabel', 95, 6_760_000, 3_830_000, 107, 7_560_000, 4_270_000],
+      ['c3', 'Case', 64, 3_200_000, 1_280_000, 52, 2_600_000, 1_040_000],
+      ['c4', 'Audio', 21, 1_470_000, 840_000, 19, 1_330_000, 760_000],
+      ['none', 'none', 96, 3_850_000, 1_920_000, 88, 3_520_000, 1_760_000, 'noCategory'],
+    ]),
+  ];
+}
+
+function repairTables(scale: number): ReportTable[] {
+  const c = (n: number) => Math.round(n * scale);
+  const types = [
+    ['lcd', 'Ganti LCD', 96, 88],
+    ['battery', 'Ganti baterai', 61, 70],
+    ['port', 'Ganti konektor cas', 38, 35],
+    ['software', 'Instal ulang', 33, 29],
+    ['water', 'Servis kena air', 12, 9],
+  ] as const;
+  const returned = 212;
+  const share = (n: number) => Math.round((n * 1000) / returned);
+  return [
+    soldTable(
+      'technicians',
+      'technician',
+      scale,
+      [
+        ['t1', 'Yohanis Wenda', 88, 21_340_000, 7_920_000, 81, 19_200_000, 7_350_000],
+        ['t2', 'Ferdinand Rumbiak', 74, 17_050_000, 6_110_000, 70, 16_400_000, 6_020_000],
+        ['t3', 'Agustina Mansawan', 50, 10_820_000, 3_870_000, 47, 11_200_000, 4_100_000],
+      ],
+      'cancelled',
+    ),
+    {
+      id: 'repairTypes',
+      columns: [
+        { id: 'repairType', unit: 'text', compares: false },
+        { id: 'returned', unit: 'count', compares: true },
+        { id: 'share', unit: 'permille', compares: true },
+      ],
+      rows: types.map(([key, name, now, before]) =>
+        row(key, name, [c(now), share(now)], [c(before), share(before)]),
+      ),
+      total: null,
+      snapshot: false,
+    },
+  ];
+}
+
 /** A demo report as the server would answer it, for every store or one. */
 export function demoReport(
   report: ReportId,
@@ -170,6 +311,13 @@ export function demoReport(
       .filter((store) => stores.includes(store))
       .sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tables: report === 'stores' ? [storesTable(stores, days / 30)] : moneyTables(scale),
+    tables:
+      report === 'stores'
+        ? [storesTable(stores, days / 30)]
+        : report === 'sales'
+          ? salesTables(scale)
+          : report === 'repairs'
+            ? repairTables(scale)
+            : moneyTables(scale),
   };
 }

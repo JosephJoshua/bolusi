@@ -927,14 +927,19 @@
   },
   "reports": {
     "title": "Laporan",
+    "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
     "tab": {
       "stores": "Toko",
-      "money": "Uang"
+      "money": "Uang",
+      "sales": "Penjualan",
+      "repairs": "Servisan"
     },
     "summary": "Ringkasan",
     "report": {
       "stores": "Perbandingan toko",
-      "money": "Uang"
+      "money": "Uang",
+      "sales": "Penjualan",
+      "repairs": "Servisan"
     },
     "period": {
       "thisMonth": "Bulan ini",
@@ -968,13 +973,24 @@
       "notDue": "Belum jatuh tempo",
       "late30": "Telat 1–30 hari",
       "late60": "Telat 31–60 hari",
-      "lateMore": "Telat > 60 hari"
+      "lateMore": "Telat > 60 hari",
+      "item": "Barang",
+      "category": "Kategori",
+      "sold": "Terjual",
+      "cost": "Modal",
+      "technician": "Teknisi",
+      "repairType": "Jenis servis",
+      "cancelled": "Batal"
     },
     "table": {
       "stores": "Per toko",
       "methods": "Cara pelanggan membayar",
       "owed": "Bayar nanti yang belum lunas",
-      "suppliers": "Utang ke supplier"
+      "suppliers": "Utang ke supplier",
+      "items": "Per barang",
+      "categories": "Per kategori",
+      "technicians": "Per teknisi",
+      "repairTypes": "Per jenis servis"
     },
     "row": {
       "total": "Total",
@@ -989,7 +1005,10 @@
         "upTo60": "31–60 hari",
         "upTo90": "61–90 hari",
         "over90": "> 90 hari"
-      }
+      },
+      "others": "Barang lainnya",
+      "noTechnician": "Belum ada teknisi",
+      "noCategory": "Tanpa kategori"
     },
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
