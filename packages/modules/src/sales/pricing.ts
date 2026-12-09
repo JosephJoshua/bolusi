@@ -19,25 +19,37 @@ export interface ResolvedPrices {
   readonly list: ReadonlyMap<string, number>;
   /** `item:category` to this store's own price. */
   readonly store: ReadonlyMap<string, number>;
-  /** The latest time any of these prices was set. */
-  readonly lastSetAt: number;
 }
 
 export function priceKey(itemId: string, categoryId: string): string {
   return `${itemId}:${categoryId}`;
 }
 
-/** Every price row that bears on `itemIds` here: their own and their products'. */
+/** Each price's history in order, folded to what stood at the end: a null clears it. */
+function foldHistory(
+  rows: readonly { itemId: string; categoryId: string; price: number | null }[],
+): Map<string, number> {
+  const prices = new Map<string, number>();
+  for (const row of rows) {
+    const key = priceKey(row.itemId, row.categoryId);
+    if (row.price === null) prices.delete(key);
+    else prices.set(key, Number(row.price));
+  }
+  return prices;
+}
+
+/**
+ * Every price that bears on `itemIds` here: their own and their products'. Now, or as they stood
+ * at `at` (ms), from the history of every price set.
+ */
 export async function loadPrices(
   db: ReadonlyProjectionDb<SalesDatabase>,
   scope: PriceScope,
   itemIds: readonly string[],
+  at?: number,
 ): Promise<ResolvedPrices> {
   const productOf = new Map<string, string>();
-  const list = new Map<string, number>();
-  const store = new Map<string, number>();
-  let lastSetAt = 0;
-  if (itemIds.length === 0) return { productOf, list, store, lastSetAt };
+  if (itemIds.length === 0) return { productOf, list: new Map(), store: new Map() };
   for (const row of await db
     .selectFrom('inventoryItems')
     .select(['id', 'productId'])
@@ -48,28 +60,57 @@ export async function loadPrices(
     productOf.set(row.id, row.productId!);
   }
   const priced = [...new Set([...itemIds, ...productOf.values()])];
+  if (at !== undefined) {
+    const list = foldHistory(
+      await db
+        .selectFrom('salesPriceHistory')
+        .select(['itemId', 'categoryId', 'price'])
+        .where('tenantId', '=', scope.tenantId)
+        .where('itemId', 'in', priced)
+        .where('setAt', '<=', at)
+        .orderBy('setAt')
+        .orderBy('id')
+        .execute(),
+    );
+    const store =
+      scope.storeId === null
+        ? new Map<string, number>()
+        : foldHistory(
+            await db
+              .selectFrom('salesStorePriceHistory')
+              .select(['itemId', 'categoryId', 'price'])
+              .where('tenantId', '=', scope.tenantId)
+              .where('storeId', '=', scope.storeId)
+              .where('itemId', 'in', priced)
+              .where('setAt', '<=', at)
+              .orderBy('setAt')
+              .orderBy('id')
+              .execute(),
+          );
+    return { productOf, list, store };
+  }
+  const list = new Map<string, number>();
+  const store = new Map<string, number>();
   for (const row of await db
     .selectFrom('salesPrices')
-    .select(['itemId', 'categoryId', 'price', 'setAt'])
+    .select(['itemId', 'categoryId', 'price'])
     .where('tenantId', '=', scope.tenantId)
     .where('itemId', 'in', priced)
     .execute()) {
     list.set(priceKey(row.itemId, row.categoryId), Number(row.price));
-    lastSetAt = Math.max(lastSetAt, Number(row.setAt));
   }
   if (scope.storeId !== null) {
     for (const row of await db
       .selectFrom('salesStorePrices')
-      .select(['itemId', 'categoryId', 'price', 'setAt'])
+      .select(['itemId', 'categoryId', 'price'])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .where('itemId', 'in', priced)
       .execute()) {
       store.set(priceKey(row.itemId, row.categoryId), Number(row.price));
-      lastSetAt = Math.max(lastSetAt, Number(row.setAt));
     }
   }
-  return { productOf, list, store, lastSetAt };
+  return { productOf, list, store };
 }
 
 /** This item's own price in a category here (store over list, option over product), or null. */
