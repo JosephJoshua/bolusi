@@ -1101,6 +1101,7 @@ export function TicketPane({
         return (
           <CancelDialog
             {...common}
+            outcome={row.outcome}
             workStarted={row.workStarted}
             price={row.quoteTotal}
             claimOf={row.claimOfTicketId}

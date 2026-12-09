@@ -409,6 +409,7 @@ export function TicketDetail({
       return (
         <CancelStep
           {...stepProps}
+          outcome={ticket?.outcome ?? 'received'}
           workStarted={ticket?.workStarted ?? false}
           price={ticket?.quoteTotal ?? 0}
           claimOf={ticket?.claimOfTicketId ?? null}

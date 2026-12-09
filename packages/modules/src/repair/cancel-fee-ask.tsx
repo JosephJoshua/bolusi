@@ -12,16 +12,21 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { ta } from '../approvals/i18n.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
-import { askedBecauseKey, discountsStanding } from './flows.js';
+import { askedBecauseKey, discountsStanding, reopenTarget } from './flows.js';
 import { tn } from './i18n.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
-import { cancelDrop, standardCancelFee, type TicketDetailRow } from './queries.js';
+import {
+  cancelDrop,
+  standardCancelFee,
+  type CancelBasis,
+  type TicketDetailRow,
+} from './queries.js';
 import { useActionRunner } from '../screen-kit/index.js';
 import { useCancelFees, useRepairQuery, useRepairRuntime } from './runtime.js';
 
 export type CancelFeeTicket = Pick<
   TicketDetailRow,
-  'id' | 'workStarted' | 'claimOfTicketId' | 'quoteLines' | 'quoteTotal'
+  'id' | 'workStarted' | 'claimOfTicketId' | 'quoteLines' | 'quoteTotal' | 'events'
 >;
 
 /** Where a fee change stands against a limit, from what the servisan's money says now. */
@@ -41,7 +46,7 @@ export interface CancelFeeRequest {
 /**
  * The request a limited role sends instead of changing the fee to `fee`, or null when the change
  * is theirs to make. `cancelLimit` and `refundLimit` are the person's limits (null: not limited),
- * `standard` the store's fee for this servisan now.
+ * `basis` what the fee counts from (the store's fee now, or a repaired phone's price).
  */
 export function cancelFeeRequest(
   ticket: CancelFeeTicket,
@@ -49,11 +54,11 @@ export function cancelFeeRequest(
   current: number,
   fee: number,
   limits: { readonly cancel: number | null; readonly refund: number | null },
-  standard: number,
+  basis: CancelBasis,
 ): CancelFeeRequest | null {
   if (fee >= current) return null;
   if (money.charged === 0) {
-    const counted = cancelDrop(standard, fee, discountsStanding(ticket.quoteLines));
+    const counted = cancelDrop(basis, fee, discountsStanding(ticket.quoteLines));
     return limits.cancel !== null && counted > limits.cancel
       ? { kind: REPAIR_APPROVAL_KIND.cancelFee, input: { ticketId: ticket.id, fee } }
       : null;
@@ -104,7 +109,11 @@ export function useCancelFeeAsk(
             cancel: runtime.limitOf(REPAIR_PERMISSION.cancel),
             refund: runtime.limitOf(MONEY_PERMISSION.refund),
           },
-          fees.status === 'ready' ? standardCancelFee(ticket, fees.data) : 0,
+          {
+            standard: fees.status === 'ready' ? standardCancelFee(ticket, fees.data) : 0,
+            cancelledFrom: reopenTarget(ticket),
+            quoteTotal: ticket.quoteTotal,
+          },
         );
   return {
     asking: request !== null,

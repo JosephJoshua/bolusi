@@ -1095,7 +1095,8 @@ describe('cancelling (owners; the counter asks)', () => {
     const [request] = (
       await h.approvalsQuery('approvalRequests', { targetId: ticketId }, h.cashierId)
     ).rows;
-    expect(request).toMatchObject({ status: 'waiting', amount: 30_000 });
+    // A repaired phone's cancel is measured from its price: Rp 750.000 less the Rp 20.000 fee.
+    expect(request).toMatchObject({ status: 'waiting', amount: 730_000 });
     expect(counter.query(`repair.ticket.approvals.${request!.id}`)).not.toBeNull();
     // The record says the cancel waits; the counter cannot answer it, so its work goes on below.
     expect(text(counter, 'repair.ticket.cancelWaiting')).toBe(tn('repair.approval.cancelWaiting'));

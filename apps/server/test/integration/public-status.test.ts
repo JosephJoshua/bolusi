@@ -21,7 +21,7 @@ import { serverCryptoPort } from '../../src/oplog/crypto.js';
 import { processPushBatch } from '../../src/oplog/pipeline.js';
 import { InMemoryRateLimitStore } from '../../src/middleware/rate-limit.js';
 import { PUBLIC_STATUS_IP_PER_MINUTE } from '../../src/routes/public-status.js';
-import { grantRole, seedWorld } from './oplog/helpers.js';
+import { grantRole, provenIdentity, seedWorld } from './oplog/helpers.js';
 import { readError } from '../helpers/http.js';
 
 const NOW = 1_726_100_000_000;
@@ -94,6 +94,16 @@ function app(now = NOW, perIpStore = new InMemoryRateLimitStore()) {
   });
 }
 
+/** An op on the servisan `ticket`. */
+const onTicketOf =
+  (ticket: string) =>
+  (type: string, payload: Record<string, unknown>): OpSpec => ({
+    type,
+    entityType: 'repair_ticket',
+    entityId: ticket,
+    payload,
+  });
+
 /**
  * A servisan taken in with a DP and a status link, started, with a price change waiting: the world,
  * its link code, and what the server said to the link op. `claim` pushes that code for the link
@@ -102,6 +112,11 @@ function app(now = NOW, perIpStore = new InMemoryRateLimitStore()) {
 async function pushServisan(
   seed: number,
   claim?: string,
+  more: (at: {
+    onTicket: ReturnType<typeof onTicketOf>;
+    document: object;
+    id: (n: number) => string;
+  }) => OpSpec[] = () => [],
 ): Promise<{ world: ChainWorld; code: string; linkStatus: string }> {
   const id = idsOf(seed);
   const world = makeWorld(seed, serverCryptoPort);
@@ -129,12 +144,7 @@ async function pushServisan(
   const owner = { tenantId: world.tenantId, storeId: world.storeId, ticketId: ticket };
   const code = statusCodeFor(owner, NONCE, (data) => serverCryptoPort.sha256(data));
   const ticketNumber = formatTicketNumber(world.deviceId, 1);
-  const onTicket = (type: string, payload: Record<string, unknown>): OpSpec => ({
-    type,
-    entityType: 'repair_ticket',
-    entityId: ticket,
-    payload,
-  });
+  const onTicket = onTicketOf(ticket);
   const specs: OpSpec[] = [
     {
       type: 'repair.store_print_settings_changed',
@@ -211,6 +221,11 @@ async function pushServisan(
       amount: 250_000,
       reason: 'Baterai kembung',
     }),
+    ...more({
+      onTicket,
+      document: { kind: 'repair.ticket', id: ticket, label: ticketNumber },
+      id,
+    }),
   ];
   const ops = [builder.genesis(), ...specs.map((spec) => builder.append(spec))];
   const deps = resolveDeps({ forTenant: appForTenant, now: () => NOW });
@@ -223,7 +238,8 @@ async function pushServisan(
       registry: deps.opRegistry,
       projections: deps.projections,
     },
-    { deviceId: world.deviceId, tenantId: world.tenantId },
+    // Proven on a shared device, so a decision among `more` (a cancel) is taken as the owner's.
+    await provenIdentity(db, world),
     ops,
   );
   const linkAt = specs.findIndex((spec) => spec.type === 'repair.status_link_made') + 1;
@@ -268,6 +284,33 @@ test('a link code shows the customer their servisan, without a token', async () 
   for (const secret of ['Yohanis', '081234567890', '987654', 'Pelanggan minta', 'kembung']) {
     expect(text).not.toContain(secret);
   }
+});
+
+test('what an owner took off the bill is off what the page says is left to pay', async () => {
+  const { code } = await pushServisan(4111, undefined, ({ onTicket, document, id }) => [
+    {
+      ...onTicket('repair.ticket_cancelled', { reason: 'Batal', fee: 200_000, standardFee: 0 }),
+      schemaVersion: 2,
+    },
+    {
+      type: 'money.charge_recorded',
+      entityType: 'money_entry',
+      entityId: id(0x401),
+      payload: { document, amount: 200_000, account: 'cancel_fee_revenue' },
+    },
+    {
+      type: 'money.charge_reduced',
+      entityType: 'money_entry',
+      entityId: id(0x402),
+      payload: { document, amount: 50_000, reason: 'Pelanggan tetap' },
+    },
+  ]);
+
+  const res = await app().request(`${BASE}/${code}`);
+
+  expect(res.status).toBe(200);
+  const status = zPublicRepairStatus.parse(await res.json());
+  expect(status).toMatchObject({ status: 'cancelled', money: { total: 150_000, paid: 100_000 } });
 });
 
 test('a code typed from paper is read the way Crockford base32 allows', async () => {

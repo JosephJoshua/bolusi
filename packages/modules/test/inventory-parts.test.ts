@@ -531,6 +531,49 @@ describe('the parts list and counts', () => {
     }
   });
 
+  test('a part taken after Buka lagi stands once the servisan moved on; one after HP hilang does not', async () => {
+    const h = await harness(6315);
+    const lcd = await addItem(h, 'LCD', 5);
+    const s = await inWork(h);
+    await h.run('cancelTicket', { ticketId: s.ticketId, reason: 'Batal', fee: 0 }, h.storeOwnerId);
+    await h.run('reopenCancelled', { ticketId: s.ticketId }, h.storeOwnerId);
+    await h.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, h.technicianId);
+    const [take] = (await h.ownOps()).slice(-1);
+    await h.run(
+      'markRepaired',
+      { ticketId: s.ticketId, afterPhotos: [h.photo(2)] },
+      h.technicianId,
+    );
+    // The same take, as a second part a phone took then and synced only now.
+    const again = (n: number, change: object = {}) =>
+      ({
+        ...take!,
+        entityId: `0b5e0f2a-6c1d-4e7b-9a3f-2d8c4b6e1d0${String(n)}`,
+        ...change,
+      }) as never;
+    // Its technician holds no correction: only the reopened work makes the take stand.
+    const staff = {
+      holdsPermission: (_userId: string, permissionId: string) =>
+        Promise.resolve(permissionId !== 'inventory.correct_use'),
+    };
+    await expect(h.checkRule(again(1), undefined, staff)).resolves.toBeUndefined();
+
+    const lost = await inWork(h);
+    await h.run('markDeviceLost', { ticketId: lost.ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    await expectRefused(
+      h.checkRule(
+        again(2, {
+          timestamp: Number.MAX_SAFE_INTEGER,
+          payload: { ...(take!.payload as object), use: lost.use },
+        }),
+        undefined,
+        staff,
+      ),
+      'INVALID_TRANSITION',
+      'repair.refusal.partsNotInWork',
+    );
+  });
+
   test('of two counts made offline, the later one stands', async () => {
     const { early, late, lcd, sync, both } = await twoPhones(6307);
     await early.runInventory(

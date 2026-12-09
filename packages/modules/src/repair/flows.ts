@@ -842,7 +842,8 @@ export function ticketMoneyTarget(
 }
 
 /**
- * What may be done with a servisan's money once the phone went home (refund.tsx has the details):
+ * What may be done with a servisan's money once the phone went home or was lost (refund.tsx has the
+ * details):
  * give back an overpayment (the counter) or any of what was paid (an owner), and an owner lowers
  * what is still owed.
  *
@@ -857,10 +858,12 @@ export function ticketMoneyActions(
   >,
   hasPermission: (permission: string) => boolean,
 ): { readonly refund: 'due' | 'correction' | null; readonly reduce: boolean } {
-  if (ticket.location !== 'returned') return { refund: null, reduce: false };
+  const lost = ticket.location === 'lost';
+  if (ticket.location !== 'returned' && !lost) return { refund: null, reduce: false };
   const owner = hasPermission(MONEY_PERMISSION.refund);
   const paid = ticket.downPayment ?? 0;
-  const owed = amountOwed(ticket) - paid;
+  // A lost phone (HP hilang) is charged nothing: everything paid on it goes back.
+  const owed = (lost ? 0 : amountOwed(ticket)) - paid;
   // Money going back is the counter's command, so even an owner needs `receive` (manifest.ts).
   const mayRefund = hasPermission(MONEY_PERMISSION.receive);
   return {

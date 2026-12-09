@@ -35,12 +35,20 @@ const WORK_STATE_EVENTS = [
   REPAIR_OP.deviceReturned,
   REPAIR_OP.handoverReversed,
   REPAIR_OP.changeReverted,
+  REPAIR_OP.ticketReopened,
+  REPAIR_OP.deviceLost,
 ];
+
+/** Entries that write the outcome they returned the servisan to in their detail. */
+const OUTCOME_IN_DETAIL: ReadonlySet<string> = new Set([
+  REPAIR_OP.changeReverted,
+  REPAIR_OP.ticketReopened,
+]);
 
 /**
  * Whether the servisan was in work at `at` by its history: the last entry at or before it that moved
- * it into or out of work started or paused the work (or undid a slip back to that). Only asked when
- * it is not in work now, so whatever took it out came later.
+ * it into or out of work started or paused the work (or undid a slip, or reopened a cancel, back to
+ * that). HP hilang ends it. Only asked when it is not in work now, so whatever took it out came later.
  */
 async function inWorkAt(
   db: Kysely<RepairDatabase>,
@@ -60,7 +68,7 @@ async function inWorkAt(
     .executeTakeFirst();
   if (last === undefined) return false;
   if (last.kind === REPAIR_OP.workStarted || last.kind === REPAIR_OP.workPaused) return true;
-  if (last.kind !== REPAIR_OP.changeReverted) return false;
+  if (!OUTCOME_IN_DETAIL.has(last.kind)) return false;
   const outcome = (JSON.parse(last.detailJson) as { outcome?: unknown }).outcome;
   return outcome === 'in_repair' || outcome === 'waiting_for_parts';
 }
