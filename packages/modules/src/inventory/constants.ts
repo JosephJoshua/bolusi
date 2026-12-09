@@ -31,6 +31,16 @@ export const INVENTORY_COST_ENTITY = 'inventory_cost' as const;
  * has its own row, so a re-fold of the item's minimums replays every store's.
  */
 export const INVENTORY_MINIMUM_ENTITY = 'inventory_minimum' as const;
+/**
+ * A Gudang's harga kirim markup for one category (owner decision 2026-12-09). The entity id is the
+ * category's id; each Gudang has its own row.
+ */
+export const INVENTORY_MARKUP_ENTITY = 'inventory_markup' as const;
+/**
+ * An owner's harga kirim for parts on one Kiriman from a Gudang, in place of the markup. The entity
+ * id is the transfer's id; each part has its own row.
+ */
+export const INVENTORY_TRANSFER_PRICE_ENTITY = 'inventory_transfer_price' as const;
 /** One stock opname: a store (or some of its categories) counted in one go (opname/). */
 export const INVENTORY_OPNAME_ENTITY = 'inventory_opname' as const;
 /** One count sheet printed for an opname, to count on paper and type in later. */
@@ -56,7 +66,20 @@ export const INVENTORY_TABLE = {
   opnameSheets: 'inventory_opname_sheets',
   opnameCounts: 'inventory_opname_counts',
   minimums: 'inventory_minimums',
+  markups: 'inventory_markups',
+  transferPrices: 'inventory_transfer_prices',
 } as const;
+
+/**
+ * Harga kirim (owner decision 2026-12-09): what a store pays a Gudang for a part, the Gudang's
+ * average cost when it sent the part plus the markup of the part's category, whole percent.
+ */
+export const MAX_MARKUP_PERCENT = 500;
+
+/** A piece's harga kirim at `percent` markup over `averageCost`, to the rupiah. */
+export function shippingPrice(averageCost: number, percent: number): number {
+  return Math.round((averageCost * (100 + percent)) / 100);
+}
 
 /**
  * A part runs low below its minimum stock: the owner's number for this store, else what Bolusi
@@ -134,6 +157,10 @@ export const INVENTORY_OP = {
   opnameStockAdjusted: 'inventory.opname_stock_adjusted',
   /** The owner set this store's minimum stock of a part, or put it back to the suggested one. */
   minimumSet: 'inventory.minimum_set',
+  /** The Gudang's harga kirim markup for a category, or none (owners). */
+  markupSet: 'inventory.markup_set',
+  /** An owner's harga kirim for a part on a Kiriman from a Gudang, or none for the markup's. */
+  transferPriced: 'inventory.transfer_priced',
   /** An owner voided a Kiriman arrival recorded by mistake (owners). */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
   /** A voided delivery's or arrival's parts taken back out of stock, one part per op. */
@@ -187,6 +214,11 @@ export const INVENTORY_PERMISSION = {
    * loss limit, counted at average cost.
    */
   approveOpname: 'inventory.approve_opname',
+  /**
+   * "Atur harga kirim": a Gudang's markup per category and a Kiriman's price per part, what the
+   * stores it sends to pay for them (owners).
+   */
+  setShippingPrice: 'inventory.set_shipping_price',
   /**
    * "Batalkan penerimaan barang": void a supplier delivery or Kiriman arrival recorded by mistake,
    * taking its parts back out of stock (owners).

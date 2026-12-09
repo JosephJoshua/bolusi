@@ -64,6 +64,8 @@ export const ICON_GLYPHS = Object.freeze({
    *  without a label). A cog, so a user stranded in a locale they cannot read still finds the
    *  language rows at the top of Settings by shape. */
   settings: 'cog-outline',
+  /** A markup in percent, such as the Gudang's markup on harga kirim. */
+  markup: 'percent-outline',
   /** A PIN that is locked, or the screen lock. */
   lock: 'lock-outline',
   /** A PIN the server did not take: sign in again (not "no access", which is the lock). */

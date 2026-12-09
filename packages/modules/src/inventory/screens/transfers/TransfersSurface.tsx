@@ -27,6 +27,8 @@ import type {
 } from '../../transfers/queries.js';
 import { PickStep } from '../../../screen-kit/screens/pick.js';
 import { useStores } from '../../transfers/stores.js';
+import { useShippingPriceAccess } from '../../transfers/shipping-price-forms.js';
+import { MarkupsStep } from './MarkupsStep.js';
 import { PickPartStep } from '../PickPartStep.js';
 import { ReceiveTransferStep } from './ReceiveTransferStep.js';
 import { SendForm } from './SendForm.js';
@@ -41,6 +43,7 @@ type View =
   | { readonly kind: 'send' }
   | { readonly kind: 'pick' }
   | { readonly kind: 'pickStore' }
+  | { readonly kind: 'markups' }
   | { readonly kind: 'receive'; readonly transfer: TransferDetailRow }
   | { readonly kind: 'settle'; readonly transfer: TransferDetailRow }
   | {
@@ -77,6 +80,7 @@ export function TransfersSurface({
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
   const stores = useStores();
+  const shippingAccess = useShippingPriceAccess();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {
@@ -119,6 +123,12 @@ export function TransfersSurface({
         case 'pickStore':
           setView({ kind: 'send' });
           return;
+        case 'markups': {
+          const guard = guardRef.current;
+          if (guard === null) setView({ kind: 'list' });
+          else guard(() => setView({ kind: 'list' }));
+          return;
+        }
         case 'receive':
         case 'settle':
         case 'voidArrival':
@@ -152,6 +162,7 @@ export function TransfersSurface({
         setDraft(EMPTY_SEND);
         setView({ kind: 'send' });
       }}
+      onMarkups={shippingAccess.sets ? () => setView({ kind: 'markups' }) : undefined}
       selectedId={split ? openId : null}
     />
   );
@@ -207,6 +218,18 @@ export function TransfersSurface({
             }}
             onCancel={closeSend}
             dirty={sendChanged(draft)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'markups':
+        return (
+          <MarkupsStep
+            chrome={chrome}
+            onDone={() => {
+              setNotice('inventory.markup.saved');
+              setView({ kind: 'list' });
+            }}
+            onCancel={() => setView({ kind: 'list' })}
             onRegisterDiscardGuard={registerGuard}
           />
         );

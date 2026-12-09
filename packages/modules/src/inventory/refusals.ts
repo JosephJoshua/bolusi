@@ -17,6 +17,7 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'notReceived',
   'costNotYours',
   'costAtAverage',
+  'costFromSender',
   // Modal awal (rules.ts openingCostSetRule).
   'notCounted',
   'openingCostTaken',
@@ -35,6 +36,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'moreThanSent',
   'nothingToCancel',
   'nothingToSettle',
+  // Harga kirim (transfers/shipping-price.ts).
+  'priceAfterArrival',
   'reasonRequired',
   'numberNotThisDevice',
   'numberUsed',

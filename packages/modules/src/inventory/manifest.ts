@@ -14,6 +14,14 @@ import {
   inventoryItemsTable,
   inventoryMovementsTable,
 } from './applier.js';
+import { inventoryMarkupsTable, inventoryTransferPricesTable } from './transfers/shipping-price.js';
+import {
+  priceTransferLineHandler,
+  priceTransferLineInput,
+  setMarkupHandler,
+  setMarkupInput,
+} from './transfers/shipping-price-commands.js';
+import { markupsQuery, shippingPricesQuery } from './transfers/shipping-price-queries.js';
 import {
   addCategoryHandler,
   addCategoryInput,
@@ -228,6 +236,14 @@ export const INVENTORY_PERMISSIONS = {
     description:
       "Can approve a stock opname, setting the store's stock to what was counted. Limited by the role's stock loss limit.",
   },
+  [INVENTORY_PERMISSION.setShippingPrice]: {
+    scope: 'store',
+    // The harga kirim is what the other stores pay the Gudang: a wrong one moves money between them.
+    isDangerous: true,
+    decision: true,
+    description:
+      "Can set the Gudang's markup per category and a Kiriman's price per part: what the stores it sends to pay for them.",
+  },
   [INVENTORY_PERMISSION.readCost]: {
     scope: 'store',
     isDangerous: false,
@@ -267,6 +283,8 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.opnameSheets]: inventoryOpnameSheetsTable,
         [INVENTORY_TABLE.opnameCounts]: inventoryOpnameCountsTable,
         [INVENTORY_TABLE.minimums]: inventoryMinimumsTable,
+        [INVENTORY_TABLE.markups]: inventoryMarkupsTable,
+        [INVENTORY_TABLE.transferPrices]: inventoryTransferPricesTable,
       },
     },
 
@@ -363,6 +381,16 @@ export function inventoryModuleManifest(
         input: settleTransferInput,
         handler: settleTransferHandler,
       },
+      setMarkup: {
+        permission: INVENTORY_PERMISSION.setShippingPrice,
+        input: setMarkupInput,
+        handler: setMarkupHandler,
+      },
+      priceTransferLine: {
+        permission: INVENTORY_PERMISSION.setShippingPrice,
+        input: priceTransferLineInput,
+        handler: priceTransferLineHandler,
+      },
       priceStock: {
         permission: INVENTORY_PERMISSION.receive,
         input: priceStockInput,
@@ -436,6 +464,8 @@ export function inventoryModuleManifest(
       receivedStock: receivedStockQuery,
       movementsById: movementsByIdQuery,
       itemCost: itemCostQuery,
+      markups: markupsQuery,
+      shippingPrices: shippingPricesQuery,
       useCost: useCostQuery,
       currentOpname: currentOpnameQuery,
       listOpnames: listOpnamesQuery,

@@ -279,12 +279,35 @@ export interface InventoryMinimumsTable {
   updatedAt: number;
 }
 
+/** A Gudang's harga kirim markup on one category, whole percent (transfers/shipping-price.ts). */
+export interface InventoryMarkupsTable {
+  storeId: string;
+  categoryId: string;
+  tenantId: string;
+  percent: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
+/** An owner's harga kirim for one part on one Kiriman, kept at the sending Gudang (`storeId`). */
+export interface InventoryTransferPricesTable {
+  transferId: string;
+  itemId: string;
+  tenantId: string;
+  storeId: string;
+  unitPrice: number;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 export interface InventoryDatabase {
   inventoryOpnames: InventoryOpnamesTable;
   inventoryOpnameRecounts: InventoryOpnameRecountsTable;
   inventoryOpnameSheets: InventoryOpnameSheetsTable;
   inventoryOpnameCounts: InventoryOpnameCountsTable;
   inventoryMinimums: InventoryMinimumsTable;
+  inventoryMarkups: InventoryMarkupsTable;
+  inventoryTransferPrices: InventoryTransferPricesTable;
   inventoryTransfers: InventoryTransfersTable;
   inventoryTransferLines: InventoryTransferLinesTable;
   inventoryTransferArrivals: InventoryTransferArrivalsTable;

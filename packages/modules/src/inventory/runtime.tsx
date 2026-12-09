@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import type { ModulePort } from '@bolusi/core';
+import type { StoreKind } from '@bolusi/schemas';
 
 import type { InventoryModule } from './manifest.js';
 import type { PhoneModelOption } from './model-option.js';
@@ -42,6 +43,11 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      */
     readonly otherStores?:
       (() => Promise<readonly { readonly id: string; readonly name: string }[]>) | undefined;
+    /**
+     * What kind of store this device works in (a shop or a Gudang), as the device last heard.
+     * Absent: a shop.
+     */
+    readonly storeKind?: (() => Promise<StoreKind>) | undefined;
     /** The camera, for a photo of a filled count sheet. Absent where there is none. */
     readonly capturePhoto?: PhotoCapture | undefined;
     /** The server's count-sheet reader for this person; absent where AI reading is off. */

@@ -126,6 +126,15 @@ async function store(seed: number, withKey = true) {
     system,
     deps,
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
+    /** Pushes from the owner's PC and returns the server's answers, accepted or not. */
+    tryPc: async (specs: OpSpec[]) =>
+      (
+        await processPushBatch(
+          deps,
+          await provenIdentity(db, pc),
+          specs.map((spec) => pcChain.append(spec)),
+        )
+      ).results,
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
   };
 }
@@ -285,8 +294,33 @@ test('without a system key the delivery stays unpriced, as before', async () => 
   expect(await db.selectFrom('inventoryCosts').selectAll().execute()).toEqual([]);
 });
 
-test('a Kiriman arrival comes in at the sending store’s average when it was sent', async () => {
-  const s = await store(7503);
+const CATEGORY = id(0x70);
+
+/**
+ * A Kiriman of 4 screens from this store (bought at Rp 120.000 a piece) to store B of the same
+ * business, and its arrival at B. `gudang` makes the sender a Gudang; `before` are the sender's ops
+ * between the send and the arrival (a markup, a line price).
+ */
+async function kiriman(
+  seed: number,
+  {
+    gudang = false,
+    markup,
+    before = () => [],
+  }: {
+    gudang?: boolean;
+    markup?: number;
+    before?: (transfer: string) => OpSpec[];
+  } = {},
+) {
+  const s = await store(seed);
+  if (gudang) {
+    await db
+      .updateTable('stores')
+      .set({ kind: 'warehouse' })
+      .where('id', '=', s.pc.storeId)
+      .execute();
+  }
   // Store B of the same business, its own phone, the owner working at both.
   const storeB = id(0xb0);
   await db
@@ -298,7 +332,7 @@ test('a Kiriman arrival comes in at the sending store’s average when it was se
     .values({ userId: s.pc.userId, storeId: storeB, tenantId: s.pc.tenantId })
     .execute();
   const b: ChainWorld = {
-    ...makeWorld(7503 + 300, serverCryptoPort),
+    ...makeWorld(seed + 300, serverCryptoPort),
     tenantId: s.pc.tenantId,
     storeId: storeB,
     userId: s.pc.userId,
@@ -309,8 +343,18 @@ test('a Kiriman arrival comes in at the sending store’s average when it was se
   const count = id(0x60);
   const transfer = id(0x61);
   const transferNumber = `TR-${formatTicketNumber(s.pc.deviceId, 1)}`;
+  const screen = part(SCREEN, 'LCD Samsung A14');
+  (screen.payload as { categoryId: string | null }).categoryId = CATEGORY;
   await s.pushPc([
-    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.category_added',
+      entityType: 'inventory_category',
+      entityId: CATEGORY,
+      storeId: null,
+      timestamp: T0,
+      payload: { name: 'LCD', isPart: true, fields: [], nameFormat: 'LCD' },
+    },
+    screen,
     {
       type: 'inventory.stock_counted',
       entityType: 'inventory_movement',
@@ -325,6 +369,17 @@ test('a Kiriman arrival comes in at the sending store’s average when it was se
       timestamp: T0 + 2,
       payload: { itemId: SCREEN, unitCost: 120_000 },
     },
+    ...(markup === undefined
+      ? []
+      : [
+          {
+            type: 'inventory.markup_set',
+            entityType: 'inventory_markup',
+            entityId: CATEGORY,
+            timestamp: T0 + 2,
+            payload: { percent: markup },
+          },
+        ]),
     {
       type: 'inventory.transfer_sent',
       entityType: 'inventory_transfer',
@@ -348,6 +403,7 @@ test('a Kiriman arrival comes in at the sending store’s average when it was se
         sink: { kind: 'transfer', id: transfer, label: transferNumber, toStoreId: storeB },
       },
     },
+    ...before(transfer),
   ]);
   const arrival = id(0x63);
   const ops = [
@@ -377,13 +433,85 @@ test('a Kiriman arrival comes in at the sending store’s average when it was se
   ].map((spec) => bChain.append(spec));
   const result = await processPushBatch(s.deps, await provenIdentity(db, b), ops);
   expect(result.results.map((r) => r.status)).toEqual(['accepted', 'accepted']);
-
   const costs = await db
     .selectFrom('inventoryCosts')
     .select(['movementId', 'unitCost', 'userId', 'storeId'])
     .where('storeId', '=', storeB)
     .execute();
+  /** Pushes one more op from store B's device, returning the server's answer. */
+  const pushB = async (spec: OpSpec) =>
+    (await processPushBatch(s.deps, await provenIdentity(db, b), [bChain.append(spec)])).results[0];
+  return { s, transfer, costs, pushB };
+}
+
+test('a Kiriman arrival comes in at the sending store’s average when it was sent', async () => {
+  const { s, costs } = await kiriman(7503);
   expect(costs).toEqual([
-    { movementId: id(0x64), unitCost: '120000', userId: SYSTEM_USER, storeId: storeB },
+    { movementId: id(0x64), unitCost: '120000', userId: SYSTEM_USER, storeId: id(0xb0) },
+  ]);
+  // Harga kirim is a Gudang's: a shop's markup is refused.
+  expect(
+    await s.tryPc([
+      {
+        type: 'inventory.markup_set',
+        entityType: 'inventory_markup',
+        entityId: CATEGORY,
+        timestamp: T0 + 2_000,
+        payload: { percent: 20 },
+      },
+    ]),
+  ).toEqual([expect.objectContaining({ status: 'rejected', code: 'SCOPE_VIOLATION' })]);
+});
+
+test('a Kiriman from a Gudang comes in at harga kirim: the average plus its category’s markup', async () => {
+  const { costs, pushB } = await kiriman(7504, { gudang: true, markup: 15 });
+  expect(costs).toEqual([
+    { movementId: id(0x64), unitCost: '138000', userId: SYSTEM_USER, storeId: id(0xb0) },
+  ]);
+  // The receiving store's owner cannot type another price over it: it is what B owes the Gudang.
+  const repriced = await pushB({
+    type: 'inventory.stock_costed',
+    entityType: 'inventory_cost',
+    entityId: id(0x64),
+    timestamp: T0 + 2_000,
+    payload: { itemId: SCREEN, unitCost: 100_000 },
+  });
+  expect(repriced).toEqual(
+    expect.objectContaining({
+      status: 'rejected',
+      reason: 'inventory.refusal.costFromSender',
+    }),
+  );
+});
+
+test('an owner’s price on a Gudang Kiriman line stands over the markup, until it arrives', async () => {
+  const priced =
+    (unitPrice: number | null) =>
+    (transfer: string): OpSpec[] => [
+      {
+        type: 'inventory.transfer_priced',
+        entityType: 'inventory_transfer_price',
+        entityId: transfer,
+        timestamp: T0 + 4,
+        payload: { itemId: SCREEN, unitPrice },
+      },
+    ];
+  const { s, transfer, costs } = await kiriman(7505, {
+    gudang: true,
+    markup: 15,
+    before: priced(125_000),
+  });
+  expect(costs).toEqual([
+    { movementId: id(0x64), unitCost: '125000', userId: SYSTEM_USER, storeId: id(0xb0) },
+  ]);
+  // Once it arrived, its price is set: a later one is refused.
+  const late = await s.tryPc(
+    priced(130_000)(transfer).map((spec) => ({ ...spec, timestamp: T0 + 5_000 })),
+  );
+  expect(late).toEqual([
+    expect.objectContaining({
+      status: 'rejected',
+      reason: 'inventory.refusal.priceAfterArrival',
+    }),
   ]);
 });

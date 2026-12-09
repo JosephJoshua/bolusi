@@ -28,7 +28,9 @@
     "minimumSet": "Minimum stock changed",
     "openingCostSet": "Opening cost set",
     "transferArrivalVoided": "Transfer arrival voided",
-    "receiptReversed": "Voided receipt taken out of stock"
+    "receiptReversed": "Voided receipt taken out of stock",
+    "markupSet": "Shipping price markup changed",
+    "transferPriced": "Shipping price changed"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -74,7 +76,9 @@
     "openingCostTaken": "This part already has a buy price at this store.",
     "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
     "notReversed": "The parts from this receipt have not been taken out of stock.",
-    "alreadyVoided": "This receipt has already been voided."
+    "alreadyVoided": "This receipt has already been voided.",
+    "priceAfterArrival": "The shipping price can no longer change: this part has already arrived.",
+    "costFromSender": "This part is priced by the store that sent it."
   },
   "list": {
     "title": "Items",
@@ -954,5 +958,36 @@
       "skip": "{count} skipped",
       "noted": "{count} to look at"
     }
+  },
+  "shippingPrice": {
+    "section": "Shipping price",
+    "perPiece": "{price} / pc",
+    "none": "No transfer price",
+    "fromAverage": "Cost {average}, no markup",
+    "fromMarkup": "Cost {average} + {percent}% markup",
+    "set": "Price changed · markup price {price}",
+    "setNoAverage": "Price changed",
+    "noAverage": "No warehouse cost yet",
+    "edit": "Change",
+    "hint": "Cannot be changed once the goods arrive.",
+    "field": "Per piece",
+    "save": "Save",
+    "useMarkup": "Use the markup price ({price})",
+    "empty": "Enter a price first.",
+    "saved": "Shipping price saved.",
+    "arrived": "Arrived",
+    "hintMarkup": "Markup price {price}. Cannot be changed once the goods arrive.",
+    "total": "Total transfer price"
+  },
+  "markup": {
+    "title": "Shipping price markup",
+    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to transfers not yet received.",
+    "field": "Markup",
+    "suffix": "%",
+    "placeholder": "0",
+    "bad": "Enter 0 to {max}.",
+    "save": "Save",
+    "saved": "Markup saved.",
+    "empty": "No categories yet."
   }
 }
