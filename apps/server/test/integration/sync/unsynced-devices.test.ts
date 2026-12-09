@@ -83,5 +83,6 @@ test('is asked only by who may deactivate them', async () => {
   expect(res.status).toBe(403);
   const stranger = await h.seedDevice(9308);
   const other = await ask(h.controlAuth(stranger.world.tenantId, stranger.world.userId), kasir);
-  expect((await other.json()) as unknown).toEqual({ devices: [] });
+  // Another business's person is not found, as deactivating them would be.
+  expect(other.status).toBe(404);
 });

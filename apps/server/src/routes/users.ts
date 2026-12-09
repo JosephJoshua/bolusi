@@ -23,6 +23,7 @@ import { verifyPassword } from '../crypto/index.js';
 import {
   countActiveTenantAdmins,
   hasPermission,
+  storesGranting,
   holdsOwnerPowers,
   isTenantAdmin,
   mayManageOwnerPin,
@@ -575,18 +576,31 @@ export function createUsersRouter(deps: ServerDeps) {
           if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
           const devices = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
+            // Another business's person, or nobody: not found, as deactivating them would be.
+            const target = await db
+              .selectFrom('users')
+              .select('id')
+              .where('id', '=', targetUserId)
+              .executeTakeFirst();
+            if (target === undefined) throw new ApiError('NOT_FOUND');
             const stores = await targetStoreIds(db, targetUserId);
-            if (stores.length === 0) return [];
-            // Asking is no decision yet: who may deactivate them there may ask, without the PIN.
-            for (const storeId of stores) {
-              const allowed = await hasPermission(db, {
-                userId: acting.userId,
-                tenantId: acting.tenantId,
-                storeId,
+            // Asking is no decision yet: who may deactivate them at every one of their stores may
+            // ask, without the PIN. A person in no store is only a tenant-wide holder's to ask about.
+            const { tenantWide, storeIds: granted } = await storesGranting(db, {
+              userId: acting.userId,
+              tenantId: acting.tenantId,
+              permissionId: PERM.userDeactivate,
+            });
+            const missing = stores.find((storeId) => !granted.includes(storeId));
+            if (missing !== undefined || (stores.length === 0 && !tenantWide)) {
+              throw new PermissionDeniedError({
+                actorUserId: acting.userId,
                 permissionId: PERM.userDeactivate,
+                scopeStoreId: missing ?? null,
+                reason: 'not_granted',
               });
-              if (!allowed) throw new ApiError('PERMISSION_DENIED');
             }
+            if (stores.length === 0) return [];
             const rows = await db
               .selectFrom('devices')
               .select(['id', 'name', 'lastSyncAt', 'lastSeenAt'])

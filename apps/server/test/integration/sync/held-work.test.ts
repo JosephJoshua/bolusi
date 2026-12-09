@@ -255,7 +255,11 @@ describe('who decides', () => {
       })
       .execute();
     const auth = h.controlAuth(tenantId, colleague.world.userId);
-    expect(await heldFor(auth)).toEqual([]);
+    // Deciding nowhere, the list itself is refused, never shown empty.
+    const list = await h.app.request('http://srv.test/v1/held-work', {
+      headers: { Authorization: auth },
+    });
+    expect(list.status).toBe(403);
     const res = await post(auth, '/v1/held-work/decide', {
       deviceId: pc.world.deviceId,
       userId: kasir,

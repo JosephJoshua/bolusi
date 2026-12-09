@@ -462,6 +462,75 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', (ctx) => `/v1/users/${ctx.tenantBUserId}/deactivate`),
   },
+  // Asked before deactivating someone: another business's person is not found, as deactivating
+  // them is; a person of a store the asker may not deactivate staff at is refused.
+  'GET /v1/users/:userId/unsynced-devices': {
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/users/${ctx.tenantBUserId}/unsynced-devices`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/users/${ctx.tenantAStore2UserId}/unsynced-devices`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/users/${ctx.tenantBUserId}/unsynced-devices`,
+    ),
+  },
+  // Work of staff who left (routes/held-work.ts).
+  'GET /v1/held-work': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/held-work',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the list holds only the stores where the acting user may deactivate staff; none at all is refused (403), never an empty list',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/held-work'),
+  },
+  'POST /v1/held-work/decide': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/held-work/decide',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({
+          deviceId: ctx.tenantBDeviceId,
+          userId: ctx.tenantBUserId,
+          storeId: ctx.tenantBStoreId,
+          decision: 'decline',
+        }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: '/v1/held-work/decide',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({
+          deviceId: ctx.tenantAStore2DeviceId,
+          userId: ctx.tenantAStore2UserId,
+          storeId: ctx.tenantAStore2Id,
+          decision: 'decline',
+        }),
+      },
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/held-work/decide'),
+  },
   'PUT /v1/role-limits': {
     // The store is another business's: refused as a denial, never a 404 that confirms it exists.
     crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },

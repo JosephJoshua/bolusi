@@ -20,14 +20,13 @@ import {
 } from '@bolusi/schemas';
 import { Hono } from 'hono';
 
-import { resolveActingUser, type ActingUser } from '../auth/acting-user.js';
+import { resolveActingUser } from '../auth/acting-user.js';
 import {
-  evaluateWithDirectory,
   holdsOwnerPowers,
   isTenantAdmin,
-  loadUserDirectory,
   requireDecisionProof,
   requirePermission,
+  storesGranting,
 } from '../auth/permissions.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
@@ -71,17 +70,6 @@ async function waitingRows(
   return rows.map((row) => ({ ...row, opAt: Number(row.opAt) }));
 }
 
-/** Whether `acting` may decide work held at `storeId` (without the decision proof). */
-async function decidesAt(db: TenantDb, acting: ActingUser, storeId: string): Promise<boolean> {
-  const directory = await loadUserDirectory(db, acting.tenantId, acting.userId);
-  return evaluateWithDirectory(directory, {
-    userId: acting.userId,
-    tenantId: acting.tenantId,
-    storeId,
-    permissionId: PERM.userDeactivate,
-  }).allowed;
-}
-
 export function createHeldWorkRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
 
@@ -90,14 +78,26 @@ export function createHeldWorkRouter(deps: ServerDeps) {
       withIdentityErrors(c, async () => {
         const groups = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, deps.now());
+          // The stores where this person may deactivate staff; none at all is a list-scope denial,
+          // never an empty list (security-guide §2.2).
+          const { storeIds } = await storesGranting(db, {
+            userId: acting.userId,
+            tenantId: acting.tenantId,
+            permissionId: PERM.userDeactivate,
+          });
+          if (storeIds.length === 0) {
+            throw new PermissionDeniedError({
+              actorUserId: acting.userId,
+              permissionId: PERM.userDeactivate,
+              scopeStoreId: null,
+              reason: 'not_granted',
+            });
+          }
+          const decides = new Set(storeIds);
           const rows = await waitingRows(db, null);
-          const decides = new Map<string, boolean>();
           const byGroup = new Map<string, HeldRow[]>();
           for (const row of rows) {
-            if (!decides.has(row.storeId)) {
-              decides.set(row.storeId, await decidesAt(db, acting, row.storeId));
-            }
-            if (decides.get(row.storeId) !== true) continue;
+            if (!decides.has(row.storeId)) continue;
             // One store's work at a time: a device holds a store visit's apart from its own store's.
             const key = `${row.deviceId}|${row.userId}|${row.storeId}`;
             byGroup.set(key, [...(byGroup.get(key) ?? []), row]);
@@ -144,18 +144,19 @@ export function createHeldWorkRouter(deps: ServerDeps) {
         const t = deps.now();
         const decided = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, t);
-          const rows = await waitingRows(db, {
-            deviceId: body.deviceId,
-            userId: body.userId,
-            storeId: body.storeId,
-          });
-          if (rows.length === 0) throw new ApiError('NOT_FOUND');
           const storeId = body.storeId;
+          // Allowed first: another store's or business's work is refused, never said to be missing.
           await requirePermission(db, {
             actor: acting,
             storeId,
             permissionId: PERM.userDeactivate,
           });
+          const rows = await waitingRows(db, {
+            deviceId: body.deviceId,
+            userId: body.userId,
+            storeId,
+          });
+          if (rows.length === 0) throw new ApiError('NOT_FOUND');
           // An owner's work is the main owner's to decide, as deactivating them is.
           if (body.userId !== acting.userId && (await holdsOwnerPowers(db, body.userId))) {
             if (!(await isTenantAdmin(db, tenantId, acting.userId))) {
