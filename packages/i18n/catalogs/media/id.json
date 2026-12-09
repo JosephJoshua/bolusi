@@ -24,7 +24,7 @@
     "lowCritical": "Penyimpanan hampir habis. Foto yang sudah disinkronkan dihapus dari HP ini; foto lainnya tetap aman."
   },
   "capture": {
-    "refusedTitle": "Penyimpanan penuh",
+    "refusedTitle": "Penyimpanan hampir habis",
     "refusedBody": "Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi."
   },
   "upload": {

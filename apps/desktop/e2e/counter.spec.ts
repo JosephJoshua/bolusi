@@ -978,7 +978,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   // The servisan learned the wrong LCD: the owner names the OLED one, which fits the A14.
   await page.getByTestId('repair.desk.attention.margin.change').click();
   const picker = page.getByTestId('repair.desk.attention.margin.part');
-  await expect(picker).toContainText('Dipakai sekarang');
+  await expect(picker).toContainText('Digunakan sekarang');
   await expect(picker.getByTestId('repair.desk.attention.margin.part.choice.d-2')).toContainText(
     'Harga beli Rp 520.000',
   );
@@ -1164,7 +1164,7 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await expect(dialog).toContainText('Tidak ada biaya yang ditagih');
   // The DP it holds goes back through Kas.
   await expect(page.getByTestId('repair.desk.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui Kas\./,
   );
   await expect(page.getByTestId('repair.desk.lost.submit')).toBeDisabled();
   await page.getByTestId('repair.desk.lost.reason').fill('Dicuri dari rak');

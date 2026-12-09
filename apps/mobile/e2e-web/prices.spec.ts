@@ -178,7 +178,7 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   await tap(page, 'repair.intake.price.edit.0');
   await fill(page, 'repair.intake.price.amount.0', '400000');
   await expect(page.getByTestId('repair.intake.price.listed.0')).toContainText(
-    'Diskon perlu pemilik atau Manajer',
+    'Diskon perlu persetujuan pemilik atau Manajer',
   );
   await expect(page.getByTestId('repair.intake.price.listed.0.toDiscount')).toHaveCount(0);
   // Lanjut waits, and says why right above it.

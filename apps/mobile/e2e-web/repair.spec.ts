@@ -1623,7 +1623,7 @@ test('HP hilang on a servisan holding a DP says the DP goes back through Kas', a
   await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.more.markLost');
   await expect(page.getByTestId('repair.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui Kas\./,
   );
   await shoot(page, 'lost-step-dp');
 });

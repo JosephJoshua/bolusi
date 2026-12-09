@@ -70,7 +70,7 @@
   },
   "updateNeeded": {
     "title": "Perbarui aplikasi",
-    "body": "Perangkat lain sudah memakai versi baru. Perbarui aplikasi untuk menerima datanya; perubahan dari sini tetap disinkronkan.",
+    "body": "Perangkat lain sudah menggunakan versi baru. Perbarui aplikasi untuk menerima data terbaru.",
     "check": "Periksa pembaruan",
     "checking": "Memeriksa pembaruan…",
     "none": "Belum ada pembaruan untuk HP ini. Coba lagi nanti.",

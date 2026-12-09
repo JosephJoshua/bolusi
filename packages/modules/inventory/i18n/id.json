@@ -28,7 +28,7 @@
     "minimumSet": "Stok minimum diubah",
     "openingCostSet": "Modal awal diisi",
     "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
-    "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok",
+    "receiptReversed": "Penerimaan dibatalkan, stok dikeluarkan",
     "markupSet": "Markup harga kirim diubah",
     "transferPriced": "Harga kirim diubah",
     "transferTracked": "Info pengiriman diubah",
@@ -61,14 +61,14 @@
     "nothingToSettle": "Jumlah melebihi yang belum sampai.",
     "reasonRequired": "Tulis alasan terlebih dahulu.",
     "numberNotThisDevice": "Nomor ini bukan dari perangkat ini.",
-    "numberUsed": "Nomor ini sudah dipakai.",
+    "numberUsed": "Nomor ini sudah digunakan.",
     "notReceived": "Harga beli hanya untuk barang yang sudah diterima.",
     "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
     "costAtAverage": "Barang yang kembali masuk dengan harga beli rata-rata.",
     "moreThanInRusak": "Jumlah melebihi isi Rusak.",
     "moreThanInStock": "Jumlah melebihi stok.",
     "opnameNotFound": "Stok opname ini tidak ditemukan di toko ini.",
-    "opnameAlreadyOpen": "Toko ini masih punya stok opname yang belum selesai.",
+    "opnameAlreadyOpen": "Toko ini masih memiliki stok opname yang belum selesai.",
     "opnameClosed": "Stok opname ini sudah selesai.",
     "opnameNotCounting": "Penghitungan stok opname ini sudah selesai.",
     "opnameNotSubmitted": "Stok opname ini belum siap disetujui.",
@@ -82,7 +82,7 @@
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
     "adjustmentMismatch": "Penyesuaian tidak cocok dengan hitungan.",
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
-    "openingCostTaken": "Sparepart ini sudah punya modal di toko ini.",
+    "openingCostTaken": "Sparepart ini sudah memiliki modal di toko ini.",
     "stockMovedOn": "Sebagian barang ini sudah terpakai atau dipindahkan, jadi penerimaannya tidak dapat dibatalkan.",
     "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
     "alreadyVoided": "Penerimaan ini sudah dibatalkan.",
@@ -93,7 +93,7 @@
     "requestClosed": "Permintaan ini sudah dijawab atau dibatalkan.",
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
-    "hasBarcode": "Barang ini sudah punya barcode.",
+    "hasBarcode": "Barang ini sudah memiliki barcode.",
     "notInStock": "Belum semua sparepart masuk ke stok."
   },
   "list": {
@@ -251,7 +251,7 @@
     "otherParts": "Sparepart lain",
     "overStock": "Lebih {extra} dari stok.",
     "searchMore": "Cari untuk melihat sparepart lain.",
-    "putBackRusakMessage": "{name} masuk ke Rusak dan tidak dapat dipakai lagi.",
+    "putBackRusakMessage": "{name} masuk ke Rusak dan tidak dapat digunakan lagi.",
     "rusakNote": "Kerusakan",
     "rusakNotePlaceholder": "Contoh: layar bergaris",
     "rusakPhoto": "Foto sparepart",
@@ -259,7 +259,7 @@
     "rusakPhotoRetake": "Ganti foto",
     "rusakProofHint": "Isi kerusakan atau ambil foto.",
     "condition": "Kondisi",
-    "good": "Bagus",
+    "good": "Baik",
     "rusak": "Rusak"
   },
   "done": {
@@ -284,7 +284,7 @@
     "stock": "Stok",
     "tags": "Label",
     "show": "Terapkan",
-    "clear": "Reset",
+    "clear": "Hapus filter",
     "category": "Kategori",
     "sort": {
       "nameAsc": "Nama A–Z",
@@ -337,7 +337,7 @@
     "noneHint": "Kategori membuat nama barang seragam dan mudah difilter.",
     "problem": {
       "labelEmpty": "Isi nama kolom.",
-      "labelTwice": "Nama kolom ini sudah dipakai.",
+      "labelTwice": "Nama kolom ini sudah digunakan.",
       "phonesTwice": "Kolom Tipe HP cukup satu.",
       "formatUnknown": "Format menyebut kolom yang tidak ada: {label}.",
       "formatEmpty": "Isi format nama.",
@@ -704,7 +704,7 @@
       "action": "Setujui",
       "title": "Setujui opname",
       "missingAsZero": "Anggap 0",
-      "missingAsZeroCaption": "{count} barang yang belum dihitung masih punya stok. Tanpa ini, stoknya tidak berubah.",
+      "missingAsZeroCaption": "{count} barang yang belum dihitung masih memiliki stok. Jika tidak dipilih, stok barang tersebut tetap.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
       "note": "Catatan (opsional)",
@@ -792,10 +792,10 @@
       "later": "Lembar belum terbaca karena perangkat belum terhubung internet.",
       "again": "Baca lagi",
       "budget": "Batas biaya AI bulan ini sudah habis. Ketik jumlahnya dari lembar.",
-      "unavailable": "AI sedang tidak dapat dipakai. Coba lagi nanti atau ketik dari lembar.",
+      "unavailable": "AI sedang tidak dapat digunakan. Coba lagi nanti atau ketik dari lembar.",
       "denied": "Jabatan Anda tidak diizinkan membaca kertas dengan AI.",
       "empty": "Foto ini tidak terbaca sebagai lembar hitung. Foto ulang lebih dekat dan di tempat terang.",
-      "otherSheet": "Ada foto lembar opname lain. Barisnya tidak dipakai.",
+      "otherSheet": "Ada foto lembar opname lain. Barisnya tidak digunakan.",
       "page": "Hal. {number}",
       "pageOf": "Halaman {number} dari {pages}",
       "remove": "Hapus halaman",
@@ -830,7 +830,7 @@
     "after": "Setelah ini: stok {stock}, rusak {rusak}",
     "qty": "Jumlah",
     "reason": "Alasan",
-    "reasonMissing": "Tulis alasannya.",
+    "reasonMissing": "Tulis alasan terlebih dahulu.",
     "toRusak": {
       "title": "Pindah ke Rusak",
       "save": "Pindahkan",
@@ -882,7 +882,7 @@
   "opening": {
     "title": "Modal awal",
     "field": "Modal per pcs",
-    "note": "Dipakai sebagai modal rata-rata di toko ini.",
+    "note": "Digunakan sebagai modal rata-rata di toko ini.",
     "save": "Simpan modal",
     "empty": "Isi modal per pcs terlebih dahulu.",
     "done": "Modal awal disimpan."
@@ -923,7 +923,7 @@
       "add": "Baru",
       "here": "Stok di toko ini",
       "skip": "Dilewati",
-      "noted": "Perlu dilihat"
+      "noted": "Perlu dicek"
     },
     "categories": {
       "title": "Kategori",
@@ -979,7 +979,7 @@
       "here": "stok {count} barang di toko ini",
       "categories": "{count} kategori baru dibuat",
       "skip": "{count} dilewati",
-      "noted": "{count} perlu dilihat"
+      "noted": "{count} perlu dicek"
     }
   },
   "shippingPrice": {

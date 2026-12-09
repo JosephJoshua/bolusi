@@ -46,7 +46,7 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
   await page.getByText('Pesan', { exact: true }).last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pesanan dipesan.',
+    'Pesanan dibuat.',
   );
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
   await expect(page.getByTestId('purchasing.order.send')).toBeVisible();

@@ -134,7 +134,7 @@ test('a method switched off is kept, last and marked, and no longer offered', as
   await press(screen, 'money.methodForm.active');
   await press(screen, 'money.methodForm.primary');
 
-  expect(text(screen, `money.methods.row.${accountId}`)).toContain('Tidak dipakai');
+  expect(text(screen, `money.methods.row.${accountId}`)).toContain('Nonaktif');
   expect((await accounts(h, h.cashierId)).map((a) => a.name)).toEqual(['BRI toko']);
   expect((await accounts(h, h.storeOwnerId, true)).map((a) => a.name)).toContain('QRIS lama');
 });

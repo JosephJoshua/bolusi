@@ -564,7 +564,7 @@ describe('down payment and slips', () => {
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
     // What a handover gave back is already off what was paid, so whatever is left is owed.
     expect(tn(balanceLabelKey('refund', true))).toBe('Lebih bayar');
-    expect(tn(balanceLabelKey('refund', false))).toBe('Kembalikan');
+    expect(tn(balanceLabelKey('refund', false))).toBe('Kembalikan uang');
     expect(tn(balanceLabelKey('due', true))).toBe('Sisa bayar');
   });
 });

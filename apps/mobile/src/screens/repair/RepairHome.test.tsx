@@ -1760,7 +1760,7 @@ describe('price and assignment details', () => {
     await press(screen, 'repair.board.views.pickup');
     await press(screen, `repair.board.row.${opened.ticketId}`);
     const rows = text(screen, 'repair.ticket.downPaymentRows');
-    expect(rows).toContain('KembalikanRp\u00A0100.000');
+    expect(rows).toContain('Kembalikan uangRp\u00A0100.000');
     expect(rows).not.toContain('Dikembalikan');
   });
 
