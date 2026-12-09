@@ -26,7 +26,7 @@ describe('the month’s spending against each limit', () => {
   const view = aiLimitsView(usage);
 
   test('the business past 80% uses cheaper models; a store at its limit has stopped', () => {
-    expect(view.month).toBe('Desember 2026');
+    expect(view.month).toBe('Biaya Desember 2026');
     expect(view.business).toMatchObject({
       level: 'cheaper',
       share: 0.82,

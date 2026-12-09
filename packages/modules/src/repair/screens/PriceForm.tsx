@@ -214,6 +214,7 @@ export function PriceForm({
             )}
             <TextInput
               label={tn('repair.prices.amount')}
+              prefix={tn('repair.desk.currency')}
               placeholder="0"
               value={amountText(draft.amount)}
               onChangeText={(text) => {
@@ -259,6 +260,7 @@ export function PriceForm({
               <View style={styles.storeAmount}>
                 <TextInput
                   label={tn('repair.prices.storeAmount')}
+                  prefix={tn('repair.desk.currency')}
                   placeholder="0"
                   value={amountText(draft.storeAmount)}
                   onChangeText={(text) => {

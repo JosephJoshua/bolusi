@@ -46,7 +46,7 @@ export interface AiLimitRow {
 }
 
 export interface AiLimitsView {
-  /** "Desember 2026": the month in the stores' time, which the limits count. */
+  /** "Biaya Desember 2026": the month in the stores' time, which the limits count. */
   readonly month: string;
   /** Absent for someone who sets limits only at some stores. */
   readonly business: AiLimitRow | null;
@@ -136,7 +136,7 @@ export function aiDayName(day: string): string {
 export function aiLimitsView(usage: AiUsageRes): AiLimitsView {
   const features = new Map((usage.features ?? []).map((one) => [one.feature, one]));
   return {
-    month: aiMonthName(usage.month),
+    month: t('auth.aiLimits.monthHeading', { month: aiMonthName(usage.month) }),
     business:
       usage.business === undefined
         ? null

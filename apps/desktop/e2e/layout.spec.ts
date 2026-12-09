@@ -712,7 +712,9 @@ for (const [width, height] of [
     await check(`receipt-printer-${size}`);
     // What AI cost this month against each limit, and changing one.
     await page.getByRole('button', { name: 'Batas biaya AI', exact: true }).first().click();
-    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText('November 2026');
+    await expect(page.getByTestId('desktop.settings.aiLimits.month')).toHaveText(
+      'Biaya November 2026',
+    );
     await check(`ai-limits-${size}`);
     await page.getByTestId('desktop.settings.aiLimits.row.business:.edit').click();
     await expect(page.getByTestId('desktop.settings.aiLimits.edit')).toBeVisible();

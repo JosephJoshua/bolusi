@@ -843,7 +843,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   await page.screenshot({ path: 'e2e/artifacts/intake-below-owner.png' });
   await listed.getByTestId('repair.desk.intake.line.0.listed.toDiscount').click();
   await expect(input('repair.desk.intake.line.0.amount')).toHaveValue('450.000');
-  await expect(input('repair.desk.intake.line.1.amount')).toHaveValue('50.000');
+  await expect(input('repair.desk.intake.line.1.amount')).toHaveValue('\u221250.000');
   await expect(page.getByTestId('repair.desk.intake.total')).toHaveText('Rp 400.000');
   await page.screenshot({ path: 'e2e/artifacts/intake-discount-owner.png' });
 

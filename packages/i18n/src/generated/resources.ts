@@ -887,6 +887,7 @@ const source = {
       },
       aiLimits: {
         title: 'Batas biaya AI',
+        monthHeading: 'Biaya {month}',
         settingsSummary: 'Biaya AI bulan ini dan batasnya',
         intro:
           'Setelah 80% dari batas, AI menggunakan model yang lebih hemat. Di 100%, AI berhenti.',
@@ -2407,6 +2408,7 @@ export const resources = {
         },
         aiLimits: {
           title: 'AI spending limits',
+          monthHeading: 'Cost in {month}',
           settingsSummary: 'This month’s AI cost and its limits',
           intro: 'Past 80% of a limit, AI uses cheaper models. At 100%, AI stops.',
           business: 'Whole business',

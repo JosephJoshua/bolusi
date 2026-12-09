@@ -1331,7 +1331,7 @@ function PriceFields({
   return (
     <div className="flex flex-col gap-6">
       <div data-testid="repair.desk.intake.lines" tabIndex={-1} className="focus:outline-none">
-        <div className="grid grid-cols-[auto_minmax(0,1fr)_168px_36px] items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted">
+        <div className="grid grid-cols-[13rem_minmax(0,1fr)_168px_36px] items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted">
           <span>{tn('repair.desk.priceKind')}</span>
           <span>{tn('repair.price.description')}</span>
           <span className="text-right">{tn('repair.desk.amountColumn')}</span>
@@ -1342,7 +1342,7 @@ function PriceFields({
             line.description.trim() === '' && line.amount !== 0 ? lineError : undefined;
           return (
             <div key={index} className="border-b border-border py-2">
-              <div className="grid grid-cols-[auto_minmax(0,1fr)_168px_36px] items-center gap-x-3">
+              <div className="grid grid-cols-[13rem_minmax(0,1fr)_168px_36px] items-center gap-x-3">
                 <Segmented
                   label={tn('repair.desk.priceKind')}
                   size="sm"
@@ -1358,33 +1358,39 @@ function PriceFields({
                   data-testid={`repair.desk.intake.line.${String(index)}.description`}
                   className={`${controlClass(incomplete !== undefined)} h-9`}
                 />
-                <input
-                  aria-label={tn('repair.price.amount')}
-                  inputMode="numeric"
-                  {...selectAmount}
-                  value={rupiahText(line.amount)}
-                  onChange={(event) => {
-                    if (acceptsRupiahText(event.target.value))
-                      setLine(index, { amount: parseRupiah(event.target.value) ?? 0 });
-                  }}
-                  onKeyDown={(event) => {
-                    // Enter on the last amount adds the next line, like a spreadsheet.
-                    if (event.key === 'Enter' && !event.ctrlKey && index === lines.length - 1) {
-                      event.preventDefault();
-                      addLine();
-                      // Straight on to the new line's description.
-                      requestAnimationFrame(() =>
-                        document
-                          .querySelector<HTMLElement>(
-                            `[data-testid="repair.desk.intake.line.${String(index + 1)}.description"]`,
-                          )
-                          ?.focus(),
-                      );
-                    }
-                  }}
-                  data-testid={`repair.desk.intake.line.${String(index)}.amount`}
-                  className={`${controlClass(false)} tabular h-9 text-right`}
-                />
+                <div className="relative">
+                  <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-body text-text-muted">
+                    {tn('repair.desk.currency')}
+                  </span>
+                  <input
+                    aria-label={tn('repair.price.amount')}
+                    inputMode="numeric"
+                    {...selectAmount}
+                    // A discount comes off the total, so its figure carries the minus: "−50.000".
+                    value={`${line.kind === 'discount' && line.amount !== 0 ? '\u2212' : ''}${rupiahText(line.amount)}`}
+                    onChange={(event) => {
+                      if (acceptsRupiahText(event.target.value))
+                        setLine(index, { amount: parseRupiah(event.target.value) ?? 0 });
+                    }}
+                    onKeyDown={(event) => {
+                      // Enter on the last amount adds the next line, like a spreadsheet.
+                      if (event.key === 'Enter' && !event.ctrlKey && index === lines.length - 1) {
+                        event.preventDefault();
+                        addLine();
+                        // Straight on to the new line's description.
+                        requestAnimationFrame(() =>
+                          document
+                            .querySelector<HTMLElement>(
+                              `[data-testid="repair.desk.intake.line.${String(index + 1)}.description"]`,
+                            )
+                            ?.focus(),
+                        );
+                      }
+                    }}
+                    data-testid={`repair.desk.intake.line.${String(index)}.amount`}
+                    className={`${controlClass(false)} tabular h-9 pl-10 text-right`}
+                  />
+                </div>
                 {/* A list line may go even alone: the customer may want it checked first. */}
                 {lines.length > 1 || line.listed !== undefined ? (
                   <IconButton
@@ -1434,7 +1440,8 @@ function PriceFields({
             onClick={addLine}
             data-testid="repair.desk.intake.addLine"
           />
-          <p className="flex items-baseline gap-4">
+          {/* Ends under the Harga column, not under the delete buttons. */}
+          <p className="mr-12 flex items-baseline gap-4">
             <span className="text-body font-semibold text-text">{tn('repair.price.total')}</span>
             <span
               className="tabular text-title font-bold text-text"
@@ -1447,7 +1454,7 @@ function PriceFields({
         {totalError === undefined ? null : (
           <p className="mt-1 text-right text-small text-danger">{totalError}</p>
         )}
-        <div className="mt-4 ml-auto w-60">
+        <div className="mt-4 mr-12 ml-auto w-60">
           <MoneyField
             label={tn('repair.price.downPaymentInput')}
             value={draft.downPayment === '' ? null : intakeDownPayment(draft)}

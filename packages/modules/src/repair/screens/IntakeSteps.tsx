@@ -919,7 +919,8 @@ export function PriceStep({
               <View style={repairStyles.gap}>
                 <TextInput
                   label={tn('repair.price.amount')}
-                  prefix={tn('repair.desk.currency')}
+                  // A discount comes off the total, so it reads as one: "−Rp".
+                  prefix={`${line.kind === 'discount' ? '\u2212' : ''}${tn('repair.desk.currency')}`}
                   value={amountText(line.amount)}
                   onChangeText={(text) => {
                     if (acceptsRupiahText(text)) setLine(index, { amount: parseRupiah(text) ?? 0 });
@@ -963,6 +964,7 @@ export function PriceStep({
       <View style={repairStyles.gap}>
         <TextInput
           label={tn('repair.price.downPaymentInput')}
+          prefix={tn('repair.desk.currency')}
           value={amountText(intakeDownPayment(draft))}
           onChangeText={(text) => {
             if (acceptsRupiahText(text)) update({ downPayment: text.replace(/\D/g, '') });
