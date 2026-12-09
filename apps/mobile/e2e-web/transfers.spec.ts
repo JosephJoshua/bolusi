@@ -117,6 +117,33 @@ test('an owner sends parts to another store', async ({ page }) => {
   await shoot(page, 'phone-06-sent');
 });
 
+test('the sender records how the parts travel, and the Kiriman shows it', async ({ page }) => {
+  await openTransfers(page);
+  await tap(page, 'inventory.transfers.new');
+  await tap(page, 'inventory.send.store.store-jayapura');
+  await tap(page, 'inventory.send.addPart');
+  await page.locator('[data-testid^="inventory.send.pick.choice."]').first().click();
+  await page.getByText('Kirim', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.transfer.tracking')).toContainText(
+    'Belum ada info pengiriman.',
+  );
+  await tap(page, 'inventory.transfer.track');
+  await expect(page.getByTestId('inventory.tracking')).toBeVisible();
+  await page.getByText('Lainnya', { exact: true }).click();
+  await page.getByTestId('inventory.tracking.days.field').fill('4');
+  await page.getByTestId('inventory.tracking.carrier.field').fill('Lion Parcel');
+  await page.getByTestId('inventory.tracking.resi.field').fill('LP2026120912345');
+  await page.getByTestId('inventory.tracking.boxes.field').fill('2');
+  await expect(page.getByTestId('inventory.tracking.by')).toBeVisible();
+  await shoot(page, 'phone-09-tracking');
+  await page.getByText('Simpan', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Info pengiriman disimpan.',
+  );
+  await expect(page.getByTestId('inventory.transfer.tracking')).toContainText('LP2026120912345');
+  await shoot(page, 'phone-10-tracked');
+});
+
 test('what never arrived is settled, and a write-off asks for its reason', async ({ page }) => {
   await openTransfers(page);
   await rowWith(page, SHORT).click();
@@ -152,4 +179,17 @@ test('an excess counted in at the other store is settled as arrived', async ({ p
   await shoot(page, 'phone-09-settle-over');
   await page.getByText('Simpan', { exact: true }).last().click();
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
+});
+
+test('at the Gudang, the owner sets the harga kirim markup per category', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner&store=warehouse');
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.transfers');
+  await expect(page.getByTestId('inventory.transfers')).toBeVisible();
+  await tap(page, 'inventory.transfers.markups');
+  const first = page.locator('[data-testid^="inventory.markups."][data-testid$=".field"]').first();
+  await first.fill('15');
+  await shoot(page, 'gudang-01-markups');
+  await page.getByText('Simpan', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toBeVisible();
 });

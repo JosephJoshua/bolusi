@@ -1004,7 +1004,7 @@
   },
   "markup": {
     "title": "Markup harga kirim",
-    "hint": "Harga kirim dihitung dari modal rata-rata gudang ditambah markup kategori. Berlaku untuk kiriman yang belum diterima.",
+    "hint": "Harga kirim dihitung dari modal rata-rata Gudang ditambah markup kategori. Berlaku untuk Kiriman yang belum diterima.",
     "field": "Markup",
     "suffix": "%",
     "placeholder": "0",
