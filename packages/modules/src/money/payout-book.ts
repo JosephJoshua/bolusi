@@ -44,8 +44,15 @@ export const PAYOUT_BOOK_OPS = {
       entityType: MONEY_OWNER_ENTRY_ENTITY,
     },
   },
+  // Money a supplier gave back: never cancelled, so it has no cancel op.
+  supplier_refunded: {
+    shared: { record: MONEY_OP.supplierRefunded, entityType: MONEY_ENTRY_ENTITY },
+    owner: { record: MONEY_OP.ownerSupplierRefunded, entityType: MONEY_OWNER_ENTRY_ENTITY },
+  },
 } as const;
 export type OwnerBookKind = keyof typeof PAYOUT_BOOK_OPS;
+type BookOps<K extends OwnerBookKind> =
+  (typeof PAYOUT_BOOK_OPS)[K]['shared'] | (typeof PAYOUT_BOOK_OPS)[K]['owner'];
 
 /** Whether `account` is a drawer of this store: the main one, or one an owner added. */
 export const payoutBookQuery = {
@@ -73,7 +80,11 @@ export const payoutBookQuery = {
 } as const;
 
 /** The ops a payout of `kind` through `account` is recorded and cancelled with. */
-export async function payoutBookOps(ctx: CommandContext, kind: OwnerBookKind, account: string) {
+export async function payoutBookOps<K extends OwnerBookKind>(
+  ctx: CommandContext,
+  kind: K,
+  account: string,
+): Promise<BookOps<K>> {
   const { book } = (await ctx.query(payoutBookQuery, { account })).rows[0]!;
-  return PAYOUT_BOOK_OPS[kind][book];
+  return PAYOUT_BOOK_OPS[kind][book] as BookOps<K>;
 }

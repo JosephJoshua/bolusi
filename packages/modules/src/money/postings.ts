@@ -79,6 +79,9 @@ export function postingsFor(input: PostingInput): Posting[] {
       return [dr(account ?? CASH_ACCOUNT, amount), cr(SYSTEM_ACCOUNT.staffAdvances, amount)];
     case 'salary_paid':
       return [dr(SYSTEM_ACCOUNT.salaries, amount), cr(account ?? CASH_ACCOUNT, amount)];
+    case 'supplier_refunded':
+      // The supplier's credit is what they owe the store back (a debit on payable): paid out.
+      return [dr(account ?? CASH_ACCOUNT, amount), cr(SYSTEM_ACCOUNT.payable, amount)];
   }
 }
 

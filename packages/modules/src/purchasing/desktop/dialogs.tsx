@@ -21,6 +21,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaReview } from './nota-review.js';
+import { SupplierRefundDialog } from './payments.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
 import {
@@ -48,6 +49,7 @@ import {
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
 import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
+import { useSupplierCredit } from '../refund.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 
 export function discardCopy(): DiscardCopy {
@@ -361,6 +363,8 @@ export function SupplierDialog({
     archiveCopy,
   } = useSupplierForm(supplier, onDone);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [refunding, setRefunding] = useState(false);
+  const credit = useSupplierCredit(supplier?.id ?? null);
   const testId = 'purchasing.desk.supplierForm';
 
   return (
@@ -425,7 +429,33 @@ export function SupplierDialog({
           rows={2}
           data-testid={`${testId}.note`}
         />
+        {credit !== null && credit > 0 ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-body text-text" data-testid={`${testId}.credit`}>
+              {tp('purchasing.refund.credit', { amount: formatMoney(credit) })}
+            </p>
+            <Button
+              label={tp('purchasing.refund.action')}
+              variant="secondary"
+              size="sm"
+              onClick={() => setRefunding(true)}
+              disabled={runner.busy}
+              data-testid={`${testId}.refund`}
+            />
+          </div>
+        ) : null}
       </TaskDialog>
+      {refunding && supplier !== undefined && credit !== null ? (
+        <SupplierRefundDialog
+          supplier={supplier}
+          credit={credit}
+          onClose={() => setRefunding(false)}
+          onDone={() => {
+            setRefunding(false);
+            onDone(supplier.id, tp('purchasing.done.supplierRefunded'));
+          }}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmArchive}
         // Over the form it belongs to, as every confirm of a task dialog (TaskDialog's own "leave?").

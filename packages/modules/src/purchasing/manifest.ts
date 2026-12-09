@@ -40,6 +40,12 @@ import {
 import { GUDANG_PAYMENT_OPERATIONS } from './gudang/operations.js';
 import { gudangAccountQuery, gudangAccountsQuery, gudangPaymentQuery } from './gudang/queries.js';
 import {
+  purchasingRefundsTable,
+  receiveSupplierRefundHandler,
+  receiveSupplierRefundInput,
+  REFUND_OPERATIONS,
+} from './payments/refunds.js';
+import {
   paymentSourcesQuery,
   supplierCreditQuery,
   supplierPaymentQuery,
@@ -136,6 +142,7 @@ export const purchasingModuleManifest = {
     ...PURCHASING_OPERATIONS,
     ...BILL_OPERATIONS,
     ...PAYMENT_OPERATIONS,
+    ...REFUND_OPERATIONS,
     ...RETURN_OPERATIONS,
     ...GUDANG_PAYMENT_OPERATIONS,
   },
@@ -157,6 +164,7 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.returnSettlements]: purchasingReturnSettlementsTable,
       [PURCHASING_TABLE.returnSettlementLines]: purchasingReturnSettlementLinesTable,
       [PURCHASING_TABLE.credits]: purchasingCreditsTable,
+      [PURCHASING_TABLE.refunds]: purchasingRefundsTable,
       [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
       [PURCHASING_TABLE.supplierWords]: purchasingSupplierWordsTable,
       [PURCHASING_TABLE.gudangPayments]: purchasingGudangPaymentsTable,
@@ -189,6 +197,11 @@ export const purchasingModuleManifest = {
       permission: P.paySuppliers,
       input: paySupplierInput,
       handler: paySupplierHandler,
+    },
+    receiveSupplierRefund: {
+      permission: P.paySuppliers,
+      input: receiveSupplierRefundInput,
+      handler: receiveSupplierRefundHandler,
     },
     voidSupplierPayment: {
       permission: P.paySuppliers,

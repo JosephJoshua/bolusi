@@ -517,6 +517,34 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: id(0x624),
         payload: { gudangId: GUDANG_STORE, reason: 'Salah ketik' },
       },
+      // Paid well ahead from the owner's own money, then part of that credit given back into the
+      // drawer: Kas counts it.
+      ownerPayoutOp('money.owner_supplier_paid', id(0x625), {
+        amount: 1_000_000,
+        account: 'owner_capital',
+      }),
+      payOp('purchasing.supplier_paid', id(0x625), {
+        ...payment,
+        amount: 1_000_000,
+        source: 'owner',
+        billId: null,
+      }),
+      {
+        ...payoutOp('money.supplier_refunded', id(0x626), { amount: 100_000, account: 'cash' }),
+        schemaVersion: 1,
+      },
+      {
+        type: 'purchasing.supplier_refunded',
+        entityType: 'purchasing_refund',
+        entityId: id(0x626),
+        payload: {
+          supplierId: supplier,
+          amount: 100_000,
+          account: 'cash',
+          reference: null,
+          note: null,
+        },
+      },
       // Two sent back to the supplier: one refused back into stock, one credited on the bill.
       {
         type: 'purchasing.return_sent',
@@ -1213,6 +1241,25 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { kind: 'transfer', name: 'BCA pusat', active: true, storeIds: [] },
     },
+    // More of the supplier's credit (purchasing above) back by transfer: the owners' book.
+    {
+      type: 'money.owner_supplier_refunded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x627),
+      payload: { amount: 50_000, account: `account:${id(0x401)}` },
+    },
+    {
+      type: 'purchasing.supplier_refunded',
+      entityType: 'purchasing_refund',
+      entityId: id(0x627),
+      payload: {
+        supplierId: id(0x600),
+        amount: 50_000,
+        account: `account:${id(0x401)}`,
+        reference: 'TRF 9921',
+        note: null,
+      },
+    },
     money('money.payment_received', 0x402, {
       document,
       account: 'cash',
@@ -1296,9 +1343,10 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 3,
     },
     money('money.cash_move_voided', 0x40b, { reason: 'Kelebihan nol' }),
+    // The drawer holds the 100.000 a supplier gave back (the purchasing journey) too.
     {
       ...money('money.cash_counted', 0x409, {
-        counted: 30_000,
+        counted: 130_000,
         note: 'Dihitung',
         firstCounted: null,
         checkedCount: null,

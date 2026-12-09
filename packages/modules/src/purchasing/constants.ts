@@ -30,6 +30,11 @@ export const PURCHASING_RETURN_SETTLEMENT_ENTITY = 'purchasing_return_settlement
 export const PURCHASING_CREDIT_ENTITY = 'purchasing_credit' as const;
 /** Money a store paid its Gudang for parts that came in from it at harga kirim (gudang/). */
 export const PURCHASING_GUDANG_PAYMENT_ENTITY = 'purchasing_gudang_payment' as const;
+/**
+ * Money a supplier gave back, in cash or by transfer, out of the store's credit with them ("Terima
+ * uang dari supplier"). Read with "Tagihan supplier", as payments are.
+ */
+export const PURCHASING_REFUND_ENTITY = 'purchasing_refund' as const;
 
 export const PURCHASING_TABLE = {
   suppliers: 'purchasing_suppliers',
@@ -45,6 +50,7 @@ export const PURCHASING_TABLE = {
   returnSettlements: 'purchasing_return_settlements',
   returnSettlementLines: 'purchasing_return_settlement_lines',
   credits: 'purchasing_credits',
+  refunds: 'purchasing_refunds',
   notaPhotos: 'purchasing_nota_photos',
   supplierWords: 'purchasing_supplier_words',
   gudangPayments: 'purchasing_gudang_payments',
@@ -72,6 +78,8 @@ export const PURCHASING_OP = {
   supplierCredited: 'purchasing.supplier_credited',
   gudangPaid: 'purchasing.gudang_paid',
   gudangPaymentVoided: 'purchasing.gudang_payment_voided',
+  /** Money a supplier gave back out of the store's credit with them, into a drawer or a bank. */
+  supplierRefunded: 'purchasing.supplier_refunded',
 } as const;
 
 /**

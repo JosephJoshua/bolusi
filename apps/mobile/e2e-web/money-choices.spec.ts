@@ -44,7 +44,7 @@ test('a part put back damaged says what was wrong before it goes to Rusak', asyn
   // Neither a note nor a photo yet: the step says what it needs.
   await expect(page.getByText('Isi kerusakan atau ambil foto.').first()).toBeVisible();
   await shoot(page, 'putback-rusak-empty');
-  await page.getByTestId('inventory.putBack.note').locator('input').fill('Layar bergaris');
+  await page.getByTestId('inventory.putBack.note.field').first().fill('Layar bergaris');
   await expect(page.getByText('Isi kerusakan atau ambil foto.')).toHaveCount(0);
   await shoot(page, 'putback-rusak-note');
   await page.getByText('Kembalikan', { exact: true }).last().click();
@@ -70,4 +70,33 @@ test('the owner sees each part put into Rusak in Perlu dicek and marks it checke
   await shoot(page, 'attention-into-rusak-open');
   await page.getByTestId('attention.intoRusaks.check').click();
   await expect(page.getByTestId('attention.intoRusaks')).toHaveCount(0);
+});
+
+test('the owner takes a supplier’s credit back as money into the drawer', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.orders');
+  await tap(page, 'purchasing.orders.suppliers');
+  await tap(page, 'purchasing.suppliers.row.sup-6');
+  await expect(page.getByTestId('purchasing.supplierForm.credit')).toContainText('250.000');
+  await shoot(page, 'supplier-credit');
+  await tap(page, 'purchasing.supplierForm.refund');
+  // It starts at the whole credit, and more than that is refused before it is saved.
+  const amount = page.getByTestId('purchasing.refund.amount.field').first();
+  await expect(amount).toHaveValue('Rp\u00a0250.000');
+  await amount.fill('300000');
+  await expect(
+    page.getByText('Paling banyak Rp\u00a0250.000, sebesar kredit supplier ini.').first(),
+  ).toBeVisible();
+  await shoot(page, 'refund-above-credit');
+  await amount.fill('200000');
+  await shoot(page, 'refund-ready');
+  await page.getByText('Terima Rp\u00a0200.000', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Uang dari supplier dicatat.',
+  );
+  // What is left of the credit is still offered.
+  await tap(page, 'purchasing.suppliers.row.sup-6');
+  await expect(page.getByTestId('purchasing.supplierForm.credit')).toContainText('50.000');
 });

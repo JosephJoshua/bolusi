@@ -213,6 +213,22 @@ export interface PurchasingCreditsTable {
   createdAt: number;
 }
 
+/** Money a supplier gave back out of the store's credit with them. */
+export interface PurchasingRefundsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  supplierId: string;
+  /** Whole rupiah. */
+  amount: number;
+  /** Where it came in: `cash`, a drawer or a bank account (`account:<uuid>`). */
+  account: string;
+  reference: string | null;
+  note: string | null;
+  createdBy: string;
+  createdAt: number;
+}
+
 /**
  * A photo of the supplier's nota for an order, taken while receiving it: kept as evidence of what
  * arrived and what it cost, and what AI reads the order's lines from (docs/ai.md).
@@ -274,6 +290,7 @@ export interface PurchasingDatabase {
   purchasingReturnSettlements: PurchasingReturnSettlementsTable;
   purchasingReturnSettlementLines: PurchasingReturnSettlementLinesTable;
   purchasingCredits: PurchasingCreditsTable;
+  purchasingRefunds: PurchasingRefundsTable;
   purchasingNotaPhotos: PurchasingNotaPhotosTable;
   purchasingSupplierWords: PurchasingSupplierWordsTable;
   purchasingGudangPayments: PurchasingGudangPaymentsTable;

@@ -238,6 +238,7 @@ export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
   kasbon_granted: 'money.kas.kasbonGranted',
   kasbon_settled: 'money.kas.kasbonSettled',
   salary_paid: 'money.kas.salaryPaid',
+  supplier_refunded: 'money.kas.supplierRefunded',
 };
 
 const isPayout = (kind: string): kind is PayoutKind =>

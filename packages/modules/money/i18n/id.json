@@ -13,6 +13,7 @@
     "cashMoveVoided": "Catatan kas dibatalkan",
     "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Bayar supplier",
+    "supplierRefunded": "Uang dari supplier diterima",
     "supplierPaymentVoided": "Pembayaran supplier dibatalkan",
     "kasbonGranted": "Kasbon diberikan",
     "kasbonGrantedVoided": "Kasbon dibatalkan",
@@ -26,7 +27,8 @@
     "ownerSupplierPaid": "Bayar supplier (pemilik)",
     "ownerSupplierPaymentVoided": "Pembayaran supplier dibatalkan (pemilik)",
     "ownerGudangPaid": "Bayar ke Gudang (pemilik)",
-    "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)"
+    "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)",
+    "ownerSupplierRefunded": "Uang dari supplier diterima (pemilik)"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -142,6 +144,7 @@
     "settle": "Selesaikan",
     "nothingOwed": "Semua pelanggan sudah lunas.",
     "supplierPaid": "Bayar supplier",
+    "supplierRefunded": "Uang dari supplier",
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Cicilan kasbon",
     "salaryPaid": "Gaji",

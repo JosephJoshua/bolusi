@@ -236,6 +236,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       payments: [...gudangPayments].sort((a, b) => b.createdAt - a.createdAt),
     };
   };
+  /** Money suppliers gave back, off their credit. */
+  const refunds: { supplierId: string; amount: number }[] = [];
   let billCounter = 0;
   const nextBillNumber = (): string => `TG-W4M-${String((billCounter += 1)).padStart(4, '0')}`;
 
@@ -328,7 +330,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       bills
         .filter((b) => b.status === 'open')
         .map((b) => ({ ...b, total: billTotal(b.lines, b.charges) })),
-      [...payments.filter((p) => p.voidedAt === null), ...returns.creditParts()],
+      [
+        ...payments.filter((p) => p.voidedAt === null),
+        ...returns.creditParts(),
+        ...refunds.map((r) => ({ supplierId: r.supplierId, billId: null, amount: -r.amount })),
+      ],
     );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
@@ -788,6 +794,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       return Promise.resolve({ paymentId: input['paymentId'] });
     },
+    receiveSupplierRefund: (input) => {
+      const supplierId = String(input['supplierId']);
+      const amount = Number(input['amount']);
+      // As the rule: never more than the credit the store still has with the supplier.
+      if (amount > (balances().credit.get(supplierId) ?? 0))
+        throw invalid('amount', 'above credit');
+      refunds.push({ supplierId, amount });
+      return Promise.resolve({ refundId: newId('refund') });
+    },
     voidSupplierPayment: (input) => {
       const payment = payments.find((p) => p.id === input['paymentId'] && p.voidedAt === null);
       if (payment === undefined) {
@@ -1031,6 +1046,19 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     };
     pay(0, 200_000, DEMO_BANK.source, 4);
     pay(2, 150_000, 'cash', 1);
+    // Paid ahead to Sinar Ponsel, which has no bill to take it: its credit, to take back as money.
+    payments.push({
+      id: newId('pay'),
+      supplierId: 'sup-6',
+      billId: null,
+      amount: 250_000,
+      source: 'cash',
+      reference: null,
+      note: null,
+      createdAt: day(6) + 11 * 3_600_000,
+      voidedAt: null,
+      voidReason: null,
+    });
     await make(
       'sup-3',
       [

@@ -72,6 +72,13 @@ export const MONEY_OP = {
   ownerSupplierPaymentVoided: 'money.owner_supplier_payment_voided',
   ownerGudangPaid: 'money.owner_gudang_paid',
   ownerGudangPaymentVoided: 'money.owner_gudang_payment_voided',
+  /**
+   * Money a supplier gave back into a drawer, out of the store's credit with them. Recorded only
+   * with purchasing's refund under the same id.
+   */
+  supplierRefunded: 'money.supplier_refunded',
+  /** That money into a bank account: into the owners' book, as a bank supplier payment is. */
+  ownerSupplierRefunded: 'money.owner_supplier_refunded',
   /** A kasbon given out, recorded only with pay's kasbon under the same id. */
   kasbonGranted: 'money.kasbon_granted',
   /** That kasbon cancelled with pay's. */
@@ -194,6 +201,7 @@ export const PAYOUT_KINDS = [
   'kasbon_granted',
   'kasbon_settled',
   'salary_paid',
+  'supplier_refunded',
 ] as const;
 
 /** Which way each such record moves the account it names: out of it, or into it. */
@@ -203,6 +211,7 @@ export const PAYOUT_DIRECTION = {
   kasbon_granted: 'out',
   kasbon_settled: 'in',
   salary_paid: 'out',
+  supplier_refunded: 'in',
 } as const satisfies Readonly<Record<(typeof PAYOUT_KINDS)[number], 'in' | 'out'>>;
 
 /**
@@ -371,6 +380,7 @@ export const ENTRY_KINDS = [
   'kasbon_granted',
   'kasbon_settled',
   'salary_paid',
+  'supplier_refunded',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 

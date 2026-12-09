@@ -13,6 +13,7 @@
     "cashMoveVoided": "Cash record cancelled",
     "categoriesChanged": "Kas categories changed",
     "supplierPaid": "Supplier payment",
+    "supplierRefunded": "Money from supplier received",
     "supplierPaymentVoided": "Supplier payment cancelled",
     "kasbonGranted": "Kasbon given",
     "kasbonGrantedVoided": "Kasbon cancelled",
@@ -26,7 +27,8 @@
     "ownerSupplierPaid": "Supplier payment (owner)",
     "ownerSupplierPaymentVoided": "Supplier payment cancelled (owner)",
     "ownerGudangPaid": "Payment to Gudang (owner)",
-    "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)"
+    "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)",
+    "ownerSupplierRefunded": "Money from supplier received (owner)"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -142,6 +144,7 @@
     "settle": "Settle",
     "nothingOwed": "Every customer has paid.",
     "supplierPaid": "Supplier payment",
+    "supplierRefunded": "Money from supplier",
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Kasbon installment",
     "salaryPaid": "Pay",
