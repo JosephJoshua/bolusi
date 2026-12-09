@@ -40,7 +40,7 @@ import {
   space,
   type,
 } from '@bolusi/ui';
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import { StyleSheet, View } from 'react-native';
@@ -479,6 +479,13 @@ function AppMode({
       ? heldWorkStaff(HARNESS_NOW)
       : undefined,
   );
+  // What the phone keeps for whoever signs in next (a cart held at Jual, an unfinished intake).
+  const [deviceDrafts, setDeviceDrafts] = useState<Readonly<Record<string, unknown>>>({});
+  const onDeviceDraftChange = useCallback(
+    (moduleId: string, draft: unknown) =>
+      setDeviceDrafts((drafts) => ({ ...drafts, [moduleId]: draft })),
+    [],
+  );
   const [camera] = useState(() => previewPermission(false));
   const [notifications] = useState(() => previewPermission(true));
   const onSubmitPin = (userId: string): Promise<boolean> => {
@@ -497,6 +504,8 @@ function AppMode({
       // The demo's servisan are dated from the same pinned time, so ages on screen stay put.
       clock={harnessClock}
       session={current}
+      deviceDrafts={current === null ? null : deviceDrafts}
+      onDeviceDraftChange={onDeviceDraftChange}
       notes={notes}
       repair={visit?.repair ?? repair}
       stores={stores}

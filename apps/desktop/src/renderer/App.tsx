@@ -588,18 +588,21 @@ function LiveCounter({
     [client],
   );
 
-  // The carts at Jual belong to this PC too: the one in hand and those held.
-  const salesSent = useRef<unknown>(session.deviceDrafts?.[SALES_MODULE_ID] ?? null);
+  // The carts at Jual belong to this PC too: the one in hand and those held. Jual reads them each
+  // time it opens, so they are the PC's as they are now, not as they were at sign-in.
+  const deviceSales = session.deviceDrafts?.[SALES_MODULE_ID] ?? null;
+  const salesSent = useRef<unknown>(deviceSales);
+  salesSent.current = deviceSales;
   const salesKeeping = useMemo<SaleDraftKeeping>(
     () => ({
-      restored: parseSalesDraft(salesSent.current),
+      restored: parseSalesDraft(deviceSales),
       onChange: (draft) => {
         if (JSON.stringify(salesSent.current) === JSON.stringify(draft)) return;
         salesSent.current = draft;
         client.call('session.updateDeviceDraft', SALES_MODULE_ID, draft).catch(() => undefined);
       },
     }),
-    [client],
+    [deviceSales, client],
   );
 
   return (

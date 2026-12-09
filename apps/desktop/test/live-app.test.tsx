@@ -16,6 +16,13 @@ import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import { REPAIR_PERMISSION, emptyIntakeDraft } from '@bolusi/modules/repair';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
+import { SALES_PERMISSIONS } from '@bolusi/modules/sales';
+import { registerSalesCatalog } from '@bolusi/modules/sales/desktop';
+import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
+import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
+import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
+import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
+import { registerMoneyCatalog } from '@bolusi/modules/money/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -479,6 +486,91 @@ describe('the PC over the offline core', () => {
     });
     const moved = core.calls.find((call) => call.method === 'session.updateDeviceDraft');
     expect(JSON.stringify(moved?.args[1])).toContain('Ester');
+  });
+
+  it('keeps a held cart when Jual is left for Servisan and opened again', async () => {
+    registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+    registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const selling = [
+      ...ALL,
+      ...Object.keys(INVENTORY_PERMISSIONS),
+      ...Object.keys(SALES_PERMISSIONS),
+    ];
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, selling)) }));
+    core.answers['money.qris.connections'] = () => [];
+    // The core keeps what the PC writes and reports it back a moment later, as the real one does.
+    core.answers['session.updateDeviceDraft'] = (moduleId, draft) => {
+      setTimeout(() => {
+        const drafts = core.state.session?.deviceDrafts ?? {};
+        core.session({ deviceDrafts: { ...drafts, [moduleId as string]: draft } });
+      });
+    };
+    renderApp();
+    await onBoard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Jual' }));
+    const table = await screen.findByTestId('sales.desk.sell.table');
+    fireEvent.click(within(table).getAllByRole('row')[1]!);
+    const hold = await screen.findByTestId('sales.desk.sell.cart.hold');
+    await waitFor(() => expect((hold as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(hold);
+    await screen.findByTestId('sales.desk.sell.heldOpen');
+    await waitFor(() =>
+      expect(JSON.stringify(core.state.session?.deviceDrafts?.['sales'])).toContain('held-'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Servisan' }));
+    await onBoard();
+    fireEvent.click(screen.getByRole('button', { name: 'Jual' }));
+    expect((await screen.findByTestId('sales.desk.sell.heldOpen')).textContent).toContain('1');
+  });
+
+  it("prices a held cart at its customer's category now, not the one they had when it was held", async () => {
+    registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+    registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const selling = [
+      ...ALL,
+      ...Object.keys(INVENTORY_PERMISSIONS),
+      ...Object.keys(SALES_PERMISSIONS),
+    ];
+    const customer = { id: 'cust-1', name: 'Toko Sinar', phone: null, categoryId: 'c-reseller' };
+    const held = {
+      key: 'held-1',
+      customer,
+      lines: [{ itemId: 'item-1', name: 'Tempered glass', qty: 1, onHand: 5 }],
+      checkout: null,
+      total: 10_000,
+      heldAt: 1,
+    };
+    core = new FakeCore(
+      ready({
+        session: session({
+          ...signedIn(OWNER, selling),
+          deviceDrafts: { sales: { current: null, held: [held] } },
+        }),
+      }),
+    );
+    core.answers['money.qris.connections'] = () => [];
+    const umum = (
+      (await core.demo.sales!.query('priceCategories', {})).rows as {
+        id: string;
+        isUmum: boolean;
+      }[]
+    ).find((row) => row.isUmum)!.id;
+    // Held at Reseller; the owner has since put them back at Umum.
+    core.answers['sales.query'] = (_user, name, input) =>
+      name === 'customerTerms'
+        ? { rows: [{ customerId: customer.id, categoryId: umum, ownBonLimit: null, bonLimit: 0 }] }
+        : core.demo.sales!.query(name as never, input as never);
+    renderApp();
+    await onBoard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Jual' }));
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.heldOpen'));
+    fireEvent.click(await screen.findByTestId('sales.desk.sell.held.held-1'));
+    const picked = await screen.findByTestId('sales.desk.sell.cart.customer');
+    await waitFor(() => expect(picked.textContent).toContain('Harga Umum'));
+    expect(picked.textContent).toContain('Toko Sinar');
   });
 
   it("never shows one person's draft to another", async () => {
