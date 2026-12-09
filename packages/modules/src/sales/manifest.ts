@@ -32,6 +32,7 @@ import {
   itemPricesQuery,
   nextSaleNumberQuery,
   priceCategoriesQuery,
+  saleCustomersQuery,
   saleItemsQuery,
   saleQuery,
 } from './queries.js';
@@ -147,6 +148,7 @@ export const salesModuleManifest = {
     nextSaleNumber: nextSaleNumberQuery,
     saleItems: saleItemsQuery,
     sale: saleQuery,
+    saleCustomers: saleCustomersQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;
 

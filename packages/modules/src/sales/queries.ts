@@ -9,9 +9,10 @@
 //   category with neither buys at Umum's price.
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
+import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { MAX_SALE_LINES, SALE_NUMBER_PREFIX, SALES_PERMISSION } from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
@@ -341,4 +342,59 @@ export const saleQuery = {
   permission: SALES_PERMISSION.read,
   input: saleInput,
   handler: saleHandler,
+} as const;
+
+export interface SaleCustomerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+  /** The category they buy at; Umum's is the business's id. */
+  readonly categoryId: string;
+}
+
+export const saleCustomersInput = z
+  .object({ text: z.string().trim().max(100), limit: z.number().int().min(1).max(50).default(20) })
+  .strict();
+
+/**
+ * The store's customers to sell to: matching `text` by name or phone (fuzzy, best first), or the
+ * newest when nothing is typed, each with the category they buy at.
+ */
+async function saleCustomersHandler(
+  input: z.output<typeof saleCustomersInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SaleCustomerRow>> {
+  const base = qctx.db
+    .selectFrom('repairCustomers')
+    .select(['id', 'name', 'phone'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '');
+  let rows: { id: string; name: string; phone: string | null }[];
+  if (input.text === '') {
+    rows = await base.orderBy('createdAt', 'desc').orderBy('id').limit(input.limit).execute();
+  } else {
+    const index = await searchIndexFor(qctx, customerSearchFor<SalesDatabase>());
+    const ids = index.search(input.text, input.limit, NO_SYNONYMS).map((hit) => hit.id);
+    if (ids.length === 0) return { rows: [], nextCursor: null };
+    const found = new Map(
+      (await base.where('id', 'in', ids).execute()).map((row) => [row.id, row]),
+    );
+    rows = ids.map((id) => found.get(id)).filter((row) => row !== undefined);
+  }
+  const terms = new Map(
+    (await customerTermsHandler({ customerIds: rows.map((row) => row.id) }, qctx)).rows.map(
+      (row) => [row.customerId, row.categoryId],
+    ),
+  );
+  return {
+    rows: rows.map((row) => ({ ...row, categoryId: terms.get(row.id) ?? qctx.tenantId })),
+    nextCursor: null,
+  };
+}
+
+export const saleCustomersQuery = {
+  name: 'saleCustomers',
+  permission: SALES_PERMISSION.sell,
+  input: saleCustomersInput,
+  handler: saleCustomersHandler,
 } as const;

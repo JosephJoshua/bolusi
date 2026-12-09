@@ -1,0 +1,64 @@
+/**
+ * Jual on the phone: a Kasir taps items into the cart (a product's colour on its own), picks a
+ * customer whose category prices the cart, pays in cash and sees the change. Screenshots go to
+ * `artifacts/sell/`.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const fill = (page: Page, testID: string, text: string) =>
+  page.getByTestId(`${testID}.field`).first().fill(text);
+const shoot = (page: Page, name: string) => check(page, 'sell', name);
+
+test('a Kasir sells a tempered glass and a case colour for cash', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await expect(page.getByTestId('sales.sell.items').first()).toBeVisible();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+  await shoot(page, 'list');
+
+  await fill(page, 'sales.sell.search', 'tempered a14');
+  const glass = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
+  await expect(glass).toContainText('Tempered glass');
+  await glass.click();
+  await glass.click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
+
+  await fill(page, 'sales.sell.search', 'softcase 13');
+  const product = page.getByTestId('sales.sell.row.prod-case-ip13').first();
+  await product.getByText('Hitam', { exact: true }).click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('3 barang');
+  await shoot(page, 'cart');
+
+  await tap(page, 'sales.sell.customer');
+  await expect(page.getByTestId('sales.sell.customer.anyone').first()).toBeVisible();
+  await shoot(page, 'customer');
+  // A Reseller pays the Reseller price for everything in the cart.
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.sell.customer.category').first()).toHaveText(
+    'Harga Reseller',
+  );
+  await shoot(page, 'customer-picked');
+
+  await tap(page, 'sales.sell.cart.pay');
+  await expect(page.getByTestId('sales.sell.checkout.total').first()).toContainText('Rp');
+  await shoot(page, 'checkout');
+
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await fill(page, 'sales.sell.checkout.pay.line0.tendered', '1100000');
+  await shoot(page, 'checkout-cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  // A large change is checked before the sale is saved.
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.change').first()).toContainText('Kembalian');
+  // The outcome fades in: shot once it has settled.
+  await page.waitForTimeout(800);
+  await shoot(page, 'done');
+
+  await tap(page, 'sales.sell.done.primary');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+});

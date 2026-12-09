@@ -1,0 +1,318 @@
+// Ringing up a sale at the counter, the same on the phone and the PC: the customer (anyone at Umum
+// unless one is picked), the cart with each item at that customer's category price here, and the
+// payment for its total. Prices are never typed: they come from the price lists, and the server
+// checks each again. Each app only draws it.
+import { useRef, useState } from 'react';
+
+import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
+import { useCashDrawer } from '../money/drawers.js';
+import {
+  newPaymentLine,
+  paymentEntry,
+  type PaymentEntry,
+  type PaymentLine,
+} from '../money/payment-entry.js';
+import type { PaymentAccountRow } from '../money/queries.js';
+import { useMoneyQuery } from '../money/runtime.js';
+import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
+
+import { categoryName } from './category-settings.js';
+import { MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
+import type { SalesKey } from './i18n.js';
+import type { CategoryPrice, PriceCategoryRow, SaleCustomerRow } from './queries.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/** One item in the cart as the counter picked it. */
+export interface CartLine {
+  readonly itemId: string;
+  /** The product's name, with the option (the colour) after it. */
+  readonly name: string;
+  readonly qty: number;
+  /** The stock here when it was picked: selling more than that warns, never stops. */
+  readonly onHand: number;
+}
+
+/** A cart line with what it sells for. */
+export interface PricedLine extends CartLine {
+  /** Null while the prices load, or when the item has no price in this category. */
+  readonly unitPrice: number | null;
+  readonly amount: number | null;
+}
+
+/** What to add: an item, or one option of a product. */
+export interface CartPick {
+  readonly itemId: string;
+  readonly name: string;
+  readonly onHand: number;
+}
+
+/** A sale saved: what the done step shows. */
+export interface SaleDone {
+  readonly saleNumber: string;
+  readonly total: number;
+  /** Change handed back on the cash lines. */
+  readonly change: number;
+  readonly customerName: string | null;
+}
+
+export interface Sale {
+  readonly customer: SaleCustomerRow | null;
+  readonly setCustomer: (customer: SaleCustomerRow | null) => void;
+  /** The category the customer buys at, Umum's until the list loads. */
+  readonly categoryId: string | null;
+  readonly categoryName: string;
+  /** More than Umum on the list: only then is the category worth showing. */
+  readonly hasCategories: boolean;
+  readonly lines: readonly PricedLine[];
+  readonly add: (pick: CartPick) => void;
+  readonly setQty: (itemId: string, qty: number) => void;
+  readonly remove: (itemId: string) => void;
+  /** The cart holds as many lines as a sale may. */
+  readonly full: boolean;
+  readonly pieces: number;
+  /** Null while a line has no price yet. */
+  readonly total: number | null;
+  /** Lines with no price in the customer's category: the sale waits until an owner sets one. */
+  readonly unpriced: readonly PricedLine[];
+  readonly payment: {
+    readonly lines: readonly PaymentLine[];
+    readonly setLines: (lines: readonly PaymentLine[]) => void;
+    readonly newKey: () => string;
+    readonly entry: PaymentEntry;
+  };
+  readonly accounts: readonly PaymentAccountRow[];
+  /** Everything is in: a cart, every price, and payments of exactly the total. */
+  readonly ready: boolean;
+  /** Something is in the cart or the customer was picked: leaving would lose it. */
+  readonly touched: boolean;
+  readonly runner: ActionRunner;
+  readonly changeCheck: ChangeCheck;
+  readonly submit: () => void;
+  /** The sale just saved, until a new one is started. */
+  readonly done: SaleDone | null;
+  /** Clears everything for the next customer. */
+  readonly startNew: () => void;
+}
+
+const NO_ACCOUNTS: readonly PaymentAccountRow[] = [];
+
+function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
+  const accounts = useMoneyQuery(
+    async (rt) => (await rt.query('paymentAccounts', {})).rows,
+    'paymentAccounts',
+  );
+  if (accounts.status === 'ready') return accounts.data;
+  return accounts.status === 'error' ? NO_ACCOUNTS : null;
+}
+
+export function useSale(): Sale {
+  const runtime = useSalesRuntime();
+  const runner = useActionRunner();
+  const changeCheck = useChangeCheck();
+  const cash = useCashDrawer();
+  const loadedAccounts = usePaymentAccounts();
+  const accounts = loadedAccounts ?? NO_ACCOUNTS;
+
+  const [customer, setCustomer] = useState<SaleCustomerRow | null>(null);
+  const [cart, setCart] = useState<readonly CartLine[]>([]);
+  const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
+  const [done, setDone] = useState<SaleDone | null>(null);
+  const keys = useRef(0);
+
+  const categories = useSalesQuery(
+    async (rt) => (await rt.query('priceCategories', {})).rows as readonly PriceCategoryRow[],
+    'priceCategories',
+  );
+  const categoryRows = categories.status === 'ready' ? categories.data : [];
+  const umum = categoryRows.find((row) => row.isUmum) ?? null;
+  const categoryId = customer?.categoryId ?? umum?.id ?? null;
+  const category = categoryRows.find((row) => row.id === categoryId) ?? umum;
+
+  const ids = cart.map((line) => line.itemId);
+  const idsKey = [...ids].sort().join(',');
+  const prices = useSalesQuery(
+    async (rt) =>
+      ids.length === 0
+        ? new Map<string, readonly CategoryPrice[]>()
+        : new Map(
+            (await rt.query('itemPrices', { itemIds: ids })).rows.map(
+              (row: { itemId: string; prices: readonly CategoryPrice[] }) => [
+                row.itemId,
+                row.prices,
+              ],
+            ),
+          ),
+    `salePrices:${idsKey}`,
+  );
+  // The last prices read stay shown while a new line's are read, so the total does not flicker.
+  const lastPrices = useRef<ReadonlyMap<string, readonly CategoryPrice[]>>(new Map());
+  if (prices.status === 'ready') lastPrices.current = prices.data;
+
+  const read = lastPrices.current;
+  const lines: readonly PricedLine[] = cart.map((line) => {
+    const known = read.get(line.itemId);
+    const unitPrice =
+      known === undefined
+        ? null
+        : (known.find((price) => price.categoryId === categoryId)?.price ?? null);
+    return { ...line, unitPrice, amount: unitPrice === null ? null : unitPrice * line.qty };
+  });
+
+  const pricesRead = cart.every((line) => read.has(line.itemId));
+  const unpriced = pricesRead ? lines.filter((line) => line.unitPrice === null) : [];
+  const total =
+    pricesRead && unpriced.length === 0
+      ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
+      : null;
+  const pieces = cart.reduce((sum, line) => sum + line.qty, 0);
+  const due = total ?? 0;
+
+  // Until the counter touches the payment, one line follows the total as the cart changes.
+  const paymentLines = typedLines ?? (due > 0 ? [newPaymentLine('line0', due)] : []);
+  const entry = paymentEntry(due, paymentLines, accounts, cash.ref);
+
+  const ready =
+    cart.length > 0 &&
+    total !== null &&
+    total > 0 &&
+    loadedAccounts !== null &&
+    entry.complete &&
+    done === null;
+
+  const startNew = (): void => {
+    setCustomer(null);
+    setCart([]);
+    setLines(null);
+    setDone(null);
+    keys.current = 0;
+    runner.clearError();
+  };
+
+  const submit = (): void => {
+    if (!ready || total === null) return;
+    const payments = [...entry.payments];
+    const change = entry.change;
+    changeCheck.guard(payments, () => {
+      void runner
+        .run(() =>
+          runtime.run('recordSale', {
+            customerId: customer?.id ?? null,
+            lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+            payments,
+          }),
+        )
+        .then((result) => {
+          if (result === undefined) return;
+          setDone({
+            saleNumber: result.saleNumber,
+            total: result.total,
+            change,
+            customerName: customer?.name ?? null,
+          });
+          // Saved: the cart is empty at once, so nothing on screen still reads as in it.
+          setCustomer(null);
+          setCart([]);
+          setLines(null);
+          keys.current = 0;
+        });
+    });
+  };
+
+  const setQty = (itemId: string, qty: number): void =>
+    setCart((all) =>
+      all.map((line) =>
+        line.itemId === itemId ? { ...line, qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)) } : line,
+      ),
+    );
+
+  return {
+    customer,
+    setCustomer,
+    categoryId,
+    categoryName: category === null ? '' : categoryName(category),
+    hasCategories: categoryRows.length > 1,
+    lines,
+    add: (pick) =>
+      setCart((all) => {
+        const found = all.find((line) => line.itemId === pick.itemId);
+        if (found !== undefined) {
+          return all.map((line) =>
+            line === found ? { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + 1) } : line,
+          );
+        }
+        if (all.length >= MAX_SALE_LINES) return all;
+        return [...all, { itemId: pick.itemId, name: pick.name, qty: 1, onHand: pick.onHand }];
+      }),
+    setQty,
+    remove: (itemId) => setCart((all) => all.filter((line) => line.itemId !== itemId)),
+    full: cart.length >= MAX_SALE_LINES,
+    pieces,
+    total,
+    unpriced,
+    payment: {
+      lines: paymentLines,
+      setLines,
+      newKey: () => `line${String((keys.current += 1))}`,
+      entry,
+    },
+    accounts,
+    ready,
+    touched: cart.length > 0 || customer !== null,
+    runner,
+    changeCheck,
+    submit,
+    done,
+    startNew,
+  };
+}
+
+/** How many of an item are in the cart, for a search row's badge. */
+export function qtyInCart(sale: Pick<Sale, 'lines'>, itemId: string): number {
+  return sale.lines.find((line) => line.itemId === itemId)?.qty ?? 0;
+}
+
+/** What the save button waits on, said under it. */
+export function saleHintKey(
+  sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready'>,
+): SalesKey {
+  if (sale.lines.length === 0) return 'sales.hint.empty';
+  if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
+  if (sale.total === null) return 'sales.hint.loading';
+  if (sale.ready) return 'sales.hint.ready';
+  return Object.values(sale.payment.entry.problems).includes('pick')
+    ? 'sales.hint.pick'
+    : 'sales.hint.payment';
+}
+
+/** A customer to sell to, with their category's name. */
+export interface SaleCustomerChoice extends SaleCustomerRow {
+  readonly categoryName: string;
+  /** Buys at Umum: no category worth showing. */
+  readonly atUmum: boolean;
+}
+
+/** The store's customers for `text` (the newest when nothing is typed), each with their category. */
+export function useSaleCustomers(
+  text: string,
+  retry = 0,
+): QueryState<readonly SaleCustomerChoice[]> {
+  return useSalesQuery(
+    async (rt) => {
+      const [customers, categories] = await Promise.all([
+        rt.query('saleCustomers', { text, limit: 30 }),
+        rt.query('priceCategories', {}),
+      ]);
+      const rows = categories.rows as readonly PriceCategoryRow[];
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      return (customers.rows as readonly SaleCustomerRow[]).map((row) => {
+        const category = byId.get(row.categoryId);
+        return {
+          ...row,
+          categoryName: category === undefined ? '' : categoryName(category),
+          atUmum: category === undefined || category.isUmum,
+        };
+      });
+    },
+    `saleCustomers:${text}:${String(retry)}`,
+  );
+}

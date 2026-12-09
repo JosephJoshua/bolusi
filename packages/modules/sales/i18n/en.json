@@ -58,7 +58,11 @@
     "title": "Leave without saving?",
     "message": "Your changes to the price categories will be lost.",
     "confirm": "Leave",
-    "keep": "Stay here"
+    "keep": "Stay here",
+    "saleTitle": "Empty the cart?",
+    "saleMessage": "Every item and payment entered is removed.",
+    "saleConfirm": "Empty cart",
+    "saleKeep": "Keep"
   },
   "settings": {
     "section": "Sales"
@@ -94,5 +98,61 @@
     "optionOwnOver": "This option only (item’s price {amount})",
     "optionOnly": "For {option} only.",
     "forProductRest": "Other prices are the same for every option."
+  },
+  "sell": {
+    "title": "Sell",
+    "search": "Search item or phone model",
+    "customer": "Customer",
+    "anyone": "Walk-in, no name",
+    "pickCustomer": "Pick",
+    "changeCustomer": "Change",
+    "buysAt": "{category} prices",
+    "inCart": "{count} in cart",
+    "add": "Add {name}",
+    "cartEmpty": "Cart is empty",
+    "cartSummary": "{pieces} items",
+    "toPay": "Pay",
+    "full": "A sale holds at most {max} different items.",
+    "noPriceShort": "No price yet",
+    "stock": "Stock {stock}",
+    "addShort": "Add",
+    "price": "Price"
+  },
+  "checkout": {
+    "title": "Payment",
+    "items": "Items",
+    "addMore": "Add items",
+    "qty": "Quantity",
+    "remove": "Remove",
+    "each": "{price} each",
+    "total": "Total",
+    "payment": "Paid with",
+    "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
+    "overStock": "Stock on record is {stock}. The sale can still be saved; the owner checks stock below zero.",
+    "save": "Save sale",
+    "clear": "Empty cart",
+    "qtyOf": "Quantity of {name}"
+  },
+  "hint": {
+    "empty": "The cart is empty.",
+    "loading": "Loading prices…",
+    "noPrice": "An item has no price yet.",
+    "pick": "Pick a payment method.",
+    "payment": "Enter payments that add up to the total.",
+    "ready": "Stock goes down and the money goes into Kas."
+  },
+  "done": {
+    "title": "Sale saved",
+    "summary": "{number} · {amount}",
+    "change": "Change",
+    "exact": "No change due",
+    "new": "New sale"
+  },
+  "customers": {
+    "title": "Pick customer",
+    "search": "Search name or phone",
+    "anyone": "Walk-in, no name",
+    "none": "No matching customer.",
+    "newest": "Newest customers"
   }
 }
