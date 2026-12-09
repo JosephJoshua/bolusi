@@ -1,13 +1,16 @@
 /**
  * SellHome — the Jual place at the shell's Jual tab: the counter sale, with the item list it reads
- * from Barang and the drawer it pays into from Kas, and Riwayat, the store's sales by day. It stays
- * mounted once opened, so a cart is still there after a look at another place or the history. While
+ * from Barang and the drawer it pays into from Kas; Riwayat, the store's sales by day; and Pelanggan,
+ * the store's customers. It stays mounted once opened, so a cart is still there after a look at
+ * another place, the history or a customer. While
  * a step is open it publishes its back to the shell.
  */
 import { InventoryRuntimeProvider, type InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { type PlaceStep, type ReceiptPrinter, useToastScope } from '@bolusi/modules/screen-kit';
+import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
+  CustomersSurface,
   SaleSurface,
   SalesHistorySurface,
   SalesRuntimeProvider,
@@ -27,6 +30,10 @@ export interface SellHomeProps {
   readonly money: MoneyRuntime;
   /** The clock Riwayat counts its store days from. */
   readonly now: () => number;
+  /** The customers' servisan, on their page. */
+  readonly repair: RepairRuntime;
+  /** Opens one of a customer's servisan in Servisan. */
+  readonly onOpenTicket: (ticketId: string) => void;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
@@ -43,6 +50,8 @@ export function SellHome({
   inventory,
   money,
   now,
+  repair,
+  onOpenTicket,
   syncChip,
   avatar,
   onOpenSyncStatus,
@@ -59,6 +68,10 @@ export function SellHome({
   );
   const registerHistoryStep = useCallback(
     (step: PlaceStep | null) => setSteps((current) => ({ ...current, history: step })),
+    [],
+  );
+  const registerCustomersStep = useCallback(
+    (step: PlaceStep | null) => setSteps((current) => ({ ...current, customers: step })),
     [],
   );
   // The section shown publishes its open step to the shell, so back closes it.
@@ -85,6 +98,7 @@ export function SellHome({
         options={[
           { value: 'sale', label: tsales('sales.sell.title') },
           { value: 'history', label: tsales('sales.history.short') },
+          { value: 'customers', label: tsales('sales.customerList.title') },
         ]}
         value={section}
         onChange={setSection}
@@ -120,15 +134,29 @@ export function SellHome({
               onRegisterStep={registerHistoryStep}
             />
           </View>
+          <View style={section === 'customers' ? styles.fill : styles.hidden}>
+            <RepairRuntimeProvider runtime={repair}>
+              <CustomersSurface
+                chrome={chrome}
+                place={place}
+                onOpenTicket={onOpenTicket}
+                onRegisterStep={registerCustomersStep}
+              />
+            </RepairRuntimeProvider>
+          </View>
         </SalesRuntimeProvider>
       </InventoryRuntimeProvider>
     </MoneyRuntimeProvider>
   );
 }
 
-type Section = 'sale' | 'history';
+type Section = 'sale' | 'history' | 'customers';
 
-const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = { sale: null, history: null };
+const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = {
+  sale: null,
+  history: null,
+  customers: null,
+};
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

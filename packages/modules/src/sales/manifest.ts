@@ -15,6 +15,7 @@ import {
   salesStorePricesTable,
 } from './applier.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
+import { customerQuery, customerSalesQuery, customersQuery } from './customers.js';
 import {
   addSaleCustomerHandler,
   addSaleCustomerInput,
@@ -175,6 +176,9 @@ export const salesModuleManifest = {
     sale: saleQuery,
     daySales: daySalesQuery,
     saleCustomers: saleCustomersQuery,
+    customers: customersQuery,
+    customer: customerQuery,
+    customerSales: customerSalesQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;
 

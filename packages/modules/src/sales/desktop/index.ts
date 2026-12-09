@@ -9,6 +9,7 @@ export { opensSale } from '../sale-access.js';
 export { parseSalesDraft, type SalesDraft } from '../cart-draft.js';
 export type { SaleDraftKeeping } from '../sale.js';
 export { SALES_MODULE_ID } from '../constants.js';
+export { CustomersPage, type CustomersPageProps } from './CustomersPage.js';
 export { ReceiptPrintSettings } from './ReceiptPrintSettings.js';
 export { receiptPrinter } from '../receipt-printer.js';
 export { SalesHistoryPage, type SalesHistoryPageProps } from './SalesHistoryPage.js';
