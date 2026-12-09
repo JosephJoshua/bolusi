@@ -66,11 +66,14 @@ function useWindowActive(): boolean {
 
 export function TitleBar({
   storeName,
+  storeControl,
   leading,
   children,
 }: {
   /** The store this PC belongs to, once it is registered. */
   readonly storeName?: string | null | undefined;
+  /** Shown in the store name's place: the switch to another store, for whoever may open one. */
+  readonly storeControl?: ReactNode;
   /** Sits over the sidebar's icon rail: the sidebar toggle. */
   readonly leading?: ReactNode;
   /** The app's controls at the right: update, sync, the person signed in. */
@@ -113,12 +116,14 @@ export function TitleBar({
         {store === null ? null : (
           <>
             <span aria-hidden className="h-4 w-px shrink-0 bg-white/20" />
-            <OverflowText
-              text={store}
-              // Pointable, so a store name cut short shows whole in its tooltip.
-              className="text-body text-chrome-muted [-webkit-app-region:no-drag]"
-              testId="desktop.store"
-            />
+            {storeControl ?? (
+              <OverflowText
+                text={store}
+                // Pointable, so a store name cut short shows whole in its tooltip.
+                className="text-body text-chrome-muted [-webkit-app-region:no-drag]"
+                testId="desktop.store"
+              />
+            )}
           </>
         )}
       </div>

@@ -9,6 +9,7 @@ import type { DeviceStatus } from '@bolusi/device/navigation/zone';
 import type { LockReason } from '@bolusi/device/session/shell-session';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
 import type { Locale, MediaRef, VideoMime, VideoRef } from '@bolusi/schemas';
+import type { VisitStore } from '@bolusi/modules/screen-kit';
 
 /** The PIN session as the window renders it. */
 export interface SessionView {
@@ -38,6 +39,15 @@ export interface SessionView {
   readonly tenantAdmin: boolean;
   /** Makes owner's or manager's decisions here, so has an approval PIN to set (Settings › Akun). */
   readonly makesDecisions: boolean;
+  /**
+   * The store switch (a store visit, owner decision 2026-12-09): this PC's store, another one open
+   * now, and the others this person may open. Null until known, or with nobody signed in.
+   */
+  readonly stores: {
+    readonly home: VisitStore;
+    readonly visiting: VisitStore | null;
+    readonly others: readonly VisitStore[];
+  } | null;
   /**
    * Every module's permissions the signed-in person holds (repair's, money's, ...), for showing
    * actions; the core enforces.

@@ -251,6 +251,28 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Another store opened from here (a store visit): its Perlu dicek and Kas only, a banner with
+    // the way back, and its requests answered in their dialog.
+    await page.getByTestId('desktop.stores').click();
+    await check(`stores-menu-${size}`);
+    await page.getByRole('menuitem', { name: 'Servis Ponsel Maju Abepura Kotaraja' }).click();
+    await page.getByTestId('desktop.stores.banner').waitFor();
+    await page.getByTestId('repair.desk.attention').waitFor();
+    await expect(page.getByTestId('nav.repair')).toHaveCount(0);
+    await check(`perlu-dicek-visit-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.requests.row."]').first().click();
+    await check(`perlu-dicek-visit-answer-${size}`);
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas').waitFor();
+    await expect(page.getByTestId('money.desk.kas.count')).toHaveCount(0);
+    await check(`kas-visit-${size}`);
+    await page.getByTestId('desktop.stores.back').click();
+    await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // Posisi kas: every drawer and account, as an owner reads it.
     await page
       .getByRole('navigation')

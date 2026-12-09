@@ -525,6 +525,7 @@ function createRepair(
   > & {
     readonly scanCode: (() => Promise<string | null>) | undefined;
   },
+  visitStoreId?: string,
 ): RepairRuntime {
   const { scanCode, ...photos } = capture;
   const keystore = new SecureStoreKeyStore();
@@ -538,6 +539,7 @@ function createRepair(
     app,
     runtime,
     identity,
+    ...(visitStoreId === undefined ? {} : { visitStoreId }),
     media: repairMediaSeamsFor(
       media,
       { ...photos, loadModelPhoto },

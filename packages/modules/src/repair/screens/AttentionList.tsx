@@ -79,8 +79,10 @@ export interface AttentionListProps {
   readonly refused: number;
   readonly onOpenRequest: (row: AttentionRequest) => void;
   /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
-  readonly onOpenTicket: (ticketId: string) => void;
-  readonly onOpenList: (list: AttentionCount) => void;
+  /** Absent where the servisan is not open from here (another store's): its row only reads. */
+  readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  /** Absent where those lists are not open from here (another store's): the counts only read. */
+  readonly onOpenList?: ((list: AttentionCount) => void) | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
@@ -128,7 +130,7 @@ export function AttentionList({
 
   const open = (item: AttentionItem, section: string): void => {
     if (item.section === 'requests') onOpenRequest(item.request);
-    else if (item.section === 'wrongGrades') onOpenTicket(item.ticket.ticket.id);
+    else if (item.section === 'wrongGrades') onOpenTicket?.(item.ticket.ticket.id);
     else if (item.section === 'margins') setPricing(item.margin);
     else {
       setZoomed(false);
@@ -158,6 +160,7 @@ export function AttentionList({
       titleVariant="root"
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
+      banner={chrome.banner}
       // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
       overlay={
@@ -359,7 +362,9 @@ export function AttentionList({
                           line={item.line}
                           freshId={'flagged' in item ? item.flagged.conflictId : item.id}
                           onPress={
-                            check.runner.busy || answers.runner.busy
+                            check.runner.busy ||
+                            answers.runner.busy ||
+                            (item.section === 'wrongGrades' && onOpenTicket === undefined)
                               ? undefined
                               : () => open(item, section)
                           }
@@ -409,7 +414,7 @@ export function AttentionList({
                         key={list.key}
                         label={tn(ATTENTION_COUNT_KEY[list.key])}
                         count={list.count}
-                        onPress={() => onOpenList(list.key)}
+                        onPress={onOpenList === undefined ? undefined : () => onOpenList(list.key)}
                         testID={`${testID}.list.${list.key}`}
                       />
                     ))}
@@ -648,14 +653,16 @@ function CountRow({
 }: {
   readonly label: string;
   readonly count: number;
-  readonly onPress: () => void;
+  /** Absent: the count only reads (its list is not open from here). */
+  readonly onPress: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const bleed = useBleed();
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
+      disabled={onPress === undefined}
+      accessibilityRole={onPress === undefined ? 'text' : 'button'}
       accessibilityLabel={`${label}, ${String(count)}`}
       onPress={onPress}
       android_ripple={{ color: color.surfaceAlt }}

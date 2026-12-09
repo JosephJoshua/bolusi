@@ -9,6 +9,7 @@ import {
   KasBoard,
   KasHistory,
   KasPositions,
+  KasVisitBoard,
   MoneyRuntimeProvider,
   MoveCashStep,
   PaymentChecksStep,
@@ -78,6 +79,13 @@ export interface KasHomeProps {
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
   readonly open?: PlaceOpen<CostPrefill> | null | undefined;
+  /**
+   * Another store's Kas, opened from this phone (a store visit): its payments to check and where its
+   * money sits, nothing of a drawer.
+   */
+  readonly visiting?: boolean | undefined;
+  /** The place's lasting banner (another store open). */
+  readonly banner?: ReactNode;
 }
 
 type Section = 'kas' | 'pay';
@@ -92,6 +100,8 @@ export function KasHome({
   showsDrawer = true,
   onOpenSyncStatus,
   open,
+  visiting = false,
+  banner,
 }: KasHomeProps): React.JSX.Element {
   const paid = pay !== null && opensPay(pay);
   const [picked, setPicked] = useState<Section>('kas');
@@ -202,7 +212,13 @@ export function KasHome({
   const screen = (() => {
     switch (view.kind) {
       case 'board':
-        return (
+        return visiting ? (
+          <KasVisitBoard
+            chrome={{ syncChip, avatar, banner }}
+            now={now}
+            onChecks={() => setView({ kind: 'checks' })}
+          />
+        ) : (
           <KasBoard
             chrome={{ syncChip, avatar }}
             now={now}

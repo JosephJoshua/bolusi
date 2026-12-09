@@ -15,6 +15,7 @@ import {
   readDeviceId,
   readDeviceSetupFor,
   readSyncState,
+  readVisitableStores,
   StaffAdminError,
   type ApprovalPinProof,
   type ClockPort,
@@ -119,6 +120,8 @@ import {
   searchWordsOperations,
   type ThumbnailRef,
   type VideoMediaRef,
+  type VisitOutcome,
+  type VisitStore,
 } from '@bolusi/modules/screen-kit';
 import {
   MEDIA_EXTENSION,
@@ -376,6 +379,17 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     readonly identity: CommandIdentity;
     readonly runtime: RepairRuntime;
   } | null = null;
+  /**
+   * A store visit (owner decision 2026-12-09): the other stores the person signed in may open here,
+   * and the one open, with the repair surface acting there. It ends with the person's store under
+   * it (sign-out, switch, lock), which `activeVisit` notices.
+   */
+  let visitable: { readonly userId: string; readonly stores: readonly VisitStore[] } | null = null;
+  let visit: {
+    readonly userId: string;
+    readonly store: VisitStore;
+    readonly runtime: RepairRuntime;
+  } | null = null;
   const cleanups: (() => void)[] = [];
   /** What the session and the loops subscribed; a re-enrolment drops them with the services. */
   const serviceCleanups: (() => void)[] = [];
@@ -476,6 +490,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
       makesDecisions: snapshot.makesDecisions,
+      stores: storesView(),
       permissions,
       colleaguePermissions,
       limits,
@@ -511,7 +526,37 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   function activeRepair(): RepairRuntime | null {
     const active = session?.snapshot().session ?? null;
     if (active === null || session?.snapshot().locked === true) return null;
+    const visiting = activeVisit();
+    if (visiting !== null && visiting.userId === active.userId) return visiting.runtime;
     return repair !== null && repair.userId === active.userId ? repair.runtime : null;
+  }
+
+  /** The store visit still open: the person's store under it is the visited store's. */
+  function activeVisit(): typeof visit {
+    if (visit !== null && app?.person.visiting()?.storeId !== visit.store.id) visit = null;
+    return visit;
+  }
+
+  /** The switch the window draws: this PC's store, the one open, and the others to open. */
+  function storesView(): SessionView['stores'] {
+    const active = session?.snapshot().session ?? null;
+    if (
+      active === null ||
+      repair === null ||
+      repair.userId !== active.userId ||
+      repair.identity.storeId === null ||
+      deviceInfo === null ||
+      visitable === null ||
+      visitable.userId !== active.userId
+    ) {
+      return null;
+    }
+    const visiting = activeVisit();
+    return {
+      home: { id: repair.identity.storeId, name: deviceInfo.storeName },
+      visiting: visiting !== null && visiting.userId === active.userId ? visiting.store : null,
+      others: visitable.stores,
+    };
   }
 
   /** Rebuild the repair runtime for whoever is signed in now. Run unawaited, so it never rejects. */
@@ -535,6 +580,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       if (identity === null || app !== booted || enrollment !== enroll) return;
       if (repair?.userId === active.userId) return;
       repair = { userId: active.userId, identity, runtime: buildRepair(booted, enroll, identity) };
+      visit = null;
+      visitable = {
+        userId: active.userId,
+        stores: await readVisitableStores(booted.db.db, active.userId),
+      };
       emit();
     } catch (error) {
       warn('repair runtime could not be built', error);
@@ -545,6 +595,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     booted: Bootstrapped,
     enroll: AppEnrollment,
     identity: CommandIdentity,
+    visitStoreId?: string,
   ): RepairRuntime {
     // The window owns the camera, the signature pad and the print dialog; their results come back
     // through `media.*` and the window's own printing, so these seams are never called here.
@@ -574,6 +625,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readCountSheet: countSheetReaderFor,
       readReceipt: receiptReaderFor,
       statusSite: deps.apiBaseUrl,
+      ...(visitStoreId === undefined ? {} : { visitStoreId }),
     });
   }
 
@@ -1075,6 +1127,33 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
 
     // ── PIN session ─────────────────────────────────────────────────────────────────────────────
     'session.refresh': () => requireSession().refresh(),
+
+    // A store visit: another store this person works at, opened live from the server (online only).
+    async 'stores.visit'(userId: string, storeId: string): Promise<VisitOutcome> {
+      repairFor(userId);
+      const booted = app;
+      const enroll = enrollment;
+      const home = repair;
+      const store = visitable?.stores.find((one) => one.id === storeId);
+      if (booted === null || enroll === null || home === null || store === undefined) {
+        return 'failed';
+      }
+      const outcome = await booted.person.visit(storeId);
+      if (outcome !== 'opened') return outcome;
+      visit = {
+        userId,
+        store,
+        runtime: buildRepair(booted, enroll, home.identity, storeId),
+      };
+      emit();
+      return outcome;
+    },
+    async 'stores.leave'(userId: string) {
+      if (visit?.userId !== userId) return;
+      visit = null;
+      emit();
+      await app?.person.leaveVisit();
+    },
     async 'session.submitPin'(userId: string, pin: string) {
       const outcome = await requireSession().submitPin(userId, pin);
       emit();
