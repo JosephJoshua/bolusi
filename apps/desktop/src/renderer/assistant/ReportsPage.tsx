@@ -243,6 +243,9 @@ function ReportTable({
             </table>
           </div>
         )}
+        {table.note === null ? null : (
+          <p className="mt-2 text-small text-text-muted">{table.note}</p>
+        )}
       </Section>
     </div>
   );
