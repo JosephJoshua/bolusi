@@ -30,7 +30,8 @@ const zCart = z
         phone: z.string().max(40).nullable(),
         categoryId: z.string().min(1).max(64),
       })
-      .strict()
+      // Not strict: carts kept by an earlier build hold the picked list row, with its category's
+      // name besides; those keys are dropped, the cart kept.
       .nullable(),
     lines: z.array(zCartLine).max(MAX_SALE_LINES),
     /** Opened on the server for a QR payment: the sale it becomes keeps this id and number. */
@@ -50,15 +51,30 @@ const zCart = z
   .strict();
 export type CartDraft = z.infer<typeof zCart>;
 
+// Each cart is read on its own, so one this version cannot read drops alone, not the others.
 const zSalesDraft = z
-  .object({ current: zCart.nullable(), held: z.array(zCart).max(MAX_HELD_CARTS) })
+  .object({ current: z.unknown(), held: z.array(z.unknown()).max(MAX_HELD_CARTS) })
   .strict();
-export type SalesDraft = z.infer<typeof zSalesDraft>;
+export interface SalesDraft {
+  readonly current: CartDraft | null;
+  readonly held: readonly CartDraft[];
+}
 
-/** The device's sales draft, or null when there is none or it is not one this version reads. */
+function parseCart(value: unknown): CartDraft | null {
+  const parsed = zCart.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * The device's sales draft, or null when there is none or it is not one this version reads. A cart
+ * in it that this version cannot read is left out.
+ */
 export function parseSalesDraft(value: unknown): SalesDraft | null {
   const parsed = zSalesDraft.safeParse(value);
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  const current = parseCart(parsed.data.current);
+  const held = parsed.data.held.map(parseCart).filter((cart) => cart !== null);
+  return current === null && held.length === 0 ? null : { current, held };
 }
 
 /** What a held cart says in the list: how many pieces, of what. */

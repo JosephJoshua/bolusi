@@ -161,3 +161,35 @@ test('a cart is held while the next customer is served, then carried on with', a
   await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
   await expect(page.getByText('2 barang', { exact: false }).first()).toBeVisible();
 });
+
+test('a held cart, its customer picked from the list, is still there after switching user', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.hold');
+  await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
+
+  // A colleague signs in, then the counter again: Jual opens afresh from what the phone kept.
+  for (const name of ['Budi Santoso', 'Andi Pratama']) {
+    await tap(page, 'ui.avatarButton');
+    await tap(page, 'account-menu-switch-user');
+    await page.getByText(name).first().click();
+    // The preview opens on any PIN.
+    for (const digit of '123456') {
+      await page.getByRole('button', { name: digit, exact: true }).click();
+    }
+    await expect(page.getByTestId('ui.avatarButton').first()).toBeVisible();
+  }
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.heldOpen');
+  await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(1);
+});
