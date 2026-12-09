@@ -236,7 +236,10 @@ function journey(world: ChainWorld): OpSpec[] {
         payload: { itemId: part, unitCost: 150_000 },
       },
       movement(2, 'inventory.item_taken', { itemId: part, qty: 2, use }),
-      movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
+      {
+        ...movement(3, 'inventory.item_put_back', { itemId: part, qty: 1, use }),
+        schemaVersion: 2,
+      },
       {
         type: 'inventory.minimum_set',
         entityType: 'inventory_minimum',

@@ -46,7 +46,7 @@ import type { CryptoPort } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SystemSigner } from '../oplog/system-op.js';
-import { INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
+import { INVENTORY_INTO_RUSAK, INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
 import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import { REPAIR_BELOW_LIST } from './repair-conflicts.js';
@@ -171,6 +171,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       // moved is the graver of the two.
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
+      INVENTORY_INTO_RUSAK,
       REPAIR_BELOW_LIST,
       PURCHASING_ORDER_OVER,
     ],

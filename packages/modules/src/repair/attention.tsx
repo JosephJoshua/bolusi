@@ -24,6 +24,7 @@ import { drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
@@ -171,10 +172,10 @@ export interface Attention {
 
 /**
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
- * store costs their nota does not back, counts that lowered stock, and servisan whose first price came in below the price list. Each is checked off
+ * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand, and servisan whose first price came in below the price list. Each is checked off
  * the same way.
  */
-export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'price', 'order'] as const;
+export const FLAGGED_KINDS = ['cash', 'nota', 'stock', 'rusak', 'price', 'order'] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
 /**
@@ -222,8 +223,13 @@ export interface FlaggedRow {
   /** What the opened record shows beyond its row: when it was made and when it came in, or the
    * count against what it should have been. */
   readonly facts: readonly { readonly label: string; readonly value: string }[];
-  /** The photo the owner checks it against (a store cost's nota); null when there is none. */
+  /**
+   * The photo the owner checks it against (a store cost's nota, a damaged part); null when there
+   * is none.
+   */
   readonly photo: MediaRef | null;
+  /** What the photo is of, which names it on screen; `nota` where absent. */
+  readonly photoOf?: 'nota' | 'part' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
 }
@@ -389,6 +395,56 @@ function stockRow({ conflictId, movement }: LoweredCount, readAt: number): Flagg
   };
 }
 
+/**
+ * Parts put into Rusak by hand: the part and how many, where from (a servisan it came back off, or
+ * set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
+ * is in the opened record.
+ */
+function rusakRow({ conflictId, movement }: IntoRusak, readAt: number): FlaggedRow {
+  const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
+  return {
+    conflictId,
+    entityId: movement.id,
+    label: movement.itemName,
+    photo: movement.photo,
+    photoOf: 'part',
+    at: movement.at,
+    line: {
+      what: movement.itemName,
+      value: tn('repair.attention.intoRusak.value', { count: movement.qty }),
+      on: fromUse
+        ? tn('repair.attention.intoRusak.putBack', { use: movement.useLabel ?? '' })
+        : tn('repair.attention.intoRusak.setAside'),
+      // What was wrong with it is what the owner checks, so it reads in text colour.
+      note: movement.note,
+      meta: metaLine(movement.userName, movement.at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(movement.at) },
+      ...(movement.userName === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: movement.userName }]),
+    ],
+  };
+}
+
+/** How a flagged record's photo is named: its label, and the hint over the tile that opens it. */
+export function flaggedPhotoCopy(row: Pick<FlaggedRow, 'photoOf'>): {
+  readonly label: string;
+  readonly hint: string;
+} {
+  return row.photoOf === 'part'
+    ? {
+        label: tn('repair.attention.intoRusak.photo'),
+        hint: tn('repair.attention.intoRusak.photoHint'),
+      }
+    : {
+        label: tn('repair.attention.notaMismatch.photo'),
+        hint: tn('repair.attention.notaMismatch.photoHint'),
+      };
+}
+
 function priceRow(
   { conflictId, ticket, repairs, listed }: BelowListTicket,
   readAt: number,
@@ -467,10 +523,11 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, price, order] = await Promise.all([
+  const [cash, nota, stock, rusak, price, order] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
+    readIntoRusak(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
@@ -482,6 +539,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
+    { kind: 'rusak', rows: byTime((rusak ?? []).map((move) => rusakRow(move, now))) },
     { kind: 'price', rows: byTime((price ?? []).map((ticket) => priceRow(ticket, now))) },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
   ];
@@ -803,6 +861,7 @@ export const ATTENTION_SECTIONS = [
   'cash',
   'nota',
   'stock',
+  'rusak',
   'price',
   'margins',
   'order',
@@ -818,6 +877,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },

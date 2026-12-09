@@ -8,7 +8,9 @@ import { initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+import { INVENTORY_OP } from '../src/inventory/constants.js';
 import { foldCost, type CostMovement } from '../src/inventory/cost.js';
+import { movesIntoRusak } from '../src/inventory/rules.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementChange, movementTitle } from '../src/inventory/labels.js';
 import type { ItemDetailRow } from '../src/inventory/queries.js';
@@ -129,7 +131,11 @@ describe('setting damaged parts aside', () => {
     await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
     const use = { kind: 'repair_ticket' as const, id: ticketId, label: ticketNumber };
     await h.runInventory('takePart', { itemId: lcd, qty: 2, use }, h.technicianId);
-    await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use, rusak: true }, h.technicianId);
+    await h.runInventory(
+      'putBackPart',
+      { itemId: lcd, qty: 1, use, rusak: true, note: 'Layar bergaris' },
+      h.technicianId,
+    );
     await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use }, h.technicianId);
     const row = await part(h, lcd);
     expect([row.onHand, row.rusak]).toEqual([2, 1]);
@@ -140,9 +146,66 @@ describe('setting damaged parts aside', () => {
     ]);
     // Both came back: nothing more can.
     await expectCode(
-      h.runInventory('putBackPart', { itemId: lcd, qty: 1, use, rusak: true }, h.technicianId),
+      h.runInventory(
+        'putBackPart',
+        { itemId: lcd, qty: 1, use, rusak: true, note: 'x' },
+        h.technicianId,
+      ),
       'VALIDATION_FAILED',
     );
+  });
+
+  test('put back damaged, a part says what was wrong: a note or a photo', async () => {
+    const h = await harness(7404);
+    const lcd = await lcdWith(h, 3);
+    const { ticketId, ticketNumber } = (await h.run('openTicket', intake(h), h.cashierId)) as {
+      ticketId: string;
+      ticketNumber: string;
+    };
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
+    const use = { kind: 'repair_ticket' as const, id: ticketId, label: ticketNumber };
+    await h.runInventory('takePart', { itemId: lcd, qty: 3, use }, h.technicianId);
+    const err = await h
+      .runInventory('putBackPart', { itemId: lcd, qty: 1, use, rusak: true }, h.technicianId)
+      .catch((e: unknown) => e);
+    expect(refusalKeyOf(err)).toBe('inventory.refusal.rusakNeedsProof');
+    // A blank note is no note.
+    expect(
+      refusalKeyOf(
+        await h
+          .runInventory(
+            'putBackPart',
+            { itemId: lcd, qty: 1, use, rusak: true, note: '   ' },
+            h.technicianId,
+          )
+          .catch((e: unknown) => e),
+      ),
+    ).toBe('inventory.refusal.rusakNeedsProof');
+    const photo = h.photo(2);
+    const { movementId } = (await h.runInventory(
+      'putBackPart',
+      { itemId: lcd, qty: 1, use, rusak: true, photo },
+      h.technicianId,
+    )) as { movementId: string };
+    await h.runInventory(
+      'putBackPart',
+      { itemId: lcd, qty: 1, use, rusak: true, note: 'Konektor patah' },
+      h.technicianId,
+    );
+    // Put back good, it needs neither.
+    await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use }, h.technicianId);
+    const [moved] = (await h.queryInventory('movementsById', { ids: [movementId] }, h.storeOwnerId))
+      .rows;
+    expect(moved).toMatchObject({ place: 'rusak', note: null, photo });
+    expect((await part(h, lcd)).rusak).toBe(2);
+  });
+
+  test('every move into Rusak by hand is flagged for the owner (Masuk Rusak)', () => {
+    const op = (type: string, payload: Record<string, unknown>) => ({ type, payload });
+    expect(movesIntoRusak(op(INVENTORY_OP.movedToRusak, { note: 'x' }))).toBe(true);
+    expect(movesIntoRusak(op(INVENTORY_OP.itemPutBack, { rusak: true, note: 'x' }))).toBe(true);
+    expect(movesIntoRusak(op(INVENTORY_OP.itemPutBack, {}))).toBe(false);
+    expect(movesIntoRusak(op(INVENTORY_OP.movedFromRusak, { note: 'x' }))).toBe(false);
   });
 });
 

@@ -347,6 +347,7 @@ export interface InventoryMovements {
   itemId: string;
   kind: string;
   note: string | null;
+  photoJson: string | null;
   place: Generated<string>;
   qty: number;
   storeId: string;

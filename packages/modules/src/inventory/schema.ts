@@ -56,6 +56,8 @@ export interface InventoryMovementsTable {
   /** How the use read when the part was taken (a servisan number), for lists that show it. */
   useLabel: string | null;
   note: string | null;
+  /** A damaged part's photo, as a `MediaRef` in JSON (a put-back into Rusak); null otherwise. */
+  photoJson: string | null;
   userId: string;
   at: number;
 }

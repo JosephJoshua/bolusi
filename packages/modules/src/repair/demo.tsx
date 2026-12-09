@@ -2227,6 +2227,14 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A screen set aside as damaged this morning: Masuk Rusak.
+      ...inventory.demoIntoRusak.map((entryId) => ({
+        entryId,
+        detectedAt: now - 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,
+        entityType: 'inventory_movement',
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      })),
       // Today's fuel was recorded above what its nota says.
       {
         entryId: DEMO_COST_ENTRY_ID,

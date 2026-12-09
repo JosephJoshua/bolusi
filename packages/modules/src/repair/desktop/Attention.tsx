@@ -41,6 +41,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  flaggedPhotoCopy,
   attentionTime,
   describeAttentionRequest,
   readAttention,
@@ -557,6 +558,7 @@ function FlaggedPane({
         {row.photo === null ? null : (
           <FlaggedPhoto
             photo={row.photo}
+            caption={flaggedPhotoCopy(row).label}
             record={row.label}
             detail={line.on ?? line.meta}
             testId={`${testId}.photo`}
@@ -595,16 +597,19 @@ function FlaggedPane({
 }
 
 /**
- * The photo a flagged record is checked against (a store cost's nota), whole and large enough to
- * read its figures; pressing it opens the viewer to zoom further.
+ * The photo a flagged record is checked against (a store cost's nota, a damaged part), whole and
+ * large enough to read its figures; pressing it opens the viewer to zoom further.
  */
 function FlaggedPhoto({
   photo,
+  caption,
   record,
   detail,
   testId,
 }: {
   readonly photo: MediaRef;
+  /** What the photo is of ("Foto nota"), over it. */
+  readonly caption: string;
   /** The record it is the photo of and what it was for, which the viewer names under it. */
   readonly record: string;
   readonly detail: string;
@@ -612,7 +617,6 @@ function FlaggedPhoto({
 }): React.JSX.Element {
   const state = usePhotoState(capturedThumbnailRef(photo));
   const [open, setOpen] = useState(false);
-  const caption = tn('repair.attention.notaMismatch.photo');
   return (
     <figure className="flex flex-col gap-1">
       <figcaption className="text-small text-text-muted">{caption}</figcaption>
