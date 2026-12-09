@@ -697,11 +697,14 @@ export default function App(props: AppProps): React.JSX.Element {
   );
 
   // The counter's carts belong to the phone, like an intake: the one in hand and those held survive
-  // a lock, a colleague signing in and a restart.
-  const deviceSalesRef = useRef<unknown>(props.deviceDrafts?.[SALES_MODULE_ID] ?? null);
+  // a lock, a colleague signing in and a restart. Jual reads them each time it opens, so they are
+  // the device's as they are now, not as they were when the app started.
+  const deviceSales = props.deviceDrafts?.[SALES_MODULE_ID] ?? null;
+  const deviceSalesRef = useRef<unknown>(deviceSales);
+  deviceSalesRef.current = deviceSales;
   const salesKeeping = useMemo<SaleDraftKeeping>(
     () => ({
-      restored: parseSalesDraft(deviceSalesRef.current),
+      restored: parseSalesDraft(deviceSales),
       onChange: (draft) => {
         if (onDeviceDraftChange === undefined) return;
         if (JSON.stringify(deviceSalesRef.current) === JSON.stringify(draft)) return;
@@ -709,7 +712,7 @@ export default function App(props: AppProps): React.JSX.Element {
         onDeviceDraftChange(SALES_MODULE_ID, draft);
       },
     }),
-    [onDeviceDraftChange],
+    [deviceSales, onDeviceDraftChange],
   );
 
   // Lists read it: while a new phone's first sync brings the store's data, empty is loading.
@@ -2509,6 +2512,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     sales={salesRuntime}
                                     inventory={itemsRuntime}
                                     money={moneyRuntime}
+                                    now={props.clock ?? systemClock.now}
                                     repair={props.repair}
                                     onOpenTicket={openTicketFromSell}
                                     syncChip={homeSyncChip}

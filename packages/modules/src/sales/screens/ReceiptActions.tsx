@@ -1,0 +1,77 @@
+/**
+ * A saved sale's "Cetak struk" and "Kirim struk" on the phone, under the done step and on a sale
+ * opened from Riwayat penjualan. WhatsApp opens on the customer's number, or the share sheet
+ * without one; a phone opens the app itself, so one without WhatsApp says so instead of landing in
+ * a browser (the web preview keeps wa.me).
+ */
+import { Button, color, space, Text, type } from '@bolusi/ui';
+import { useState } from 'react';
+import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+
+import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
+import { tsales } from '../i18n.js';
+import type { SaleReceipt } from '../receipt-actions.js';
+
+export function ReceiptActions({
+  receipt,
+  testID,
+}: {
+  readonly receipt: SaleReceipt;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [sendFailed, setSendFailed] = useState(false);
+  const send = (): void => {
+    const message = receipt.message;
+    if (message === null) return;
+    setSendFailed(false);
+    const opened =
+      message.number === null
+        ? Share.share({ message: message.text })
+        : Linking.openURL(
+            (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(message.number, message.text),
+          );
+    opened.catch(() => setSendFailed(true));
+  };
+  return (
+    <>
+      <View style={styles.actions}>
+        {receipt.canPrint ? (
+          <Button
+            label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
+            variant="secondary"
+            onPress={receipt.print}
+            busy={receipt.printing}
+            disabled={receipt.sale === null}
+            size="compact"
+            fill
+            testID={`${testID}.print`}
+          />
+        ) : null}
+        <Button
+          label={tsales('sales.receipt.send')}
+          variant="secondary"
+          onPress={send}
+          disabled={receipt.message === null}
+          size="compact"
+          fill
+          testID={`${testID}.send`}
+        />
+      </View>
+      {receipt.problem !== null || sendFailed ? (
+        <Text style={styles.problem} testID={`${testID}.receiptProblem`}>
+          {receipt.problem ?? tsales('sales.receipt.sendFailed')}
+        </Text>
+      ) : receipt.note !== null ? (
+        <Text style={styles.note} testID={`${testID}.note`}>
+          {receipt.note}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
+  problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
+  note: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
+});

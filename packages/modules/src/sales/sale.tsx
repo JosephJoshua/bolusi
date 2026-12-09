@@ -29,7 +29,12 @@ import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js
 import { categoryName } from './category-settings.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY, SALES_DOCUMENT_KIND } from './constants.js';
 import type { SalesKey } from './i18n.js';
-import type { CategoryPrice, PriceCategoryRow, SaleCustomerRow } from './queries.js';
+import type {
+  CategoryPrice,
+  CustomerTermsRow,
+  PriceCategoryRow,
+  SaleCustomerRow,
+} from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /** One item in the cart as the counter picked it. */
@@ -184,7 +189,19 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
   );
   const categoryRows = categories.status === 'ready' ? categories.data : [];
   const umum = categoryRows.find((row) => row.isUmum) ?? null;
-  const categoryId = customer?.categoryId ?? umum?.id ?? null;
+  // Read again for the customer in hand: a cart held or kept since may name a category the owner
+  // has changed, and the server prices the sale at the one in force now.
+  const terms = useSalesQuery(
+    async (rt) =>
+      customer === null
+        ? null
+        : (((await rt.query('customerTerms', { customerIds: [customer.id] })).rows[0] as
+            CustomerTermsRow | undefined) ?? null),
+    `saleCustomerTerms:${customer?.id ?? ''}`,
+  );
+  const termsNow =
+    terms.status === 'ready' && terms.data?.customerId === customer?.id ? terms.data : null;
+  const categoryId = termsNow?.categoryId ?? customer?.categoryId ?? umum?.id ?? null;
   const category = categoryRows.find((row) => row.id === categoryId) ?? umum;
 
   const ids = cart.map((line) => line.itemId);
@@ -417,7 +434,8 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
 
   return {
     customer,
-    setCustomer,
+    // Only what the cart keeps: a row from the list carries its category's name besides.
+    setCustomer: (picked) => setCustomer(picked === null ? null : keptCustomer(picked)),
     categoryId,
     categoryName: category === null ? '' : categoryName(category),
     hasCategories: categoryRows.length > 1,
@@ -463,6 +481,10 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     hold,
     resume,
   };
+}
+
+function keptCustomer(row: SaleCustomerRow): SaleCustomerRow {
+  return { id: row.id, name: row.name, phone: row.phone, categoryId: row.categoryId };
 }
 
 /** How many of an item are in the cart, for a search row's badge. */

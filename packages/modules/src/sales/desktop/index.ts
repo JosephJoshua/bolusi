@@ -12,3 +12,4 @@ export { SALES_MODULE_ID } from '../constants.js';
 export { CustomersPage, type CustomersPageProps } from './CustomersPage.js';
 export { ReceiptPrintSettings } from './ReceiptPrintSettings.js';
 export { receiptPrinter } from '../receipt-printer.js';
+export { SalesHistoryPage, type SalesHistoryPageProps } from './SalesHistoryPage.js';
