@@ -695,8 +695,9 @@ export async function cashedOut(
 }
 
 /**
- * Cash out for the owner, a store cost or a bank deposit is held to the drawer's limit over a store
- * day: what this person took out of that drawer as that kind that day, this one with it, so
+ * Cash out for the owner or a store cost is held to the drawer's limit over a store day (a bank
+ * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer as that kind that
+ * day, this one with it, so
  * splitting a sum into smaller ones does not get past it. The day is the op's own, stretched to the
  * day the server received it, so a clock set back counts today's too. A store owner records any
  * cash-out themselves, proven by their approval PIN on a shared device. Above it, an owner approved the counter's

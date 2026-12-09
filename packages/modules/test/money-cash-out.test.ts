@@ -144,7 +144,7 @@ describe('the limit is for a day of cash-outs', () => {
     await h.money('moveCash', take('withdrawal', 500_000), h.cashierId);
   });
 
-  test('bank deposits count the same way', async () => {
+  test('bank deposits are not limited, and leave the other cash-outs’ day alone', async () => {
     h = await openRepairHarness(9612);
     await float(h, 3_000_000);
     const { accountId } = (await h.money(
@@ -152,9 +152,18 @@ describe('the limit is for a day of cash-outs', () => {
       { kind: 'transfer', name: 'BRI toko' },
       h.ownerId,
     )) as { accountId: string };
-    const deposit = take('deposit', 300_000, { account: `account:${accountId}` });
-    await h.money('moveCash', deposit, h.cashierId);
-    await refused(h.money('moveCash', deposit, h.cashierId), 'money.refusal.cashOutNeedsApproval');
+    const account = `account:${accountId}`;
+    // Above the limit, twice in a day, with no approval: the bank statement checks a deposit.
+    await h.money('moveCash', take('deposit', 900_000, { account }), h.cashierId);
+    await h.money('moveCash', take('deposit', 900_000, { account }), h.cashierId);
+    // The day's withdrawals and costs still have the whole limit.
+    await h.money('moveCash', take('withdrawal', DEFAULT_CASH_OUT_LIMIT), h.cashierId);
+    await h.money('moveCash', take('expense', DEFAULT_CASH_OUT_LIMIT), h.cashierId);
+    const today = async (kind: string) =>
+      (await h!.moneyQuery('cashedOutToday', { kind, drawer: 'cash', at: h!.now() }, h!.cashierId))
+        .rows[0] as { total: number };
+    expect((await today('withdrawal')).total).toBe(DEFAULT_CASH_OUT_LIMIT);
+    expect((await today('expense')).total).toBe(DEFAULT_CASH_OUT_LIMIT);
   });
 
   test('the form asks the owner by the day’s total, as the rule judges', () => {
@@ -193,33 +202,18 @@ describe('a bank deposit ("Setor ke bank")', () => {
     await h.money('moveCash', take('deposit', 100_000, { account: await bank(h) }), h.cashierId);
   });
 
-  test('above the drawer limit goes to a store owner first, for that bank account only', async () => {
+  test('above the drawer limit needs no store owner, and is never asked of one', async () => {
     h = await openRepairHarness(9612);
     await float(h, 2_000_000);
     const bri = await bank(h);
-    const other = await bank(h);
-    // The cash leaves the drawer for a place no count follows it: as a cash-out, it is limited.
-    await refused(
-      h.money('moveCash', take('deposit', 900_000, { account: bri }), h.cashierId),
-      'money.refusal.cashOutNeedsApproval',
+    await h.money('moveCash', take('deposit', 900_000, { account: bri }), h.cashierId);
+    // A deposit request is refused (the rule's basis is none: `targetNotFound` on a push), so a
+    // waiting one from before reads as closed: there is nothing to approve.
+    const err = await ask(h, { ...asked('deposit', 900_000), account: bri }).catch(
+      (e: unknown) => e,
     );
-    const request = { ...asked('deposit', 900_000), account: bri };
-    const requestId = await ask(h, request);
-    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
-    // Approved into BRI: not into another account.
-    await refused(
-      h.money(
-        'moveCash',
-        take('deposit', 900_000, { account: other, entryId: request.entryId }),
-        h.cashierId,
-      ),
-      'money.refusal.cashOutNeedsApproval',
-    );
-    await h.money(
-      'moveCash',
-      take('deposit', 900_000, { account: bri, entryId: request.entryId }),
-      h.cashierId,
-    );
+    expect(err).toBeInstanceOf(DomainError);
+    expect((err as DomainError).code).toBe('ENTITY_NOT_FOUND');
   });
 
   test('waits in Cocokkan mutasi until the owner finds it on the statement', async () => {

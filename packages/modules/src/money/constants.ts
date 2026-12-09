@@ -306,14 +306,20 @@ export const CASH_MOVE_KINDS_V1 = [
 ] as const;
 
 /**
- * The moves that take cash out of the drawers to where no count follows it: out of the business
- * (for the owner, a store cost) or into the bank ("Setor ke bank", checked only against the bank
- * statement). Above the drawer's limit, a store owner records or approves them (rules.ts
- * `requireCashOutAllowed`).
+ * The moves that take cash out of the drawers and out of the business: for the owner, or a store
+ * cost. Above the drawer's limit over a store day, a store owner records or approves them (rules.ts
+ * `requireCashOutAllowed`). A bank deposit ("Setor ke bank") is not one: its cash stays the
+ * store's and waits in Cocokkan mutasi until the owner finds it on the statement (owner decision
+ * 2026-12-09), so it is neither limited nor counted with these.
  */
-export const CASH_OUT_KINDS = [
-  'withdrawal',
-  'expense',
+export const CASH_OUT_KINDS = ['withdrawal', 'expense'] as const satisfies readonly CashMoveKind[];
+
+/**
+ * The kinds a cash-out request was ever asked for. A deposit was one until 2026-12-09: a stored
+ * request still reads, and the approval kind treats it as closed (approval-kinds.ts).
+ */
+export const CASH_OUT_REQUEST_KINDS = [
+  ...CASH_OUT_KINDS,
   'deposit',
 ] as const satisfies readonly CashMoveKind[];
 
