@@ -21,7 +21,7 @@ import {
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { RECEIPT_POLL_DELAY_MS, type ReceiptScheduler } from '../../../src/push/receipts.js';
-import { expoToken, makePushHarness, type PushHarness } from '../../helpers/push.js';
+import { detUuid, expoToken, makePushHarness, type PushHarness } from '../../helpers/push.js';
 
 let h: PushHarness;
 let port: FakePushPort;
@@ -246,6 +246,71 @@ test('device targets only phones whose person holds auth.device_read; a shared p
     route: 'devices',
     params: { deviceId: aboutDeviceId },
   });
+});
+
+test('device alerts reach who may read that device: store B managers hear nothing about store A', async () => {
+  const managerA = await h.seedDevice('dev-store-a');
+  const storeB = await h.seedStore(managerA.tenantId, 'dev-store-b');
+  const managerB = await h.seedDeviceInTenant('dev-store-b-mgr', {
+    tenantId: managerA.tenantId,
+    storeId: storeB,
+  });
+  const owner = await h.seedDeviceInTenant('dev-store-owner', {
+    tenantId: managerA.tenantId,
+    storeId: storeB,
+  });
+  const counterA = await h.seedDeviceInTenant('dev-store-a-pc', {
+    tenantId: managerA.tenantId,
+    storeId: managerA.storeId,
+  });
+  const tokens = {
+    a: expoToken('dev-store-a-tok'),
+    b: expoToken('dev-store-b-tok'),
+    owner: expoToken('dev-store-owner-tok'),
+  };
+  for (const [ctx, token] of [
+    [managerA, tokens.a],
+    [managerB, tokens.b],
+    [owner, tokens.owner],
+  ] as const) {
+    await h.seedPushToken({
+      tenantId: ctx.tenantId,
+      deviceId: ctx.deviceId,
+      userId: ctx.userId,
+      token,
+      personal: true,
+    });
+    if (ctx !== owner) {
+      await h.grantDeviceRead({ tenantId: ctx.tenantId, userId: ctx.userId, storeId: ctx.storeId });
+    }
+  }
+  // The owner reads devices tenant-wide, so hears about every store's.
+  const ownerRole = detUuid('dev-store-owner:role');
+  await h.db
+    .insertInto('roles')
+    .values({
+      id: ownerRole,
+      tenantId: owner.tenantId,
+      name: 'owner-wide',
+      scopeType: 'tenant',
+      createdAt: 1,
+    })
+    .execute();
+  await h.db
+    .insertInto('rolePermissions')
+    .values({ tenantId: owner.tenantId, roleId: ownerRole, permissionId: 'auth.device_read' })
+    .execute();
+  await h.db
+    .insertInto('userRoles')
+    .values({ tenantId: owner.tenantId, userId: owner.userId, roleId: ownerRole, storeId: null })
+    .execute();
+
+  await sendDeviceAlert(deps(), { tenantId: managerA.tenantId, aboutDeviceId: counterA.deviceId });
+  expect(sentTokens()).toEqual([tokens.a, tokens.owner].sort());
+
+  port = new FakePushPort();
+  await sendDeviceAlert(deps(), { tenantId: managerA.tenantId, aboutDeviceId: managerB.deviceId });
+  expect(sentTokens()).toEqual([tokens.b, tokens.owner].sort());
 });
 
 test('a revoked device / a device with no token receives nothing', async () => {

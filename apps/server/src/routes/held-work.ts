@@ -43,6 +43,7 @@ import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 interface HeldRow {
   readonly id: string;
   readonly deviceId: string;
+  readonly seq: number;
   readonly userId: string;
   readonly storeId: string;
   readonly type: string;
@@ -52,22 +53,53 @@ interface HeldRow {
   readonly op: unknown;
 }
 
-async function waitingRows(
-  db: TenantDb,
-  where: { readonly deviceId: string; readonly userId: string; readonly storeId: string } | null,
-): Promise<HeldRow[]> {
-  let query = db
+const HELD_COLUMNS = [
+  'id',
+  'deviceId',
+  'seq',
+  'userId',
+  'storeId',
+  'type',
+  'entityType',
+  'entityId',
+  'opAt',
+  'op',
+] as const;
+
+async function waitingRows(db: TenantDb): Promise<HeldRow[]> {
+  const rows = await db
     .selectFrom('heldOperations')
-    .select(['id', 'deviceId', 'userId', 'storeId', 'type', 'entityType', 'entityId', 'opAt', 'op'])
-    .where('status', '=', 'waiting');
-  if (where !== null) {
-    query = query
-      .where('deviceId', '=', where.deviceId)
-      .where('userId', '=', where.userId)
-      .where('storeId', '=', where.storeId);
-  }
-  const rows = await query.orderBy('deviceId').orderBy('seq').execute();
-  return rows.map((row) => ({ ...row, opAt: Number(row.opAt) }));
+    .select(HELD_COLUMNS)
+    .where('status', '=', 'waiting')
+    .orderBy('deviceId')
+    .orderBy('seq')
+    .execute();
+  return rows.map(heldRow);
+}
+
+function heldRow<R extends { readonly seq: string; readonly opAt: string }>(row: R) {
+  return { ...row, seq: Number(row.seq), opAt: Number(row.opAt) };
+}
+
+/**
+ * Take one group's waiting rows for a decision in one statement, in seq order: declined at once, or
+ * 'deciding' while they are judged. A second decision on the same group finds nothing waiting.
+ */
+async function claimGroup(
+  db: TenantDb,
+  group: { readonly deviceId: string; readonly userId: string; readonly storeId: string },
+  claim: { readonly status: 'deciding' | 'declined'; readonly by: string; readonly at: number },
+): Promise<HeldRow[]> {
+  const rows = await db
+    .updateTable('heldOperations')
+    .set({ status: claim.status, decidedBy: claim.by, decidedAt: claim.at })
+    .where('status', '=', 'waiting')
+    .where('deviceId', '=', group.deviceId)
+    .where('userId', '=', group.userId)
+    .where('storeId', '=', group.storeId)
+    .returning(HELD_COLUMNS)
+    .execute();
+  return rows.map(heldRow).sort((a, b) => a.seq - b.seq);
 }
 
 export function createHeldWorkRouter(deps: ServerDeps) {
@@ -94,7 +126,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
             });
           }
           const decides = new Set(storeIds);
-          const rows = await waitingRows(db, null);
+          const rows = await waitingRows(db);
           const byGroup = new Map<string, HeldRow[]>();
           for (const row of rows) {
             if (!decides.has(row.storeId)) continue;
@@ -151,11 +183,17 @@ export function createHeldWorkRouter(deps: ServerDeps) {
             storeId,
             permissionId: PERM.userDeactivate,
           });
-          const rows = await waitingRows(db, {
-            deviceId: body.deviceId,
-            userId: body.userId,
-            storeId,
-          });
+          // Claimed before anything else is decided, in this transaction: a check below that refuses
+          // rolls the claim back with it.
+          const rows = await claimGroup(
+            db,
+            { deviceId: body.deviceId, userId: body.userId, storeId },
+            {
+              status: body.decision === 'decline' ? 'declined' : 'deciding',
+              by: acting.userId,
+              at: t,
+            },
+          );
           if (rows.length === 0) throw new ApiError('NOT_FOUND');
           // An owner's work is the main owner's to decide, as deactivating them is.
           if (body.userId !== acting.userId && (await holdsOwnerPowers(db, body.userId))) {
@@ -173,29 +211,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
           return { acting, rows, storeId, departures };
         });
 
-        const mark = async (
-          status: 'accepted' | 'declined' | 'refused',
-          ids: readonly string[],
-          reason: (id: string) => string | null = () => null,
-        ) => {
-          if (ids.length === 0) return;
-          await deps.forTenant(tenantId, async (db) => {
-            for (const id of ids) {
-              await db
-                .updateTable('heldOperations')
-                .set({ status, decidedBy: decided.acting.userId, decidedAt: t, reason: reason(id) })
-                .where('id', '=', id)
-                .where('status', '=', 'waiting')
-                .execute();
-            }
-          });
-        };
-
         if (body.decision === 'decline') {
-          await mark(
-            'declined',
-            decided.rows.map((row) => row.id),
-          );
           const answer: HeldWorkDecided = {
             accepted: 0,
             declined: decided.rows.length,
@@ -204,15 +220,44 @@ export function createHeldWorkRouter(deps: ServerDeps) {
           return c.json(answer);
         }
 
-        const ops: SignedOperation[] = decided.rows.map((row) => zSignedOperation.parse(row.op));
+        // The rows this decision claimed, from 'deciding' to how they were judged.
+        const mark = async (
+          status: 'waiting' | 'accepted' | 'refused',
+          ids: readonly string[],
+          reason: (id: string) => string | null = () => null,
+        ) => {
+          if (ids.length === 0) return;
+          await deps.forTenant(tenantId, async (db) => {
+            for (const id of ids) {
+              await db
+                .updateTable('heldOperations')
+                .set(
+                  status === 'waiting'
+                    ? { status, decidedBy: null, decidedAt: null, reason: null }
+                    : {
+                        status,
+                        decidedBy: decided.acting.userId,
+                        decidedAt: t,
+                        reason: reason(id),
+                      },
+                )
+                .where('id', '=', id)
+                .where('status', '=', 'deciding')
+                .execute();
+            }
+          });
+        };
+
+        const ops: SignedOperation[] = [];
         const ending = new Map<string, Departure>();
-        for (const op of ops) {
-          const departure = departureEnding(decided.departures, op.timestamp);
-          if (departure !== null) ending.set(op.id, departure);
-        }
         const queue = deps.tenantPushQueue ?? ((_tenantId, task) => task());
-        const { results } = await queue(tenantId, () =>
-          judgeHeldOps(
+        const judge = () => {
+          for (const row of decided.rows) ops.push(zSignedOperation.parse(row.op));
+          for (const op of ops) {
+            const departure = departureEnding(decided.departures, op.timestamp);
+            if (departure !== null) ending.set(op.id, departure);
+          }
+          return judgeHeldOps(
             {
               forTenant: deps.forTenant,
               crypto: deps.serverCrypto,
@@ -231,8 +276,19 @@ export function createHeldWorkRouter(deps: ServerDeps) {
             { deviceId: body.deviceId, tenantId },
             ops,
             ending,
-          ),
-        );
+          );
+        };
+        let results: Awaited<ReturnType<typeof judgeHeldOps>>['results'];
+        try {
+          ({ results } = await queue(tenantId, judge));
+        } catch (error) {
+          // Not judged: the work waits for the owner again.
+          await mark(
+            'waiting',
+            decided.rows.map((row) => row.id),
+          );
+          throw error;
+        }
         const typeOf = new Map(ops.map((op) => [op.id, op.type]));
         const taken = results.filter((r) => r.status !== 'rejected').map((r) => r.id);
         const refused = results.flatMap((r) =>

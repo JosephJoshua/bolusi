@@ -58,6 +58,7 @@ import {
   checkDecisionProof,
   createDecisionProofs,
   isDecisionPermission,
+  sealDecisionSessions,
 } from './steps/decision.js';
 import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
@@ -722,6 +723,7 @@ async function judgeBatch(
         })
         .where('id', '=', device.id)
         .execute();
+      await sealDecisionSessions(db, { deviceId: device.id, ops });
     }
 
     surfacedOut.push(...surfaced);
