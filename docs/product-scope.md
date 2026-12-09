@@ -735,8 +735,12 @@ Agreed with the owner on 2026-12-09.
   on its way after that day reads "Terlambat N hari" on both sides and is listed
   under "Kiriman terlambat" in Perlu dicek; parts on their way count against
   Hampir habis at the receiving store.
-- **Agreed, being built:** each store runs a
-  balance with the Gudang, settled by an owner's "Bayar ke Gudang". Permintaan
+- **Built (Bayar ke Gudang):** each store's Tagihan in Belanja shows what it
+  owes each Gudang: Kiriman arrivals at harga kirim, less payments. The owner
+  pays from Kas, a bank or their own money (as a supplier payment) and may cancel
+  a payment with a reason. The server refuses paying a store that is not a
+  Gudang.
+- **Agreed, being built:** Permintaan
   barang from Hampir habis to the Gudang or another store, which the sender
   turns into a Kiriman (partly, if need be); nothing moves until it is sent.
   "Pesan ke supplier" turns the low list into order drafts by each part's last

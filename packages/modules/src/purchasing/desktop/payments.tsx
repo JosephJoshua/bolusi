@@ -7,7 +7,16 @@ import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
-import { usePayForm, useVoidPayment } from '../pay.js';
+import {
+  useGudangPayForm,
+  usePayForm,
+  useVoidPayment,
+  type PayForm,
+  type VoidPaymentForm,
+} from '../pay.js';
+import { gudangPaymentLine, gudangStandingText, gudangVoidHint } from '../gudang/account.js';
+import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
+import type { GudangChoice } from '../runtime.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
@@ -98,13 +107,66 @@ export function PayDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = usePayForm(bill, onDone);
-  const { draft, setDraft } = form;
-  const testId = 'purchasing.desk.pay';
   return (
-    <TaskDialog
+    <PaymentDialog
+      form={usePayForm(bill, onDone)}
       title={tp('purchasing.pay.title')}
       description={`${keepCodeWhole(bill.billNumber)} · ${bill.supplierName}`}
+      owedHint={tp('purchasing.pay.balanceHint', { amount: formatMoney(bill.balance) })}
+      aboveText={tp('purchasing.pay.aboveBalance')}
+      onClose={onClose}
+      testId="purchasing.desk.pay"
+    />
+  );
+}
+
+/** Bayar ke Gudang: what is still owed it to start with, and where the money comes from. */
+export function GudangPayDialog({
+  gudang,
+  account,
+  onClose,
+  onDone,
+}: {
+  readonly gudang: GudangChoice;
+  readonly account: GudangAccountRow;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  return (
+    <PaymentDialog
+      form={useGudangPayForm(account, onDone)}
+      title={tp('purchasing.gudang.pay')}
+      description={gudang.name}
+      owedHint={gudangStandingText(account)}
+      aboveText={tp('purchasing.gudang.aboveOwed')}
+      onClose={onClose}
+      testId="purchasing.desk.gudangPay"
+    />
+  );
+}
+
+function PaymentDialog({
+  form,
+  title,
+  description,
+  owedHint,
+  aboveText,
+  onClose,
+  testId,
+}: {
+  readonly form: PayForm;
+  readonly title: string;
+  readonly description: string;
+  readonly owedHint: string;
+  readonly aboveText: string;
+  readonly onClose: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const { draft, setDraft } = form;
+  return (
+    <TaskDialog
+      title={title}
+      description={description}
       runner={form.runner}
       dirty={form.dirty}
       discard={discardCopy()}
@@ -127,12 +189,12 @@ export function PayDialog({
           value={draft.amount}
           onChange={(text) => setDraft({ ...draft, amount: text })}
           max={MAX_PAYMENT}
-          hint={tp('purchasing.pay.balanceHint', { amount: formatMoney(bill.balance) })}
+          hint={owedHint}
           testId={`${testId}.amount`}
         />
         {form.above ? (
           <p className="mt-1 text-small text-warning" data-testid={`${testId}.above`}>
-            {tp('purchasing.pay.aboveBalance')}
+            {aboveText}
           </p>
         ) : null}
       </div>
@@ -178,12 +240,57 @@ export function VoidPaymentDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useVoidPayment(payment, onDone);
-  const testId = 'purchasing.desk.voidPayment';
+  return (
+    <VoidDialog
+      form={useVoidPayment(payment, onDone)}
+      description={`${formatMoney(payment.amount)} · ${paymentLine(payment)} · ${keepCodeWhole(bill.billNumber)}`}
+      hint={voidPaymentHint(payment)}
+      onClose={onClose}
+      testId="purchasing.desk.voidPayment"
+    />
+  );
+}
+
+/** Batalkan pembayaran ke Gudang: one recorded by mistake, with why. */
+export function VoidGudangPaymentDialog({
+  gudang,
+  payment,
+  onClose,
+  onDone,
+}: {
+  readonly gudang: GudangChoice;
+  readonly payment: GudangPaymentRow;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  return (
+    <VoidDialog
+      form={useVoidPayment(payment, onDone, 'voidGudangPayment')}
+      description={`${formatMoney(payment.amount)} · ${gudangPaymentLine(payment)} · ${gudang.name}`}
+      hint={gudangVoidHint(payment)}
+      onClose={onClose}
+      testId="purchasing.desk.voidGudangPayment"
+    />
+  );
+}
+
+function VoidDialog({
+  form,
+  description,
+  hint,
+  onClose,
+  testId,
+}: {
+  readonly form: VoidPaymentForm;
+  readonly description: string;
+  readonly hint: string;
+  readonly onClose: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
   return (
     <TaskDialog
       title={tp('purchasing.pay.voidTitle')}
-      description={`${formatMoney(payment.amount)} · ${paymentLine(payment)} · ${keepCodeWhole(bill.billNumber)}`}
+      description={description}
       runner={form.runner}
       dirty={form.ready}
       discard={discardCopy()}
@@ -196,7 +303,7 @@ export function VoidPaymentDialog({
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{voidPaymentHint(payment)}</p>
+      <p className="text-body text-text-muted">{hint}</p>
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={form.reason}

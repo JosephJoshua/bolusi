@@ -17,7 +17,9 @@
     "returnSettled": "Return outcome recorded",
     "supplierCredited": "Supplier credit recorded",
     "supplierWordsKept": "Supplier’s nota wording kept",
-    "receiptVoided": "Delivery receipt voided"
+    "receiptVoided": "Delivery receipt voided",
+    "gudangPaid": "Payment to Gudang",
+    "gudangPaymentVoided": "Payment to Gudang cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -56,7 +58,8 @@
     "creditMissing": "This credit note does not match a credited settlement of this return.",
     "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
     "receiptNotFound": "This delivery is not in this store.",
-    "receiptVoided": "This delivery has already been voided."
+    "receiptVoided": "This delivery has already been voided.",
+    "notAGudang": "This store is not a Gudang. Pick one of the business’s Gudangs."
   },
   "stage": {
     "draft": "Draft",
@@ -506,5 +509,24 @@
     "reason": "Reason",
     "sent": "Qty sent",
     "open": "Still with supplier"
+  },
+  "gudang": {
+    "title": "{name} bill",
+    "owed": "Unpaid {amount}",
+    "ahead": "Paid ahead {amount}",
+    "settled": "Paid",
+    "openLabel": "Open the {name} bill",
+    "received": "Shipments received",
+    "paid": "Paid",
+    "unpriced": "{count, plural, one {# part has} other {# parts have}} no shipping price yet. It comes in after the next sync.",
+    "unpricedLine": "{count, plural, one {# part} other {# parts}} without a price yet",
+    "pay": "Pay the Gudang",
+    "payments": "Payments",
+    "arrivals": "Shipments received",
+    "noArrivals": "No shipment from this Gudang has been received yet.",
+    "aboveOwed": "More than is unpaid. The rest comes off the next bill.",
+    "voidHint": "The Gudang bill goes up by this amount again, and the money goes back to {source}.",
+    "voidHintOwner": "The Gudang bill goes up by this amount again, and the money goes back to the owner.",
+    "about": "Shipping price of the parts received, less what was paid."
   }
 }

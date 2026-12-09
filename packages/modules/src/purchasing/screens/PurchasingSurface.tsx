@@ -34,7 +34,10 @@ import {
 import type { BillDetailRow, BillListFilter } from '../bills/queries.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { BillDetail, VoidBillStep } from './BillDetail.js';
-import { PayStep, VoidPaymentStep } from './PayStep.js';
+import { GudangPayStep, PayStep, VoidGudangPaymentStep, VoidPaymentStep } from './PayStep.js';
+import { GudangAccount } from './GudangAccount.js';
+import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
+import type { GudangChoice } from '../runtime.js';
 import { BillForm } from './BillForm.js';
 import { PriceStep } from './OrderCosts.js';
 import { OrderDetail, VoidReceiptStep } from './OrderDetail.js';
@@ -84,6 +87,17 @@ type View =
       readonly bill: BillDetailRow;
       readonly payment: PaymentRow;
     }
+  | { readonly kind: 'gudang'; readonly gudang: GudangChoice }
+  | {
+      readonly kind: 'gudangPay';
+      readonly gudang: GudangChoice;
+      readonly account: GudangAccountRow;
+    }
+  | {
+      readonly kind: 'gudangVoid';
+      readonly gudang: GudangChoice;
+      readonly payment: GudangPaymentRow;
+    }
   | { readonly kind: 'form' }
   | { readonly kind: 'pick' }
   | { readonly kind: 'formSupplier' }
@@ -129,6 +143,10 @@ function shownRecord(view: View): string | null {
       return view.bill.id;
     case 'return':
       return view.returnId;
+    case 'gudang':
+    case 'gudangPay':
+    case 'gudangVoid':
+      return view.gudang.id;
     case 'returnSettle':
       return view.row.id;
     default:
@@ -206,7 +224,11 @@ export function PurchasingSurface({
   // On a wide screen the list stays beside the open order. Writing or receiving an order is a task
   // of its own and keeps the whole screen, so a tap on the list never throws away a half-done one.
   const beside =
-    view.kind === 'list' || view.kind === 'order' || view.kind === 'bill' || view.kind === 'return';
+    view.kind === 'list' ||
+    view.kind === 'order' ||
+    view.kind === 'bill' ||
+    view.kind === 'return' ||
+    view.kind === 'gudang';
   const split = useListDetailSplit() && beside;
 
   useEffect(() => {
@@ -222,8 +244,13 @@ export function PurchasingSurface({
         case 'order':
         case 'bill':
         case 'return':
+        case 'gudang':
         case 'suppliers':
           setView({ kind: 'list' });
+          return;
+        case 'gudangPay':
+        case 'gudangVoid':
+          setView({ kind: 'gudang', gudang: view.gudang });
           return;
         case 'returnForm': {
           const guard = guardRef.current;
@@ -308,6 +335,10 @@ export function PurchasingSurface({
     setNotice(done);
     setView({ kind: 'bill', billId });
   };
+  const openGudang = (gudang: GudangChoice, done: PurchasingKey | null = null): void => {
+    setNotice(done);
+    setView({ kind: 'gudang', gudang });
+  };
   const openReturn = (returnId: string, done: PurchasingKey | null = null): void => {
     setNotice(done);
     setView({ kind: 'return', returnId });
@@ -327,7 +358,9 @@ export function PurchasingSurface({
         ? view.billId
         : view.kind === 'return'
           ? view.returnId
-          : null;
+          : view.kind === 'gudang'
+            ? view.gudang.id
+            : null;
 
   const list = (
     <OrderList
@@ -346,6 +379,9 @@ export function PurchasingSurface({
         if (billId !== openId) openBill(billId);
       }}
       onNewBill={() => writeBill({ from: EMPTY_BILL })}
+      onOpenGudang={(gudang) => {
+        if (gudang.id !== openId) openGudang(gudang);
+      }}
       onOpenSuppliers={() => {
         setSupplierNotice(null);
         setView({ kind: 'suppliers' });
@@ -398,6 +434,18 @@ export function PurchasingSurface({
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
+    ) : view.kind === 'gudang' ? (
+      <GudangAccount
+        key={view.gudang.id}
+        gudang={view.gudang}
+        chrome={paneChrome}
+        hideBack={split}
+        onBack={() => setView({ kind: 'list' })}
+        onPay={(account) => setView({ kind: 'gudangPay', gudang: view.gudang, account })}
+        onVoidPayment={(payment) => setView({ kind: 'gudangVoid', gudang: view.gudang, payment })}
+        notice={notice}
+        onClearNotice={() => setNotice(null)}
+      />
     ) : view.kind === 'return' ? (
       <ReturnDetail
         key={view.returnId}
@@ -440,6 +488,7 @@ export function PurchasingSurface({
       case 'order':
       case 'bill':
       case 'return':
+      case 'gudang':
         return null;
       case 'returnForm':
         return (
@@ -593,6 +642,28 @@ export function PurchasingSurface({
             payment={view.payment}
             onDone={() => openBill(view.bill.id, 'purchasing.done.paymentVoided')}
             onCancel={() => setView({ kind: 'bill', billId: view.bill.id })}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'gudangPay':
+        return (
+          <GudangPayStep
+            chrome={chrome}
+            gudang={view.gudang}
+            account={view.account}
+            onDone={() => openGudang(view.gudang, 'purchasing.done.paid')}
+            onCancel={() => setView({ kind: 'gudang', gudang: view.gudang })}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'gudangVoid':
+        return (
+          <VoidGudangPaymentStep
+            chrome={chrome}
+            gudang={view.gudang}
+            payment={view.payment}
+            onDone={() => openGudang(view.gudang, 'purchasing.done.paymentVoided')}
+            onCancel={() => setView({ kind: 'gudang', gudang: view.gudang })}
             onRegisterDiscardGuard={registerGuard}
           />
         );

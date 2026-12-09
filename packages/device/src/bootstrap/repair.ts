@@ -150,6 +150,7 @@ export function createSessionRepairRuntime(deps: {
   // Orders to suppliers ("Belanja"), signed with the name the slips print.
   const purchasing = createPurchasingRuntime({
     runtime,
+    db: app.db.db,
     invalidation: app.invalidation,
     identity,
     // The slips' business name needs repair's read; a buyer without it signs with the store's.

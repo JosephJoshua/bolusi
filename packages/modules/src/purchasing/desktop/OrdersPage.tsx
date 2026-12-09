@@ -55,6 +55,11 @@ import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from
 import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type PageWindow } from '../../screen-kit/sheet.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
+import { GudangLines, GudangPane } from './gudang.js';
+import { useGudangAccounts } from '../gudang/account.js';
+
+/** The pane's id for a Gudang's account, beside the bills' own ids. */
+const GUDANG_PANE = 'gudang:';
 import { OrderDialog, SuppliersDialog } from './dialogs.js';
 import { OrderPane } from './OrderPane.js';
 import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
@@ -225,6 +230,13 @@ export function OrdersPage({
     `desk.orders.suppliers:${String(reloadNonce)}`,
   );
 
+  // A Gudang's account opens in the pane as a bill does, under its own kind of id.
+  const gudangs = useGudangAccounts();
+  const gudangOpen =
+    selectedId !== null && selectedId.startsWith(GUDANG_PANE)
+      ? selectedId.slice(GUDANG_PANE.length)
+      : null;
+  const gudangOpenRow = gudangs.find((row) => row.gudang.id === gudangOpen);
   const closePane = (): void => {
     setSelectedId(null);
     setNotice(null);
@@ -456,54 +468,65 @@ export function OrdersPage({
                 testId={`${testId}.returns`}
               />
             ) : bills ? (
-              <TableFrame
-                key="bills"
-                // Which bills, first in the filter row: it scrolls there when a bill is open beside it.
-                lead={
-                  <Segmented
-                    label={tp('purchasing.bill.tab')}
-                    size="sm"
-                    keepWidth
-                    options={BILL_LIST_FILTERS.map((value) => ({
-                      value,
-                      label: tp(BILL_VIEW_LABEL[value]),
-                    }))}
-                    value={billFilter}
-                    onChange={(value) => {
-                      setBillsView(changeView(billsView, { page: 1 }));
-                      setBillFilter(value);
-                    }}
-                    testId={`${testId}.billFilter`}
-                  />
-                }
-                view={billsView}
-                onViewChange={setBillsView}
-                rows={loadedBills?.rows ?? []}
-                total={loadedBills?.total ?? null}
-                stale={stale}
-                loading={billQuery.status === 'loading'}
-                columns={columnsOfBills}
-                lockedColumns={['supplier']}
-                getRowId={(row) => row.id}
-                filters={facetFilters}
-                filtered={facetCount(billsView.facets) > 0}
-                download={listDownload(
-                  billSheet(
-                    `${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_LABEL[billFilter])}`,
-                    today,
-                  ),
-                  () => readEveryPage(async (w) => (await readBills(runtime, w)).rows),
-                )}
-                onResetFilters={() => setBillsView(changeView(billsView, { facets: NO_FACETS }))}
-                selectedId={selectedId}
-                onSelect={(row) => open(row.id)}
-                onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
-                bodyRef={tableRef}
-                empty={empty}
-                problem={problem}
-                label={tp('purchasing.bill.tab')}
-                testId={`${testId}.bills`}
-              />
+              <>
+                <GudangLines
+                  gudangs={billsView.text.trim() === '' ? gudangs : []}
+                  openId={gudangOpen}
+                  onOpen={(gudang) => {
+                    setNotice(null);
+                    setSelectedId(`${GUDANG_PANE}${gudang.id}`);
+                  }}
+                  testId={testId}
+                />
+                <TableFrame
+                  key="bills"
+                  // Which bills, first in the filter row: it scrolls there when a bill is open beside it.
+                  lead={
+                    <Segmented
+                      label={tp('purchasing.bill.tab')}
+                      size="sm"
+                      keepWidth
+                      options={BILL_LIST_FILTERS.map((value) => ({
+                        value,
+                        label: tp(BILL_VIEW_LABEL[value]),
+                      }))}
+                      value={billFilter}
+                      onChange={(value) => {
+                        setBillsView(changeView(billsView, { page: 1 }));
+                        setBillFilter(value);
+                      }}
+                      testId={`${testId}.billFilter`}
+                    />
+                  }
+                  view={billsView}
+                  onViewChange={setBillsView}
+                  rows={loadedBills?.rows ?? []}
+                  total={loadedBills?.total ?? null}
+                  stale={stale}
+                  loading={billQuery.status === 'loading'}
+                  columns={columnsOfBills}
+                  lockedColumns={['supplier']}
+                  getRowId={(row) => row.id}
+                  filters={facetFilters}
+                  filtered={facetCount(billsView.facets) > 0}
+                  download={listDownload(
+                    billSheet(
+                      `${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_LABEL[billFilter])}`,
+                      today,
+                    ),
+                    () => readEveryPage(async (w) => (await readBills(runtime, w)).rows),
+                  )}
+                  onResetFilters={() => setBillsView(changeView(billsView, { facets: NO_FACETS }))}
+                  selectedId={selectedId}
+                  onSelect={(row) => open(row.id)}
+                  onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
+                  bodyRef={tableRef}
+                  empty={empty}
+                  problem={problem}
+                  label={tp('purchasing.bill.tab')}
+                  testId={`${testId}.bills`}
+                />
+              </>
             ) : (
               <TableFrame
                 key="orders"
@@ -546,6 +569,8 @@ export function OrdersPage({
                   notice={notice}
                   onClearNotice={() => setNotice(null)}
                 />
+              ) : bills && gudangOpenRow !== undefined ? (
+                <GudangPane key={selectedId} gudang={gudangOpenRow.gudang} onClose={closePane} />
               ) : bills ? (
                 <BillPane
                   key={selectedId}

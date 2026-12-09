@@ -17,7 +17,9 @@
     "returnSettled": "Hasil retur dicatat",
     "supplierCredited": "Kredit supplier dicatat",
     "supplierWordsKept": "Nama barang di nota supplier disimpan",
-    "receiptVoided": "Penerimaan barang dibatalkan"
+    "receiptVoided": "Penerimaan barang dibatalkan",
+    "gudangPaid": "Bayar ke Gudang",
+    "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -56,7 +58,8 @@
     "creditMissing": "Nota kredit ini tidak cocok dengan penyelesaian kredit di retur ini.",
     "moneyNotRecorded": "Pembayaran ini hanya dapat disimpan bersama uangnya di Kas.",
     "receiptNotFound": "Penerimaan ini tidak ada di toko ini.",
-    "receiptVoided": "Penerimaan ini sudah dibatalkan."
+    "receiptVoided": "Penerimaan ini sudah dibatalkan.",
+    "notAGudang": "Toko ini bukan Gudang. Pilih Gudang usaha ini."
   },
   "stage": {
     "draft": "Draf",
@@ -506,5 +509,24 @@
     "reason": "Alasan",
     "sent": "Jumlah dikirim",
     "open": "Masih di supplier"
+  },
+  "gudang": {
+    "title": "Tagihan {name}",
+    "owed": "Belum dibayar {amount}",
+    "ahead": "Lebih bayar {amount}",
+    "settled": "Lunas",
+    "openLabel": "Buka tagihan {name}",
+    "received": "Kiriman masuk",
+    "paid": "Dibayar",
+    "unpriced": "{count} sparepart belum ada harga kirimnya. Harganya masuk setelah disinkronkan.",
+    "unpricedLine": "{count} sparepart belum ada harganya",
+    "pay": "Bayar ke Gudang",
+    "payments": "Pembayaran",
+    "arrivals": "Kiriman masuk",
+    "noArrivals": "Belum ada Kiriman dari Gudang ini yang diterima.",
+    "aboveOwed": "Lebih dari yang belum dibayar. Kelebihannya mengurangi tagihan berikutnya.",
+    "voidHint": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke {source}.",
+    "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik.",
+    "about": "Harga kirim sparepart yang sudah diterima, dikurangi pembayaran."
   }
 }

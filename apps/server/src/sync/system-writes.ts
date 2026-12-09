@@ -14,6 +14,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { appendSystemOp } from '../oplog/system-op.js';
+import { storeKindIn } from '../oplog/steps/scope.js';
 import type { OpRegistry } from '../oplog/types.js';
 import { loadSystemIdentity, type SystemKeyStore } from './conflict-wiring.js';
 import type { SystemIdentity } from './conflict-detection.js';
@@ -44,6 +45,7 @@ function systemRuleContext(db: TenantDb, crypto: CryptoPort, now: number): OpRul
     holdsPermission: () => Promise.resolve(false),
     rolesOf: () => Promise.resolve([]),
     withinLimit: () => Promise.resolve(false),
+    storeKind: (storeId) => storeKindIn(db, storeId),
     sha256: (data) => crypto.sha256(data),
   };
 }

@@ -207,6 +207,7 @@ export function entryCategory(entry: MoneyEntryRow, lists: MoneyCategoryLists): 
 /** How each kind of payout reads in Kas: a new kind only needs its copy here. */
 export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
   supplier_paid: 'money.kas.supplierPaid',
+  gudang_paid: 'money.kas.gudangPaid',
   kasbon_granted: 'money.kas.kasbonGranted',
   kasbon_settled: 'money.kas.kasbonSettled',
   salary_paid: 'money.kas.salaryPaid',

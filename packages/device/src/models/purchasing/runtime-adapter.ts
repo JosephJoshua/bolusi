@@ -4,11 +4,13 @@
  */
 import {
   bindModulePort,
+  readStores,
   type CommandIdentity,
   type InvalidationBus,
   type ModuleRuntime,
 } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
+import type { Kysely } from 'kysely';
 import { purchasingModule } from '@bolusi/modules';
 import { INVENTORY_TABLE } from '@bolusi/modules/inventory';
 import { PURCHASING_TABLE } from '@bolusi/modules/purchasing';
@@ -18,6 +20,8 @@ export interface PurchasingRuntimeDeps {
   readonly runtime: ModuleRuntime<ClientDatabase>;
   readonly invalidation: InvalidationBus;
   readonly identity: CommandIdentity;
+  /** The device's database, for the business's stores as the last bundle listed them. */
+  readonly db: Kysely<ClientDatabase>;
   /** How the store signs its orders (the slips' name). */
   readonly storeName?: PurchasingRuntime['storeName'];
   /** The camera, for the supplier's nota. */
@@ -35,12 +39,27 @@ export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): Purchasing
       deps.invalidation.subscribeTables(
         // Orders show part names, which a rename changes; receiving is in the purchasing tables, and
         // what a delivery cost in inventory's.
-        [...Object.values(PURCHASING_TABLE), INVENTORY_TABLE.items, INVENTORY_TABLE.costs],
+        // What is owed a Gudang moves with its Kiriman arriving here.
+        [
+          ...Object.values(PURCHASING_TABLE),
+          INVENTORY_TABLE.items,
+          INVENTORY_TABLE.costs,
+          INVENTORY_TABLE.transferArrivals,
+        ],
         listener,
       ),
     storeName: deps.storeName,
     capturePhoto: deps.capturePhoto,
     readNota: deps.readNota,
     loadPhoto: deps.loadPhoto,
+    gudangs: async () =>
+      (await readStores(deps.db))
+        .filter(
+          (store) =>
+            store.id !== deps.identity.storeId &&
+            store.kind !== undefined &&
+            store.kind !== 'store',
+        )
+        .map((store) => ({ id: store.id, name: store.name })),
   };
 }

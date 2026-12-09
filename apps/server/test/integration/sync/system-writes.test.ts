@@ -441,7 +441,16 @@ async function kiriman(
   /** Pushes one more op from store B's device, returning the server's answer. */
   const pushB = async (spec: OpSpec) =>
     (await processPushBatch(s.deps, await provenIdentity(db, b), [bChain.append(spec)])).results[0];
-  return { s, transfer, costs, pushB };
+  /** Pushes ops of one command from store B's device, returning the server's answers. */
+  const pushBAll = async (specs: readonly OpSpec[]) =>
+    (
+      await processPushBatch(
+        s.deps,
+        await provenIdentity(db, b),
+        specs.map((spec) => bChain.append(spec)),
+      )
+    ).results;
+  return { s, transfer, costs, pushB, pushBAll };
 }
 
 test('a Kiriman arrival comes in at the sending store’s average when it was sent', async () => {
@@ -561,4 +570,66 @@ test('the sender notes how a Kiriman travels; the receiving store sees it but ca
   expect(early).toEqual([
     expect.objectContaining({ status: 'rejected', reason: 'inventory.refusal.arrivalBeforeSent' }),
   ]);
+});
+
+test('a store pays its Gudang for what came in, beside the money; a shop is no Gudang', async () => {
+  const pay = (paymentId: string, gudangId: string): OpSpec[] => [
+    {
+      type: 'money.gudang_paid',
+      entityType: 'money_entry',
+      entityId: paymentId,
+      schemaVersion: 2,
+      timestamp: T0 + 2_000,
+      payload: { amount: 300_000, account: 'owner_capital' },
+    },
+    {
+      type: 'purchasing.gudang_paid',
+      entityType: 'purchasing_gudang_payment',
+      entityId: paymentId,
+      timestamp: T0 + 2_000,
+      payload: { gudangId, amount: 300_000, source: 'owner', reference: null, note: null },
+    },
+  ];
+  const gudang = await kiriman(7507, { gudang: true, markup: 15 });
+  expect((await gudang.pushBAll(pay(id(0x70), gudang.s.pc.storeId))).map((r) => r.status)).toEqual([
+    'accepted',
+    'accepted',
+  ]);
+  expect(
+    await db
+      .selectFrom('purchasingGudangPayments')
+      .select(['storeId', 'gudangId', 'amount', 'source'])
+      .execute(),
+  ).toEqual([
+    { storeId: id(0xb0), gudangId: gudang.s.pc.storeId, amount: '300000', source: 'owner' },
+  ]);
+});
+
+test('a payment to a shop is refused with its money', async () => {
+  const shop = await kiriman(7508);
+  const answers = await shop.pushBAll([
+    {
+      type: 'money.gudang_paid',
+      entityType: 'money_entry',
+      entityId: id(0x71),
+      schemaVersion: 2,
+      timestamp: T0 + 2_000,
+      payload: { amount: 300_000, account: 'owner_capital' },
+    },
+    {
+      type: 'purchasing.gudang_paid',
+      entityType: 'purchasing_gudang_payment',
+      entityId: id(0x71),
+      timestamp: T0 + 2_000,
+      payload: {
+        gudangId: shop.s.pc.storeId,
+        amount: 300_000,
+        source: 'owner',
+        reference: null,
+        note: null,
+      },
+    },
+  ]);
+  expect(answers.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+  expect(answers[1]).toEqual(expect.objectContaining({ reason: 'purchasing.refusal.notAGudang' }));
 });

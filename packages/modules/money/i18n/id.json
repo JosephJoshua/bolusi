@@ -20,7 +20,9 @@
     "kasbonSettledVoided": "Cicilan kasbon dibatalkan",
     "salaryPaid": "Gaji dibayar",
     "salaryPaidVoided": "Pembayaran gaji dibatalkan",
-    "paymentChecked": "Pembayaran dicocokkan"
+    "paymentChecked": "Pembayaran dicocokkan",
+    "gudangPaid": "Bayar ke Gudang",
+    "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -131,7 +133,8 @@
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Cicilan kasbon",
     "salaryPaid": "Gaji",
-    "moveHint": "Biaya, setoran, pindah laci"
+    "moveHint": "Biaya, setoran, pindah laci",
+    "gudangPaid": "Bayar ke Gudang"
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",

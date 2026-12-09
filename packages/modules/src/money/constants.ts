@@ -53,6 +53,9 @@ export const MONEY_OP = {
   supplierPaid: 'money.supplier_paid',
   /** That payment cancelled with its supplier payment. */
   supplierPaymentVoided: 'money.supplier_payment_voided',
+  /** Money a store pays its Gudang for parts that came in from it (purchasing gudang-payments). */
+  gudangPaid: 'money.gudang_paid',
+  gudangPaymentVoided: 'money.gudang_payment_voided',
   /** A kasbon given out, recorded only with pay's kasbon under the same id. */
   kasbonGranted: 'money.kasbon_granted',
   /** That kasbon cancelled with pay's. */
@@ -171,6 +174,7 @@ export function paymentAccountIdOf(ref: string): string | null {
 /** Entry kinds that move money for another module's record (payouts.ts). */
 export const PAYOUT_KINDS = [
   'supplier_paid',
+  'gudang_paid',
   'kasbon_granted',
   'kasbon_settled',
   'salary_paid',
@@ -179,6 +183,7 @@ export const PAYOUT_KINDS = [
 /** Which way each such record moves the account it names: out of it, or into it. */
 export const PAYOUT_DIRECTION = {
   supplier_paid: 'out',
+  gudang_paid: 'out',
   kasbon_granted: 'out',
   kasbon_settled: 'in',
   salary_paid: 'out',
@@ -215,6 +220,8 @@ export const SYSTEM_ACCOUNT = {
   partsOnOrder: 'parts_on_order',
   cogs: 'cogs',
   payable: 'payable',
+  /** What a store owes its Gudang for parts sent at harga kirim. */
+  gudangPayable: 'gudang_payable',
   purchaseReturns: 'purchase_returns',
 } as const;
 
@@ -335,6 +342,7 @@ export const ENTRY_KINDS = [
   'cash_counted',
   'cash_adjusted',
   'supplier_paid',
+  'gudang_paid',
   'kasbon_granted',
   'kasbon_settled',
   'salary_paid',

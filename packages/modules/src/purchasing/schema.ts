@@ -240,6 +240,26 @@ export interface PurchasingSupplierWordsTable {
   keptAt: number;
 }
 
+/** Money one store paid a Gudang for parts it sent at harga kirim. Synced to the Gudang too. */
+export interface PurchasingGudangPaymentsTable {
+  id: string;
+  tenantId: string;
+  /** The store that paid. */
+  storeId: string;
+  gudangId: string;
+  /** Whole rupiah. */
+  amount: number;
+  /** `cash`, `account:<id>` or `owner`, as a supplier payment's. */
+  source: string;
+  reference: string | null;
+  note: string | null;
+  createdBy: string;
+  createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+  voidReason: string | null;
+}
+
 export interface PurchasingDatabase {
   purchasingSuppliers: PurchasingSuppliersTable;
   purchasingOrders: PurchasingOrdersTable;
@@ -256,4 +276,5 @@ export interface PurchasingDatabase {
   purchasingCredits: PurchasingCreditsTable;
   purchasingNotaPhotos: PurchasingNotaPhotosTable;
   purchasingSupplierWords: PurchasingSupplierWordsTable;
+  purchasingGudangPayments: PurchasingGudangPaymentsTable;
 }

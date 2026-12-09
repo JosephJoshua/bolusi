@@ -11,6 +11,7 @@
 // and one of them would eventually solve it by giving the query runtime its OWN evaluator — which
 // type-checks, passes its tests, and quietly creates a second enforcement point (runtime/enforce.ts
 // explains what that costs). Composing it once here is CLAUDE.md §2.8 applied to wiring.
+import { readStores } from '../auth/repo.js';
 import { allowanceCovers } from '../authz/limits.js';
 import { CommandRuntime, type CommandRuntimeOptions } from '../runtime/execute.js';
 import type { CommandIdentity, QueryExecutorPort, QueryHandle } from '../runtime/ctx.js';
@@ -164,6 +165,10 @@ export function createModuleRuntime<DB>(
           Promise.resolve(
             options.evaluator.rolesHeld({ userId, tenantId: op.tenantId, storeId: op.storeId }),
           ),
+        storeKind: async (storeId) => {
+          const store = (await readStores(db)).find((row) => row.id === storeId);
+          return store === undefined ? null : (store.kind ?? 'store');
+        },
         withinLimit: (userId, permissionId, amount) =>
           Promise.resolve(
             used(
