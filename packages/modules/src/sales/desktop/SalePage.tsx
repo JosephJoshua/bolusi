@@ -22,6 +22,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import type { ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
+import { BonPanel } from './BonPanel.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
@@ -347,6 +348,14 @@ function DonePane({
         ) : done.cash ? (
           <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
         ) : null}
+        {done.bon > 0 ? (
+          <p className="tabular text-body text-text" data-testid={`${pane}.bon`}>
+            {tsales('sales.done.bon', {
+              amount: formatMoney(done.bon),
+              name: done.customerName ?? '',
+            })}
+          </p>
+        ) : null}
         <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
       </div>
       <div className="border-t border-border p-4">
@@ -517,7 +526,8 @@ function CartPane({
               onClose={() => setDiscounting(false)}
               testId={`${pane}.discount`}
             />
-            {sale.total !== null && sale.total > 0 ? (
+            <BonPanel sale={sale} testId={`${pane}.bon`} />
+            {sale.total !== null && sale.total > sale.bon.applied ? (
               <div className="pb-3">
                 <p className="mb-2 text-small font-semibold text-text">
                   {tsales('sales.checkout.payment')}

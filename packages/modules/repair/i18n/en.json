@@ -1206,6 +1206,7 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
+    "bonOverLimit": "Customers over their bon limit",
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

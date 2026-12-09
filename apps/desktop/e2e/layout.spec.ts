@@ -313,6 +313,25 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
+    // A Reseller takes goods on bon: part paid in cash, the rest owed under their name.
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    await expect(heldGlass).toContainText('Tempered glass');
+    await heldGlass.click();
+    await heldGlass.click();
+    await page.getByTestId('sales.desk.sell.cart.customer').click();
+    await page
+      .getByTestId('sales.desk.sell.customers')
+      .getByText('Reseller', { exact: true })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.sell.cart.bon.toggle').click();
+    await page.getByTestId('sales.desk.sell.cart.bon.amount').fill('20000');
+    await page.getByTestId('sales.desk.sell.cart.pay').getByText('Tunai', { exact: true }).click();
+    await check(`jual-bon-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.bon')).toContainText('Rp 20.000');
+    await check(`jual-bon-done-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.new').click();
     // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
     await page
       .getByRole('navigation')

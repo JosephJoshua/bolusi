@@ -37,6 +37,7 @@ import {
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
 import {
+  bonOverLimitQuery,
   customerTermsQuery,
   itemPricesQuery,
   nextSaleNumberQuery,
@@ -175,6 +176,7 @@ export const salesModuleManifest = {
 
   queries: {
     priceCategories: priceCategoriesQuery,
+    bonOverLimit: bonOverLimitQuery,
     customerTerms: customerTermsQuery,
     itemPrices: itemPricesQuery,
     nextSaleNumber: nextSaleNumberQuery,

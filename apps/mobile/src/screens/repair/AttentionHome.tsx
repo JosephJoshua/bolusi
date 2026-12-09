@@ -28,6 +28,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 export type AttentionTarget =
   | { readonly place: 'repair'; readonly open: RepairOpenTarget }
   | { readonly place: 'items'; readonly open: ItemsOpenTarget }
+  | { readonly place: 'kas' }
   | { readonly place: 'syncStatus' };
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
@@ -39,6 +40,8 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   transfersLate: { place: 'items', open: { section: 'transfers' } },
   opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
+  // Kas lists what each customer still owes and takes it back.
+  bonOverLimit: { place: 'kas' },
   refused: { place: 'syncStatus' },
 };
 

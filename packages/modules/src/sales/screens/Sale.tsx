@@ -39,6 +39,7 @@ import { QrisStep } from '../../money/screens/QrisStep.js';
 import { useSettledValue, type PlaceStep, type ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptActions } from './ReceiptActions.js';
+import { BonSection } from './BonSection.js';
 import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -840,7 +841,8 @@ function CheckoutStep({
         onClose={() => setDiscounting(false)}
         testID={`${testID}.discount`}
       />
-      {sale.total !== null && sale.total > 0 ? (
+      <BonSection sale={sale} testID={`${testID}.bon`} />
+      {sale.total !== null && sale.total > sale.bon.applied ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
             lines={sale.payment.lines}
@@ -916,6 +918,14 @@ function DoneStep({
               <Text style={styles.changeLabel}>{tsales('sales.done.exact')}</Text>
             )}
           </View>
+        ) : null}
+        {done.bon > 0 ? (
+          <Text style={styles.bonLine} testID={`${testID}.bon`}>
+            {tsales('sales.done.bon', {
+              amount: formatMoney(done.bon),
+              name: done.customerName ?? '',
+            })}
+          </Text>
         ) : null}
       </OutcomeState>
       <ReceiptActions receipt={receipt} testID={testID} />
@@ -1019,4 +1029,5 @@ const styles = StyleSheet.create({
   change: { alignItems: 'center', gap: space.xs, marginTop: space.md },
   changeLabel: { ...type.body, color: color.textMuted },
   changeAmount: { ...type.display, color: color.text, ...numeric },
+  bonLine: { ...type.body, color: color.text, textAlign: 'center', marginTop: space.sm },
 });

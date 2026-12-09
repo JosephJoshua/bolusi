@@ -1086,8 +1086,14 @@ checked by the server, and the whole sale works offline.
   The request is a permit on the cart's own id, so it waits through a hold or a restart and the
   sale rung up under that id may take up to the approved amount; the server checks the same.
   The cart, the receipt, the WhatsApp text and Riwayat show Subtotal and Diskon, and a sale's
-  total is what the customer paid after it. Still to come: Bluetooth printing from a phone,
-  bon, Batalkan penjualan and returns.
+  total is what the customer paid after it. "Sisanya jadi bon" leaves part of a sale owing
+  under a named customer with a phone number, at most their room (their limit less what they
+  still owe at this store); the rest is paid as usual. The server refuses bon for an anonymous
+  sale, one without a phone, or one bon above the limit; several offline sales that add up past
+  it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
+  Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
+  name. The receipt, WhatsApp text and Riwayat show the Bon line. Still to come: Bluetooth
+  printing from a phone, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

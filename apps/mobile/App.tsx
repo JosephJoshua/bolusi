@@ -1385,6 +1385,10 @@ export default function App(props: AppProps): React.JSX.Element {
         openSyncStatus();
         return;
       }
+      if (target.place === 'kas') {
+        selectTab('kas', 'attention');
+        return;
+      }
       askNonce.current += 1;
       const nonce = askNonce.current;
       if (target.place === 'repair') setRepairOpen({ nonce, target: target.open });

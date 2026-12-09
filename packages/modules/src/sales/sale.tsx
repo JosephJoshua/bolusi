@@ -43,6 +43,7 @@ import {
   type DiscountDraft,
   type SaleDiscount,
 } from './sale-discount.js';
+import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
 
 /** One item in the cart as the counter picked it. */
 export interface CartLine {
@@ -79,6 +80,8 @@ export interface SaleDone {
   /** Some of it was paid in cash: only then is "no change" worth saying. */
   readonly cash: boolean;
   readonly customerName: string | null;
+  /** Left owing on bon under the customer's name, 0 when none. */
+  readonly bon: number;
 }
 
 export interface Sale {
@@ -94,6 +97,8 @@ export interface Sale {
   readonly gross: number | null;
   /** An amount off the whole sale, the seller's own or approved. */
   readonly discount: SaleDiscount;
+  /** Bon for the named customer: part or all of the sale left owing, within their limit. */
+  readonly bon: SaleBon;
   readonly add: (pick: CartPick) => void;
   readonly setQty: (itemId: string, qty: number) => void;
   readonly remove: (itemId: string) => void;
@@ -173,6 +178,17 @@ function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   return accounts.status === 'error' ? NO_ACCOUNTS : null;
 }
 
+/** Bon on the cart, as the screens draw it. */
+export interface SaleBon extends BonState {
+  readonly on: boolean;
+  /** The limit in force for the customer, and what they already owe here. */
+  readonly limit: number;
+  readonly owed: number;
+  readonly setOn: (on: boolean) => void;
+  /** The amount left owing; null goes back to everything still due. */
+  readonly setAmount: (amount: number | null) => void;
+}
+
 export function useSale(keeping?: SaleDraftKeeping): Sale {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
@@ -186,6 +202,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
   const [discountDraft, setDiscountDraft] = useState<DiscountDraft>(
     restored?.current?.discount ?? NO_DISCOUNT,
   );
+  const [bonDraft, setBonDraft] = useState<BonDraft>(restored?.current?.bon ?? NO_BON);
   const [customer, setCustomer] = useState<SaleCustomerRow | null>(
     restored?.current?.customer ?? null,
   );
@@ -296,7 +313,15 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     [qrMoney],
   );
   const paidByQr = qrMoney.status === 'ready' ? (qrMoney.data?.paid ?? 0) : 0;
-  const due = Math.max(0, (total ?? 0) - paidByQr);
+  const bonNow = bonState(
+    bonDraft,
+    termsNow,
+    customer !== null && (customer.phone ?? '').trim() !== '',
+    total === null ? null : Math.max(0, total - paidByQr),
+  );
+  const bonReady =
+    bonNow.status === 'unavailable' || bonNow.status === 'off' || bonNow.status === 'ok';
+  const due = Math.max(0, (total ?? 0) - paidByQr - bonNow.applied);
 
   // Until the counter touches the payment, one line follows what is due as the cart changes.
   const qris = useQrisCheckout({
@@ -346,6 +371,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     qris.blocking === 0 &&
     (entry.complete || paidUp) &&
     discountReady &&
+    bonReady &&
     done === null;
 
   // The QR asked for while the cart was being opened on the server, shown once it is.
@@ -365,6 +391,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     checkoutId.current = null;
     setCartId(null);
     setDiscountDraft(NO_DISCOUNT);
+    setBonDraft(NO_BON);
     keys.current = 0;
   };
 
@@ -382,11 +409,12 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
             checkout,
             saleId: cartId,
             discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
+            bon: bonDraft.on ? bonDraft : null,
             total,
             heldAt: null,
           };
     onDraft(current === null && held.length === 0 ? null : { current, held: [...held] });
-  }, [onDraft, customer, cart, checkout, cartId, discountDraft, total, held]);
+  }, [onDraft, customer, cart, checkout, cartId, discountDraft, bonDraft, total, held]);
 
   const inHand = (heldAt: number): CartDraft => ({
     key: `held-${String(heldAt)}-${String(held.length)}`,
@@ -395,6 +423,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     checkout,
     saleId: cartId,
     discount: discountDraft === NO_DISCOUNT ? null : discountDraft,
+    bon: bonDraft.on ? bonDraft : null,
     total,
     heldAt,
   });
@@ -407,6 +436,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     checkoutId.current = entry.checkout?.id ?? entry.saleId;
     setCartId(checkoutId.current);
     setDiscountDraft(entry.discount ?? NO_DISCOUNT);
+    setBonDraft(entry.bon ?? NO_BON);
     keys.current = 0;
   };
   const canHold =
@@ -477,6 +507,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
             saleId: checkout === null ? checkoutId.current : null,
             discount: appliedDiscount,
             payments,
+            bon: bonNow.applied,
           }),
         )
         .then((result) => {
@@ -488,6 +519,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
             change,
             cash: byCash,
             customerName: customer?.name ?? null,
+            bon: bonNow.applied,
           });
           // Saved: the cart is empty at once, so nothing on screen still reads as in it.
           clear();
@@ -505,13 +537,25 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
   return {
     customer,
     // Only what the cart keeps: a row from the list carries its category's name besides.
-    setCustomer: (picked) => setCustomer(picked === null ? null : keptCustomer(picked)),
+    setCustomer: (picked) => {
+      // Bon is the customer's own: another customer starts without it.
+      if (picked?.id !== customer?.id) setBonDraft(NO_BON);
+      setCustomer(picked === null ? null : keptCustomer(picked));
+    },
     categoryId,
     categoryName: category === null ? '' : categoryName(category),
     hasCategories: categoryRows.length > 1,
     lines,
     gross,
     discount,
+    bon: {
+      ...bonNow,
+      on: bonDraft.on,
+      limit: termsNow?.bonLimit ?? 0,
+      owed: termsNow?.bonOwed ?? 0,
+      setOn: (on) => setBonDraft({ on, amount: null }),
+      setAmount: (amount) => setBonDraft({ on: true, amount }),
+    },
     add: (pick) =>
       setCart((all) => {
         const found = all.find((line) => line.itemId === pick.itemId);
@@ -581,7 +625,7 @@ export function paidUpByQr(
 
 /** What the save button waits on, said under it. */
 export function saleHintKey(
-  sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount'>,
+  sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon'>,
 ): SalesKey {
   if (sale.lines.length === 0) return 'sales.hint.empty';
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
@@ -600,8 +644,19 @@ export function saleHintKey(
     default:
       break;
   }
+  switch (sale.bon.status) {
+    case 'empty':
+      return 'sales.hint.bonEmpty';
+    case 'tooLarge':
+      return 'sales.hint.bonTooLarge';
+    case 'overRoom':
+      return 'sales.hint.bonOverRoom';
+    default:
+      break;
+  }
   if (sale.ready) {
-    return sale.payment.paidByQr > sale.total ? 'sales.hint.paidTwice' : 'sales.hint.ready';
+    if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
+    return sale.bon.status === 'ok' ? 'sales.hint.readyBon' : 'sales.hint.ready';
   }
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
   if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
