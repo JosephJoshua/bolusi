@@ -811,28 +811,35 @@ describe('the blind count', () => {
     // 28/10 18:00 WIT.
     const now = Date.UTC(2026, 9, 28, 9, 0);
     const open = count({ id: 'k', counted: 0, difference: -500_000, countedAt: now - 60_000 });
-    expect(resumeCount([open], now)).toEqual({
+    const seeing = { userId: 'u', blind: false };
+    expect(resumeCount([open], now, seeing)).toEqual({
       counted: '0',
       checked: true,
       recounted: false,
       check: { id: 'k', counted: 0, at: now - 60_000 },
     });
     // Its figure is locked and the difference shows; it may be counted again once.
-    expect(cashCountView(resumeCount([open], now)!, 500_000, true)).toMatchObject({
+    expect(cashCountView(resumeCount([open], now, seeing)!, 500_000, true)).toMatchObject({
       locked: true,
       difference: -500_000,
       mayRecount: true,
     });
     // Nothing to take up: a right check, one explained, settled, followed, a recount, yesterday's.
-    expect(resumeCount([{ ...open, difference: 0 }], now)).toBeNull();
-    expect(resumeCount([{ ...open, note: 'Kurang' }], now)).toBeNull();
-    expect(resumeCount([{ ...open, settled: -500_000 }], now)).toBeNull();
+    expect(resumeCount([{ ...open, difference: 0 }], now, seeing)).toBeNull();
+    expect(resumeCount([{ ...open, note: 'Kurang' }], now, seeing)).toBeNull();
+    expect(resumeCount([{ ...open, settled: -500_000 }], now, seeing)).toBeNull();
     expect(
-      resumeCount([count({ id: 'f', checkedCount: 'k', difference: -1 }), open], now),
+      resumeCount([count({ id: 'f', checkedCount: 'k', difference: -1 }), open], now, seeing),
     ).toBeNull();
-    expect(resumeCount([{ ...open, firstCounted: 1 }], now)).toBeNull();
-    expect(resumeCount([{ ...open, countedAt: Date.UTC(2026, 9, 27, 14, 0) }], now)).toBeNull();
-    expect(resumeCount([], now)).toBeNull();
+    expect(resumeCount([{ ...open, firstCounted: 1 }], now, seeing)).toBeNull();
+    expect(
+      resumeCount([{ ...open, countedAt: Date.UTC(2026, 9, 27, 14, 0) }], now, seeing),
+    ).toBeNull();
+    expect(resumeCount([], now, seeing)).toBeNull();
+    // Its own counter counting blind takes it up whatever its note; a colleague does not.
+    const noted = { ...open, note: 'Kurang' };
+    expect(resumeCount([noted], now, { userId: 'u', blind: true })).not.toBeNull();
+    expect(resumeCount([noted], now, { userId: 'v', blind: true })).toBeNull();
   });
 
   test('the figure saved at the check says when it was counted, a recount does not yet', () => {

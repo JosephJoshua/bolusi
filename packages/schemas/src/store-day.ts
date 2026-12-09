@@ -16,3 +16,8 @@ export function storeDayBounds(at: number): { readonly start: number; readonly e
 export function storeDayOf(at: number): string {
   return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+/** The store month `at` falls in, as `2026-11` (WIT, whatever the clock's own time zone). */
+export function storeMonth(at: number): string {
+  return storeDayOf(at).slice(0, 7);
+}

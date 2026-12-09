@@ -66,7 +66,12 @@ export interface OpRuleContext<DB> {
    * within the limit their store set for a limited role (authz/limits.ts), or with no limit. The
    * same directory as `holdsPermission`.
    */
-  withinLimit(userId: string, permissionId: string, amount: number): Promise<boolean>;
+  withinLimit(
+    userId: string,
+    permissionId: string,
+    amount: number,
+    options?: HoldsPermissionOptions,
+  ): Promise<boolean>;
   /**
    * What kind of store `storeId` is, for an op that names another store (a payment to a Gudang):
    * the server's own record, or on a device the business's stores as its last bundle listed them.

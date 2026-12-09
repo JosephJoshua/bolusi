@@ -19,7 +19,7 @@ import {
   PAY_PERMISSION,
 } from './constants.js';
 import type { PayKey } from './i18n.js';
-import type { KasbonStatement, PayStatement, PayTerms } from './queries.js';
+import { monthOf, type KasbonStatement, type PayStatement, type PayTerms } from './queries.js';
 import { formerStillListed } from './leavers.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 
@@ -244,9 +244,8 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
   const byId = new Map(balances.map((row) => [row.userId, row]));
   // Kasbon alone: someone who left is listed while they still owe it.
   const listed = former.filter((person) => (byId.get(person.id)?.balance ?? 0) > 0);
-  const now = new Date(at);
   return {
-    month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+    month: monthOf(at),
     storeCommission: null,
     rows: [...people, ...listed].map((person) => ({
       person,

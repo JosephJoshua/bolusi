@@ -827,6 +827,7 @@ export const INVENTORY_KEYS = [
   'inventory.shippingPrice.edit',
   'inventory.shippingPrice.hint',
   'inventory.shippingPrice.hintMarkup',
+  'inventory.shippingPrice.hintArrived',
   'inventory.shippingPrice.total',
   'inventory.shippingPrice.field',
   'inventory.shippingPrice.save',

@@ -6,6 +6,8 @@ import { storeDayBounds } from '@bolusi/schemas';
 /** What a count is judged by, as a check that may still be open. */
 export interface OpenCheckFacts {
   readonly note: string | null;
+  /** Who counted. */
+  readonly countedBy: string;
   readonly createdAt: number;
   readonly firstCounted: number | null;
   /** The check this count follows; null for a count that follows none. */
@@ -16,16 +18,23 @@ export interface OpenCheckFacts {
   readonly settled: boolean;
 }
 
+/** Who counts next: whether they count blind (money kas.ts `seesExpected`). */
+export interface NextCounter {
+  readonly userId: string;
+  readonly blind: boolean;
+}
+
 /**
- * Whether a count is a blind check still open: saved when it was checked, off, with nothing said
- * about it, not settled, and nothing after it yet. The count saved next on that store day names it
- * (`checkedCount`), so counting again never hides its figure. A count that names a check, or keeps
- * a first figure, is the follow-up, not a check.
+ * Whether a count is a blind check still open for `next`: saved when it was checked, off, not
+ * settled, and nothing after it yet, with nothing said about it or counted by `next` themselves
+ * counting blind (whatever its note: having seen the drawer's figure, their next count follows it).
+ * The count saved next on that store day names it (`checkedCount`), so counting again never hides
+ * its figure. A count that names a check, or keeps a first figure, is the follow-up, not a check.
  */
-export function isOpenCheck(count: OpenCheckFacts, at: number): boolean {
+export function isOpenCheck(count: OpenCheckFacts, at: number, next: NextCounter): boolean {
   return (
     storeDayBounds(count.createdAt).start === storeDayBounds(at).start &&
-    (count.note ?? '').trim() === '' &&
+    ((count.note ?? '').trim() === '' || (next.blind && next.userId === count.countedBy)) &&
     count.firstCounted === null &&
     count.checkedCount === null &&
     count.difference !== 0 &&

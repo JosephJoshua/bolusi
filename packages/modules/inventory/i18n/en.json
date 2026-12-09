@@ -86,7 +86,7 @@
     "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
     "notReversed": "The parts from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided.",
-    "priceAfterArrival": "The shipping price can no longer change: this part has already arrived.",
+    "priceAfterArrival": "The shipping price can no longer change: this part has already arrived with its price.",
     "costFromSender": "This part is priced by the store that sent it.",
     "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent.",
     "requestNotFound": "This stock request was not found.",
@@ -999,6 +999,7 @@
     "empty": "Enter a price first.",
     "saved": "Shipping price saved.",
     "arrived": "Arrived",
+    "hintArrived": "Arrived without a price. Once saved, it cannot change.",
     "hintMarkup": "Markup price {price}. Cannot be changed once the goods arrive.",
     "total": "Total transfer price"
   },

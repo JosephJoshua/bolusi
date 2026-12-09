@@ -52,6 +52,12 @@ export interface CostFold {
   readonly unpriced: number;
   /** The average each movement went out or came in at (a take's cost per piece), by id. */
   readonly at: ReadonlyMap<string, number | null>;
+  /**
+   * What each count really changed, by id: what it counted less what its place held just before,
+   * from these movements. Its own `qty` is against what the counting phone expected, which may not
+   * have held a take another phone made before it.
+   */
+  readonly counts: ReadonlyMap<string, number>;
 }
 
 /** total ÷ pieces in whole rupiah, half up, in integers. */
@@ -76,13 +82,18 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
   let average: number | null = null;
   let unpriced = 0;
   const at = new Map<string, number | null>();
+  const counts = new Map<string, number>();
   for (const movement of ordered) {
     switch (movement.kind) {
-      case 'counted':
-        held.set(movement.place, movement.counted ?? held.get(movement.place)! + movement.qty);
+      case 'counted': {
+        const before = held.get(movement.place)!;
+        const after = movement.counted ?? before + movement.qty;
+        held.set(movement.place, after);
+        counts.set(movement.id, after - before);
         // Modal awal: counted stock's price starts the average, never moves one.
         if (movement.unitCost !== null && average === null) average = movement.unitCost;
         break;
+      }
       case 'taken':
       case 'put_back':
       case 'sent':
@@ -118,7 +129,7 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     }
     at.set(movement.id, average);
   }
-  return { average, unpriced, at };
+  return { average, unpriced, at, counts };
 }
 
 /**

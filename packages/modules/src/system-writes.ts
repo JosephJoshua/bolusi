@@ -6,7 +6,8 @@
 // - A supplier delivery is priced from its bill at the cost the receiving devices may not hold,
 //   whichever reaches the server first: the delivery after its bill, or the bill (entered offline)
 //   after the delivery. A Kiriman arrival is priced at the sender's average, when it arrives or
-//   once the sender's part gets a price (owner decision 2026-12-08). Only a missing price is filled.
+//   once the sender's part gets a price (owner decision 2026-12-08), or at the harga kirim a Gudang's
+//   owner sets for a line that arrived with no price. Only a missing price is filled.
 // - A servisan whose phone was let go of (Lepas HP) is charged the DP the store keeps, so it counts
 //   as income instead of standing forever as money paid ahead.
 // - A servisan whose phone was lost (HP hilang) is charged nothing: a charge a handover signed before
@@ -16,7 +17,7 @@ import type { Kysely } from 'kysely';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
-import { unpricedArrivalsFrom } from './inventory/transfers/sources.js';
+import { unpricedArrivalsFrom, unpricedArrivalsOf } from './inventory/transfers/sources.js';
 import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from './money/constants.js';
 import { PURCHASING_OP } from './purchasing/constants.js';
 import { unpricedDeliveries } from './purchasing/stock-source.js';
@@ -90,6 +91,13 @@ export function stockPricingFollowUp(
         const { itemId } = op.payload as { readonly itemId: string };
         return movements(
           await unpricedArrivalsFrom(db, { tenantId: op.tenantId, storeId: op.storeId, itemId }),
+        );
+      }
+      // A Gudang owner's harga kirim prices that line's arrivals that came in with no price.
+      if (op.type === INVENTORY_OP.transferPriced) {
+        const { itemId } = op.payload as { readonly itemId: string };
+        return movements(
+          await unpricedArrivalsOf(db, { tenantId: op.tenantId, transferId: op.entityId, itemId }),
         );
       }
       return [];
