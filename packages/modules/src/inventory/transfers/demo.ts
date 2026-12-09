@@ -8,6 +8,7 @@ import type { MovementKind, SettlementOutcome } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { MovementRow } from '../queries.js';
 import type { TransferDetailRow, TransferRow } from './queries.js';
+import type { RequestClosing, StockRequestDetailRow, StockRequestRow } from './requests.js';
 import { excessLines, lineState, transferActions, transferStage } from './state.js';
 
 /** This demo store and the business's other ones. */
@@ -92,6 +93,24 @@ export interface DemoTransfersOptions {
 }
 
 type Input = Record<string, unknown>;
+
+interface DemoRequest {
+  readonly id: string;
+  /** The store that asked, and the one asked. */
+  readonly asker: string;
+  readonly asked: string;
+  readonly lines: readonly { itemId: string; qty: number }[];
+  readonly note: string | null;
+  readonly at: number;
+  readonly by: Who;
+  closed: {
+    as: RequestClosing;
+    at: number;
+    by: Who;
+    reason: string | null;
+    transferId: string | null;
+  } | null;
+}
 
 const invalid = (field: string, issue: string) =>
   new DomainError('VALIDATION_FAILED', { field, issue });
@@ -366,6 +385,87 @@ export function demoTransfers(options: DemoTransfersOptions) {
     at: now - 119 * hour,
   });
 
+  // ── Permintaan barang: one Manokwari waits on here, one this store waits on, one declined ──
+  const requests: DemoRequest[] = [
+    {
+      id: newId('rq'),
+      asker: DEMO_OTHER_STORES[0].id,
+      asked: DEMO_STORE_ID,
+      lines: [
+        { itemId: lcd, qty: 2 },
+        { itemId: battery, qty: 3 },
+        { itemId: glass, qty: 10 },
+      ],
+      note: 'Untuk servisan minggu ini.',
+      at: now - 5 * hour,
+      by: OTHER_STORE_STAFF,
+      closed: null,
+    },
+    {
+      id: newId('rq'),
+      asker: DEMO_STORE_ID,
+      asked: DEMO_OTHER_STORES[1].id,
+      lines: [
+        { itemId: connector, qty: 5 },
+        { itemId: charger, qty: 2 },
+      ],
+      note: null,
+      at: now - 28 * hour,
+      by: owner,
+      closed: null,
+    },
+    {
+      id: newId('rq'),
+      asker: DEMO_STORE_ID,
+      asked: DEMO_OTHER_STORES[0].id,
+      lines: [{ itemId: flex, qty: 3 }],
+      note: null,
+      at: now - 80 * hour,
+      by: owner,
+      closed: {
+        as: 'declined',
+        at: now - 76 * hour,
+        by: OTHER_STORE_STAFF,
+        reason: 'Stok kami juga tinggal sedikit.',
+        transferId: null,
+      },
+    },
+  ];
+  const requestRow = (r: DemoRequest): StockRequestRow => ({
+    id: r.id,
+    direction: r.asker === DEMO_STORE_ID ? 'out' : 'in',
+    storeId: r.asker,
+    fromStoreId: r.asked,
+    lineCount: r.lines.length,
+    qty: r.lines.reduce((sum, line) => sum + line.qty, 0),
+    note: r.note,
+    createdAt: r.at,
+    createdByName: r.by.name,
+    closedAs: r.closed?.as ?? null,
+    closedAt: r.closed?.at ?? null,
+    closedByName: r.closed?.by.name ?? null,
+    closeReason: r.closed?.reason ?? null,
+    transferId: r.closed?.transferId ?? null,
+  });
+  const requestDetail = (r: DemoRequest): StockRequestDetailRow => ({
+    ...requestRow(r),
+    lines: r.lines.map((line) => ({
+      ...line,
+      name: item(line.itemId).name,
+      onHand: options.onHand(line.itemId),
+    })),
+  });
+  const findRequest = (requestId: unknown, direction: 'in' | 'out'): DemoRequest => {
+    const r = requests.find((one) => one.id === requestId);
+    if (r === undefined || requestRow(r).direction !== direction) {
+      throw new DomainError('ENTITY_NOT_FOUND', { entity: 'request' });
+    }
+    if (r.closed !== null) {
+      throw INVENTORY_REFUSALS.refuse('requestClosed', { code: 'VALIDATION_FAILED' });
+    }
+    return r;
+  };
+
   const OPEN = ['sent', 'partial', 'over'];
   const queries: Record<string, (input: Input) => unknown> = {
     listTransfers: (input) => ({
@@ -379,6 +479,14 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const t = transfers.find((one) => one.id === input['transferId']);
       return { rows: t === undefined ? [] : [detail(t)], nextCursor: null };
     },
+    listStockRequests: () => ({
+      rows: [...requests].sort((a, b) => b.at - a.at).map(requestRow),
+      nextCursor: null,
+    }),
+    getStockRequest: (input) => {
+      const r = requests.find((one) => one.id === input['requestId']);
+      return { rows: r === undefined ? [] : [requestDetail(r)], nextCursor: null };
+    },
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
@@ -390,7 +498,56 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'empty');
       const note = (input['note'] as string | null | undefined) ?? null;
-      return { transferId: send(to, lines, note, Date.now(), who).id };
+      const requestId = input['requestId'];
+      const answered = typeof requestId === 'string' ? findRequest(requestId, 'in') : null;
+      if (answered !== null && answered.asker !== to) {
+        throw INVENTORY_REFUSALS.refuse('requestMismatch', { code: 'VALIDATION_FAILED' });
+      }
+      const sent = send(to, lines, note, Date.now(), who);
+      if (answered !== null) {
+        answered.closed = {
+          as: 'sent',
+          at: sent.sentAt,
+          by: who,
+          reason: null,
+          transferId: sent.id,
+        };
+      }
+      return { transferId: sent.id };
+    },
+    requestStock: (input) => {
+      const who = require(allow.transfer);
+      const asked = String(input['fromStoreId'] ?? '');
+      if (!DEMO_OTHER_STORES.some((store) => store.id === asked))
+        throw invalid('fromStoreId', 'unknown');
+      const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
+      if (lines.length === 0) throw invalid('lines', 'empty');
+      const r: DemoRequest = {
+        id: newId('rq'),
+        asker: DEMO_STORE_ID,
+        asked,
+        lines,
+        note: (input['note'] as string | null | undefined) ?? null,
+        at: Date.now(),
+        by: who,
+        closed: null,
+      };
+      requests.push(r);
+      return { requestId: r.id };
+    },
+    declineStockRequest: (input) => {
+      const who = require(allow.transfer);
+      const r = findRequest(input['requestId'], 'in');
+      const reason = String(input['reason'] ?? '').trim();
+      if (reason === '') throw invalid('reason', 'empty');
+      r.closed = { as: 'declined', at: Date.now(), by: who, reason, transferId: null };
+      return { requestId: r.id };
+    },
+    withdrawStockRequest: (input) => {
+      const who = require(allow.transfer);
+      const r = findRequest(input['requestId'], 'out');
+      r.closed = { as: 'withdrawn', at: Date.now(), by: who, reason: null, transferId: null };
+      return { requestId: r.id };
     },
     receiveTransfer: (input) => {
       const who = require(allow.receive);

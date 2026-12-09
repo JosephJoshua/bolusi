@@ -66,6 +66,34 @@ function requireOtherStore(state: TransferState, field: string, storeId: string)
   }
 }
 
+/** Each part is this business's and was not archived before the op (by phone time). */
+export async function requireParts(
+  db: Parameters<Rule>[1]['db'],
+  op: SignedOperation,
+  itemIds: readonly string[],
+): Promise<void> {
+  const parts = await db
+    .selectFrom('inventoryItems')
+    .select(['id', 'archived', 'updatedAt'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', 'in', [...itemIds])
+    .execute();
+  const byId = new Map(parts.map((part) => [part.id, part]));
+  for (const itemId of itemIds) {
+    const part = byId.get(itemId);
+    if (part === undefined) {
+      throw refuse('itemNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
+      });
+    }
+    // As a take: one sent before the part was archived (by phone time) still stands.
+    if (Number(part.archived) === 1 && Number(part.updatedAt) <= op.timestamp) {
+      throw refuse('itemArchived', { details: { entityId: itemId } });
+    }
+  }
+}
+
 export const transferSentRule: Rule = async (op, { db }) => {
   const taken = await db
     .selectFrom('inventoryTransfers')
@@ -85,27 +113,11 @@ export const transferSentRule: Rule = async (op, { db }) => {
       details: { field: 'toStoreId', issue: 'the sending store' },
     });
   }
-  const itemIds = payload.lines.map((line) => line.itemId);
-  const parts = await db
-    .selectFrom('inventoryItems')
-    .select(['id', 'archived', 'updatedAt'])
-    .where('tenantId', '=', op.tenantId)
-    .where('id', 'in', itemIds)
-    .execute();
-  const byId = new Map(parts.map((part) => [part.id, part]));
-  for (const itemId of itemIds) {
-    const part = byId.get(itemId);
-    if (part === undefined) {
-      throw refuse('itemNotFound', {
-        code: 'ENTITY_NOT_FOUND',
-        details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
-      });
-    }
-    // As a take: one sent before the part was archived (by phone time) still stands.
-    if (Number(part.archived) === 1 && Number(part.updatedAt) <= op.timestamp) {
-      throw refuse('itemArchived', { details: { entityId: itemId } });
-    }
-  }
+  await requireParts(
+    db,
+    op,
+    payload.lines.map((line) => line.itemId),
+  );
   await requireDeviceNumber(db, op, {
     number: payload.transferNumber,
     prefix: 'TR-',

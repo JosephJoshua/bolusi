@@ -29,6 +29,7 @@ import {
   otherStoreId,
   otherStoreText,
   transferSearch,
+  type KirimanView,
   type StoreChoice,
 } from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
@@ -38,7 +39,7 @@ import { transferChip } from '../../transfers/tracking-forms.js';
 export interface TransferListProps {
   readonly chrome: ScreenChrome;
   readonly filter: TransferFilter;
-  readonly onFilter: (filter: TransferFilter) => void;
+  readonly onFilter: (filter: KirimanView) => void;
   /** The Barang place's title and the switch to its other sections. */
   readonly place: PlaceHeader;
   readonly onOpen: (transferId: string) => void;
@@ -252,19 +253,7 @@ export function TransferList({
         narrowed={text.trim() !== '' || pickedCount(picked) > 0}
         testID={testID}
       />
-      <View style={styles.chips}>
-        <SegmentedControl<TransferFilter>
-          layout="scroll"
-          options={[
-            { value: 'open', label: ti('inventory.transfer.list.open') },
-            { value: 'all', label: ti('inventory.transfer.list.all') },
-          ]}
-          value={filter}
-          onChange={onFilter}
-          size="compact"
-          testID={`${testID}.filter`}
-        />
-      </View>
+      <KirimanSegments value={filter} onChange={onFilter} testID={`${testID}.filter`} />
       <List
         key={filter}
         state={listState}
@@ -275,6 +264,34 @@ export function TransferList({
         testID={`${testID}.list`}
       />
     </AppShell>
+  );
+}
+
+/** The Kiriman section's switch between its lists, the same above transfers and requests. */
+export function KirimanSegments({
+  value,
+  onChange,
+  testID,
+}: {
+  readonly value: KirimanView;
+  readonly onChange: (value: KirimanView) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.chips}>
+      <SegmentedControl<KirimanView>
+        layout="scroll"
+        options={[
+          { value: 'open', label: ti('inventory.transfer.list.open') },
+          { value: 'all', label: ti('inventory.transfer.list.all') },
+          { value: 'requests', label: ti('inventory.request.section') },
+        ]}
+        value={value}
+        onChange={onChange}
+        size="compact"
+        testID={testID}
+      />
+    </View>
   );
 }
 

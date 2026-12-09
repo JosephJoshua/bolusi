@@ -1,0 +1,543 @@
+// Permintaan barang (product-scope.md, "Gudang"; owner decision 2026-12-09): a store asks a Gudang
+// or another store for parts, mostly what runs low. Nothing moves until the asked store answers it
+// with a Kiriman, partly if need be, which closes it; or says no, with why. The store that asked may
+// take it back while it waits. Both stores see it (`otherStore`).
+import { z } from 'zod';
+
+import {
+  DomainError,
+  type CommandContext,
+  type CommandHandlerResult,
+  type OperationDeclaration,
+  type OpRule,
+  type ProjectionApplier,
+  type ProjectionTableManifest,
+  type QueryContext,
+  type QueryPage,
+} from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
+import { zUuidV7 } from '@bolusi/schemas';
+
+import { zOptionalPayloadText, zOptionalText } from '../../shared/optional-text.js';
+import { userNames } from '../../shared/user-names.js';
+import {
+  INVENTORY_OP,
+  INVENTORY_PERMISSION,
+  INVENTORY_STOCK_REQUEST_ENTITY,
+  MAX_MOVEMENT_QTY,
+  MAX_TRANSFER_LINES,
+} from '../constants.js';
+import { partsHere } from '../queries.js';
+import { INVENTORY_REFUSALS } from '../refusals.js';
+import type { InventoryDatabase } from '../schema.js';
+import { requireParts } from './rules.js';
+import { loadTransferState } from './state.js';
+
+const { refuse } = INVENTORY_REFUSALS;
+const P = INVENTORY_PERMISSION;
+
+export const MAX_REQUEST_NOTE = 500;
+
+/** How a request ended: answered with a Kiriman, declined by the asked store, or taken back. */
+export const REQUEST_CLOSINGS = ['sent', 'declined', 'withdrawn'] as const;
+export type RequestClosing = (typeof REQUEST_CLOSINGS)[number];
+
+// ── ops ────────────────────────────────────────────────────────────────────────────────────────
+
+const zQty = z.number().int().min(1).max(MAX_MOVEMENT_QTY);
+
+export const stockRequestedPayload = z
+  .object({
+    /** The store asked, so it sees the request. */
+    fromStoreId: zUuidV7,
+    note: zOptionalPayloadText(MAX_REQUEST_NOTE),
+    lines: z
+      .array(z.object({ itemId: zUuidV7, qty: zQty }).strict())
+      .min(1)
+      .max(MAX_TRANSFER_LINES)
+      .refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length, {
+        message: 'a part twice',
+      }),
+  })
+  .strict();
+
+export const stockRequestAnsweredPayload = z
+  .object({
+    /** The store that asked, so it sees the Kiriman coming. */
+    toStoreId: zUuidV7,
+    transferId: zUuidV7,
+  })
+  .strict();
+
+export const stockRequestDeclinedPayload = z
+  .object({ toStoreId: zUuidV7, reason: z.string().trim().min(1).max(MAX_REQUEST_NOTE) })
+  .strict();
+
+export const stockRequestWithdrawnPayload = z.object({ fromStoreId: zUuidV7 }).strict();
+
+export const inventoryStockRequestsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    from_store_id: 'text',
+    lines_json: 'text',
+    note: 'text',
+    created_by: 'text',
+    created_at: 'integer',
+    closed_as: 'text',
+    closed_by: 'text',
+    closed_at: 'integer',
+    close_reason: 'text',
+    transfer_id: 'text',
+  },
+  primaryKey: ['id'],
+  entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+function payloadOf<T>(op: SignedOperation | { readonly payload: unknown }): T {
+  return op.payload as unknown as T;
+}
+
+const stockRequestedApplier: ProjectionApplier<InventoryDatabase> = async (db, op) => {
+  const { fromStoreId, note, lines } = payloadOf<z.output<typeof stockRequestedPayload>>(op);
+  await db
+    .insertInto('inventoryStockRequests')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: op.storeId!,
+      fromStoreId,
+      linesJson: JSON.stringify(lines),
+      note,
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      closedAs: null,
+      closedBy: null,
+      closedAt: null,
+      closeReason: null,
+      transferId: null,
+    })
+    .execute();
+};
+
+/** The first answer stands: a second one (two phones, offline) changes nothing. */
+function closedApplier(
+  closedAs: RequestClosing,
+  details: (payload: Record<string, unknown>) => {
+    closeReason: string | null;
+    transferId: string | null;
+  },
+): ProjectionApplier<InventoryDatabase> {
+  return async (db, op) => {
+    await db
+      .updateTable('inventoryStockRequests')
+      .set({
+        closedAs,
+        closedBy: op.userId,
+        closedAt: op.timestamp,
+        ...details(op.payload as Record<string, unknown>),
+      })
+      .where('id', '=', op.entityId)
+      .where('closedAs', 'is', null)
+      .execute();
+  };
+}
+
+type Rule = OpRule<InventoryDatabase>;
+
+async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
+  const request = await db
+    .selectFrom('inventoryStockRequests')
+    .selectAll()
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (request === undefined) {
+    throw refuse('requestNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_STOCK_REQUEST_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (request.closedAs !== null) {
+    throw refuse('requestClosed', { details: { entityId: op.entityId } });
+  }
+  return request;
+}
+
+function mismatch(field: string, issue: string): Error {
+  return refuse('requestMismatch', { code: 'VALIDATION_FAILED', details: { field, issue } });
+}
+
+const stockRequestedRule: Rule = async (op, { db }) => {
+  const taken = await db
+    .selectFrom('inventoryStockRequests')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) {
+    throw refuse('alreadyRecorded', {
+      details: { entityType: INVENTORY_STOCK_REQUEST_ENTITY, entityId: op.entityId },
+    });
+  }
+  const { fromStoreId, lines } = payloadOf<z.output<typeof stockRequestedPayload>>(op);
+  // The server also refuses another business's store (scope); a phone knows only its own.
+  if (fromStoreId === op.storeId) {
+    throw refuse('sameStore', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'fromStoreId', issue: 'the asking store' },
+    });
+  }
+  await requireParts(
+    db,
+    op,
+    lines.map((line) => line.itemId),
+  );
+};
+
+/** Answered by the asked store, with a Kiriman it sent to the store that asked in the same save. */
+const stockRequestAnsweredRule: Rule = async (op, { db }) => {
+  const request = await openRequest(db, op);
+  const { toStoreId, transferId } = payloadOf<z.output<typeof stockRequestAnsweredPayload>>(op);
+  if (request.fromStoreId !== op.storeId) throw mismatch('storeId', 'not the store asked');
+  if (request.storeId !== toStoreId) throw mismatch('toStoreId', 'not the store that asked');
+  const transfer = await loadTransferState(db, op.tenantId, transferId);
+  if (
+    transfer === undefined ||
+    transfer.cancelled ||
+    transfer.fromStoreId !== op.storeId ||
+    transfer.toStoreId !== toStoreId
+  ) {
+    throw mismatch('transferId', 'not a Kiriman from this store to the one that asked');
+  }
+};
+
+const stockRequestDeclinedRule: Rule = async (op, { db }) => {
+  const request = await openRequest(db, op);
+  if (request.fromStoreId !== op.storeId) throw mismatch('storeId', 'not the store asked');
+  if (request.storeId !== payloadOf<{ toStoreId: string }>(op).toStoreId) {
+    throw mismatch('toStoreId', 'not the store that asked');
+  }
+};
+
+const stockRequestWithdrawnRule: Rule = async (op, { db }) => {
+  const request = await openRequest(db, op);
+  if (request.storeId !== op.storeId) throw mismatch('storeId', 'not the store that asked');
+  if (request.fromStoreId !== payloadOf<{ fromStoreId: string }>(op).fromStoreId) {
+    throw mismatch('fromStoreId', 'not the store asked');
+  }
+};
+
+const field =
+  (key: string) =>
+  (payload: unknown): string | null => {
+    const value = (payload as Record<string, unknown>)[key];
+    return typeof value === 'string' ? value : null;
+  };
+
+export const REQUEST_OPERATIONS: Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> =
+  {
+    [INVENTORY_OP.stockRequested]: {
+      schemaVersion: 1,
+      payload: stockRequestedPayload,
+      otherStore: field('fromStoreId'),
+      reversal: 'Taken back by inventory.stock_request_withdrawn while it waits.',
+      apply: stockRequestedApplier,
+      rule: stockRequestedRule,
+      permission: P.transfer,
+      read: P.read,
+      entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+    },
+    [INVENTORY_OP.stockRequestAnswered]: {
+      schemaVersion: 1,
+      payload: stockRequestAnsweredPayload,
+      otherStore: field('toStoreId'),
+      reversal: 'Final: the Kiriman itself is cancelled while nothing has arrived.',
+      apply: closedApplier('sent', (payload) => ({
+        closeReason: null,
+        transferId: payload['transferId'] as string,
+      })),
+      rule: stockRequestAnsweredRule,
+      permission: P.transfer,
+      read: P.read,
+      entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+    },
+    [INVENTORY_OP.stockRequestDeclined]: {
+      schemaVersion: 1,
+      payload: stockRequestDeclinedPayload,
+      otherStore: field('toStoreId'),
+      reversal: 'Final: the store asks again.',
+      apply: closedApplier('declined', (payload) => ({
+        closeReason: payload['reason'] as string,
+        transferId: null,
+      })),
+      rule: stockRequestDeclinedRule,
+      permission: P.transfer,
+      read: P.read,
+      entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+    },
+    [INVENTORY_OP.stockRequestWithdrawn]: {
+      schemaVersion: 1,
+      payload: stockRequestWithdrawnPayload,
+      otherStore: field('fromStoreId'),
+      reversal: 'Final: the store asks again.',
+      apply: closedApplier('withdrawn', () => ({ closeReason: null, transferId: null })),
+      rule: stockRequestWithdrawnRule,
+      permission: P.transfer,
+      read: P.read,
+      entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+    },
+  };
+
+// ── queries ────────────────────────────────────────────────────────────────────────────────────
+
+type Qctx = QueryContext<InventoryDatabase>;
+
+/** Closed requests stay on the list a week, so the store that asked sees what came of them. */
+export const REQUEST_CLOSED_DAYS = 7;
+const DAY = 86_400_000;
+
+export interface StockRequestRow {
+  readonly id: string;
+  /** `out` when this store asked, `in` when it was asked. */
+  readonly direction: 'out' | 'in';
+  readonly storeId: string;
+  readonly fromStoreId: string;
+  readonly lineCount: number;
+  readonly qty: number;
+  readonly note: string | null;
+  readonly createdAt: number;
+  readonly createdByName: string | null;
+  readonly closedAs: RequestClosing | null;
+  readonly closedAt: number | null;
+  readonly closedByName: string | null;
+  readonly closeReason: string | null;
+  readonly transferId: string | null;
+}
+
+export interface StockRequestLine {
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
+  /** This store's stock of it now. */
+  readonly onHand: number;
+}
+
+export interface StockRequestDetailRow extends StockRequestRow {
+  readonly lines: readonly StockRequestLine[];
+}
+
+type RequestRecord = Awaited<ReturnType<typeof requestRecords>>[number];
+
+function requestRecords(qctx: Qctx, now: number, requestId?: string) {
+  let query = qctx.db
+    .selectFrom('inventoryStockRequests')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where((eb) => eb.or([eb('storeId', '=', qctx.storeId), eb('fromStoreId', '=', qctx.storeId)]));
+  query =
+    requestId === undefined
+      ? query.where((eb) =>
+          eb.or([
+            eb('closedAs', 'is', null),
+            eb('closedAt', '>=', now - REQUEST_CLOSED_DAYS * DAY),
+          ]),
+        )
+      : query.where('id', '=', requestId);
+  return query.orderBy('createdAt', 'desc').orderBy('id', 'desc').execute();
+}
+
+function linesOf(record: RequestRecord): readonly { itemId: string; qty: number }[] {
+  return JSON.parse(record.linesJson) as { itemId: string; qty: number }[];
+}
+
+async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
+  const names = await userNames(
+    qctx.db,
+    records.flatMap((record) =>
+      record.closedBy === null ? [record.createdBy] : [record.createdBy, record.closedBy],
+    ),
+  );
+  return records.map((record): StockRequestRow => {
+    const lines = linesOf(record);
+    return {
+      id: record.id,
+      direction: record.storeId === qctx.storeId ? 'out' : 'in',
+      storeId: record.storeId,
+      fromStoreId: record.fromStoreId,
+      lineCount: lines.length,
+      qty: lines.reduce((sum, line) => sum + line.qty, 0),
+      note: record.note,
+      createdAt: Number(record.createdAt),
+      createdByName: names.get(record.createdBy) ?? null,
+      closedAs: record.closedAs as RequestClosing | null,
+      closedAt: record.closedAt === null ? null : Number(record.closedAt),
+      closedByName: record.closedBy === null ? null : (names.get(record.closedBy) ?? null),
+      closeReason: record.closeReason,
+      transferId: record.transferId,
+    };
+  });
+}
+
+export const listStockRequestsInput = z.object({ now: z.number().int() }).strict();
+
+/** This store's requests, asked and asked of it: those waiting, then a week of closed ones. */
+export const listStockRequestsQuery = {
+  name: 'listStockRequests',
+  permission: P.read,
+  input: listStockRequestsInput,
+  handler: async (
+    input: z.output<typeof listStockRequestsInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<StockRequestRow>> => ({
+    rows: await requestRows(qctx, await requestRecords(qctx, input.now)),
+    nextCursor: null,
+  }),
+} as const;
+
+export const getStockRequestInput = z.object({ requestId: z.string().min(1) }).strict();
+
+export const getStockRequestQuery = {
+  name: 'getStockRequest',
+  permission: P.read,
+  input: getStockRequestInput,
+  handler: async (
+    input: z.output<typeof getStockRequestInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<StockRequestDetailRow>> => {
+    const record = (await requestRecords(qctx, 0, input.requestId))[0];
+    if (record === undefined) return { rows: [], nextCursor: null };
+    const [row] = await requestRows(qctx, [record]);
+    const lines = linesOf(record);
+    const parts = await partsHere(
+      qctx,
+      lines.map((line) => line.itemId),
+    );
+    return {
+      rows: [
+        {
+          ...row!,
+          lines: lines.map((line) => ({
+            itemId: line.itemId,
+            name: parts.get(line.itemId)?.name ?? '',
+            qty: line.qty,
+            onHand: parts.get(line.itemId)?.onHand ?? 0,
+          })),
+        },
+      ],
+      nextCursor: null,
+    };
+  },
+} as const;
+
+// ── commands ───────────────────────────────────────────────────────────────────────────────────
+
+function invalid(field: string, issue: string): DomainError {
+  return new DomainError('VALIDATION_FAILED', { field, issue });
+}
+
+export const requestStockInput = z
+  .object({
+    fromStoreId: z.string().min(1),
+    note: zOptionalText(MAX_REQUEST_NOTE),
+    lines: z
+      .array(
+        z
+          .object({ itemId: z.string().min(1), qty: z.number().int().min(0).max(MAX_MOVEMENT_QTY) })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_TRANSFER_LINES),
+  })
+  .strict();
+export type RequestStockInput = z.input<typeof requestStockInput>;
+
+/** Ask another store for parts. */
+export async function requestStockHandler(
+  input: z.output<typeof requestStockInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ requestId: string }>> {
+  if (input.fromStoreId === ctx.storeId) throw invalid('fromStoreId', 'the asking store');
+  const lines = input.lines.filter((line) => line.qty > 0);
+  if (lines.length === 0) throw invalid('lines', 'nothing to ask for');
+  if (new Set(lines.map((line) => line.itemId)).size !== lines.length) {
+    throw invalid('lines', 'a part twice');
+  }
+  const requestId = ctx.newId();
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.stockRequested,
+        entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+        entityId: requestId,
+        payload: { fromStoreId: input.fromStoreId, note: input.note, lines },
+      }),
+    ],
+    result: { requestId },
+  };
+}
+
+/**
+ * A request as this store sees it: asked of it (`in`) or by it (`out`). One already closed is refused
+ * by its rule, on the device as on the server.
+ */
+export async function waitingRequest(
+  ctx: CommandContext,
+  requestId: string,
+  direction: 'in' | 'out',
+): Promise<StockRequestDetailRow> {
+  const request = (await ctx.query(getStockRequestQuery, { requestId })).rows[0];
+  if (request === undefined || request.direction !== direction) {
+    throw new DomainError('ENTITY_NOT_FOUND', {
+      entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+      entityId: requestId,
+    });
+  }
+  return request;
+}
+
+export const declineStockRequestInput = z
+  .object({ requestId: z.string().min(1), reason: z.string().trim().min(1).max(MAX_REQUEST_NOTE) })
+  .strict();
+export type DeclineStockRequestInput = z.input<typeof declineStockRequestInput>;
+
+export async function declineStockRequestHandler(
+  input: z.output<typeof declineStockRequestInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ requestId: string }>> {
+  const request = await waitingRequest(ctx, input.requestId, 'in');
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.stockRequestDeclined,
+        entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+        entityId: request.id,
+        payload: { toStoreId: request.storeId, reason: input.reason },
+      }),
+    ],
+    result: { requestId: request.id },
+  };
+}
+
+export const withdrawStockRequestInput = z.object({ requestId: z.string().min(1) }).strict();
+export type WithdrawStockRequestInput = z.input<typeof withdrawStockRequestInput>;
+
+export async function withdrawStockRequestHandler(
+  input: z.output<typeof withdrawStockRequestInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ requestId: string }>> {
+  const request = await waitingRequest(ctx, input.requestId, 'out');
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.stockRequestWithdrawn,
+        entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+        entityId: request.id,
+        payload: { fromStoreId: request.fromStoreId },
+      }),
+    ],
+    result: { requestId: request.id },
+  };
+}

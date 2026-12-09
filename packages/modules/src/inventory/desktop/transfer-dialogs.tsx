@@ -1,6 +1,6 @@
 // Kiriman's tasks on the counter PC, each a dialog: send parts to another store, receive what came,
 // and settle what a transfer left open. The forms' state and checks are the phone's (transfers/form).
-import { IconButton, TextArea } from '@bolusi/ui-web';
+import { Button, IconButton, TextArea } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -8,7 +8,6 @@ import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js'
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
-import { overStockHint } from '../take-part.js';
 import {
   useReceiveTransfer,
   useSendTransfer,
@@ -28,6 +27,14 @@ import {
   storeOptions,
   type SendDraft,
 } from '../transfers/form.js';
+import {
+  answersLine,
+  sendBlocker,
+  sendConsequence,
+  sendLineCaption,
+  useAskStock,
+  useFillFromLow,
+} from '../transfers/request-forms.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferArrivalRow, TransferDetailRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
@@ -35,10 +42,12 @@ import { QtyField } from './fields.js';
 import { receiveCaption } from '../transfers/view.js';
 import { PartSearch } from './PartSearch.js';
 
-function discardCopy(): DiscardCopy {
+function discardCopy(asking = false): DiscardCopy {
   return {
-    title: ti('inventory.transfer.discard.title'),
-    message: ti('inventory.transfer.discard.message'),
+    title: ti(asking ? 'inventory.request.discard.title' : 'inventory.transfer.discard.title'),
+    message: ti(
+      asking ? 'inventory.request.discard.message' : 'inventory.transfer.discard.message',
+    ),
     confirm: ti('inventory.discard.confirm'),
     keep: ti('inventory.discard.keep'),
   };
@@ -46,55 +55,90 @@ function discardCopy(): DiscardCopy {
 
 export interface SendDialogProps {
   readonly onClose: () => void;
-  readonly onDone: (transferId: string) => void;
+  /** Gets the new transfer's id, or as "Minta barang" the new request's. */
+  readonly onDone: (id: string) => void;
+  /** Sending parts (the default), or asking another store for them. */
+  readonly mode?: 'send' | 'ask' | undefined;
+  /** What the form opens with: a send answering a request comes filled from it. */
+  readonly start?: SendDraft | undefined;
 }
 
-/** Kirim sparepart: the store it goes to, the parts and how many, and a note for that store. */
-export function SendDialog({ onClose, onDone }: SendDialogProps): React.JSX.Element {
-  const { runner, send: sendDraft } = useSendTransfer(onDone);
+/**
+ * Kirim sparepart: the store it goes to, the parts and how many, and a note for that store. As
+ * "Minta barang" the same form asks another store for parts, and can fill itself from Hampir habis.
+ */
+export function SendDialog({
+  onClose,
+  onDone,
+  mode = 'send',
+  start = EMPTY_SEND,
+}: SendDialogProps): React.JSX.Element {
+  const asking = mode === 'ask';
+  const sending = useSendTransfer(onDone);
+  const askingStock = useAskStock(onDone);
+  const runner = asking ? askingStock.runner : sending.runner;
+  const low = useFillFromLow();
   const stores = useStores();
-  const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
-  const testId = 'inventory.desk.send';
+  const [draft, setDraft] = useState<SendDraft>(start);
+  const testId = asking ? 'inventory.desk.ask' : 'inventory.desk.send';
   const ready = canSend(draft);
-  const send = (): void => sendDraft(draft);
+  const answering = draft.requestId !== null;
+  const send = (): void => (asking ? askingStock.ask(draft) : sending.send(draft));
   return (
     <TaskDialog
-      title={ti('inventory.transfer.form.title')}
+      title={ti(asking ? 'inventory.request.form.title' : 'inventory.transfer.form.title')}
       runner={runner}
-      dirty={sendChanged(draft)}
-      discard={discardCopy()}
+      dirty={answering ? JSON.stringify(draft) !== JSON.stringify(start) : sendChanged(draft)}
+      discard={discardCopy(asking)}
       onClose={onClose}
-      submitLabel={ti('inventory.transfer.form.send')}
+      submitLabel={ti(asking ? 'inventory.request.form.send' : 'inventory.transfer.form.send')}
       onSubmit={send}
-      submitDisabled={!ready}
-      hint={
-        ready ? ti('inventory.transfer.form.stockLeaves') : ti('inventory.transfer.form.pickFirst')
-      }
+      submitDisabled={!ready || low.busy}
+      hint={sendBlocker(draft, asking) ?? sendConsequence(draft, asking, stores)}
       size="lg"
       testId={testId}
     >
-      <div>
-        <p className="mb-2 text-small font-semibold text-text">
-          {ti('inventory.transfer.form.store')}
+      {answering ? (
+        <p className="text-body font-semibold text-text" data-testid={`${testId}.answers`}>
+          {answersLine(draft, stores)}
         </p>
-        {stores.length === 0 ? (
-          <p className="text-body text-text-muted">{ti('inventory.transfer.form.noStores')}</p>
-        ) : (
-          <PickList
-            options={storeOptions(stores)}
-            value={draft.toStoreId}
-            onChange={(toStoreId) => setDraft({ ...draft, toStoreId })}
-            label={ti('inventory.transfer.form.store')}
-            searchHint={ti('inventory.transfer.form.storeSearchHint')}
-            testId={`${testId}.store`}
-          />
-        )}
-      </div>
+      ) : (
+        <div>
+          <p className="mb-2 text-small font-semibold text-text">
+            {ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
+          </p>
+          {stores.length === 0 ? (
+            <p className="text-body text-text-muted">{ti('inventory.transfer.form.noStores')}</p>
+          ) : (
+            <PickList
+              options={storeOptions(stores)}
+              value={draft.toStoreId}
+              onChange={(toStoreId) => setDraft({ ...draft, toStoreId })}
+              label={ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
+              searchHint={ti('inventory.transfer.form.storeSearchHint')}
+              testId={`${testId}.store`}
+            />
+          )}
+        </div>
+      )}
 
       <div role="group" aria-label={ti('inventory.transfer.form.lines')}>
-        <p className="mb-2 text-small font-semibold text-text">
-          {ti('inventory.transfer.form.lines')}
-        </p>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-small font-semibold text-text">
+            {ti('inventory.transfer.form.lines')}
+          </p>
+          {asking ? (
+            <Button
+              label={ti('inventory.request.form.fillLow')}
+              variant="text"
+              size="sm"
+              className="-my-1"
+              onClick={() => low.fill(draft, setDraft)}
+              disabled={low.busy}
+              data-testid={`${testId}.fillLow`}
+            />
+          ) : null}
+        </div>
         <PartSearch
           label={ti('inventory.transfer.form.addPart')}
           picked={new Set(draft.lines.map((line) => line.itemId))}
@@ -119,7 +163,7 @@ export function SendDialog({ onClose, onDone }: SendDialogProps): React.JSX.Elem
                     onChange={(qty) => setDraft(setSendQty(draft, line.itemId, qty))}
                     min={1}
                     max={MAX_MOVEMENT_QTY}
-                    hint={overStockHint(line, line.qty) ?? undefined}
+                    hint={sendLineCaption(line, asking)}
                     testId={`${testId}.line.${line.itemId}.qty`}
                   />
                 </div>

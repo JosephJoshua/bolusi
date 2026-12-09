@@ -746,12 +746,15 @@ Agreed with the owner on 2026-12-09.
   `money.record_account_money`), so store devices never hold it. A payment from
   a drawer stays in Kas. The server refuses either in the other book. Owners
   still see these payments in Kas history and the account's money out.
-- **Agreed, being built:** Permintaan
-  barang from Hampir habis to the Gudang or another store, which the sender
-  turns into a Kiriman (partly, if need be); nothing moves until it is sent.
-  "Pesan ke supplier" turns the low list into order drafts by each part's last
-  supplier. Barcode
-  labels printed only at the Gudang on one 40×30 mm thermal label printer;
+- **Built (Permintaan barang):** under Kiriman, a store asks the Gudang or
+  another store for parts ("Minta barang"), filled by hand or from Hampir habis
+  (up to each minimum, counting what is on its way). The store asked sends it as
+  a Kiriman, from what it has (partly, if need be), or declines with a reason;
+  the store that asked may withdraw it while it waits. Nothing moves until it is
+  sent. The first answer stands; the server refuses a send that does not match
+  its request.
+- **Agreed, being built:** "Pesan ke supplier" turns the low list into order
+  drafts by each part's last supplier. Barcode labels printed only at the Gudang on one 40×30 mm thermal label printer;
   factory barcodes scan as they are.
 
 ## Stock opname (2026-11-28)

@@ -18,7 +18,7 @@ import {
   type PartsView,
   TransfersPage,
   ti,
-  type TransferFilter,
+  type KirimanView,
 } from '@bolusi/modules/inventory/desktop';
 import {
   KasPage,
@@ -346,7 +346,7 @@ function CounterPages({
   const [ordersFilter, setOrdersFilter] = useState<BelanjaTab>('open');
   // Kiriman, for whoever sends or receives parts between the business's stores.
   const showsTransfers = showsParts && opensTransfers(inventory);
-  const [transfersFilter, setTransfersFilter] = useState<TransferFilter>('open');
+  const [transfersFilter, setTransfersFilter] = useState<KirimanView>('open');
   // Stock opname, for whoever counts the stock or runs and approves the store's counts.
   const showsOpname = showsParts && inventory !== undefined && opensOpname(inventory);
   // Cek harga, for whoever may see sell prices as well as the stock.

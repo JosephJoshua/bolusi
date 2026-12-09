@@ -24,6 +24,9 @@ export const TRANSFER_STAGE_CHIP: Readonly<
   over: { tone: 'danger', icon: 'warning' },
 };
 
+/** What the Kiriman section lists: transfers still open, all of them, or Permintaan barang. */
+export type KirimanView = 'open' | 'all' | 'requests';
+
 export interface StoreChoice {
   readonly id: string;
   readonly name: string;
@@ -72,15 +75,22 @@ export interface SendLine {
   readonly name: string;
   readonly onHand: number;
   readonly qty: number;
+  /** How many the store asked for, when the send answers its Permintaan barang. */
+  readonly asked?: number | undefined;
 }
 
 export interface SendDraft {
+  /** Where the parts go; on a Permintaan barang, the store asked. */
   readonly toStoreId: string | null;
   readonly lines: readonly SendLine[];
   readonly note: string;
+  /** The Permintaan barang this send answers, or null. */
+  readonly requestId: string | null;
+  /** When that request was made. */
+  readonly requestedAt?: number | undefined;
 }
 
-export const EMPTY_SEND: SendDraft = { toStoreId: null, lines: [], note: '' };
+export const EMPTY_SEND: SendDraft = { toStoreId: null, lines: [], note: '', requestId: null };
 
 /** A picked part joins the draft at 1, or adds one more when it is already on it. */
 export function addSendLine(draft: SendDraft, item: Pick<ItemRow, 'id' | 'name' | 'onHand'>) {
@@ -120,6 +130,7 @@ export function sendInput(draft: SendDraft) {
     toStoreId: draft.toStoreId ?? '',
     note: draft.note.trim() === '' ? null : draft.note.trim(),
     lines: draft.lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+    ...(draft.requestId === null ? {} : { requestId: draft.requestId }),
   };
 }
 
