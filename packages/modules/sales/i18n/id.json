@@ -142,6 +142,7 @@
     "pick": "Pilih metode pembayaran.",
     "payment": "Isi pembayaran sampai pas dengan total.",
     "ready": "Stok berkurang dan uang masuk ke Kas.",
+    "paidTwice": "QRIS terbayar lebih dari total. Kembalikan kelebihannya di Kas.",
     "showQr": "Tampilkan QR untuk dipindai pelanggan.",
     "qrOpen": "Menunggu pembayaran QR. Batalkan QR jika pelanggan tidak jadi membayar.",
     "qrComing": "QRIS sudah dibayar. Menunggu pembayaran masuk…",

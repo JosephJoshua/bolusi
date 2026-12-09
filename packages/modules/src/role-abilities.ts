@@ -118,7 +118,12 @@ export const ROLE_ABILITY_GROUPS = [
     id: 'sales',
     abilities: [
       { id: 'salesView', permissionIds: [SALES_PERMISSION.read] },
-      { id: 'salesSell', permissionIds: [SALES_PERMISSION.sell], requires: ['salesView'] },
+      // A sale takes the money in and its goods out of stock.
+      {
+        id: 'salesSell',
+        permissionIds: [SALES_PERMISSION.sell],
+        requires: ['salesView', 'moneyReceive', 'stockView'],
+      },
       // Reseller or Grosir is a standing discount, so moving a customer is a decision (owners and
       // Manajer, Joseph 2026-12-01).
       {

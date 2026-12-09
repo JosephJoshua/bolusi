@@ -265,14 +265,13 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     qris.blocking,
   );
   const heldByQr = paidByQr > 0 || qris.pending > 0 || qris.blocking > 0;
-  // Paid in full by QR, synced in: nothing is left to take.
-  const paidUp = total !== null && paidByQr === total;
+  const paidUp = paidUpByQr(total, paidByQr, checkout?.total ?? null);
 
   const ready =
     cart.length > 0 &&
     total !== null &&
     total > 0 &&
-    total >= paidByQr &&
+    (total >= paidByQr || paidUp) &&
     loadedAccounts !== null &&
     recorded !== null &&
     qris.pending === 0 &&
@@ -380,8 +379,8 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
 
   const submit = (): void => {
     if (!ready || total === null) return;
-    const payments = [...entry.payments];
-    const change = entry.change;
+    const payments = paidUp ? [] : [...entry.payments];
+    const change = paidUp ? 0 : entry.change;
     const byCash = payments.some((payment) => payment.account === cash.ref);
     changeCheck.guard(payments, () => {
       void runner
@@ -471,6 +470,20 @@ export function qtyInCart(sale: Pick<Sale, 'lines'>, itemId: string): number {
   return sale.lines.find((line) => line.itemId === itemId)?.qty ?? 0;
 }
 
+/**
+ * Paid in full by QR, synced in: nothing is left to take. A QR paid twice (one cancelled but still
+ * paid) leaves more than the cart as it was opened; the extra is given back from Kas ("Lebih
+ * bayar"). Goods taken off a cart after it was paid leave it short of what was paid: not paid up.
+ */
+export function paidUpByQr(
+  total: number | null,
+  paidByQr: number,
+  openedTotal: number | null,
+): boolean {
+  if (total === null) return false;
+  return paidByQr === total || (paidByQr > total && openedTotal === total);
+}
+
 /** What the save button waits on, said under it. */
 export function saleHintKey(
   sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready'>,
@@ -478,7 +491,9 @@ export function saleHintKey(
   if (sale.lines.length === 0) return 'sales.hint.empty';
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
   if (sale.total === null) return 'sales.hint.loading';
-  if (sale.ready) return 'sales.hint.ready';
+  if (sale.ready) {
+    return sale.payment.paidByQr > sale.total ? 'sales.hint.paidTwice' : 'sales.hint.ready';
+  }
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
   if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
   if (sale.payment.qris.pending > 0) return 'sales.hint.qrComing';

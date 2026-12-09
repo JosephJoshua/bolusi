@@ -142,6 +142,7 @@
     "pick": "Pick a payment method.",
     "payment": "Enter payments that add up to the total.",
     "ready": "Stock goes down and the money goes into Kas.",
+    "paidTwice": "The QRIS paid more than the total. Give the extra back in Kas.",
     "showQr": "Show the QR for the customer to scan.",
     "qrOpen": "Waiting for the QR payment. Cancel the QR if the customer will not pay.",
     "qrComing": "QRIS paid. Waiting for the payment to arrive…",
