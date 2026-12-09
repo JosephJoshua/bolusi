@@ -315,7 +315,7 @@
     "terms": "Jatuh tempo",
     "termNone": "Tanpa tempo",
     "termDays": "{count} hari",
-    "termOther": "Lainnya",
+    "termOther": "Hari lain",
     "termDaysField": "Jumlah hari",
     "due": "Jatuh tempo {date}",
     "noDue": "Tanpa tempo",
@@ -365,9 +365,9 @@
     },
     "linePrice": "{qty} × {price}",
     "view": {
-      "unpaid": "Tagihan belum lunas",
+      "unpaid": "Belum lunas",
       "overdue": "Lewat jatuh tempo",
-      "all": "Semua tagihan"
+      "all": "Semua"
     },
     "paid": "Dibayar",
     "balance": "Sisa",

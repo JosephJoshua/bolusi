@@ -945,7 +945,9 @@ export function TicketDetail({
               ? tn(shortAssignKey)
               : action === 'changeCancelFee'
                 ? tn('repair.cancelFee.short')
-                : label(action)
+                : action === 'correctDetails'
+                  ? t('core.action.edit')
+                  : label(action)
           }
           accessibilityLabel={label(action)}
           onPress={() => perform(action, row)}
@@ -1536,7 +1538,8 @@ export function TicketDetail({
 const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
-  // The name wraps and "Ubah data" keeps the row's end: it never drops to a line of its own.
+  // The name wraps and "Ubah" keeps the row's end: it never drops to a line of its own. Its short
+  // label leaves the name room, so a long name at a large font wraps between words, not inside one.
   customerRow: {
     flexDirection: 'row',
     alignItems: 'center',
