@@ -65,6 +65,7 @@
     "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
     "costAtAverage": "Barang yang kembali masuk dengan harga beli rata-rata.",
     "moreThanInRusak": "Jumlah melebihi isi Rusak.",
+    "moreThanInStock": "Jumlah melebihi stok.",
     "opnameNotFound": "Stok opname ini tidak ditemukan di toko ini.",
     "opnameAlreadyOpen": "Toko ini masih punya stok opname yang belum selesai.",
     "opnameClosed": "Stok opname ini sudah selesai.",
@@ -91,7 +92,8 @@
     "requestClosed": "Permintaan ini sudah dijawab atau dibatalkan.",
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
-    "hasBarcode": "Barang ini sudah punya barcode."
+    "hasBarcode": "Barang ini sudah punya barcode.",
+    "notInStock": "Belum semua sparepart masuk ke stok."
   },
   "list": {
     "title": "Barang",

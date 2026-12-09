@@ -21,6 +21,7 @@ import { deviceCode } from '../shared/device-code.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { userNames } from '../shared/user-names.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { isReversible } from '../inventory/rules.js';
 import { PURCHASING_PERMISSION, type OrderStage, type OrderStatus } from './constants.js';
 import type { PurchasingDatabase } from './schema.js';
 
@@ -71,6 +72,8 @@ export interface ReceiptRow {
   }[];
   /** Set once an owner voided it: its parts left stock again and the order no longer counts it. */
   readonly voidedAt: number | null;
+  /** Standing, and all its parts still in stock here, so an owner can void it. */
+  readonly reversible: boolean;
   readonly voidedByName: string | null;
   readonly voidReason: string | null;
 }
@@ -434,23 +437,36 @@ export async function getOrderHandler(
         cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
         cancelReason: row.cancelReason,
         lines,
-        receipts: receipts.map((receipt) => ({
-          id: receipt.id,
-          at: Number(receipt.at),
-          userId: receipt.userId,
-          userName: people.get(receipt.userId) ?? null,
-          note: receipt.note,
-          lines: receiptLines
-            .filter((line) => line.receiptId === receipt.id)
-            .map((line) => ({
-              itemId: line.itemId,
-              name: names.get(line.itemId) ?? '',
-              qty: Number(line.qty),
-            })),
-          voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
-          voidedByName: receipt.voidedBy === null ? null : (people.get(receipt.voidedBy) ?? null),
-          voidReason: receipt.voidReason,
-        })),
+        receipts: await Promise.all(
+          receipts.map(async (receipt) => {
+            const lines = receiptLines
+              .filter((line) => line.receiptId === receipt.id)
+              .map((line) => ({
+                itemId: line.itemId,
+                name: names.get(line.itemId) ?? '',
+                qty: Number(line.qty),
+              }));
+            return {
+              id: receipt.id,
+              at: Number(receipt.at),
+              userId: receipt.userId,
+              userName: people.get(receipt.userId) ?? null,
+              note: receipt.note,
+              lines,
+              voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
+              reversible:
+                receipt.voidedAt === null &&
+                (await isReversible(
+                  qctx.db as unknown as Kysely<InventoryDatabase>,
+                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+                  lines,
+                )),
+              voidedByName:
+                receipt.voidedBy === null ? null : (people.get(receipt.voidedBy) ?? null),
+              voidReason: receipt.voidReason,
+            };
+          }),
+        ),
         notaPhotos: notaPhotos.map((photo) => ({
           mediaId: photo.mediaId,
           addedAt: Number(photo.addedAt),

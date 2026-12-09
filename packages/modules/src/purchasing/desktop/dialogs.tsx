@@ -3,6 +3,7 @@
 import { formatMoney, formatPhone, t } from '@bolusi/i18n';
 import {
   Button,
+  ChoiceList,
   ConfirmDialog,
   Dialog,
   IconButton,
@@ -35,6 +36,7 @@ import {
   canSave,
   draftChanged,
   draftOf,
+  receiptChoiceLabel,
   receiveHint,
   receiveLines,
   removeLine,
@@ -552,15 +554,20 @@ export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): 
 /** Batalkan penerimaan: a delivery recorded by mistake, with why. It stays in the history. */
 export function VoidReceiptDialog({
   order,
-  receipt,
+  receipts,
   onClose,
   onDone,
 }: {
   readonly order: OrderDetailRow;
-  readonly receipt: ReceiptRow;
+  /** The deliveries that can be voided, newest first; with more than one, the dialog asks which. */
+  readonly receipts: readonly ReceiptRow[];
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
+  const [chosenId, setChosenId] = useState<string | null>(
+    receipts.length === 1 ? receipts[0]!.id : null,
+  );
+  const receipt = receipts.find((row) => row.id === chosenId) ?? null;
   const form = useVoidReceipt(order, receipt, onDone);
   const { runner, reason, setReason, save } = form;
   const testId = 'purchasing.desk.voidReceipt';
@@ -576,12 +583,34 @@ export function VoidReceiptDialog({
       destructive
       onSubmit={save}
       submitDisabled={!form.ready}
-      hint={form.ready ? null : tp('purchasing.bill.voidReasonFirst')}
+      hint={
+        form.ready
+          ? null
+          : tp(
+              receipt === null
+                ? 'purchasing.receiptVoid.pickFirst'
+                : 'purchasing.bill.voidReasonFirst',
+            )
+      }
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text">{form.summary}</p>
-      <p className="text-body text-text-muted">{form.consequence}</p>
+      {receipts.length > 1 ? (
+        <ChoiceList
+          label={tp('purchasing.receiptVoid.which')}
+          options={receipts.map((row) => ({ value: row.id, label: receiptChoiceLabel(row) }))}
+          value={chosenId}
+          onChange={setChosenId}
+          testId={`${testId}.choice`}
+          testIdPerOption
+        />
+      ) : null}
+      {receipt === null ? null : (
+        <>
+          <p className="text-body text-text">{form.summary}</p>
+          <p className="text-body text-text-muted">{form.consequence}</p>
+        </>
+      )}
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={reason}

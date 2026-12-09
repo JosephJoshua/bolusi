@@ -172,8 +172,9 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
       }
       case 'toRusak':
       case 'fromRusak': {
-        // Setting parts aside never waits for stock; bringing them back takes only what Rusak holds.
-        const accepts = s.t === 'toRusak' || s.qty <= rusak[s.part]!;
+        // Setting parts aside takes only what the stock holds; bringing them back only what Rusak
+        // holds.
+        const accepts = s.qty <= (s.t === 'toRusak' ? stock[s.part]! : rusak[s.part]!);
         expect(
           await refused(() =>
             h.runInventory(

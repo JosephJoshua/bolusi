@@ -4,8 +4,10 @@
 // stock itself moves in inventory's movement ops, next to each of these in the same save.
 import { z } from 'zod';
 
+import type { Kysely } from 'kysely';
+
 import { entityUnit, type OperationDeclaration } from '@bolusi/core';
-import { zUuidV7 } from '@bolusi/schemas';
+import { zUuidV7, type SignedOperation } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
 import {
@@ -18,6 +20,7 @@ import {
   MAX_TRANSFER_LINES,
   SETTLEMENT_OUTCOMES,
 } from '../constants.js';
+import { inStockUnit, payloadLines } from '../rules.js';
 import type { InventoryDatabase } from '../schema.js';
 import {
   transferArrivalVoidedApplier,
@@ -33,6 +36,7 @@ import {
   transferSentRule,
   transferSettledRule,
 } from './rules.js';
+import { loadTransferState } from './state.js';
 
 export const MAX_TRANSFER_NOTE = 500;
 const MAX_LINE_NAME = 200;
@@ -117,6 +121,14 @@ export const transferSettledPayload = z
 
 const P = INVENTORY_PERMISSION;
 
+/** What left the sender for each part of a cancelled transfer: all of it comes back. */
+async function sentLines(op: SignedOperation, db: Kysely<InventoryDatabase>) {
+  const state = await loadTransferState(db, op.tenantId, op.entityId);
+  return (state?.lines ?? [])
+    .filter((line) => line.sent > 0)
+    .map((line) => ({ itemId: line.itemId, qty: line.sent }));
+}
+
 function field<K extends string>(key: K) {
   return (payload: unknown): string | null => {
     const value = (payload as Record<K, unknown>)[key];
@@ -140,6 +152,8 @@ export const TRANSFER_OPERATIONS: Readonly<
   },
   [INVENTORY_OP.transferReceived]: {
     schemaVersion: 1,
+    // Closes its parts coming into stock (inventory.stock_received), and stands only with each line.
+    unit: inStockUnit('transfer_arrival', payloadLines),
     payload: transferReceivedPayload,
     otherStore: field('fromStoreId'),
     reversal: "Corrected by a stock count, or settled by the sending store's owner.",
@@ -164,6 +178,8 @@ export const TRANSFER_OPERATIONS: Readonly<
   },
   [INVENTORY_OP.transferCancelled]: {
     schemaVersion: 1,
+    // Closes everything sent coming back into stock (inventory.stock_received), every line of it.
+    unit: inStockUnit('transfer_cancel', sentLines),
     payload: transferCancelledPayload,
     otherStore: field('toStoreId'),
     reversal: 'Final: the parts are sent again as a new transfer.',

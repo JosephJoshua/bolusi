@@ -934,7 +934,7 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await page.getByTestId('inventory.desk.search').fill('');
 
-    // A delivery recorded by mistake: the owner voids the newest one still standing, with why,
+    // A delivery recorded by mistake: the owner voids one still standing (each is offered), with why,
     // from "Lainnya" beside close; cancelling stays the one red link at the end.
     await page
       .getByRole('navigation')
@@ -950,16 +950,41 @@ for (const [width, height] of [
     await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
     await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
     await check(`void-receipt-offered-${size}`);
+    // One "Batalkan penerimaan"; with a single delivery it opens that delivery's dialog.
     await page.getByTestId('purchasing.desk.order.more').click();
-    const voidItem = page.getByRole('menuitem', { name: 'Batalkan penerimaan terakhir' });
-    await expect(voidItem).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^Batalkan penerimaan/ })).toHaveCount(1);
     await check(`void-receipt-more-${size}`);
-    await voidItem.click();
+    await page.getByRole('menuitem', { name: 'Batalkan penerimaan', exact: true }).click();
+    await expect(page.getByTestId('purchasing.desk.voidReceipt.choice')).toHaveCount(0);
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah pesanan');
     await check(`void-receipt-${size}`);
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
+
+    // Two deliveries standing (one came over the order): the dialog asks which, by when and size.
+    await page.getByTestId('purchasing.desk.views').getByText('Selesai', { exact: true }).click();
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Diterima lebih' })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.order.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan penerimaan', exact: true }).click();
+    const choice = page.getByTestId('purchasing.desk.voidReceipt.choice');
+    await expect(choice.getByRole('radio')).toHaveCount(2);
+    await expect(choice).toContainText(/ · 1\u00a0barang/);
+    await expect(choice).toContainText(/ · 2\u00a0barang/);
+    await expect(page.getByText('Pilih penerimaan terlebih dahulu.')).toBeVisible();
+    await check(`void-receipt-choice-${size}`);
+    await choice.getByRole('radio').nth(1).click();
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah catat');
+    await check(`void-receipt-chosen-${size}`);
+    await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
+    await page.getByTestId('purchasing.desk.views').getByText('Berjalan', { exact: true }).click();
 
     // A Kiriman counted in here by mistake: received, then its arrival voided.
     await page

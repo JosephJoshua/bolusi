@@ -3,8 +3,10 @@
 // change (its subject) and what the server then writes for it. Every subject is judged once per
 // push, after all of the push's ops, so two ops on one servisan never write the same money twice.
 //
-// - A supplier delivery counted in after its bill, or a Kiriman arrival, is priced at the cost the
-//   receiving devices may not hold (owner decision 2026-12-08).
+// - A supplier delivery is priced from its bill at the cost the receiving devices may not hold,
+//   whichever reaches the server first: the delivery after its bill, or the bill (entered offline)
+//   after the delivery. A Kiriman arrival is priced at the sender's average, when it arrives or
+//   once the sender's part gets a price (owner decision 2026-12-08). Only a missing price is filled.
 // - A servisan whose phone was let go of (Lepas HP) is charged the DP the store keeps, so it counts
 //   as income instead of standing forever as money paid ahead.
 // - A servisan whose phone was lost (HP hilang) is charged nothing: a charge a handover signed before
@@ -14,7 +16,10 @@ import type { Kysely } from 'kysely';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
+import { unpricedArrivalsFrom } from './inventory/transfers/sources.js';
 import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from './money/constants.js';
+import { PURCHASING_OP } from './purchasing/constants.js';
+import { unpricedDeliveries } from './purchasing/stock-source.js';
 import { REPAIR_OP } from './repair/constants.js';
 import { REPAIR_DOCUMENT_KIND, closedChargeWrite } from './repair/money-document.js';
 
@@ -27,10 +32,20 @@ export interface SystemWrite {
   readonly payload: Record<string, unknown>;
 }
 
+/** A record a follow-up may write for, in the store that holds it. */
+export interface FollowUpSubject {
+  readonly storeId: string;
+  readonly subject: string;
+}
+
 export interface SystemFollowUp {
   readonly name: string;
-  /** The record this accepted op may leave needing a write, or null. */
-  subjectOf(db: Kysely<never>, op: SignedOperation): Promise<string | null>;
+  /**
+   * The records this accepted op may leave needing a write, each in its store. The server asks it
+   * of its own writes too, so a write that leaves another record needing one (a delivery priced from
+   * its bill, then the Kiriman that took its parts on) is followed up in the same push.
+   */
+  subjectsOf(db: Kysely<never>, op: SignedOperation): Promise<readonly FollowUpSubject[]>;
   /** What to write for that record now, or null when it needs nothing. */
   write(
     db: Kysely<never>,
@@ -39,6 +54,17 @@ export interface SystemFollowUp {
   ): Promise<SystemWrite | null>;
 }
 
+/** The ops that set a bill's prices for its order's deliveries. */
+const BILL_OPS: ReadonlySet<string> = new Set([
+  PURCHASING_OP.billRecorded,
+  PURCHASING_OP.billEdited,
+]);
+/** The ops that give a part a cost in a store, which its Kiriman arrivals elsewhere come in at. */
+const COST_OPS: ReadonlySet<string> = new Set([
+  INVENTORY_OP.stockCosted,
+  INVENTORY_OP.openingCostSet,
+]);
+
 export function stockPricingFollowUp(
   cost: (
     db: Kysely<never>,
@@ -46,10 +72,28 @@ export function stockPricingFollowUp(
     movementId: string,
   ) => Promise<{ itemId: string; unitCost: number } | null>,
 ): SystemFollowUp {
+  const movements = (rows: readonly { storeId: string; movementId: string }[]) =>
+    rows.map((row) => ({ storeId: row.storeId, subject: row.movementId }));
   return {
     name: 'stock-pricing',
-    subjectOf: (_db, op) =>
-      Promise.resolve(op.type === INVENTORY_OP.stockReceived ? op.entityId : null),
+    async subjectsOf(db, op) {
+      if (op.storeId === null) return [];
+      if (op.type === INVENTORY_OP.stockReceived) {
+        return [{ storeId: op.storeId, subject: op.entityId }];
+      }
+      // A bill that reached the server after deliveries of its order prices them.
+      if (BILL_OPS.has(op.type)) {
+        return movements(await unpricedDeliveries(db, op.tenantId, op.entityId));
+      }
+      // A part priced in a store prices its arrivals elsewhere that still wait for the sender's cost.
+      if (COST_OPS.has(op.type)) {
+        const { itemId } = op.payload as { readonly itemId: string };
+        return movements(
+          await unpricedArrivalsFrom(db, { tenantId: op.tenantId, storeId: op.storeId, itemId }),
+        );
+      }
+      return [];
+    },
     async write(db, scope, movementId) {
       const price = await cost(db, scope, movementId);
       if (price === null) return null;
@@ -70,29 +114,33 @@ const DOCUMENT_MONEY_OPS: ReadonlySet<string> = new Set([
   MONEY_OP.refundPaid,
 ]);
 
+/** The servisan an accepted op may change the closed charge of (Lepas HP, HP hilang), or null. */
+async function closedChargeSubject(db: Kysely<never>, op: SignedOperation): Promise<string | null> {
+  if (op.type === REPAIR_OP.deviceReleased || op.type === REPAIR_OP.deviceLost) return op.entityId;
+  if (DOCUMENT_MONEY_OPS.has(op.type)) {
+    const document = (op.payload as { document?: { kind?: string; id?: string } }).document;
+    return document?.kind === REPAIR_DOCUMENT_KIND ? (document.id ?? null) : null;
+  }
+  if (op.type === MONEY_OP.paymentVoided) {
+    const entry = await (
+      db as unknown as Kysely<{
+        moneyEntries: { id: string; documentKind: string | null; documentId: string | null };
+      }>
+    )
+      .selectFrom('moneyEntries')
+      .select(['documentKind', 'documentId'])
+      .where('id', '=', op.entityId)
+      .executeTakeFirst();
+    return entry?.documentKind === REPAIR_DOCUMENT_KIND ? entry.documentId : null;
+  }
+  return null;
+}
+
 export const closedChargeFollowUp: SystemFollowUp = {
   name: 'closed-charge',
-  async subjectOf(db, op) {
-    if (op.type === REPAIR_OP.deviceReleased || op.type === REPAIR_OP.deviceLost) {
-      return op.entityId;
-    }
-    if (DOCUMENT_MONEY_OPS.has(op.type)) {
-      const document = (op.payload as { document?: { kind?: string; id?: string } }).document;
-      return document?.kind === REPAIR_DOCUMENT_KIND ? (document.id ?? null) : null;
-    }
-    if (op.type === MONEY_OP.paymentVoided) {
-      const entry = await (
-        db as unknown as Kysely<{
-          moneyEntries: { id: string; documentKind: string | null; documentId: string | null };
-        }>
-      )
-        .selectFrom('moneyEntries')
-        .select(['documentKind', 'documentId'])
-        .where('id', '=', op.entityId)
-        .executeTakeFirst();
-      return entry?.documentKind === REPAIR_DOCUMENT_KIND ? entry.documentId : null;
-    }
-    return null;
+  async subjectsOf(db, op) {
+    const subject = await closedChargeSubject(db, op);
+    return subject === null || op.storeId === null ? [] : [{ storeId: op.storeId, subject }];
   },
   async write(db, scope, ticketId) {
     const write = await closedChargeWrite(db, { ...scope, documentId: ticketId });

@@ -198,6 +198,41 @@ async function harga(
   return shippingPrice(average, markup === undefined ? 0 : Number(markup.percent));
 }
 
+/**
+ * Arrivals of one part, on transfers sent from `storeId`, still waiting for a price: the sender had
+ * no average for it when they came in, and a price it gets later prices them.
+ */
+export async function unpricedArrivalsFrom(
+  /** The judging side's projection. */
+  db: Kysely<never>,
+  sender: { readonly tenantId: string; readonly storeId: string; readonly itemId: string },
+): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  return (db as unknown as Db)
+    .selectFrom('inventoryTransfers as t')
+    .innerJoin('inventoryTransferArrivals as a', (join) =>
+      join.onRef('a.transferId', '=', 't.id').onRef('a.tenantId', '=', 't.tenantId'),
+    )
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'a.id')
+        .onRef('m.storeId', '=', 'a.storeId')
+        .onRef('m.tenantId', '=', 'a.tenantId')
+        .on('m.useKind', '=', 'transfer_arrival')
+        .on('m.kind', '=', 'received'),
+    )
+    .leftJoin('inventoryCosts as c', (join) =>
+      join.onRef('c.movementId', '=', 'm.id').onRef('c.tenantId', '=', 'm.tenantId'),
+    )
+    .select(['m.storeId', 'm.id as movementId'])
+    .where('t.tenantId', '=', sender.tenantId)
+    .where('t.storeId', '=', sender.storeId)
+    .where('m.itemId', '=', sender.itemId)
+    .where('a.voidedAt', 'is', null)
+    .where('c.movementId', 'is', null)
+    .orderBy('m.id')
+    .execute();
+}
+
 /** Parts coming in from a transfer: at the receiving store, or back at the sender. */
 export const TRANSFER_STOCK_SOURCES: Readonly<
   Record<'transfer_arrival' | 'transfer_cancel' | 'transfer_settlement', StockSourceTarget>

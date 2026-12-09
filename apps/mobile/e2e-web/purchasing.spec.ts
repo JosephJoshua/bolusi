@@ -86,13 +86,20 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await page.getByTestId('purchasing.order.costs').first().scrollIntoViewIfNeeded();
   await shoot(page, 'void-receipt-offered');
   await tap(page, 'purchasing.order.more.open');
-  await expect(page.getByTestId('purchasing.order.more.voidReceipt').first()).toBeVisible();
+  // One "Batalkan penerimaan"; with a single delivery it opens that delivery's step.
+  const voidRow = page.getByTestId('purchasing.order.more.voidReceipt').first();
+  await expect(voidRow).toHaveText('Batalkan penerimaan');
   await shoot(page, 'void-receipt-more');
-  await tap(page, 'purchasing.order.more.voidReceipt');
+  await voidRow.click();
+  await expect(page.getByTestId('purchasing.order.voidChoice')).toHaveCount(0);
   await expect(page.getByText('Batalkan penerimaan', { exact: true }).first()).toBeVisible();
   // Opening the step leaves the receive's toast behind.
   await expect(toast).toHaveCount(0);
-  await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeVisible();
+  // When it came leads on its own line, whole; a step's header carries no account menu.
+  await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toHaveText(
+    /^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d$/,
+  );
+  await expect(page.getByTestId('ui.avatarButton').filter({ visible: true })).toHaveCount(0);
   // Nothing is voided without a reason.
   await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidReceipt.reason.field').first().fill('Salah pesanan');
@@ -102,13 +109,43 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
 
   await expect(toast).toContainText('Penerimaan dibatalkan.');
   await expect(page.getByTestId('purchasing.order.stage')).toContainText('Dipesan');
+  // Its lines still count what came, now none of it.
+  await expect(
+    page.locator('[data-testid^="purchasing.order.line."][data-testid$=".qty"]').first(),
+  ).toHaveText(/^0 dari \d+$/);
+  await shoot(page, 'void-receipt-done-top');
   await page.getByTestId('purchasing.order.receipts').first().scrollIntoViewIfNeeded();
   const timeline = page.getByTestId('purchasing.order.timeline').first();
   await expect(timeline).toContainText('Penerimaan dibatalkan');
   await expect(timeline).toContainText('Alasan: Salah pesanan');
-  await expect(timeline).toContainText(/Diterima: \d+ sparepart/);
+  await expect(timeline).toContainText(/Diterima: \d+\u00a0barang/);
   await expect(timeline).toContainText('Dibatalkan');
   await shoot(page, 'void-receipt-done');
+});
+
+test('with two deliveries standing, the owner picks which one to void', async ({ page }) => {
+  await openBuying(page);
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await rowWith(page, 'Diterima lebih').click();
+  // Everything came: the likeliest next step leads, "Lainnya" beside it, never alone.
+  await expect(page.getByTestId('purchasing.order.fillPrice')).toBeVisible();
+  await expect(page.getByTestId('purchasing.order.more.open')).toBeVisible();
+  await shoot(page, 'void-receipt-two-offered');
+  await tap(page, 'purchasing.order.more.open');
+  await expect(page.getByTestId('purchasing.order.more.voidReceipt')).toHaveCount(1);
+  await tap(page, 'purchasing.order.more.voidReceipt');
+  // Each delivery named by when it came and how many, newest first.
+  const choices = page
+    .getByTestId('purchasing.order.voidChoice.sheet')
+    .getByRole('button', { name: /barang$/ });
+  await expect(choices).toHaveCount(2);
+  await expect(choices.first()).toHaveText(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 1\u00a0barang$/);
+  await expect(choices.nth(1)).toHaveText(/ · 2\u00a0barang$/);
+  await shoot(page, 'void-receipt-choice');
+  await choices.nth(1).click();
+  await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeVisible();
+  await expect(page.getByText(/×\u00a02$/).first()).toBeVisible();
+  await shoot(page, 'void-receipt-two-step');
 });
 
 test('a Kasir counts a delivery in without seeing what it cost', async ({ page }) => {

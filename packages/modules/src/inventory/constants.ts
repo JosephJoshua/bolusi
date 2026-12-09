@@ -318,6 +318,18 @@ export const STOCK_SOURCE_KINDS = [
 export type StockSourceKind = (typeof STOCK_SOURCE_KINDS)[number];
 
 /**
+ * Sources whose record is written in the same save as its parts coming into stock: a delivery, a
+ * Kiriman arrival, a Kiriman cancelled. Record and movements stand only together (core
+ * op-units.ts), and the record only with every one of its lines in stock (rules.ts inStockUnit).
+ */
+export const RECORDED_WITH_STOCK_SOURCE_KINDS = [
+  'purchase_receipt',
+  'transfer_arrival',
+  'transfer_cancel',
+] as const satisfies readonly StockSourceKind[];
+export type RecordedWithStockSourceKind = (typeof RECORDED_WITH_STOCK_SOURCE_KINDS)[number];
+
+/**
  * Receipts an owner can void (a delivery or a Kiriman arrival recorded by mistake): their parts
  * leave stock again in an `inventory.receipt_reversed` movement filed under the same source.
  */

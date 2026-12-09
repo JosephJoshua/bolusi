@@ -133,6 +133,13 @@ export function pricedTotal(
     : priced.reduce((sum, line) => sum + line.qty * line.unitCost!, 0);
 }
 
+/** How many delivered pieces still have no buy price, counted as each row reads ("2 barang"). */
+export function unpricedCount(
+  lines: readonly { readonly qty: number; readonly unitCost: number | null }[],
+): number {
+  return lines.reduce((sum, line) => sum + (line.unitCost === null ? line.qty : 0), 0);
+}
+
 export function receivedTotal(counts: Readonly<Record<string, number>>): number {
   return Object.values(counts).reduce((sum, qty) => sum + qty, 0);
 }
@@ -173,9 +180,13 @@ export function offeredOrderActions(
   return orderActions(stage).filter((action) => (action === 'receive' ? receives : buys));
 }
 
-/** Whether an order's lines say how many came ("1 dari 4"): once anything could have arrived. */
-export function showsReceived(stage: OrderStage): boolean {
-  return stage !== 'draft' && stage !== 'ordered';
+/**
+ * Whether an order's lines say how many came ("1 dari 4"): once anything has arrived, and still
+ * after a delivery was voided ("0 dari 2"), so the line reads the same as before it came.
+ */
+export function showsReceived(order: Pick<OrderDetailRow, 'stage' | 'receipts'>): boolean {
+  if (order.stage === 'draft') return false;
+  return order.stage !== 'ordered' || order.receipts.length > 0;
 }
 
 /** How a stage reads as a chip: its tone and icon. */
@@ -241,7 +252,7 @@ export interface OrderHistoryEntry {
 
 /**
  * An order's deliveries, newest first, the same on phone and PC: each with a short title
- * ("Diterima: 7 sparepart"), when and by whom, then each part on its own line and the note. A
+ * ("Diterima: 7 barang"), when and by whom, then each part on its own line and the note. A
  * voided delivery keeps its entry, marked "Dibatalkan", and the void is an entry of its own at the
  * time it was made ("Penerimaan dibatalkan", who, and why).
  */
@@ -253,9 +264,7 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
     entries.push({
       at: receipt.at,
       key: receipt.id,
-      title: tp('purchasing.order.receiptTitle', {
-        count: receipt.lines.reduce((sum, line) => sum + line.qty, 0),
-      }),
+      title: tp('purchasing.order.receiptTitle', { count: receiptCount(receipt) }),
       meta: meta(receipt.at, receipt.userName),
       detail: [
         ...receipt.lines.map((line) =>
@@ -282,45 +291,73 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
 }
 
 /**
- * The delivery "Batalkan penerimaan terakhir" voids: the newest that still stands, for whoever may
- * void one (owners). Older ones are voided in turn, newest first. Null when there is none.
+ * The deliveries an owner can void ("Batalkan penerimaan"), newest first: each that still stands
+ * with all its parts still in stock. Empty for whoever may not void one.
  */
-export function voidableReceipt(
+export function voidableReceipts(
   order: Pick<OrderDetailRow, 'receipts'>,
   who: { hasPermission(permissionId: string): boolean },
-): ReceiptRow | null {
-  if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return null;
-  return order.receipts.find((receipt) => receipt.voidedAt === null) ?? null;
+): readonly ReceiptRow[] {
+  if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return [];
+  return order.receipts.filter((receipt) => receipt.voidedAt === null && receipt.reversible);
 }
 
 /** One of an order's rarer moves, behind "Lainnya" on phone and PC. */
 export type OrderMove =
-  { readonly key: 'voidReceipt'; readonly receipt: ReceiptRow } | { readonly key: 'cancel' };
+  | { readonly key: 'voidReceipt'; readonly receipts: readonly ReceiptRow[] }
+  | { readonly key: 'cancel' };
 
 /**
- * What "Lainnya" holds on an order, the same on phone and PC: voiding the newest delivery (an
- * owner's correction), then cancelling, last and in red as on every record. Empty when there is
- * nothing rarer than cancelling, which keeps its own red link at the end of the page either way.
+ * What "Lainnya" holds on an order, the same on phone and PC: one "Batalkan penerimaan" (an
+ * owner's correction) holding every delivery that can be voided, newest first, then cancelling,
+ * last and in red as on every record. Empty when there is nothing rarer than cancelling, which
+ * keeps its own red link at the end of the page either way.
  */
 export function orderMoreMoves(
   order: Pick<OrderDetailRow, 'receipts' | 'stage'>,
   who: { hasPermission(permissionId: string): boolean },
 ): readonly OrderMove[] {
-  const receipt = voidableReceipt(order, who);
-  if (receipt === null) return [];
+  const receipts = voidableReceipts(order, who);
+  if (receipts.length === 0) return [];
   return [
-    { key: 'voidReceipt', receipt },
+    { key: 'voidReceipt', receipts },
     ...(offeredOrderActions(order.stage, who).includes('cancel')
       ? [{ key: 'cancel' as const }]
       : []),
   ];
 }
 
+/** A move's own id in "Lainnya". */
+export function orderMoveId(move: OrderMove): string {
+  return move.key;
+}
+
 /** What a move in "Lainnya" reads as. */
 export function orderMoveLabel(move: OrderMove): string {
   return tp(
-    move.key === 'voidReceipt' ? 'purchasing.receiptVoid.action' : 'purchasing.action.cancel',
+    move.key === 'voidReceipt' ? 'purchasing.receiptVoid.title' : 'purchasing.action.cancel',
   );
+}
+
+/** How many pieces a delivery brought. */
+export function receiptCount(receipt: Pick<ReceiptRow, 'lines'>): number {
+  return receipt.lines.reduce((sum, line) => sum + line.qty, 0);
+}
+
+/** When a delivery came, never split between the date and the time ("21/07/2026 03.01"). */
+export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
+  return formatDateTime(receipt.at).replaceAll(' ', '\u00a0');
+}
+
+/**
+ * A delivery as the choice of which to void names it, when more than one can be: when it came and
+ * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
+ */
+export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines'>): string {
+  return tp('purchasing.receiptVoid.choice', {
+    when: receiptWhen(receipt),
+    count: receiptCount(receipt),
+  });
 }
 
 /** Suppliers as a form offers them: the name, and the number orders go to. */

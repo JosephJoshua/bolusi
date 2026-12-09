@@ -11,7 +11,7 @@ import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
-import { pricedTotal } from '../order-form.js';
+import { pricedTotal, unpricedCount } from '../order-form.js';
 import type { ReceiptCostRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 
@@ -48,28 +48,29 @@ function CostRows({
   readonly testId: string;
 }): React.JSX.Element {
   const total = pricedTotal(rows);
-  const unpriced = rows.filter((row) => row.unitCost === null).length;
+  const unpriced = unpricedCount(rows);
   return (
     <div>
       <ul>
         {rows.map((row) => (
           <li
             key={row.movementId}
-            className="flex items-center gap-4 border-b border-border py-2"
+            className="flex items-start gap-4 border-b border-border py-2"
             data-testid={`${testId}.cost.${row.movementId}`}
           >
             <div className="min-w-0 flex-1">
               <div className="text-body text-text">{keepCodeWhole(row.name)}</div>
               <div className="tabular text-small text-text-muted">
                 {row.unitCost === null
-                  ? tp('purchasing.order.qty', { qty: row.qty })
+                  ? tp('purchasing.order.items', { count: row.qty })
                   : tp('purchasing.order.costLine', {
                       qty: row.qty,
                       price: formatMoney(row.unitCost),
                     })}
               </div>
             </div>
-            {/* The amount on the right edge, with its link under it, so every amount lines up. */}
+            {/* The amount on the right edge, with its link under it, so every amount lines up; both
+                start on the name's line, as an amount sits beside its description. */}
             <div className="flex shrink-0 flex-col items-end">
               {row.unitCost === null ? null : (
                 <span className="tabular text-right text-body font-semibold text-text">
@@ -129,7 +130,7 @@ export function PriceDialog({
   return (
     <TaskDialog
       title={tp('purchasing.price.title')}
-      description={`${line.name} · ${tp('purchasing.order.qty', { qty: line.qty })}`}
+      description={`${line.name} · ${tp('purchasing.order.items', { count: line.qty })}`}
       runner={runner}
       dirty={unitCost !== line.unitCost}
       discard={{
