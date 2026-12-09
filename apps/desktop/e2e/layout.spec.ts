@@ -758,6 +758,17 @@ for (const [width, height] of [
       'terpakai dari Rp 750.000 · 55%',
     );
 
+    // The main owner's stores, and a pure Gudang added beside them.
+    await page.getByRole('button', { name: 'Toko & Gudang', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.stores.list')).toBeVisible();
+    await check(`stores-${size}`);
+    await page.getByTestId('desktop.settings.stores.add').click();
+    await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
+    await page.getByText('Gudang saja', { exact: true }).click();
+    await check(`store-add-${size}`);
+    await page.getByTestId('desktop.stores.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
+
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
       .getByRole('navigation')

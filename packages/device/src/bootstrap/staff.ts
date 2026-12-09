@@ -3,13 +3,14 @@
 // the server's answer, not a guess. NODE-SAFE: core types and injected functions only.
 import {
   StaffAdminError,
+  type BusinessStores,
   type LimitAmounts,
   type StaffAdminPort,
   type StaffDirectory,
   type StaffDraft,
   type UnsyncedDevice,
 } from '@bolusi/core';
-import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
+import type { HeldWorkDecided, HeldWorkGroup, StoreKind } from '@bolusi/schemas';
 
 /** What "Karyawan" needs from the composition root: reads and server-backed changes. */
 export interface StaffControls {
@@ -34,6 +35,10 @@ export interface StaffControls {
   ) => Promise<{ readonly roleId: string }>;
   readonly onUpdateRole: (roleId: string, change: RoleChange) => Promise<void>;
   readonly onDeleteRole: (roleId: string) => Promise<void>;
+  /** "Toko & Gudang", for the main owner ({@link tenantAdmin}) only: the business's stores. */
+  readonly loadStores: () => Promise<BusinessStores>;
+  readonly onAddStore: (name: string, kind: StoreKind) => Promise<{ readonly storeId: string }>;
+  readonly onRenameStore: (storeId: string, name: string) => Promise<void>;
   /** Before deactivating someone: store devices that may still hold their unsent work. */
   readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
   /** Work of people who have since left, waiting in Perlu dicek, and the owner's answer to it. */
@@ -61,6 +66,7 @@ export interface StaffControlsDeps {
   readonly tenantAdmin: boolean;
   readonly canSetLimits: boolean;
   readonly load: () => Promise<StaffDirectory>;
+  readonly loadStores: () => Promise<BusinessStores>;
   /** The signed-in owner and this device's store; null with no session. */
   readonly context: () => { readonly actingUserId: string; readonly storeId: string } | null;
   /**
@@ -111,6 +117,11 @@ export function createStaffControls(deps: StaffControlsDeps): StaffControls {
       ),
     onDeleteRole: async (roleId) =>
       thenRefresh(deps.port.deleteRole({ actingUserId: context().actingUserId, roleId })),
+    loadStores: deps.loadStores,
+    onAddStore: async (name, kind) =>
+      thenRefresh(deps.port.addStore({ actingUserId: context().actingUserId, name, kind })),
+    onRenameStore: async (storeId, name) =>
+      thenRefresh(deps.port.renameStore({ actingUserId: context().actingUserId, storeId, name })),
     unsyncedDevices: async (userId) =>
       deps.port.unsyncedDevices({ actingUserId: context().actingUserId, userId }),
     heldWork: {
