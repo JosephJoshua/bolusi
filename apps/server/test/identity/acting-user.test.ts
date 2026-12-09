@@ -114,7 +114,7 @@ test('permission ids used in the §4.5 checks are exactly 02-permissions §11 re
     expect(PERMISSION_BY_ID.has(id), `${id} not in the registry`).toBe(true);
   }
   // Non-vacuity (T-14): the registry is the full v0 set, not silently empty.
-  expect(PERMISSIONS).toHaveLength(91);
+  expect(PERMISSIONS).toHaveLength(92);
   expect(PERMISSION_BY_ID.size).toBe(92);
 });
 
