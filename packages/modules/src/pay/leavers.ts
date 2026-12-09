@@ -1,0 +1,89 @@
+// People who left a store are still paid what they are owed: their last salary and commission,
+// and a kasbon taken off it or written off by an owner ("Leaving: the last payout takes what it
+// can; only the owner writes off the rest"). Someone no longer active holds no permission, so
+// whether they worked here is read from the store's own pay records instead, alike by the payout
+// rule and by the Gaji list.
+import {
+  earnedServisan,
+  type CommissionDb,
+  type EarnedServisan,
+  type PayScope,
+} from './commission.js';
+
+/** How long someone who left stays on the Gaji list with nothing owed either way. */
+export const LEFT_RECENTLY_MS = 60 * 86_400_000;
+
+/**
+ * When `userId` last had anything to do with pay at this store up to `until`: terms set for them,
+ * kasbon given or repaid, a payout, a change by hand, or a servisan that earned them commission.
+ * Null when they never did: then nothing says they worked here.
+ */
+export async function lastPayRecord(
+  db: CommissionDb,
+  scope: PayScope,
+  userId: string,
+  until: number,
+  earned?: readonly EarnedServisan[],
+): Promise<number | null> {
+  const times: number[] = [];
+  const terms = await db
+    .selectFrom('payTerms')
+    .select((eb) => eb.fn.max('setAt').as('at'))
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('setAt', '<=', until)
+    .executeTakeFirst();
+  const advances = await db
+    .selectFrom('payAdvances')
+    .select((eb) => eb.fn.max('createdAt').as('at'))
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('createdAt', '<=', until)
+    .executeTakeFirst();
+  const repayments = await db
+    .selectFrom('payRepayments')
+    .select((eb) => eb.fn.max('createdAt').as('at'))
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('createdAt', '<=', until)
+    .executeTakeFirst();
+  const payouts = await db
+    .selectFrom('payPayouts')
+    .select((eb) => eb.fn.max('createdAt').as('at'))
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('createdAt', '<=', until)
+    .executeTakeFirst();
+  const adjustments = await db
+    .selectFrom('payAdjustments')
+    .select((eb) => eb.fn.max('createdAt').as('at'))
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('createdAt', '<=', until)
+    .executeTakeFirst();
+  for (const row of [terms, advances, repayments, payouts, adjustments]) {
+    if (row?.at != null) times.push(Number(row.at));
+  }
+  const servisan = earned ?? (await earnedServisan(db, scope, { until, technicianId: userId }));
+  for (const row of servisan) if (row.technicianId === userId) times.push(row.earnedAt);
+  return times.length === 0 ? null : Math.max(...times);
+}
+
+/**
+ * Whether someone no longer active is still listed in Gaji: they worked here (`last`, from
+ * `lastPayRecord`), and kasbon is still owed, commission is owed either way, or they left recently
+ * enough that a last payout may be due.
+ */
+export function formerStillListed(
+  last: number | null,
+  owed: { readonly kasbon: number; readonly commission: number },
+  at: number,
+): boolean {
+  if (last === null) return false;
+  return owed.kasbon > 0 || owed.commission !== 0 || at - last <= LEFT_RECENTLY_MS;
+}

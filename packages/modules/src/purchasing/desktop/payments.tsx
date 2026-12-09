@@ -17,6 +17,8 @@ import {
 import { gudangPaymentLine, gudangStandingText, gudangVoidHint } from '../gudang/account.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
 import type { GudangChoice } from '../runtime.js';
+import type { SupplierRow } from '../queries.js';
+import { useSupplierRefund } from '../refund.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { discardCopy } from './dialogs.js';
@@ -312,6 +314,79 @@ function VoidDialog({
         rows={2}
         data-testid={`${testId}.reason`}
       />
+    </TaskDialog>
+  );
+}
+
+/** Terima uang dari supplier: the store's credit with them, back in a drawer or a bank account. */
+export function SupplierRefundDialog({
+  supplier,
+  credit,
+  onClose,
+  onDone,
+}: {
+  readonly supplier: SupplierRow;
+  readonly credit: number;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useSupplierRefund(supplier.id, credit, onDone);
+  const { draft, setDraft } = form;
+  const testId = 'purchasing.desk.refund';
+  return (
+    <TaskDialog
+      title={tp('purchasing.refund.title')}
+      description={supplier.name}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={
+        form.amount === null
+          ? tp('purchasing.refund.action')
+          : tp('purchasing.refund.save', { amount: formatMoney(form.amount) })
+      }
+      onSubmit={form.save}
+      submitDisabled={form.gap !== null}
+      hint={form.gap}
+      size="sm"
+      testId={testId}
+    >
+      <PriceField
+        label={tp('purchasing.refund.amount')}
+        value={draft.amount}
+        onChange={(text) => setDraft({ ...draft, amount: text })}
+        max={MAX_PAYMENT}
+        hint={tp('purchasing.refund.credit', { amount: formatMoney(credit) })}
+        testId={`${testId}.amount`}
+      />
+      <div>
+        <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.refund.into')}</p>
+        <QueryPanel query={form.sources} onRetry={form.retrySources}>
+          {(rows) => (
+            <ChoiceList
+              label={tp('purchasing.refund.into')}
+              options={rows.map((source) => ({
+                value: source.source,
+                label: sourceLabel(source, severalDrawers(rows)),
+              }))}
+              value={draft.account}
+              onChange={(account) => setDraft({ ...draft, account })}
+              testId={`${testId}.account`}
+            />
+          )}
+        </QueryPanel>
+      </div>
+      {form.bank ? (
+        <TextField
+          label={tp('purchasing.pay.reference')}
+          value={draft.reference}
+          onChange={(event) => setDraft({ ...draft, reference: event.target.value })}
+          maxLength={MAX_PAYMENT_REFERENCE}
+          data-testid={`${testId}.reference`}
+        />
+      ) : null}
+      <p className="text-body text-text-muted">{tp('purchasing.refund.hint')}</p>
     </TaskDialog>
   );
 }

@@ -138,6 +138,8 @@ async function store(seed: number) {
   };
   return {
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
+    /** The owner's PC's push, whatever its results. */
+    sendPc: async (specs: OpSpec[]) => (await send(pc, pcChain, specs)).results,
     pushManager: (specs: OpSpec[]) => push(manager, managerChain, specs),
     /** The result of marking a flag checked, by the Manajer or the owner. */
     check: async (
@@ -295,4 +297,73 @@ test('on the shared counter PC, marking a flag checked needs the owner`s approva
     code: 'PERMISSION_DENIED',
   });
   expect(await s.check('owner', flag.id, 2)).toMatchObject({ status: 'accepted' });
+});
+
+// `inventory:into_rusak` (owner decision 2026-12-09): every part put into Rusak by hand is flagged
+// for the owner ("Masuk Rusak"), who marks it checked. A part put back damaged says what was wrong.
+
+const damaged = (n: number, at: number, qty: number): OpSpec => ({
+  type: 'inventory.stock_damaged',
+  entityType: 'inventory_movement',
+  entityId: id(n),
+  timestamp: at,
+  payload: { itemId: PART, qty, note: 'Layar bergaris' },
+});
+
+async function intoRusak(): Promise<string[]> {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select(['entityId', 'severity', 'entityType'])
+    .where('conflictKey', '=', INVENTORY_CONFLICT_KEY.intoRusak)
+    .execute();
+  expect(rows.every((row) => row.severity === 'significant')).toBe(true);
+  expect(rows.every((row) => row.entityType === 'inventory_movement')).toBe(true);
+  return rows.map((row) => row.entityId);
+}
+
+test('parts set aside into Rusak are flagged for the owner, who marks them checked', async () => {
+  const s = await store(7301);
+  await s.pushPc([part, counted(0x70, T0 + 1_000, { counted: 5, expected: 0 })]);
+  await s.pushManager([damaged(0x71, T0 + 2_000, 1)]);
+  // Brought back out of Rusak by the owner: not a move into it.
+  await s.pushPc([
+    {
+      type: 'inventory.rusak_restored',
+      entityType: 'inventory_movement',
+      entityId: id(0x72),
+      timestamp: T0 + 3_000,
+      payload: { itemId: PART, qty: 1, note: 'Masih bisa dipakai' },
+    },
+  ]);
+  expect(await intoRusak()).toEqual([id(0x71)]);
+  const flag = await conflictOf(id(0x71));
+  // Whoever set it aside does not clear it from the owner's view.
+  expect(await s.check('manager', flag.id, 1)).toMatchObject({
+    status: 'rejected',
+    reason: 'platform.refusal.ownConflict',
+  });
+  expect(await s.check('owner', flag.id, 2)).toMatchObject({ status: 'accepted' });
+});
+
+test('a part put back damaged without a note or photo is refused, and an old app’s put-back too', async () => {
+  const s = await store(7302);
+  await s.pushPc([part]);
+  const putBack = (n: number, payload: object, schemaVersion?: number): OpSpec => ({
+    type: 'inventory.item_put_back',
+    entityType: 'inventory_movement',
+    entityId: id(n),
+    timestamp: T0 + 2_000 + n,
+    ...(schemaVersion === undefined ? {} : { schemaVersion }),
+    payload: {
+      itemId: PART,
+      qty: 1,
+      use: { kind: 'repair_ticket', id: id(0x7ff), label: 'K7Q-0001' },
+      ...payload,
+    } as Record<string, unknown>,
+  });
+  const pc = await s.sendPc([putBack(0x80, { rusak: true }, 2)]);
+  expect(pc[0]).toMatchObject({ status: 'rejected', reason: 'inventory.refusal.rusakNeedsProof' });
+  const old = await s.sendPc([putBack(0x81, { rusak: true })]);
+  expect(old[0]).toMatchObject({ status: 'rejected', code: 'SCHEMA_INVALID' });
+  expect(await intoRusak()).toEqual([]);
 });

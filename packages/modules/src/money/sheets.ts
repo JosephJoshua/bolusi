@@ -24,8 +24,11 @@ export function moneySheet(
         header: tm('money.sheet.details'),
         // Who recorded it has its own column.
         value: (entry) =>
-          lineOf(entry)
-            .details.filter((part) => part !== entry.createdByName)
+          [
+            ...lineOf(entry).details.filter((part) => part !== entry.createdByName),
+            lineOf(entry).difference?.text,
+          ]
+            .filter((part) => part !== undefined)
             .join(' · '),
       },
       {

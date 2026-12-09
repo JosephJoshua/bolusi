@@ -6,6 +6,7 @@
 import {
   bindModulePort,
   CONFLICTS_TABLE,
+  listDeactivatedUsers,
   listSwitcherUsers,
   OP_SYNC_STATUS_TABLE,
   platformModule,
@@ -144,6 +145,8 @@ function payPort(deps: RepairRuntimeDeps) {
       (await listSwitcherUsers(deps.db))
         .filter((user) => port.colleagueHasPermission(user.id, PAY_PERMISSION.own))
         .map(({ id, name }) => ({ id, name })),
+    // Who left still gets their last pay: Gaji keeps those its own records say worked here.
+    formerStaff: () => listDeactivatedUsers(deps.db),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
   };
 }

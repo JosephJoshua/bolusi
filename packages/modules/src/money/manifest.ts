@@ -38,6 +38,8 @@ import {
   voidPaymentInput,
   checkPaymentHandler,
   checkPaymentInput,
+  writeOffDepositHandler,
+  writeOffDepositInput,
   voidCashMoveHandler,
   voidCashMoveInput,
 } from './commands.js';
@@ -53,7 +55,7 @@ import {
   drawersQuery,
   moneyCategoriesQuery,
   moneyPositionsQuery,
-  moneyEntriesQuery,
+  createMoneyEntriesQuery,
   createOpenBalancesQuery,
   paymentAccountsQuery,
   paymentChecksQuery,
@@ -200,6 +202,11 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         input: voidPaymentInput,
         handler: voidPaymentHandler,
       },
+      writeOffDeposit: {
+        permission: MONEY_PERMISSION.checkPayments,
+        input: writeOffDepositInput,
+        handler: writeOffDepositHandler,
+      },
       checkPayment: {
         permission: MONEY_PERMISSION.checkPayments,
         input: checkPaymentInput,
@@ -250,7 +257,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       drawers: drawersQuery,
       moneyCategories: moneyCategoriesQuery,
       moneyPositions: moneyPositionsQuery,
-      moneyEntries: moneyEntriesQuery,
+      moneyEntries: createMoneyEntriesQuery(payouts),
       paymentChecks: paymentChecksQuery,
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),

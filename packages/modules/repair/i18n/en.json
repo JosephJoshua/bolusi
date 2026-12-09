@@ -1159,6 +1159,14 @@
       "ordered": "Ordered",
       "arrived": "Came in"
     },
+    "intoRusak": {
+      "title": "Into Rusak",
+      "value": "{count} damaged",
+      "putBack": "Put back from {use}",
+      "setAside": "Set aside from stock",
+      "photo": "Part photo",
+      "photoHint": "Part photo · tap to enlarge"
+    },
     "loweredCounts": {
       "title": "Stock lowered by a count",
       "counted": "Counted {counted} of {expected}",
@@ -1171,7 +1179,8 @@
       "total": "Nota total {amount}, {gap} apart",
       "date": "Nota dated {date}, {days} days before it was recorded",
       "photo": "Nota photo",
-      "photoHint": "Nota photo · tap to enlarge"
+      "photoHint": "Nota photo · tap to enlarge",
+      "unread": "Receipt could not be read"
     },
     "belowList": {
       "title": "Priced below the list",

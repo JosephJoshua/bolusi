@@ -5,7 +5,7 @@
  * names, filters and refusals.
  */
 import { DomainError, FuzzyIndex } from '@bolusi/core';
-import { StoreKindSchema, type StoreKind } from '@bolusi/schemas';
+import { StoreKindSchema, type MediaRef, type StoreKind } from '@bolusi/schemas';
 
 import {
   categoryProblem,
@@ -353,6 +353,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoCostOf: (movementId: string) => number | null;
   /** The counts that lowered stock, which the server would flag for the owner. */
   readonly demoLoweredCounts: readonly string[];
+  /** Parts put into Rusak by hand, which the server would flag for the owner (Masuk Rusak). */
+  readonly demoIntoRusak: readonly string[];
   /** The product an item is an option of, or null: its sell prices follow the product's. */
   readonly demoProductOf: (itemId: string) => string | null;
   /** Pieces sold over the counter out of stock, as the sale's `item_sold` does. */
@@ -398,6 +400,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       useId: null,
       useLabel: null,
       note: null,
+      photo: null,
       userId: who.userId,
       userName: who.name,
       at: now + movements.length,
@@ -476,13 +479,18 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     userName: 'Siti Rahayu',
     at: now - 86_400_000 + 1,
   });
-  // One part with a damaged piece set aside, so Rusak shows on the first LCD.
-  record(items[1]!.id, 'moved', 1, {
-    place: 'rusak',
-    fromPlace: 'stock',
-    note: 'Layar bergaris',
-    at: now - 3_600_000,
-  });
+  // One part with a damaged piece set aside, so Rusak shows on the first LCD: the server flags it
+  // for the owner (Masuk Rusak).
+  const intoRusak = [
+    record(items[1]!.id, 'moved', 1, {
+      place: 'rusak',
+      fromPlace: 'stock',
+      note: 'Layar bergaris',
+      userId: 'u-siti',
+      userName: 'Siti Rahayu',
+      at: now - 3_600_000,
+    }),
+  ];
   items.push({
     id: newId('item'),
     name: 'LCD Nokia 2.3',
@@ -1056,25 +1064,33 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (Number(input['qty']) > outOn(item.id, target.id)) {
         throw INVENTORY_REFUSALS.refuse('moreThanTaken', { code: 'VALIDATION_FAILED' });
       }
-      return {
-        movementId: record(item.id, 'put_back', Number(input['qty']), {
-          useKind: 'repair_ticket',
-          useId: target.id,
-          useLabel: target.label,
-          ...(input['rusak'] === true ? { place: 'rusak' as const } : {}),
-        }),
-      };
+      const rusak = input['rusak'] === true;
+      const note = typeof input['note'] === 'string' && input['note'] !== '' ? input['note'] : null;
+      const photo = (input['photo'] as MediaRef | null | undefined) ?? null;
+      // As the rule: a damaged part says what was wrong with it.
+      if (rusak && note === null && photo === null) {
+        throw INVENTORY_REFUSALS.refuse('rusakNeedsProof', { code: 'VALIDATION_FAILED' });
+      }
+      const movementId = record(item.id, 'put_back', Number(input['qty']), {
+        useKind: 'repair_ticket',
+        useId: target.id,
+        useLabel: target.label,
+        ...(rusak ? { place: 'rusak' as const, note, photo } : {}),
+      });
+      // The server flags it for the owner: Masuk Rusak.
+      if (rusak) intoRusak.push(movementId);
+      return { movementId };
     },
     moveToRusak: (input) => {
       require(I.count);
       const item = find(String(input['itemId']));
-      return {
-        movementId: record(item.id, 'moved', Number(input['qty']), {
-          place: 'rusak',
-          fromPlace: 'stock',
-          note: String(input['note']),
-        }),
-      };
+      const movementId = record(item.id, 'moved', Number(input['qty']), {
+        place: 'rusak',
+        fromPlace: 'stock',
+        note: String(input['note']),
+      });
+      intoRusak.push(movementId);
+      return { movementId };
     },
     moveFromRusak: (input) => {
       require(I.restoreRusak);
@@ -1285,6 +1301,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],
+    demoIntoRusak: intoRusak,
     demoProductOf: (itemId: string) => items.find((p) => p.id === itemId)?.productId ?? null,
     sellDemoStock: (itemId: string, qty: number, sale: { id: string; label: string }) => {
       record(itemId, 'sold', -qty, { useKind: 'sale', useId: sale.id, useLabel: sale.label });

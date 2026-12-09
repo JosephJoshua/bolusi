@@ -147,8 +147,9 @@ describe('Kas on the PC', () => {
     expect(screen.queryByTestId('money.desk.count.difference')).toBeNull();
     expect(byTestId('money.desk.count.submit').textContent).toBe('Cek hitungan');
     fireEvent.click(byTestId('money.desk.count.submit'));
-    // Checked: the drawer's figure and the difference show, and it may be counted once more.
-    expect(byTestId('money.desk.count.expected')).toBeTruthy();
+    // Checked, and saved as it is checked: the drawer's figure and the difference show, and it may
+    // be counted once more.
+    expect(await screen.findByTestId('money.desk.count.expected')).toBeTruthy();
     expect(text('money.desk.count.difference')).toMatch(/^(Kurang|Lebih)Rp/);
     expect(text('money.desk.count.countedValue')).toContain('Rp1.000.000');
     fireEvent.click(byTestId('money.desk.count.recount'));

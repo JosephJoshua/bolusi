@@ -35,9 +35,15 @@ export interface DemoPayOptions {
   };
   /** The store's people, by id and name; owners among them are not paid through Gaji. */
   readonly staff: readonly PayPerson[];
+  /** People who left: listed in Gaji while something is still owed (pay leavers.ts). */
+  readonly former?: readonly PayPerson[];
   readonly owners: readonly string[];
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
+  /** The kasbon's money in the money demo, naming the deposit found missing it settles. */
+  readonly recordDepositKasbon?:
+    | ((kasbon: { id: string; depositId: string; amount: number; account: string }) => void)
+    | undefined;
 }
 
 const DAY = 86_400_000;
@@ -58,6 +64,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     ['u-siti', { salary: 2_500_000, commissionPercent: null }],
     ['u-budi', { salary: 2_000_000, commissionPercent: 15 }],
     ['u-maria', { salary: 3_500_000, commissionPercent: null }],
+    ['u-yohan', { salary: 2_000_000, commissionPercent: null }],
   ]);
   const advances: Mutable<AdvanceRow & { userId: string }>[] = [
     {
@@ -69,6 +76,19 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       installment: 500_000,
       createdBy: 'u-andi',
       createdAt: now - 40 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
+    // A technician who left last week, still owing part of a kasbon.
+    {
+      id: 'kb-2',
+      userId: 'u-yohan',
+      amount: 600_000,
+      account: 'cash',
+      reason: 'Sewa kos',
+      installment: 300_000,
+      createdBy: 'u-andi',
+      createdAt: now - 20 * DAY,
       voidedAt: null,
       voidReason: null,
     },
@@ -267,6 +287,15 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     if (!can(permission)) throw new DomainError('PERMISSION_DENIED', { permissionId: permission });
   };
 
+  /** As `lastPayRecord`: the latest of this person's pay records; terms alone count from the start. */
+  const lastRecord = (id: string): number | null => {
+    const times = [...advances, ...repayments, ...payouts, ...adjustments]
+      .filter((row) => row.userId === id)
+      .map((row) => row.createdAt);
+    if (times.length === 0) return terms.has(id) ? now - 90 * DAY : null;
+    return Math.max(...times);
+  };
+
   const queries: Record<string, (input: Input) => unknown> = {
     payPeople: (input) => {
       require(PAY_PERMISSION.read);
@@ -284,6 +313,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
             : {}),
           paidThisMonth: statement(id, at).paidThisMonth,
           paid: paidFigures(id, at),
+          lastPayRecord: lastRecord(id),
         };
       });
       const board: PayPeople = { storeCommission: storeRate, month: monthOf(at), people };
@@ -341,6 +371,28 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         account: String(input['account']),
         reason: String(input['reason']),
         installment: Number(input['installment']),
+        createdBy: actor().userId,
+        createdAt: clock(),
+        voidedAt: null,
+        voidReason: null,
+      });
+      return done({ advanceId: id });
+    },
+    kasbonFromDeposit: (input) => {
+      require(PAY_PERMISSION.advances);
+      requireStaff(userId(input));
+      const id = newId('kb');
+      const amount = Number(input['amount']);
+      const account = String(input['account']);
+      // The money first, as the command records it: it refuses a deposit not missing or settled.
+      options.recordDepositKasbon?.({ id, depositId: String(input['depositId']), amount, account });
+      advances.push({
+        id,
+        userId: userId(input),
+        amount,
+        account,
+        reason: String(input['reason']),
+        installment: amount,
         createdBy: actor().userId,
         createdAt: clock(),
         voidedAt: null,
@@ -499,10 +551,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     colleagueHasPermission: (id: string, permission: string) =>
       permission === PAY_PERMISSION.manage
         ? owners.includes(id)
-        : permission === PAY_PERMISSION.own,
+        : permission === PAY_PERMISSION.own &&
+          !(options.former ?? []).some((person) => person.id === id),
     limitOf: (permission: string) => (can(permission) ? (actor().limits?.[permission] ?? null) : 0),
     newId: () => newId('pay'),
     staff: () => Promise.resolve(staff),
+    formerStaff: () => Promise.resolve(options.former ?? []),
     // "Gaji saya", as the server answers it: the signed-in person's own, kasbon and all.
     own: (at: number) => {
       const id = actor().userId;

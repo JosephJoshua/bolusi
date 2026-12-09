@@ -19,8 +19,11 @@ import {
   SearchField,
   size,
   space,
+  PhotoSlot,
   Text,
   TextButton,
+  TextInput,
+  TileGrid,
   type,
   useRevealOnMount,
   Rows,
@@ -395,11 +398,8 @@ export function PutBackStep({
   onCancel,
   testID = 'inventory.putBack',
 }: PutBackStepProps): React.JSX.Element {
-  const { qty, setQty, condition, setCondition, message, putBack, runner } = usePutBack(
-    use,
-    part,
-    onDone,
-  );
+  const back = usePutBack(use, part, onDone);
+  const { qty, setQty, condition, setCondition, message, putBack, runner } = back;
   return (
     <FlowScreen
       chrome={chrome}
@@ -407,6 +407,8 @@ export function PutBackStep({
       onBack={onCancel}
       primaryLabel={ti('inventory.use.putBackAction')}
       onPrimary={putBack}
+      primaryDisabled={back.missing !== null}
+      primaryHint={back.missing ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -428,6 +430,33 @@ export function PutBackStep({
       <Text style={[styles.muted, styles.message]} testID={`${testID}.message`}>
         {message}
       </Text>
+      {condition === 'rusak' ? (
+        <View style={styles.proof}>
+          <TextInput
+            label={ti('inventory.use.rusakNote')}
+            placeholder={ti('inventory.use.rusakNotePlaceholder')}
+            value={back.note}
+            onChangeText={back.setNote}
+            testID={`${testID}.note`}
+          />
+          {back.takePhoto === null ? null : (
+            <TileGrid min={2} testID={`${testID}.photoTiles`}>
+              <PhotoSlot
+                label={ti('inventory.use.rusakPhoto')}
+                actionLabel={ti(
+                  back.photo === null
+                    ? 'inventory.use.rusakPhotoTake'
+                    : 'inventory.use.rusakPhotoRetake',
+                )}
+                // The photo goes with the part to the owner, who sees it in Perlu dicek.
+                image={back.photo === null ? null : <View style={styles.photoTaken} />}
+                onPress={back.takePhoto}
+                testID={`${testID}.photo`}
+              />
+            </TileGrid>
+          )}
+        </View>
+      ) : null}
       {part.out > 1 ? (
         <QuantityStepper
           label={ti('inventory.use.qty')}
@@ -449,6 +478,8 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   condition: { gap: space.sm, marginTop: space.lg },
   conditionLabel: { ...type.caption, color: color.textMuted },
+  proof: { gap: space.md, marginBottom: space.lg },
+  photoTaken: { flex: 1, backgroundColor: color.surfaceAlt },
   costWarning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
   costNote: { marginTop: space.sm },
   empty: { marginTop: space.lg },

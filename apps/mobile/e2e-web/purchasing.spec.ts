@@ -130,17 +130,27 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   // Everything came: the likeliest next step leads, "Lainnya" beside it, never alone.
   await expect(page.getByTestId('purchasing.order.fillPrice')).toBeVisible();
   await expect(page.getByTestId('purchasing.order.more.open')).toBeVisible();
+  // The over-receipt banner's action sits beside its words at a third of the width at most, or
+  // under them, so the words keep the banner's width.
+  const over = page.getByTestId('purchasing.order.overHint');
+  const [box, words, act] = await Promise.all([
+    over.boundingBox(),
+    over.getByTestId('purchasing.order.overHint.message').boundingBox(),
+    over.getByTestId('purchasing.order.overHint.action').boundingBox(),
+  ]);
+  expect(box !== null && words !== null && act !== null).toBe(true);
+  expect(act!.width <= box!.width / 3 || act!.y >= words!.y + words!.height - 1).toBe(true);
   await shoot(page, 'void-receipt-two-offered');
   await tap(page, 'purchasing.order.more.open');
   await expect(page.getByTestId('purchasing.order.more.voidReceipt')).toHaveCount(1);
   await tap(page, 'purchasing.order.more.voidReceipt');
-  // Each delivery named by when it came and how many, newest first.
-  const choices = page
-    .getByTestId('purchasing.order.voidChoice.sheet')
-    .getByRole('button', { name: /barang$/ });
+  // Each delivery named by when it came and how many, newest first, what it brought under it.
+  const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
+  const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
   await expect(choices.first()).toHaveText(/^\d\d\/\d\d\/\d{4}\u00a0\d\d\.\d\d · 1\u00a0barang$/);
   await expect(choices.nth(1)).toHaveText(/ · 2\u00a0barang$/);
+  await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');
   await choices.nth(1).click();
   await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeVisible();

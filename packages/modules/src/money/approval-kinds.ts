@@ -20,7 +20,8 @@ import {
 } from './commands.js';
 import {
   CASH_ACCOUNT,
-  CASH_OUT_KINDS,
+  CASH_OUT_REQUEST_KINDS,
+  isCashOut,
   MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
   MONEY_PERMISSION,
@@ -68,18 +69,18 @@ export const refundRequestInput = refundInput
 export type RefundRequestInput = z.input<typeof refundRequestInput>;
 
 /**
- * Cash out for the owner, a store cost or a bank deposit above the drawer's limit, asked before it
- * is taken: the record it will be, under the id it will be recorded with, so the approval covers
- * that one record. A deposit names the bank account it goes into.
+ * Cash out for the owner or a store cost above the drawer's limit, asked before it is taken: the
+ * record it will be, under the id it will be recorded with, so the approval covers that one record.
+ * A deposit was asked for before deposits left the limit; such a request reads as closed.
  */
 export const cashOutRequestInput = z
   .object({
     entryId: zUuidV7,
-    kind: z.enum(CASH_OUT_KINDS),
+    kind: z.enum(CASH_OUT_REQUEST_KINDS),
     amount: zAmount,
     reason: zReason,
     drawer: zAccountRef.default(CASH_ACCOUNT),
-    /** A deposit's bank account; null for any other kind. */
+    /** An old deposit request's bank account; null for any other kind. */
     account: zAccountRef.nullable().default(null),
     /** A store cost's category, as it will be recorded; null for "Lainnya". */
     category: zCategoryId.nullable().default(null),
@@ -226,10 +227,13 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       askPermission: MONEY_PERMISSION.moveCash,
       fits: () => true,
       target: (input) => ({ entityType: MONEY_ENTRY_ENTITY, entityId: input.entryId }),
+      // A deposit needs no approval any more: one asked before is closed, and none is asked again.
       amount: async (db, scope, input) =>
-        (await cashOutRecorded(db as unknown as Db, scope, input.entryId)) ? null : input.amount,
+        !isCashOut(input.kind) || (await cashOutRecorded(db as unknown as Db, scope, input.entryId))
+          ? null
+          : input.amount,
       basis: async (db, scope, input) =>
-        (await cashOutRecorded(db as unknown as Db, scope, input.entryId))
+        !isCashOut(input.kind) || (await cashOutRecorded(db as unknown as Db, scope, input.entryId))
           ? null
           : `${input.entryId}|open`,
     }),

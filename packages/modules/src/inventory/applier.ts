@@ -4,6 +4,7 @@
 // needs a re-fold of anything but the one movement that arrived late. Appliers stay total: the rules
 // refuse what must not be recorded, and whatever the server accepted still folds.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 
 import { shopBarcode } from './barcode-label.js';
 import { valueKey, type CategoryField, type FieldValues } from './categories.js';
@@ -114,6 +115,7 @@ export const inventoryMovementsTable: ProjectionTableManifest = {
     use_id: 'text',
     use_label: 'text',
     note: 'text',
+    photo_json: 'text',
     user_id: 'text',
     at: 'integer',
   },
@@ -376,6 +378,8 @@ interface Movement {
   readonly counted: number | null;
   readonly use: { readonly kind: string; readonly id: string; readonly label: string } | null;
   readonly note: string | null;
+  /** A damaged part's photo (a put-back into Rusak). */
+  readonly photo?: MediaRef | null;
   /** When it happened, if not when the op was made: an opname's count, as of when it was counted. */
   readonly at?: number;
 }
@@ -402,6 +406,7 @@ export async function insertMovement(
       useId: movement.use?.id ?? null,
       useLabel: movement.use?.label ?? null,
       note: movement.note,
+      photoJson: movement.photo == null ? null : canonicalJson(movement.photo),
       userId: op.userId,
       at: movement.at ?? op.timestamp,
     })
@@ -446,7 +451,9 @@ export const itemTakenApplier: Applier = async (db, op) => {
 };
 
 export const itemPutBackApplier: Applier = async (db, op) => {
-  const payload = payloadOf<UsePayload & { readonly rusak?: boolean }>(op);
+  const payload = payloadOf<
+    UsePayload & { readonly rusak?: boolean; readonly note?: string; readonly photo?: MediaRef }
+  >(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'put_back',
@@ -455,7 +462,9 @@ export const itemPutBackApplier: Applier = async (db, op) => {
     qty: payload.qty,
     counted: null,
     use: payload.use,
-    note: null,
+    // v2: what was wrong with a damaged part, said or photographed.
+    note: payload.note ?? null,
+    photo: payload.photo ?? null,
   });
 };
 

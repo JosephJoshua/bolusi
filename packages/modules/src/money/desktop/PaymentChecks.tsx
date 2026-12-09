@@ -4,7 +4,17 @@
  * Those flagged missing lead; those found today follow the open ones, so a slip can be put right.
  */
 import { formatDateTime, formatMoney, t } from '@bolusi/i18n';
-import { Banner, Button, Chip, OverflowText, StatePanel, type ColumnDef } from '@bolusi/ui-web';
+import {
+  Banner,
+  Button,
+  Chip,
+  ChoiceList,
+  ConfirmDialog,
+  OverflowText,
+  StatePanel,
+  TextArea,
+  type ColumnDef,
+} from '@bolusi/ui-web';
 import { BadgeCheck, CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -19,11 +29,18 @@ import {
   CHECK_ANSWER_SPOKEN_KEY,
   CHECK_STATE_KEY,
   checkLine,
+  settlesAsDeposit,
   useCheckAnswers,
+  useMaySettleDeposits,
   usePaymentChecks,
+  useSettleDeposit,
+  type DepositSettlement,
   type PaymentChecks as PaymentChecksData,
 } from '../payment-checks.js';
-import type { MoneyEntryRow } from '../queries.js';
+import { MAX_REASON } from '../constants.js';
+import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
+import { useDoneNote } from '../../screen-kit/index.js';
+import { MoneyDialog } from './parts.js';
 
 export function PaymentChecks({ now }: { readonly now: () => number }): React.JSX.Element {
   const { answering, answer, errorCode, clearError, note, clearNote } = useCheckAnswers();
@@ -31,6 +48,10 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
   const [nonce, setNonce] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const checks = usePaymentChecks(pages, nonce, dayStart(now()));
+  // A deposit found missing being settled by an owner.
+  const [settling, setSettling] = useState<MoneyEntryRow | null>(null);
+  const settled = useDoneNote();
+  const maySettle = useMaySettleDeposits();
   const loaded = checks.status === 'ready' ? checks.data : null;
   const testId = 'money.desk.checks';
   // The whole list on one page, as a worklist: the search box only narrows it.
@@ -124,7 +145,21 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           return (
             <span className="grid w-full grid-cols-2 gap-2">
               {(['matched', 'missing'] as const).map((outcome) =>
-                line.answers.includes(outcome) ? (
+                // A deposit flagged missing: its next step in the slot its flag took.
+                outcome === 'missing' && maySettle && settlesAsDeposit(entry) ? (
+                  <Button
+                    key={outcome}
+                    label={tm('money.checks.settle.action')}
+                    size="sm"
+                    className="w-full"
+                    disabled={answering !== null}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setSettling(entry);
+                    }}
+                    data-testid={`${testId}.settle.${entry.id}`}
+                  />
+                ) : line.answers.includes(outcome) ? (
                   <Button
                     key={outcome}
                     label={tm(CHECK_ANSWER_KEY[outcome])}
@@ -153,17 +188,32 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
         },
       },
     ];
-  }, [loaded, answering, answer]);
+  }, [loaded, answering, answer, maySettle]);
 
   return (
     // As wide as the Today tab, so a payment and its amount stay close on a wide screen.
     <div className="flex min-h-0 w-full max-w-6xl flex-1 flex-col" data-testid={testId}>
-      {note === null ? null : (
+      {settling === null ? null : (
+        <SettleDepositDialog
+          entry={settling}
+          accounts={loaded?.accounts ?? []}
+          onClose={() => setSettling(null)}
+          onDone={(words) => {
+            setSettling(null);
+            settled.say(words);
+            setNonce((n) => n + 1);
+          }}
+        />
+      )}
+      {(settled.note ?? note) === null ? null : (
         <div className="px-6 pb-3">
           <Banner
             tone="success"
-            message={note}
-            onDismiss={clearNote}
+            message={settled.note ?? note ?? ''}
+            onDismiss={() => {
+              settled.say(null);
+              clearNote();
+            }}
             dismissLabel={t('core.action.close')}
           />
         </div>
@@ -242,4 +292,83 @@ function flaggedFirst(rows: readonly MoneyEntryRow[]): readonly MoneyEntryRow[] 
     ...rows.filter((row) => row.checkedOutcome === 'missing'),
     ...rows.filter((row) => row.checkedOutcome !== 'missing'),
   ];
+}
+
+const SETTLE_LABEL = {
+  kasbon: 'money.checks.settle.kasbon',
+  loss: 'money.checks.settle.loss',
+} as const satisfies Record<DepositSettlement, string>;
+
+/**
+ * Selesaikan setoran: a deposit the owner found missing becomes a kasbon for whoever deposited it,
+ * or the store's loss, with why; asked once more before it is recorded.
+ */
+function SettleDepositDialog({
+  entry,
+  accounts,
+  onClose,
+  onDone,
+}: {
+  readonly entry: MoneyEntryRow;
+  readonly accounts: readonly PaymentAccountRow[];
+  readonly onClose: () => void;
+  readonly onDone: (note: string) => void;
+}): React.JSX.Element {
+  const form = useSettleDeposit(entry, accounts, onDone);
+  const line = checkLine(entry, accounts, null);
+  const testId = 'money.desk.checks.settleDialog';
+  return (
+    <>
+      <MoneyDialog
+        title={tm('money.checks.settle.title')}
+        description={`${line.title} · ${formatMoney(entry.amount)}`}
+        runner={form.runner}
+        dirty={form.reason.trim() !== ''}
+        onClose={onClose}
+        submitLabel={form.confirm.label}
+        destructive
+        onSubmit={form.ask}
+        submitDisabled={form.gap !== null}
+        hint={form.gap}
+        size="sm"
+        testId={testId}
+      >
+        <p className="text-body text-text-muted">
+          {[...line.facts, line.takenBy ?? ''].filter((part) => part !== '').join(' · ')}
+        </p>
+        {form.choices.length < 2 ? null : (
+          <ChoiceList
+            label={tm('money.checks.settle.title')}
+            options={form.choices.map((value) => ({ value, label: tm(SETTLE_LABEL[value]) }))}
+            value={form.choice}
+            onChange={form.setChoice}
+            testId={`${testId}.choice`}
+          />
+        )}
+        <p className="text-body text-text" data-testid={`${testId}.hint`}>
+          {form.hint}
+        </p>
+        <TextArea
+          label={tm('money.checks.settle.reason')}
+          value={form.reason}
+          onChange={(event) => form.setReason(event.target.value)}
+          maxLength={MAX_REASON}
+          rows={2}
+          data-testid={`${testId}.reason`}
+        />
+      </MoneyDialog>
+      <ConfirmDialog
+        open={form.confirming}
+        title={form.confirm.title}
+        message={form.confirm.message}
+        confirmLabel={form.confirm.label}
+        cancelLabel={t('core.action.cancel')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={form.save}
+        onCancel={form.cancelAsk}
+        testId={`${testId}.confirm`}
+      />
+    </>
+  );
 }

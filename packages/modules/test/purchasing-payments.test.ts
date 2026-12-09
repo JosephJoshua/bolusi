@@ -16,6 +16,7 @@ import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { BUILT_IN_CATEGORY_LISTS, drawerMoves, historyLine } from '../src/money/kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
+import { PROFIT_ACCOUNTS } from '../src/money/profit.js';
 import { billOverdue, type BillDetailRow, type BillRow } from '../src/purchasing/bills/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { allocate } from '../src/purchasing/payments/balances.js';
@@ -757,5 +758,168 @@ describe('where a payment starts from', () => {
   test('with nothing to pay yet, the first source', () => {
     expect(startingSource([drawer('cash', 0), owner], null)).toBe('cash');
     expect(startingSource([], 540_000)).toBeNull();
+  });
+});
+
+describe('money a supplier gives back ("Terima uang dari supplier")', () => {
+  async function credited(h: RepairHarness) {
+    const { supplierId, record } = await supplierWithBills(h);
+    // Paid ahead: 300.000 of credit with the supplier.
+    await pay(h, { supplierId, amount: 300_000, source: 'owner' });
+    const credit = async () =>
+      (
+        (await h.purchasingQuery('supplierCredit', { supplierId }, h.ownerId)).rows[0] as {
+          credit: number;
+        }
+      ).credit;
+    return { supplierId, record, credit };
+  }
+
+  test('into the drawer lowers the credit and the drawer reads it as money in', async () => {
+    const h = await harness(7451);
+    const { supplierId, credit } = await credited(h);
+    const before = await drawer(h);
+    const { refundId } = (await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 200_000, account: 'cash', reference: null, note: 'Retur tunai' },
+      h.ownerId,
+    )) as { refundId: string };
+    expect(await credit()).toBe(100_000);
+    expect(await drawer(h)).toBe(before + 200_000);
+    expect(await linesOf(h, refundId)).toEqual([
+      ['cash', 200_000, 0],
+      ['payable', 0, 200_000],
+    ]);
+    // Not profit: the credit was counted in Laba rugi when the return was credited.
+    expect(
+      (await linesOf(h, refundId)).filter(([account]) => PROFIT_ACCOUNTS.has(account)),
+    ).toEqual([]);
+    const { rows } = await h.moneyQuery(
+      'moneyEntries',
+      { from: h.now() - DAY, to: h.now() + 1 },
+      h.ownerId,
+    );
+    expect(rows.find((row) => (row as { id: string }).id === refundId)).toMatchObject({
+      kind: 'supplier_refunded',
+      amount: 200_000,
+      account: 'cash',
+    });
+    await expectBalancedBooks(h);
+  });
+
+  test('into a bank account goes only in the owners’ book, never Kas or a store device', async () => {
+    const h = await harness(7454);
+    const { supplierId, credit } = await credited(h);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA Toko' },
+      h.storeOwnerId,
+    )) as { accountId: string };
+    const bank = `account:${accountId}`;
+    const before = await drawer(h);
+    const { refundId } = (await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 120_000, account: bank, reference: 'TRF 1', note: null },
+      h.ownerId,
+    )) as { refundId: string };
+    expect(await credit()).toBe(180_000);
+    expect(await drawer(h)).toBe(before);
+    const ops = await h.ownOps();
+    expect(ops.some((op) => op.type === 'money.supplier_refunded')).toBe(false);
+    expect(
+      ops.find((op) => op.entityId === refundId && op.type.startsWith('money.')),
+    ).toMatchObject({ type: 'money.owner_supplier_refunded', entityType: 'money_owner_entry' });
+    expect(await linesOf(h, refundId)).toEqual([]);
+    expect(await linesOf(h, refundId, 'moneyOwnerLines')).toEqual([
+      [bank, 120_000, 0],
+      ['payable', 0, 120_000],
+    ]);
+    const seenBy = async (userId: string) =>
+      (
+        (await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, userId))
+          .rows as MoneyEntryRow[]
+      ).find((entry) => entry.id === refundId);
+    expect(await seenBy(h.cashierId)).toBeUndefined();
+    expect(await seenBy(h.ownerId)).toMatchObject({ kind: 'supplier_refunded', account: bank });
+    await expectBalancedBooks(h);
+
+    // A modified app putting a bank refund in Kas, or a drawer's in the owners' book: refused.
+    const shared = {
+      ...ops.find((op) => op.type === 'money.owner_supplier_refunded')!,
+      id: '01900000-0000-7000-8000-0000000004b1',
+      entityId: '01900000-0000-7000-8000-0000000004b2',
+    };
+    await expectRefused(
+      h.checkRule({ ...shared, type: 'money.supplier_refunded', entityType: 'money_entry' }),
+      'VALIDATION_FAILED',
+      'money.refusal.wrongBook',
+    );
+    await expectRefused(
+      h.checkRule({ ...shared, payload: { amount: 10_000, account: 'cash' } } as SignedOperation),
+      'VALIDATION_FAILED',
+      'money.refusal.wrongBook',
+    );
+  });
+
+  test('never more than the credit, and a bill the credit pays keeps it', async () => {
+    const h = await harness(7452);
+    const { supplierId, record, credit } = await credited(h);
+    const billId = await record(250_000);
+    // The bill took 250.000 of the 300.000: 50.000 is left to give back.
+    expect(await credit()).toBe(50_000);
+    await expectRefused(
+      h.purchasing(
+        'receiveSupplierRefund',
+        { supplierId, amount: 50_001, account: 'cash' },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.aboveCredit',
+    );
+    await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 50_000, account: 'cash' },
+      h.ownerId,
+    );
+    expect(await credit()).toBe(0);
+    expect(await bill(h, billId)).toMatchObject({ paid: 250_000, balance: 0 });
+  });
+
+  test('only who pays suppliers takes it, and only with its money in Kas', async () => {
+    const h = await harness(7453);
+    const { supplierId } = await credited(h);
+    await expectRefused(
+      h.purchasing(
+        'receiveSupplierRefund',
+        { supplierId, amount: 10_000, account: 'cash' },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+    );
+    await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 10_000, account: 'cash' },
+      h.ownerId,
+    );
+    const refundOp = (await h.ownOps()).find((op) => op.type === 'purchasing.supplier_refunded')!;
+    const fresh = '01900000-0000-7000-8000-0000000004aa';
+    // A refund with no money behind it is refused, as a modified app could push it alone.
+    await expectRefused(
+      h.checkRule({ ...refundOp, entityId: fresh } as SignedOperation),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.moneyNotRecorded',
+    );
+  });
+
+  test('allocate takes a refund off the supplier’s credit before any bill', () => {
+    const bills = [
+      { id: 'b1', supplierId: 's', total: 100, billedOn: 1, dueOn: null, billNumber: '1' },
+    ];
+    const balances = allocate(bills, [
+      { supplierId: 's', billId: null, amount: 300 },
+      { supplierId: 's', billId: null, amount: -150 },
+    ]);
+    expect(balances.paid.get('b1')).toBe(100);
+    expect(balances.credit.get('s')).toBe(50);
   });
 });

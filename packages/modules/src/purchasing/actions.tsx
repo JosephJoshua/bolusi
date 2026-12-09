@@ -15,6 +15,7 @@ import {
   draftOf,
   orderInput,
   receiptCount,
+  receiptItemsLine,
   receiptWhen,
   receiveInput,
   type OrderDraft,
@@ -242,12 +243,7 @@ export function useVoidReceipt(
     setReason,
     when,
     reference: joinFactsWhole([order.orderNumber, when]),
-    summary:
-      receipt === null
-        ? ''
-        : receipt.lines
-            .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
-            .join(', '),
+    summary: receipt === null ? '' : receiptItemsLine(receipt),
     consequence:
       receipt === null ? '' : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
     ready: receipt !== null && reason.trim() !== '',

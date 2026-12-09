@@ -49,6 +49,11 @@ export interface AppShellProps {
    * a screen you can go back from is a detail.
    */
   readonly titleVariant?: 'root' | 'detail' | undefined;
+  /**
+   * A status chip beside the title ("Nonaktif" beside a person's name), wrapping under it when the
+   * bar has no room for both.
+   */
+  readonly titleChip?: ReactNode;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
   /** Omit on roots that have nothing to go back to. */
@@ -151,6 +156,17 @@ const styles = StyleSheet.create({
   },
   titleRoot: { ...type.title, color: color.text, flex: 1 },
   titleDetail: { ...type.heading, color: color.text, flex: 1 },
+  titleWithChip: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
+  // Hugs its words so the chip sits right after them, and wraps under them before the title
+  // itself wraps; a name longer than the bar still wraps.
+  titleBesideChip: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   // Beside an icon button the icon's own padding is the gap; at a bare edge the title lines up with
   // the content under it (the bar's 4 plus 12 is the screen's 16).
   titleAfterEdge: { marginLeft: space.md },
@@ -234,6 +250,7 @@ export function AppShell({
   title,
   titleVariant: titleVariantProp,
   stampTitle = false,
+  titleChip,
   onBack,
   backLabel,
   syncChip,
@@ -311,7 +328,7 @@ export function AppShell({
                   edges={titleEdges}
                   testID={`${testID}.title`}
                 />
-              ) : (
+              ) : titleChip === undefined || titleChip === null ? (
                 <Text
                   testID={`${testID}.title`}
                   style={[
@@ -321,6 +338,19 @@ export function AppShell({
                 >
                   {title}
                 </Text>
+              ) : (
+                <View style={[styles.titleWithChip, ...titleEdges]}>
+                  <Text
+                    testID={`${testID}.title`}
+                    style={[
+                      titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
+                      styles.titleBesideChip,
+                    ]}
+                  >
+                    {title}
+                  </Text>
+                  {titleChip}
+                </View>
               )}
 
               <View testID={`${testID}.headerRight`} style={styles.headerRight}>

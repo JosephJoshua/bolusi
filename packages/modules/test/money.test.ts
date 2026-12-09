@@ -898,13 +898,26 @@ describe('the drawer', () => {
   test('a blind count counted again keeps the first checked figure for the owner', async () => {
     h = await openRepairHarness(9621);
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+    // Saved at Cek, before its difference shows.
+    const { entryId: checkId } = (await h.money(
+      'countCash',
+      { counted: 90_000, note: '' },
+      h.cashierId,
+    )) as { entryId: string };
     const { entryId: countId } = (await h.money(
       'countCash',
-      { counted: 98_000, firstCounted: 90_000, note: 'Dihitung ulang' },
+      { counted: 98_000, firstCounted: 90_000, checkedCount: checkId, note: 'Dihitung ulang' },
       h.cashierId,
     )) as { entryId: string };
     const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
-    expect(counts[0]).toMatchObject({ id: countId, counted: 98_000, firstCounted: 90_000 });
+    expect(counts[0]).toMatchObject({
+      id: countId,
+      counted: 98_000,
+      firstCounted: 90_000,
+      checkedCount: checkId,
+    });
+    // The check stays on record beside it.
+    expect(counts[1]).toMatchObject({ id: checkId, counted: 90_000, difference: -10_000 });
     const entries = (
       await h.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h.storeOwnerId)
     ).rows as { id: string; firstCounted: number | null }[];
@@ -912,12 +925,127 @@ describe('the drawer', () => {
     // A count saved at once, or seen up front, has no first figure.
     const { entryId: plain } = (await h.money(
       'countCash',
-      { counted: 98_000, note: '' },
+      { counted: 98_000, note: 'Kurang' },
       h.cashierId,
     )) as { entryId: string };
     const after = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
     expect(after.find((count: { id: string }) => count.id === plain)).toMatchObject({
       firstCounted: null,
+      checkedCount: null,
+    });
+  });
+
+  describe('a checked blind count cannot be hidden by leaving the form', () => {
+    const check = async (harness: RepairHarness, counted: number) =>
+      (
+        (await harness.money('countCash', { counted, note: '' }, harness.cashierId)) as {
+          entryId: string;
+        }
+      ).entryId;
+
+    test('a count that skips the open check is refused; one that follows it keeps its figure', async () => {
+      h = await openRepairHarness(9622);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      // Typed 0 to see the drawer's figure, then backed out.
+      const checkId = await check(h, 0);
+      // Back in, typed exactly the figure: refused while the check is open, by anyone.
+      await expectRefused(
+        h.money('countCash', { counted: 100_000, note: '' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkSkipped',
+      );
+      await expectRefused(
+        h.money('countCash', { counted: 100_000, note: 'Pas' }, h.managerId),
+        'VALIDATION_FAILED',
+        'checkSkipped',
+      );
+      // A first figure is only ever a check's, named.
+      await expectRefused(
+        h.money('countCash', { counted: 100_000, firstCounted: 0, note: '' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkNotFollowed',
+      );
+      // Following it with another first figure than the check's is refused.
+      await expectRefused(
+        h.money(
+          'countCash',
+          { counted: 100_000, firstCounted: 50_000, checkedCount: checkId, note: '' },
+          h.cashierId,
+        ),
+        'VALIDATION_FAILED',
+        'checkNotFollowed',
+      );
+      // Counted again: saved, and the owner sees the 0 it followed.
+      const { entryId } = (await h.money(
+        'countCash',
+        { counted: 100_000, firstCounted: 0, checkedCount: checkId, note: '' },
+        h.cashierId,
+      )) as { entryId: string };
+      const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+      expect(counts[0]).toMatchObject({ id: entryId, firstCounted: 0, difference: 0 });
+      expect(counts[1]).toMatchObject({ id: checkId, counted: 0, difference: -100_000 });
+      // Riwayat's records name the check a count follows; how far off each was is the owner's.
+      const records = async (userId: string) =>
+        (
+          (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 1 }, userId))
+            .rows as MoneyEntryRow[]
+        ).filter((row) => row.kind === 'cash_counted');
+      expect(await records(h.storeOwnerId)).toMatchObject([
+        { id: entryId, checkedCount: checkId, countDifference: 0 },
+        { id: checkId, checkedCount: null, countDifference: -100_000 },
+      ]);
+      for (const row of await records(h.cashierId))
+        expect(row).not.toHaveProperty('countDifference');
+      // A check is followed once.
+      await expectRefused(
+        h.money(
+          'countCash',
+          { counted: 100_000, firstCounted: 0, checkedCount: checkId, note: '' },
+          h.cashierId,
+        ),
+        'VALIDATION_FAILED',
+        'checkNotFollowed',
+      );
+      // Followed, the drawer counts as usual again.
+      await h.money('countCash', { counted: 100_000, note: '' }, h.cashierId);
+    });
+
+    test('a follow-up still off says why; a check explained keeps its own figure', async () => {
+      h = await openRepairHarness(9623);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      const checkId = await check(h, 95_000);
+      await expectRefused(
+        h.money('countCash', { counted: 95_000, checkedCount: checkId, note: '' }, h.cashierId),
+        'VALIDATION_FAILED',
+        'checkNotFollowed',
+      );
+      await h.money(
+        'countCash',
+        { counted: 95_000, checkedCount: checkId, note: 'Kembalian salah' },
+        h.cashierId,
+      );
+      const counts = (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0].counts;
+      expect(counts[0]).toMatchObject({
+        firstCounted: null,
+        checkedCount: checkId,
+        difference: -5_000,
+      });
+    });
+
+    test('a check that came out right, settled, or from an earlier store day leaves the next count free', async () => {
+      h = await openRepairHarness(9624);
+      await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
+      await check(h, 100_000);
+      await h.money('countCash', { counted: 100_000, note: '' }, h.cashierId);
+      const off = await check(h, 90_000);
+      await h.money(
+        'adjustCash',
+        { amount: -10_000, countId: off, reason: 'Kurang' },
+        h.storeOwnerId,
+      );
+      await check(h, 80_000);
+      h.advance(86_400_000);
+      await h.money('countCash', { counted: 90_000, note: '' }, h.cashierId);
     });
   });
 
@@ -926,7 +1054,7 @@ describe('the drawer', () => {
     await h.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, h.cashierId);
     const count = async (counted: number) =>
       (
-        (await h!.money('countCash', { counted, note: '' }, h!.cashierId)) as {
+        (await h!.money('countCash', { counted, note: 'Kurang' }, h!.cashierId)) as {
           entryId: string;
         }
       ).entryId;
@@ -1231,6 +1359,54 @@ describe('owners tick non-cash payments off against the statement', () => {
       { entryId: owners, outcome: 'matched' },
       harness.storeOwnerId,
     );
+  });
+
+  test('a tick an owner made is changed only by an owner', async () => {
+    const harness = await openRepairHarness(526);
+    h = harness;
+    const { transferId } = await paidByHand(harness);
+    await harness.money(
+      'checkPayment',
+      { entryId: transferId, outcome: 'missing' },
+      harness.storeOwnerId,
+    );
+    const check = (userId: string) =>
+      ({
+        id: '01920000-0000-7000-8000-00000000c4ed',
+        tenantId: harness.tenantId,
+        storeId: harness.storeId,
+        deviceId: harness.deviceId,
+        userId,
+        timestamp: harness.now(),
+        type: 'money.payment_checked',
+        entityType: 'money_entry',
+        entityId: transferId,
+        schemaVersion: 1,
+        payload: { outcome: 'matched' },
+      }) as unknown as SignedOperation;
+    // A Manajer given Cocokkan mutasi; the owners hold every power.
+    const owners = [harness.storeOwnerId, harness.ownerId];
+    const given = {
+      holdsPermission: (userId: string, permissionId: string) =>
+        Promise.resolve(permissionId === 'money.check_payments' || owners.includes(userId)),
+    };
+    await expectRefused(
+      harness.checkRule(check(harness.managerId), undefined, given),
+      'PERMISSION_DENIED',
+      'checkedByOwner',
+    );
+    // Another owner may.
+    await expect(
+      harness.checkRule(check(harness.ownerId), undefined, given),
+    ).resolves.toBeUndefined();
+    // A tick a Manajer made, another Manajer may still change.
+    const managerOnly = {
+      holdsPermission: (userId: string, permissionId: string) =>
+        Promise.resolve(permissionId === 'money.check_payments' && !owners.includes(userId)),
+    };
+    await expect(
+      harness.checkRule(check(harness.managerId), undefined, managerOnly),
+    ).resolves.toBeUndefined();
   });
 
   test('a transfer waits on the list until an owner finds it; a missing one stays flagged', async () => {

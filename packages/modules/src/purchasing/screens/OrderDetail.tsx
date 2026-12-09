@@ -48,6 +48,7 @@ import {
   orderMoveId,
   orderMoveLabel,
   receiptChoiceLabel,
+  receiptItemsLine,
   showsReceived,
   type OrderMove,
 } from '../order-form.js';
@@ -290,6 +291,7 @@ export function OrderDetail({
             moves={voidChoice.map((receipt) => ({
               key: receipt.id,
               label: receiptChoiceLabel(receipt),
+              detail: receiptItemsLine(receipt),
               onPress: () => onVoidReceipt(order, receipt),
             }))}
             onClose={() => setVoidChoice(null)}

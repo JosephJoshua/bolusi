@@ -52,6 +52,7 @@ import {
   attentionCount,
   attentionEmpty,
   attentionGroups,
+  flaggedPhotoCopy,
   readAttention,
   unbrokenParts,
   useMarkAllCountsChecked,
@@ -231,9 +232,7 @@ export function AttentionList({
           </Sheet>
         ) : opened === null ? null : zoomed && opened.row.photo !== null ? (
           <PhotoViewer
-            photos={[
-              { key: opened.row.photo.mediaId, label: tn('repair.attention.notaMismatch.photo') },
-            ]}
+            photos={[{ key: opened.row.photo.mediaId, label: flaggedPhotoCopy(opened.row).label }]}
             initialIndex={0}
             renderImage={() =>
               opened.row.photo === null ? null : (
@@ -539,10 +538,10 @@ function FlaggedDetail({
       </View>
       {row.photo === null ? null : (
         <View style={styles.photoBlock}>
-          <Text style={styles.photoLabel}>{tn('repair.attention.notaMismatch.photoHint')}</Text>
+          <Text style={styles.photoLabel}>{flaggedPhotoCopy(row).hint}</Text>
           <Pressable
             accessibilityRole="imagebutton"
-            accessibilityLabel={tn('repair.attention.notaMismatch.photo')}
+            accessibilityLabel={flaggedPhotoCopy(row).label}
             onPress={onZoom}
             style={styles.photo}
             testID={`${testID}.photo`}

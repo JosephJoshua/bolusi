@@ -15,7 +15,7 @@ import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { AiBudgetError, type AiCaller } from '../../../src/ai/budget.js';
-import { checkCostNotas, notaMismatch } from '../../../src/ai/cost-nota-check.js';
+import { checkCostNotas, notaFlag, notaMismatch } from '../../../src/ai/cost-nota-check.js';
 import type { AiGateway } from '../../../src/ai/gateway.js';
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { LocalDiskBlobStore, mediaStorageKey } from '../../../src/media/blob-store.js';
@@ -86,6 +86,14 @@ async function store(seed: number) {
     roleName: 'store_owner',
     permissionIds: SERVER_MODULES.flatMap((module) => Object.keys(module.permissions ?? {})),
   });
+  // The owner's own phone: a cost an owner records is their decision (money rules.ts
+  // `requireCashOutAllowed`), which a shared device proves by PIN, and this author is also the
+  // system's user, which never holds a PIN session.
+  await db
+    .updateTable('devices')
+    .set({ personalUserId: world.userId })
+    .where('id', '=', world.deviceId)
+    .execute();
   const system: ChainWorld = {
     ...makeWorld(seed + 500, serverCryptoPort),
     tenantId: world.tenantId,
@@ -133,7 +141,8 @@ async function store(seed: number) {
   const cost = async (n: number, amount: number, photo: 'uploaded' | 'pending' = 'uploaded') => {
     const receipt: MediaRef = {
       mediaId: id(0x500 + n),
-      sha256: 'e'.repeat(64),
+      // Each nota its own photo: one photo on two costs is refused (money rules.ts).
+      sha256: n.toString(16).padStart(64, 'e'),
       mime: 'image/jpeg',
       type: 'image',
       sizeBytes: 7,
@@ -272,7 +281,7 @@ test('a nota dated days before the cost is flagged even when the amounts agree',
   ]);
 });
 
-test('a total the model was unsure of flags nothing, and a nota with no readable total neither', async () => {
+test('a total the model was unsure of, or could not read, is flagged as unread with no total', async () => {
   const s = await store(8104);
   s.model.answer = () => Promise.resolve({ ...NOTA, sure: false });
   await s.cost(0x40, 90_000);
@@ -280,8 +289,35 @@ test('a total the model was unsure of flags nothing, and a nota with no readable
   s.model.answer = () => Promise.resolve({ ...NOTA, totalRp: null });
   await s.cost(0x41, 90_000);
   await s.run();
-  expect(await s.flags()).toEqual([]);
-  expect(await s.outcomes()).toEqual({ [id(0x40)]: 'matches', [id(0x41)]: 'matches' });
+  // The date it did read still goes with it; the unsure total never does.
+  expect((await s.flags()).map((row) => [row.entityId, row.notaJson])).toEqual([
+    [id(0x40), JSON.stringify({ totalRp: null, date: TODAY })],
+    [id(0x41), JSON.stringify({ totalRp: null, date: TODAY })],
+  ]);
+  expect(await s.outcomes()).toEqual({ [id(0x40)]: 'flagged', [id(0x41)]: 'flagged' });
+});
+
+test('a nota whose kept reading cannot be read is flagged unread without asking the model', async () => {
+  const s = await store(8107);
+  const mediaId = await s.cost(0x70, 60_000);
+  await db
+    .insertInto('aiReads')
+    .values({
+      tenantId: s.world.tenantId,
+      mediaId,
+      kind: 'receipt',
+      result: JSON.stringify({ reading: 'not a reading' }),
+      model: 'scan-model',
+      costMrp: '50000',
+      readBy: s.world.userId,
+      createdAt: String(NOW),
+    })
+    .execute();
+  await s.run();
+  expect(s.calls).toHaveLength(0);
+  expect((await s.flags()).map((row) => row.notaJson)).toEqual([
+    JSON.stringify({ totalRp: null, date: null }),
+  ]);
 });
 
 test('a cost whose photo is still uploading waits, and a spent budget leaves it for later', async () => {
@@ -333,4 +369,16 @@ test('notaMismatch compares the amount with a sure total and the store day with 
   expect(
     notaMismatch({ ...NOTA, date: null, totalRp: null }, { amount: 1, createdAt: at }),
   ).toBeNull();
+  // An old nota whose total was unsure: flagged for its date, without that total.
+  expect(
+    notaMismatch({ ...NOTA, sure: false, date: '2024-09-09' }, { amount: 1, createdAt: at }),
+  ).toEqual({ totalRp: null, date: '2024-09-09' });
+});
+
+test('notaFlag also flags a nota it could not read for sure, and passes one read clearly that backs the cost', () => {
+  const cost = { amount: 40_000, createdAt: NOW };
+  expect(notaFlag(NOTA, cost)).toBeNull();
+  expect(notaFlag(null, cost)).toEqual({ totalRp: null, date: null });
+  expect(notaFlag({ ...NOTA, sure: false }, cost)).toEqual({ totalRp: null, date: TODAY });
+  expect(notaFlag({ ...NOTA, totalRp: null }, cost)).toEqual({ totalRp: null, date: TODAY });
 });

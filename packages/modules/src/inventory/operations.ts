@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import type { OperationDeclaration, OperationUnit } from '@bolusi/core';
-import { zUuidV7 } from '@bolusi/schemas';
+import { zMediaRef, zUuidV7 } from '@bolusi/schemas';
 
 import {
   categoryAddedApplier,
@@ -165,9 +165,20 @@ export const zPartUse = z
 
 export const itemTakenPayload = z.object({ itemId: zUuidV7, qty: zQty, use: zPartUse }).strict();
 
-/** A part back off a use; `rusak` when it came back damaged and goes to Rusak, not stock. */
-export const itemPutBackPayload = itemTakenPayload
+/** v1: a part back off a use; `rusak` when it came back damaged and goes to Rusak, not stock. */
+export const itemPutBackPayloadV1 = itemTakenPayload
   .extend({ rusak: z.literal(true).optional() })
+  .strict();
+
+/**
+ * v2: a damaged part comes back with what was wrong with it, a note or a photo or both (rules.ts
+ * `itemPutBackRule`), which Perlu dicek shows the owner (owner decision 2026-12-09).
+ */
+export const itemPutBackPayload = itemPutBackPayloadV1
+  .extend({
+    note: z.string().trim().min(1).max(MAX_NOTE).optional(),
+    photo: zMediaRef.optional(),
+  })
   .strict();
 
 /** Parts moved between the store's stock and Rusak, and why. */
@@ -327,8 +338,11 @@ export function inventoryOperations(
       entityType: INVENTORY_MOVEMENT_ENTITY,
     },
     [INVENTORY_OP.itemPutBack]: {
-      schemaVersion: 1,
+      // v2: a damaged part names what was wrong; v1 could not, so none is taken again.
+      schemaVersion: 2,
       payload: itemPutBackPayload,
+      payloadByVersion: { 1: itemPutBackPayloadV1 },
+      minPushVersion: 2,
       reversal: 'Reversed by taking the part again with inventory.item_taken.',
       apply: itemPutBackApplier,
       rule: itemPutBackRule(targets),

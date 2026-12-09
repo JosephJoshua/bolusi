@@ -1,6 +1,7 @@
 // Parts on a use (a servisan), on the phone and the PC alike: what it has out, choosing a part to
 // take (the parts that fit the phone being repaired come first, before anything is typed, and only
 // spareparts are offered) and putting one back. Each app only draws these.
+import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import {
@@ -204,7 +205,10 @@ export function useTakePart(
 export const PUT_BACK_CONDITIONS = ['good', 'rusak'] as const;
 export type PutBackCondition = (typeof PUT_BACK_CONDITIONS)[number];
 
-/** Put parts back off a use, good or damaged: at most what this use took. */
+/**
+ * Put parts back off a use, good or damaged: at most what this use took. A damaged part says what
+ * was wrong with it, a note or a photo (inventory rules.ts `requireRusakProof`), for the owner.
+ */
 export function usePutBack(
   use: PartUse,
   part: UsedPartRow,
@@ -216,6 +220,14 @@ export function usePutBack(
   readonly setCondition: (condition: PutBackCondition) => void;
   /** What happens to the part, said under the choice. */
   readonly message: string;
+  /** What was wrong with a damaged part. */
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  readonly photo: MediaRef | null;
+  /** Opens the camera for a damaged part's photo; null where this device has none. */
+  readonly takePhoto: (() => void) | null;
+  /** A damaged part with neither note nor photo yet: what stops the save, said under it. */
+  readonly missing: string | null;
   readonly putBack: () => void;
   readonly runner: ActionRunner;
 } {
@@ -223,23 +235,44 @@ export function usePutBack(
   const runner = useActionRunner();
   const [qty, setQty] = useState(1);
   const [condition, setCondition] = useState<PutBackCondition>('good');
+  const [note, setNote] = useState('');
+  const [photo, setPhoto] = useState<MediaRef | null>(null);
+  const rusak = condition === 'rusak';
+  const camera = runtime.capturePhoto;
+  const missing =
+    rusak && note.trim() === '' && photo === null ? ti('inventory.use.rusakProofHint') : null;
   return {
     qty,
     setQty,
     condition,
     setCondition,
-    message: ti(
-      condition === 'rusak' ? 'inventory.use.putBackRusakMessage' : 'inventory.use.putBackMessage',
-      { name: part.name },
-    ),
+    message: ti(rusak ? 'inventory.use.putBackRusakMessage' : 'inventory.use.putBackMessage', {
+      name: part.name,
+    }),
+    note,
+    setNote,
+    photo,
+    takePhoto:
+      camera === undefined
+        ? null
+        : () => {
+            void runner
+              .run(() => camera({ title: ti('inventory.use.rusakPhoto') }))
+              .then((captured) => {
+                if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
+              });
+          },
+    missing,
     putBack: () => {
+      if (missing !== null) return;
       void runner
         .run(() =>
           runtime.run('putBackPart', {
             itemId: part.itemId,
             qty,
             use,
-            rusak: condition === 'rusak',
+            rusak,
+            ...(rusak ? { note: note.trim() === '' ? null : note.trim(), photo } : {}),
           }),
         )
         .then((result) => {

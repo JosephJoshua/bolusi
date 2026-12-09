@@ -1,4 +1,4 @@
-// Cash out for the owner, a store cost or a bank deposit above the drawer's limit, the same on the
+// Cash out for the owner or a store cost above the drawer's limit, the same on the
 // phone and the PC. Whoever is not a store owner asks first; once the owner approves, the asker records exactly
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.

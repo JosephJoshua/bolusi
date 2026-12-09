@@ -157,7 +157,14 @@ async function runSteps(seed: number, steps: readonly Step[]): Promise<void> {
           await refused(() =>
             h.runInventory(
               'putBackPart',
-              { itemId, qty: s.qty, use: uses[s.use]!, rusak: s.rusak },
+              {
+                itemId,
+                qty: s.qty,
+                use: uses[s.use]!,
+                rusak: s.rusak,
+                // Damaged goes back with what was wrong (owner decision 2026-12-09).
+                note: s.rusak ? 'Layar bergaris' : '',
+              },
               h.technicianId,
             ),
           ),

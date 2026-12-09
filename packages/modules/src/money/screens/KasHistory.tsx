@@ -350,23 +350,20 @@ export function KasHistory({
                     <AmountRow
                       key={entry.id}
                       label={tm(line.label)}
-                      // The facts run the row's width under the label and amount; a count counted
-                      // again says its first figure on a line of its own.
-                      detail={[
-                        factsLine([
-                          formatTime(entry.createdAt),
-                          ...line.details,
-                          entry.receipt === null ? null : tm('money.history.hasReceipt'),
-                          asked ? tm('money.void.waiting') : null,
-                          !asked && turnedDown !== undefined ? approvalByLine(turnedDown) : null,
-                        ]),
-                        line.firstCount,
-                      ]
-                        .filter((part) => part !== null)
-                        .join('\n')}
+                      // The facts run the row's width under the label and amount; a count's
+                      // difference and the figure first checked each say themselves on a line.
+                      detail={factsLine([
+                        formatTime(entry.createdAt),
+                        ...line.details,
+                        entry.receipt === null ? null : tm('money.history.hasReceipt'),
+                        asked ? tm('money.void.waiting') : null,
+                        !asked && turnedDown !== undefined ? approvalByLine(turnedDown) : null,
+                      ])}
+                      flag={line.difference}
+                      note={line.firstCount}
                       detailWide
                       value={line.amount}
-                      tone={line.voided ? 'struck' : 'text'}
+                      tone={line.voided ? 'struck' : line.neutral ? 'muted' : 'text'}
                       onPress={
                         entry.receipt !== null
                           ? () => {
@@ -583,7 +580,11 @@ function historyRows(
     document: (entry) => {
       const line = lineOf(entry);
       return {
-        text: [line === null ? '' : tm(line.label), ...(line?.details ?? [])],
+        text: [
+          line === null ? '' : tm(line.label),
+          ...(line?.details ?? []),
+          line?.difference?.text ?? '',
+        ],
         numbers: [String(entry.amount)],
         codes: [entry.documentLabel, entry.reference],
       };

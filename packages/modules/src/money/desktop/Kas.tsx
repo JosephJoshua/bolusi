@@ -257,7 +257,7 @@ export function KasPage({ now, open, visiting = false }: KasPageProps): React.JS
         />
       )}
 
-      {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} /> : null}
+      {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} now={now} /> : null}
       {task?.kind === 'move' ? (
         <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />
       ) : null}
@@ -438,7 +438,7 @@ function Today({
                     key={entry.id}
                     label={factsLine([tm(label), about])}
                     detail={factsLine([formatTime(entry.createdAt), entry.reason])}
-                    value={formatSignedMoney(delta)}
+                    value={delta === null ? '' : formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
                 ))}
@@ -677,7 +677,7 @@ function History({
     document: (entry) => {
       const line = lineOf(entry);
       return {
-        text: [tm(line.label), ...line.details, entry.createdByName],
+        text: [tm(line.label), ...line.details, line.difference?.text ?? '', entry.createdByName],
         numbers: [String(entry.amount)],
         codes: [entry.documentLabel, entry.reference],
       };
@@ -744,6 +744,16 @@ function History({
                 <span className={line.voided ? 'text-body text-text-muted' : 'text-body text-text'}>
                   {tm(line.label)}
                 </span>
+                {/* How far a count was off, in bold words beside what the record is: the row keeps
+                    its height and the eye lands on it. */}
+                {line.difference === null ? null : (
+                  <span
+                    className={`whitespace-nowrap text-small font-semibold ${line.difference.tone === 'danger' ? 'text-danger' : 'text-warning'}`}
+                    data-testid={`${testId}.difference.${entry.id}`}
+                  >
+                    {line.difference.text}
+                  </span>
+                )}
                 {entry.receipt === null ? null : (
                   <Button
                     label={tm('money.history.receipt')}
@@ -794,7 +804,9 @@ function History({
               className={
                 line.voided
                   ? 'tabular text-body text-text-muted line-through'
-                  : 'tabular text-body font-semibold text-text'
+                  : line.neutral
+                    ? 'tabular text-body text-text-muted'
+                    : 'tabular text-body font-semibold text-text'
               }
             >
               {line.amount}

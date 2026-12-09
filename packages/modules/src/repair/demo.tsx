@@ -2112,6 +2112,7 @@ export function demoRepairRuntime(
       actor: () => actor.userId,
       nameOf: (userId) => NAMES.get(userId) ?? null,
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
+      seesPay: () => permitted.has(PAY_PERMISSION.read),
       debt:
         unpaid === undefined
           ? undefined
@@ -2223,6 +2224,14 @@ export function demoRepairRuntime(
         entryId,
         detectedAt: now - 20 * 60 * 60 * 1000,
         conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
+        entityType: 'inventory_movement',
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      })),
+      // A screen set aside as damaged this morning: Masuk Rusak.
+      ...inventory.demoIntoRusak.map((entryId) => ({
+        entryId,
+        detectedAt: now - 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
@@ -2477,12 +2486,14 @@ export function demoRepairRuntime(
       limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
     }),
     staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     notify,
+    recordDepositKasbon: (kasbon) => ledger.recordDepositKasbon(kasbon),
   });
   const runtime = {
     inventory,

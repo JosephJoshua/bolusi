@@ -15,7 +15,9 @@ import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { color, radius, size, space, touch, type } from '../tokens.js';
+import { Button } from './Button.js';
 import { Icon, type IconName } from './Icon.js';
+import { InlineAction } from './InlineAction.js';
 
 /** Derived staleness level (03-state-machines §8). Thresholds owned there; names are the contract. */
 export type StalenessLevel = 'fresh' | 'warning' | 'stale';
@@ -113,7 +115,10 @@ export interface BannerProps {
   readonly suppressedCount?: number | undefined;
   /** Tapping the banner opens Sync Status, which lists everything (§3.6). */
   readonly onPress?: (() => void) | undefined;
-  /** Optional single action button, already-localized. */
+  /**
+   * Optional single action, already-localized: a compact outlined button beside the message, or
+   * under it at the end when it would take more than a third of the banner.
+   */
   readonly actionLabel?: string | undefined;
   readonly onAction?: (() => void) | undefined;
   /**
@@ -167,10 +172,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionLabel: {
-    ...type.caption,
-    marginLeft: space.sm,
-  },
+  // The message and its action, past the icon: the message wraps, the action keeps one line.
+  withAction: { flex: 1 },
+  messageLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  firstLine: { height: type.bodySm.lineHeight, justifyContent: 'center' },
+  actionMessage: { ...type.bodySm, flex: 1 },
   withFooter: { flexDirection: 'column', alignItems: 'stretch' },
   line: { flexDirection: 'row', alignItems: 'center' },
   // Under the message's first letter: past the icon and the message's own margin.
@@ -227,12 +233,43 @@ export function Banner({
     );
   }
 
+  const action =
+    actionLabel === undefined || onAction === undefined ? null : (
+      <Button
+        label={actionLabel}
+        variant="secondary"
+        size="compact"
+        onPress={onAction}
+        testID={`${testID}.action`}
+      />
+    );
+  // A banner that opens on tap keeps its action a separate target beside it, never inside the tap.
+  const inline = onPress === undefined ? action : null;
+  const glyph = leadingGlyph ?? (
+    <Icon name={iconOverride ?? icon} size={size.iconInline} color={fg} />
+  );
   const summary = (
     <>
-      {leadingGlyph ?? <Icon name={iconOverride ?? icon} size={size.iconInline} color={fg} />}
-      <Text testID={`${testID}.message`} style={[styles.message, { color: fg }]}>
-        {message}
-      </Text>
+      {inline === null ? (
+        <>
+          {glyph}
+          <Text testID={`${testID}.message`} style={[styles.message, { color: fg }]}>
+            {message}
+          </Text>
+        </>
+      ) : (
+        // The icon sits on the message's first line, beside or above its action.
+        <View style={styles.withAction}>
+          <InlineAction action={inline} besideMax={1 / 3}>
+            <View style={styles.messageLine}>
+              <View style={styles.firstLine}>{glyph}</View>
+              <Text testID={`${testID}.message`} style={[styles.actionMessage, { color: fg }]}>
+                {message}
+              </Text>
+            </View>
+          </InlineAction>
+        </View>
+      )}
 
       {suppressedCount > 0 ? (
         // "+N" is a numeric affix, not a translatable word (§3.6); tapping opens Sync Status.
@@ -277,17 +314,9 @@ export function Banner({
         </Pressable>
       )}
 
-      {actionLabel === undefined || onAction === undefined ? null : (
-        <Pressable
-          testID={`${testID}.action`}
-          accessibilityRole="button"
-          accessibilityLabel={actionLabel}
-          onPress={onAction}
-          style={styles.affordance}
-        >
-          <Text style={[styles.actionLabel, { color: fg }]}>{actionLabel}</Text>
-        </Pressable>
-      )}
+      {onPress !== undefined && action !== null ? (
+        <View style={styles.affordance}>{action}</View>
+      ) : null}
 
       {collapsible ? (
         <Pressable

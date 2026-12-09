@@ -6,7 +6,7 @@
 // its state); the stock rules check it again on save and on the server.
 import { isNotHereCode } from '@bolusi/core';
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, SearchField, Section, Segmented, OverflowText } from '@bolusi/ui-web';
+import { Button, SearchField, Section, Segmented, OverflowText, TextArea } from '@bolusi/ui-web';
 import { Check, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
@@ -406,21 +406,21 @@ function PutBackDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const { qty, setQty, condition, setCondition, message, putBack, runner } = usePutBack(
-    use,
-    part,
-    onDone,
-  );
+  const back = usePutBack(use, part, onDone);
+  const { qty, setQty, condition, setCondition, message, putBack, runner } = back;
+  const rusak = condition === 'rusak';
   return (
     <TaskDialog
       title={ti('inventory.use.putBackTitle')}
       description={message}
       runner={runner}
-      dirty={false}
+      dirty={rusak && (back.note.trim() !== '' || back.photo !== null)}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.use.putBackAction')}
       onSubmit={putBack}
+      submitDisabled={back.missing !== null}
+      hint={back.missing}
       testId="inventory.desk.putBack"
     >
       <Segmented
@@ -433,6 +433,38 @@ function PutBackDialog({
         onChange={setCondition}
         testId="inventory.desk.putBack.condition"
       />
+      {rusak ? (
+        <>
+          <TextArea
+            label={ti('inventory.use.rusakNote')}
+            placeholder={ti('inventory.use.rusakNotePlaceholder')}
+            value={back.note}
+            onChange={(event) => back.setNote(event.target.value)}
+            rows={2}
+            data-testid="inventory.desk.putBack.note"
+          />
+          {back.takePhoto === null ? null : (
+            <div className="flex items-center gap-3">
+              <Button
+                label={ti(
+                  back.photo === null
+                    ? 'inventory.use.rusakPhotoTake'
+                    : 'inventory.use.rusakPhotoRetake',
+                )}
+                variant="secondary"
+                onClick={back.takePhoto}
+                data-testid="inventory.desk.putBack.photo"
+              />
+              {back.photo === null ? null : (
+                <span className="flex items-center gap-1 text-body text-text-muted">
+                  <Check aria-hidden size={16} />
+                  {ti('inventory.use.rusakPhoto')}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      ) : null}
       {part.out > 1 ? (
         <QtyField
           label={ti('inventory.use.qty')}

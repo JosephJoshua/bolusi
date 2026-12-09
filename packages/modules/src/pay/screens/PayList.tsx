@@ -2,7 +2,7 @@
  * Gaji on a phone: the store's people with this month's pay and their kasbon. Pressing someone opens
  * their pay (PayScreens.tsx).
  */
-import { formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -143,37 +143,41 @@ export function PayList({
       testID={testID}
     >
       {place.sections}
-      {ready !== null && can.view ? (
-        <View style={styles.header}>
-          <InlineAction
-            action={
-              can.manage ? (
-                // A TextButton's padding is hit area: its text ends on the content's right edge.
-                <View style={styles.rateAction}>
-                  <TextButton
-                    label={tpay('pay.board.setCommission')}
-                    onPress={() => onSetCommission(ready.storeCommission)}
-                    testID={`${testID}.setCommission`}
-                  />
-                </View>
-              ) : null
-            }
-          >
-            <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
-          </InlineAction>
-          <View style={styles.headTop}>
-            <Text style={styles.month}>
-              {tpay('pay.board.heading', { month: monthText(ready.month) })}
-            </Text>
-            <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
-          </View>
-        </View>
-      ) : null}
       <List
         state={listState}
         keyExtractor={(row) => row.person.id}
         renderRow={renderRow}
         edgeToEdge
+        // The month and its column label scroll with the rows, so a row half under them is never
+        // read as the month's figures.
+        header={
+          ready !== null && can.view ? (
+            <View style={styles.header}>
+              <InlineAction
+                action={
+                  can.manage ? (
+                    // A TextButton's padding is hit area: its text ends on the content's right edge.
+                    <View style={styles.rateAction}>
+                      <TextButton
+                        label={tpay('pay.board.setCommission')}
+                        onPress={() => onSetCommission(ready.storeCommission)}
+                        testID={`${testID}.setCommission`}
+                      />
+                    </View>
+                  ) : null
+                }
+              >
+                <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
+              </InlineAction>
+              <View style={styles.headTop}>
+                <Text style={styles.month}>
+                  {tpay('pay.board.heading', { month: monthText(ready.month) })}
+                </Text>
+                <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
+              </View>
+            </View>
+          ) : null
+        }
         testID={`${testID}.rows`}
       />
     </AppShell>
@@ -207,12 +211,15 @@ const PayListRow = memo(function PayListRow({
   const asked = row.asked > 0 ? tpay('pay.board.asked', { amount: formatMoney(row.asked) }) : null;
   const amount = can.view ? takeHome(row) : null;
   const paid = can.view && row.paidThisMonth ? tpay('pay.board.paid') : null;
+  // Gone from the store, still listed while their last pay or kasbon is settled.
+  const former = row.former ? tpay('pay.board.former') : null;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={[
         row.person.name,
+        former,
         paid,
         amount === null ? null : `${tpay('pay.board.toPay')} ${formatMoney(amount)}`,
         pay,
@@ -230,21 +237,23 @@ const PayListRow = memo(function PayListRow({
       ]}
     >
       <View style={styles.rowTop}>
-        <ValueText lines={2} style={styles.name}>
-          {row.person.name}
-        </ValueText>
+        {/* Someone who left is marked beside their name; the chip wraps under a long one. */}
+        <View style={styles.nameLine}>
+          <ValueText lines={2} style={styles.name}>
+            {row.person.name}
+          </ValueText>
+          {former === null ? null : (
+            <Chip label={former} icon="former" testID={`${testID}.former`} />
+          )}
+        </View>
         {amount === null ? null : <Amount value={amount} testID={`${testID}.toPay`} />}
       </View>
-      {parts.length === 0 ? null : (
-        <View style={styles.parts}>
-          {parts.map((part) => (
-            <Text key={part} style={styles.details}>
-              {part}
-            </Text>
-          ))}
-        </View>
+      {/* One line of facts, dot between, each kept whole: a narrow row wraps between them. */}
+      {parts.length === 0 && kasbon === null ? null : (
+        <Text style={styles.meta} testID={`${testID}.facts`}>
+          {joinFactsWhole([...parts, ...(kasbon === null ? [] : [kasbon])])}
+        </Text>
       )}
-      {kasbon === null ? null : <Text style={styles.meta}>{kasbon}</Text>}
       {paid === null ? null : (
         <View style={styles.chipRow}>
           <Chip label={paid} icon="check" tone="success" />
@@ -261,12 +270,10 @@ const PayListRow = memo(function PayListRow({
 });
 
 const styles = StyleSheet.create({
-  chipRow: { flexDirection: 'row' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   asked: { ...type.bodySm, color: color.warning, flexShrink: 1 },
   askedRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  parts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   column: { ...type.caption, color: color.textMuted },
-  details: { ...type.bodySm, color: color.textMuted },
   headTop: {
     marginTop: space.md,
     flexDirection: 'row',
@@ -277,7 +284,15 @@ const styles = StyleSheet.create({
   header: { marginBottom: space.md, gap: space.xs },
   meta: { ...type.bodySm, color: color.textMuted },
   month: { ...type.heading, color: color.text, flexShrink: 1 },
-  name: { ...type.bodyBold, color: color.text, flex: 1 },
+  name: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  nameLine: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
   rateAction: { marginRight: -space.sm },
   rateText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   row: {

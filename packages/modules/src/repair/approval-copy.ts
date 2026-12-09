@@ -7,12 +7,7 @@ import { formatMoney } from '@bolusi/i18n';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { tn } from './i18n.js';
-import {
-  CASH_ACCOUNT,
-  isCashOut,
-  MONEY_APPROVAL_KIND,
-  type CashMoveKind,
-} from '../money/constants.js';
+import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, type CashMoveKind } from '../money/constants.js';
 import { CASH_MOVE_LABEL } from '../money/kas.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
@@ -89,7 +84,7 @@ export function describeRepairApproval(
   if (row.kind === MONEY_APPROVAL_KIND.cashOut) {
     const kind = String(input['kind'] ?? '');
     return {
-      title: isCashOut(kind) ? tm(CASH_MOVE_LABEL[kind as CashMoveKind]) : '',
+      title: kind in CASH_MOVE_LABEL ? tm(CASH_MOVE_LABEL[kind as CashMoveKind]) : '',
       amount: formatMoney(Number(input['amount'] ?? 0)),
       notes: [
         ...(places?.from == null ? [] : [places.from]),

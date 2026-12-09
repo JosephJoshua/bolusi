@@ -16,6 +16,7 @@ import {
   paymentCheckedApplier,
   ownerPayoutApplier,
   ownerPayoutVoidedApplier,
+  depositKasbonRecordedApplier,
   paymentVoidedApplier,
   payoutVoidedApplier,
 } from './applier.js';
@@ -177,12 +178,23 @@ const cashCountedV1Fields = {
 };
 export const cashCountedPayloadV1 = z.object(cashCountedV1Fields).strict();
 
+const cashCountedV2Fields = {
+  ...cashCountedV1Fields,
+  firstCounted: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable(),
+};
 /**
  * v2: a blind count checked against the drawer and counted again keeps its first checked figure,
  * so the owner sees both; null for a count made once.
  */
+export const cashCountedPayloadV2 = z.object(cashCountedV2Fields).strict();
+
+/**
+ * v3: a blind count is saved when it is checked against the drawer, so leaving the form never
+ * takes the figure away. The count saved after it (counted again, or the difference explained)
+ * names it in `checkedCount`, and its `firstCounted` is that check's figure where it differs.
+ */
 export const cashCountedPayload = z
-  .object({ ...cashCountedV1Fields, firstCounted: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable() })
+  .object({ ...cashCountedV2Fields, checkedCount: zUuid.nullable() })
   .strict();
 
 const cashAdjustedV1Fields = {
@@ -222,6 +234,14 @@ export const kasbonSettledPayload = z
   })
   .strict();
 
+/** "Catat sebagai kerugian": the deposit it settles, its amount and bank account, and why. */
+export const depositLossRecordedPayload = z
+  .object({ deposit: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .strict();
+
+/** "Jadikan kasbon": the deposit the kasbon recorded under this id settles. */
+export const depositKasbonRecordedPayload = z.object({ deposit: zUuid }).strict();
+
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
 export function createMoneyOperations(
@@ -243,14 +263,16 @@ export function createMoneyOperations(
   function payoutOperations(
     kind: PayoutKind,
     recordType: string,
-    voidType: string,
-    reversal: { readonly record: string; readonly voided: string },
+    reversal: string,
+    /** Its cancel, beside the record's; null for a kind never cancelled (a supplier's refund). */
+    voided: { readonly type: string; readonly reversal: string } | null,
   ): Record<string, OperationDeclaration<MoneyDatabase>> {
     const { permission, voidPermission } = payouts[kind];
     const payload = kind === 'kasbon_settled' ? kasbonSettledPayload : supplierPaidPayload;
-    // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged.
+    // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged, and
+    // a supplier's refund was born at v1 that way.
     const version =
-      kind === 'salary_paid'
+      kind === 'salary_paid' || kind === 'supplier_refunded'
         ? { schemaVersion: 1 }
         : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
     const voidVersion =
@@ -269,22 +291,26 @@ export function createMoneyOperations(
         ...version,
         ...unit,
         payload,
-        reversal: reversal.record,
+        reversal,
         rule: rules.payoutRule(kind),
         permission,
         read: MONEY_PERMISSION.read,
       },
-      [voidType]: {
-        ...voidVersion,
-        ...unit,
-        payload: paymentVoidedPayload,
-        reversal: reversal.voided,
-        apply: payoutVoidedApplier(kind),
-        rule: rules.payoutVoidedRule(kind),
-        permission: voidPermission,
-        read: MONEY_PERMISSION.read,
-        entityType: MONEY_ENTRY_ENTITY,
-      },
+      ...(voided === null
+        ? {}
+        : {
+            [voided.type]: {
+              ...voidVersion,
+              ...unit,
+              payload: paymentVoidedPayload,
+              reversal: voided.reversal,
+              apply: payoutVoidedApplier(kind),
+              rule: rules.payoutVoidedRule(kind),
+              permission: voidPermission,
+              read: MONEY_PERMISSION.read,
+              entityType: MONEY_ENTRY_ENTITY,
+            },
+          }),
     };
   }
   /**
@@ -294,8 +320,9 @@ export function createMoneyOperations(
   function ownerPayoutOperations(
     kind: PayoutKind,
     recordType: string,
-    voidType: string,
-    reversal: { readonly record: string; readonly voided: string },
+    reversal: string,
+    /** Its cancel, beside the record's; null for a kind never cancelled (a supplier's refund). */
+    voided: { readonly type: string; readonly reversal: string } | null,
   ): Record<string, OperationDeclaration<MoneyDatabase>> {
     const { permission, voidPermission } = payouts[kind];
     const unit = entityUnit('part');
@@ -304,24 +331,28 @@ export function createMoneyOperations(
         schemaVersion: 1,
         unit,
         payload: supplierPaidPayload,
-        reversal: reversal.record,
+        reversal,
         apply: ownerPayoutApplier(kind),
         rule: rules.payoutRule(kind, 'owner'),
         permission,
         read: MONEY_PERMISSION.recordAccountMoney,
         entityType: MONEY_OWNER_ENTRY_ENTITY,
       },
-      [voidType]: {
-        schemaVersion: 1,
-        unit,
-        payload: paymentVoidedPayload,
-        reversal: reversal.voided,
-        apply: ownerPayoutVoidedApplier(kind),
-        rule: rules.payoutVoidedRule(kind, 'owner'),
-        permission: voidPermission,
-        read: MONEY_PERMISSION.recordAccountMoney,
-        entityType: MONEY_OWNER_ENTRY_ENTITY,
-      },
+      ...(voided === null
+        ? {}
+        : {
+            [voided.type]: {
+              schemaVersion: 1,
+              unit,
+              payload: paymentVoidedPayload,
+              reversal: voided.reversal,
+              apply: ownerPayoutVoidedApplier(kind),
+              rule: rules.payoutVoidedRule(kind, 'owner'),
+              permission: voidPermission,
+              read: MONEY_PERMISSION.recordAccountMoney,
+              entityType: MONEY_OWNER_ENTRY_ENTITY,
+            },
+          }),
     };
   }
   return {
@@ -385,6 +416,30 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.read,
       entityType: MONEY_ENTRY_ENTITY,
     },
+    [MONEY_OP.depositLossRecorded]: {
+      // A Cocokkan mutasi decision, which an owner also makes visiting another store.
+      anyStore: true,
+      ...entry,
+      schemaVersion: 1,
+      payload: depositLossRecordedPayload,
+      reversal:
+        'Final: the loss stays recorded. A deposit found later is recorded as other income.',
+      rule: rules.depositLossRecordedRule,
+      permission: MONEY_PERMISSION.checkPayments,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.depositKasbonRecorded]: {
+      schemaVersion: 1,
+      // In the kasbon's unit (pay's kasbonFromDeposit): only beside that kasbon's money and record.
+      unit: entityUnit('part'),
+      payload: depositKasbonRecordedPayload,
+      reversal: 'Cancelling the kasbon (pay) opens the deposit again in Cocokkan mutasi.',
+      apply: depositKasbonRecordedApplier,
+      rule: rules.depositKasbonRecordedRule,
+      permission: MONEY_PERMISSION.checkPayments,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_ENTRY_ENTITY,
+    },
     [MONEY_OP.paymentChecked]: {
       anyStore: true,
       schemaVersion: 1,
@@ -443,9 +498,11 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashCounted]: {
       ...entry,
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: cashCountedPayload,
-      payloadByVersion: { 1: cashCountedPayloadV1 },
+      payloadByVersion: { 1: cashCountedPayloadV1, 2: cashCountedPayloadV2 },
+      // An app that keeps a checked count only on screen could hide it, so none is accepted again.
+      minPushVersion: 3,
       reversal: 'Not reversible: the drawer was counted. Count again for a new figure.',
       rule: rules.cashCountedRule,
       permission: MONEY_PERMISSION.countCash,
@@ -463,43 +520,80 @@ export function createMoneyOperations(
     },
     // Money moved for another module's record: who may is that record's own permission, and the
     // rule holds each to exactly its record.
-    ...payoutOperations('supplier_paid', MONEY_OP.supplierPaid, MONEY_OP.supplierPaymentVoided, {
-      record: 'Cancelled with its supplier payment by money.supplier_payment_voided.',
-      voided: 'Not reversible: pay the supplier again if the payment was real.',
-    }),
-    ...payoutOperations('gudang_paid', MONEY_OP.gudangPaid, MONEY_OP.gudangPaymentVoided, {
-      record: 'Cancelled with its Gudang payment by money.gudang_payment_voided.',
-      voided: 'Not reversible: pay the Gudang again if the payment was real.',
-    }),
+    ...payoutOperations(
+      'supplier_paid',
+      MONEY_OP.supplierPaid,
+      'Cancelled with its supplier payment by money.supplier_payment_voided.',
+      {
+        type: MONEY_OP.supplierPaymentVoided,
+        reversal: 'Not reversible: pay the supplier again if the payment was real.',
+      },
+    ),
+    ...payoutOperations(
+      'gudang_paid',
+      MONEY_OP.gudangPaid,
+      'Cancelled with its Gudang payment by money.gudang_payment_voided.',
+      {
+        type: MONEY_OP.gudangPaymentVoided,
+        reversal: 'Not reversible: pay the Gudang again if the payment was real.',
+      },
+    ),
     ...ownerPayoutOperations(
       'supplier_paid',
       MONEY_OP.ownerSupplierPaid,
-      MONEY_OP.ownerSupplierPaymentVoided,
+      'Cancelled with its supplier payment by money.owner_supplier_payment_voided.',
       {
-        record: 'Cancelled with its supplier payment by money.owner_supplier_payment_voided.',
-        voided: 'Not reversible: pay the supplier again if the payment was real.',
+        type: MONEY_OP.ownerSupplierPaymentVoided,
+        reversal: 'Not reversible: pay the supplier again if the payment was real.',
       },
     ),
     ...ownerPayoutOperations(
       'gudang_paid',
       MONEY_OP.ownerGudangPaid,
-      MONEY_OP.ownerGudangPaymentVoided,
+      'Cancelled with its Gudang payment by money.owner_gudang_payment_voided.',
       {
-        record: 'Cancelled with its Gudang payment by money.owner_gudang_payment_voided.',
-        voided: 'Not reversible: pay the Gudang again if the payment was real.',
+        type: MONEY_OP.ownerGudangPaymentVoided,
+        reversal: 'Not reversible: pay the Gudang again if the payment was real.',
       },
     ),
-    ...payoutOperations('kasbon_granted', MONEY_OP.kasbonGranted, MONEY_OP.kasbonGrantedVoided, {
-      record: 'Cancelled with its kasbon by money.kasbon_granted_voided.',
-      voided: 'Not reversible: give the kasbon again if it was real.',
-    }),
-    ...payoutOperations('kasbon_settled', MONEY_OP.kasbonSettled, MONEY_OP.kasbonSettledVoided, {
-      record: 'Cancelled with its repayment by money.kasbon_settled_voided.',
-      voided: 'Not reversible: record the repayment again if it was real.',
-    }),
-    ...payoutOperations('salary_paid', MONEY_OP.salaryPaid, MONEY_OP.salaryPaidVoided, {
-      record: 'Cancelled with its payout by money.salary_paid_voided.',
-      voided: 'Not reversible: pay the month again if the payout was real.',
-    }),
+    ...payoutOperations(
+      'kasbon_granted',
+      MONEY_OP.kasbonGranted,
+      'Cancelled with its kasbon by money.kasbon_granted_voided.',
+      {
+        type: MONEY_OP.kasbonGrantedVoided,
+        reversal: 'Not reversible: give the kasbon again if it was real.',
+      },
+    ),
+    ...payoutOperations(
+      'kasbon_settled',
+      MONEY_OP.kasbonSettled,
+      'Cancelled with its repayment by money.kasbon_settled_voided.',
+      {
+        type: MONEY_OP.kasbonSettledVoided,
+        reversal: 'Not reversible: record the repayment again if it was real.',
+      },
+    ),
+    ...payoutOperations(
+      'salary_paid',
+      MONEY_OP.salaryPaid,
+      'Cancelled with its payout by money.salary_paid_voided.',
+      {
+        type: MONEY_OP.salaryPaidVoided,
+        reversal: 'Not reversible: pay the month again if the payout was real.',
+      },
+    ),
+    ...payoutOperations(
+      'supplier_refunded',
+      MONEY_OP.supplierRefunded,
+      'Not reversible: money came back from the supplier. Pay them again if it was wrong.',
+      null,
+    ),
+    ...ownerPayoutOperations(
+      'supplier_refunded',
+      MONEY_OP.ownerSupplierRefunded,
+      'Not reversible: money came back from the supplier. Pay them again if it was wrong.',
+      null,
+    ),
   };
 }

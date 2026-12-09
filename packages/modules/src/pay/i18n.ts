@@ -74,6 +74,7 @@ export const PAY_KEYS = [
   'pay.board.noKasbon',
   'pay.board.asked',
   'pay.board.askedChip',
+  'pay.board.former',
   'pay.person.salary',
   'pay.person.rate',
   'pay.person.rateValue',

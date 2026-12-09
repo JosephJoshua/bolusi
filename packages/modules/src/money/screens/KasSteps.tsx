@@ -7,7 +7,7 @@
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, formatTime } from '@bolusi/i18n';
 import {
   border,
   color,
@@ -164,9 +164,14 @@ export function CountCashStep({
   chrome,
   onDone,
   onCancel,
+  now,
   testID = 'money.count',
   onRegisterDiscardGuard,
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+}: StepProps & {
+  /** The screen's clock: a check left open today is taken up again. */
+  readonly now: () => number;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
   const {
     runner,
     form,
@@ -179,7 +184,7 @@ export function CountCashStep({
     submit,
     dirty,
     recount,
-  } = useCashCount(onDone);
+  } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
 
   return (
@@ -215,6 +220,12 @@ export function CountCashStep({
             strong
             testID={`${testID}.countedValue`}
           />
+          {/* Saved when it was checked: the figure stays as it was counted then. */}
+          {view.keptAt === null ? null : (
+            <Text style={styles.kept} testID={`${testID}.keptAt`}>
+              {tm('money.count.keptAt', { time: formatTime(view.keptAt) })}
+            </Text>
+          )}
         </View>
       ) : (
         <AmountField
@@ -896,6 +907,7 @@ const styles = StyleSheet.create({
   gap: { marginTop: space.lg },
   textAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   sum: { marginTop: space.lg, gap: space.sm },
+  kept: { ...type.bodySm, color: color.textMuted },
   // When the amount does not fit beside its label (a large font, "Kurang Rp 199.000"), it moves
   // under the label, still at the right edge.
   line: {

@@ -173,7 +173,8 @@ describe('the drawer', () => {
   test('a newer count while the owner reads closes the settle step to the older difference', async () => {
     h = await openRepairScreenHarness(5409);
     await float(h, 100_000);
-    await h.money('countCash', { counted: 95_000 }, h.cashierId);
+    // Each count says why it is short, so neither is a check left open.
+    await h.money('countCash', { counted: 95_000, note: 'Kurang' }, h.cashierId);
     const screen = await mount(h, h.storeOwnerId);
     const countId = (
       (await h.moneyQuery('cashDrawer', {}, h.storeOwnerId)).rows[0] as {
@@ -185,7 +186,7 @@ describe('the drawer', () => {
     await settle();
     expect(screen.all('money.settle.primary')[0]!.props['disabled']).toBe(false);
 
-    await h.money('countCash', { counted: 95_000 }, h.cashierId);
+    await h.money('countCash', { counted: 95_000, note: 'Kurang' }, h.cashierId);
     await settle();
     expect(screen.all('money.settle.primary')[0]!.props['disabled']).toBe(true);
     expect(text(screen, 'money.settle.primaryHint')).toBe(

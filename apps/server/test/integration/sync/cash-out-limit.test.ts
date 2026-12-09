@@ -69,7 +69,8 @@ async function cashier(seed: number): Promise<{ world: ChainWorld; builder: Chai
 function receiptOf(world: ChainWorld, n: number): MediaRef {
   return {
     mediaId: id(0x500 + n),
-    sha256: 'e'.repeat(64),
+    // Each its own photo: one nota on two costs is refused.
+    sha256: n.toString(16).padStart(64, 'e'),
     mime: 'image/jpeg',
     type: 'image',
     sizeBytes: 40_000,
@@ -85,6 +86,7 @@ async function push(
   builder: ChainBuilder,
   moves: [number, object][],
   schemaVersion = 3,
+  proven = true,
 ) {
   const deps = resolveDeps({ forTenant: forTenantOn(db), now: () => NOW });
   const pipeline: OplogPipelineDeps = {
@@ -110,7 +112,11 @@ async function push(
       } as Record<string, unknown>,
     }),
   );
-  return (await processPushBatch(pipeline, await provenIdentity(db, world), ops)).results;
+  // A shared device proves a person's decision only with the session their approval PIN opened.
+  const identity = proven
+    ? await provenIdentity(db, world)
+    : { deviceId: world.deviceId, tenantId: world.tenantId, personSessions: [] };
+  return (await processPushBatch(pipeline, identity, ops)).results;
 }
 
 const refusedAboveLimit = expect.objectContaining({
@@ -118,6 +124,32 @@ const refusedAboveLimit = expect.objectContaining({
   reason: 'money.refusal.cashOutNeedsApproval',
 });
 const accepted = expect.objectContaining({ status: 'accepted' });
+
+test("an owner's cash-out is their decision: a shared device without their PIN is refused, within the limit too", async () => {
+  const { world, builder } = await cashier(7109);
+  await grantRole(db, {
+    tenantId: world.tenantId,
+    userId: world.userId,
+    roleId: id(2),
+    roleName: 'store_owner',
+    permissionIds: [MONEY_PERMISSION.manageAccounts],
+  });
+  const needsPin = expect.objectContaining({
+    status: 'rejected',
+    reason: 'platform.refusal.decisionNeedsPin',
+  });
+  expect(
+    await push(world, builder, [[70, { kind: 'withdrawal', amount: 100_000 }]], 3, false),
+  ).toEqual([needsPin]);
+  // Change money put in is no cash-out.
+  expect(await push(world, builder, [[71, { kind: 'float', amount: 100_000 }]], 3, false)).toEqual([
+    accepted,
+  ]);
+  // Their PIN checked on this device: any amount.
+  expect(await push(world, builder, [[72, { kind: 'withdrawal', amount: 2_000_000 }]])).toEqual([
+    accepted,
+  ]);
+});
 
 test('a counter cash-out above the limit is refused, and one within it accepted', async () => {
   const { world, builder } = await cashier(7101);

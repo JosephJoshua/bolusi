@@ -499,6 +499,23 @@ export async function listSwitcherUsers<DB>(
 }
 
 /**
+ * The people deactivated in this tenant, by name (sorted in JS, as `listSwitcherUsers`): they sign
+ * in nowhere, but what is still owed to or by them (a last salary, kasbon) is settled after they
+ * leave. Their roles stay in the directory, so nothing here says they ever worked at a store; the
+ * reader decides that from its own records.
+ */
+export async function listDeactivatedUsers<DB>(
+  db: Kysely<DB>,
+): Promise<{ id: string; name: string }[]> {
+  const rows = await sql<{ id: string; name: string }>`
+    SELECT id, name FROM users_directory WHERE status = 'deactivated'
+  `.execute(db);
+  return rows.rows
+    .map((r) => ({ id: r.id, name: r.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
  * Who may sign in on this device, as the switcher lists them: the active roster, or on someone's own
  * device (`PERSONAL_USER_META_KEY`) only that person. Names elsewhere still come from the full roster.
  */

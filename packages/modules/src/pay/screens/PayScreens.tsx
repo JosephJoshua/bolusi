@@ -94,10 +94,8 @@ export function PersonPay({
   onClearNotice,
   testID = 'pay.person',
 }: PersonPayProps): React.JSX.Element {
-  const { pay, can, name, waiting, offersKasbon, withdraw, askWithdraw } = usePersonPay(
-    userId,
-    now,
-  );
+  const { pay, can, name, former, setsTerms, waiting, offersKasbon, withdraw, askWithdraw } =
+    usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -206,6 +204,11 @@ export function PersonPay({
     <AppShell
       scrollable
       title={title}
+      titleChip={
+        former ? (
+          <Chip label={tpay('pay.board.former')} icon="former" testID={`${testID}.former`} />
+        ) : undefined
+      }
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       onBack={hideBack ? undefined : onBack}
@@ -264,7 +267,7 @@ export function PersonPay({
             {statement === null ? null : (
               <MonthSummary
                 statement={statement}
-                onTerms={can.manage ? () => onTerms(statement) : undefined}
+                onTerms={setsTerms ? () => onTerms(statement) : undefined}
                 testID={testID}
               />
             )}

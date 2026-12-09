@@ -14,6 +14,8 @@ import {
   adjustCommissionInput,
   giveAdvanceHandler,
   giveAdvanceInput,
+  kasbonFromDepositHandler,
+  kasbonFromDepositInput,
   payMonthHandler,
   payMonthInput,
   repayAdvanceHandler,
@@ -106,6 +108,11 @@ export const payModuleManifest = {
       handler: adjustCommissionHandler,
     },
     giveAdvance: { permission: P.advances, input: giveAdvanceInput, handler: giveAdvanceHandler },
+    kasbonFromDeposit: {
+      permission: P.advances,
+      input: kasbonFromDepositInput,
+      handler: kasbonFromDepositHandler,
+    },
     repayAdvance: {
       permission: P.advances,
       input: repayAdvanceInput,

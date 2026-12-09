@@ -168,6 +168,7 @@ export interface InventoryMovements {
   itemId: string;
   kind: string;
   note: string | null;
+  photoJson: string | null;
   place: Generated<string>;
   qty: number;
   storeId: string;
@@ -776,6 +777,19 @@ export interface PurchasingReceipts {
   voidReason: string | null;
 }
 
+export interface PurchasingRefunds {
+  account: string;
+  amount: number;
+  createdAt: number;
+  createdBy: string;
+  id: string | null;
+  note: string | null;
+  reference: string | null;
+  storeId: string;
+  supplierId: string;
+  tenantId: string;
+}
+
 export interface PurchasingReturnLines {
   itemId: string;
   itemName: string;
@@ -1292,6 +1306,7 @@ export interface DB {
   purchasingPayments: PurchasingPayments;
   purchasingReceiptLines: PurchasingReceiptLines;
   purchasingReceipts: PurchasingReceipts;
+  purchasingRefunds: PurchasingRefunds;
   purchasingReturnLines: PurchasingReturnLines;
   purchasingReturns: PurchasingReturns;
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;

@@ -1159,6 +1159,14 @@
       "ordered": "Dipesan",
       "arrived": "Datang"
     },
+    "intoRusak": {
+      "title": "Masuk Rusak",
+      "value": "{count} rusak",
+      "putBack": "Dikembalikan dari {use}",
+      "setAside": "Disisihkan dari stok",
+      "photo": "Foto sparepart",
+      "photoHint": "Foto sparepart · ketuk untuk memperbesar"
+    },
     "loweredCounts": {
       "title": "Stok berkurang saat dihitung",
       "counted": "Dihitung {counted} dari {expected}",
@@ -1171,7 +1179,8 @@
       "total": "Total nota {amount}, selisih {gap}",
       "date": "Nota tanggal {date}, {days} hari sebelum dicatat",
       "photo": "Foto nota",
-      "photoHint": "Foto nota · ketuk untuk memperbesar"
+      "photoHint": "Foto nota · ketuk untuk memperbesar",
+      "unread": "Nota tidak terbaca"
     },
     "belowList": {
       "title": "Harga di bawah daftar",

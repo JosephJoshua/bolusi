@@ -5,13 +5,18 @@
  * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the
  * foot of the list, so a slip seen later can still be put right.
  */
+import { t } from '@bolusi/i18n';
 import {
   Amount,
   Button,
   ButtonRow,
+  ConfirmSheet,
   EmptyState,
   Icon,
   Rows,
+  SegmentedControl,
+  TextButton,
+  TextInput,
   color,
   space,
   type,
@@ -32,11 +37,16 @@ import { dayStart } from '../kas.js';
 import {
   CHECK_ANSWER_KEY,
   checkLine,
+  settlesAsDeposit,
   useCheckAnswers,
+  useMaySettleDeposits,
   usePaymentChecks,
+  useSettleDeposit,
   type CheckAnswers,
+  type DepositSettlement,
 } from '../payment-checks.js';
-import type { PaymentCheckOutcome } from '../constants.js';
+import { MAX_REASON, type PaymentCheckOutcome } from '../constants.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 
 export interface PaymentChecksStepProps {
@@ -58,6 +68,30 @@ export function PaymentChecksStep({
   const checks = usePaymentChecks(pages, nonce, dayStart(now()));
   // The payment being answered: its buttons wait, the others stay usable.
   const answers = useCheckAnswers();
+  // A deposit found missing being settled by an owner, with the accounts that name its bank.
+  const [settling, setSettling] = useState<{
+    readonly entry: MoneyEntryRow;
+    readonly accounts: readonly PaymentAccountRow[];
+  } | null>(null);
+  const settled = useDoneNote();
+  const maySettle = useMaySettleDeposits();
+
+  if (settling !== null) {
+    return (
+      <SettleDepositStep
+        chrome={chrome}
+        entry={settling.entry}
+        accounts={settling.accounts}
+        onBack={() => setSettling(null)}
+        onDone={(note) => {
+          setSettling(null);
+          settled.say(note);
+          setNonce((n) => n + 1);
+        }}
+        testID={`${testID}.settle`}
+      />
+    );
+  }
 
   return (
     <FlowScreen
@@ -65,8 +99,11 @@ export function PaymentChecksStep({
       title={tm('money.checks.title')}
       onBack={onBack}
       busy={false}
-      notice={answers.note}
-      onClearNotice={answers.clearNote}
+      notice={settled.note ?? answers.note}
+      onClearNotice={() => {
+        settled.say(null);
+        answers.clearNote();
+      }}
       errorCode={answers.errorCode}
       onClearError={answers.clearError}
       testID={testID}
@@ -95,6 +132,11 @@ export function PaymentChecksStep({
                     entry.documentId === null ? null : (customers.get(entry.documentId) ?? null)
                   }
                   answers={answers}
+                  onSettle={
+                    maySettle && settlesAsDeposit(entry)
+                      ? () => setSettling({ entry, accounts })
+                      : undefined
+                  }
                   testID={`${testID}.entry.${entry.id}`}
                 />
               ))}
@@ -157,12 +199,15 @@ function CheckRow({
   accounts,
   customer,
   answers: { answering, answer },
+  onSettle,
   testID,
 }: {
   readonly entry: MoneyEntryRow;
   readonly accounts: readonly PaymentAccountRow[];
   readonly customer: string | null;
   readonly answers: CheckAnswers;
+  /** A deposit found missing: the owner's next step for it. */
+  readonly onSettle?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const line = checkLine(entry, accounts, customer);
@@ -208,7 +253,104 @@ function CheckRow({
           {line.answers.map(answerButton)}
         </View>
       )}
+      {onSettle === undefined ? null : (
+        <View style={styles.settle}>
+          <TextButton
+            label={tm('money.checks.settle.action')}
+            onPress={onSettle}
+            disabled={answering !== null}
+            testID={`${testID}.settle`}
+          />
+        </View>
+      )}
     </View>
+  );
+}
+
+const SETTLE_LABEL = {
+  kasbon: 'money.checks.settle.kasbon',
+  loss: 'money.checks.settle.loss',
+} as const satisfies Record<DepositSettlement, string>;
+
+/**
+ * Selesaikan setoran: a deposit the owner found missing becomes a kasbon for whoever deposited it,
+ * or the store's loss, with why. It asks once more before it is recorded.
+ */
+function SettleDepositStep({
+  chrome,
+  entry,
+  accounts,
+  onBack,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly entry: MoneyEntryRow;
+  readonly accounts: readonly PaymentAccountRow[];
+  readonly onBack: () => void;
+  readonly onDone: (note: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const form = useSettleDeposit(entry, accounts, onDone);
+  const line = checkLine(entry, accounts, null);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tm('money.checks.settle.title')}
+      onBack={onBack}
+      primaryLabel={form.confirm.label}
+      primaryVariant="destructive"
+      onPrimary={form.ask}
+      primaryDisabled={form.gap !== null}
+      primaryHint={form.gap ?? undefined}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      overlay={
+        form.confirming ? (
+          <ConfirmSheet
+            title={form.confirm.title}
+            message={form.confirm.message}
+            confirmLabel={form.confirm.label}
+            onConfirm={form.save}
+            cancelLabel={t('core.action.cancel')}
+            onCancel={form.cancelAsk}
+            testID={`${testID}.confirm`}
+          />
+        ) : null
+      }
+      testID={testID}
+    >
+      <View style={styles.head}>
+        <Text style={styles.title}>{line.title}</Text>
+        <Amount value={entry.amount} size="strong" />
+      </View>
+      <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
+      {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
+      {form.choices.length < 2 ? null : (
+        <View style={styles.field}>
+          <SegmentedControl
+            options={form.choices.map((value) => ({ value, label: tm(SETTLE_LABEL[value]) }))}
+            value={form.choice}
+            onChange={form.setChoice}
+            testID={`${testID}.choice`}
+          />
+        </View>
+      )}
+      <Text style={[styles.fact, styles.field]} testID={`${testID}.hint`}>
+        {form.hint}
+      </Text>
+      <View style={styles.field}>
+        <TextInput
+          label={tm('money.checks.settle.reason')}
+          value={form.reason}
+          onChangeText={form.setReason}
+          multiline
+          maxLength={MAX_REASON}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
   );
 }
 
@@ -224,4 +366,6 @@ const styles = StyleSheet.create({
   answers: { marginTop: space.md },
   answered: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
   more: { marginTop: space.lg },
+  settle: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
+  field: { marginTop: space.lg },
 });
