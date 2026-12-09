@@ -36,6 +36,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'moreThanSent',
   'nothingToCancel',
   'nothingToSettle',
+  // Kiriman tracking (transfers/tracking.ts).
+  'arrivalBeforeSent',
   // Harga kirim (transfers/shipping-price.ts).
   'priceAfterArrival',
   'reasonRequired',

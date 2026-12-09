@@ -41,6 +41,7 @@ export interface TransferState {
   readonly transferNumber: string;
   readonly cancelled: boolean;
   readonly cancelledAt: number | null;
+  readonly sentAt: number;
   readonly sentBy: string;
   readonly lines: readonly TransferLineState[];
   readonly stage: TransferStage;
@@ -119,7 +120,7 @@ export async function loadTransferStates(
   if (transferIds.length === 0) return out;
   const transfers = await db
     .selectFrom('inventoryTransfers')
-    .select(['id', 'storeId', 'toStoreId', 'transferNumber', 'cancelledAt', 'sentBy'])
+    .select(['id', 'storeId', 'toStoreId', 'transferNumber', 'cancelledAt', 'sentAt', 'sentBy'])
     .where('tenantId', '=', tenantId)
     .where('id', 'in', transferIds)
     .execute();
@@ -197,6 +198,7 @@ export async function loadTransferStates(
     out.set(transfer.id, {
       id: transfer.id,
       fromStoreId: transfer.storeId,
+      sentAt: Number(transfer.sentAt),
       toStoreId: transfer.toStoreId,
       transferNumber: transfer.transferNumber,
       cancelled,

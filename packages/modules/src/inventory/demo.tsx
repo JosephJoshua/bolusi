@@ -432,7 +432,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     );
     const suggested = suggestedMinimum(used);
     const set = minimums.get(itemId) ?? null;
-    return { used, suggested, set, minimum: set ?? suggested };
+    return {
+      used,
+      suggested,
+      set,
+      minimum: set ?? suggested,
+      onTheWay: transfers.onTheWay(itemId),
+    };
   };
 
   // The day's first count found one Redmi Note 10 screen fewer than recorded: the server flags it.
@@ -539,8 +545,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       .filter(({ row: r }) => filter !== 'belowZero' || r.onHand < 0)
       .filter(({ row: r }) => {
         if (filter !== 'low') return true;
-        const { minimum } = minimumOf(r.id, Number(input['usedSince'] ?? 0));
-        return minimum > 0 && r.onHand < minimum;
+        const { minimum, onTheWay } = minimumOf(r.id, Number(input['usedSince'] ?? 0));
+        return minimum > 0 && r.onHand + onTheWay < minimum;
       })
       .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0);
     // The same typo-tolerant search the app runs, best match first.

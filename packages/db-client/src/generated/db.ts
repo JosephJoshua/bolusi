@@ -304,6 +304,17 @@ export interface InventoryTransferSettlements {
   userId: string;
 }
 
+export interface InventoryTransferTracking {
+  boxes: number | null;
+  carrier: string | null;
+  expectedOn: number | null;
+  resi: string | null;
+  tenantId: string;
+  transferId: string | null;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface MediaItems {
   attachedToOperationId: string | null;
   byteSize: number;
@@ -1152,6 +1163,7 @@ export interface DB {
   inventoryTransfers: InventoryTransfers;
   inventoryTransferSettlementLines: InventoryTransferSettlementLines;
   inventoryTransferSettlements: InventoryTransferSettlements;
+  inventoryTransferTracking: InventoryTransferTracking;
   mediaItems: MediaItems;
   metaKv: MetaKv;
   migrations: Migrations;

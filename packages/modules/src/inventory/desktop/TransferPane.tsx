@@ -8,6 +8,8 @@ import {
   Button,
   Chip,
   ConfirmDialog,
+  Fact,
+  FactGrid,
   IconButton,
   Menu,
   Section,
@@ -22,7 +24,7 @@ import { useDoneNote } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import { TRANSFER_STAGE_CHIP, otherStoreText } from '../transfers/form.js';
+import { otherStoreText } from '../transfers/form.js';
 import type { TransferDetailRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import {
@@ -38,6 +40,8 @@ import {
 import { STAGE_ICON } from './stage.js';
 import { ReceiveTransferDialog, SettleDialog, VoidArrivalDialog } from './transfer-dialogs.js';
 import { LinePrice, LinePriceDialog, ShippingTotal } from './ShippingPrices.js';
+import { TrackingDialog } from './TrackingDialog.js';
+import { canTrack, lateHint, trackingFacts, transferChip } from '../transfers/tracking-forms.js';
 import {
   canPriceLine,
   useLinePrices,
@@ -53,7 +57,7 @@ export interface TransferPaneProps {
   readonly onClearNotice: () => void;
 }
 
-type Task = 'none' | 'receive' | 'settle' | 'cancel' | 'voidArrival' | 'linePrice';
+type Task = 'none' | 'receive' | 'settle' | 'cancel' | 'voidArrival' | 'linePrice' | 'tracking';
 
 export function TransferPane({
   transferId,
@@ -142,7 +146,7 @@ export function TransferPane({
   function renderHeader(row: TransferDetailRow): React.JSX.Element {
     const { primary } = transferLead(row, runtime);
     const more = transferMoreMoves(row, runtime);
-    const chip = TRANSFER_STAGE_CHIP[row.stage];
+    const chip = transferChip(row, runtime.now?.() ?? Date.now());
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
@@ -185,11 +189,7 @@ export function TransferPane({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span data-testid={`${testId}.stage`}>
-              <Chip
-                label={ti(`inventory.transfer.stage.${row.stage}`)}
-                icon={STAGE_ICON[chip.icon]}
-                tone={chip.tone}
-              />
+              <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
             </span>
             <span className="text-small text-text-muted">{sentLine(row)}</span>
           </div>
@@ -214,18 +214,62 @@ export function TransferPane({
   function renderBody(row: TransferDetailRow): React.JSX.Element {
     const { steps, settleQuietly } = transferLead(row, runtime);
     const warning = overWarning(row);
+    const late = lateHint(row, runtime.now?.() ?? Date.now());
     const history = transferHistory(row);
+    const facts = trackingFacts(row);
+    const tracks = canTrack(row, runtime);
     return (
       <>
-        {warning === null ? null : (
+        {warning !== null ? (
           <div data-testid={`${testId}.hint`}>
             <Banner tone="warning" message={ti(warning)} />
           </div>
-        )}
+        ) : late !== null ? (
+          <div data-testid={`${testId}.lateHint`}>
+            <Banner tone="warning" message={late} />
+          </div>
+        ) : null}
         {row.note === null ? null : (
           <p className="text-body text-text" data-testid={`${testId}.note`}>
             {row.note}
           </p>
+        )}
+
+        {facts.length === 0 && !tracks ? null : (
+          <Section
+            title={ti('inventory.tracking.section')}
+            action={
+              tracks ? (
+                <Button
+                  label={ti(
+                    facts.length === 0 ? 'inventory.tracking.add' : 'inventory.tracking.edit',
+                  )}
+                  variant="text"
+                  size="sm"
+                  className="-my-1"
+                  onClick={() => setTask('tracking')}
+                  disabled={runner.busy}
+                  data-testid={`${testId}.track`}
+                />
+              ) : undefined
+            }
+            testId={`${testId}.tracking`}
+          >
+            {facts.length === 0 ? (
+              <p className="text-small text-text-muted">{ti('inventory.tracking.empty')}</p>
+            ) : (
+              <FactGrid>
+                {facts.map((fact) => (
+                  <Fact
+                    key={fact.key}
+                    label={fact.label}
+                    value={fact.value}
+                    testId={`${testId}.tracking.${fact.key}`}
+                  />
+                ))}
+              </FactGrid>
+            )}
+          </Section>
         )}
 
         <Section
@@ -324,6 +368,18 @@ export function TransferPane({
     switch (task) {
       case 'none':
         return null;
+      case 'tracking':
+        return (
+          <TrackingDialog
+            transfer={row}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setReloadNonce((n) => n + 1);
+              setDone('inventory.tracking.saved');
+            }}
+          />
+        );
       case 'linePrice':
         return pricing === null ? null : (
           <LinePriceDialog

@@ -30,6 +30,7 @@ import {
   type StockSourceKind,
 } from './constants.js';
 import { costOnUse, openingCount } from './cost.js';
+import { loadTransferStates } from './transfers/state.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
@@ -371,7 +372,50 @@ function onlyParts(query: ItemQuery): ItemQuery {
   );
 }
 
-function filtered(qctx: Qctx, input: z.output<typeof itemsNarrowing>): ItemQuery {
+/**
+ * What is on its way to this store, by part: sent to it on Kiriman still in transit, less what
+ * already arrived or was settled. It counts against Hampir habis: the part is coming.
+ */
+export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>> {
+  const heads = await qctx.db
+    .selectFrom('inventoryTransfers')
+    .select('id')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('toStoreId', '=', qctx.storeId)
+    .where('cancelledAt', 'is', null)
+    .execute();
+  const states = await loadTransferStates(
+    qctx.db,
+    qctx.tenantId,
+    heads.map((row) => row.id),
+  );
+  const out = new Map<string, number>();
+  for (const state of states.values()) {
+    if (state.stage !== 'sent' && state.stage !== 'partial') continue;
+    for (const line of state.lines) {
+      if (line.missing > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + line.missing);
+    }
+  }
+  return out;
+}
+
+/** `onTheWay` of the row's part (`p`), in SQL: few parts are ever on their way at once. */
+function onTheWayOf(coming: ReadonlyMap<string, number>) {
+  if (coming.size === 0) return sql<number>`0`;
+  const cases = [...coming].map(([itemId, qty]) => sql`when ${itemId} then ${qty}`);
+  return sql<number>`(case ${sql.ref('p.id')} ${sql.join(cases, sql` `)} else 0 end)`;
+}
+
+/** The narrowing's query, with what is on its way read first when the low filter needs it. */
+async function filteredFor(qctx: Qctx, input: z.output<typeof itemsNarrowing>): Promise<ItemQuery> {
+  return filtered(qctx, input, input.filter === 'low' ? await onTheWay(qctx) : new Map());
+}
+
+function filtered(
+  qctx: Qctx,
+  input: z.output<typeof itemsNarrowing>,
+  coming: ReadonlyMap<string, number>,
+): ItemQuery {
   let query = partsWithStock(qctx);
   query =
     input.filter === 'archived'
@@ -382,8 +426,9 @@ function filtered(qctx: Qctx, input: z.output<typeof itemsNarrowing>): ItemQuery
   if (input.filter === 'low' && input.usedSince !== null) {
     const minimum = minimumOf(qctx, input.usedSince);
     // A part with no minimum never runs low, however far below zero it is (Stok minus says that).
+    // What is on its way here counts as if it were in.
     query = query.where(
-      sql<boolean>`${minimum} > 0 and coalesce(${sql.ref('s.onHand')}, 0) < ${minimum}`,
+      sql<boolean>`${minimum} > 0 and coalesce(${sql.ref('s.onHand')}, 0) + ${onTheWayOf(coming)} < ${minimum}`,
     );
   }
   if (input.filter === 'outOfStock') {
@@ -460,7 +505,7 @@ async function rankedParts(
 ): Promise<ItemRow[]> {
   const index = await searchIndexFor(qctx, itemSearchSource);
   const synonyms = await shopSynonyms(qctx);
-  const query = filtered(qctx, input);
+  const query = await filteredFor(qctx, input);
   let window = Math.min(wanted, MAX_SEARCH_WINDOW);
   for (;;) {
     const ids = index.search(input.text, window, synonyms).map((hit) => hit.id);
@@ -501,7 +546,9 @@ export async function listItemsHandler(
     'name' | 'stock',
     'asc' | 'desc',
   ];
-  const rows = await filtered(qctx, input)
+  const rows = await (
+    await filteredFor(qctx, input)
+  )
     .orderBy(
       column === 'name' ? sql`lower(p.name)` : sql`coalesce(${sql.ref('s.onHand')}, 0)`,
       direction,
@@ -536,7 +583,7 @@ export async function countItemsHandler(
     return { rows: [{ count: ranked.length }], nextCursor: null };
   }
   const row = await qctx.db
-    .selectFrom(filtered(qctx, input).as('f'))
+    .selectFrom((await filteredFor(qctx, input)).as('f'))
     .select((eb) => eb.fn.countAll<number | string>().as('count'))
     .executeTakeFirst();
   return { rows: [{ count: Number(row?.count ?? 0) }], nextCursor: null };
@@ -754,6 +801,8 @@ export interface ItemMinimumRow {
   readonly set: number | null;
   /** The one that counts: the owner's, else the suggested. Below it the part runs low. */
   readonly minimum: number;
+  /** On its way here on Kiriman still in transit: it counts as if it were in. */
+  readonly onTheWay: number;
 }
 
 /** A part's minimum stock in this store, and where it comes from. */
@@ -772,7 +821,15 @@ export async function itemMinimumHandler(
   const set = row.set === null || row.set === undefined ? null : Number(row.set);
   const suggested = Number(row.suggested);
   return {
-    rows: [{ used: Math.max(0, Number(row.used ?? 0)), suggested, set, minimum: set ?? suggested }],
+    rows: [
+      {
+        used: Math.max(0, Number(row.used ?? 0)),
+        suggested,
+        set,
+        minimum: set ?? suggested,
+        onTheWay: (await onTheWay(qctx)).get(input.itemId) ?? 0,
+      },
+    ],
     nextCursor: null,
   };
 }

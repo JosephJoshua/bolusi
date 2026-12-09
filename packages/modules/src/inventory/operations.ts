@@ -66,6 +66,7 @@ import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
 import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
+import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
@@ -392,6 +393,7 @@ export function inventoryOperations(
     },
     ...TRANSFER_OPERATIONS,
     ...SHIPPING_PRICE_OPERATIONS,
+    ...TRACKING_OPERATIONS,
     ...OPNAME_OPERATIONS,
     [INVENTORY_OP.stockCosted]: {
       schemaVersion: 1,

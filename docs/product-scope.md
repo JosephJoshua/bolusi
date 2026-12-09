@@ -729,13 +729,18 @@ Agreed with the owner on 2026-12-09.
   plus the markup) and the receiving store cannot change it. Markups and line
   prices sync only to Gudang devices of people who read costs; setting them is
   owner-only and refused outside a Gudang (op-level `places`).
+- **Built (Kiriman tracking):** the sending store notes the carrier, resi,
+  boxes and an expected arrival (Belum tahu, 3/7/14 days, or a typed number; the
+  server refuses a day before it was sent). Both stores see it. A Kiriman still
+  on its way after that day reads "Terlambat N hari" on both sides and is listed
+  under "Kiriman terlambat" in Perlu dicek; parts on their way count against
+  Hampir habis at the receiving store.
 - **Agreed, being built:** each store runs a
   balance with the Gudang, settled by an owner's "Bayar ke Gudang". Permintaan
   barang from Hampir habis to the Gudang or another store, which the sender
   turns into a Kiriman (partly, if need be); nothing moves until it is sent.
   "Pesan ke supplier" turns the low list into order drafts by each part's last
-  supplier. Kiriman tracking (carrier, resi, boxes, expected arrival; a late one
-  goes to Perlu dicek; parts on the way count against Hampir habis). Barcode
+  supplier. Barcode
   labels printed only at the Gudang on one 40×30 mm thermal label printer;
   factory barcodes scan as they are.
 

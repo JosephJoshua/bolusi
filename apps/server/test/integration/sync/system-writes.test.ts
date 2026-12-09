@@ -515,3 +515,50 @@ test('an owner’s price on a Gudang Kiriman line stands over the markup, until 
     }),
   ]);
 });
+
+test('the sender notes how a Kiriman travels; the receiving store sees it but cannot change it', async () => {
+  const tracked = (transfer: string): OpSpec[] => [
+    {
+      type: 'inventory.transfer_tracked',
+      entityType: 'inventory_transfer_tracking',
+      entityId: transfer,
+      timestamp: T0 + 4,
+      payload: {
+        toStoreId: id(0xb0),
+        carrier: 'JNE Cargo',
+        resi: 'JNE0098812345',
+        boxes: 2,
+        expectedOn: Date.UTC(2026, 11, 15) - 9 * 3_600_000,
+      },
+    },
+  ];
+  const { s, transfer, pushB } = await kiriman(7506, { before: tracked });
+  const rows = await db
+    .selectFrom('inventoryTransferTracking')
+    .select(['transferId', 'carrier', 'resi', 'boxes'])
+    .execute();
+  expect(rows).toEqual([
+    { transferId: transfer, carrier: 'JNE Cargo', resi: 'JNE0098812345', boxes: 2 },
+  ]);
+  // Only the store that sent it notes it.
+  const [spec] = tracked(transfer);
+  const fromB = await pushB({
+    ...spec!,
+    timestamp: T0 + 2_000,
+    payload: { ...(spec!.payload as object), toStoreId: s.pc.storeId },
+  });
+  expect(fromB).toEqual(
+    expect.objectContaining({ status: 'rejected', reason: 'inventory.refusal.transferNotFound' }),
+  );
+  // Nor does it expect it before the day it went.
+  const early = await s.tryPc([
+    {
+      ...spec!,
+      timestamp: T0 + 3_000,
+      payload: { ...(spec!.payload as object), expectedOn: Date.UTC(2020, 0, 1) - 9 * 3_600_000 },
+    },
+  ]);
+  expect(early).toEqual([
+    expect.objectContaining({ status: 'rejected', reason: 'inventory.refusal.arrivalBeforeSent' }),
+  ]);
+});

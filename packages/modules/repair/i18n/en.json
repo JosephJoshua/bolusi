@@ -1185,7 +1185,8 @@
       "value": "{count} over",
       "arrived": "{received} came of {ordered}",
       "open": "Open order"
-    }
+    },
+    "transfersLate": "Late transfers"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",

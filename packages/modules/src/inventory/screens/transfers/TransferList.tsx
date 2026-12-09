@@ -26,7 +26,6 @@ import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
 import {
-  TRANSFER_STAGE_CHIP,
   otherStoreId,
   otherStoreText,
   transferSearch,
@@ -34,6 +33,7 @@ import {
 } from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
 import { useStores } from '../../transfers/stores.js';
+import { transferChip } from '../../transfers/tracking-forms.js';
 
 export interface TransferListProps {
   readonly chrome: ScreenChrome;
@@ -293,14 +293,14 @@ const TransferListRow = memo(function TransferListRow({
   onOpen,
   testID,
 }: TransferListRowProps): React.JSX.Element {
-  const stage = TRANSFER_STAGE_CHIP[row.stage];
-  const stageLabel = ti(`inventory.transfer.stage.${row.stage}`);
+  const runtime = useInventoryRuntime();
+  const chip = transferChip(row, runtime.now?.() ?? Date.now());
   const store = otherStoreText(row, stores);
   const meta = `${row.transferNumber} · ${formatDate(row.sentAt)}`;
   return (
     <RecordRow
       title={store}
-      chip={{ label: stageLabel, icon: stage.icon, tone: stage.tone }}
+      chip={{ label: chip.label, icon: chip.icon, tone: chip.tone }}
       details={ti('inventory.transfer.list.parts', { count: row.lineCount })}
       progress={{
         done: row.arrivedQty,

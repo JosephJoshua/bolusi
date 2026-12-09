@@ -14,6 +14,8 @@ import {
   Chip,
   Columns,
   ConfirmSheet,
+  Fact,
+  FactGrid,
   TextButton,
   Timeline,
   color,
@@ -36,7 +38,7 @@ import {
 } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import { TRANSFER_STAGE_CHIP, otherStoreText } from '../../transfers/form.js';
+import { otherStoreText } from '../../transfers/form.js';
 import type { TransferArrivalRow, TransferDetailRow } from '../../transfers/queries.js';
 import type { TransferLineState } from '../../transfers/state.js';
 import {
@@ -56,6 +58,7 @@ import {
 } from '../../transfers/shipping-price-forms.js';
 import type { ShippingPriceRow } from '../../transfers/shipping-price-queries.js';
 import { LinePrice, LinePriceSheet, ShippingTotal } from './ShippingPrices.js';
+import { canTrack, lateHint, trackingFacts, transferChip } from '../../transfers/tracking-forms.js';
 
 export interface TransferDetailProps {
   readonly transferId: string;
@@ -65,6 +68,8 @@ export interface TransferDetailProps {
   readonly onSettle: (transfer: TransferDetailRow) => void;
   /** Void the newest arrival here that still stands, recorded by mistake (owners). */
   readonly onVoidArrival: (transfer: TransferDetailRow, arrival: TransferArrivalRow) => void;
+  /** Note how it travels (the sender). */
+  readonly onTrack: (transfer: TransferDetailRow) => void;
   /** What the last step did ("Sparepart dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -80,6 +85,7 @@ export function TransferDetail({
   onReceive,
   onSettle,
   onVoidArrival,
+  onTrack,
   notice,
   onClearNotice,
   hideBack = false,
@@ -100,6 +106,7 @@ export function TransferDetail({
     `transfer:${transferId}:${String(reloadNonce)}`,
   );
   const transfer = query.status === 'ready' ? query.data : undefined;
+  const now = (): number => runtime.now?.() ?? Date.now();
   const prices = useLinePrices(transfer, shippingAccess, reloadNonce);
   const lead = transfer === undefined ? null : transferLead(transfer, runtime);
   const steps = lead?.steps ?? [];
@@ -147,13 +154,19 @@ export function TransferDetail({
         ) : undefined
       }
       pageBanner={
-        transfer === undefined || overWarning(transfer) === null ? undefined : (
+        transfer === undefined ? undefined : overWarning(transfer) !== null ? (
           <Banner
             variant="warning"
             message={ti(overWarning(transfer)!)}
             testID={`${testID}.overHint`}
           />
-        )
+        ) : lateHint(transfer, now()) !== null ? (
+          <Banner
+            variant="warning"
+            message={lateHint(transfer, now())!}
+            testID={`${testID}.lateHint`}
+          />
+        ) : undefined
       }
       bottomAction={
         transfer === undefined || (primary === null && more.length === 0) ? undefined : (
@@ -241,8 +254,45 @@ export function TransferDetail({
     </AppShell>
   );
 
+  function renderTracking(row: TransferDetailRow): React.JSX.Element | null {
+    const facts = trackingFacts(row);
+    const tracks = canTrack(row, runtime);
+    if (facts.length === 0 && !tracks) return null;
+    return (
+      <Section
+        title={ti('inventory.tracking.section')}
+        action={
+          tracks ? (
+            <TextButton
+              label={ti(facts.length === 0 ? 'inventory.tracking.add' : 'inventory.tracking.edit')}
+              onPress={() => onTrack(row)}
+              disabled={runner.busy}
+              testID={`${testID}.track`}
+            />
+          ) : undefined
+        }
+        testID={`${testID}.tracking`}
+      >
+        {facts.length === 0 ? (
+          <Text style={styles.meta}>{ti('inventory.tracking.empty')}</Text>
+        ) : (
+          <FactGrid>
+            {facts.map((fact) => (
+              <Fact
+                key={fact.key}
+                label={fact.label}
+                value={fact.value}
+                testID={`${testID}.tracking.${fact.key}`}
+              />
+            ))}
+          </FactGrid>
+        )}
+      </Section>
+    );
+  }
+
   function renderTransfer(row: TransferDetailRow): React.JSX.Element {
-    const stage = TRANSFER_STAGE_CHIP[row.stage];
+    const stage = transferChip(row, now());
     const history = transferHistory(row);
     return (
       <View testID={`${testID}.content`}>
@@ -254,7 +304,7 @@ export function TransferDetail({
                 <View style={styles.summaryTop}>
                   <Text style={styles.number}>{row.transferNumber}</Text>
                   <Chip
-                    label={ti(`inventory.transfer.stage.${row.stage}`)}
+                    label={stage.label}
                     icon={stage.icon}
                     tone={stage.tone}
                     testID={`${testID}.stage`}
@@ -263,6 +313,8 @@ export function TransferDetail({
                 <Text style={styles.meta}>{sentLine(row)}</Text>
                 {row.note === null ? null : <Text style={styles.note}>{row.note}</Text>}
               </Card>
+
+              {renderTracking(row)}
 
               <Section
                 title={ti('inventory.transfer.detail.lines')}

@@ -1,6 +1,7 @@
 // Transfers for the browser preview, inside the inventory demo: a few sent from this store and one
 // on its way here, kept in memory. Where each part is comes from the same `lineState`, stage and
 // actions the real fold uses, so the screens read and offer what they would on a device.
+import { storeDayBounds } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
 import type { MovementKind, SettlementOutcome } from '../constants.js';
@@ -39,6 +40,13 @@ interface DemoTransfer {
   readonly sentAt: number;
   readonly sentBy: Who;
   cancelled: { at: number; by: Who } | null;
+  /** How it travels, as its sender noted it. */
+  tracking?: {
+    carrier: string | null;
+    resi: string | null;
+    boxes: number | null;
+    expectedOn: number | null;
+  };
   readonly lines: DemoLine[];
   readonly arrivals: {
     id: string;
@@ -173,6 +181,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       sentAt: t.sentAt,
       sentBy: t.sentBy.userId,
       sentByName: t.sentBy.name,
+      expectedOn: t.tracking?.expectedOn ?? null,
     };
   };
 
@@ -184,6 +193,9 @@ export function demoTransfers(options: DemoTransfersOptions) {
     return {
       ...toRow(t),
       note: t.note,
+      carrier: t.tracking?.carrier ?? null,
+      resi: t.tracking?.resi ?? null,
+      boxes: t.tracking?.boxes ?? null,
       cancelledAt: t.cancelled?.at ?? null,
       cancelledByName: t.cancelled?.by.name ?? null,
       cancelReason: null,
@@ -234,9 +246,16 @@ export function demoTransfers(options: DemoTransfersOptions) {
     from: DEMO_OTHER_STORES[0].id,
     to: DEMO_STORE_ID,
     note: 'Titipan untuk servisan Pak Daniel.',
-    sentAt: now - 2 * hour,
+    sentAt: now - 4 * 24 * hour,
     sentBy: OTHER_STORE_STAFF,
     cancelled: null,
+    // Due yesterday and still on its way: late.
+    tracking: {
+      carrier: 'Lion Parcel',
+      resi: 'LP2612090418',
+      boxes: 1,
+      expectedOn: storeDayBounds(now).start - 24 * hour,
+    },
     lines: [
       { itemId: lcd, name: item(lcd).name, qty: 2, sent: 2 },
       { itemId: connector, name: item(connector).name, qty: 5, sent: 5 },
@@ -244,8 +263,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
     arrivals: [],
     settlements: [],
   });
-  // To Jayapura this morning: still on its way.
-  send(
+  // To Jayapura this morning: still on its way, by sea cargo within the week.
+  const onItsWay = send(
     DEMO_OTHER_STORES[1].id,
     [
       { itemId: lcd, qty: 2 },
@@ -255,6 +274,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
     now - 3 * hour,
     owner,
   );
+  onItsWay.tracking = {
+    carrier: 'JNE Cargo',
+    resi: 'JNE0098812345',
+    boxes: 2,
+    expectedOn: storeDayBounds(now).start + 7 * 24 * hour,
+  };
   // To Jayapura: one battery has not arrived, for the owner to settle.
   const partial = send(
     DEMO_OTHER_STORES[1].id,
@@ -276,6 +301,13 @@ export function demoTransfers(options: DemoTransfersOptions) {
       { itemId: glass, qty: 4 },
     ],
   });
+  // Due the day it went, and one battery still out: late at the sender too.
+  partial.tracking = {
+    carrier: 'Kapal Pelni',
+    resi: null,
+    boxes: 1,
+    expectedOn: storeDayBounds(now - 26 * hour).start,
+  };
   // To Manokwari: taken back as never arrived, then counted in there after all.
   const over = send(
     DEMO_OTHER_STORES[0].id,
@@ -456,11 +488,40 @@ export function demoTransfers(options: DemoTransfersOptions) {
       }
       return { transferId: t.id };
     },
+    trackTransfer: (input) => {
+      require(allow.transfer);
+      const t = find(input['transferId']);
+      if (t.from !== DEMO_STORE_ID || t.cancelled !== null) {
+        throw invalid('transferId', 'not sent from this store');
+      }
+      const text = (key: string): string | null => {
+        const value = input[key];
+        return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+      };
+      t.tracking = {
+        carrier: text('carrier'),
+        resi: text('resi'),
+        boxes: typeof input['boxes'] === 'number' ? input['boxes'] : null,
+        expectedOn: typeof input['expectedOn'] === 'number' ? input['expectedOn'] : null,
+      };
+      return { transferId: t.id };
+    },
   };
+
+  /** What is on its way here of a part, as `onTheWay` counts it on a device. */
+  const onTheWay = (itemId: string): number =>
+    transfers
+      .filter((t) => t.to === DEMO_STORE_ID)
+      .map(states)
+      .filter((state) => state.stage === 'sent' || state.stage === 'partial')
+      .flatMap((state) => state.lines)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.missing, 0);
 
   return {
     queries,
     commands,
+    onTheWay,
     otherStores: () => Promise.resolve(DEMO_OTHER_STORES),
   };
 }

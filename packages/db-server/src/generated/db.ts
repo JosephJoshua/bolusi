@@ -483,6 +483,17 @@ export interface InventoryTransferSettlements {
   userId: string;
 }
 
+export interface InventoryTransferTracking {
+  boxes: number | null;
+  carrier: string | null;
+  expectedOn: Int8 | null;
+  resi: string | null;
+  tenantId: string;
+  transferId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface Media {
   attachedOperationId: string | null;
   byteSize: Int8;
@@ -1458,6 +1469,7 @@ export interface DB {
   inventoryTransfers: InventoryTransfers;
   inventoryTransferSettlementLines: InventoryTransferSettlementLines;
   inventoryTransferSettlements: InventoryTransferSettlements;
+  inventoryTransferTracking: InventoryTransferTracking;
   media: Media;
   mediaChunks: MediaChunks;
   mediaReads: MediaReads;

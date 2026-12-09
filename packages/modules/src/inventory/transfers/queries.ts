@@ -34,6 +34,8 @@ export interface TransferRow {
   readonly sentAt: number;
   readonly sentBy: string;
   readonly sentByName: string | null;
+  /** The store day its sender said it should arrive by; null when not said. */
+  readonly expectedOn: number | null;
 }
 
 export interface TransferArrivalRow {
@@ -69,6 +71,10 @@ export interface TransferSettlementRow {
 
 export interface TransferDetailRow extends TransferRow {
   readonly note: string | null;
+  /** How it travels, as its sender noted it; each null when not noted. */
+  readonly carrier: string | null;
+  readonly resi: string | null;
+  readonly boxes: number | null;
   readonly cancelledAt: number | null;
   readonly cancelledByName: string | null;
   readonly cancelReason: string | null;
@@ -84,6 +90,7 @@ function toRow(
   storeId: string,
   sentAt: number,
   names: ReadonlyMap<string, string>,
+  expectedOn: number | null,
 ): TransferRow {
   return {
     id: state.id,
@@ -99,7 +106,36 @@ function toRow(
     sentAt,
     sentBy: state.sentBy,
     sentByName: names.get(state.sentBy) ?? null,
+    expectedOn,
   };
+}
+
+async function loadTracking(qctx: Qctx, transferIds: readonly string[]) {
+  if (transferIds.length === 0) return new Map<string, TrackingRow>();
+  const rows = await qctx.db
+    .selectFrom('inventoryTransferTracking')
+    .select(['transferId', 'carrier', 'resi', 'boxes', 'expectedOn'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('transferId', 'in', transferIds)
+    .execute();
+  return new Map(
+    rows.map((row) => [
+      row.transferId,
+      {
+        carrier: row.carrier,
+        resi: row.resi,
+        boxes: row.boxes === null ? null : Number(row.boxes),
+        expectedOn: row.expectedOn === null ? null : Number(row.expectedOn),
+      },
+    ]),
+  );
+}
+
+interface TrackingRow {
+  readonly carrier: string | null;
+  readonly resi: string | null;
+  readonly boxes: number | null;
+  readonly expectedOn: number | null;
 }
 
 // ── listTransfers ──────────────────────────────────────────────────────────────────────────────
@@ -148,12 +184,22 @@ export async function listTransfersHandler(
     qctx.db,
     [...states.values()].map((state) => state.sentBy),
   );
+  const tracking = await loadTracking(
+    qctx,
+    heads.map((row) => row.id),
+  );
   const rows = heads
     .map((head) => {
       const state = states.get(head.id);
       return state === undefined
         ? undefined
-        : toRow(state, qctx.storeId ?? '', Number(head.sentAt), names);
+        : toRow(
+            state,
+            qctx.storeId ?? '',
+            Number(head.sentAt),
+            names,
+            tracking.get(head.id)?.expectedOn ?? null,
+          );
     })
     .filter((row): row is TransferRow => row !== undefined)
     .filter((row) => input.filter === 'all' || OPEN_STAGES.includes(row.stage))
@@ -225,9 +271,13 @@ export async function getTransferHandler(
     ),
     ...settlements.map((row) => row.userId),
   ]);
+  const tracking = (await loadTracking(qctx, [head.id])).get(head.id);
   const row: TransferDetailRow = {
-    ...toRow(state, qctx.storeId ?? '', Number(head.sentAt), names),
+    ...toRow(state, qctx.storeId ?? '', Number(head.sentAt), names, tracking?.expectedOn ?? null),
     note: head.note,
+    carrier: tracking?.carrier ?? null,
+    resi: tracking?.resi ?? null,
+    boxes: tracking?.boxes ?? null,
     cancelledAt: head.cancelledAt === null ? null : Number(head.cancelledAt),
     cancelledByName: head.cancelledBy === null ? null : (names.get(head.cancelledBy) ?? null),
     cancelReason: head.cancelReason,

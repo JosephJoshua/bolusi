@@ -30,7 +30,8 @@
     "transferArrivalVoided": "Transfer arrival voided",
     "receiptReversed": "Voided receipt taken out of stock",
     "markupSet": "Shipping price markup changed",
-    "transferPriced": "Shipping price changed"
+    "transferPriced": "Shipping price changed",
+    "transferTracked": "Shipping info changed"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -78,7 +79,8 @@
     "notReversed": "The parts from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided.",
     "priceAfterArrival": "The shipping price can no longer change: this part has already arrived.",
-    "costFromSender": "This part is priced by the store that sent it."
+    "costFromSender": "This part is priced by the store that sent it.",
+    "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent."
   },
   "list": {
     "title": "Items",
@@ -989,5 +991,29 @@
     "save": "Save",
     "saved": "Markup saved.",
     "empty": "No categories yet."
+  },
+  "tracking": {
+    "section": "Shipping",
+    "expected": "Expected",
+    "carrier": "Carrier",
+    "resi": "Tracking no.",
+    "boxes": "Boxes",
+    "by": "Expected {date}",
+    "daysBad": "Enter 0 to {max} days.",
+    "edit": "Edit",
+    "add": "Add shipping info",
+    "title": "Shipping info",
+    "arrival": "Expected arrival",
+    "none": "Not known",
+    "inDays": "{count, plural, one {# day} other {# days}}",
+    "other": "Other",
+    "daysField": "Days from today",
+    "carrierPlaceholder": "E.g. JNE, Lion Parcel",
+    "save": "Save",
+    "saved": "Shipping info saved.",
+    "empty": "No shipping info yet.",
+    "lateBy": "{count, plural, one {# day late} other {# days late}}",
+    "lateIn": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the sending store.",
+    "lateOut": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the receiving store."
   }
 }

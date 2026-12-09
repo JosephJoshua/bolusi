@@ -30,6 +30,10 @@ async function openTransfers(page: Page): Promise<void> {
   await expect(page.getByTestId('inventory.transfers')).toBeVisible();
 }
 
+/** The demo's Kiriman on its way here, and the short one to Jayapura: both late, so found by number. */
+const INCOMING = 'TR-M2X-0018';
+const SHORT = 'TR-K7Q-0002';
+
 /** The transfer row whose text holds `text`. */
 const rowWith = (page: Page, text: string) =>
   page.locator('[data-testid^="inventory.transfers.row."]').filter({ hasText: text }).first();
@@ -39,18 +43,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     await openTransfers(page);
     await expect(rowWith(page, 'Dalam perjalanan')).toBeVisible();
-    await expect(rowWith(page, 'Sebagian sampai')).toBeVisible();
+    // The short one to Jayapura is late as well, so its row says how late.
+    await expect(rowWith(page, 'Terlambat')).toBeVisible();
     await expect(rowWith(page, 'Perlu diperiksa')).toBeVisible();
     await shoot(page, `${size}-01-list`);
-    await rowWith(page, 'Sebagian sampai').click();
-    await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Sebagian sampai');
+    await rowWith(page, SHORT).click();
+    await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Terlambat');
     await shoot(page, `${size}-02-detail`);
   });
 }
 
 test('parts sent here are received into stock', async ({ page }) => {
   await openTransfers(page);
-  await rowWith(page, 'Dalam perjalanan').click();
+  await rowWith(page, INCOMING).click();
   await tap(page, 'inventory.transfer.receive');
   await expect(page.getByTestId('inventory.receiveTransfer')).toBeVisible();
   await shoot(page, 'phone-03-receive');
@@ -66,7 +71,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
   page,
 }) => {
   await openTransfers(page);
-  await rowWith(page, 'Dalam perjalanan').click();
+  await rowWith(page, INCOMING).click();
   await tap(page, 'inventory.transfer.receive');
   await page.getByText('Masukkan ke stok', { exact: true }).last().click();
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
@@ -85,7 +90,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
   await shoot(page, 'phone-11-void-arrival');
   await page.getByTestId('inventory.voidArrival.primary').last().click();
   await expect(toast).toContainText('Penerimaan dibatalkan.');
-  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Terlambat');
   await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
   const timeline = page.getByTestId('inventory.transfer.timeline').first();
   await expect(timeline).toContainText('Penerimaan dibatalkan');
@@ -114,7 +119,7 @@ test('an owner sends parts to another store', async ({ page }) => {
 
 test('what never arrived is settled, and a write-off asks for its reason', async ({ page }) => {
   await openTransfers(page);
-  await rowWith(page, 'Sebagian sampai').click();
+  await rowWith(page, SHORT).click();
   await tap(page, 'inventory.transfer.settle');
   await expect(page.getByTestId('inventory.settle')).toBeVisible();
   await expect(page.getByText('1 belum sampai')).toBeVisible();

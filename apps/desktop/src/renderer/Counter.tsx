@@ -413,6 +413,7 @@ function CounterPages({
         go({ kind: 'purchasing' });
         return;
       case 'transfersOver':
+      case 'transfersLate':
         go({ kind: 'transfers' });
         return;
       case 'opnameWaiting':
