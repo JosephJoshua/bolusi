@@ -27,6 +27,7 @@ import type {
   OpenConversationOutcome,
   LatestSummaryOutcome,
   OverviewOutcome,
+  ReportOutcome,
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
@@ -518,6 +519,10 @@ function LiveCounter({
               client
                 .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
                 .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
+            report: (report, range, storeId) =>
+              client
+                .call<ReportOutcome>('assistant.report', userId, report, range, storeId)
+                .catch((): ReportOutcome => ({ kind: 'unavailable' })),
           }
         : undefined,
     [canSeeOverview, client, userId],

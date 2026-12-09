@@ -121,6 +121,15 @@ const MATRIX: readonly Row[] = [
     testId: 'beranda-screen',
     text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
   },
+  // Laporan: each store beside last month; money by method and age; with no connection it says so.
+  { screen: 'reports', state: 'stores', testId: 'reports-table-stores', text: 'Toko Abepura' },
+  { screen: 'reports', state: 'money', testId: 'reports-table-methods', text: 'QRIS' },
+  {
+    screen: 'reports',
+    state: 'offline',
+    testId: 'reports-screen',
+    text: 'Laporan perlu koneksi internet.',
+  },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
   // task 147: ops sent, 3 photos queued. The headline reads "Foto & video belum disinkronkan" (Photos and videos not synced
@@ -669,6 +678,37 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await check(page, 'screens', 'beranda-remove');
   await page.getByTestId('beranda-remove-confirm.confirm').click();
   await expect(page.getByText('Pembayaran masuk')).toHaveCount(0);
+});
+
+test('Laporan: a report for a period and a store, each figure beside the period before', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'stores');
+  await expect(page.getByTestId('reports-range')).toContainText('Dibandingkan dengan');
+  await expect(page.getByTestId('reports-table-stores-total-payments')).toContainText('Rp');
+  await check(page, 'screens', 'reports-stores');
+  await page.getByTestId('reports-table-stores-total').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stores-total');
+  // Another month from the list.
+  await page.getByTestId('reports-period').click();
+  await expect(page.getByTestId('reports-periods')).toBeVisible();
+  await check(page, 'screens', 'reports-months');
+  await page.getByTestId('reports-period-month:2026-09').click();
+  await expect(page.getByTestId('reports-range')).toContainText(
+    '1\u2060–\u206030\u00a0September\u00a02026',
+  );
+  // One store only: its own figures, no total.
+  await page.getByTestId('reports-store').click();
+  await page.getByTestId('reports-store-01920000-0000-7000-8000-00000000d001').click();
+  await expect(page.getByTestId('reports-table-stores-total')).toHaveCount(0);
+  await check(page, 'screens', 'reports-one-store');
+  // Uang: how customers paid, what is still owed, by age.
+  await page.getByTestId('beranda-sections').getByText('Uang').click();
+  await expect(page.getByTestId('reports-table-methods')).toContainText('Tunai');
+  await check(page, 'screens', 'reports-money');
+  await page.getByTestId('reports-table-suppliers').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('reports-table-suppliers')).toContainText('Telat 1–30 hari');
+  await check(page, 'screens', 'reports-suppliers');
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

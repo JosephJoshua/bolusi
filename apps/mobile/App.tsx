@@ -96,6 +96,11 @@ import { pinView } from '@bolusi/device/models/pin/model';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
+import {
+  BerandaSections,
+  ReportsScreen,
+  type BerandaSection,
+} from './src/screens/assistant/ReportsScreen.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
@@ -1084,6 +1089,9 @@ export default function App(props: AppProps): React.JSX.Element {
     opensSale(salesRuntime);
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = props.overview !== undefined && !visiting;
+  // Beranda's sections: the cards (Ringkasan), and Laporan.
+  const [berandaSection, setBerandaSection] = useState<BerandaSection>('summary');
+  const berandaSections = <BerandaSections value={berandaSection} onChange={setBerandaSection} />;
   const showsVisitKas = visiting && moneyRuntime !== null && opensKas(moneyRuntime);
   const homeTabs: readonly HomeTab[] = visiting
     ? [
@@ -2365,10 +2373,28 @@ export default function App(props: AppProps): React.JSX.Element {
                       return (
                         <View style={FILL}>
                           <RailFrame rail={tabsAsRail ? tabs : null}>
-                            {tab === 'beranda' && props.overview !== undefined ? (
+                            {tab === 'beranda' &&
+                            props.overview !== undefined &&
+                            berandaSection !== 'summary' ? (
+                              <View style={FILL}>
+                                <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                  <ReportsScreen
+                                    controls={props.overview}
+                                    syncChip={homeSyncChip}
+                                    avatar={homeAvatar}
+                                    sections={berandaSections}
+                                    report={berandaSection}
+                                  />
+                                </ShellTabsProvider>
+                              </View>
+                            ) : null}
+                            {tab === 'beranda' &&
+                            props.overview !== undefined &&
+                            berandaSection === 'summary' ? (
                               <View style={FILL}>
                                 <ShellTabsProvider tabs={bottomTabs('beranda')}>
                                   <BerandaScreen
+                                    sections={berandaSections}
                                     controls={props.overview}
                                     assistant={props.assistant}
                                     syncChip={homeSyncChip}

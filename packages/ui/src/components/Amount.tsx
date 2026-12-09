@@ -74,6 +74,8 @@ interface AmountRowBase {
   readonly note?: string | null | undefined;
   /** The amount, or the words for one ("Kurang Rp 5.000") when a number alone would mislead. */
   readonly value: number | string;
+  /** A muted line under the amount, about the amount itself: how it moved ("▲ 12%"). */
+  readonly valueDetail?: string | null | undefined;
   readonly signed?: boolean | undefined;
   readonly tone?: AmountTone | undefined;
   /** A total: bold, and no line under it. */
@@ -98,6 +100,7 @@ export function AmountRow({
   flag,
   note,
   value,
+  valueDetail,
   signed = false,
   tone = 'text',
   strong = false,
@@ -150,12 +153,26 @@ export function AmountRow({
             </>
           )}
         </View>
-        <Text
-          style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
-          testID={`${testID}.value`}
-        >
-          {shown}
-        </Text>
+        {valueDetail === undefined || valueDetail === null || valueDetail === '' ? (
+          <Text
+            style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+            testID={`${testID}.value`}
+          >
+            {shown}
+          </Text>
+        ) : (
+          <View style={styles.valueStack}>
+            <Text
+              style={[strong ? styles.strong : styles.rowValue, toneStyle(tone)]}
+              testID={`${testID}.value`}
+            >
+              {shown}
+            </Text>
+            <Text style={styles.valueDetail} testID={`${testID}.valueDetail`}>
+              {valueDetail}
+            </Text>
+          </View>
+        )}
       </View>
       {action === undefined ? null : <View style={styles.action}>{action}</View>}
       {!below ||
@@ -231,6 +248,14 @@ const styles = StyleSheet.create({
   // Its own line across the row; the row's gap already sets it off.
   rowDetailWide: { marginTop: 0 },
   below: { width: '100%' },
+  valueStack: { flexShrink: 1, alignItems: 'flex-end' },
+  valueDetail: {
+    ...type.caption,
+    ...numeric,
+    color: color.textMuted,
+    marginTop: space.xs,
+    textAlign: 'right',
+  },
   rowValue: {
     ...type.bodySm,
     ...numeric,

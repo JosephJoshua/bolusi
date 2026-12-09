@@ -101,6 +101,8 @@ export const ICON_GLYPHS = Object.freeze({
   paper: 'file-outline',
   /** Settings: how long until something is flagged (phones not collected). */
   clock: 'clock-outline',
+  /** A report's period. */
+  calendar: 'calendar-month-outline',
   /** PhotoSlot: an empty slot asks for a photo. */
   camera: 'camera-outline',
   /** ToggleChip / PhotoSlot: selected or done — always beside a label. */
@@ -151,6 +153,8 @@ export const ICON_GLYPHS = Object.freeze({
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */
   beranda: 'view-dashboard-outline',
+  /** Laporan: which report is open. */
+  report: 'chart-box-outline',
   /** QuantityStepper: one fewer. (`add` is one more.) */
   decrease: 'minus',
   /** Stock: a count of what is on the shelf. */
