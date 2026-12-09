@@ -1,0 +1,181 @@
+// The part a servisan waits for came in (owner decision 2026-12-09): its technician is told, on the
+// phones of that store where they are the person now, once per servisan; nobody else is, and a part
+// nobody waits for, or a servisan back at work, tells nobody. Real PG16 (RLS via appForTenant),
+// FakePushPort (no real Expo).
+import { arrivedPart } from '@bolusi/modules/repair';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+
+import {
+  InMemorySyncCoalescer,
+  NO_LIVE_CONNECTIONS,
+  sendPartArrived,
+  type PushDeliveryDeps,
+} from '../../../src/push/fanout.js';
+import { validateComposedPush } from '../../../src/push/payload.js';
+import { FakePushPort } from '../../../src/push/port.js';
+import {
+  detUuid,
+  expoToken,
+  makePushHarness,
+  type DeviceContext,
+  type PushHarness,
+} from '../../helpers/push.js';
+
+let h: PushHarness;
+let port: FakePushPort;
+
+function deps(): PushDeliveryDeps {
+  return {
+    forTenant: h.testDb.appForTenant,
+    pushPort: port,
+    liveConnections: NO_LIVE_CONNECTIONS,
+    coalescer: new InMemorySyncCoalescer(),
+    receiptScheduler: { schedule: () => undefined },
+    now: () => h.clock.now(),
+  };
+}
+
+beforeAll(async () => {
+  h = await makePushHarness();
+});
+afterAll(async () => {
+  await h.close();
+});
+beforeEach(() => {
+  port = new FakePushPort();
+});
+
+async function phoneOf(device: DeviceContext): Promise<string> {
+  await h.db
+    .updateTable('devices')
+    .set({ personalUserId: device.userId })
+    .where('id', '=', device.deviceId)
+    .execute();
+  await h.db
+    .insertInto('userStores')
+    .values({ tenantId: device.tenantId, userId: device.userId, storeId: device.storeId! })
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+  const value = expoToken(`tok:${device.deviceId}`);
+  await h.seedPushToken({
+    tenantId: device.tenantId,
+    deviceId: device.deviceId,
+    userId: device.userId,
+    token: value,
+  });
+  return value;
+}
+
+/** A servisan held by `technician`, waiting for `itemId` (or for nothing named) since its pause. */
+async function waiting(
+  technician: DeviceContext,
+  seed: string,
+  part: string | null,
+  outcome = 'waiting_for_parts',
+): Promise<string> {
+  const base = { tenantId: technician.tenantId, storeId: technician.storeId! };
+  const customerId = detUuid(`customer:${seed}`);
+  const ticketId = detUuid(`ticket:${seed}`);
+  await h.db
+    .insertInto('repairCustomers')
+    .values({
+      ...base,
+      id: customerId,
+      name: 'Yohanis',
+      phone: null,
+      createdAt: 1n,
+      createdBy: technician.userId,
+      updatedAt: 1n,
+      updatedBy: technician.userId,
+    })
+    .execute();
+  await h.db
+    .insertInto('repairTickets')
+    .values({
+      ...base,
+      id: ticketId,
+      ticketNumber: `K7Q-${seed}`,
+      customerId,
+      deviceBrand: 'Xiaomi',
+      deviceModel: 'Redmi Note 12',
+      deviceColor: '',
+      complaint: 'Mati total',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      outcome,
+      location: 'in_store',
+      technicianId: technician.userId,
+      quoteTotal: 0n,
+      createdAt: 1n,
+      createdBy: technician.userId,
+      updatedAt: 1n,
+    })
+    .execute();
+  await h.db
+    .insertInto('repairTicketEvents')
+    .values({
+      ...base,
+      id: detUuid(`pause:${seed}`),
+      ticketId,
+      kind: 'repair.work_paused',
+      actorId: technician.userId,
+      at: 2n,
+      detailJson: JSON.stringify(
+        part === null ? { note: 'IC' } : { note: 'IC', part: { itemId: part, name: 'IC power' } },
+      ),
+    })
+    .execute();
+  return ticketId;
+}
+
+test('the technician of a servisan waiting for the part is told, and nobody else', async () => {
+  const tech = await h.seedDevice('pp-tech');
+  const at = { tenantId: tech.tenantId, storeId: tech.storeId };
+  const other = await h.seedDeviceInTenant('pp-other', at);
+  const tTech = await phoneOf(tech);
+  await phoneOf(other);
+  const ic = detUuid('item:ic');
+  const ticketId = await waiting(tech, '0001', ic);
+  await waiting(other, '0002', null);
+  await waiting(other, '0003', detUuid('item:lcd'));
+  await waiting(other, '0004', ic, 'in_repair');
+
+  await sendPartArrived(deps(), { tenantId: tech.tenantId, storeId: tech.storeId!, itemIds: [ic] });
+
+  expect(port.allSent.map((m) => m.to)).toEqual([tTech]);
+  const push = port.allSent[0]!.push;
+  expect(push).toMatchObject({
+    data: { category: 'part', route: 'servisan', params: { ticketId } },
+    title: 'Sparepart sudah datang',
+    channelId: 'bolusi.part',
+  });
+  expect(() => validateComposedPush(push)).not.toThrow();
+});
+
+test('another store receiving the same part tells nobody here', async () => {
+  const tech = await h.seedDevice('pp-store');
+  await phoneOf(tech);
+  const ic = detUuid('item:ic2');
+  await waiting(tech, '0101', ic);
+  const elsewhere = await h.seedStore(tech.tenantId, 'pp-elsewhere');
+  await sendPartArrived(deps(), { tenantId: tech.tenantId, storeId: elsewhere, itemIds: [ic] });
+  expect(port.allSent).toEqual([]);
+});
+
+test('only a supplier delivery or a Kiriman arriving into stock counts as the part coming in', () => {
+  const op = (kind: string, place?: 'rusak') => ({
+    type: 'inventory.stock_received',
+    payload: {
+      itemId: 'i',
+      qty: 1,
+      source: { kind, id: 'x', label: 'x' },
+      ...(place ? { place } : {}),
+    },
+  });
+  expect(arrivedPart(op('purchase_receipt'))).toBe('i');
+  expect(arrivedPart(op('transfer_arrival'))).toBe('i');
+  expect(arrivedPart(op('transfer_cancel'))).toBeNull();
+  expect(arrivedPart(op('return_refused', 'rusak'))).toBeNull();
+  expect(arrivedPart({ type: 'inventory.stock_taken', payload: { itemId: 'i' } })).toBeNull();
+});

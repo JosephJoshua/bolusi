@@ -75,3 +75,10 @@ export type {
   HideIntakeOptionsInput,
 } from './commands.js';
 export * from './flows.js';
+export {
+  arrivedPart,
+  awaitedPart,
+  ticketsAwaitingParts,
+  type AwaitedPart,
+  type TicketAwaitingPart,
+} from './awaited-part.js';

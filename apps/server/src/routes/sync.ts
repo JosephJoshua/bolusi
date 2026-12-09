@@ -36,12 +36,13 @@ import { ApiError } from '../errors.js';
 import { toVerifier } from '../identity/bundle.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { scheduleApprovalPush } from '../push/fanout.js';
+import { scheduleApprovalPush, sendPartArrived } from '../push/fanout.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
 import { APPROVAL_OP } from '@bolusi/modules/approvals';
 import { MONEY_OP } from '@bolusi/modules/money';
+import { arrivedPart } from '@bolusi/modules/repair';
 import { runPush } from '../sync/push.js';
 
 /** The person a device was set up for, or null for a shared store device. */
@@ -116,6 +117,22 @@ export function createSyncRouter(deps: ServerDeps) {
               requestId: op.entityId,
             });
           }
+        }
+        // A part a servisan waits for that came into a store's stock is told to its technician.
+        const arrived = new Map<string, Set<string>>();
+        for (const op of c.req.valid('json').ops) {
+          const itemId = accepted.has(op.id) ? arrivedPart(op) : null;
+          if (itemId === null || op.storeId === null) continue;
+          arrived.set(op.storeId, (arrived.get(op.storeId) ?? new Set()).add(itemId));
+        }
+        for (const [storeId, itemIds] of arrived) {
+          deps.deliveryDispatcher.dispatch(() =>
+            sendPartArrived(deps.pushDelivery, {
+              tenantId: device.tenantId,
+              storeId,
+              itemIds: [...itemIds],
+            }),
+          );
         }
         return c.json(body);
       })

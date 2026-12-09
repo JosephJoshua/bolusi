@@ -1180,9 +1180,10 @@ export const workPhotosAddedApplier: ProjectionApplier<RepairDatabase> = async (
 export const workStartedApplier: ProjectionApplier<RepairDatabase> = (db, op) =>
   changeTicket(db, op, {});
 
+/** Waiting for parts; the part it names (v2) stays in its history entry, where the servisan reads it. */
 export const workPausedApplier: ProjectionApplier<RepairDatabase> = (db, op) => {
-  const { note } = payloadOf<{ note: string }>(op);
-  return changeTicket(db, op, { note });
+  const { note, part } = payloadOf<{ note: string; part?: { itemId: string; name: string } }>(op);
+  return changeTicket(db, op, part === undefined ? { note } : { note, part });
 };
 
 export const markedRepairedApplier: ProjectionApplier<RepairDatabase> = (db, op) => {

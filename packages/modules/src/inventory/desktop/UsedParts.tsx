@@ -15,6 +15,7 @@ import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
 import type { ItemRow, UsedPartRow } from '../queries.js';
+import type { usePartSearch } from '../take-part.js';
 import {
   moreHint,
   overStockHint,
@@ -243,49 +244,7 @@ export function TakePartDialog({
     take,
     runner,
   } = useTakePart(use, device, onDone);
-  const typed = text.trim();
   const testId = 'inventory.desk.take';
-
-  const choice = (row: ItemRow): React.JSX.Element => {
-    const selected = picked?.id === row.id;
-    return (
-      <li key={row.id}>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={selected}
-          onClick={() => pick(row)}
-          className={
-            selected
-              ? 'flex w-full cursor-pointer items-center gap-3 rounded-sm bg-info-bg px-3 py-2 text-left'
-              : 'flex w-full cursor-pointer items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt'
-          }
-          data-testid={`${testId}.choice.${row.id}`}
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-body font-semibold text-text">{row.name}</span>
-            {row.fits === null ? null : (
-              <OverflowText text={row.fits} className="text-small text-text-muted" />
-            )}
-          </span>
-          <span
-            className={
-              row.onHand < 0
-                ? 'tabular shrink-0 text-small font-semibold text-danger'
-                : 'tabular shrink-0 text-small text-text-muted'
-            }
-          >
-            {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
-          </span>
-          <Check
-            size={16}
-            aria-hidden
-            className={selected ? 'shrink-0 text-primary' : 'invisible shrink-0'}
-          />
-        </button>
-      </li>
-    );
-  };
 
   return (
     <TaskDialog
@@ -302,73 +261,14 @@ export function TakePartDialog({
       size="md"
       testId={testId}
     >
-      {/* A USB scanner types the code and presses Enter: that picks the part it names. */}
-      <div
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && event.target instanceof HTMLInputElement && typed !== '') {
-            event.preventDefault();
-            void pickCode(typed);
-          }
-        }}
-      >
-        {/* The search has the keyboard from the start, so a scanner's code lands in it. */}
-        <SearchField
-          autoFocus
-          value={text}
-          onChange={setText}
-          placeholder={ti('inventory.pick.searchHint')}
-          label={t('core.action.search')}
-          clearLabel={ti('inventory.list.clearSearch')}
-          testId={`${testId}.search`}
-        />
-      </div>
-      <div
-        className="max-h-80 min-h-40 overflow-y-auto"
-        role="radiogroup"
-        aria-label={ti('inventory.use.title')}
-      >
-        <QueryPanel query={query} onRetry={retry}>
-          {({ fitting, rest }) =>
-            fitting.length === 0 && rest.length === 0 ? (
-              <p className="py-6 text-center text-body text-text-muted">
-                {searchText === ''
-                  ? ti('inventory.list.emptyHint')
-                  : ti('inventory.list.noMatches')}
-              </p>
-            ) : (
-              <>
-                {fitting.length === 0 || device === undefined ? null : (
-                  <>
-                    <p
-                      className="px-3 pb-1 pt-2 text-small font-semibold text-text-muted"
-                      data-testid={`${testId}.fitting`}
-                    >
-                      {ti('inventory.use.fitsDevice', {
-                        model: `${device.brand} ${device.model}`.trim(),
-                      })}
-                    </p>
-                    <ul>{fitting.map(choice)}</ul>
-                    {rest.length === 0 ? null : (
-                      <p className="px-3 pb-1 pt-3 text-small font-semibold text-text-muted">
-                        {ti('inventory.use.otherParts')}
-                      </p>
-                    )}
-                  </>
-                )}
-                <ul>{rest.map(choice)}</ul>
-                {moreHint({ fitting, rest }) === null ? null : (
-                  <p
-                    className="px-3 py-3 text-center text-small text-text-muted"
-                    data-testid={`${testId}.more`}
-                  >
-                    {moreHint({ fitting, rest })}
-                  </p>
-                )}
-              </>
-            )
-          }
-        </QueryPanel>
-      </div>
+      <PartSearchList
+        search={{ text, setText, searchText, query, retry }}
+        device={device}
+        pickedId={picked?.id ?? null}
+        onPick={pick}
+        onCode={(code) => void pickCode(code)}
+        testId={testId}
+      />
       {picked === null ? null : (
         <div
           className="flex flex-col gap-3 border-t border-border pt-4"
@@ -477,5 +377,144 @@ function PutBackDialog({
         />
       ) : null}
     </TaskDialog>
+  );
+}
+
+/**
+ * The search over the store's spareparts and its list, the parts that fit the phone first: the take
+ * dialog's and Tunggu sparepart's. A USB scanner types a code and presses Enter, which `onCode` gets.
+ */
+export function PartSearchList({
+  search,
+  device,
+  pickedId,
+  onPick,
+  onCode,
+  testId,
+}: {
+  readonly search: Pick<
+    ReturnType<typeof usePartSearch>,
+    'text' | 'setText' | 'searchText' | 'query' | 'retry'
+  >;
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+  readonly pickedId: string | null;
+  readonly onPick: (row: ItemRow) => void;
+  readonly onCode: (code: string) => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const { text, setText, searchText, query, retry } = search;
+  const typed = text.trim();
+
+  const choice = (row: ItemRow): React.JSX.Element => {
+    const selected = pickedId === row.id;
+    return (
+      <li key={row.id}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          onClick={() => onPick(row)}
+          className={
+            selected
+              ? 'flex w-full cursor-pointer items-center gap-3 rounded-sm bg-info-bg px-3 py-2 text-left'
+              : 'flex w-full cursor-pointer items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt'
+          }
+          data-testid={`${testId}.choice.${row.id}`}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-body font-semibold text-text">{row.name}</span>
+            {row.fits === null ? null : (
+              <OverflowText text={row.fits} className="text-small text-text-muted" />
+            )}
+          </span>
+          <span
+            className={
+              row.onHand < 0
+                ? 'tabular shrink-0 text-small font-semibold text-danger'
+                : 'tabular shrink-0 text-small text-text-muted'
+            }
+          >
+            {ti('inventory.pick.stock', { count: stockText(row.onHand) })}
+          </span>
+          <Check
+            size={16}
+            aria-hidden
+            className={selected ? 'shrink-0 text-primary' : 'invisible shrink-0'}
+          />
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <>
+      {/* A USB scanner types the code and presses Enter: that picks the part it names. */}
+      <div
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && event.target instanceof HTMLInputElement && typed !== '') {
+            event.preventDefault();
+            onCode(typed);
+          }
+        }}
+      >
+        {/* The search has the keyboard from the start, so a scanner's code lands in it. */}
+        <SearchField
+          autoFocus
+          value={text}
+          onChange={setText}
+          placeholder={ti('inventory.pick.searchHint')}
+          label={t('core.action.search')}
+          clearLabel={ti('inventory.list.clearSearch')}
+          testId={`${testId}.search`}
+        />
+      </div>
+      <div
+        className="max-h-80 min-h-40 overflow-y-auto"
+        role="radiogroup"
+        aria-label={ti('inventory.use.title')}
+      >
+        <QueryPanel query={query} onRetry={retry}>
+          {({ fitting, rest }) =>
+            fitting.length === 0 && rest.length === 0 ? (
+              <p className="py-6 text-center text-body text-text-muted">
+                {searchText === ''
+                  ? ti('inventory.list.emptyHint')
+                  : ti('inventory.list.noMatches')}
+              </p>
+            ) : (
+              <>
+                {fitting.length === 0 || device === undefined ? null : (
+                  <>
+                    <p
+                      className="px-3 pb-1 pt-2 text-small font-semibold text-text-muted"
+                      data-testid={`${testId}.fitting`}
+                    >
+                      {ti('inventory.use.fitsDevice', {
+                        model: `${device.brand} ${device.model}`.trim(),
+                      })}
+                    </p>
+                    <ul>{fitting.map(choice)}</ul>
+                    {rest.length === 0 ? null : (
+                      <p className="px-3 pb-1 pt-3 text-small font-semibold text-text-muted">
+                        {ti('inventory.use.otherParts')}
+                      </p>
+                    )}
+                  </>
+                )}
+                <ul>{rest.map(choice)}</ul>
+                {moreHint({ fitting, rest }) === null ? null : (
+                  <p
+                    className="px-3 py-3 text-center text-small text-text-muted"
+                    data-testid={`${testId}.more`}
+                  >
+                    {moreHint({ fitting, rest })}
+                  </p>
+                )}
+              </>
+            )
+          }
+        </QueryPanel>
+      </div>
+    </>
   );
 }

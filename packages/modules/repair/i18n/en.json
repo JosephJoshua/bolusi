@@ -416,7 +416,10 @@
     "beforeShot": "Before photo {n}",
     "beforeTitle": "Photos before the repair",
     "partsNote": "Which part is needed? (optional)",
-    "repairNote": "What was done (optional)"
+    "repairNote": "What was done (optional)",
+    "awaitedPart": "Part awaited",
+    "awaitedPartOptional": "Part awaited (optional)",
+    "pickPart": "Choose a part"
   },
   "done": {
     "claim": "This repair is now yours.",

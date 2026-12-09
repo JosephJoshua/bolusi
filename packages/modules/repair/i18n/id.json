@@ -416,7 +416,10 @@
     "beforeShot": "Foto sebelum {n}",
     "beforeTitle": "Foto sebelum dikerjakan",
     "partsNote": "Sparepart yang dibutuhkan (opsional)",
-    "repairNote": "Yang diperbaiki (opsional)"
+    "repairNote": "Yang diperbaiki (opsional)",
+    "awaitedPart": "Sparepart ditunggu",
+    "awaitedPartOptional": "Sparepart ditunggu (opsional)",
+    "pickPart": "Pilih sparepart"
   },
   "done": {
     "claim": "Servisan ini sekarang menjadi tugas Anda.",

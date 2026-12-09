@@ -1361,8 +1361,27 @@ export const workStartedRule: Rule = async (op, { db }) => {
   }
 };
 
+/**
+ * Waiting for parts, from received or in repair. A part it names (v2) is one of the business's parts
+ * still on its list, so the store can be told when it comes in.
+ */
 export const workPausedRule: Rule = async (op, { db }) => {
   requireOutcome(await loadTicket(db, op), op.type, ['received', 'in_repair']);
+  const { part } = payloadOf<{ part?: { itemId: string } }>(op);
+  if (part === undefined) return;
+  const item = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', part.itemId)
+    .where('archived', '=', 0)
+    .executeTakeFirst();
+  if (item === undefined) {
+    throw refuse('pricePartNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_ITEM_ENTITY, entityId: part.itemId },
+    });
+  }
 };
 
 /**

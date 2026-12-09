@@ -42,7 +42,13 @@ describe('the language toggle offers exactly id/en — `zh` is absent (07-i18n �
 
 describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
   test('the categories are exactly conflict, device and the evening summary', () => {
-    expect([...MUTABLE_PUSH_CATEGORIES]).toEqual(['conflict', 'device', 'summary', 'approval']);
+    expect([...MUTABLE_PUSH_CATEGORIES]).toEqual([
+      'conflict',
+      'device',
+      'summary',
+      'approval',
+      'part',
+    ]);
   });
 
   test('`sync` has no toggle — it is data-only, so a switch would do nothing (§3)', () => {
@@ -57,6 +63,7 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       device: false,
       summary: false,
       approval: false,
+      part: false,
     });
   });
 

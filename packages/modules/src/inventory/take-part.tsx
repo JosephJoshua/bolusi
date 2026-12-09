@@ -140,6 +140,39 @@ export function useUseCost(use: PartUse): {
   };
 }
 
+/**
+ * Searching the store's spareparts for a use, the parts that fit the phone first: what the take step
+ * and Tunggu sparepart's part picker share.
+ */
+export function usePartSearch(
+  device: { readonly brand: string; readonly model: string } | undefined,
+): {
+  readonly text: string;
+  readonly setText: (text: string) => void;
+  /** What the list is searched for: nothing while the box is empty, else the settled text. */
+  readonly searchText: string;
+  readonly query: QueryState<TakeChoices>;
+  readonly retry: () => void;
+  /** The part a scanned or typed code names, when it names exactly one. */
+  readonly partFor: (code: string) => Promise<ItemRow | null>;
+} {
+  const runtime = useInventoryRuntime();
+  const [text, setText] = useState('');
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const typed = text.trim();
+  const settled = useSettledValue(typed);
+  const searchText = typed === '' ? '' : settled;
+  const query = useTakeChoices(searchText, device, reloadNonce);
+  return {
+    text,
+    setText,
+    searchText,
+    query,
+    retry: () => setReloadNonce((n) => n + 1),
+    partFor: (code) => partForCode(runtime, code),
+  };
+}
+
 /** Pick a part, say how many, take it. Stock may go below zero; the owner sees it flagged. */
 export function useTakePart(
   use: PartUse,
@@ -163,30 +196,25 @@ export function useTakePart(
 } {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
-  const [text, setText] = useState('');
+  const search = usePartSearch(device);
   const [picked, setPicked] = useState<ItemRow | null>(null);
   const [qty, setQty] = useState(1);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const typed = text.trim();
-  const settled = useSettledValue(typed);
-  const searchText = typed === '' ? '' : settled;
-  const query = useTakeChoices(searchText, device, reloadNonce);
   const pick = (row: ItemRow): void => {
     setPicked(row);
     setQty(1);
   };
   return {
-    text,
-    setText,
-    searchText,
-    query,
-    retry: () => setReloadNonce((n) => n + 1),
+    text: search.text,
+    setText: search.setText,
+    searchText: search.searchText,
+    query: search.query,
+    retry: search.retry,
     picked,
     pick,
     qty,
     setQty,
     pickCode: async (code) => {
-      const part = await partForCode(runtime, code);
+      const part = await search.partFor(code);
       if (part !== null) pick(part);
     },
     take: () => {

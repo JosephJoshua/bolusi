@@ -43,6 +43,7 @@ import { MAX_MOVEMENT_QTY } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { ItemRow, UsedPartRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
+import type { usePartSearch } from '../take-part.js';
 import {
   moreHint,
   overStockHint,
@@ -226,7 +227,6 @@ export function TakePartStep({
   onCancel,
   testID = 'inventory.take',
 }: TakePartStepProps): React.JSX.Element {
-  const runtime = useInventoryRuntime();
   const bleed = useBleed();
   const {
     text,
@@ -258,38 +258,10 @@ export function TakePartStep({
       testID={`${testID}.qty`}
     />
   );
-
-  const choice = (row: ItemRow): React.JSX.Element => {
-    const selected = picked?.id === row.id;
-    return (
-      <View key={row.id}>
-        <PartChoice
-          row={row}
-          note={row.fits}
-          selected={selected}
-          onPress={() => pick(row)}
-          testID={`${testID}.choice.${row.id}`}
-        />
-        {selected ? (
-          <Revealed style={[styles.inlineQty, bleedPadding(bleed)]}>
-            {qtyStepper(row, false)}
-          </Revealed>
-        ) : null}
-      </View>
-    );
-  };
   // While a search loads, no list shows either: the stepper waits for it rather than jumping.
   const listed =
     query.status !== 'ready' ||
     [...query.data.fitting, ...query.data.rest].some((row) => row.id === picked?.id);
-
-  /** A scanned code picks its part when it names exactly one; otherwise it is searched for. */
-  const scan = async (): Promise<void> => {
-    const code = (await runtime.scanCode?.())?.trim() ?? '';
-    if (code === '') return;
-    setText(code);
-    await pickCode(code);
-  };
 
   return (
     <FlowScreen
@@ -312,6 +284,83 @@ export function TakePartStep({
           {qtyStepper(picked, true)}
         </View>
       )}
+      <PartSearchList
+        search={{ text, setText, searchText, query, retry }}
+        device={device}
+        pickedId={picked?.id ?? null}
+        onPick={pick}
+        onScanned={async (code) => {
+          setText(code);
+          await pickCode(code);
+        }}
+        underPicked={(row) => (
+          <Revealed style={[styles.inlineQty, bleedPadding(bleed)]}>
+            {qtyStepper(row, false)}
+          </Revealed>
+        )}
+        onBack={onCancel}
+        testID={testID}
+      />
+    </FlowScreen>
+  );
+}
+
+/**
+ * The search over the store's spareparts and its list, the parts that fit the phone first: the take
+ * step's and Tunggu sparepart's. `underPicked` draws under the picked row (the take step's quantity).
+ */
+export function PartSearchList({
+  search,
+  device,
+  pickedId,
+  onPick,
+  onScanned,
+  underPicked,
+  onBack,
+  testID,
+}: {
+  readonly search: Pick<
+    ReturnType<typeof usePartSearch>,
+    'text' | 'setText' | 'searchText' | 'query' | 'retry'
+  >;
+  readonly device?: { readonly brand: string; readonly model: string } | undefined;
+  readonly pickedId: string | null;
+  readonly onPick: (row: ItemRow) => void;
+  /** A scanned code; the list is searched for it, and it may pick its part. */
+  readonly onScanned: (code: string) => Promise<void>;
+  readonly underPicked?: ((row: ItemRow) => React.JSX.Element) | undefined;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const runtime = useInventoryRuntime();
+  const bleed = useBleed();
+  const { text, setText, searchText, query, retry } = search;
+
+  const choice = (row: ItemRow): React.JSX.Element => {
+    const selected = pickedId === row.id;
+    return (
+      <View key={row.id}>
+        <PartChoice
+          row={row}
+          note={row.fits}
+          selected={selected}
+          onPress={() => onPick(row)}
+          testID={`${testID}.choice.${row.id}`}
+        />
+        {selected && underPicked !== undefined ? underPicked(row) : null}
+      </View>
+    );
+  };
+
+  /** A scanned code picks its part when it names exactly one; otherwise it is searched for. */
+  const scan = async (): Promise<void> => {
+    const code = (await runtime.scanCode?.())?.trim() ?? '';
+    if (code === '') return;
+    await onScanned(code);
+  };
+
+  return (
+    <>
       <SearchField
         placeholder={ti('inventory.pick.searchHint')}
         accessibilityLabel={t('core.action.search')}
@@ -329,7 +378,7 @@ export function TakePartStep({
         }
         testID={`${testID}.search`}
       />
-      <QueryView query={query} onBack={onCancel} onRetry={retry} testID={testID}>
+      <QueryView query={query} onBack={onBack} onRetry={retry} testID={testID}>
         {({ fitting, rest }) =>
           fitting.length === 0 && rest.length === 0 ? (
             <Text style={[styles.muted, styles.empty]}>
@@ -360,7 +409,7 @@ export function TakePartStep({
           )
         }
       </QueryView>
-    </FlowScreen>
+    </>
   );
 }
 

@@ -564,6 +564,27 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
         ],
       };
     }
+    // Waiting for the IC power it was paused for.
+    if (t.id === 't-3') {
+      return {
+        ...t,
+        events: [
+          ...t.events,
+          {
+            id: 'ev-t-3-paused',
+            kind: 'repair.work_paused',
+            actorId: 'u-yosua',
+            actorName: NAMES.get('u-yosua') ?? null,
+            technicianName: null,
+            at: t.createdAt + 3 * HOUR,
+            detail: {
+              note: t.outcomeNote ?? '',
+              part: { itemId: 'item-demo-ic-power', name: 'IC power Redmi Note 12' },
+            },
+          },
+        ],
+      };
+    }
     if (t.id === 't-2') {
       return {
         ...t,
@@ -1608,11 +1629,16 @@ export function demoRepairRuntime(
         photos: addPhotos(t, 'before', (input['beforePhotos'] as MediaRef[] | undefined) ?? []),
       });
     },
-    markWaitingForParts: (input) =>
-      update(String(input['ticketId']), 'repair.work_paused', {
-        outcome: 'waiting_for_parts',
-        outcomeNote: String(input['note'] ?? ''),
-      }),
+    markWaitingForParts: (input) => {
+      const note = String(input['note'] ?? '');
+      const part = (input['part'] ?? null) as { itemId: string; name: string } | null;
+      return update(
+        String(input['ticketId']),
+        'repair.work_paused',
+        { outcome: 'waiting_for_parts', outcomeNote: note },
+        part === null ? { note } : { note, part },
+      );
+    },
     undoChange: (input) => {
       const t = find(String(input['ticketId']));
       const before = beforeChange.get(t.id);
