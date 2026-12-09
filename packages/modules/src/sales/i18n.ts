@@ -127,6 +127,7 @@ export const SALES_KEYS = [
   'sales.hint.pick',
   'sales.hint.payment',
   'sales.hint.ready',
+  'sales.hint.paidTwice',
   'sales.hint.showQr',
   'sales.hint.qrOpen',
   'sales.hint.qrComing',

@@ -5,7 +5,7 @@
 // as equal — a review failure (04 §4.4). This asserts the manifest declares EXACTLY the shipped
 // `notes` table's columns, in 10-db DDL order, incl. `edit_count`. It runs against the REAL client
 // migration (10-db §9.6), not a transcription, so the manifest is pinned to the shipped schema.
-import { CamelCasePlugin, Kysely } from 'kysely';
+import { CamelCasePlugin, Kysely, sql } from 'kysely';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import {
@@ -17,6 +17,7 @@ import {
 } from '@bolusi/core';
 import { createClientDialect, runClientMigrations, type DbDriver } from '@bolusi/db-client';
 
+import { ALL_MODULES } from '../src/index.js';
 import { notesModule, notesTable } from '../src/notes/index.js';
 import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
 
@@ -190,5 +191,23 @@ describe('note_created retained per-version payload schemas (04 §3 payloadByVer
     };
     expect(accepts(declaration.payload, legitimateV2)).toBe(false);
     expect(accepts(v2, legitimateV2)).toBe(true);
+  });
+});
+
+describe('every module table is a declared projection', () => {
+  // An applier writing a table its module does not declare leaves rows that a refused op's re-fold
+  // and a rebuild never clear (sales_checkouts once did). Tables are named after their module.
+  test('each client table named for a module is declared by that module', async () => {
+    const handle = await openClientDb();
+    const { rows } = await sql<{ name: string }>`
+      SELECT name FROM sqlite_master WHERE type = 'table'
+    `.execute(handle);
+    const undeclared = ALL_MODULES.flatMap((module) => {
+      const declared = new Set(Object.keys(module.projections.tables));
+      return rows
+        .map((row) => row.name)
+        .filter((name) => name.startsWith(`${module.id}_`) && !declared.has(name));
+    });
+    expect(undeclared).toStrictEqual([]);
   });
 });

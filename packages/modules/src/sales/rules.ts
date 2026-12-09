@@ -16,7 +16,8 @@
 // - Stock leaves for a sale only as the sale lists it, by whoever sold it.
 // - A cart paid by QR is opened first, under the sale number it will carry: the QR takes no more
 //   than its total, its total never drops below what was paid, and the sale rung up for it keeps
-//   that number.
+//   that number. A QR paid twice leaves more paid than the cart: its sale is rung up as opened, and
+//   the extra is money to give back.
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
@@ -247,39 +248,38 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
 
-/** The category a customer bought at when `at`: the last change before it, else Umum. */
-async function categoryAt(
-  db: Db,
-  op: SignedOperation,
-  customerId: string,
-): Promise<{ categoryId: string; changedSince: boolean }> {
-  const rows = await db
+/**
+ * The category a customer bought at when the sale was made: the last change before it, else Umum.
+ * A category taken off the list before then sold at Umum; one taken off after still stood.
+ */
+async function categoryAt(db: Db, op: SignedOperation, customerId: string): Promise<string> {
+  const last = await db
     .selectFrom('salesCustomerCategories')
-    .select(['categoryId', 'setAt'])
+    .select('categoryId')
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .where('customerId', '=', customerId)
-    .orderBy('setAt')
-    .orderBy('id')
-    .execute();
-  let categoryId: string | null = null;
-  let changedSince = false;
-  for (const row of rows) {
-    if (Number(row.setAt) <= op.timestamp) categoryId = row.categoryId;
-    else changedSince = true;
-  }
-  if (categoryId === null) return { categoryId: op.tenantId, changedSince };
-  // A category since taken off the list sells at Umum, as the counter now shows it.
+    .where('setAt', '<=', op.timestamp)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  const categoryId = last?.categoryId ?? null;
+  if (categoryId === null) return op.tenantId;
   const listed = await db
     .selectFrom('salesPriceCategories')
-    .select('archived')
+    .select(['archived', 'updatedAt'])
     .where('id', '=', categoryId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
-  if (listed === undefined || Number(listed.archived) === 1) {
-    return { categoryId: op.tenantId, changedSince: true };
+  // An archived category's last change is its archiving: the list saves never touch it again.
+  if (
+    listed === undefined ||
+    (Number(listed.archived) === 1 && Number(listed.updatedAt) <= op.timestamp)
+  ) {
+    return op.tenantId;
   }
-  return { categoryId, changedSince };
+  return categoryId;
 }
 
 async function requireNotRecorded(db: Db, op: SignedOperation): Promise<void> {
@@ -301,7 +301,7 @@ async function requireNotRecorded(db: Db, op: SignedOperation): Promise<void> {
 async function checkoutOf(db: Db, op: SignedOperation) {
   const checkout = await db
     .selectFrom('salesCheckouts')
-    .select(['storeId', 'saleNumber'])
+    .select(['storeId', 'saleNumber', 'total'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -390,15 +390,15 @@ export const saleRecordedRule: Rule = async (op, { db }) => {
   });
 
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
-  let expected = { categoryId: op.tenantId, changedSince: false };
+  let expected = op.tenantId;
   if (payload.customerId !== null) {
     await requireCustomer(db, { ...op, entityId: payload.customerId });
     expected = await categoryAt(db, op, payload.customerId);
   }
-  if (payload.categoryId !== expected.categoryId && !expected.changedSince) {
+  if (payload.categoryId !== expected) {
     throw refuse('wrongCategory', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected.categoryId}` },
+      details: { field: 'categoryId', issue: `expected ${expected}` },
     });
   }
 
@@ -427,12 +427,15 @@ export const saleRecordedRule: Rule = async (op, { db }) => {
     }
   }
 
-  // Each item at its category's price here. A price set after the sale was made cannot say what
-  // the sale saw, so the sale stands as rung up.
-  const prices = await loadPrices(db, { tenantId: op.tenantId, storeId: op.storeId }, itemIds);
-  const pricedSince = prices.lastSetAt > op.timestamp || expected.changedSince;
+  // Each item at its category's price here as it stood when the sale was made: a price changed
+  // since does not refuse it, and a sale stamped earlier only finds the prices of that time.
+  const prices = await loadPrices(
+    db,
+    { tenantId: op.tenantId, storeId: op.storeId },
+    itemIds,
+    op.timestamp,
+  );
   for (const line of payload.lines) {
-    if (pricedSince) break;
     const price = sellPrice(prices, line.itemId, payload.categoryId, op.tenantId);
     if (price === null) {
       throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
@@ -450,6 +453,21 @@ export const saleRecordedRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'total', issue: `expected ${String(total)}` },
     });
+  }
+  // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
+  // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
+  if (checkout !== undefined && total !== Number(checkout.total)) {
+    const paid = -(await documentBalance(
+      db as unknown as Parameters<typeof documentBalance>[0],
+      op.storeId ?? '',
+      { kind: SALES_DOCUMENT_KIND, id: op.entityId },
+    ));
+    if (total < paid) {
+      throw refuse('belowPaid', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'total', issue: `at least ${String(paid)}` },
+      });
+    }
   }
 };
 

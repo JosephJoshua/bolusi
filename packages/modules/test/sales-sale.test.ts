@@ -7,6 +7,7 @@ import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { salesModule } from '../src/sales/index.js';
+import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -348,6 +349,103 @@ describe('the server judges each op of a sale again', () => {
     expect(await refusalOf(h, offline)).toBeNull();
   });
 
+  /** The sale op again under another id and number, stamped `timestamp`, two at `unitPrice`. */
+  function forged(
+    recorded: SignedOperation,
+    n: number,
+    timestamp: number,
+    unitPrice: number,
+    patch: Record<string, unknown> = {},
+  ): SignedOperation {
+    const payload = recorded.payload as { saleNumber: string; lines: { qty: number }[] };
+    const tail = String(n).padStart(4, '0');
+    return withPayload(
+      {
+        ...recorded,
+        entityId: `0191e000-0000-7000-8000-00000000${tail}`,
+        timestamp,
+      } as SignedOperation,
+      {
+        saleNumber: payload.saleNumber.replace(/0001$/, tail),
+        lines: payload.lines.map((line) => ({ ...line, unitPrice })),
+        total: payload.lines.reduce((sum, line) => sum + line.qty * unitPrice, 0),
+        ...patch,
+      },
+    );
+  }
+
+  test('a sale stamped before a price change is judged at the price of its time', async () => {
+    const h = await harness(14);
+    const { recorded, softcase } = await rungUp(h);
+    const [firstPrice] = await ops(h, 'sales.prices_set');
+    h.advance(60_000);
+    await h.sales(
+      'setPrices',
+      { itemId: softcase, prices: [{ categoryId: h.tenantId, price: 40_000 }] },
+      h.ownerId,
+    );
+    const listChanged = h.now();
+    h.advance(60_000);
+    await h.sales(
+      'setStorePrices',
+      { prices: [{ itemId: softcase, categoryId: h.tenantId, price: 38_000 }] },
+      h.storeOwnerId,
+    );
+    h.advance(60_000);
+    const before = recorded.timestamp;
+    const wrongPrice = 'sales.refusal.wrongPrice';
+    // A modified app backdating a sale under the last change still meets the price of that time.
+    expect(await refusalOf(h, forged(recorded, 2, before, 1))).toBe(wrongPrice);
+    expect(await refusalOf(h, forged(recorded, 3, before, 40_000))).toBe(wrongPrice);
+    expect(await refusalOf(h, forged(recorded, 4, before, 35_000))).toBeNull();
+    // Between the list's change and the store's own price, the list's new price.
+    expect(await refusalOf(h, forged(recorded, 5, listChanged + 1, 40_000))).toBeNull();
+    expect(await refusalOf(h, forged(recorded, 6, listChanged + 1, 38_000))).toBe(wrongPrice);
+    // Now, the store's own price.
+    expect(await refusalOf(h, forged(recorded, 7, h.now(), 38_000))).toBeNull();
+    expect(await refusalOf(h, forged(recorded, 8, h.now(), 1))).toBe(wrongPrice);
+    // Before any price was set, there was none to sell at.
+    expect(await refusalOf(h, forged(recorded, 9, firstPrice!.timestamp - 1, 35_000))).toBe(
+      'sales.refusal.noPrice',
+    );
+  });
+
+  test("a customer's category taken off the list counts from when it was taken off", async () => {
+    const h = await harness(15);
+    const { reseller, softcase } = await shop(h);
+    const { customerId } = (await h.run(
+      'registerCustomer',
+      { name: 'Konter Maju', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    await h.sales('setCustomerCategory', { customerId, categoryId: reseller }, h.managerId);
+    h.advance(1_000);
+    await sell(h, {
+      customerId,
+      lines: [{ itemId: softcase, qty: 2 }],
+      payments: [{ account: 'cash', amount: 50_000 }],
+    });
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    h.advance(60_000);
+    await h.sales(
+      'setPriceCategories',
+      { umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+      h.ownerId,
+    );
+    h.advance(60_000);
+    const umum = { categoryId: h.tenantId };
+    // Made offline while Reseller still stood: at Reseller.
+    expect(await refusalOf(h, forged(recorded!, 2, recorded!.timestamp, 25_000))).toBeNull();
+    // Made since: at Umum, and at Umum's price, never left unchecked.
+    expect(await refusalOf(h, forged(recorded!, 3, h.now(), 25_000))).toBe(
+      'sales.refusal.wrongCategory',
+    );
+    expect(await refusalOf(h, forged(recorded!, 4, h.now(), 1, umum))).toBe(
+      'sales.refusal.wrongPrice',
+    );
+    expect(await refusalOf(h, forged(recorded!, 5, h.now(), 35_000, umum))).toBeNull();
+  });
+
   test('stock leaves only as the sale lists it, for whoever sold it', async () => {
     const h = await harness(12);
     const { sale, charger } = await rungUp(h);
@@ -490,6 +588,90 @@ describe('a cart paid by QR before it is rung up', () => {
       saleNumber: opened.saleNumber,
       total: 105_000,
     });
+  });
+
+  test('a QR paid twice is rung up as the cart was opened, the extra left to give back', async () => {
+    const h = await harness(45);
+    const { softcase } = await shopOnce(h);
+    // A plain sale, whose op is the template for the server's judgement below.
+    await sell(h, {
+      lines: [{ itemId: softcase, qty: 1 }],
+      payments: [{ account: 'cash', amount: 35_000 }],
+    });
+    const [template] = await ops(h, 'sales.sale_recorded');
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 2);
+    await payQr(h, checkoutId, opened.saleNumber, 70_000);
+    // The counter cancelled that QR and showed another; both were paid. The server records the
+    // cancelled one's payment like any other.
+    const [paid] = (await ops(h, 'money.payment_received')).filter(
+      (op) => (op.payload as { document: { id: string } }).document.id === checkoutId,
+    );
+    await h.deliverPulled(
+      {
+        ...paid!,
+        id: '0191e000-0000-7000-8000-0000000002a0',
+        seq: 9_999,
+        entityId: '0191e000-0000-7000-8000-0000000002a1',
+      } as SignedOperation,
+      1_000,
+    );
+    const lines = [{ itemId: softcase, qty: 2 }];
+    expect(paidUpByQr(70_000, 140_000, 70_000)).toBe(true);
+    expect(paidUpByQr(35_000, 140_000, 70_000)).toBe(false);
+
+    // The server refuses the cart rung up smaller than what was paid, and takes it as opened.
+    const asOpened = (qty: number) =>
+      withPayload({ ...template!, entityId: checkoutId } as SignedOperation, {
+        saleNumber: opened.saleNumber,
+        lines: [{ itemId: softcase, name: 'Softcase iPhone 13', qty, unitPrice: 35_000 }],
+        total: qty * 35_000,
+      });
+    expect(await refusalOf(h, asOpened(1))).toBe('sales.refusal.belowPaid');
+    expect(await refusalOf(h, asOpened(2))).toBeNull();
+
+    // Nothing more is taken, and nothing is taken off the cart.
+    await expectRefused(
+      h.sales(
+        'recordSale',
+        { customerId: null, lines, checkoutId, payments: [{ account: 'cash', amount: 1 }] },
+        h.cashierId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      h.sales(
+        'recordSale',
+        { customerId: null, lines: [{ itemId: softcase, qty: 1 }], checkoutId, payments: [] },
+        h.cashierId,
+      ),
+      'VALIDATION_FAILED',
+    );
+    await h.sales('recordSale', { customerId: null, lines, checkoutId, payments: [] }, h.cashierId);
+    const row = (await h.salesQuery('sale', { saleId: checkoutId }, h.cashierId)).rows[0];
+    expect(row).toMatchObject({ settled: true, total: 70_000 });
+    const money = (
+      await h.moneyQuery('documentMoney', { kind: 'sales.sale', id: checkoutId }, h.cashierId)
+    ).rows[0] as { balance: number; charged: number; paid: number };
+    expect(money).toMatchObject({ balance: -70_000, charged: 70_000, paid: 140_000 });
+    // Kas lists it under Lebih bayar.
+    const open = (await h.moneyQuery('openBalances', {}, h.ownerId)).rows;
+    expect(open).toContainEqual(
+      expect.objectContaining({ documentId: checkoutId, balance: -70_000 }),
+    );
+  });
+
+  test('the counter is told to give back what a QR paid twice', () => {
+    const sale = (paidByQr: number) =>
+      ({
+        lines: [{}],
+        total: 70_000,
+        unpriced: [],
+        ready: true,
+        payment: { paidByQr },
+      }) as unknown as Parameters<typeof saleHintKey>[0];
+    expect(saleHintKey(sale(140_000))).toBe('sales.hint.paidTwice');
+    expect(saleHintKey(sale(70_000))).toBe('sales.hint.ready');
   });
 
   test('a cart keeps its number, and its sale is rung up under it', async () => {

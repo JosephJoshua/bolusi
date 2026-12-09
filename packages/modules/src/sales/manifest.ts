@@ -3,8 +3,11 @@
 import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolusi/core';
 
 import {
+  salesCheckoutsTable,
+  salesPriceHistoryTable,
   salesSaleLinesTable,
   salesSalesTable,
+  salesStorePriceHistoryTable,
   salesCustomerBonLimitsTable,
   salesCustomerCategoriesTable,
   salesPriceCategoriesTable,
@@ -107,8 +110,11 @@ export const salesModuleManifest = {
       [SALES_TABLE.customerBonLimits]: salesCustomerBonLimitsTable,
       [SALES_TABLE.prices]: salesPricesTable,
       [SALES_TABLE.storePrices]: salesStorePricesTable,
+      [SALES_TABLE.priceHistory]: salesPriceHistoryTable,
+      [SALES_TABLE.storePriceHistory]: salesStorePriceHistoryTable,
       [SALES_TABLE.sales]: salesSalesTable,
       [SALES_TABLE.saleLines]: salesSaleLinesTable,
+      [SALES_TABLE.checkouts]: salesCheckoutsTable,
     },
   },
 
