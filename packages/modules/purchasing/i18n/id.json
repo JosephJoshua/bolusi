@@ -365,6 +365,11 @@
     },
     "linePrice": "{qty} × {price}",
     "view": {
+      "unpaid": "Tagihan belum lunas",
+      "overdue": "Lewat jatuh tempo",
+      "all": "Semua tagihan"
+    },
+    "viewShort": {
       "unpaid": "Belum lunas",
       "overdue": "Lewat jatuh tempo",
       "all": "Semua"

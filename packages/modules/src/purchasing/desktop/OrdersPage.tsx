@@ -51,7 +51,7 @@ import {
 } from '../bills/queries.js';
 import { RETURN_COLUMNS, type ReturnColumn, type ReturnRow } from '../returns/queries.js';
 import { dayStart } from '../../money/kas.js';
-import { BILL_FILTER_EMPTY, BILL_LIST_FILTERS, BILL_VIEW_LABEL } from '../payments/pay-form.js';
+import { BILL_FILTER_EMPTY, BILL_LIST_FILTERS, BILL_VIEW_SHORT } from '../payments/pay-form.js';
 import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from '../runtime.js';
 import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type PageWindow } from '../../screen-kit/sheet.js';
@@ -499,7 +499,7 @@ export function OrdersPage({
                       keepWidth
                       options={BILL_LIST_FILTERS.map((value) => ({
                         value,
-                        label: tp(BILL_VIEW_LABEL[value]),
+                        label: tp(BILL_VIEW_SHORT[value]),
                       }))}
                       value={billFilter}
                       onChange={(value) => {
@@ -522,7 +522,7 @@ export function OrdersPage({
                   filtered={facetCount(billsView.facets) > 0}
                   download={listDownload(
                     billSheet(
-                      `${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_LABEL[billFilter])}`,
+                      `${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_SHORT[billFilter])}`,
                       today,
                     ),
                     () => readEveryPage(async (w) => (await readBills(runtime, w)).rows),
