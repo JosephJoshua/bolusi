@@ -1242,6 +1242,16 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
+  const openTicketFromSell = useCallback(
+    (ticketId: string): void => {
+      if (!homeTabs.includes('repair')) return;
+      askNonce.current += 1;
+      setRepairOpen({ nonce: askNonce.current, target: { kind: 'ticket', ticketId } });
+      selectTab('repair', 'sell');
+    },
+    [homeTabs, selectTab],
+  );
   useEffect(() => {
     if (itemsOpen !== null) setItemsOpen(null);
   }, [itemsOpen]);
@@ -2472,6 +2482,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             ) : null}
                             {showsSell &&
                             sellOpened &&
+                            props.repair !== undefined &&
                             salesRuntime !== null &&
                             itemsRuntime !== undefined &&
                             moneyRuntime !== null ? (
@@ -2481,6 +2492,8 @@ export default function App(props: AppProps): React.JSX.Element {
                                     sales={salesRuntime}
                                     inventory={itemsRuntime}
                                     money={moneyRuntime}
+                                    repair={props.repair}
+                                    onOpenTicket={openTicketFromSell}
                                     syncChip={homeSyncChip}
                                     avatar={homeAvatar}
                                     onOpenSyncStatus={openSyncStatus}
