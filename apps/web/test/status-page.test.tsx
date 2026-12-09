@@ -65,7 +65,7 @@ describe('a servisan in the store', () => {
     expect(server).toHaveBeenCalledWith('/v1/public/status/K7M2Q9XA4BRS', expect.anything());
     expect(screen.getByText('Samsung Galaxy A14')).toBeTruthy();
     expect(screen.getByText('Servisan K7Q-0042')).toBeTruthy();
-    expect(screen.getByText(/^Perkiraan selesai/)).toBeTruthy();
+    expect(screen.getByText(/^Estimasi selesai/)).toBeTruthy();
 
     const money = squashed(screen.getByTestId('money'));
     expect(money).toContain('TotalRp650.000');
@@ -84,7 +84,7 @@ describe('a servisan in the store', () => {
   test('chats with the store on WhatsApp with the servisan named, or calls it', async () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, IN_REPAIR)} />);
 
-    const chat = await screen.findByRole('link', { name: 'Chat toko' });
+    const chat = await screen.findByRole('link', { name: 'WhatsApp toko' });
     const url = new URL(chat.getAttribute('href')!);
     expect(url.origin + url.pathname).toBe('https://wa.me/6281248001234');
     expect(url.searchParams.get('text')).toBe(
@@ -110,7 +110,7 @@ describe('a servisan in the store', () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
 
     await screen.findByRole('heading', { level: 1 });
-    expect(screen.queryByRole('link', { name: 'Chat toko' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'WhatsApp toko' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Telepon' })).toBeNull();
   });
 });
@@ -134,7 +134,7 @@ describe('after pickup', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sudah diambil' })).toBeTruthy();
     expect(screen.getByText(/^Diambil /)).toBeTruthy();
-    expect(squashed(screen.getByTestId('money'))).toContain('KelebihanbayarRp50.000');
+    expect(squashed(screen.getByTestId('money'))).toContain('LebihbayarRp50.000');
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     // Once home, the line names the end date, and the "from pickup" note is gone.
     const warranty = screen.getByTestId('warranty').textContent!;
@@ -165,7 +165,7 @@ describe('a cancelled servisan', () => {
     expect(screen.getByText('HP Anda dapat diambil di toko.')).toBeTruthy();
     const money = squashed(screen.getByTestId('money'));
     expect(money).toContain('BiayapembatalanRp50.000');
-    expect(money).toContain('KelebihanbayarRp50.000');
+    expect(money).toContain('LebihbayarRp50.000');
   });
 });
 

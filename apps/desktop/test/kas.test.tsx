@@ -581,7 +581,7 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.history'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
-    await within(table).findAllByText('Pembayaran');
+    await within(table).findAllByText('Pembayaran diterima');
     fireEvent.click(byTestId('money.desk.history.previous'));
     await waitFor(() =>
       expect(byTestId('money.desk.history.day').textContent).not.toBe('Hari ini'),
@@ -685,7 +685,7 @@ describe('payment methods in PC Settings', () => {
     await waitFor(() =>
       expect(
         byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001').textContent,
-      ).toContain('Tidak dipakai'),
+      ).toContain('Nonaktif'),
     );
   });
 });

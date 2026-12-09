@@ -1,7 +1,7 @@
 {
   "opType": {
     "conflictDetected": "Data bentrok terdeteksi",
-    "conflictAcknowledged": "Tandai sudah dicek",
+    "conflictAcknowledged": "Ditandai sudah dicek",
     "userLocaleChanged": "Bahasa diubah",
     "searchWordsChanged": "Kata pencarian diubah"
   },

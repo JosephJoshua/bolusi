@@ -359,7 +359,7 @@ describe('refunds and voids are guarded', () => {
     // A transfer nobody can see yet: it must not come back out of the drawer as cash.
     await pay(TOTAL);
     const refund = (account: string, amount: number, userId = h!.cashierId) =>
-      h!.money('refund', { document, account, amount, reason: 'Kelebihan bayar' }, userId);
+      h!.money('refund', { document, account, amount, reason: 'Lebih bayar' }, userId);
     // Before the charge, everything paid is still a DP: only an owner hands it back.
     await expectRefused(refund(`account:${accountId}`, 300_000), 'PERMISSION_DENIED', 'notCharged');
     await charge(h, document, TOTAL, h.cashierId);
@@ -408,7 +408,7 @@ describe('refunds and voids are guarded', () => {
       h.cashierId,
     );
     const refund = (account: string, amount: number) =>
-      h!.money('refund', { document, account, amount, reason: 'Kelebihan bayar' }, h!.cashierId);
+      h!.money('refund', { document, account, amount, reason: 'Lebih bayar' }, h!.cashierId);
     // The DP covered the bill first: the transfer is what overpaid.
     await expectRefused(refund('cash', 1), 'PERMISSION_DENIED', 'refundAboveCredit');
     await refund(transfer, 200_000);
