@@ -43,6 +43,7 @@ import {
   managesPriceCategories,
   opensSale,
   parseSalesDraft,
+  receiptPrinter,
   SALES_MODULE_ID,
   tsales,
   type SaleDraftKeeping,
@@ -1102,6 +1103,11 @@ export default function App(props: AppProps): React.JSX.Element {
   // A stock opname's paper sheet prints through the same system dialog as the slips.
   const documentPrinter = useMemo(
     () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
+    [props.repair],
+  );
+  // A sale's receipt, on the phone's receipt printer.
+  const saleReceipts = useMemo(
+    () => (props.repair === undefined ? null : receiptPrinter(props.repair)),
     [props.repair],
   );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
@@ -2497,6 +2503,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     onOpenSyncStatus={openSyncStatus}
                                     onRegisterSurfaceNav={registerSellNav}
                                     keeping={salesKeeping}
+                                    receiptPrinter={saleReceipts}
                                   />
                                 </ShellTabsProvider>
                               </View>

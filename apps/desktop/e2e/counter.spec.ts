@@ -403,11 +403,14 @@ test('the page gets only the narrow print, update, startup, camera, window and c
     printers: [
       'choose',
       'chooseLabel',
+      'chooseReceipt',
       'list',
       'printLabels',
       'printPage',
       'printRaw',
+      'printReceipt',
       'setPaper',
+      'setReceiptWidth',
       'settings',
     ],
     core: ['connect'],
@@ -447,6 +450,27 @@ test('the paper picked in Settings is kept by the main process across a restart'
   );
   // Back to the default for the next run on this machine.
   await page.getByTestId('repair.desk.printing.paper.continuous_half').click();
+});
+
+test('the receipt roll picked in Settings is kept by the main process across a restart', async () => {
+  await page.getByTestId('nav.settings').click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
+  await expect(page.getByTestId('sales.desk.receiptPrinter')).toBeVisible();
+  // No receipt printer chosen yet: no sample receipt.
+  await expect(page.getByTestId('sales.desk.receiptPrinter.test')).toBeDisabled();
+  const narrow = page.getByTestId('sales.desk.receiptPrinter.width.58');
+  await narrow.click();
+  await expect(narrow).toHaveAttribute('data-state', 'on');
+  await app.close();
+  await launch();
+  await page.getByTestId('nav.settings').click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
+  await expect(page.getByTestId('sales.desk.receiptPrinter.width.58')).toHaveAttribute(
+    'data-state',
+    'on',
+  );
+  // Back to the default for the next run on this machine.
+  await page.getByTestId('sales.desk.receiptPrinter.width.80').click();
 });
 
 test('takes an intake photo with the webcam', async () => {

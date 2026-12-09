@@ -59,7 +59,7 @@ export {
   type TableViewStore,
 } from './table-view.js';
 export { useTick } from './tick.js';
-export type { DocumentPrinter, PrintResult } from './print.js';
+export type { DocumentPrinter, PrintResult, ReceiptPrinter } from './print.js';
 export {
   refusedMessage,
   useBulkRunner,

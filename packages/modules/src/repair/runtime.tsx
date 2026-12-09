@@ -3,7 +3,7 @@
 // queries come straight from the module through `ModulePort`, so a new command needs no new wiring.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { ModulePort, PaperSettings, PrintDocument } from '@bolusi/core';
+import type { ModulePort, PaperSettings, PrintDocument, ReceiptWidth } from '@bolusi/core';
 
 import type { IntakeOptionSettings } from './intake-options.js';
 import type { DeviceModelPhoto } from './device-models.js';
@@ -87,6 +87,37 @@ export interface DevicePrinters {
   choose(name: string): Promise<void>;
 }
 
+/** A receipt ready to leave the app: the printer's bytes and the same receipt as a page. */
+export interface ReceiptJob {
+  /** ESC/POS bytes for a receipt printer. */
+  readonly bytes: Uint8Array;
+  /** The same rows as a page the width of the roll, for a print dialog. */
+  readonly html: string;
+  readonly jobName: string;
+  readonly widthMm: ReceiptWidth;
+  /** About how long the receipt is, for a dialog that wants a page height. */
+  readonly heightMm: number;
+}
+
+/**
+ * Where this device's receipts go: the counter PC's receipt printer, picked in Settings with its
+ * roll, or the phone's print dialog.
+ */
+export interface ReceiptOutput {
+  /** The roll this device prints on. */
+  width(): Promise<ReceiptWidth>;
+  /** Rejects with `PrinterProblem` when the printer is the reason it did not print. */
+  print(job: ReceiptJob): Promise<'done' | 'cancelled' | 'unconfirmed'>;
+  /** Present where receipts go straight to a printer picked in Settings. */
+  readonly printers?:
+    | {
+        chosen(): Promise<string | null>;
+        choose(name: string | null): Promise<void>;
+        setWidth(width: ReceiptWidth): Promise<void>;
+      }
+    | undefined;
+}
+
 /** Decoded pixels of a picture, for turning a logo into dot-matrix dots. */
 export interface DecodedImage {
   readonly rgba: Uint8Array | Uint8ClampedArray;
@@ -119,6 +150,8 @@ export interface RepairPrinting {
    * when it cannot be decoded, and the slip prints without it.
    */
   readonly decodeImage?: ((dataUri: string) => Promise<DecodedImage | null>) | undefined;
+  /** Present where this device prints sale receipts. */
+  readonly receipt?: ReceiptOutput | undefined;
 }
 
 /** A colleague who can work repairs here, for the "assign to" picker. */

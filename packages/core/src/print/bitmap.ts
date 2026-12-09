@@ -13,7 +13,8 @@ export interface MonoBitmap {
 export const BIT_IMAGE_DPI = { x: 120, y: 72 } as const;
 
 /**
- * Scale RGBA pixels to fit `maxWidthIn` x `maxHeightIn` at the bit-image resolution and threshold
+ * Scale RGBA pixels to fit `maxWidthIn` x `maxHeightIn` at `dpi` (the dot-matrix bit-image
+ * resolution unless a thermal printer's is given) and threshold
  * them (transparent counts as paper). Nearest-neighbour: logos are flat shapes, and dithering would
  * smear on carbon copies.
  */
@@ -23,14 +24,15 @@ export function toMonoBitmap(
   height: number,
   maxWidthIn: number,
   maxHeightIn: number,
+  dpi: { readonly x: number; readonly y: number } = BIT_IMAGE_DPI,
 ): MonoBitmap {
   if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
     throw new RangeError('toMonoBitmap: pixel data does not match its size');
   }
   // Fit by physical size, then convert inches to dots on each axis.
   const scale = Math.min(maxWidthIn / width, maxHeightIn / height);
-  const outWidth = Math.max(1, Math.round(width * scale * BIT_IMAGE_DPI.x));
-  const outHeight = Math.max(1, Math.round(height * scale * BIT_IMAGE_DPI.y));
+  const outWidth = Math.max(1, Math.round(width * scale * dpi.x));
+  const outHeight = Math.max(1, Math.round(height * scale * dpi.y));
   const dots = new Uint8Array(outWidth * outHeight);
   for (let y = 0; y < outHeight; y += 1) {
     const sy = Math.min(height - 1, Math.floor((y * height) / outHeight));

@@ -33,6 +33,7 @@ import {
 import {
   managesPriceCategories,
   PriceCategoriesSettings,
+  ReceiptPrintSettings,
   SalesRuntimeProvider,
   tsales,
   type SalesRuntime,
@@ -432,6 +433,7 @@ function ComputerPanel({
       testId="desktop.settings.computer"
     >
       <PrintSettings />
+      <ReceiptPrintSettings />
       <MediaSettings />
       <StartWithWindows />
       {onChooseLocale === undefined ? null : <LanguageSettings onChoose={onChooseLocale} />}

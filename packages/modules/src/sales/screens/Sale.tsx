@@ -29,14 +29,16 @@ import {
   ValueText,
 } from '@bolusi/ui';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { QrisStep } from '../../money/screens/QrisStep.js';
-import { useSettledValue, type PlaceStep } from '../../screen-kit/index.js';
+import { useSettledValue, type PlaceStep, type ReceiptPrinter } from '../../screen-kit/index.js';
+import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
+import { useSaleReceipt } from '../receipt-actions.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   FlowScreen,
@@ -62,6 +64,8 @@ export interface SaleSurfaceProps {
   readonly chrome: ScreenChrome;
   /** The device's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
+  /** This device's receipt printer; null where it prints none. */
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   readonly place: PlaceHeader;
   /** Published while a step is open, so hardware back closes it; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
@@ -75,6 +79,7 @@ export function SaleSurface({
   place,
   onRegisterStep,
   keeping,
+  receiptPrinter = null,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping);
@@ -108,6 +113,7 @@ export function SaleSurface({
       <DoneStep
         chrome={chrome}
         sale={sale}
+        printer={receiptPrinter}
         onNew={() => {
           sale.startNew();
           toList();
@@ -816,15 +822,34 @@ function CheckoutStep({
 function DoneStep({
   chrome,
   sale,
+  printer,
   onNew,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly sale: Sale;
+  readonly printer: ReceiptPrinter | null;
   readonly onNew: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const done = sale.done!;
+  const receipt = useSaleReceipt(done.saleId, printer);
+  const [sendFailed, setSendFailed] = useState(false);
+  // WhatsApp on the customer's number, or the share sheet without one. A phone opens the app
+  // itself, so one without WhatsApp says so instead of landing in a browser; the web preview
+  // keeps wa.me.
+  const send = (): void => {
+    const message = receipt.message;
+    if (message === null) return;
+    setSendFailed(false);
+    const opened =
+      message.number === null
+        ? Share.share({ message: message.text })
+        : Linking.openURL(
+            (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(message.number, message.text),
+          );
+    opened.catch(() => setSendFailed(true));
+  };
   return (
     <FlowScreen
       chrome={chrome}
@@ -860,6 +885,38 @@ function DoneStep({
           </View>
         ) : null}
       </OutcomeState>
+      <View style={styles.receiptActions}>
+        {receipt.canPrint ? (
+          <Button
+            label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
+            variant="secondary"
+            onPress={receipt.print}
+            busy={receipt.printing}
+            disabled={receipt.sale === null}
+            size="compact"
+            fill
+            testID={`${testID}.print`}
+          />
+        ) : null}
+        <Button
+          label={tsales('sales.receipt.send')}
+          variant="secondary"
+          onPress={send}
+          disabled={receipt.message === null}
+          size="compact"
+          fill
+          testID={`${testID}.send`}
+        />
+      </View>
+      {receipt.problem !== null || sendFailed ? (
+        <Text style={styles.receiptProblem} testID={`${testID}.receiptProblem`}>
+          {receipt.problem ?? tsales('sales.receipt.sendFailed')}
+        </Text>
+      ) : receipt.note !== null ? (
+        <Text style={styles.muted} testID={`${testID}.note`}>
+          {receipt.note}
+        </Text>
+      ) : null}
     </FlowScreen>
   );
 }
@@ -902,6 +959,8 @@ const styles = StyleSheet.create({
   names: { flex: 1, gap: space.xs },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
+  receiptActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
+  receiptProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   itemActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
