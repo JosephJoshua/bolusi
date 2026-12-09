@@ -74,6 +74,7 @@ test("this device's store opens its lists, another store only its Kas", () => {
     costs: 'kas',
     used: null,
     owed: null,
+    gudang: null,
     profit: null,
   });
   expect(there.cards.find((card) => card.id === 'cash')!.store).toStrictEqual({
