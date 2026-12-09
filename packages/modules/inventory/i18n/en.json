@@ -876,5 +876,83 @@
     "place": "Place",
     "countedAt": "Counted at",
     "code": "Code"
+  },
+  "olsera": {
+    "open": "Import from Olsera",
+    "title": "Import from Olsera",
+    "pick": {
+      "hint": "Export the product list from Olsera to an Excel file, then pick that file here.",
+      "store": "Stock goes into this device’s store. Items Barang already has are not added twice.",
+      "action": "Pick Excel file",
+      "other": "Change file"
+    },
+    "reading": "Reading the file…",
+    "problem": {
+      "notExcel": "This is not an Excel file (.xlsx). Export it again from Olsera.",
+      "noHeader": "No Nama Produk column found. Pick Olsera’s product export.",
+      "noRows": "This file has no products."
+    },
+    "view": {
+      "add": "New",
+      "here": "Stock in this store",
+      "skip": "Skipped",
+      "noted": "To look at"
+    },
+    "categories": {
+      "title": "Categories",
+      "hint": "Olsera’s categories and where they go in Barang.",
+      "products": "{count} products",
+      "new": "{name} (new)",
+      "none": "No category",
+      "edit": "Set categories",
+      "sum": {
+        "new": "{count} new",
+        "existing": "{count} existing",
+        "none": "{count} without a category"
+      }
+    },
+    "col": {
+      "name": "Name",
+      "category": "Category",
+      "stock": "Stock",
+      "cost": "Cost",
+      "price": "Sell price",
+      "note": "Note",
+      "row": "Row"
+    },
+    "note": {
+      "minusStock": "Olsera stock below zero, recorded as 0",
+      "noPrice": "No sell price yet",
+      "cut": "Too long, shortened",
+      "variantsApart": "Variant becomes its own item",
+      "twice": "Duplicate row",
+      "stockedHere": "Already here, stock not added",
+      "storePrice": "This store’s price"
+    },
+    "empty": "None.",
+    "file": "File: {name}",
+    "action": "Import {count} items",
+    "nothing": "Nothing to import",
+    "confirm": {
+      "title": "Import {count} items?",
+      "action": "Import"
+    },
+    "saving": "Importing {done} of {total}…",
+    "result": {
+      "saved": "{count} items imported.",
+      "refused": "{count} products were not imported:",
+      "noCategory": "Its category could not be made.",
+      "again": "Import another file",
+      "done": "Done"
+    },
+    "preview": "Items",
+    "more": "Show {count} more",
+    "will": {
+      "add": "{count} new items",
+      "here": "stock for {count} items in this store",
+      "categories": "{count} new categories created",
+      "skip": "{count} skipped",
+      "noted": "{count} to look at"
+    }
   }
 }

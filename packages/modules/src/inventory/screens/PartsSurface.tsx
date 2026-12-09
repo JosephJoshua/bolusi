@@ -40,6 +40,8 @@ import type { PriceEdit } from '../../sales/item-prices.js';
 import { PriceStep } from '../../sales/screens/ItemPrices.js';
 import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
+import { canImportOlsera } from '../olsera-import.js';
+import { OlseraImportStep } from './OlseraImport.js';
 import { PartDetail } from './PartDetail.js';
 import { PartForm } from './PartForm.js';
 import { optionValue, productName } from '../product-options.js';
@@ -65,7 +67,9 @@ type View =
   | { readonly kind: 'categories' }
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
   /** The items ticked on the list, going to one category together. */
-  | { readonly kind: 'move' };
+  | { readonly kind: 'move' }
+  /** A product list exported from Olsera, brought in at once (reached from adding an item). */
+  | { readonly kind: 'olsera' };
 
 export interface PartsSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -178,6 +182,7 @@ export function PartsSurface({
         case 'add':
         case 'filter':
         case 'move':
+        case 'olsera':
           leave({ kind: 'list' });
           return;
         case 'categories':
@@ -348,8 +353,15 @@ export function PartsSurface({
             onDone={(itemId) => openPart(itemId, 'inventory.done.added')}
             onCancel={() => setView({ kind: 'list' })}
             onRegisterDiscardGuard={registerGuard}
+            onImportOlsera={
+              canImportOlsera(runtime) && runtime.pickSpreadsheet !== undefined
+                ? () => setView({ kind: 'olsera' })
+                : undefined
+            }
           />
         );
+      case 'olsera':
+        return <OlseraImportStep chrome={chrome} onBack={() => setView({ kind: 'list' })} />;
       case 'addOption':
         return (
           <PartForm

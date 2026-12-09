@@ -73,6 +73,7 @@ import {
 import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { expoGallery } from './src/media/native-gallery.js';
+import { pickSpreadsheet } from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { eraseAppFiles, phonePhotoFiles, sha256Hex } from './src/media/files.js';
@@ -545,6 +546,7 @@ function createRepair(
       expoSaveFile,
     ),
     print: expoPrintPlatform,
+    pickSpreadsheet,
     scanCode,
     // QRIS through Xendit: online-only server calls as the signed-in person, on the device bearer.
     qris: createFetchQris({

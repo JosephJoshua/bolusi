@@ -675,6 +675,69 @@ export const productOptionsQuery = {
   handler: productOptionsHandler,
 } as const;
 
+// ── importMatches ──────────────────────────────────────────────────────────────────────────────
+
+export const importMatchesInput = z.object({}).strict();
+
+/** An item an import could match: its name, barcode and option, and whether this store held it. */
+export interface ImportMatchRow {
+  readonly id: string;
+  readonly name: string;
+  readonly barcode: string | null;
+  readonly productId: string | null;
+  readonly categoryId: string | null;
+  readonly values: FieldValues;
+  /** True once this store has any movement of it (a count, a delivery, a use). */
+  readonly stockedHere: boolean;
+}
+
+/** Every item of the business, archived ones too, for an import's preview to match against. */
+export async function importMatchesHandler(
+  _input: z.output<typeof importMatchesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ImportMatchRow>> {
+  const here = qctx.db
+    .selectFrom('inventoryMovements as m')
+    .select('m.itemId')
+    .where('m.tenantId', '=', qctx.tenantId)
+    .where('m.storeId', '=', qctx.storeId)
+    .distinct();
+  const rows = await qctx.db
+    .selectFrom('inventoryItems as p')
+    .leftJoin(here.as('h'), 'h.itemId', 'p.id')
+    .select([
+      'p.id',
+      'p.name',
+      'p.barcode',
+      'p.productId',
+      'p.categoryId',
+      'p.fieldValues',
+      'h.itemId as movedId',
+    ])
+    .where('p.tenantId', '=', qctx.tenantId)
+    .orderBy('p.id')
+    .execute();
+  return {
+    rows: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      barcode: row.barcode,
+      productId: row.productId,
+      categoryId: row.categoryId,
+      values: parseValues(row.fieldValues),
+      stockedHere: row.movedId !== null,
+    })),
+    nextCursor: null,
+  };
+}
+
+export const importMatchesQuery = {
+  name: 'importMatches',
+  permission: INVENTORY_PERMISSION.manageItems,
+  input: importMatchesInput,
+  handler: importMatchesHandler,
+} as const;
+
 // ── itemMinimum ───────────────────────────────────────────────────────────────────────────────
 
 export const itemMinimumInput = z

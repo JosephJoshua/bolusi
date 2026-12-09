@@ -21,7 +21,7 @@ import {
   LIST_PANE,
   listPaneGrid,
 } from '@bolusi/ui-web';
-import { Ellipsis, Package, Plus, Table2, Tags } from 'lucide-react';
+import { Ellipsis, FileSpreadsheet, Package, Plus, Table2, Tags } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -38,6 +38,7 @@ import { changeView, pageWindow, tableView, type TableView } from '../../screen-
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
+import { canImportOlsera } from '../olsera-import.js';
 import {
   EMPTY_VIEW_KEY,
   NO_FILTER,
@@ -78,6 +79,8 @@ export interface PartsPageProps {
   readonly onOpenCategories?: (() => void) | undefined;
   /** The sheet for entering many items at once. */
   readonly onBulkAdd?: (() => void) | undefined;
+  /** The page that brings a product list exported from Olsera into Barang. */
+  readonly onImportOlsera?: (() => void) | undefined;
 }
 
 /** The columns the parts table sorts by. */
@@ -102,6 +105,7 @@ export function PartsPage({
   place,
   onOpenCategories,
   onBulkAdd,
+  onImportOlsera,
 }: PartsPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -349,6 +353,17 @@ export function PartsPage({
           },
         ]
       : []),
+    ...(canImportOlsera(runtime) && onImportOlsera !== undefined
+      ? [
+          {
+            key: 'olsera',
+            label: ti('inventory.olsera.open'),
+            icon: FileSpreadsheet,
+            onSelect: onImportOlsera,
+            testId: 'inventory.desk.olsera',
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -360,7 +375,7 @@ export function PartsPage({
         actions={
           canManage || canSetUp ? (
             <>
-              {/* Below 1280 px the two setup buttons fold into one menu, so the search keeps its room. */}
+              {/* Below 1280 px the setup buttons fold into one menu, so the search keeps its room. */}
               {secondary.length === 0 ? null : (
                 <>
                   <div className="hidden items-center gap-2 xl:flex">

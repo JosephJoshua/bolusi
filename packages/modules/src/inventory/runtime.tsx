@@ -17,6 +17,12 @@ import {
 
 export type { PhoneModelOption };
 
+/** A file the person picked: its name and its bytes. */
+export interface PickedFile {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
 export type InventoryRuntime = ModulePort<InventoryModule> &
   LiveSource & {
     /**
@@ -40,6 +46,11 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
     readonly capturePhoto?: PhotoCapture | undefined;
     /** The server's count-sheet reader for this person; absent where AI reading is off. */
     readonly readCountSheet?: ((mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
+    /**
+     * The system file picker, for an Excel workbook (the Olsera import): the file, or null when the
+     * person backs out. Absent where the platform has none; the PC page uses a browser file input.
+     */
+    readonly pickSpreadsheet?: (() => Promise<PickedFile | null>) | undefined;
     /** Shows a photo just taken here, beside what was read from it. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
     /**
