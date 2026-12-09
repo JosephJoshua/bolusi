@@ -91,6 +91,8 @@ async function statement(h: RepairHarness, userId: string) {
   return (await h.payQuery('payPerson', { userId, at: h.now() }, h.storeOwnerId)).rows[0] as {
     commission: { earned: number; owed: number; paid: number; pending: number; adjusted: number };
     servisan: { ticketId: string; commission: number | null; partCost: number | null }[];
+    sales: { saleId: string; commission: number | null; goodsCost: number | null }[];
+    salesPercent: number | null;
     kasbon?: { balance: number; installment: number };
     payouts: { id: string; paid: number; commission: number; deduction: number }[];
     paidThisMonth: boolean;
@@ -315,6 +317,99 @@ describe('commission on servisan', () => {
     await h.run('cancelTicket', { ticketId, reason: 'Pelanggan batal', fee: 50_000 }, h.ownerId);
     await handedOver(h, ticketId);
     expect((await statement(h, h.technicianId)).servisan).toEqual([]);
+  });
+});
+
+describe('commission on sales', () => {
+  const PRICE = 500_000;
+
+  /** One LCD at PRICE, sold by the cashier and paid in cash. */
+  async function soldLcd(h: RepairHarness, unitCost: number | null = LCD_COST) {
+    const { itemId } = await stockedLcd(h, unitCost);
+    return sold(h, itemId);
+  }
+
+  async function sold(h: RepairHarness, itemId: string) {
+    await h.sales(
+      'setPrices',
+      { itemId, prices: [{ categoryId: h.tenantId, price: PRICE }] },
+      h.ownerId,
+    );
+    const { saleId } = (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId, qty: 1 }],
+        payments: [{ account: 'cash', amount: PRICE, tendered: PRICE }],
+      },
+      h.cashierId,
+    )) as { saleId: string };
+    return { itemId, saleId };
+  }
+
+  test('nothing while the store has sales commission off, even with servisan commission on', async () => {
+    const h = await harness(9151);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    await soldLcd(h);
+    const s = await statement(h, h.cashierId);
+    expect(s.salesPercent).toBeNull();
+    expect(s.sales).toEqual([]);
+    expect(s.commission.owed).toBe(0);
+  });
+
+  test('the seller earns a share of the profit of a paid sale, and a payout pays it', async () => {
+    const h = await harness(9152);
+    await h.pay('setStoreSalesCommission', { commissionPercent: 10 }, h.storeOwnerId);
+    const { saleId } = await soldLcd(h);
+    const s = await statement(h, h.cashierId);
+    expect(s.salesPercent).toBe(10);
+    expect(s.sales).toMatchObject([
+      { saleId, goodsCost: LCD_COST, commission: commissionOn(PRICE - LCD_COST, 10) },
+    ]);
+    expect(s.commission.owed).toBe(20_000);
+    // Servisan commission stays off: the technician earned nothing.
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(0);
+    const result = await h.pay(
+      'payMonth',
+      {
+        userId: h.cashierId,
+        month: monthOf(h.now()),
+        salary: 0,
+        deduction: 0,
+        account: 'cash',
+        note: null,
+        at: h.now(),
+      },
+      h.storeOwnerId,
+    );
+    expect(result).toMatchObject({ commission: 20_000, paid: 20_000 });
+    expect((await statement(h, h.cashierId)).commission).toMatchObject({ earned: 20_000, owed: 0 });
+  });
+
+  test('goods with no price wait, and a sale made before the switch earns nothing', async () => {
+    const h = await harness(9153);
+    await soldLcd(h);
+    await h.pay('setStoreSalesCommission', { commissionPercent: 10 }, h.storeOwnerId);
+    expect((await statement(h, h.cashierId)).sales).toEqual([]);
+    // Counted onto the shelf, never bought: the store has no price for it yet.
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'Softcase iPhone 13', code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 3 }] }, h.storeOwnerId);
+    const { saleId } = await sold(h, itemId);
+    const s = await statement(h, h.cashierId);
+    expect(s.sales).toMatchObject([{ saleId, goodsCost: null, commission: null }]);
+    expect(s.commission.owed).toBe(0);
+  });
+
+  test('only an owner sets it', async () => {
+    const h = await harness(9154);
+    await expectRefused(
+      h.pay('setStoreSalesCommission', { commissionPercent: 10 }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
   });
 });
 

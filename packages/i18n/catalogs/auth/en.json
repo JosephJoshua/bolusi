@@ -491,6 +491,44 @@
     },
     "risky": "Risky"
   },
+  "stores": {
+    "title": "Stores & Gudang",
+    "settingsSummary": "Add a store or Gudang, and rename them",
+    "lead": "To use a new store, sign in as an owner on a new device, then pick that store.",
+    "here": "This device",
+    "add": "Add store",
+    "addTitle": "Add store",
+    "name": "Name",
+    "kind": {
+      "store": "Store",
+      "warehouse": "Gudang",
+      "warehouseOnly": "Gudang only"
+    },
+    "kindFixed": "The type cannot be changed once the store is made.",
+    "create": "Add",
+    "created": "{store} created.",
+    "renameTitle": "Rename store",
+    "save": "Save",
+    "saved": "Store renamed to {store}.",
+    "kindTitle": "Type",
+    "kindHint": {
+      "store": "Repairs, sales, cash and stock.",
+      "warehouse": "Keeps and sends stock to stores. Can sell, no repairs.",
+      "warehouseOnly": "Only keeps and sends stock. No sales and no cash."
+    },
+    "problem": {
+      "missing": "Enter the store name.",
+      "tooLong": "Store names are at most {max} characters.",
+      "taken": "Another store already has this name."
+    },
+    "failure": {
+      "offline": "Saving needs the internet. Connect this device, then try again.",
+      "denied": "Only the main owner can add or change stores.",
+      "rateLimited": "Too many changes today. Try again tomorrow.",
+      "unexpected": "The change was not saved. Try again shortly.",
+      "needsApprovalPin": "Not approved yet. This change needs your approval PIN."
+    }
+  },
   "devices": {
     "title": "Devices",
     "settingsSummary": "See the store’s phones and computers, block a lost one",
@@ -685,7 +723,8 @@
         "used": "Spare parts used",
         "stock": "Parts in stock",
         "low": "Parts running low",
-        "unpriced": "Parts without a buy price"
+        "unpriced": "Parts without a buy price",
+        "owedToGudang": "Stores owe this Gudang"
       },
       "purchasing": {
         "bought": "Supplier bills",

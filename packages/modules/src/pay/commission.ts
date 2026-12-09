@@ -1,6 +1,8 @@
 // Commission on servisan (owner decision 2026-11-28, product-scope.md "Staff pay"): a percentage of
 // the profit, what the customer was charged less the cost of the parts, earned once the phone has
-// gone home paid in full. Worked out when read, from repair's, money's and stock's own records, so
+// gone home paid in full. Commission on sales (2026-12-09) is optional per store, off by default,
+// with the same rules: the profit on a sale, what it came to less what its goods cost, to whoever
+// rang it up, earned once it is paid in full. Worked out when read, from repair's, money's and stock's own records, so
 // a refund, a handover taken back or a part price typed later changes it after the fact, and every
 // reader of the same records gets the same figure. The payout rule reads it on the server.
 //
@@ -16,11 +18,13 @@ import { documentSettlements } from '../money/settlements.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { handedOverRepairs } from '../repair/paid-work.js';
 import type { RepairDatabase } from '../repair/schema.js';
+import { SALE_SINK_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import type { SalesDatabase } from '../sales/schema.js';
 import type { PayDatabase } from './schema.js';
 
 /** Any reader over the tables commission reads: a rule's projection or a query's. */
 export type CommissionDb = ReadonlyProjectionDb<
-  PayDatabase & RepairDatabase & MoneyDatabase & InventoryDatabase
+  PayDatabase & RepairDatabase & MoneyDatabase & InventoryDatabase & SalesDatabase
 >;
 
 export interface PayScope {
@@ -166,8 +170,103 @@ export async function earnedServisan(
     .sort((a, b) => a.earnedAt - b.earnedAt || (a.ticketId < b.ticketId ? -1 : 1));
 }
 
+export interface EarnedSale {
+  readonly saleId: string;
+  readonly saleNumber: string;
+  readonly sellerId: string;
+  /** When it was earned: the later of the sale and the payment that settled it. */
+  readonly earnedAt: number;
+  /** What the sale came to, after anything given back. */
+  readonly revenue: number;
+  /** What its goods cost the store; null while a price is not typed yet. */
+  readonly goodsCost: number | null;
+  readonly percent: number;
+  /** Null while `goodsCost` is unknown: it counts once the price is typed. */
+  readonly commission: number | null;
+}
+
+/**
+ * Every sale that earned commission at this store up to `until`, for one seller or all. A sale
+ * earns nothing while the store's commission on sales was off when it was earned.
+ */
+export async function earnedSales(
+  db: CommissionDb,
+  scope: PayScope,
+  options: { readonly until: number; readonly sellerId: string | null },
+): Promise<EarnedSale[]> {
+  const rates: Rate[] = (
+    await db
+      .selectFrom('payStoreSalesRates')
+      .select(['setAt', 'commissionPercent', 'id'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .orderBy('setAt')
+      .orderBy('id')
+      .execute()
+  ).map((row) => ({
+    at: Number(row.setAt),
+    percent: row.commissionPercent === null ? null : Number(row.commissionPercent),
+  }));
+  if (!rates.some((rate) => rate.percent !== null)) return [];
+
+  let salesQuery = db
+    .selectFrom('salesSales')
+    .select(['id', 'saleNumber', 'soldBy', 'soldAt'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('soldAt', '<=', options.until);
+  if (options.sellerId !== null) salesQuery = salesQuery.where('soldBy', '=', options.sellerId);
+  const sales = await salesQuery.execute();
+  if (sales.length === 0) return [];
+  const settled = await documentSettlements(
+    db as unknown as ReadonlyProjectionDb<MoneyDatabase>,
+    scope.storeId,
+    SALES_DOCUMENT_KIND,
+    sales.map((sale) => sale.id),
+  );
+
+  const candidates: {
+    sale: (typeof sales)[number];
+    earnedAt: number;
+    revenue: number;
+    percent: number;
+  }[] = [];
+  for (const sale of sales) {
+    const money = settled.get(sale.id);
+    if (money === undefined || money.balance > 0 || money.revenue <= 0) continue;
+    const earnedAt = Math.max(Number(sale.soldAt), money.lastPaidAt ?? Number(sale.soldAt));
+    if (earnedAt > options.until) continue;
+    const rate = rateAt(rates, earnedAt);
+    if (rate === undefined || rate.percent === null) continue;
+    candidates.push({ sale, earnedAt, revenue: money.revenue, percent: rate.percent });
+  }
+  if (candidates.length === 0) return [];
+
+  const costs = await costsOfUses(
+    db as unknown as ReadonlyProjectionDb<InventoryDatabase>,
+    scope,
+    SALE_SINK_KIND,
+    candidates.map((candidate) => candidate.sale.id),
+  );
+  return candidates
+    .map(({ sale, earnedAt, revenue, percent }) => {
+      const goodsCost = costs.has(sale.id) ? costs.get(sale.id)! : 0;
+      return {
+        saleId: sale.id,
+        saleNumber: sale.saleNumber,
+        sellerId: sale.soldBy,
+        earnedAt,
+        revenue,
+        goodsCost,
+        percent,
+        commission: goodsCost === null ? null : commissionOn(revenue - goodsCost, percent),
+      };
+    })
+    .sort((a, b) => a.earnedAt - b.earnedAt || (a.saleId < b.saleId ? -1 : 1));
+}
+
 export interface CommissionBalance {
-  /** Commission on servisan earned up to the moment, whose part costs are known. */
+  /** Commission on servisan and sales earned up to the moment, whose costs are known. */
   readonly earned: number;
   /** An owner's changes by hand up to the moment, signed. */
   readonly adjusted: number;
@@ -175,7 +274,7 @@ export interface CommissionBalance {
   readonly paid: number;
   /** earned + adjusted − paid: what a payout at that moment pays (negative: taken back). */
   readonly owed: number;
-  /** Servisan that wait for a part price before they count. */
+  /** Servisan and sales that wait for a price before they count. */
   readonly pending: number;
 }
 
@@ -186,9 +285,14 @@ export async function commissionBalance(
   userId: string,
   until: number,
   earned?: readonly EarnedServisan[],
+  sold?: readonly EarnedSale[],
 ): Promise<CommissionBalance> {
   const servisan = earned ?? (await earnedServisan(db, scope, { until, technicianId: userId }));
-  const mine = servisan.filter((row) => row.technicianId === userId);
+  const sales = sold ?? (await earnedSales(db, scope, { until, sellerId: userId }));
+  const mine = [
+    ...servisan.filter((row) => row.technicianId === userId),
+    ...sales.filter((row) => row.sellerId === userId),
+  ];
   const earnedTotal = mine.reduce((sum, row) => sum + (row.commission ?? 0), 0);
   const pending = mine.filter((row) => row.commission === null).length;
   const adjusted = await db

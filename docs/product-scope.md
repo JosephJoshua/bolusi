@@ -1077,8 +1077,11 @@ checked by the server, and the whole sale works offline.
   back from the sale as recorded, so a reprint matches) or sends it by WhatsApp to the
   customer's number (copied, or the share sheet, without one). The counter PC picks its receipt
   printer and roll in Settings, apart from the slip printer; a phone prints through the system
-  dialog. Still to come: Bluetooth printing from a phone, Riwayat penjualan, discounts, bon,
-  Batalkan penjualan and returns.
+  dialog. Riwayat penjualan (a "Riwayat" section in Jual on the phone, a page under Jual on
+  the PC) lists the store's sales one store day at a time with the day's count and takings,
+  searched by number, item, customer or cashier, and downloads for owners; a sale opens to its
+  lines and payments with its receipt to print again or send. Still to come: Bluetooth printing
+  from a phone, discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1150,6 +1153,9 @@ Agreed with the owner on 2026-12-09.
 - **Sales commission** is an optional store setting, off by default, with the
   technician commission's rules: a percentage of the profit on a sale to whoever made
   it, earned once fully paid, taken back by a return or Batalkan, paid in Bayar gaji.
+  Set beside servisan commission in Gaji ("Komisi toko"); profit is the sale less its
+  goods' cost, a sale whose goods have no cost yet waits, and the rate in force when it
+  was earned applies.
 - **BPJS and PPh 21** are optional per business, off unless the owner turns them on.
   BPJS: per employee programmes, the worker's share held back in Bayar gaji, the
   store's share a cost, official rates filled in and editable, and the month's total

@@ -1,8 +1,10 @@
-// "Catatan dari staf nonaktif" in the visual harnesses (PC demo, phone web gallery): one former
-// cashier's changes from a store device, held in memory until the owner answers. NODE-SAFE.
+// The staff demos of the visual harnesses (PC demo, phone web gallery): "Catatan dari staf
+// nonaktif", one former cashier's changes from a store device, held in memory until the owner
+// answers; and "Toko & Gudang", the business's stores, added and renamed in memory. NODE-SAFE.
+import { StaffAdminError, type StoreName } from '@bolusi/core';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 
-import type { HeldWorkControls } from '../../bootstrap/staff.js';
+import type { HeldWorkControls, StaffControls } from '../../bootstrap/staff.js';
 
 const MINUTE = 60 * 1000;
 
@@ -53,4 +55,34 @@ function change(
 ): HeldWorkGroup['changes'][number] {
   const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return { id, type, entityType, entityId: id, at };
+}
+
+/** The demo business's stores around `home`; changes last until the page reloads. */
+export function createDemoStores(
+  home: StoreName,
+  wait: () => Promise<void> = () => Promise.resolve(),
+): Pick<StaffControls, 'loadStores' | 'onAddStore' | 'onRenameStore'> {
+  let stores: readonly StoreName[] = [
+    home,
+    ...[
+      { id: 'st-demo-jayapura', name: 'Toko Jayapura Abepura', kind: 'store' as const },
+      { id: 'st-demo-manokwari', name: 'Toko Manokwari', kind: 'store' as const },
+      { id: 'st-demo-gudang', name: 'Gudang Jakarta', kind: 'warehouse' as const },
+      { id: 'st-demo-sorong', name: 'Toko Sorong Kota', kind: 'store' as const },
+    ].filter((store) => store.name !== home.name),
+  ];
+  return {
+    loadStores: () => Promise.resolve({ homeStoreId: home.id, stores }),
+    onAddStore: async (name, kind) => {
+      await wait();
+      const storeId = `st-demo-${String(stores.length)}`;
+      stores = [...stores, { id: storeId, name, kind }];
+      return { storeId };
+    },
+    onRenameStore: async (storeId, name) => {
+      await wait();
+      if (!stores.some((store) => store.id === storeId)) throw new StaffAdminError('denied');
+      stores = stores.map((store) => (store.id === storeId ? { ...store, name } : store));
+    },
+  };
 }

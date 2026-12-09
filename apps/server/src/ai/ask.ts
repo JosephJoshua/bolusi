@@ -58,6 +58,8 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
     'number of spare parts counted in profit whose buy price is not entered yet, so the profit is not complete',
   'purchasing.gudangOwed':
     "rupiah each store still owes the business's Gudang (warehouse) for parts sent at harga kirim, less what it paid (Bayar ke Gudang); negative means paid ahead",
+  'inventory.owedToGudang':
+    'rupiah every store still owes this Gudang (the stores of the asker that are a Gudang) for parts it sent at harga kirim, less what they paid it, by owing store; negative means paid ahead',
 };
 
 /** What each breakdown splits a measure by, as the model reads it. */

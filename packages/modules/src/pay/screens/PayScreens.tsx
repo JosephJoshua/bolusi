@@ -51,7 +51,9 @@ import {
   monthText,
   nameWhole,
   payoutParts,
+  earnsOnSales,
   rateText,
+  showsServisan,
   repaymentLabel,
   usePayAccountNames,
   useAskedText,
@@ -274,6 +276,9 @@ export function PersonPay({
             {statement === null ? null : (
               <ServisanSection statement={statement} testID={`${testID}.servisan`} />
             )}
+            {statement === null ? null : (
+              <SalesSection statement={statement} testID={`${testID}.sales`} />
+            )}
             {kasbon === null ? null : (
               <KasbonSection
                 kasbon={kasbon}
@@ -379,10 +384,9 @@ function MonthSummary({
 function Pieces({ parts }: { readonly parts: readonly string[] }): React.JSX.Element {
   return (
     <View style={styles.pieces}>
-      {parts.map((part, i) => (
+      {parts.map((part) => (
         <Text key={part} style={styles.meta}>
           {part.length <= 28 ? nameWhole(part) : part}
-          {i === parts.length - 1 ? '' : '\u00a0·'}
         </Text>
       ))}
     </View>
@@ -528,12 +532,12 @@ function ServisanSection({
   readonly testID: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
-  if (statement.percent === null && statement.servisan.length === 0) return null;
+  if (!showsServisan(statement)) return null;
   const newest = [...statement.servisan].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
     <Section
-      title={tpay('pay.person.servisan')}
+      title={tpay(earnsOnSales(statement) ? 'pay.person.servisanSplit' : 'pay.person.servisan')}
       // The rest of the list opens from the header, so it costs no row under the last servisan.
       action={
         all || newest.length <= SERVISAN_SHOWN ? undefined : (
@@ -581,6 +585,70 @@ function ServisanSection({
       )}
       {statement.adjustments.length === 0 ? null : (
         <AdjustmentRows statement={statement} testID={`${testID}.adjustments`} />
+      )}
+    </Section>
+  );
+}
+
+function SalesSection({
+  statement,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const [all, setAll] = useState(false);
+  if (statement.salesPercent === null && statement.sales.length === 0) return null;
+  const newest = [...statement.sales].reverse();
+  const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
+  return (
+    <Section
+      title={tpay('pay.person.sales')}
+      action={
+        all || newest.length <= SERVISAN_SHOWN ? undefined : (
+          <TextButton
+            label={tpay('pay.person.showAll', { count: newest.length })}
+            onPress={() => setAll(true)}
+            testID={`${testID}.all`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      {statement.sales.length === 0 ? (
+        <Text style={styles.body}>{tpay('pay.person.salesEmpty')}</Text>
+      ) : (
+        <Rows testID={`${testID}.lines`}>
+          {shown.map((row) => (
+            <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
+              <View style={styles.historyTop}>
+                <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
+                {row.commission === null ? null : <Amount value={row.commission} />}
+              </View>
+              {/* On its own row: beside the number it runs off a phone at a large font. */}
+              {row.commission === null ? (
+                <View style={styles.chipRow}>
+                  <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
+                </View>
+              ) : null}
+              <View style={styles.historyTop}>
+                <Pieces
+                  parts={
+                    row.goodsCost === null
+                      ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
+                      : [
+                          tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
+                          tpay('pay.person.profit', {
+                            amount: formatMoney(row.revenue - row.goodsCost),
+                          }),
+                        ]
+                  }
+                />
+                <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+              </View>
+            </View>
+          ))}
+        </Rows>
       )}
     </Section>
   );
@@ -693,6 +761,7 @@ export function OwnPay({
         <>
           <MonthSummary statement={pay.data} own testID={testID} />
           <ServisanSection statement={pay.data} testID={`${testID}.servisan`} />
+          <SalesSection statement={pay.data} testID={`${testID}.sales`} />
           {pay.data.kasbon === undefined ? null : (
             <KasbonSection
               kasbon={pay.data.kasbon}
@@ -726,7 +795,7 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row' },
   // The sheet's rows reach its edges, so their text lines up with the sheet title.
   sheetRows: { marginHorizontal: -space.lg },
-  pieces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
+  pieces: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   body: { ...type.bodySm, color: color.textMuted },
   status: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   parts: { marginTop: space.md },

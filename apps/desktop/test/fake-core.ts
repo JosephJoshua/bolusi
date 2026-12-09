@@ -70,6 +70,15 @@ export class FakeCore {
         return this.demo.searchWords.run(args[1] as never, args[2] as never) as Promise<T>;
       }
       if (method === 'repair.technicians') return this.demo.technicians() as Promise<T>;
+      if (method === 'sales.query') {
+        return this.demo.sales!.query(args[1] as never, args[2] as never) as Promise<T>;
+      }
+      if (method === 'sales.run') {
+        return this.demo.sales!.run(args[1] as never, args[2] as never) as Promise<T>;
+      }
+      if (method === 'inventory.query') {
+        return this.demo.inventory!.query(args[1] as never, args[2] as never) as Promise<T>;
+      }
       if (method === 'money.query') {
         return this.demo.money.query(args[1] as never, args[2] as never) as Promise<T>;
       }

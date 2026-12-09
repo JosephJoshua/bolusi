@@ -1460,6 +1460,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { commissionPercent: 40 },
     },
     {
+      type: 'pay.store_sales_commission_set',
+      entityType: 'pay_store',
+      entityId: world.storeId,
+      payload: { commissionPercent: 10 },
+    },
+    {
       type: 'pay.terms_set',
       entityType: 'pay_employee',
       entityId: ASKER,

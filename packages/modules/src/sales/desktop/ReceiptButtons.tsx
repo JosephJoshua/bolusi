@@ -1,0 +1,87 @@
+// A saved sale's "Cetak struk" and "Kirim struk" on the counter PC, under the sale just saved and
+// on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number; without one the
+// receipt is copied to paste in by hand. A print that cannot go out says why, with the way to
+// this PC's printer settings when that is the fix.
+import { Banner, Button } from '@bolusi/ui-web';
+import { Printer, Send } from 'lucide-react';
+import { useState } from 'react';
+
+import { whatsAppUrl } from '../../shared/whatsapp.js';
+import { tsales } from '../i18n.js';
+import type { SaleReceipt } from '../receipt-actions.js';
+
+export function ReceiptButtons({
+  receipt,
+  onOpenSettings,
+  testId,
+}: {
+  readonly receipt: SaleReceipt;
+  readonly onOpenSettings: (() => void) | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  const [sendFailed, setSendFailed] = useState(false);
+  const send = (): void => {
+    const message = receipt.message;
+    if (message === null) return;
+    setSendFailed(false);
+    if (message.number !== null) {
+      window.open(whatsAppUrl(message.number, message.text), '_blank', 'noopener');
+      return;
+    }
+    navigator.clipboard.writeText(message.text).then(
+      () => receipt.say(tsales('sales.receipt.copied')),
+      () => setSendFailed(true),
+    );
+  };
+  const problem = receipt.problem ?? (sendFailed ? tsales('sales.receipt.sendFailed') : null);
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {receipt.canPrint ? (
+          <Button
+            label={tsales(receipt.printed ? 'sales.receipt.printAgain' : 'sales.receipt.print')}
+            icon={Printer}
+            variant="secondary"
+            onClick={receipt.print}
+            busy={receipt.printing}
+            disabled={receipt.sale === null}
+            className="flex-1"
+            data-testid={`${testId}.print`}
+          />
+        ) : null}
+        <Button
+          label={tsales('sales.receipt.send')}
+          icon={Send}
+          variant="secondary"
+          onClick={send}
+          disabled={receipt.message === null}
+          className="flex-1"
+          data-testid={`${testId}.send`}
+        />
+      </div>
+      {problem !== null ? (
+        <div data-testid={`${testId}.receiptProblem`}>
+          <Banner
+            tone="danger"
+            message={problem}
+            action={
+              receipt.problem !== null && onOpenSettings !== undefined ? (
+                <Button
+                  label={tsales('sales.receipt.openSettings')}
+                  size="sm"
+                  variant="text"
+                  onClick={onOpenSettings}
+                  data-testid={`${testId}.openSettings`}
+                />
+              ) : undefined
+            }
+          />
+        </div>
+      ) : receipt.note !== null ? (
+        <p className="text-small text-text-muted" data-testid={`${testId}.note`}>
+          {receipt.note}
+        </p>
+      ) : null}
+    </>
+  );
+}

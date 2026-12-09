@@ -576,6 +576,15 @@ export interface PayStoreRates {
   tenantId: string;
 }
 
+export interface PayStoreSalesRates {
+  commissionPercent: number | null;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface PayTerms {
   commissionPercent: number | null;
   id: string | null;
@@ -1311,6 +1320,7 @@ export interface DB {
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreRates: PayStoreRates;
+  payStoreSalesRates: PayStoreSalesRates;
   payTerms: PayTerms;
   pendingPinVerifiers: PendingPinVerifiers;
   phoneModels: PhoneModels;

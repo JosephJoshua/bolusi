@@ -11,13 +11,14 @@ import {
   type StaffRole,
 } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
-import { createDemoHeldWork } from '@bolusi/device/models/staff/demo';
+import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
 import { useRef, useState } from 'react';
 
 import { StaffPinScreen } from '../screens/pin/StaffPinScreen.js';
 import { LimitsScreen } from '../screens/staff/LimitsScreen.js';
 import { RolesScreen } from '../screens/staff/RolesScreen.js';
 import { StaffScreen } from '../screens/staff/StaffScreen.js';
+import { StoresScreen } from '../screens/staff/StoresScreen.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 const ROLES: readonly StaffRole[] = [
@@ -114,6 +115,7 @@ export function heldWorkStaff(now: number): StaffControls {
     onDeleteRole: wait,
     unsyncedDevices: () => Promise.resolve([]),
     heldWork: createDemoHeldWork(now, wait),
+    ...createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }, wait),
   };
 }
 
@@ -355,6 +357,24 @@ export function RolesDemo({ offline = false }: { readonly offline?: boolean }): 
           roles: latest.current.roles.filter((role) => role.id !== roleId),
         };
       }}
+      onClose={() => undefined}
+    />
+  );
+}
+
+/** "Toko & Gudang" for the main owner: the business's stores; offline refuses saving. */
+export function StoresDemo({ offline = false }: { readonly offline?: boolean }): React.JSX.Element {
+  const [stores] = useState(() =>
+    createDemoStores({ id: 's-demo', name: 'Toko Sorong Kota', kind: 'store' }, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      if (offline) throw new StaffAdminError('offline');
+    }),
+  );
+  return (
+    <StoresScreen
+      load={stores.loadStores}
+      onAdd={stores.onAddStore}
+      onRename={stores.onRenameStore}
       onClose={() => undefined}
     />
   );
