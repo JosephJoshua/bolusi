@@ -1068,8 +1068,8 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   Perlu dicek. Every figure says its comparison in words and opens what it is made of, down
   to the real list. Saved Tanya AI charts sit below the built-in cards.
 - Laba rugi per store (owner decision 2026-12-09): owners see this month so far beside the whole of
-  last month, each store's result or one store's lines. Parts are counted when used, at the store's
-  average cost; counts, lost Kiriman and supplier credits count as stock differences; pay counts
+  last month, each store's result or one store's lines. Parts are counted when used, and goods sold
+  at the counter when sold (Penjualan barang beside Modal barang terjual), at the store's average cost; counts, lost Kiriman and supplier credits count as stock differences; pay counts
   when paid. Parts with no buy price yet are counted apart. Tutup bulan waits for bookkeeping.
 - A servisan is late once it has been in the store unfinished for more than the store's
   days (a store setting, 3 by default); those waiting for a part are counted apart.

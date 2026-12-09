@@ -468,6 +468,8 @@ export const MONEY_KEYS = [
   'money.refusal.wrongBook',
   'money.refusal.payoutNotAllowed',
   'money.profitLine.revenue',
+  'money.profitLine.sales',
+  'money.profitLine.goods',
   'money.profitLine.otherIncome',
   'money.profitLine.shipped',
   'money.profitLine.parts',
