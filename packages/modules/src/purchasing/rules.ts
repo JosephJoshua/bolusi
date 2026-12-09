@@ -72,6 +72,8 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'moreThanOut',
     'creditNotAllowed',
     'creditMissing',
+    // Paying a Gudang (gudang/rules.ts).
+    'notAGudang',
   ] as const,
   // A draft names a part archived since it was written. The order itself stays valid.
   ['partArchived'] as const,

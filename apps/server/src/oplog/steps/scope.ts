@@ -59,6 +59,16 @@ export interface ScopeLookup {
   mayManageOwnerPin(actorUserId: string, targetUserId: string): Promise<boolean>;
 }
 
+/** What kind of store `storeId` is by the server's own record; null for no such store. */
+export async function storeKindIn(db: TenantDb, storeId: string): Promise<StoreKind | null> {
+  const row = await db
+    .selectFrom('stores')
+    .select('kind')
+    .where('id', '=', storeId)
+    .executeTakeFirst();
+  return row === undefined ? null : StoreKindSchema.parse(row.kind);
+}
+
 /**
  * Memoizes the scope step's reads for one push transaction. A batch is one device's ops, nearly
  * always one store and one author, so this turns per-op reads into one per batch. Lives only for one

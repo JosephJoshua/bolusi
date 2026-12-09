@@ -14,6 +14,11 @@ import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './cons
 import { allocate } from './payments/balances.js';
 import { demoReturns } from './returns/demo.js';
 import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
+import type {
+  GudangAccountDetailRow,
+  GudangArrivalRow,
+  GudangPaymentRow,
+} from './gudang/queries.js';
 import {
   BILL_TABLE,
   billOverdue,
@@ -101,6 +106,8 @@ interface DemoPayment {
 }
 
 /** The preview store's one bank account, as money's demo would list it. */
+/** The preview business's Gudang, which this store owes for parts it sent. */
+const DEMO_GUDANG_ID = '00000000-0000-4000-8000-0000000064d6';
 const DEMO_BANK = { source: 'account:00000000-0000-4000-8000-00000000b4c1', name: 'BCA Toko' };
 /** A second drawer, for the accessories counter. */
 const DEMO_DRAWER = {
@@ -176,6 +183,59 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const bills: DemoBill[] = [];
   const payments: DemoPayment[] = [];
+  // The business's Gudang in Jakarta: two Kiriman came in at harga kirim, one bank payment so far.
+  const gudang = { id: DEMO_GUDANG_ID, name: 'Gudang Jakarta' };
+  const gudangArrivals: GudangArrivalRow[] = [
+    {
+      arrivalId: 'ga-2',
+      transferId: 'gt-2',
+      transferNumber: 'TR-JKT-0009',
+      at: now - 3 * DAY,
+      amount: 1_820_000,
+      unpriced: 0,
+    },
+    {
+      arrivalId: 'ga-1',
+      transferId: 'gt-1',
+      transferNumber: 'TR-JKT-0007',
+      at: now - 12 * DAY,
+      amount: 4_350_000,
+      unpriced: 0,
+    },
+  ];
+  const gudangPayments: GudangPaymentRow[] = [
+    {
+      id: 'gp-1',
+      gudangId: DEMO_GUDANG_ID,
+      amount: 4_000_000,
+      source: DEMO_BANK.source,
+      sourceKind: 'bank',
+      accountName: DEMO_BANK.name,
+      severalDrawers: true,
+      reference: 'TRF 0412 7781',
+      note: null,
+      createdByName: 'Pak Yosef',
+      createdAt: now - 5 * DAY,
+      voidedAt: null,
+      voidedByName: null,
+      voidReason: null,
+    },
+  ];
+  const gudangAccount = (): GudangAccountDetailRow => {
+    const received = gudangArrivals.reduce((sum, row) => sum + row.amount, 0);
+    const paid = gudangPayments
+      .filter((row) => row.voidedAt === null)
+      .reduce((sum, row) => sum + row.amount, 0);
+    return {
+      gudangId: gudang.id,
+      received,
+      paid,
+      owed: received - paid,
+      unpriced: 0,
+      arrivals: gudangArrivals,
+      payments: [...gudangPayments].sort((a, b) => b.createdAt - a.createdAt),
+    };
+  };
   let billCounter = 0;
   const nextBillNumber = (): string => `TG-W4M-${String((billCounter += 1)).padStart(4, '0')}`;
 
@@ -434,6 +494,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     ...returns.queries,
+    gudangAccounts: () => {
+      const { gudangId, received, paid, owed, unpriced } = gudangAccount();
+      return Promise.resolve({
+        rows: [{ gudangId, received, paid, owed, unpriced }],
+        nextCursor: null,
+      });
+    },
+    gudangAccount: () => Promise.resolve({ rows: [gudangAccount()], nextCursor: null }),
     listSuppliers: (input) =>
       Promise.resolve({
         rows: suppliers
@@ -649,6 +717,41 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       payments.push(payment);
       return Promise.resolve({ paymentId: payment.id });
+    },
+    payGudang: (input) => {
+      const source = String(input['source']);
+      gudangPayments.push({
+        id: newId('gp'),
+        gudangId: gudang.id,
+        amount: Number(input['amount']),
+        source,
+        sourceKind: sourceKindOf(source),
+        accountName: source === DEMO_BANK.source ? DEMO_BANK.name : null,
+        severalDrawers: true,
+        reference: (input['reference'] as string | null) ?? null,
+        note: null,
+        createdByName: actor().name,
+        createdAt: clock(),
+        voidedAt: null,
+        voidedByName: null,
+        voidReason: null,
+      });
+      return Promise.resolve({ paymentId: gudangPayments[gudangPayments.length - 1]!.id });
+    },
+    voidGudangPayment: (input) => {
+      const index = gudangPayments.findIndex(
+        (p) => p.id === input['paymentId'] && p.voidedAt === null,
+      );
+      if (index < 0) {
+        throw new DomainError('ENTITY_NOT_FOUND', { entityId: String(input['paymentId']) });
+      }
+      gudangPayments[index] = {
+        ...gudangPayments[index]!,
+        voidedAt: clock(),
+        voidedByName: actor().name,
+        voidReason: String(input['reason']).trim(),
+      };
+      return Promise.resolve({ paymentId: input['paymentId'] });
     },
     voidSupplierPayment: (input) => {
       const payment = payments.find((p) => p.id === input['paymentId'] && p.voidedAt === null);
@@ -916,7 +1019,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const reads =
         name === 'paymentSources'
           ? PURCHASING_PERMISSION.paySuppliers
-          : ['listBills', 'getBill', 'supplierCredit', 'returnCredits'].includes(name)
+          : [
+                'listBills',
+                'getBill',
+                'supplierCredit',
+                'returnCredits',
+                'gudangAccounts',
+                'gudangAccount',
+              ].includes(name)
             ? PURCHASING_PERMISSION.bills
             : ['listOrders', 'getOrder', 'listSuppliers'].includes(name)
               ? INVENTORY_PERMISSION.receive
@@ -938,6 +1048,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     newId: () => newId('new'),
     subscribe: options.subscribe,
     storeName: () => Promise.resolve(options.storeName),
+    gudangs: () => Promise.resolve([gudang]),
     capturePhoto: options.capturePhoto,
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
       const page = notaPageOf(mediaId);

@@ -2,7 +2,10 @@
  * PayStep — pay a supplier for one bill: how much (what is left, to start with) and where it comes
  * from, the drawer, one of the store's bank accounts or the owner's own money.
  *
- * VoidPaymentStep — cancel a payment recorded by mistake, with the reason. It stays in the history.
+ * GudangPayStep — the same for what the store owes a Gudang (Bayar ke Gudang).
+ *
+ * VoidPaymentStep, VoidGudangPaymentStep — cancel a payment recorded by mistake, with the reason.
+ * It stays in the history.
  */
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
@@ -15,7 +18,16 @@ import { acceptsRupiahText, groupedRupiah, rupiahFieldText } from '../../shared/
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { BillDetailRow } from '../bills/queries.js';
-import { usePayForm, useVoidPayment } from '../pay.js';
+import {
+  useGudangPayForm,
+  usePayForm,
+  useVoidPayment,
+  type PayForm,
+  type VoidPaymentForm,
+} from '../pay.js';
+import { gudangPaymentLine, gudangStandingText, gudangVoidHint } from '../gudang/account.js';
+import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
+import type { GudangChoice } from '../runtime.js';
 import { severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 
@@ -47,21 +59,74 @@ function useLeave(
   });
 }
 
-export function PayStep({
-  chrome,
-  bill,
+export function PayStep({ bill, onDone, ...props }: PayStepProps): React.JSX.Element {
+  return (
+    <PaymentFormStep
+      {...props}
+      form={usePayForm(bill, onDone)}
+      title={tp('purchasing.pay.title')}
+      payee={bill.supplierName}
+      reference={keepCodeWhole(bill.billNumber)}
+      owed={tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+      aboveText={tp('purchasing.pay.aboveBalance')}
+    />
+  );
+}
+
+export interface GudangPayStepProps extends Omit<PayStepProps, 'bill'> {
+  readonly gudang: GudangChoice;
+  readonly account: GudangAccountRow;
+}
+
+/** Bayar ke Gudang: what is still owed to start with, from the drawer, a bank or the owner. */
+export function GudangPayStep({
+  gudang,
+  account,
   onDone,
+  testID = 'purchasing.gudangPay',
+  ...props
+}: GudangPayStepProps): React.JSX.Element {
+  return (
+    <PaymentFormStep
+      {...props}
+      testID={testID}
+      form={useGudangPayForm(account, onDone)}
+      title={tp('purchasing.gudang.pay')}
+      payee={gudang.name}
+      reference={null}
+      owed={gudangStandingText(account)}
+      aboveText={tp('purchasing.gudang.aboveOwed')}
+    />
+  );
+}
+
+function PaymentFormStep({
+  chrome,
+  form,
+  title,
+  payee,
+  reference,
+  owed,
+  aboveText,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'purchasing.pay',
-}: PayStepProps): React.JSX.Element {
-  const form = usePayForm(bill, onDone);
+}: Omit<PayStepProps, 'bill' | 'onDone'> & {
+  readonly form: PayForm;
+  readonly title: string;
+  readonly payee: string;
+  /** The bill's number, or null when the payment is for no one bill. */
+  readonly reference: string | null;
+  readonly owed: string;
+  /** Said when the amount is more than is owed. */
+  readonly aboveText: string;
+}): React.JSX.Element {
   const { draft, setDraft, runner } = form;
   const discard = useLeave(form.dirty, onRegisterDiscardGuard, testID);
   return (
     <FlowScreen
       chrome={chrome}
-      title={tp('purchasing.pay.title')}
+      title={title}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={
@@ -78,11 +143,11 @@ export function PayStep({
       testID={testID}
     >
       {/* Who is paid leads; the bill's number and what is left on it sit under the name. */}
-      <Text style={styles.value}>{bill.supplierName}</Text>
+      <Text style={styles.value}>{payee}</Text>
       <Text style={styles.meta}>
-        {keepCodeWhole(bill.billNumber)} ·{' '}
+        {reference === null ? null : `${reference} · `}
         <Text style={styles.owed} testID={`${testID}.balance`}>
-          {tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })}
+          {owed}
         </Text>
       </Text>
 
@@ -101,7 +166,7 @@ export function PayStep({
         />
         {form.above ? (
           <Text style={styles.warning} testID={`${testID}.above`}>
-            {tp('purchasing.pay.aboveBalance')}
+            {aboveText}
           </Text>
         ) : null}
       </View>
@@ -152,15 +217,69 @@ export interface VoidPaymentStepProps {
 }
 
 export function VoidPaymentStep({
-  chrome,
   bill,
   payment,
   onDone,
+  ...props
+}: VoidPaymentStepProps): React.JSX.Element {
+  return (
+    <VoidFormStep
+      {...props}
+      form={useVoidPayment(payment, onDone)}
+      headline={`${formatMoney(payment.amount)} · ${bill.supplierName}`}
+      meta={[
+        formatDate(payment.createdAt),
+        sourceLabel(
+          { kind: payment.sourceKind, name: payment.accountName },
+          payment.severalDrawers,
+        ),
+        keepCodeWhole(bill.billNumber),
+      ].join(' · ')}
+      hint={voidPaymentHint(payment)}
+    />
+  );
+}
+
+export interface VoidGudangPaymentStepProps extends Omit<VoidPaymentStepProps, 'bill' | 'payment'> {
+  readonly gudang: GudangChoice;
+  readonly payment: GudangPaymentRow;
+}
+
+/** Cancel a payment to a Gudang recorded by mistake, with the reason. */
+export function VoidGudangPaymentStep({
+  gudang,
+  payment,
+  onDone,
+  testID = 'purchasing.voidGudangPayment',
+  ...props
+}: VoidGudangPaymentStepProps): React.JSX.Element {
+  return (
+    <VoidFormStep
+      {...props}
+      testID={testID}
+      form={useVoidPayment(payment, onDone, 'voidGudangPayment')}
+      headline={`${formatMoney(payment.amount)} · ${gudang.name}`}
+      meta={gudangPaymentLine(payment)}
+      hint={gudangVoidHint(payment)}
+    />
+  );
+}
+
+function VoidFormStep({
+  chrome,
+  form,
+  headline,
+  meta,
+  hint,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'purchasing.voidPayment',
-}: VoidPaymentStepProps): React.JSX.Element {
-  const form = useVoidPayment(payment, onDone);
+}: Omit<VoidPaymentStepProps, 'bill' | 'payment' | 'onDone'> & {
+  readonly form: VoidPaymentForm;
+  readonly headline: string;
+  readonly meta: string;
+  readonly hint: string;
+}): React.JSX.Element {
   const discard = useLeave(form.ready, onRegisterDiscardGuard, testID);
   return (
     <FlowScreen
@@ -178,20 +297,9 @@ export function VoidPaymentStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.value}>
-        {formatMoney(payment.amount)} · {bill.supplierName}
-      </Text>
-      <Text style={styles.meta}>
-        {[
-          formatDate(payment.createdAt),
-          sourceLabel(
-            { kind: payment.sourceKind, name: payment.accountName },
-            payment.severalDrawers,
-          ),
-          keepCodeWhole(bill.billNumber),
-        ].join(' · ')}
-      </Text>
-      <Text style={[styles.meta, styles.hint]}>{voidPaymentHint(payment)}</Text>
+      <Text style={styles.value}>{headline}</Text>
+      <Text style={styles.meta}>{meta}</Text>
+      <Text style={[styles.meta, styles.hint]}>{hint}</Text>
       <View style={styles.field}>
         <TextInput
           label={tp('purchasing.bill.voidReason')}

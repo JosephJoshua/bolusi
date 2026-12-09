@@ -42,10 +42,49 @@ export interface PayForm {
   readonly save: () => void;
 }
 
+/** Paying one bill of a supplier. */
 export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
   const runtime = usePurchasingRuntime();
+  return usePaymentForm(
+    bill,
+    (draft, bank) => runtime.run('paySupplier', payInput(draft, bill, bank)),
+    onDone,
+  );
+}
+
+/** Paying a Gudang what the store owes it (gudang/): the same form, its own command. */
+export function useGudangPayForm(
+  account: { readonly gudangId: string; readonly owed: number },
+  onDone: () => void,
+): PayForm {
+  const runtime = usePurchasingRuntime();
+  return usePaymentForm(
+    { balance: Math.max(0, account.owed) },
+    (draft, bank) => {
+      const input = payInput(draft, { id: '', supplierId: '' }, bank);
+      return runtime.run('payGudang', {
+        gudangId: account.gudangId,
+        amount: input.amount,
+        source: input.source,
+        reference: input.reference,
+        note: null,
+      });
+    },
+    onDone,
+  );
+}
+
+/**
+ * The payment form for what is owed (`balance`): how much, from where, and a bank transfer's
+ * reference. `submit` runs the command that records it.
+ */
+function usePaymentForm(
+  owed: { readonly balance: number },
+  submit: (draft: PayDraft, bank: boolean) => Promise<unknown>,
+  onDone: () => void,
+): PayForm {
   const runner = useActionRunner();
-  const [from] = useState<PayDraft>(() => payDraftOf(bill));
+  const [from] = useState<PayDraft>(() => payDraftOf(owed));
   const [typed, setTyped] = useState<PayDraft>(from);
   const [picked, setPicked] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -91,13 +130,13 @@ export function usePayForm(bill: BillDetailRow, onDone: () => void): PayForm {
     gap,
     short,
     amount,
-    above: payAboveBalance(draft, bill),
+    above: payAboveBalance(draft, owed),
     bank,
     runner,
     save: () => {
       if (gap !== null) return;
       void runner
-        .run(() => runtime.run('paySupplier', payInput(draft, bill, bank)))
+        .run(() => submit(draft, bank))
         .then((result) => {
           if (result !== undefined) onDone();
         });
@@ -113,7 +152,11 @@ export interface VoidPaymentForm {
   readonly save: () => void;
 }
 
-export function useVoidPayment(payment: PaymentRow, onDone: () => void): VoidPaymentForm {
+export function useVoidPayment(
+  payment: Pick<PaymentRow, 'id'>,
+  onDone: () => void,
+  command: 'voidSupplierPayment' | 'voidGudangPayment' = 'voidSupplierPayment',
+): VoidPaymentForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
@@ -126,7 +169,7 @@ export function useVoidPayment(payment: PaymentRow, onDone: () => void): VoidPay
     save: () => {
       if (!ready) return;
       void runner
-        .run(() => runtime.run('voidSupplierPayment', { paymentId: payment.id, reason }))
+        .run(() => runtime.run(command, { paymentId: payment.id, reason }))
         .then((result) => {
           if (result !== undefined) onDone();
         });

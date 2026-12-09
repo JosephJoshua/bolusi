@@ -1,0 +1,143 @@
+// Bayar ke Gudang (owner decision 2026-12-09): a store owes its Gudang what came in from it at harga
+// kirim, less what it paid. Nothing is stored: the figure is read from the arrivals' costs (priced by
+// the server) and the payments, so a voided arrival or payment changes it on the next read.
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+import type { SignedOperation } from '@bolusi/schemas';
+
+import { inventoryModule } from '../src/index.js';
+import type { GudangAccountDetailRow } from '../src/purchasing/gudang/queries.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+});
+
+const open: RepairHarness[] = [];
+afterEach(async () => {
+  for (const h of open.splice(0)) await h.close();
+});
+
+/** A Gudang (a) sends 4 LCDs to a store (b), which counts them in. */
+async function arrived(seed: number) {
+  const a = await openRepairHarness(seed);
+  open.push(a);
+  const b = await openRepairHarness(seed + 1, {
+    tenantId: a.tenantId,
+    storeId: '01920000-0000-7000-8000-00000000b0b0',
+    users: [a.cashierId, a.technicianId, a.technician2Id, a.zeroUserId, a.ownerId, a.storeOwnerId],
+  });
+  open.push(b);
+  const { itemId: lcd } = (await a.runInventory(
+    'addItem',
+    { name: 'LCD Redmi Note 10 + frame', code: null, fits: [] },
+    a.storeOwnerId,
+  )) as { itemId: string };
+  await a.runInventory('countStock', { counts: [{ itemId: lcd, counted: 10 }] }, a.storeOwnerId);
+  const { transferId } = (await a.runInventory(
+    'sendTransfer',
+    { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }] },
+    a.storeOwnerId,
+  )) as { transferId: string };
+  let seq = 1;
+  for (const op of await a.ownOps()) {
+    const declared = inventoryModule.operations[op.type];
+    if (op.storeId === null || declared?.otherStore?.(op.payload) === b.storeId) {
+      await b.deliverPulled(op, seq++);
+    }
+  }
+  await b.runInventory(
+    'receiveTransfer',
+    { transferId, lines: [{ itemId: lcd, qty: 4 }], note: null },
+    b.storeOwnerId,
+  );
+  const received = (await b.ownOps()).filter((op) => op.type === 'inventory.stock_received')[0]!;
+  /** The server's price for the arrival, at harga kirim, as it comes down to the store. */
+  const priced = (unitCost: number) =>
+    b.deliverPulled(
+      {
+        ...received,
+        id: '01920000-0000-7000-8000-0000000c0571',
+        deviceId: '01920000-0000-7000-8000-00000000d5e5',
+        seq: 1,
+        type: 'inventory.stock_costed',
+        entityType: 'inventory_cost',
+        userId: '01920000-0000-7000-8000-00000000c0de',
+        payload: { itemId: lcd, unitCost },
+      } as SignedOperation,
+      seq++,
+    );
+  const account = async () =>
+    (await b.purchasingQuery('gudangAccount', { gudangId: a.storeId }, b.ownerId))
+      .rows[0] as GudangAccountDetailRow;
+  return { a, b, lcd, transferId, priced, account };
+}
+
+describe('what a store owes its Gudang', () => {
+  test('what came in at harga kirim, less what was paid; a cancelled payment counts again', async () => {
+    const { a, b, priced, account } = await arrived(7601);
+    // Until the server prices the arrival, its parts are said to wait for a price.
+    expect(await account()).toMatchObject({ received: 0, paid: 0, owed: 0, unpriced: 4 });
+    await priced(138_000);
+    expect(await account()).toMatchObject({
+      received: 552_000,
+      paid: 0,
+      owed: 552_000,
+      unpriced: 0,
+      arrivals: [expect.objectContaining({ amount: 552_000, unpriced: 0 })],
+    });
+
+    const { paymentId } = (await b.purchasing(
+      'payGudang',
+      { gudangId: a.storeId, amount: 300_000, source: 'owner', reference: null, note: null },
+      b.ownerId,
+    )) as { paymentId: string };
+    expect(await account()).toMatchObject({ paid: 300_000, owed: 252_000 });
+    const listed = await b.purchasingQuery('gudangAccounts', { gudangIds: [a.storeId] }, b.ownerId);
+    expect(listed.rows).toEqual([
+      { gudangId: a.storeId, received: 552_000, paid: 300_000, owed: 252_000, unpriced: 0 },
+    ]);
+    // Kas reads it as money out to the Gudang, from the owner's own money.
+    const entry = await b.db
+      .selectFrom('moneyEntries')
+      .select(['kind', 'amount', 'account'])
+      .where('id', '=', paymentId)
+      .executeTakeFirst();
+    expect(entry).toEqual({ kind: 'gudang_paid', amount: 300_000, account: 'owner_capital' });
+
+    await b.purchasing('voidGudangPayment', { paymentId, reason: 'Salah ketik' }, b.ownerId);
+    const after = await account();
+    expect(after).toMatchObject({ paid: 0, owed: 552_000 });
+    expect(after.payments[0]).toMatchObject({ voidReason: 'Salah ketik' });
+  });
+
+  test('a store the device knows as a shop is no Gudang to pay', async () => {
+    const { a, b } = await arrived(7602);
+    await b.db
+      .insertInto('metaKv')
+      .values({
+        key: 'auth.stores',
+        value: JSON.stringify([{ id: a.storeId, name: 'Toko A', kind: 'store' }]),
+      })
+      .execute();
+    await expect(
+      b.purchasing(
+        'payGudang',
+        { gudangId: a.storeId, amount: 100_000, source: 'owner', reference: null, note: null },
+        b.ownerId,
+      ),
+    ).rejects.toMatchObject({ refusal: 'purchasing.refusal.notAGudang' });
+  });
+
+  test('only who pays suppliers pays the Gudang', async () => {
+    const { a, b } = await arrived(7603);
+    await expect(
+      b.purchasing(
+        'payGudang',
+        { gudangId: a.storeId, amount: 100_000, source: 'cash', reference: null, note: null },
+        b.cashierId,
+      ),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});

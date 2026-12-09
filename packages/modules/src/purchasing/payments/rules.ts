@@ -84,7 +84,7 @@ export async function requireBill(
  * The owner's money, a bank (transfer) account this store uses, or one of its active drawers that
  * the payer may use (money rules.ts `requireDrawerUse`).
  */
-async function requireSource(ctx: Ctx, op: SignedOperation, source: string): Promise<void> {
+export async function requireSource(ctx: Ctx, op: SignedOperation, source: string): Promise<void> {
   if (source === OWNER_FUNDS) return;
   const db = ctx.db as unknown as Kysely<MoneyDatabase>;
   const accountId = paymentAccountIdOf(source);
@@ -105,13 +105,14 @@ async function requireSource(ctx: Ctx, op: SignedOperation, source: string): Pro
 }
 
 /** The ledger's side of this payment, recorded first (money payouts.ts): as given, or cancelled. */
-async function requireMoney(
+export async function requireMoney(
   db: Db,
   op: SignedOperation,
   expected: { readonly amount: number; readonly account: string } | { readonly voided: true },
+  kind: 'supplier_paid' | 'gudang_paid' = 'supplier_paid',
 ): Promise<void> {
   const moneyDb = db as unknown as Kysely<MoneyDatabase>;
-  if (await payoutEntryMatches(moneyDb, op, { kind: 'supplier_paid', ...expected })) return;
+  if (await payoutEntryMatches(moneyDb, op, { kind, ...expected })) return;
   throw refuse('moneyNotRecorded', {
     code: 'VALIDATION_FAILED',
     details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },

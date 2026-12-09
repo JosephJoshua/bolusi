@@ -19,7 +19,7 @@
 // server's refusal comes back under sync problems. Anything else it throws is a fault, not a verdict.
 import type { Kysely } from 'kysely';
 
-import type { SignedOperation } from '@bolusi/schemas';
+import type { SignedOperation, StoreKind } from '@bolusi/schemas';
 
 import {
   DomainError,
@@ -67,6 +67,13 @@ export interface OpRuleContext<DB> {
    * same directory as `holdsPermission`.
    */
   withinLimit(userId: string, permissionId: string, amount: number): Promise<boolean>;
+  /**
+   * What kind of store `storeId` is, for an op that names another store (a payment to a Gudang):
+   * the server's own record, or on a device the business's stores as its last bundle listed them.
+   * Null when the judging side knows no such store; a device that does not know it yet leaves the
+   * judgement to the server.
+   */
+  storeKind(storeId: string): Promise<StoreKind | null>;
   /**
    * When the server received the op (ms epoch, server clock); absent on a device, which judges by
    * the op's own timestamp. A rule whose verdict turns on time and must not trust the author's

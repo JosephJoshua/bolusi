@@ -20,7 +20,9 @@
     "kasbonSettledVoided": "Kasbon installment cancelled",
     "salaryPaid": "Pay paid",
     "salaryPaidVoided": "Payout cancelled",
-    "paymentChecked": "Payment checked"
+    "paymentChecked": "Payment checked",
+    "gudangPaid": "Payment to Gudang",
+    "gudangPaymentVoided": "Payment to Gudang cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -131,7 +133,8 @@
     "kasbonGranted": "Kasbon",
     "kasbonSettled": "Kasbon installment",
     "salaryPaid": "Pay",
-    "moveHint": "Costs, deposits, drawer moves"
+    "moveHint": "Costs, deposits, drawer moves",
+    "gudangPaid": "Payment to Gudang"
   },
   "moveKind": {
     "withdrawal": "To the owner",

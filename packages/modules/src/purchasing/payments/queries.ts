@@ -61,7 +61,7 @@ interface SourceAccount {
  * The store's drawers and bank accounts that payments came from. A drawer's name is read by anyone
  * who sees the payment, as they pay from it; a bank account's only where this person may read money.
  */
-async function sourceAccounts(
+export async function sourceAccounts(
   qctx: Qctx,
   sources: readonly string[],
 ): Promise<Map<string, SourceAccount>> {

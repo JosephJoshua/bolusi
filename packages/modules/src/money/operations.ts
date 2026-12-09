@@ -426,6 +426,10 @@ export function createMoneyOperations(
       record: 'Cancelled with its supplier payment by money.supplier_payment_voided.',
       voided: 'Not reversible: pay the supplier again if the payment was real.',
     }),
+    ...payoutOperations('gudang_paid', MONEY_OP.gudangPaid, MONEY_OP.gudangPaymentVoided, {
+      record: 'Cancelled with its Gudang payment by money.gudang_payment_voided.',
+      voided: 'Not reversible: pay the Gudang again if the payment was real.',
+    }),
     ...payoutOperations('kasbon_granted', MONEY_OP.kasbonGranted, MONEY_OP.kasbonGrantedVoided, {
       record: 'Cancelled with its kasbon by money.kasbon_granted_voided.',
       voided: 'Not reversible: give the kasbon again if it was real.',

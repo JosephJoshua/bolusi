@@ -2,7 +2,7 @@
  * OrderList — this store's orders to suppliers: the ones still running (drafts, and orders waiting
  * on parts) or the ones done. Each row says who it is from, how far it has arrived and its stage.
  */
-import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, formatMoney, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -47,6 +47,9 @@ import {
 import type { ReturnRow } from '../returns/queries.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { gudangStandingText, useGudangAccounts } from '../gudang/account.js';
+import type { GudangAccountRow } from '../gudang/queries.js';
+import type { GudangChoice } from '../runtime.js';
 import {
   type ListFind,
   loadBillPages,
@@ -71,6 +74,8 @@ export interface OrderListProps {
   readonly onNewOrder: () => void;
   readonly onOpenBill: (billId: string) => void;
   readonly onNewBill: () => void;
+  /** Open what the store owes a Gudang (Bayar ke Gudang), shown above the bills. */
+  readonly onOpenGudang?: ((gudang: GudangChoice) => void) | undefined;
   readonly onOpenSuppliers: () => void;
   readonly onOpenReturn: (returnId: string) => void;
   readonly onNewReturn: () => void;
@@ -95,6 +100,7 @@ export function OrderList({
   onNewOrder,
   onOpenBill,
   onNewBill,
+  onOpenGudang,
   onOpenSuppliers,
   onOpenReturn,
   onNewReturn,
@@ -105,6 +111,7 @@ export function OrderList({
   const runtime = usePurchasingRuntime();
   const bills = opensBills(runtime) && filter === 'bills';
   const returns = filter === 'returns';
+  const gudangs = useGudangAccounts();
   const [pages, setPages] = useState(1);
   // One search and one choice of suppliers across the views: switching view keeps what is looked for.
   const [text, setText] = useState('');
@@ -381,6 +388,18 @@ export function OrderList({
           testID={`${testID}.filter`}
         />
       </View>
+      {/* What the store owes its Gudang sits above the suppliers' bills, in every bills view. */}
+      {bills && !searching
+        ? gudangs.map(({ gudang, account }) => (
+            <GudangRow
+              key={gudang.id}
+              gudang={gudang}
+              account={account}
+              onOpen={() => onOpenGudang?.(gudang)}
+              testID={`${testID}.gudang.${gudang.id}`}
+            />
+          ))
+        : null}
       <List
         key={bills ? `bills:${billFilter}` : returns ? 'returns' : filter}
         state={listState}
@@ -486,6 +505,38 @@ const BillListRow = memo(function BillListRow({
     />
   );
 });
+
+/** A Gudang's account above the bills: what is still owed it, and how that came about. */
+function GudangRow({
+  gudang,
+  account,
+  onOpen,
+  testID,
+}: {
+  readonly gudang: GudangChoice;
+  readonly account: GudangAccountRow;
+  readonly onOpen: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <RecordRow
+      title={tp('purchasing.gudang.title', { name: gudang.name })}
+      trailing={
+        <Amount value={Math.max(0, account.owed)} tone={account.owed > 0 ? 'text' : 'muted'} />
+      }
+      spoken={gudangStandingText(account)}
+      chip={null}
+      details={account.owed > 0 ? null : gudangStandingText(account)}
+      meta={wholeParts([
+        `${tp('purchasing.gudang.received')} ${formatMoney(account.received)}`,
+        `${tp('purchasing.gudang.paid')} ${formatMoney(account.paid)}`,
+      ])}
+      selected={false}
+      onPress={onOpen}
+      testID={testID}
+    />
+  );
+}
 
 interface ReturnListRowProps {
   readonly row: ReturnRow;

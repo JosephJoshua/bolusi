@@ -639,6 +639,22 @@ export interface PurchasingCredits {
   tenantId: string;
 }
 
+export interface PurchasingGudangPayments {
+  amount: number;
+  createdAt: number;
+  createdBy: string;
+  gudangId: string;
+  id: string | null;
+  note: string | null;
+  reference: string | null;
+  source: string;
+  storeId: string;
+  tenantId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
 export interface PurchasingNotaPhotos {
   addedAt: number;
   addedBy: string;
@@ -1187,6 +1203,7 @@ export interface DB {
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;
   purchasingCredits: PurchasingCredits;
+  purchasingGudangPayments: PurchasingGudangPayments;
   purchasingNotaPhotos: PurchasingNotaPhotos;
   purchasingOrderLines: PurchasingOrderLines;
   purchasingOrders: PurchasingOrders;

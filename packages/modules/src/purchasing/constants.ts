@@ -28,6 +28,8 @@ export const PURCHASING_RETURN_SETTLEMENT_ENTITY = 'purchasing_return_settlement
  * returned. Kept apart from the return's parts, since only those who read bills see amounts.
  */
 export const PURCHASING_CREDIT_ENTITY = 'purchasing_credit' as const;
+/** Money a store paid its Gudang for parts that came in from it at harga kirim (gudang/). */
+export const PURCHASING_GUDANG_PAYMENT_ENTITY = 'purchasing_gudang_payment' as const;
 
 export const PURCHASING_TABLE = {
   suppliers: 'purchasing_suppliers',
@@ -45,6 +47,7 @@ export const PURCHASING_TABLE = {
   credits: 'purchasing_credits',
   notaPhotos: 'purchasing_nota_photos',
   supplierWords: 'purchasing_supplier_words',
+  gudangPayments: 'purchasing_gudang_payments',
 } as const;
 
 export const PURCHASING_OP = {
@@ -67,6 +70,8 @@ export const PURCHASING_OP = {
   returnSent: 'purchasing.return_sent',
   returnSettled: 'purchasing.return_settled',
   supplierCredited: 'purchasing.supplier_credited',
+  gudangPaid: 'purchasing.gudang_paid',
+  gudangPaymentVoided: 'purchasing.gudang_payment_voided',
 } as const;
 
 /**

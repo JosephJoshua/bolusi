@@ -123,6 +123,8 @@ const ASKER = id(0x5ff);
 const OTHER_STORE = id(0x700);
 /** Sent from OTHER_STORE by a device the journey does not include, so it is seeded. */
 const INCOMING_TRANSFER = id(0x701);
+/** The business's Gudang, which the store pays for parts it sent (Bayar ke Gudang). */
+const GUDANG_STORE = id(0x7f0);
 
 /** One legal journey per module, in push order, touching every op type a device can push. */
 function journey(world: ChainWorld): OpSpec[] {
@@ -450,6 +452,27 @@ function journey(world: ChainWorld): OpSpec[] {
         account: 'owner_capital',
       }),
       payOp('purchasing.supplier_paid', id(0x621), { ...payment, source: 'owner', billId: null }),
+      // Paid to the Gudang from the drawer and cancelled, each beside its money.
+      payoutOp('money.gudang_paid', id(0x622), { amount: 150_000, account: 'cash' }),
+      {
+        type: 'purchasing.gudang_paid',
+        entityType: 'purchasing_gudang_payment',
+        entityId: id(0x622),
+        payload: {
+          gudangId: GUDANG_STORE,
+          amount: 150_000,
+          source: 'cash',
+          reference: null,
+          note: null,
+        },
+      },
+      payoutOp('money.gudang_payment_voided', id(0x622), { reason: 'Salah ketik' }),
+      {
+        type: 'purchasing.gudang_payment_voided',
+        entityType: 'purchasing_gudang_payment',
+        entityId: id(0x622),
+        payload: { gudangId: GUDANG_STORE, reason: 'Salah ketik' },
+      },
       // Two sent back to the supplier: one refused back into stock, one credited on the bill.
       {
         type: 'purchasing.return_sent',
@@ -1663,6 +1686,16 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       id: OTHER_STORE,
       tenantId: world.tenantId,
       name: 'Toko B',
+      createdAt: 1_726_000_000_000n,
+    })
+    .execute();
+  await db
+    .insertInto('stores')
+    .values({
+      id: GUDANG_STORE,
+      tenantId: world.tenantId,
+      name: 'Gudang Jakarta',
+      kind: 'warehouse',
       createdAt: 1_726_000_000_000n,
     })
     .execute();
