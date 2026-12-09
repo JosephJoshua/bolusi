@@ -1736,8 +1736,24 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   expect(managerToday.body.cards[0]!.current.total).toBe(300_000);
   const elsewhere = await overview(manager, device.token, { period: 'week', storeId: storeB });
   expect(elsewhere.body.cards).toStrictEqual([]);
-  // The counter may not ask.
+  // The counter has no Beranda.
   expect((await overview(cashier, device.token, { period: 'today' })).status).toBe(403);
+  // Beranda counts without AI: a Manajer whose AI switch is off keeps it (Joseph 2026-12-09).
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where('tenantId', '=', p.tenantId)
+    .where('permissionId', '=', 'platform.ai_ask')
+    .execute();
+  const withoutAi = await overview(manager, device.token, { period: 'today' });
+  expect(withoutAi.status).toBe(200);
+  expect(withoutAi.body.cards[0]!.current.total).toBe(300_000);
+  const asked = await measure(device.token, manager, {
+    measure: 'money.payments',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'total',
+  });
+  expect(asked.status).toBe(403);
 });
 
 test('the nightly look keeps findings that cite what was counted, shown only to who may read them', async () => {

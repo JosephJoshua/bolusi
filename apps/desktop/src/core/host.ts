@@ -72,7 +72,9 @@ import {
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import {
   createAssistantControls,
+  createOverviewControls,
   type AssistantControls,
+  type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
@@ -469,6 +471,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       canManageStaff: snapshot.canManageStaff,
       canSetLimits: snapshot.canSetLimits,
       canAskAi: snapshot.canAskAi,
+      canSeeOverview: snapshot.canSeeOverview,
       canRenameDevice: snapshot.canRenameDevice,
       canBlockDevices: snapshot.canBlockDevices,
       tenantAdmin: snapshot.tenantAdmin,
@@ -680,6 +683,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     const current = actingSession(session, userId);
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
     return createAssistantControls({ port: assistant, charts, conversations, session: current });
+  }
+
+  /** Beranda's cards as the person signed in now: someone who may open Beranda. */
+  function overviewFor(userId: string): OverviewControls {
+    const current = actingSession(session, userId);
+    if (!current.snapshot().canSeeOverview) throw new StaffAdminError('denied');
+    return createOverviewControls({ charts, session: current });
   }
 
   /** The approval PIN of the person signed in now. */
@@ -1187,7 +1197,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       assistantFor(userId).saveChart(spec),
     'assistant.removeChart': (userId: string, id: string) => assistantFor(userId).removeChart(id),
     'assistant.overview': (userId: string, period: OverviewPeriod, storeId: string | null) =>
-      assistantFor(userId).overview(period, storeId),
+      overviewFor(userId).overview(period, storeId),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.

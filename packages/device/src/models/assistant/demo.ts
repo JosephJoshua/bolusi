@@ -8,7 +8,7 @@ import {
   type SummaryRes,
 } from '@bolusi/schemas';
 
-import type { AssistantControls } from '../../bootstrap/assistant.js';
+import type { AssistantControls, OverviewControls } from '../../bootstrap/assistant.js';
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
@@ -457,7 +457,7 @@ function demoAnswer(question: string): AskRes {
  */
 export function createDemoAssistantControls({
   charts = 'some',
-}: { readonly charts?: 'some' | 'none' } = {}): AssistantControls {
+}: { readonly charts?: 'some' | 'none' } = {}): AssistantControls & OverviewControls {
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
     charts === 'none'

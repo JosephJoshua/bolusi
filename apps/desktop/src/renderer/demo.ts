@@ -39,6 +39,10 @@ export const DEMO_STORE: { readonly name: string; readonly kind: StoreKind } = (
   return { name: kind === 'store' ? DEMO_STORE_NAME : 'Gudang Jakarta', kind };
 })();
 
+/** Opened with `?ai=off`: Tanya AI is off for everyone, so Beranda shows only its cards. */
+export const DEMO_AI_OFF =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('ai') === 'off';
+
 export interface DemoPerson {
   readonly role: DemoRepairRole;
   readonly userId: string;

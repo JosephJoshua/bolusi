@@ -134,7 +134,7 @@ import {
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
-import type { AssistantControls } from '@bolusi/device/bootstrap/assistant';
+import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -365,6 +365,8 @@ export interface AppProps {
   readonly aiLimits?: AiLimitControls | undefined;
   /** "Tanya AI"; absent for someone who may not ask, so the account menu has no row for it. */
   readonly assistant?: AssistantControls | undefined;
+  /** Beranda's cards; absent for someone who may not open Beranda (`platform.view_overview`). */
+  readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly locale: Locale;
@@ -1047,8 +1049,8 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
   const showsAttention = props.repair !== undefined && opensAttention(props.repair);
-  // Beranda leads for whoever may ask Tanya AI (owners and Manajer): their charts at a glance.
-  const showsBeranda = props.assistant !== undefined;
+  // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
+  const showsBeranda = props.overview !== undefined;
   const homeTabs: readonly HomeTab[] = [
     ...(showsBeranda ? (['beranda'] as const) : []),
     ...(showsAttention ? (['attention'] as const) : []),
@@ -2208,11 +2210,12 @@ export default function App(props: AppProps): React.JSX.Element {
                         !tabsAsRail && tab === place ? tabs : null;
                       return (
                         <RailFrame rail={tabsAsRail ? tabs : null}>
-                          {tab === 'beranda' && props.assistant !== undefined ? (
+                          {tab === 'beranda' && props.overview !== undefined ? (
                             <View style={FILL}>
                               <ShellTabsProvider tabs={bottomTabs('beranda')}>
                                 <BerandaScreen
-                                  controls={props.assistant}
+                                  controls={props.overview}
+                                  assistant={props.assistant}
                                   syncChip={homeSyncChip}
                                   avatar={homeAvatar}
                                   onAsk={() => leaveHome(() => setRoute('assistant'))}

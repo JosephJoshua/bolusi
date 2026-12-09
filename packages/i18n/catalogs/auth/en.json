@@ -480,7 +480,9 @@
       "aiScan": "Read paper with AI",
       "aiScanHint": "Supplier notas and count sheets, using the AI budget",
       "aiAsk": "Ask AI",
-      "aiAskHint": "Questions about the business’s figures, using the AI budget"
+      "aiAskHint": "Questions about the business’s figures, using the AI budget",
+      "overview": "Beranda",
+      "overviewHint": "The business’s figures they may read, without AI"
     },
     "risky": "Risky"
   },

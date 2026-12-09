@@ -486,6 +486,7 @@ function AppMode({
       cameraPermission={camera}
       notificationPermission={notifications}
       assistant={assistant}
+      overview={assistant}
     />
   );
 }
@@ -975,6 +976,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['ready', { charts: 'some' }],
       ['empty', { charts: 'none' }],
       ['offline', { charts: 'some', offline: true }],
+      ['no-ai', { charts: 'some', ai: false }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'beranda',

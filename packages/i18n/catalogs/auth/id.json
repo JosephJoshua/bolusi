@@ -480,7 +480,9 @@
       "aiScan": "Baca kertas dengan AI",
       "aiScanHint": "Nota supplier dan lembar hitung, memakai anggaran AI",
       "aiAsk": "Tanya AI",
-      "aiAskHint": "Pertanyaan tentang angka usaha, memakai anggaran AI"
+      "aiAskHint": "Pertanyaan tentang angka usaha, memakai anggaran AI",
+      "overview": "Beranda",
+      "overviewHint": "Angka usaha yang boleh dilihat, tanpa AI"
     },
     "risky": "Berisiko"
   },

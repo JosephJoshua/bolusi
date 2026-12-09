@@ -2,14 +2,17 @@
  * Beranda (docs/ai.md, "Beranda"): the first place for an owner or Manajer. The latest evening
  * summary's points to look at, then a period and a store
  * switch over the built-in cards (money in, servisan, cash, costs, parts, supplier debts), each said
- * against the period before, then the charts they kept from Tanya AI. Every figure is counted on
+ * against the period before, then the charts they kept from Tanya AI. With Tanya AI off for this
+ * person only the cards show. Every figure is counted on
  * the server as it opens. ONLINE ONLY: no figure is kept on the phone, so with no connection the
  * screen says so and offers to try again.
  */
 import {
   chartsFailure,
+  NO_AI_PARTS,
   type AssistantControls,
   type LatestSummary,
+  type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
 import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
@@ -41,7 +44,9 @@ import { StyleSheet, View } from 'react-native';
 import { FigureCard } from './FigureCard.js';
 
 export interface BerandaScreenProps {
-  readonly controls: AssistantControls;
+  readonly controls: OverviewControls;
+  /** Tanya AI's parts (Ask, evening summary, saved charts), absent when it is off for this person. */
+  readonly assistant?: AssistantControls | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** Opens Tanya AI, where charts are made. */
@@ -57,14 +62,16 @@ const SUMMARY_LOOKS = 3;
 
 export function BerandaScreen({
   controls,
+  assistant,
   syncChip,
   avatar,
   onAsk,
   onOpen,
   onOpenSummary,
 }: BerandaScreenProps): React.JSX.Element {
-  const summary = useLatestSummary<LatestSummary, ChartsFailure>(controls.latestSummary);
-  const charts = useSavedCharts<SavedChart, ChartsFailure>(controls.charts, controls.removeChart);
+  const ai = assistant ?? NO_AI_PARTS;
+  const summary = useLatestSummary<LatestSummary, ChartsFailure>(ai.latestSummary);
+  const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
     'today',
@@ -109,7 +116,9 @@ export function BerandaScreen({
         )
       }
       bottomAction={
-        <Button label={t('auth.assistant.title')} onPress={onAsk} testID="beranda-ask" />
+        assistant === undefined ? undefined : (
+          <Button label={t('auth.assistant.title')} onPress={onAsk} testID="beranda-ask" />
+        )
       }
       overlay={
         removing === null ? null : (
@@ -197,10 +206,12 @@ export function BerandaScreen({
             {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
           </Text>
         ) : null}
-        <Text style={styles.heading} accessibilityRole="header">
-          {t('auth.overview.savedCharts')}
-        </Text>
-        {charts.state.kind === 'loading' ? (
+        {assistant === undefined ? null : (
+          <Text style={styles.heading} accessibilityRole="header">
+            {t('auth.overview.savedCharts')}
+          </Text>
+        )}
+        {assistant === undefined ? null : charts.state.kind === 'loading' ? (
           <LoadingState variant="skeleton" testID="beranda-charts-loading" />
         ) : 'charts' in charts.state ? (
           charts.state.charts.length === 0 ? (

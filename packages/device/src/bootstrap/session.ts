@@ -165,6 +165,11 @@ export interface AppSessionSnapshot {
    */
   readonly canAskAi: boolean;
   /**
+   * Does the ACTIVE user hold `platform.view_overview` here? Gates Beranda's cards, which stay when
+   * Tanya AI is off; the server counts only what they may read.
+   */
+  readonly canSeeOverview: boolean;
+  /**
    * Does the ACTIVE user hold `auth.device_enroll` here? Gates renaming this device in Settings, a UX
    * gate like the others: the server decides.
    */
@@ -473,6 +478,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           approvalDeciding(kind).every(actingUserHolds),
         ),
         canAskAi: actingUserHolds(PLATFORM_PERMISSION.aiAsk),
+        canSeeOverview: actingUserHolds(PLATFORM_PERMISSION.viewOverview),
         canRenameDevice: actingUserHolds(AUTH_PERMISSION.deviceEnroll),
         canBlockDevices: actingUserHolds(AUTH_PERMISSION.deviceRevoke),
         tenantAdmin: actingUserHolds(AUTH_PERMISSION.roleManage),

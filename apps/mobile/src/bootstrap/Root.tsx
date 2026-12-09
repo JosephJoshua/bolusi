@@ -88,7 +88,10 @@ import type {
   ChartsPort,
   ConversationsPort,
 } from '@bolusi/device/bootstrap/ai-transport';
-import { createAssistantControls } from '@bolusi/device/bootstrap/assistant';
+import {
+  createAssistantControls,
+  createOverviewControls,
+} from '@bolusi/device/bootstrap/assistant';
 import { createDeviceControls } from '@bolusi/device/bootstrap/devices';
 import { createStaffControls } from '@bolusi/device/bootstrap/staff';
 import type { UserWorkspace } from '@bolusi/device/state/user-workspaces';
@@ -992,6 +995,16 @@ export function Root({
         : askingDecision(aiLimits, (about) => approvalAskRef.current(sessionUserId, about)),
     [aiLimits, sessionUserId],
   );
+  // Beranda's cards for owners and Manajer, counted on the server as them, Tanya AI or not. Kept
+  // across renders so the cards are not counted again each time the phone redraws.
+  const canSeeOverview = sessionSnapshot?.canSeeOverview === true;
+  const overview = useMemo(
+    () =>
+      session === null || charts === undefined || !canSeeOverview
+        ? undefined
+        : createOverviewControls({ charts, session }),
+    [session, charts, canSeeOverview],
+  );
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */
   const scan = useScanHost(scanPlatformFixed);
@@ -1443,6 +1456,7 @@ export function Root({
             ? undefined
             : createAssistantControls({ port: assistant, charts, conversations, session })
         }
+        overview={overview}
         useVoiceRecorder={useVoiceRecorder}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={
