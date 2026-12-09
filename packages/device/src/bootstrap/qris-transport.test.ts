@@ -145,6 +145,17 @@ describe('the QRIS wire', () => {
       }),
     ) as unknown as typeof fetch;
     expect(await failure(qris(testKey).connect(ACCOUNT, 'xnd_development_x'))).toBe('testKey');
+    // A bill not on the server yet is on its way, not refused: the QR is asked for again.
+    const unknownBill = vi.fn(async () =>
+      jsonResponse(409, {
+        error: {
+          code: 'CHANGE_REFUSED',
+          message: 'x',
+          details: { reason: 'money.refusal.documentNotFound' },
+        },
+      }),
+    ) as unknown as typeof fetch;
+    expect(await failure(qris(unknownBill).charge(CHARGE.id))).toBe('notFound');
   });
 
   test('a call with no answer in time is given up as offline', async () => {

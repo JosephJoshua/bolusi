@@ -14,6 +14,7 @@ import {
 import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  CheckoutOpenedPayload,
   SaleRecordedPayload,
   StorePricesSetPayload,
 } from './operations.js';
@@ -282,6 +283,24 @@ export const storePricesSetApplier: Applier = async (db, op) => {
       })
       .execute();
   }
+};
+
+/** A cart opened for a QR payment, or its total changed: one row a cart, its number kept. */
+export const checkoutOpenedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<CheckoutOpenedPayload>(op);
+  await db
+    .insertInto('salesCheckouts')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      saleNumber: payload.saleNumber,
+      total: payload.total,
+      openedBy: op.userId,
+      openedAt: op.timestamp,
+    })
+    .onConflict((oc) => oc.column('id').doUpdateSet({ total: payload.total }))
+    .execute();
 };
 
 /** A sale as it was rung up: its head and each item at the price it sold for. */

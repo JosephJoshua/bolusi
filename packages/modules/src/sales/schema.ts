@@ -107,6 +107,21 @@ export interface SalesSaleLinesTable {
   unitPrice: number;
 }
 
+/**
+ * A cart being paid by QR before it is rung up (`sales.checkout_opened`): the server takes a QR
+ * payment for it up to its total. Its id becomes the sale's id, and its number the sale's number.
+ */
+export interface SalesCheckoutsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  saleNumber: string;
+  /** Integer IDR: the cart's total when it was last opened. */
+  total: number;
+  openedBy: string;
+  openedAt: number;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
@@ -115,6 +130,7 @@ export interface SalesDatabase {
   salesStorePrices: SalesStorePricesTable;
   salesSales: SalesSalesTable;
   salesSaleLines: SalesSaleLinesTable;
+  salesCheckouts: SalesCheckoutsTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */
   inventoryItems: InventoryItemsTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */

@@ -7,6 +7,7 @@ import type { OperationDeclaration } from '@bolusi/core';
 import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
+  checkoutOpenedApplier,
   saleRecordedApplier,
   saleSettledApplier,
   customerBonLimitSetApplier,
@@ -34,6 +35,7 @@ import {
   SALES_STORE_PRICES_ENTITY,
 } from './constants.js';
 import {
+  checkoutOpenedRule,
   saleRecordedRule,
   saleSettledRule,
   customerBonLimitSetRule,
@@ -139,6 +141,18 @@ export type SaleRecordedPayload = z.infer<typeof saleRecordedPayload>;
 
 export const saleSettledPayload = z.object({}).strict();
 
+/**
+ * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
+ * the QR may take for it. Opened again, with the same number, when the cart's total changes.
+ */
+export const checkoutOpenedPayload = z
+  .object({
+    saleNumber: z.string().min(1).max(30),
+    total: z.number().int().min(1),
+  })
+  .strict();
+export type CheckoutOpenedPayload = z.infer<typeof checkoutOpenedPayload>;
+
 const P = SALES_PERMISSION;
 
 export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<SalesDatabase>>> = {
@@ -193,6 +207,17 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setStorePrices,
     read: P.read,
     entityType: SALES_STORE_PRICES_ENTITY,
+  },
+  [SALES_OP.checkoutOpened]: {
+    schemaVersion: 1,
+    payload: checkoutOpenedPayload,
+    reversal: 'Superseded by the next sales.checkout_opened; the sale rung up takes its place.',
+    apply: checkoutOpenedApplier,
+    rule: checkoutOpenedRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_SALE_ENTITY,
+    places: SALE_PLACES,
   },
   [SALES_OP.saleRecorded]: {
     schemaVersion: 1,

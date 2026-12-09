@@ -40,6 +40,7 @@ export const SALES_TABLE = {
   storePrices: 'sales_store_prices',
   sales: 'sales_sales',
   saleLines: 'sales_sale_lines',
+  checkouts: 'sales_checkouts',
 } as const;
 
 export const SALES_OP = {
@@ -53,6 +54,11 @@ export const SALES_OP = {
   pricesSet: 'sales.prices_set',
   /** A store owner sets what this store charges apart from the business's list. */
   storePricesSet: 'sales.store_prices_set',
+  /**
+   * A cart about to be paid by QR: its sale number and total, so the server can take a QR payment
+   * for the sale before it is rung up. Written again when the total changes.
+   */
+  checkoutOpened: 'sales.checkout_opened',
   /** A sale at the counter: the customer, their category and each item at its price. */
   saleRecorded: 'sales.sale_recorded',
   /** The sale is paid in full: recorded after its charge and payments, which it checks. */

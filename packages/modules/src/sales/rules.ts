@@ -14,6 +14,9 @@
 //   customer's category changed still stands, judged as it was when it was made. Its number is the
 //   device's own, used once. It is settled only once charged its total and paid in full.
 // - Stock leaves for a sale only as the sale lists it, by whoever sold it.
+// - A cart paid by QR is opened first, under the sale number it will carry: the QR takes no more
+//   than its total, its total never drops below what was paid, and the sale rung up for it keeps
+//   that number.
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
@@ -26,6 +29,7 @@ import { SALE_NUMBER_PREFIX, SALES_DOCUMENT_KIND, SALES_SALE_ENTITY } from './co
 import { loadPrices, sellPrice } from './pricing.js';
 
 import type {
+  CheckoutOpenedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
   SaleRecordedPayload,
@@ -59,6 +63,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notCharged',
   'notPaid',
   'notOnSale',
+  'belowPaid',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -277,8 +282,7 @@ async function categoryAt(
   return { categoryId, changedSince };
 }
 
-export const saleRecordedRule: Rule = async (op, { db }) => {
-  const payload = payloadOf<SaleRecordedPayload>(op);
+async function requireNotRecorded(db: Db, op: SignedOperation): Promise<void> {
   const taken = await db
     .selectFrom('salesSales')
     .select('id')
@@ -291,6 +295,83 @@ export const saleRecordedRule: Rule = async (op, { db }) => {
       details: { field: 'entityId', issue: 'already recorded' },
     });
   }
+}
+
+/** The cart opened for a QR payment under this id, if there is one. */
+async function checkoutOf(db: Db, op: SignedOperation) {
+  const checkout = await db
+    .selectFrom('salesCheckouts')
+    .select(['storeId', 'saleNumber'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (checkout !== undefined && checkout.storeId !== op.storeId) {
+    throw refuse('otherStore', {
+      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
+    });
+  }
+  return checkout;
+}
+
+function numberUsed() {
+  return refuse('saleNumberUsed', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'saleNumber', issue: 'already used' },
+  });
+}
+
+/**
+ * A cart opened for a QR payment: a number this device minted and has not used, kept when the cart
+ * is opened again, and a total no lower than what was already paid for it.
+ */
+export const checkoutOpenedRule: Rule = async (op, { db }) => {
+  const payload = payloadOf<CheckoutOpenedPayload>(op);
+  await requireNotRecorded(db, op);
+  const checkout = await checkoutOf(db, op);
+  if (checkout !== undefined) {
+    if (checkout.saleNumber !== payload.saleNumber) throw numberUsed();
+  } else {
+    await requireDeviceNumber(db, op, {
+      number: payload.saleNumber,
+      prefix: SALE_NUMBER_PREFIX,
+      table: 'sales_checkouts',
+      column: 'sale_number',
+      notThisDevice: () =>
+        refuse('saleNumberNotThisDevice', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'saleNumber', issue: 'not minted by this device' },
+        }),
+      used: numberUsed,
+    });
+    const sold = await db
+      .selectFrom('salesSales')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('saleNumber', '=', payload.saleNumber)
+      .executeTakeFirst();
+    if (sold !== undefined) throw numberUsed();
+  }
+  // Nothing is charged before the sale is rung up: what was paid is what the balance is below 0.
+  const money = db as unknown as Parameters<typeof documentBalance>[0];
+  const paid = -(await documentBalance(money, op.storeId ?? '', {
+    kind: SALES_DOCUMENT_KIND,
+    id: op.entityId,
+  }));
+  if (payload.total < paid) {
+    throw refuse('belowPaid', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'total', issue: `at least ${String(paid)}` },
+    });
+  }
+};
+
+export const saleRecordedRule: Rule = async (op, { db }) => {
+  const payload = payloadOf<SaleRecordedPayload>(op);
+  await requireNotRecorded(db, op);
+  // A cart paid by QR first is rung up under the number it was opened with.
+  const checkout = await checkoutOf(db, op);
+  if (checkout !== undefined && checkout.saleNumber !== payload.saleNumber) throw numberUsed();
   await requireDeviceNumber(db, op, {
     number: payload.saleNumber,
     prefix: SALE_NUMBER_PREFIX,

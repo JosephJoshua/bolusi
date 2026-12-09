@@ -137,6 +137,13 @@ async function failureOf(response: Response): Promise<QrisFailure> {
   } | null;
   const code = json?.error?.code;
   if (code === 'QRIS_KEY_REFUSED' && json?.error?.details?.reason === 'testKey') return 'testKey';
+  // The bill was written on this device a moment ago and has not reached the server yet.
+  if (
+    code === 'CHANGE_REFUSED' &&
+    json?.error?.details?.reason === 'money.refusal.documentNotFound'
+  ) {
+    return 'notFound';
+  }
   if (typeof code === 'string' && BY_CODE[code] !== undefined) return BY_CODE[code];
   if (response.status === 403) return 'denied';
   if (response.status === 404) return 'notFound';

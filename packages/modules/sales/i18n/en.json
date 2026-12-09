@@ -6,7 +6,8 @@
     "pricesSet": "Sell prices set",
     "storePricesSet": "Store sell prices set",
     "saleRecorded": "Sale",
-    "saleSettled": "Sale paid in full"
+    "saleSettled": "Sale paid in full",
+    "checkoutOpened": "Cart opened for QRIS"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -29,7 +30,8 @@
     "alreadySettled": "This sale is already paid in full.",
     "notCharged": "The sale is not charged in full.",
     "notPaid": "The sale is not paid in full.",
-    "notOnSale": "The stock out does not match the sale."
+    "notOnSale": "The stock out does not match the sale.",
+    "belowPaid": "The total is below what was already paid by QRIS."
   },
   "category": {
     "umum": "Umum"
@@ -139,7 +141,11 @@
     "noPrice": "An item has no price yet.",
     "pick": "Pick a payment method.",
     "payment": "Enter payments that add up to the total.",
-    "ready": "Stock goes down and the money goes into Kas."
+    "ready": "Stock goes down and the money goes into Kas.",
+    "showQr": "Show the QR for the customer to scan.",
+    "qrOpen": "Waiting for the QR payment. Cancel the QR if the customer will not pay.",
+    "qrComing": "QRIS paid. Waiting for the payment to arrive…",
+    "belowPaid": "The total is below what was paid by QRIS."
   },
   "done": {
     "title": "Sale saved",
