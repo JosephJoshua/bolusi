@@ -90,9 +90,17 @@ export interface AttentionRequest {
   readonly places: CashOutPlaces | null;
 }
 
-/** How a request reads where it is answered, with a cash-out's drawer and account named. */
-export function describeAttentionRequest(item: AttentionRequest): ApprovalDescription {
-  return describeRepairApproval(item.request, item.places);
+/**
+ * How a request reads where it is answered, with a cash-out's drawer and account named. Answered
+ * away from its servisan (another store's, from this device), it names the servisan first.
+ */
+export function describeAttentionRequest(
+  item: AttentionRequest,
+  options: { readonly namesTicket?: boolean } = {},
+): ApprovalDescription {
+  const described = describeRepairApproval(item.request, item.places);
+  if (options.namesTicket !== true || item.ticket === null) return described;
+  return { ...described, notes: [ticketLine(item.ticket), ...described.notes] };
 }
 
 /** Names a cash-out's drawer and, for a deposit, its bank account, as the store named them. */

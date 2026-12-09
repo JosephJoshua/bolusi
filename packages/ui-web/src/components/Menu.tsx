@@ -8,6 +8,8 @@ import { Tooltip } from './Tooltip.js';
 export interface MenuItem {
   readonly key: string;
   readonly label: string;
+  /** A second, muted line under the label. */
+  readonly detail?: string | undefined;
   readonly icon?: LucideIcon | undefined;
   readonly tone?: 'plain' | 'danger';
   readonly onSelect: () => void;
@@ -59,14 +61,21 @@ export function Menu({
                 disabled={item.disabled === true}
                 onSelect={item.onSelect}
                 className={clsx(
-                  'flex h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-3 text-body outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-text-disabled',
+                  'flex min-h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-3 text-body outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-text-disabled',
                   item.tone === 'danger'
                     ? 'text-danger data-[highlighted]:bg-danger-bg'
                     : 'text-text data-[highlighted]:bg-surface-alt',
                 )}
               >
                 {item.icon === undefined ? null : <item.icon size={16} aria-hidden />}
-                {item.label}
+                {item.detail === undefined ? (
+                  item.label
+                ) : (
+                  <span className="flex flex-col py-1.5">
+                    <span>{item.label}</span>
+                    <span className="text-small text-text-muted">{item.detail}</span>
+                  </span>
+                )}
               </RadixMenu.Item>
             </div>
           ))}

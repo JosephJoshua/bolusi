@@ -111,12 +111,17 @@ export interface KasPageProps {
   readonly now: () => number;
   /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
   readonly open?: PlaceOpen<CostPrefill> | null | undefined;
+  /**
+   * Another store's Kas, opened from this PC (a store visit): its payments to check and where its
+   * money sits, nothing of a drawer, which is worked on that store's own devices.
+   */
+  readonly visiting?: boolean | undefined;
 }
 
-export function KasPage({ now, open }: KasPageProps): React.JSX.Element {
+export function KasPage({ now, open, visiting = false }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
-  const [tab, setTab] = useState<KasTab>('today');
+  const [picked, setTab] = useState<KasTab>('today');
   const [task, setTask] = useState<Task | null>(null);
   usePlaceOpen(open, (prefill) => setTask({ kind: 'move', prefill }));
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.
@@ -144,6 +149,13 @@ export function KasPage({ now, open }: KasPageProps): React.JSX.Element {
   const mayCheck = useMayCheckPayments();
   const checks = usePaymentChecks(1, 0);
   const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  // A visit has no day of a drawer: it opens on the statement check, or where the money sits.
+  const tab: KasTab =
+    visiting && (picked === 'today' || picked === 'history')
+      ? mayCheck
+        ? 'checks'
+        : 'positions'
+      : picked;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="money.desk.kas">
@@ -154,7 +166,7 @@ export function KasPage({ now, open }: KasPageProps): React.JSX.Element {
           <>
             {/* Once today's count is in, the count is a recount and nothing on the page leads. */}
             {/* Posisi kas spans every drawer, and Cocokkan mutasi is the statement: one drawer's actions stay on its own tabs. */}
-            {may.move && tab !== 'positions' && tab !== 'checks' ? (
+            {may.move && !visiting && tab !== 'positions' && tab !== 'checks' ? (
               <Button
                 label={tm('money.kas.move')}
                 icon={ArrowDownUp}
@@ -162,7 +174,7 @@ export function KasPage({ now, open }: KasPageProps): React.JSX.Element {
                 data-testid="money.desk.kas.move"
               />
             ) : null}
-            {may.count && tab !== 'positions' && tab !== 'checks' ? (
+            {may.count && !visiting && tab !== 'positions' && tab !== 'checks' ? (
               <Button
                 label={tm(day.counted === null ? 'money.kas.count' : 'money.count.recount')}
                 variant={day.counted === null ? 'primary' : 'secondary'}
@@ -201,8 +213,12 @@ export function KasPage({ now, open }: KasPageProps): React.JSX.Element {
         <div className="px-6">
           <Tabs
             items={[
-              { value: 'today', label: tm('money.history.today') },
-              { value: 'history', label: tm('money.history.open') },
+              ...(visiting
+                ? []
+                : [
+                    { value: 'today' as const, label: tm('money.history.today') },
+                    { value: 'history' as const, label: tm('money.history.open') },
+                  ]),
               { value: 'positions', label: tm('money.positions.open') },
               ...(mayCheck
                 ? [

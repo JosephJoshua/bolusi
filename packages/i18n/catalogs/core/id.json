@@ -252,5 +252,16 @@
     "filter": "Filter",
     "show": "Terapkan",
     "clearFilters": "Reset"
+  },
+  "stores": {
+    "switch": "Ganti toko",
+    "pick": "Pilih toko",
+    "here": "Toko perangkat ini",
+    "visitHint": "Toko lain hanya untuk persetujuan dan pengecekan.",
+    "visiting": "Anda melihat {store}.",
+    "back": "Kembali",
+    "offline": "Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.",
+    "failed": "Toko ini belum dapat dibuka. Coba lagi.",
+    "opening": "Membuka…"
   }
 }

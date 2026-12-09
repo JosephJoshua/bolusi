@@ -41,8 +41,10 @@ import type { StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   TableViewProvider,
+  useStoreSwitch,
   useTableView,
   type PlaceOpen,
+  type StoreVisits,
   type TableViewStore,
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
@@ -109,6 +111,7 @@ import type { SettingsAccess } from './settings/access.js';
 import { SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
 import { DeviceSetupPage, type StoreBasicSetting } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
+import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
@@ -232,7 +235,23 @@ interface CounterProps {
   readonly setupPending?: boolean;
   /** The setup was finished or put off; absent where there is none to record (the demo). */
   readonly onSetupDone?: (() => void) | undefined;
+  /**
+   * The other stores this person may act on from here (a store visit, owner decision 2026-12-09).
+   * While one is open, the repair runtime is that store's and the PC offers its Perlu dicek and Kas
+   * only; the window remounts the pages when it opens or closes.
+   */
+  readonly stores?: StoreVisits | undefined;
 }
+
+/** No other store to open: the switch's rules run on nothing and it is not drawn. */
+const NO_VISITS: StoreVisits = {
+  home: { id: '', name: '' },
+  visiting: null,
+  others: () => Promise.resolve([]),
+  visit: () => Promise.resolve('failed'),
+  leave: () => Promise.resolve(),
+};
+const NOTHING = (): void => undefined;
 
 /** Tables remember how each person likes them (sort, rows per page, columns) on this PC. */
 const TABLE_STORE: TableViewStore = {
@@ -259,13 +278,22 @@ function CounterPages({
   onOpenSyncStatus,
   refused = 0,
   settings = {},
-  assistant,
-  overview,
   restoredDraft,
   onDraftChange,
   setupPending = false,
   onSetupDone,
+  stores,
+  assistant: assistantHere,
+  overview: overviewHere,
 }: CounterProps): React.JSX.Element {
+  // Another store open: its Perlu dicek and Kas only, which hold the decisions made from afar.
+  const visiting = stores?.visiting != null;
+  const storeSwitch = useStoreSwitch(stores ?? NO_VISITS, NOTHING);
+  const switchesStore =
+    stores !== undefined &&
+    (visiting || (storeSwitch.list.status === 'ready' && storeSwitch.list.stores.length > 1));
+  const assistant = visiting ? undefined : assistantHere;
+  const overview = visiting ? undefined : overviewHere;
   // Someone who left an intake half done comes back to it, as on the phone. One a colleague left
   // waits on the board instead, for whoever picks it up.
   const startedBy = startedByOther(restoredDraft, person.userId);
@@ -275,9 +303,9 @@ function CounterPages({
   const showsAttention = opensAttention(repair);
   // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
   const places = placesAt(storeKind);
-  const showsRepair = places.servisan;
+  const showsRepair = places.servisan && !visiting;
   const inventory = repair.inventory;
-  const showsParts = inventory !== undefined && opensParts(inventory);
+  const showsParts = inventory !== undefined && opensParts(inventory) && !visiting;
   // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
   const firstPlace: Page = showsRepair
     ? { kind: 'board' }
@@ -285,8 +313,9 @@ function CounterPages({
       ? { kind: 'parts' }
       : { kind: 'settings' };
   // Owners start on Beranda, as on the phone; everyone else where work waits.
-  const home: Page =
-    overview !== undefined && landsOnBeranda(repair)
+  const home: Page = visiting
+    ? { kind: showsAttention ? 'attention' : 'kas' }
+    : overview !== undefined && landsOnBeranda(repair)
       ? { kind: 'beranda' }
       : showsAttention
         ? { kind: 'attention' }
@@ -295,7 +324,12 @@ function CounterPages({
     setupPending ? { kind: 'setup' } : ownDraft && showsRepair ? { kind: 'intake' } : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
-  const page: Page = showsRepair || !SERVISAN_PAGES.has(chosen.kind) ? chosen : firstPlace;
+  const page: Page =
+    visiting && chosen.kind !== 'attention' && chosen.kind !== 'kas'
+      ? home
+      : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
+        ? chosen
+        : firstPlace;
   // The intake belongs to the PC; it names who started it the first time it is kept.
   const { userId: personId, name: personName } = person;
   const keepDraft = useCallback(
@@ -362,12 +396,13 @@ function CounterPages({
   // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
-  const showsKas = places.counter && opensKas(money);
+  const showsKas = (places.counter || visiting) && opensKas(money);
   // Jual, for whoever may sell, wherever the store keeps a counter.
-  const showsSale = places.counter && sales !== null && inventory !== undefined && opensSale(sales);
+  const showsSale =
+    places.counter && !visiting && sales !== null && inventory !== undefined && opensSale(sales);
   // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
-  const showsPay = pay !== null && opensPay(pay);
+  const showsPay = pay !== null && opensPay(pay) && !visiting;
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
@@ -531,6 +566,7 @@ function CounterPages({
       titleBar={
         <TitleBar
           storeName={storeName}
+          storeControl={switchesStore ? <StoreMenu stores={storeSwitch} /> : undefined}
           leading={
             <SidebarToggle
               collapsed={collapsed}
@@ -740,17 +776,23 @@ function CounterPages({
                       ],
                     },
                   ]),
-            {
-              key: 'settings',
-              label: t('core.settings.title'),
-              icon: Settings,
-              active: page.kind === 'settings',
-              onSelect: () => go({ kind: 'settings' }),
-            },
+            // Settings are this PC's store's: back there first.
+            ...(visiting
+              ? []
+              : [
+                  {
+                    key: 'settings',
+                    label: t('core.settings.title'),
+                    icon: Settings,
+                    active: page.kind === 'settings',
+                    onSelect: () => go({ kind: 'settings' }),
+                  },
+                ]),
           ]}
         />
       }
     >
+      {stores === undefined ? null : <StoreBanner stores={storeSwitch} />}
       {page.kind === 'setup' ? (
         <DeviceSetupPage
           onDone={finishSetup}
@@ -877,19 +919,24 @@ function CounterPages({
         <AttentionPage
           servisan={showsRepair}
           now={Date.now}
-          refused={refused}
+          refused={visiting ? 0 : refused}
           onOpenList={openFromAttention}
-          onOpenOrder={(orderId) => {
-            setOrdersFilter('done');
-            go({ kind: 'purchasing', orderId });
-          }}
+          onOpenOrder={
+            visiting
+              ? undefined
+              : (orderId) => {
+                  setOrdersFilter('done');
+                  go({ kind: 'purchasing', orderId });
+                }
+          }
           onOpenSyncStatus={onOpenSyncStatus}
-          onStartClaim={startClaim}
+          onStartClaim={visiting ? undefined : startClaim}
+          visiting={visiting}
         />
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
-        <KasPage now={Date.now} open={page.open} />
+        <KasPage now={Date.now} open={page.open} visiting={visiting} />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage
