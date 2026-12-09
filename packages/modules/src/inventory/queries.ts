@@ -1475,3 +1475,13 @@ export const useCostQuery = {
   input: partsForUseInput,
   handler: useCostHandler,
 } as const;
+
+/** These parts with this store's stock, by id (a request's lines, a draft's). */
+export async function partsHere(
+  qctx: Qctx,
+  partIds: readonly string[],
+): Promise<ReadonlyMap<string, ItemRow>> {
+  if (partIds.length === 0) return new Map();
+  const rows = await partsWithStock(qctx, partIds).execute();
+  return new Map(rows.map((row) => [row.id, toPart(row)]));
+}

@@ -38,6 +38,10 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'nothingToSettle',
   // Kiriman tracking (transfers/tracking.ts).
   'arrivalBeforeSent',
+  // Permintaan barang (transfers/requests.ts).
+  'requestNotFound',
+  'requestClosed',
+  'requestMismatch',
   // Harga kirim (transfers/shipping-price.ts).
   'priceAfterArrival',
   'reasonRequired',
