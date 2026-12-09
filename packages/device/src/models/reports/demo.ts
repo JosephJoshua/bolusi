@@ -290,6 +290,115 @@ function repairTables(scale: number): ReportTable[] {
   ];
 }
 
+/** Sums each column of the rows, for a demo total row. */
+function totalOf(rows: readonly ReportRow[]): ReportRow {
+  const add = (pick: 'values' | 'before') =>
+    rows[0]![pick].map((_, i) => rows.reduce((total, one) => total + (one[pick][i] ?? 0), 0));
+  return row('', 'Total', add('values'), add('before'), 'total');
+}
+
+function staffTables(scale: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
+  // Selisih kas, Potongan harga, Kas dibatalkan, Batal, Ke Rusak, Kurang saat dihitung, Ditolak.
+  const people = [
+    [
+      's1',
+      'Maria Kaisiepo',
+      [-r(85_000), r(150_000), 3, 0, 0, 2, 1],
+      [-r(20_000), r(100_000), 1, 0, 0, 0, 0],
+    ],
+    ['t2', 'Ferdinand Rumbiak', [0, r(250_000), 0, 2, 3, 0, 0], [0, r(300_000), 0, 1, 1, 0, 2]],
+    ['t1', 'Yohanis Wenda', [0, r(50_000), 0, 1, 2, 0, 0], [0, 0, 0, 0, 1, 0, 0]],
+    ['s2', 'Agustina Mansawan', [r(12_000), 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 1]],
+  ] as const;
+  // Counts stay as they are: a few slips a month read the same for any period shown.
+  const rows = people.map(([key, name, now, before]) => row(key, name, [...now], [...before]));
+  return [
+    {
+      id: 'staff',
+      columns: [
+        { id: 'person', unit: 'text', compares: false },
+        { id: 'cashDifference', unit: 'rupiah', compares: true },
+        { id: 'discounts', unit: 'rupiah', compares: true },
+        { id: 'voided', unit: 'count', compares: true },
+        { id: 'cancelled', unit: 'count', compares: true },
+        { id: 'damaged', unit: 'count', compares: true },
+        { id: 'countedShort', unit: 'count', compares: true },
+        { id: 'refused', unit: 'count', compares: true },
+      ],
+      rows,
+      total: totalOf(rows),
+      snapshot: false,
+    },
+  ];
+}
+
+function stockTables(stores: readonly (typeof STORES)[number][], scale: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
+  const held: Record<string, { now: number[]; before: number[]; loss: [number, number] }> = {
+    [STORES[0].id]: {
+      now: [1_284, 96_450_000, 7],
+      before: [1_236, 91_800_000, 4],
+      loss: [-r(185_000), -r(240_000)],
+    },
+    [STORES[1].id]: {
+      now: [742, 51_120_000, 2],
+      before: [781, 54_300_000, 3],
+      loss: [-r(60_000), r(15_000)],
+    },
+  };
+  const storeRows = stores.map((store) =>
+    row(store.id, store.name, held[store.id]!.now, held[store.id]!.before),
+  );
+  const lossRows = stores.map((store) =>
+    row(store.id, store.name, [held[store.id]!.loss[0]], [held[store.id]!.loss[1]]),
+  );
+  const slow = [
+    ['k1', 'LCD Samsung A10 OLED', 6, 2_700_000, 214],
+    ['k2', 'Baterai iPhone 7', 9, 1_620_000, 176],
+    ['k3', 'Flexible on/off Oppo A3s', 14, 420_000, 133],
+    ['k4', 'Kaca kamera Vivo Y12', 11, 165_000, 98],
+  ] as const;
+  return [
+    {
+      id: 'stockStores',
+      columns: [
+        { id: 'store', unit: 'text', compares: false },
+        { id: 'pieces', unit: 'count', compares: true },
+        { id: 'stockValue', unit: 'rupiah', compares: true },
+        { id: 'rusakPieces', unit: 'count', compares: true },
+      ],
+      rows: storeRows,
+      total: storeRows.length > 1 ? totalOf(storeRows) : null,
+      snapshot: true,
+    },
+    {
+      id: 'stockLosses',
+      columns: [
+        { id: 'store', unit: 'text', compares: false },
+        { id: 'stockLoss', unit: 'rupiah', compares: true },
+      ],
+      rows: lossRows,
+      total: lossRows.length > 1 ? totalOf(lossRows) : null,
+      snapshot: false,
+    },
+    {
+      id: 'slowItems',
+      columns: [
+        { id: 'item', unit: 'text', compares: false },
+        { id: 'pieces', unit: 'count', compares: false },
+        { id: 'stockValue', unit: 'rupiah', compares: false },
+        { id: 'lastMoved', unit: 'days', compares: false },
+      ],
+      rows: slow.map(([key, name, pieces, value, days]) =>
+        row(key, name, [pieces, value, days], [null, null, null]),
+      ),
+      total: null,
+      snapshot: true,
+    },
+  ];
+}
+
 /** A demo report as the server would answer it, for every store or one. */
 export function demoReport(
   report: ReportId,
@@ -318,6 +427,10 @@ export function demoReport(
           ? salesTables(scale)
           : report === 'repairs'
             ? repairTables(scale)
-            : moneyTables(scale),
+            : report === 'staff'
+              ? staffTables(scale)
+              : report === 'stock'
+                ? stockTables(stores, scale)
+                : moneyTables(scale),
   };
 }

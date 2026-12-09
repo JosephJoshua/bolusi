@@ -14,6 +14,7 @@
 //   less this store's average when they left. Between stores at average cost it is nothing.
 import {
   costedItems,
+  heldBefore,
   NO_STOCK_PROFIT,
   stockProfitOfItem,
   type CostFold,
@@ -319,5 +320,66 @@ export async function costedMovements(
       qty,
       value: average === null ? null : qty * average,
     };
+  });
+}
+
+/** What a store held of one part at a moment: usable and in Rusak, and its average then. */
+export interface HeldPart {
+  readonly storeId: string;
+  readonly itemId: string;
+  readonly stock: number;
+  readonly rusak: number;
+  /** Rupiah per piece at the moment, or null while the part has no cost here. */
+  readonly average: number | null;
+  /** When pieces last left for use, sale or another store; if they never did, when it first came. */
+  readonly quietSince: number;
+}
+
+/**
+ * Every part the stores held just before `beforeMs`, each at the moving average it stood at then:
+ * what Laba rugi would count it at if it were used. Parts held at nothing are left out.
+ */
+export async function heldParts(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<HeldPart[]> {
+  if (storeIds.length === 0) return [];
+  const touched = await db
+    .selectFrom('inventoryMovements')
+    .select([
+      'tenantId',
+      'storeId',
+      'itemId',
+      sql<string>`COALESCE(MAX(at) FILTER (WHERE kind IN ('taken', 'sold', 'sent')), MIN(at))`.as(
+        'quietSince',
+      ),
+    ])
+    .where('storeId', 'in', [...storeIds])
+    .where('at', '<', String(beforeMs))
+    .groupBy(['tenantId', 'storeId', 'itemId'])
+    .execute();
+  const first = touched[0];
+  if (first === undefined) return [];
+  const needed = new Map<string, Set<string>>();
+  for (const row of touched) need(needed, row.storeId, row.itemId);
+  const folds = await foldsOf(db, first.tenantId, needed);
+  return touched.flatMap((row) => {
+    const costed = folds.get(row.storeId)?.get(row.itemId);
+    if (costed === undefined) return [];
+    const { held, average } = heldBefore(costed.rows, costed.fold, beforeMs);
+    const stock = held.get('stock') ?? 0;
+    const rusak = held.get('rusak') ?? 0;
+    if (stock === 0 && rusak === 0) return [];
+    return [
+      {
+        storeId: row.storeId,
+        itemId: row.itemId,
+        stock,
+        rusak,
+        average,
+        quietSince: Number(row.quietSince),
+      },
+    ];
   });
 }

@@ -128,7 +128,15 @@ export interface ReportTableModel {
   readonly total: ReportRowModel | null;
   /** Why the total has no cost: a part sold or used with no buy price yet. */
   readonly note: string | null;
+  /**
+   * No figure leads the others: each row (a person's discounts, voids, Rusak) is read figure by
+   * figure, each with its name, never as one amount with the rest under it.
+   */
+  readonly apart: boolean;
 }
+
+/** Tables whose figures stand apart: none of them is the row's amount. */
+const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff']);
 
 export interface ReportModel {
   readonly report: ReportId;
@@ -255,6 +263,7 @@ export function reportModel(res: ReportRes): ReportModel {
         rows: table.rows.map((row) => rowModel(table.id, row, table.columns)),
         total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
         note: unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+        apart: APART_TABLES.has(table.id),
       };
     }),
   };
