@@ -116,9 +116,11 @@ describe('Kiriman on the PC', () => {
     await renderApp(OWNER);
     await openTransfers();
     await openRow('Dari Toko Manokwari');
+    // Due yesterday and still on its way: late, with the reason it is worth a call.
     await waitFor(() =>
-      expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Dalam perjalanan'),
+      expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Terlambat 1 hari'),
     );
+    expect(byTestId('inventory.desk.transfer.lateHint').textContent).toContain('toko pengirim');
     fireEvent.click(byTestId('inventory.desk.transfer.receive'));
     await screen.findByTestId('inventory.desk.receiveTransfer');
     expect(byTestId('inventory.desk.receiveTransfer.submit')).toHaveProperty('disabled', false);
@@ -164,7 +166,8 @@ describe('Kiriman on the PC', () => {
   it('settles a short transfer, asking why once a part is written off', async () => {
     await renderApp(OWNER);
     await openTransfers();
-    await openRow('Sebagian sampai');
+    // The short one to Jayapura, which is late as well.
+    await openRow('TR-K7Q-0002');
     fireEvent.click(byTestId('inventory.desk.transfer.settle'));
     const dialog = await screen.findByTestId('inventory.desk.settle');
     expect(within(dialog).getByText('1 belum sampai')).toBeTruthy();

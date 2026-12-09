@@ -882,8 +882,7 @@ for (const [width, height] of [
     await page
       .getByTestId('inventory.desk.transfers.table')
       .getByRole('row')
-      .filter({ hasText: 'Dalam perjalanan' })
-      .filter({ hasText: 'Dari' })
+      .filter({ hasText: 'TR-M2X-0018' })
       .first()
       .click();
     await page.getByTestId('inventory.desk.transfer.receive').click();
