@@ -42,6 +42,8 @@ export const PLATFORM_PERMISSION = {
   /** Every role: every search on every device uses the business's own words. */
   readSearchWords: 'platform.read_search_words',
   manageSearchWords: 'platform.manage_search_words',
+  /** "Unduh Excel": a list, as its search and filters show it, as a file. Owners only. */
+  exportData: 'platform.export_data',
 } as const;
 
 /** Physical projection table names (10-db §8 / §9.6 — identical on both engines). */

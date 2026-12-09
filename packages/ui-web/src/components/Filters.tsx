@@ -4,7 +4,7 @@
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
 import * as RadixPopover from '@radix-ui/react-popover';
 import { clsx } from 'clsx';
-import { Check, ChevronDown, Columns3, X } from 'lucide-react';
+import { Check, ChevronDown, Columns3, LoaderCircle, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { OverflowText } from './OverflowText.js';
@@ -213,32 +213,79 @@ export interface ColumnChoice {
   readonly note?: string | undefined;
 }
 
+const TOOL =
+  'inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-sm border border-border bg-surface px-3 text-small font-semibold text-text-muted transition-colors hover:bg-surface-alt hover:text-text disabled:cursor-default disabled:opacity-60';
+
+/**
+ * A table's own action beside "Kolom" ("Unduh Excel"), drawn like it: an icon and a label that
+ * folds to the icon alone in a narrow toolbar. `busy` turns the icon into a spinner and holds it.
+ */
+// A toolbar button's label, unless its toolbar is short of room (`iconOnly`, measured by the table).
+const TOOL_LABEL = 'whitespace-nowrap';
+
+export function ToolbarAction({
+  label,
+  icon: Icon,
+  onClick,
+  busy = false,
+  iconOnly = false,
+  testId,
+}: {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly onClick: () => void;
+  readonly busy?: boolean;
+  /** The toolbar is short of room: the icon alone, its label in the tooltip. */
+  readonly iconOnly?: boolean;
+  readonly testId?: string | undefined;
+}): React.JSX.Element {
+  return (
+    <Tooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-busy={busy}
+        disabled={busy}
+        onClick={onClick}
+        data-testid={testId}
+        className={TOOL}
+      >
+        {busy ? (
+          <LoaderCircle size={14} aria-hidden className="animate-spin" />
+        ) : (
+          <Icon size={14} aria-hidden />
+        )}
+        <span aria-hidden className={iconOnly ? 'hidden' : TOOL_LABEL}>
+          {label}
+        </span>
+      </button>
+    </Tooltip>
+  );
+}
+
 /** The "Kolom" menu: which columns the table shows. */
 export function ColumnsMenu({
   label,
   columns,
   onToggle,
+  iconOnly = false,
   testId,
 }: {
   readonly label: string;
   readonly columns: readonly ColumnChoice[];
   readonly onToggle: (id: string, visible: boolean) => void;
+  /** The toolbar is short of room: the icon alone, its label in the tooltip. */
+  readonly iconOnly?: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   return (
     <RadixMenu.Root>
-      {/* In a narrow toolbar (its nearest `@container`) only the icon shows, like a collapsed
-          FilterToggle, so the filters beside it keep their room. */}
+      {/* In a toolbar short of room only the icon shows, so the filters beside it keep theirs. */}
       <Tooltip label={label}>
         <RadixMenu.Trigger asChild>
-          <button
-            type="button"
-            aria-label={label}
-            data-testid={testId}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-sm border border-border bg-surface px-3 text-small font-semibold text-text-muted transition-colors hover:bg-surface-alt hover:text-text"
-          >
+          <button type="button" aria-label={label} data-testid={testId} className={TOOL}>
             <Columns3 size={14} aria-hidden />
-            <span aria-hidden className="hidden whitespace-nowrap @min-[54rem]:inline">
+            <span aria-hidden className={iconOnly ? 'hidden' : TOOL_LABEL}>
               {label}
             </span>
           </button>

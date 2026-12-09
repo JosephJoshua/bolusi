@@ -8,6 +8,14 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const REPAIR_KEYS = [
+  'repair.sheet.phone',
+  'repair.sheet.brand',
+  'repair.sheet.model',
+  'repair.sheet.color',
+  'repair.sheet.imei',
+  'repair.sheet.complaint',
+  'repair.sheet.cancelFee',
+  'repair.sheet.note',
   'repair.bulk.assignTitle',
   'repair.bulk.assigned',
   'repair.attention.title',

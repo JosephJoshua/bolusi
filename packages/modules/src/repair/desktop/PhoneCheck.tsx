@@ -191,6 +191,8 @@ export function PhoneCheckPage({
                 lockedColumns={['found', 'number']}
                 getRowId={(row) => row.id}
                 filtered={false}
+                // A worklist being ticked off, not a record to take away.
+                download={null}
                 onResetFilters={() => setText('')}
                 selectedId={selected}
                 onSelect={(row) => setSelected(row.id)}

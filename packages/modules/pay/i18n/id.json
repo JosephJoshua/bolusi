@@ -253,5 +253,9 @@
       "toPay": "Gaji bersih"
     },
     "close": "Tutup"
+  },
+  "sheet": {
+    "paid": "Sudah dibayar",
+    "yes": "Ya"
   }
 }

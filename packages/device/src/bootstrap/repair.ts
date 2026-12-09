@@ -51,6 +51,8 @@ export function repairMediaSeamsFor(
   >,
   share?: SharePlatform,
   pickPhoto?: PhotoCapture,
+  /** "Unduh Excel": a file to the share sheet; absent ⇒ no list offers a download. */
+  saveFile?: RepairMediaSeams['saveFile'],
 ): RepairMediaSeams {
   const loadThumbnail = notesMediaSeamsFor(media).loadThumbnail;
   return {
@@ -58,6 +60,7 @@ export function repairMediaSeamsFor(
     loadThumbnail,
     videoKept: (ref) => (media === null ? Promise.resolve(false) : media.hasLocal(ref.mediaId)),
     ...(pickPhoto === undefined ? {} : { pickPhoto }),
+    ...(saveFile === undefined ? {} : { saveFile }),
     ...(media === null || share === undefined
       ? {}
       : { sharePhoto: createPhotoSharer(loadThumbnail, share) }),

@@ -3,7 +3,7 @@
 import { BUILT_IN_CATEGORY_LISTS, dayStart, inHistory } from './kas.js';
 import type { MoneyKey } from './i18n.js';
 import type { DrawerRow, MoneyCategoryLists, MoneyEntryRow, PaymentAccountRow } from './queries.js';
-import { useMoneyQuery } from './runtime.js';
+import { useMoneyQuery, type MoneyRuntime } from './runtime.js';
 import type { QueryState } from '../screen-kit/index.js';
 
 /** The most `moneyEntries` returns at once: a day rarely needs a second page. */
@@ -37,46 +37,53 @@ export interface DayRecords {
 /** The records of the day starting at `day`, `pages` pages of them; `nonce` reads them again. */
 export function useDayRecords(day: number, pages: number, nonce: number): QueryState<DayRecords> {
   return useMoneyQuery<DayRecords>(
-    async (rt) => {
-      const rows: MoneyEntryRow[] = [];
-      let cursor: string | null | undefined;
-      for (let page = 0; page < pages; page += 1) {
-        const result = await rt.query('moneyEntries', {
-          from: day,
-          to: shiftDay(day, 1),
-          limit: PAGE,
-          ...(cursor === undefined || cursor === null ? {} : { cursor }),
-        });
-        rows.push(...result.rows.filter(inHistory));
-        cursor = result.nextCursor;
-        if (cursor === null) break;
-      }
-      const [customers, accounts, drawers, categories] = await Promise.all([
-        rt.customersOf(
-          rows
-            .filter((row) => row.documentKind !== null && row.documentId !== null)
-            .map((row) => ({ kind: row.documentKind!, id: row.documentId! })),
-        ),
-        // Method names; someone who cannot take payments reads the records without them.
-        rt
-          .query('paymentAccounts', { includeInactive: true })
-          .then((result) => result.rows)
-          .catch(() => [] as PaymentAccountRow[]),
-        rt
-          .query('drawers', { includeInactive: true })
-          .then((result) => result.rows)
-          .catch(() => [] as DrawerRow[]),
-        rt.query('moneyCategories', {}).then((result) => result.rows[0] ?? BUILT_IN_CATEGORY_LISTS),
-      ]);
-      return {
-        rows,
-        more: cursor !== null && cursor !== undefined,
-        customers,
-        accounts,
-        drawers,
-        categories,
-      };
-    },
+    (rt) => readDayRecords(rt, day, pages),
     `history:${String(day)}:${String(pages)}:${String(nonce)}`,
   );
+}
+
+/** The day's records, `pages` pages of them, with what names them. */
+export async function readDayRecords(
+  rt: MoneyRuntime,
+  day: number,
+  pages: number,
+): Promise<DayRecords> {
+  const rows: MoneyEntryRow[] = [];
+  let cursor: string | null | undefined;
+  for (let page = 0; page < pages; page += 1) {
+    const result = await rt.query('moneyEntries', {
+      from: day,
+      to: shiftDay(day, 1),
+      limit: PAGE,
+      ...(cursor === undefined || cursor === null ? {} : { cursor }),
+    });
+    rows.push(...result.rows.filter(inHistory));
+    cursor = result.nextCursor;
+    if (cursor === null) break;
+  }
+  const [customers, accounts, drawers, categories] = await Promise.all([
+    rt.customersOf(
+      rows
+        .filter((row) => row.documentKind !== null && row.documentId !== null)
+        .map((row) => ({ kind: row.documentKind!, id: row.documentId! })),
+    ),
+    // Method names; someone who cannot take payments reads the records without them.
+    rt
+      .query('paymentAccounts', { includeInactive: true })
+      .then((result) => result.rows)
+      .catch(() => [] as PaymentAccountRow[]),
+    rt
+      .query('drawers', { includeInactive: true })
+      .then((result) => result.rows)
+      .catch(() => [] as DrawerRow[]),
+    rt.query('moneyCategories', {}).then((result) => result.rows[0] ?? BUILT_IN_CATEGORY_LISTS),
+  ]);
+  return {
+    rows,
+    more: cursor !== null && cursor !== undefined,
+    customers,
+    accounts,
+    drawers,
+    categories,
+  };
 }

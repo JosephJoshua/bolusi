@@ -73,7 +73,7 @@ import {
 import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { expoGallery } from './src/media/native-gallery.js';
-import { expoSharePlatform } from './src/media/native-share.js';
+import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { eraseAppFiles, phonePhotoFiles, sha256Hex } from './src/media/files.js';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
@@ -542,6 +542,7 @@ function createRepair(
       { ...photos, loadModelPhoto },
       expoSharePlatform,
       galleryPickerFor(media, identity, expoGallery),
+      expoSaveFile,
     ),
     print: expoPrintPlatform,
     scanCode,

@@ -34,7 +34,9 @@ import {
   pickedCount,
   useFilterStep,
 } from '../../screen-kit/screens/list-tools.js';
-import { tableView, viewRows } from '../../screen-kit/table-view.js';
+import { everyRow, tableView, viewRows, type RowsHow } from '../../screen-kit/table-view.js';
+import { listDownload, type ListDownload } from '../../screen-kit/sheet.js';
+import { moneySheet } from '../sheets.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -42,7 +44,13 @@ import { MAX_REASON } from '../constants.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
-import { historyEmptyKey, shiftDay, useDayRecords } from '../day-records.js';
+import {
+  historyEmptyKey,
+  readDayRecords,
+  shiftDay,
+  useDayRecords,
+  WHOLE_DAY,
+} from '../day-records.js';
 import {
   accountLabel,
   dayStart,
@@ -52,6 +60,7 @@ import {
   historyPlaces,
   voidAbilities,
   voidable,
+  type HistoryLine,
 } from '../kas.js';
 import type { MoneyEntryRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
@@ -129,6 +138,33 @@ export function KasHistory({
           data.categories,
           entry.documentId === null ? null : (data.customers.get(entry.documentId) ?? null),
         );
+
+  // "Unduh Excel": the whole day the search and filters let through, read again when the list
+  // has loaded only its first pages. Its lines name what the read that wrote them names.
+  const download = ((): ListDownload | null => {
+    if (data === null) return null;
+    let whole = data;
+    const lineIn = (entry: MoneyEntryRow) =>
+      historyLine(
+        entry,
+        whole.accounts,
+        whole.drawers,
+        whole.categories,
+        entry.documentId === null ? null : (whole.customers.get(entry.documentId) ?? null),
+      );
+    return listDownload(
+      moneySheet(`${tm('money.history.title')} · ${formatDate(day)}`, lineIn),
+      async () => {
+        if (data.more) whole = await readDayRecords(runtime, day, WHOLE_DAY);
+        return viewRows(
+          whole.rows,
+          everyRow(tableView(picked, { text, sort: ORDER_SORT[order] })),
+          historyRows(lineIn),
+          synonyms,
+        ).rows;
+      },
+    );
+  })();
 
   if (filtering && data !== null) {
     const kinds = [...new Set(data.rows.map((entry) => lineOf(entry)?.label ?? ''))]
@@ -251,6 +287,8 @@ export function KasHistory({
               testID: `${testID}.filterOpen`,
             },
           ]}
+          download={download}
+          narrowed={text.trim() !== '' || pickedCount(picked) > 0}
           testID={testID}
         />
       </View>
@@ -287,27 +325,7 @@ export function KasHistory({
               sort: ORDER_SORT[order],
               pageSize: Math.max(1, all.length),
             }),
-            {
-              id: (entry) => entry.id,
-              document: (entry) => {
-                const line = lineOf(entry);
-                return {
-                  text: [line === null ? '' : tm(line.label), ...(line?.details ?? [])],
-                  numbers: [String(entry.amount)],
-                  codes: [entry.documentLabel, entry.reference],
-                };
-              },
-              matches: (entry, facets) =>
-                ((facets['kinds'] ?? []).length === 0 ||
-                  (facets['kinds'] ?? []).includes(lineOf(entry)?.label ?? '')) &&
-                ((facets['methods'] ?? []).length === 0 ||
-                  historyPlaces(entry).some((place) =>
-                    (facets['methods'] ?? []).includes(place),
-                  )) &&
-                ((facets['staff'] ?? []).length === 0 ||
-                  (facets['staff'] ?? []).includes(entry.createdBy)),
-              value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
-            },
+            historyRows(lineOf),
             synonyms,
           ).rows;
           return all.length === 0 ? (
@@ -554,4 +572,28 @@ function DayArrow({
 /** The line that names a receipt's record: its amount and reason. */
 function receiptCaption(entry: MoneyEntryRow): string {
   return [formatMoney(entry.amount), entry.reason ?? ''].filter((part) => part !== '').join(' · ');
+}
+
+/** How Riwayat searches and narrows a day's records, by each one's line. */
+function historyRows(
+  lineOf: (entry: MoneyEntryRow) => HistoryLine | null,
+): RowsHow<MoneyEntryRow, Readonly<Record<string, readonly string[]>>> {
+  return {
+    id: (entry) => entry.id,
+    document: (entry) => {
+      const line = lineOf(entry);
+      return {
+        text: [line === null ? '' : tm(line.label), ...(line?.details ?? [])],
+        numbers: [String(entry.amount)],
+        codes: [entry.documentLabel, entry.reference],
+      };
+    },
+    matches: (entry, facets) =>
+      ((facets['kinds'] ?? []).length === 0 ||
+        (facets['kinds'] ?? []).includes(lineOf(entry)?.label ?? '')) &&
+      ((facets['methods'] ?? []).length === 0 ||
+        historyPlaces(entry).some((place) => (facets['methods'] ?? []).includes(place))) &&
+      ((facets['staff'] ?? []).length === 0 || (facets['staff'] ?? []).includes(entry.createdBy)),
+    value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
+  };
 }

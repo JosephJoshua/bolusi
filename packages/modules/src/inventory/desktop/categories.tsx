@@ -26,8 +26,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, TaskDialog, overlayOpen } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { listDownload } from '../../screen-kit/sheet.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
-import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+  type RowsHow,
+} from '../../screen-kit/table-view.js';
+import { categorySheet } from '../sheets.js';
 import {
   MAX_CATEGORY_NAME,
   MAX_FIELD_LABEL,
@@ -47,6 +56,12 @@ type CategoryKind = (typeof KINDS)[number];
 const kindOf = (row: CategoryRow): CategoryKind =>
   row.archived ? 'archived' : row.isPart ? 'part' : 'other';
 const NO_KINDS: { readonly kinds: readonly CategoryKind[] } = { kinds: [] };
+const CATEGORY_ROWS: RowsHow<CategoryRow, typeof NO_KINDS, 'name'> = {
+  id: (row) => row.id,
+  document: (row) => ({ text: [row.name, ...row.fields.map((field) => field.label)] }),
+  matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(kindOf(row)),
+  value: (row) => row.name,
+};
 
 export interface CategoriesPageProps {
   /** Back to the parts list. */
@@ -68,22 +83,15 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
     { sortable: ['name'] },
   );
   const synonyms = useShopSynonyms();
-  const shown = useMemo(() => {
+  const ordered = useMemo(() => {
     const all = query.status === 'ready' ? query.data : [];
     // Archived ones last: they are kept for the items still in them.
-    const ordered = [...all.filter((c) => !c.archived), ...all.filter((c) => c.archived)];
-    return viewRows(
-      ordered,
-      view,
-      {
-        id: (row) => row.id,
-        document: (row) => ({ text: [row.name, ...row.fields.map((field) => field.label)] }),
-        matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(kindOf(row)),
-        value: (row) => row.name,
-      },
-      synonyms,
-    );
-  }, [query, view, synonyms]);
+    return [...all.filter((c) => !c.archived), ...all.filter((c) => c.archived)];
+  }, [query]);
+  const shown = useMemo(
+    () => viewRows(ordered, view, CATEGORY_ROWS, synonyms),
+    [ordered, view, synonyms],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -188,6 +196,15 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
           />
         }
         filtered={view.facets.kinds.length > 0}
+        download={
+          query.status === 'ready'
+            ? listDownload(
+                categorySheet((row) => ti(`inventory.category.shown.${kindOf(row)}`)),
+                () =>
+                  Promise.resolve(viewRows(ordered, everyRow(view), CATEGORY_ROWS, synonyms).rows),
+              )
+            : null
+        }
         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
         selectedId={open === null || open === 'new' ? null : open.id}
         onSelect={(row) => setOpen(row)}

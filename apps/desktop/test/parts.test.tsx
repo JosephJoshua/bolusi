@@ -16,7 +16,7 @@ import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
 import { onBoard } from './desk.js';
@@ -336,5 +336,42 @@ describe('parts on the PC', () => {
     // Its parts list is gone too: nothing out on it, and nothing more to take.
     await waitFor(() => expect(screen.queryByTestId('repair.desk.ticket.parts')).toBeNull());
     expect(screen.queryByTestId('repair.desk.ticket.parts.take')).toBeNull();
+  });
+
+  it('lets only owners download Barang as Excel, holding just what the search shows', async () => {
+    await renderApp();
+    await openParts();
+    expect(screen.queryByTestId('inventory.desk.table.download')).toBeNull();
+
+    await switchTo(OWNER);
+    await openParts();
+    const saved: { name: string; type: string }[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      saved.push({ name: '', type: blob.type });
+      return 'blob:excel';
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      const last = saved.at(-1);
+      if (last !== undefined) last.name = this.download;
+    });
+    try {
+      await searchFor('Redmi 9', /Redmi 9/);
+      const rows = within(byTestId('inventory.desk.table')).queryAllByTestId(
+        /^inventory\.desk\.table\.check\./,
+      ).length;
+      fireEvent.click(byTestId('inventory.desk.table.download'));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]?.type).toBe(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      expect(saved[0]?.name).toMatch(/^Barang .*\.xlsx$/);
+      expect(
+        await screen.findByText(new RegExp(`Excel \\(${String(rows)} baris\\) disimpan`)),
+      ).toBeTruthy();
+    } finally {
+      click.mockRestore();
+    }
   });
 });

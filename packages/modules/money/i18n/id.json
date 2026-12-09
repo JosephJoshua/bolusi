@@ -520,5 +520,9 @@
     "otherTotal": "Total di nota {amount}. Periksa jumlah.",
     "otherDay": "Nota ini bertanggal {date}, bukan hari ini.",
     "filled": "Diisi dari nota. Periksa sebelum menyimpan."
+  },
+  "sheet": {
+    "details": "Rincian",
+    "voided": "Dibatalkan"
   }
 }

@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { quitAfter, registerCore } from './core-process.js';
 import { DeviceSettingsFile } from './device-settings.js';
+import { registerDownloads } from './downloads.js';
 import { opensExternally } from './external-links.js';
 import { registerMediaChoice } from './media-choice.js';
 import { registerPrinting } from './printing.js';
@@ -170,6 +171,7 @@ void app.whenReady().then(() => {
         camera(permission, kind === undefined ? undefined : [kind]))
     );
   });
+  registerDownloads(session.defaultSession, () => app.getPath('downloads'));
   // One file object, so the printer's and the camera's writes queue behind each other.
   const deviceSettings = new DeviceSettingsFile(app.getPath('userData'));
   const printing = registerPrinting(deviceSettings, trusted);

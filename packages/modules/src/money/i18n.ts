@@ -7,6 +7,8 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const MONEY_KEYS = [
+  'money.sheet.details',
+  'money.sheet.voided',
   'money.moveKind.income',
   'money.move.category',
   'money.move.hintCategory',

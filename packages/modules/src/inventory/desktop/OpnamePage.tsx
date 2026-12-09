@@ -19,7 +19,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDoneNote, type DocumentPrinter, useToastScope } from '../../screen-kit/index.js';
 import { QueryPanel, overlayOpen } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
-import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+  type RowsHow,
+} from '../../screen-kit/table-view.js';
+import { opnameSheet } from '../sheets.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import type { OpnameRow } from '../opname/queries.js';
@@ -221,28 +230,23 @@ function PastOpnames({
   );
   const columns = useMemo(() => historyColumns(categories), [categories]);
   const synonyms = useShopSynonyms();
-  const shown = useMemo(
-    () =>
-      viewRows(
-        rows,
-        view,
-        {
-          id: (row) => row.id,
-          document: (row) => ({
-            text: [
-              opnameScopeText(row, categories),
-              row.startedByName ?? '',
-              ...row.counters.map((counter) => counter.name ?? ''),
-            ],
-            codes: [row.opnameNumber],
-          }),
-          matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
-          value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
-        },
-        synonyms,
-      ),
-    [rows, view, categories, synonyms],
+  const how = useMemo(
+    (): RowsHow<OpnameRow, typeof NO_STAGES, (typeof HISTORY_SORTABLE)[number]> => ({
+      id: (row) => row.id,
+      document: (row) => ({
+        text: [
+          opnameScopeText(row, categories),
+          row.startedByName ?? '',
+          ...row.counters.map((counter) => counter.name ?? ''),
+        ],
+        codes: [row.opnameNumber],
+      }),
+      matches: (row, facets) => facets.stages.length === 0 || facets.stages.includes(row.stage),
+      value: (row, column) => (column === 'number' ? row.startedAt : row.countedCount),
+    }),
+    [categories],
   );
+  const shown = useMemo(() => viewRows(rows, view, how, synonyms), [rows, view, how, synonyms]);
   const stageOptions = [...new Set(rows.map((row) => row.stage))].map((stage) => ({
     value: stage,
     label: ti(`inventory.opname.stage.${stage}`),
@@ -267,6 +271,9 @@ function PastOpnames({
         />
       }
       filtered={view.facets.stages.length > 0}
+      download={listDownload(opnameSheet(categories), () =>
+        Promise.resolve(viewRows(rows, everyRow(view), how, synonyms).rows),
+      )}
       onResetFilters={() => setView(changeView(view, { facets: NO_STAGES }))}
       selectedId={null}
       onSelect={(row) => onOpen(row.id)}

@@ -264,6 +264,8 @@ export function AttentionPage({
                         columns={columns}
                         lockedColumns={['what']}
                         getRowId={(item) => item.id}
+                        // A worklist being checked off, not a record to take away.
+                        download={null}
                         lead={
                           <Tabs
                             items={groups.map((group) => ({

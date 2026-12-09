@@ -26,6 +26,7 @@ import type {
 import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import { demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -129,7 +130,8 @@ let HARNESS_NOW = DEMO_NOW;
 /** The browser globals the harness touches, without a DOM lib in this package. */
 const browser = globalThis as unknown as {
   window?: Record<string, unknown> & { open(url: string, target: string): unknown };
-  Blob?: new (parts: string[], options: { type: string }) => Blob;
+  Blob?: new (parts: (string | Uint8Array)[], options: { type: string }) => Blob;
+  URL?: { createObjectURL(blob: Blob): string };
   document?: { createElement(tag: 'a'): { href: string; download: string; click(): void } };
 };
 
@@ -153,6 +155,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.aiScan,
       ...Object.values(PAY_PERMISSION),
       PLATFORM_PERMISSION.manageSearchWords,
+      PLATFORM_PERMISSION.exportData,
       ...Object.values(SALES_PERMISSION),
     ],
   },
@@ -2645,6 +2648,16 @@ export function demoRepairRuntime(
     statusSite: 'https://bolusi.example',
     loadThumbnail: (ref: ThumbnailRef) =>
       Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+    // "Unduh Excel" in a browser: a download, as on the PC.
+    saveFile: (file: SavedFile) => {
+      if (browser.document === undefined || browser.Blob === undefined || browser.URL === undefined)
+        return Promise.resolve('failed' as const);
+      const link = browser.document.createElement('a');
+      link.href = browser.URL.createObjectURL(new browser.Blob([file.bytes], { type: file.mime }));
+      link.download = file.name;
+      link.click();
+      return Promise.resolve('saved' as const);
+    },
     // The browser stand-in for the share sheet: a download of the same file.
     sharePhoto: (ref: ThumbnailRef) => {
       if (browser.document === undefined) return Promise.resolve('failed');

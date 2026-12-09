@@ -263,6 +263,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   AUTH_PERMISSION.deviceRevoke,
   AUTH_PERMISSION.deviceRead,
   AUTH_PERMISSION.auditView,
+  // "Unduh Excel": a whole list leaves the app in one file (owner decision 2026-11-28).
+  PLATFORM_PERMISSION.exportData,
   // Lepas HP: giving up on a phone nobody collected (owner decision 2026-12-01).
   REPAIR_PERMISSION.releaseDevice,
   // Writing off parts a transfer never delivered closes a shortfall (owner decision 2026-11-25).
