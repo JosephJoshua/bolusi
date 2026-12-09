@@ -40,12 +40,14 @@ import { keptIntakeDraft, placesAt, startedByOther } from '@bolusi/modules/repai
 import type { StoreKind } from '@bolusi/schemas';
 import {
   changeView,
+  NO_STORE_VISITS,
   TableViewProvider,
   useStoreSwitch,
   useTableView,
   type PlaceOpen,
   type StoreVisits,
   type TableViewStore,
+  type VisitStore,
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
 import {
@@ -241,16 +243,14 @@ interface CounterProps {
    * only; the window remounts the pages when it opens or closes.
    */
   readonly stores?: StoreVisits | undefined;
+  /**
+   * Where the next store visit starts, kept by the window across the remount a visit causes: Kas
+   * when a Beranda card asked for it, else null (Perlu dicek).
+   */
+  readonly visitLanding?: 'kas' | null | undefined;
+  readonly onVisitLanding?: ((place: 'kas' | null) => void) | undefined;
 }
 
-/** No other store to open: the switch's rules run on nothing and it is not drawn. */
-const NO_VISITS: StoreVisits = {
-  home: { id: '', name: '' },
-  visiting: null,
-  others: () => Promise.resolve([]),
-  visit: () => Promise.resolve('failed'),
-  leave: () => Promise.resolve(),
-};
 const NOTHING = (): void => undefined;
 
 /** Tables remember how each person likes them (sort, rows per page, columns) on this PC. */
@@ -283,12 +283,19 @@ function CounterPages({
   setupPending = false,
   onSetupDone,
   stores,
+  visitLanding = null,
+  onVisitLanding = NOTHING,
   assistant: assistantHere,
   overview: overviewHere,
 }: CounterProps): React.JSX.Element {
   // Another store open: its Perlu dicek and Kas only, which hold the decisions made from afar.
   const visiting = stores?.visiting != null;
-  const storeSwitch = useStoreSwitch(stores ?? NO_VISITS, NOTHING);
+  const storeSwitch = useStoreSwitch(stores ?? NO_STORE_VISITS, NOTHING);
+  // A Beranda card of another store asked for its Kas: the visit's pages start there, once.
+  const landsOnKas = visiting && visitLanding === 'kas';
+  useEffect(() => {
+    if (visitLanding !== null && (visiting || storeSwitch.problem !== null)) onVisitLanding(null);
+  }, [visitLanding, visiting, storeSwitch.problem, onVisitLanding]);
   const switchesStore =
     stores !== undefined &&
     (visiting || (storeSwitch.list.status === 'ready' && storeSwitch.list.stores.length > 1));
@@ -314,7 +321,7 @@ function CounterPages({
       : { kind: 'settings' };
   // Owners start on Beranda, as on the phone; everyone else where work waits.
   const home: Page = visiting
-    ? { kind: showsAttention ? 'attention' : 'kas' }
+    ? { kind: showsAttention && !landsOnKas ? 'attention' : 'kas' }
     : overview !== undefined && landsOnBeranda(repair)
       ? { kind: 'beranda' }
       : showsAttention
@@ -469,8 +476,17 @@ function CounterPages({
         return;
     }
   };
-  // A Beranda card of this PC's store opens the list its figure comes from.
-  const openFromBeranda = (place: OverviewPlace, partId: string | null): void => {
+  // A Beranda card opens the list its figure comes from; another store's Kas as a visit there.
+  const openFromBeranda = (
+    place: OverviewPlace,
+    partId: string | null,
+    store: VisitStore | null,
+  ): void => {
+    if (store !== null) {
+      onVisitLanding('kas');
+      storeSwitch.choose(store);
+      return;
+    }
     switch (place) {
       case 'kas':
         go({ kind: 'kas' });
@@ -937,7 +953,7 @@ function CounterPages({
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
-        <KasPage now={Date.now} open={page.open} visiting={visiting} />
+        <KasPage now={Date.now} open={page.open} visiting={visiting} onPositions={landsOnKas} />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage

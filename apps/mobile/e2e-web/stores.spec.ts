@@ -92,3 +92,25 @@ test("a request's notification from another store opens that store, then the req
   await expect(page.getByTestId('approvals.step')).toBeVisible();
   await shoot(page, 'phone-push-visit');
 });
+
+test("Beranda opens another store's Kas from its card, as a visit there", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner-ai&visits=1');
+  // Owners land on Beranda.
+  await expect(page.getByTestId('beranda-cards')).toBeVisible();
+  // Every store together: no card opens a list.
+  await expect(page.getByTestId('beranda-open-payments')).toHaveCount(0);
+  await page.getByTestId('beranda-store.01920000-0000-7000-8000-00000000d002').click();
+  // Only its Kas opens; its servisan and parts are on its own devices.
+  await expect(page.getByTestId('beranda-open-cash')).toBeVisible();
+  await expect(page.getByTestId('beranda-open-open')).toHaveCount(0);
+  await page.getByTestId('beranda-open-cash').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-beranda-other-store');
+
+  await expect(page.getByTestId('beranda-open-cash')).toContainText('Buka Kas Toko Abepura');
+  await page.getByTestId('beranda-open-cash').click();
+  await expect(page.getByTestId('stores.visiting')).toBeVisible();
+  await expect(page.getByTestId('money.kas')).toBeVisible();
+  await expect(page.getByTestId('stores.visiting')).toContainText('Toko Abepura');
+  await shoot(page, 'phone-beranda-visit-kas');
+});

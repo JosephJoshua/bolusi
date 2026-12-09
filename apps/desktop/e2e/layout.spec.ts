@@ -875,6 +875,29 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.card.profit.open').click();
     // The demo's figures name parts this PC's demo stock does not hold, so the pane says so.
     await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
+    // Another store's Kas card opens that store's Kas as a visit; its other lists stay closed.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Beranda', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Abepura').click();
+    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveCount(0);
+    await expect(page.getByTestId('desktop.beranda.card.cash.open')).toHaveText(
+      'Buka Kas Toko Abepura',
+    );
+    await page.getByTestId('desktop.beranda.card.cash.open').click();
+    // A money card lands on where the money sits.
+    await expect(page.getByRole('tab', { name: 'Posisi kas' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.getByTestId('desktop.stores.banner').waitFor();
+    await page.getByTestId('money.desk.kas').waitFor();
+    await expect(page.getByTestId('desktop.stores.banner')).toContainText('Toko Abepura');
+    await check(`beranda-visit-kas-${size}`);
+    await page.getByTestId('desktop.stores.back').click();
+    await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // The latest evening summary on Beranda opens in Tanya AI.
     await page
       .getByRole('navigation')

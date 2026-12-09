@@ -154,6 +154,7 @@ export {
   type SavedChartsState,
 } from './charts.js';
 export {
+  NO_STORE_VISITS,
   useStoreSwitch,
   type StoreList,
   type StoreSwitch,

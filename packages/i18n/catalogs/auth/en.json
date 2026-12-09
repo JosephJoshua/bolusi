@@ -884,6 +884,7 @@
     "low": "{count} running low",
     "open": {
       "kas": "Open Kas",
+      "kasAt": "Open Kas at {store}",
       "board": "Open Servisan",
       "late": "See the late ones",
       "parts": "Open Barang",

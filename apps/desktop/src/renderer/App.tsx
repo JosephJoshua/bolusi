@@ -376,6 +376,8 @@ function LiveCounter({
   });
   // The store switch (a store visit): the core opens and closes it as this person.
   const storesJson = JSON.stringify(session.stores);
+  // Where the next store visit starts; kept here because a visit remounts the counter.
+  const [visitLanding, setVisitLanding] = useState<'kas' | null>(null);
   const stores = useMemo((): StoreVisits | undefined => {
     const view = JSON.parse(storesJson) as SessionView['stores'];
     if (view === null) return undefined;
@@ -582,6 +584,8 @@ function LiveCounter({
         <Counter
           key={stores?.visiting?.id ?? 'home'}
           stores={stores}
+          visitLanding={visitLanding}
+          onVisitLanding={setVisitLanding}
           storeName={storeName}
           storeKind={state.deviceInfo?.storeKind ?? 'store'}
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
@@ -830,6 +834,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     readonly store: VisitStore;
     readonly runtime: RepairRuntime;
   } | null>(null);
+  // Where the next store visit starts; kept here because a visit remounts the counter.
+  const [visitLanding, setVisitLanding] = useState<'kas' | null>(null);
   const stores = useMemo((): StoreVisits | undefined => {
     if (person.role !== 'owner') return undefined;
     return {
@@ -868,6 +874,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
       <Counter
         key={`${person.userId}:${visit?.store.id ?? 'home'}`}
         stores={stores}
+        visitLanding={visitLanding}
+        onVisitLanding={setVisitLanding}
         storeName={DEMO_STORE.name}
         storeKind={DEMO_STORE.kind}
         person={{
