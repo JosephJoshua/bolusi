@@ -80,13 +80,13 @@ export async function checkRules(
       storeKind: (storeId) => storeKindIn(db, storeId),
       // The limit a limited role has at this store by the server's current directory: an owner who
       // lowered it since the device acted is the one who counts.
-      withinLimit: async (userId, permissionId, amount) => {
+      withinLimit: async (userId, permissionId, amount, options) => {
         if (storeId === null || !(await lookup.stores(userId)).includes(storeId)) {
           return false;
         }
         return used(
           userId,
-          permissionId,
+          options?.uses === false ? null : permissionId,
           allowanceCovers(
             allowanceWithDirectory(await lookup.directory(userId), {
               userId,

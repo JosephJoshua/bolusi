@@ -749,7 +749,8 @@ Agreed with the owner on 2026-12-09.
   does not keep says so in its manifest (`places`).
 - **Built (harga kirim):** a store's cost of Gudang goods is the harga kirim.
   The Gudang owner sets a markup % per category ("Markup harga kirim" on
-  Kiriman) and may type a line's price until any of it arrives; each line of an
+  Kiriman) and may type a line's price until any of it arrives, or after it
+  arrived with no price (the Gudang had no cost for it then); each line of an
   outgoing Kiriman shows its price and where it comes from, with the total. The
   server prices the arrival (line price, else the Gudang's average when sent
   plus the markup) and the receiving store cannot change it. Markups and line

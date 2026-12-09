@@ -598,6 +598,22 @@ export const drawersQuery = {
   handler: drawersHandler,
 } as const;
 
+/**
+ * The payout kinds whose amount is not this reader's (a month's pay without `pay.read`,
+ * `MoneyPayoutSource.readsAmount`, owner decision 2026-12-09): no read shows or sums them.
+ */
+export function hiddenPayoutKinds(
+  payouts: MoneyPayoutSources,
+  qctx: Pick<Qctx, 'hasPermission'>,
+): ReadonlySet<string> {
+  return new Set(
+    PAYOUT_KINDS.filter((kind) => {
+      const reads = payouts[kind].readsAmount;
+      return reads !== undefined && !qctx.hasPermission(reads);
+    }),
+  );
+}
+
 // ── moneyPositions (where the store's money sits: every drawer and account) ──────────────────
 
 export const moneyPositionsInput = z
@@ -628,11 +644,13 @@ export interface MoneyPositionRow {
 /**
  * The drawers this person uses, then the store's QRIS, EDC and bank accounts: what each took in
  * and paid out over a period, and each drawer's cash now. A drawer someone does not use is not
- * theirs to read (`drawerOpenTo`), as its records are not.
+ * theirs to read (`drawerOpenTo`), as its records are not. Payouts whose amount is not this
+ * reader's (`hiddenPayoutKinds`) are left out of what went in and out.
  */
 async function moneyPositionsHandler(
   input: z.output<typeof moneyPositionsInput>,
   qctx: Qctx,
+  hidden: ReadonlySet<string>,
 ): Promise<QueryPage<MoneyPositionRow>> {
   const store = storeOf(qctx);
   const drawers = (await drawersHandler({ includeInactive: false }, qctx)).rows.filter(
@@ -656,6 +674,7 @@ async function moneyPositionsHandler(
     .where('l.at', '<', input.to)
     // A record cancelled since never moved money: neither it nor its reversal counts.
     .where('e.voidedAt', 'is', null)
+    .$if(hidden.size > 0, (query) => query.where('e.kind', 'not in', [...hidden]))
     .groupBy('l.account')
     .execute();
   // The owners' book adds what they paid through a bank account (payouts.ts), for those who hold it.
@@ -673,6 +692,7 @@ async function moneyPositionsHandler(
         .where('l.at', '>=', input.from)
         .where('l.at', '<', input.to)
         .where('e.voidedAt', 'is', null)
+        .$if(hidden.size > 0, (query) => query.where('e.kind', 'not in', [...hidden]))
         .groupBy('l.account')
         .execute()
     : [];
@@ -707,12 +727,15 @@ async function moneyPositionsHandler(
   return { rows, nextCursor: null };
 }
 
-export const moneyPositionsQuery = {
-  name: 'moneyPositions',
-  permission: MONEY_PERMISSION.read,
-  input: moneyPositionsInput,
-  handler: moneyPositionsHandler,
-} as const;
+export function createMoneyPositionsQuery(payouts: MoneyPayoutSources) {
+  return {
+    name: 'moneyPositions',
+    permission: MONEY_PERMISSION.read,
+    input: moneyPositionsInput,
+    handler: (input: z.output<typeof moneyPositionsInput>, qctx: Qctx) =>
+      moneyPositionsHandler(input, qctx, hiddenPayoutKinds(payouts, qctx)),
+  } as const;
+}
 
 // ── moneyCategories (the business's lists of costs and other income) ──────────────────────────
 
@@ -879,13 +902,6 @@ async function moneyEntriesHandler(
  * `pay.read`, `MoneyPayoutSource.readsAmount`) comes without it, so no screen or sheet can show it.
  */
 export function createMoneyEntriesQuery(payouts: MoneyPayoutSources) {
-  const hiddenKinds = (qctx: Qctx): ReadonlySet<string> =>
-    new Set(
-      PAYOUT_KINDS.filter((kind) => {
-        const reads = payouts[kind].readsAmount;
-        return reads !== undefined && !qctx.hasPermission(reads);
-      }),
-    );
   return {
     name: 'moneyEntries',
     permission: MONEY_PERMISSION.read,
@@ -895,7 +911,7 @@ export function createMoneyEntriesQuery(payouts: MoneyPayoutSources) {
       qctx: Qctx,
     ): Promise<QueryPage<MoneyEntryRow>> => {
       const page = await moneyEntriesHandler(input, qctx);
-      const hidden = hiddenKinds(qctx);
+      const hidden = hiddenPayoutKinds(payouts, qctx);
       if (hidden.size === 0) return page;
       return {
         ...page,

@@ -298,13 +298,10 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
 };
 
 /**
- * A payment cancelled: the entry is marked and its lines reversed. A second void of the same
- * payment (two owners, offline) changes nothing; the first stands.
- */
-/**
  * A record cancelled by an owner: marked voided, and its lines reversed. A payment's reversal is
  * dated now, when the customer's balance went back up. A cash move's is dated with the move, as if
- * it was never recorded, so a count made after the mistake reads right again.
+ * it was never recorded, so a count made after the mistake reads right again. A second void of the
+ * same record (two owners, offline) changes nothing; the first stands.
  */
 function voidedApplier(
   kind: 'payment_received' | 'cash_moved' | PayoutKind,
