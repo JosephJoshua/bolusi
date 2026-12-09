@@ -1,0 +1,27 @@
+// Who may see a media item (audit 2026-12-07): whoever may read a change that names it, as the
+// change itself is synced to them (permission-scoped sync, sync/read-set.ts). A photo of an owner's
+// record is not downloaded by a Kasir's phone that holds only the item's id, and Tanya AI reads no
+// photo its asker could not open. Each accepted change records the items it names in `media_reads`
+// (oplog/persist.ts). An item no change names yet is its uploading device's alone: the change that
+// will name it is still on its way.
+import type { ReadScopeRegistry } from '@bolusi/core';
+import type { TenantDb } from '@bolusi/db-server';
+
+export async function mayReadMedia(
+  db: TenantDb,
+  registry: Pick<ReadScopeRegistry, 'readPermissionFor'>,
+  media: { readonly id: string; readonly deviceId: string },
+  reader: { readonly deviceId: string; readonly readSet: readonly string[] },
+): Promise<boolean> {
+  if (media.deviceId === reader.deviceId) return true;
+  const rows = await db
+    .selectFrom('mediaReads')
+    .select('opType')
+    .where('mediaId', '=', media.id)
+    .execute();
+  const held = new Set(reader.readSet);
+  return rows.some(({ opType }) => {
+    const read = registry.readPermissionFor(opType);
+    return read === null || (typeof read === 'string' && held.has(read));
+  });
+}

@@ -55,7 +55,7 @@ export async function personExtraReadSet(
 }
 
 /** What one person may read at the device's store (tenant-wide grants count in every store). */
-async function personalDeviceReadSet(
+export async function personalDeviceReadSet(
   db: TenantDb,
   tenantId: string,
   userId: string,

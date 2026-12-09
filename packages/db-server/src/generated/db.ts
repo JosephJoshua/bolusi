@@ -485,6 +485,12 @@ export interface Media {
   type: string;
 }
 
+export interface MediaReads {
+  mediaId: string;
+  opType: string;
+  tenantId: string;
+}
+
 export interface MediaChunks {
   bytes: Buffer;
   byteSize: number;
@@ -1432,6 +1438,7 @@ export interface DB {
   inventoryTransferSettlements: InventoryTransferSettlements;
   media: Media;
   mediaChunks: MediaChunks;
+  mediaReads: MediaReads;
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;

@@ -10,11 +10,12 @@
 // chunk-PUT rate limit 600/min/device, others 120/min/device.
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { isVideoMime } from '@bolusi/schemas';
+import { isVideoMime, PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
+import { personOfSession } from '../auth/person-sessions.js';
 import { requireDevice } from '../auth/principal.js';
 import type { ServerDeps } from '../deps.js';
-import type { AppEnv } from '../env.js';
+import type { AppEnv, DevicePrincipal } from '../env.js';
 import { ApiError, respondError } from '../errors.js';
 import { assembleChunks, isAllowedMime, magicBytesMatch } from '../media/assemble.js';
 import {
@@ -25,6 +26,8 @@ import {
 } from '../media/blob-store.js';
 import { MEDIA_CHUNK_RATE_PER_MINUTE, resolveMediaStorageDir } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
+import { mayReadMedia } from '../media/reads.js';
+import { deviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
 import {
   MEDIA_CHUNK_SIZE,
@@ -143,6 +146,35 @@ export function createMediaRouter(deps: ServerDeps) {
         limitBytes: MEDIA_CHUNK_SIZE,
       }),
   });
+
+  /**
+   * What the device holds, and what the person signed in on it reads beyond that when it sends their
+   * session (a photo of an owner's record on a shared device). A session that proves nobody adds
+   * nothing.
+   */
+  const readerReadSet = async (
+    db: Parameters<Parameters<typeof withTenant>[1]>[0],
+    device: DevicePrincipal,
+    token: string | undefined,
+  ): Promise<readonly string[]> => {
+    const personal = await db
+      .selectFrom('devices')
+      .select('personalUserId')
+      .where('id', '=', device.deviceId)
+      .executeTakeFirst();
+    const readDevice = {
+      storeId: device.storeId,
+      personalUserId: personal?.personalUserId ?? null,
+    };
+    const held = await deviceReadSet(db, device.tenantId, readDevice, deps.readScope);
+    if (token === undefined) return held;
+    const person = await personOfSession(db, { token, device, now: deps.now() });
+    if (person === null) return held;
+    return [
+      ...held,
+      ...(await personExtraReadSet(db, device.tenantId, readDevice, person, deps.readScope)),
+    ];
+  };
 
   /** Server-authoritative received chunk indexes, ascending (api/03-media §3.3). */
   const receivedChunks = (
@@ -500,17 +532,32 @@ export function createMediaRouter(deps: ServerDeps) {
         const { id } = c.req.valid('param');
 
         // Scope = the sync pull rule (api/03 §2 = api/01-sync §4.1): tenant (RLS) AND
-        // (store match OR store null). Out-of-scope / incomplete / nonexistent are all one 404.
+        // (store match OR store null), AND a change naming it this device, or the person signed in
+        // on it, may read (media/reads.ts). Out-of-scope / unreadable / incomplete / nonexistent
+        // are all one 404.
         const found = await withTenant(c, async (db) => {
           const media = await db
             .selectFrom('media')
-            .select(['storeId', 'status', 'mimeType', 'byteSize', 'sha256', 'storageKey'])
+            .select([
+              'id',
+              'deviceId',
+              'storeId',
+              'status',
+              'mimeType',
+              'byteSize',
+              'sha256',
+              'storageKey',
+            ])
             .where('id', '=', id)
             .executeTakeFirst();
           if (media === undefined || media.status !== 'complete' || media.storageKey === null) {
             return null;
           }
           if (media.storeId !== null && media.storeId !== device.storeId) return null;
+          const readSet = await readerReadSet(db, device, c.req.header(PERSON_SESSION_HEADER));
+          if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))) {
+            return null;
+          }
           return media;
         });
         if (found === null) return renderMediaError(c, 'MEDIA_NOT_FOUND');

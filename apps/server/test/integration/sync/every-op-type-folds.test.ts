@@ -1753,4 +1753,11 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     WHERE account = 'receivable' AND document_id = ${id(2)}
   `.execute(db);
   expect(Number(owed.rows[0]!.balance)).toBe(0);
+  // Each photo is noted under the change that names it, for who may download it (media/reads.ts).
+  const intakePhotos = await db
+    .selectFrom('mediaReads')
+    .select('mediaId')
+    .where('opType', '=', 'repair.ticket_opened')
+    .execute();
+  expect(intakePhotos.length).toBeGreaterThan(0);
 });

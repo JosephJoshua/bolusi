@@ -379,6 +379,7 @@ function buildMedia(
     transport: createFetchMediaTransport({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
+      personSession: () => foregroundApp?.person.readingSession() ?? null,
     }),
     crypto: quickCryptoPort,
     clock: systemClock,

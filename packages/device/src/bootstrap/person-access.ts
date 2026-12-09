@@ -103,6 +103,11 @@ export interface PersonAccess {
    * signed in, the PIN is gone, or the server could not be reached or refused it.
    */
   sessionFor(userId: string): Promise<string | null>;
+  /**
+   * The signed-in person's open session while they read more here than the device holds, for a
+   * read of their extra that is not a pull (a photo of an owner's record): never opens one.
+   */
+  readingSession(): string | null;
   /** The signed-in person changed their own PIN here: sessions opened from now on can use it. */
   pinChanged(userId: string, newPin: string): void;
   /**
@@ -630,6 +635,12 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
 
     async refuse(op) {
       await person?.store?.refuse(op);
+    },
+
+    readingSession() {
+      const target = person;
+      if (target === null || target.store === null || target.token === null) return null;
+      return live(target.tokenExpiresAt) ? target.token : null;
     },
 
     async sessionFor(userId) {
