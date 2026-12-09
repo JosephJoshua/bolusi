@@ -7,7 +7,7 @@
     "technicianAssigned": "Teknisi ditunjuk",
     "workPhotosAdded": "Foto pengerjaan ditambahkan",
     "workStarted": "Mulai dikerjakan",
-    "workPaused": "Tunggu sparepart",
+    "workPaused": "Menunggu sparepart",
     "markedRepaired": "Selesai dikerjakan",
     "ticketCancelled": "Servisan dibatalkan",
     "quoteChangeProposed": "Teknisi mengajukan perubahan harga",
@@ -34,7 +34,7 @@
     "priceRemoved": "Harga servisan dihapus",
     "storePricesSet": "Harga toko diubah",
     "priceMarginSet": "Margin minimum diubah",
-    "priceCostKept": "Harga tetap dipakai",
+    "priceCostKept": "Harga tetap digunakan",
     "pricePartSet": "Sparepart acuan margin diubah",
     "pickupReminded": "Pelanggan dikabari",
     "reviewAsked": "Ulasan diminta",
@@ -175,7 +175,7 @@
     "discardTitle": "Tinggalkan cek ini?",
     "discardMessage": "Centang yang sudah dibuat tidak disimpan.",
     "discard": "Tinggalkan",
-    "saved": "Hasil cek disimpan",
+    "saved": "Hasil cek disimpan.",
     "allFound": "Semua HP ditemukan.",
     "savedMissing": "{count} HP tidak ditemukan dan masuk ke Perlu dicek.",
     "close": "Selesai",
@@ -220,7 +220,7 @@
     "scanImei": "Pindai IMEI",
     "scanImeiHint": "Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#.",
     "scanNoImei": "Kode itu bukan IMEI. Pindai barcode IMEI di dus HP atau di layar *#06#.",
-    "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI-nya.",
+    "scanFailed": "Kamera tidak dapat dibuka. Ketik IMEI secara manual.",
     "passcodeLabel": "Kunci layar",
     "modelHint": "Contoh: Galaxy A55, Redmi Note 13",
     "released": "Rilis {year}",
@@ -324,7 +324,7 @@
     "status": {
       "agreed": "Disetujui pelanggan",
       "declined": "Ditolak pelanggan",
-      "notAgreed": "Belum dikonfirmasi ke pelanggan",
+      "notAgreed": "Belum dikonfirmasi pelanggan",
       "proposed": "Menunggu persetujuan pelanggan"
     },
     "total": "Total",
@@ -335,11 +335,11 @@
     "alreadyAgreed": "Pelanggan sudah setuju?",
     "changeReason": "Alasan perubahan",
     "waitingEvent": "Perubahan harga menunggu pelanggan",
-    "waitsHint": "Pilih Belum jika pelanggan belum setuju. Totalnya berubah setelah pelanggan setuju.",
+    "waitsHint": "Pilih Belum jika pelanggan belum setuju. Total berubah setelah pelanggan setuju.",
     "downPayment": "DP",
     "downPaymentInput": "DP (jika ada)",
     "balance": "Sisa bayar",
-    "refundDue": "Kembalikan",
+    "refundDue": "Kembalikan uang",
     "refundVia": "Kembalikan melalui {method}",
     "refundCash": "Kembalikan tunai",
     "newTotal": "Total {from} → {to}",
@@ -353,7 +353,7 @@
     "toDiscountShort": "Jadikan diskon",
     "fromList": "Dari daftar harga",
     "belowListed": "Di bawah harga daftar ({amount})",
-    "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon perlu pemilik atau Manajer.",
+    "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon perlu persetujuan pemilik atau Manajer.",
     "restore": "Kembalikan ke {amount}",
     "restoreShort": "Kembalikan",
     "editLine": "Ubah",
@@ -473,7 +473,7 @@
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
-    "message": "Data yang belum disimpan akan hilang.",
+    "message": "Foto yang belum disimpan akan hilang.",
     "confirm": "Keluar",
     "keep": "Tetap di sini"
   },
@@ -518,7 +518,7 @@
     "dragHandle": "Geser untuk mengubah urutan",
     "notSavedYet": "Dapat disembunyikan per toko setelah disimpan.",
     "save": "Simpan",
-    "saved": "Disimpan",
+    "saved": "Disimpan.",
     "discardTitle": "Buang perubahan?",
     "discardMessage": "Perubahan yang belum disimpan akan hilang.",
     "discard": "Buang",
@@ -731,7 +731,7 @@
       "cancelledAt": "Dibatalkan",
       "readyAt": "Siap"
     },
-    "copied": "Nomor disalin",
+    "copied": "Nomor disalin.",
     "copyPhone": "Salin nomor HP",
     "currency": "Rp",
     "amountColumn": "Harga (Rp)",
@@ -748,7 +748,7 @@
     "receivedBy": "Diterima {name} · {at}",
     "results": "{count} servisan ditemukan",
     "useCustomer": "Gunakan",
-    "copyFailed": "Nomor belum dapat disalin",
+    "copyFailed": "Nomor belum dapat disalin.",
     "incomplete": "Belum lengkap",
     "price": "Harga",
     "filter": {
@@ -774,7 +774,7 @@
     "wrongSign": "Diskon harus mengurangi harga; sparepart dan jasa harus menambah.",
     "belowZero": "Total harga tidak boleh kurang dari nol.",
     "numberNotThisDevice": "Nomor servisan ini bukan dari perangkat ini.",
-    "numberUsed": "Nomor servisan ini sudah dipakai.",
+    "numberUsed": "Nomor servisan ini sudah digunakan.",
     "returned": "HP sudah diambil pelanggan.",
     "cancelled": "Servisan ini sudah dibatalkan.",
     "notStarted": "Servisan ini belum mulai dikerjakan.",
@@ -787,12 +787,12 @@
     "notTechnician": "Karyawan ini tidak dapat mengerjakan servisan di toko ini.",
     "noTechnician": "Servisan ini belum memiliki teknisi.",
     "needsBeforePhoto": "Foto HP terlebih dahulu sebelum mulai dikerjakan.",
-    "needsAfterPhoto": "Foto HP terlebih dahulu setelah selesai dikerjakan.",
+    "needsAfterPhoto": "Ambil foto HP sesudah dikerjakan terlebih dahulu.",
     "priceChangeDecided": "Perubahan harga ini sudah dikonfirmasi atau ditolak.",
     "priceChangeDifferent": "Perubahan harga ini sudah berubah. Periksa kembali.",
     "priceChangesPending": "Masih ada perubahan harga yang belum dikonfirmasi.",
     "invalidOptions": "Daftar pilihan ini tidak dapat disimpan.",
-    "notThisStore": "Pengaturan ini hanya dapat diubah untuk toko perangkat ini.",
+    "notThisStore": "Pengaturan ini hanya dapat diubah dari perangkat toko tersebut.",
     "discountOwnerOnly": "Hanya pemilik toko yang dapat memberi diskon.",
     "customerAgreementMismatch": "Persetujuan pelanggan tidak sesuai dengan perubahan harga ini. Coba ubah kembali.",
     "downPaymentAboveTotal": "DP lebih besar dari total biaya.",
@@ -823,12 +823,12 @@
     "claimSamePhone": "Klaim garansi harus untuk HP yang sama. Merek, tipe, dan IMEI tidak dapat diubah.",
     "nothingChanged": "Belum ada yang diubah.",
     "undoTooLate": "Penyerahan ini sudah lebih dari sehari, jadi tidak dapat dibatalkan.",
-    "handedOverBefore": "Servisan ini sudah pernah diserahkan, jadi tidak dapat dibatalkan atau diganti pelanggan dan HP-nya.",
-    "customerShared": "Pelanggan ini memiliki servisan lain. Coba ubah kembali.",
+    "handedOverBefore": "Servisan ini sudah pernah diserahkan. Pelanggan dan HP tidak dapat diubah atau dibatalkan.",
+    "customerShared": "Pelanggan ini memiliki servisan lain, jadi datanya tidak dapat diubah dari sini.",
     "customerMismatch": "Data pelanggan tidak cocok. Coba lagi.",
     "cancelFeeChanged": "Biaya pembatalan toko sudah berubah. Batalkan kembali dengan biaya baru.",
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",
-    "intakePhotoMissing": "Foto HP dari semua sisi yang diminta toko terlebih dahulu.",
+    "intakePhotoMissing": "Foto semua sisi HP yang diminta terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
     "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
@@ -839,13 +839,13 @@
     "checkTwice": "Ada HP yang tercatat dua kali. Ulangi cek.",
     "priceNotFound": "Harga ini tidak ada di daftar harga.",
     "pricePartNotFound": "Sparepart ini tidak ada di daftar barang.",
-    "priceRepairType": "Jenis servisan ini tidak ada di pengaturan servisan.",
-    "priceGrade": "Kualitas sparepart ini tidak ada di pengaturan servisan.",
+    "priceRepairType": "Jenis servisan ini tidak ada di Pilihan servisan.",
+    "priceGrade": "Kualitas sparepart ini tidak ada di Pilihan servisan.",
     "belowList": "Harga di bawah harga daftar. Harga hanya dapat diturunkan dengan diskon.",
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
     "lost": "HP ini sudah ditandai hilang.",
-    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan lewat Kas."
+    "closedDownPayment": "Servisan ini sudah ditutup. Kembalikan uang pelanggan melalui Kas."
   },
   "paper": {
     "title": "Kertas nota",
@@ -976,7 +976,7 @@
       "lost": "HP hilang"
     },
     "hint": {
-      "estimate": "Perkiraan selesai {date}",
+      "estimate": "Estimasi selesai {date}",
       "ready": "HP Anda sudah dapat diambil. Mohon bawa nota.",
       "cancelled": "HP Anda dapat diambil di toko.",
       "returned": "Diambil {date}",
@@ -993,12 +993,12 @@
       "cancelFee": "Biaya pembatalan",
       "paid": "Sudah dibayar",
       "due": "Sisa bayar",
-      "overpaid": "Kelebihan bayar",
+      "overpaid": "Lebih bayar",
       "settled": "Lunas"
     },
     "history": "Riwayat",
     "contact": {
-      "whatsApp": "Chat toko",
+      "whatsApp": "WhatsApp toko",
       "call": "Telepon"
     },
     "whatsApp": "Halo, saya ingin menanyakan servisan {number} ({device}).",
@@ -1006,7 +1006,7 @@
     "refresh": "Muat ulang",
     "notFound": {
       "title": "Servisan tidak ditemukan",
-      "hint": "Periksa kembali kode di nota Anda. Servisan baru dapat muncul beberapa menit lagi.",
+      "hint": "Periksa kembali kode di nota Anda. Servisan yang baru diterima mungkin muncul beberapa menit lagi.",
       "retype": "Ketik ulang kode"
     },
     "ended": {
@@ -1022,7 +1022,7 @@
       "title": "Cek servisan",
       "hint": "Masukkan kode di nota servisan Anda.",
       "label": "Kode servisan",
-      "placeholder": "Contoh: K7M2Q-9XA4B",
+      "placeholder": "Contoh: K7M2-Q9XA-4BRS",
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
     }
@@ -1058,7 +1058,7 @@
     "reduceCharge": "Potongan tagihan",
     "cancelWaiting": "Menunggu pembatalan",
     "answer": "Jawab permintaan",
-    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}), perlu persetujuan pemilik toko."
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko."
   },
   "basics": {
     "title": "Lengkapi data toko",
@@ -1069,7 +1069,7 @@
     "terms": "Ketentuan di nota",
     "termsSummary": "Masih ketentuan bawaan",
     "paymentMethods": "Metode pembayaran",
-    "paymentMethodsSummary": "Baru tunai"
+    "paymentMethodsSummary": "Hanya tunai"
   },
   "correct": {
     "title": "Ubah data servisan",
@@ -1081,7 +1081,7 @@
   },
   "undoHandover": {
     "title": "Batalkan penyerahan?",
-    "explain": "HP tercatat kembali di toko dan pembayaran tetap tercatat. Jika pembayaran salah servisan, batalkan di Kas.",
+    "explain": "HP tercatat kembali di toko dan pembayaran tetap tercatat. Jika pembayaran tercatat di servisan yang salah, batalkan di Kas.",
     "reason": "Alasan pembatalan"
   },
   "changed": {
@@ -1248,7 +1248,7 @@
     "searchHint": "Cari HP, misalnya A12",
     "allTypes": "Semua",
     "empty": "Belum ada harga",
-    "emptyHint": "Pemilik usaha yang mengisi daftar harga.",
+    "emptyHint": "Daftar harga diisi oleh pemilik.",
     "emptyOwnerHint": "Tambahkan harga per jenis HP agar kasir dapat langsung menjawab pelanggan.",
     "noMatches": "Tidak ada harga yang cocok.",
     "add": "Tambah harga",
@@ -1265,8 +1265,8 @@
     "amount": "Harga",
     "listAmount": "Harga daftar",
     "storeAmount": "Harga toko",
-    "storeOwn": "Toko ini memakai harga sendiri",
-    "storeOwnCaption": "Toko lain tetap memakai harga daftar.",
+    "storeOwn": "Toko ini menggunakan harga sendiri",
+    "storeOwnCaption": "Toko lain tetap menggunakan harga daftar.",
     "storePriced": "Harga toko",
     "remove": {
       "action": "Hapus harga",
@@ -1287,7 +1287,7 @@
       "repeated": "Harga {price} untuk {models} sudah ada."
     },
     "sheet": {
-      "unknownType": "\"{type}\" tidak ada di jenis servisan. Tambahkan terlebih dahulu di pengaturan servisan.",
+      "unknownType": "\"{type}\" tidak ada di jenis servisan. Tambahkan terlebih dahulu di Pilihan servisan.",
       "tooManyModels": "Maksimal {max} HP per baris.",
       "tooLong": "Maksimal {max} huruf.",
       "phoneUnknown": "{phones} belum ada di daftar HP, jadi disimpan sesuai yang ditulis.",
@@ -1301,7 +1301,7 @@
       "saving": "Menyimpan {done} dari {total}…",
       "typeAlias": "Jenis servisan",
       "modelsHint": "Pisahkan dengan koma, misalnya Redmi Note 10, Redmi Note 10S",
-      "storeHint": "Kosongkan untuk memakai harga daftar",
+      "storeHint": "Kosongkan untuk menggunakan harga daftar",
       "row": "Baris {n}",
       "deleteRow": "Hapus baris",
       "where": "Baris {n}, {column}",
@@ -1360,7 +1360,7 @@
       "use": "Gunakan {amount}",
       "keep": "Biarkan harga",
       "applied": "Harga diubah ke {amount}.",
-      "kept": "Harga sekarang tetap dipakai.",
+      "kept": "Harga sekarang tetap digunakan.",
       "ask": "Naikkan harga?",
       "field": "Batas margin",
       "chosen": "Sparepart dipilih",
@@ -1373,7 +1373,7 @@
       },
       "change": "Ganti sparepart",
       "pickTitle": "Pilih sparepart",
-      "pickHint": "Harga beli sparepart ini dipakai untuk menghitung margin harga.",
+      "pickHint": "Harga beli sparepart ini digunakan untuk menghitung margin harga.",
       "learn": "Pelajari dari servisan",
       "cost": "Harga beli {amount}",
       "noCost": "Belum ada harga beli",
@@ -1382,7 +1382,7 @@
       "searchHint": "Cari sparepart",
       "partSet": "Sparepart diganti ke {part}.",
       "learnSet": "Sparepart dipelajari lagi dari servisan.",
-      "current": "Dipakai sekarang",
+      "current": "Digunakan sekarang",
       "parts": "Sparepart tiap harga",
       "partsHint": "Margin tiap harga dihitung dari harga beli sparepartnya.",
       "partsSearch": "Cari harga atau sparepart",
@@ -1394,7 +1394,7 @@
     }
   },
   "reminders": {
-    "help": "Pelanggan muncul di Perlu dikabari pada hari pengingat setelah HP selesai, dan di Minta ulasan setelah HP diambil jika link ulasan diisi. Kosongkan kolom yang tidak dipakai.",
+    "help": "Pelanggan muncul di Perlu dikabari pada hari pengingat, dan di Minta ulasan setelah HP diambil jika link ulasan diisi.",
     "pickupTitle": "HP yang belum diambil",
     "pickupDay": "Pengingat {number} (hari)",
     "reviewTitle": "Ulasan setelah HP diambil",
@@ -1432,7 +1432,7 @@
     "reasonHint": "Contoh: dicuri, atau diserahkan ke orang yang salah",
     "settlement": "Penyelesaian dengan pelanggan (opsional)",
     "settlementHint": "Contoh: diganti HP setara, uang DP dikembalikan",
-    "downPayment": "Ada DP {amount}. Kembalikan uang pelanggan lewat Kas.",
+    "downPayment": "Ada DP {amount}. Kembalikan uang pelanggan melalui Kas.",
     "done": "Servisan ditutup: HP hilang."
   },
   "reopen": {
@@ -1448,7 +1448,7 @@
     "color": "Warna",
     "imei": "IMEI",
     "complaint": "Keluhan",
-    "cancelFee": "Biaya batal",
+    "cancelFee": "Biaya pembatalan",
     "note": "Catatan"
   }
 }

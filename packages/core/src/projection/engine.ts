@@ -239,20 +239,22 @@ export class ProjectionEngine<DB> {
     }
   }
 
-  /** Advance the watermark of every module a pulled op touched since the last call (batch mode). */
-  async advancePulledWatermarks(): Promise<void> {
-    for (const moduleId of this.pulledModules) await this.advancePulledWatermark(moduleId);
+  /**
+   * Advance the watermark of every module a pulled op touched since the last call (batch mode).
+   * `through`, when given, is the seq every op up to which the caller knows is in the log (the
+   * server, holding its tenant's counter lock over a gapless `server_seq`): the watermark moves
+   * straight there instead of walking the log for its first hole.
+   */
+  async advancePulledWatermarks(through?: number): Promise<void> {
+    for (const moduleId of this.pulledModules) await this.advancePulledWatermark(moduleId, through);
     this.pulledModules.clear();
   }
 
-  private async advancePulledWatermark(moduleId: string): Promise<void> {
+  private async advancePulledWatermark(moduleId: string, through?: number): Promise<void> {
     const current = await this.watermarks.read(moduleId);
-    const next = await highestContiguousSeq(
-      this.db,
-      current.appliedServerSeq,
-      this.seqColumn,
-      this.opTable,
-    );
+    const next =
+      through ??
+      (await highestContiguousSeq(this.db, current.appliedServerSeq, this.seqColumn, this.opTable));
     if (next > current.appliedServerSeq) {
       await this.watermarks.advanceServerSeq(moduleId, next);
     }

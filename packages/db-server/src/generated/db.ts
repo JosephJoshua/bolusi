@@ -805,6 +805,7 @@ export interface PersonSessions {
   id: string;
   provesDecisions: Generated<boolean>;
   revokedAt: Int8 | null;
+  sealedSeq: Int8 | null;
   tenantId: string;
   tokenHash: string;
   userId: string;

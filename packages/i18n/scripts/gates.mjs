@@ -437,6 +437,9 @@ export const GLOSSARY_BANS = [
   { word: /\buang muka\b/i, use: 'DP' },
   { word: /\b(refund|tiket|isian)\b/i, use: 'pengembalian dana / servisan / kolom' },
   { word: /\b(pakai|mau|biar|aja|nggak|gak)\b/i, use: 'gunakan / ingin / agar / saja / tidak' },
+  { word: /\b(dipakai|memakai)\b/i, use: 'digunakan / menggunakan' },
+  { word: /\bbisa\b/i, use: 'dapat' },
+  { word: /\bpunya\b/i, use: 'memiliki' },
 ];
 
 /**

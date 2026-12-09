@@ -70,7 +70,7 @@ test('a name listed twice is refused on the form; a saved category is renamed, t
   type(screen, 'sales.categories.row.new-1.name', 'grosir ');
   await settle();
   await press(screen, 'sales.categories.primary');
-  expect(text(screen, 'sales.categories.row.new-1')).toContain('Nama ini sudah dipakai');
+  expect(text(screen, 'sales.categories.row.new-1')).toContain('Nama ini sudah digunakan');
   expect(await saved(h)).toHaveLength(1);
 
   await press(screen, 'sales.categories.row.new-1.remove');

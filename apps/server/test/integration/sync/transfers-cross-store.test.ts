@@ -184,6 +184,22 @@ describe('a transfer reaches both stores, and only the transfer', () => {
     );
   });
 
+  // Review 2026-12-09: a push poked only the ops' own store, so the receiving store's devices saw a
+  // transfer only at their next poll.
+  test('a transfer pokes the store it names as well as its own', async () => {
+    const { a, storeB, itemId } = await twoStores(7409);
+    const { sent, movement } = send(a.builder, a.world, storeB, itemId);
+    h.pokes.length = 0;
+    await push(a, [sent, movement]);
+    expect(h.pokes).toEqual(
+      expect.arrayContaining([
+        { tenantId: a.world.tenantId, storeId: a.world.storeId },
+        { tenantId: a.world.tenantId, storeId: storeB },
+      ]),
+    );
+    expect(h.pokes).toHaveLength(2);
+  });
+
   test('B cannot receive more than was sent, even pushed straight to the server', async () => {
     const { a, b, storeB, itemId } = await twoStores(7402);
     const { sent, movement } = send(a.builder, a.world, storeB, itemId);

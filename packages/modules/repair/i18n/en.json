@@ -1022,7 +1022,7 @@
       "title": "Check a repair",
       "hint": "Enter the code on your repair slip.",
       "label": "Repair code",
-      "placeholder": "For example: K7M2Q-9XA4B",
+      "placeholder": "For example: K7M2-Q9XA-4BRS",
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
     }

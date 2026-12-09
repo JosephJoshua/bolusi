@@ -267,6 +267,31 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
     await check(`jual-done-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
+    // A cart held for later, then carried on with and emptied.
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    const heldGlass = page.getByTestId('sales.desk.sell.table').getByRole('row').nth(1);
+    await expect(heldGlass).toContainText('Tempered glass');
+    await heldGlass.click();
+    await page.getByTestId('sales.desk.sell.cart.hold').click();
+    await page.getByTestId('sales.desk.sell.search').fill('softcase 13');
+    await page
+      .getByTestId('sales.desk.sell.row.prod-case-ip13.options')
+      .getByText('Biru', { exact: true })
+      .click();
+    await page.getByTestId('sales.desk.sell.cart.hold').click();
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    await expect(heldGlass).toContainText('Tempered glass');
+    await heldGlass.click();
+    await page.getByTestId('sales.desk.sell.heldOpen').click();
+    await expect(page.getByTestId(/^sales\.desk\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
+    await check(`jual-held-${size}`);
+    await page
+      .getByTestId(/^sales\.desk\.sell\.held\.held-/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
+    await page.getByTestId('sales.desk.sell.cart.clear').click();
+    await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
 
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page
@@ -886,6 +911,29 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.card.profit.open').click();
     // The demo's figures name parts this PC's demo stock does not hold, so the pane says so.
     await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
+    // Another store's Kas card opens that store's Kas as a visit; its other lists stay closed.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Beranda', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Abepura').click();
+    await expect(page.getByTestId('desktop.beranda.card.open.open')).toHaveCount(0);
+    await expect(page.getByTestId('desktop.beranda.card.cash.open')).toHaveText(
+      'Buka Kas Toko Abepura',
+    );
+    await page.getByTestId('desktop.beranda.card.cash.open').click();
+    // A money card lands on where the money sits.
+    await expect(page.getByRole('tab', { name: 'Posisi kas' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.getByTestId('desktop.stores.banner').waitFor();
+    await page.getByTestId('money.desk.kas').waitFor();
+    await expect(page.getByTestId('desktop.stores.banner')).toContainText('Toko Abepura');
+    await check(`beranda-visit-kas-${size}`);
+    await page.getByTestId('desktop.stores.back').click();
+    await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // The latest evening summary on Beranda opens in Tanya AI.
     await page
       .getByRole('navigation')

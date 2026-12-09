@@ -8,8 +8,8 @@ import { processPushBatch, type OpRegistry } from '../oplog/index.js';
 import type { OplogPipelineDeps } from '../oplog/types.js';
 import type { DeliveryDispatcher } from '../push/dispatcher.js';
 import type { PushDeliveryDeps } from '../push/fanout.js';
-import { announceChange } from '../realtime/announce.js';
-import type { PokeHub, PokeScope } from '../realtime/poke-hub.js';
+import { announceChange, scopesOfOps } from '../realtime/announce.js';
+import type { PokeHub } from '../realtime/poke-hub.js';
 import type { TenantQueue } from './tenant-queue.js';
 import type { CryptoPort, ProjectionRegistry } from '@bolusi/core';
 import type { DB, ForTenant } from '@bolusi/db-server';
@@ -107,22 +107,21 @@ export async function runPush(
     ),
   );
 
-  // Emit one scoped poke per DISTINCT pull scope among the accepted ops (api/01-sync §4.1). An
-  // op with a store pokes that store; a tenant-scoped (storeId null) op pokes the whole tenant.
-  // All-duplicate or all-rejected pushes accept nothing → no scopes → no poke (the hub no-ops on
-  // an empty publish). Duplicates and rejections change no reader's view, so they warrant no poke.
-  const opsById = new Map(request.ops.map((op) => [op.id, op]));
-  const scopes = new Map<string, PokeScope>();
-  for (const result of results) {
-    if (result.status !== 'accepted') continue;
-    const op = opsById.get(result.id);
-    if (op === undefined) continue;
-    scopes.set(`${op.storeId ?? ''}`, { tenantId: identity.tenantId, storeId: op.storeId });
-  }
-  // Poke the live devices and wake the rest (api/04-push §3/§6): the shared announcer, so a sync push
-  // and a directory write reach devices the same way. Duplicates and rejections change no reader's
-  // view, so they warrant neither.
-  announceChange(deps, [...scopes.values()]);
+  // Announce each DISTINCT pull scope among the accepted ops (api/01-sync §4.1): an op with a store
+  // reaches that store and the second store it names (a transfer's destination pulls it too); a
+  // tenant-scoped (storeId null) op reaches the whole tenant. Live devices are poked, the rest woken
+  // (api/04-push §3/§6) through the shared announcer, so a sync push and a directory write reach
+  // devices the same way. Duplicates and rejections change no reader's view, so an all-duplicate or
+  // all-rejected push announces nothing.
+  const accepted = new Set(results.filter((r) => r.status === 'accepted').map((r) => r.id));
+  announceChange(
+    deps,
+    scopesOfOps(
+      identity.tenantId,
+      request.ops.filter((op) => accepted.has(op.id)),
+      (type, payload) => deps.registry.otherStoreOf(type, payload),
+    ),
+  );
 
   return {
     results: results.map<PushResult>((result) =>

@@ -201,7 +201,8 @@ fails a build, a boot or a test rather than waiting for review:
   (`user_stores`), judges its
   permission and rules at that store (`actingStoreOf`), and on a shared device only with
   the author's approval-PIN session, judged as the decision was made (its seq and time
-  inside the session), so a visit's decision pushed late still counts. The device's own folds write `main` tables only and
+  inside the session), so a visit's decision pushed late still counts. The first op the device
+  pushes stamped after the session ended seals it there; later seqs are not its. The device's own folds write `main` tables only and
   skip these ops (`withSchema('main')`, `skipVisits`), so a visit never touches the
   device's store. Media of another store is served only to such a visitor.
   The switch is a store button beside the avatar on Perlu dicek and Kas (phone) and the
@@ -272,9 +273,12 @@ its record form a unit (`core module/op-units.ts`): ops whose types declare
 `unit` and share its id, pushed next to each other, are accepted whole or
 refused together (`oplog/pipeline.ts`), so no money stands without its record.
 A voided delivery or Kiriman arrival is the same: its parts leave stock only
-with the void. A device's push batch never ends inside a unit (core `sync/push.ts`):
-a full batch leaves a trailing unit for the next one, and a unit longer than a batch
-is sent whole. A full push that still ends inside one is answered as a gap.
+with the void. A device's push batch never ends inside a command that holds a unit
+(core `sync/push.ts`): a full batch leaves that trailing command for the next one,
+and a command longer than a batch is sent whole. A batch aims at 500 ops, but a
+request holds up to `MAX_PUSH_REQUEST_OPS` so the largest command fits, and the
+command runtime refuses a command with more ops than that. A full push that still
+ends inside a command's unit is answered as a gap.
 A cash count records what was counted; the difference is computed against the
 book at the count's time, so late-synced cash shows up correctly. Stock and
 purchasing post through the same module (reserved accounts in `constants.ts`).

@@ -33,7 +33,7 @@ describe('the month’s spending against each limit', () => {
       usedText: 'Rp 410.000',
       ofText: 'terpakai dari Rp 500.000 · 82%',
       title: 'Batas seluruh usaha',
-      levelText: 'Memakai model hemat',
+      levelText: 'Menggunakan model hemat',
     });
     expect(view.stores[0]).toMatchObject({ name: 'Toko Sentani', level: 'stopped', share: 1 });
   });
@@ -83,7 +83,7 @@ describe('the change a save sends', () => {
 
   test('leaving the business empty returns it to the default; another row follows the business', () => {
     expect(aiLimitFieldHint(view.business!)).toBe(
-      'Kosongkan untuk memakai batas bawaan Rp 500.000.',
+      'Kosongkan untuk menggunakan batas bawaan Rp 500.000.',
     );
     expect(aiLimitFieldHint(view.stores[0]!)).toBe(
       'Kosongkan agar hanya ikut batas seluruh usaha.',

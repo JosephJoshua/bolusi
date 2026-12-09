@@ -1067,7 +1067,11 @@ checked by the server, and the whole sale works offline.
   phone number already on the list picks that customer. A QRIS line on a method connected to
   Xendit is paid by its QR: the cart is opened on the server first under the number its sale
   will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
-  once the payment arrives, the QR counted. Still to come: held carts, receipts, discounts, bon, Batalkan penjualan and returns.
+  once the payment arrives, the QR counted. "Tahan" sets a cart aside on the device (up to 20)
+  while the next customer is served; anyone signed in on that device carries on with it, and
+  the cart in hand and the held ones survive a lock, a user switch and a restart. A cart with
+  an open QR cannot be held until the QR is paid or cancelled. Still to come: receipts,
+  discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1123,7 +1127,28 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   switch on Perlu dicek and Kas reads that store live (online, signed in) and lets them
   approve or reject requests, check Perlu dicek items and Cocokkan mutasi there. Other
   work stays on that store's own devices. Approval pushes reach deciders' own phones in
-  every store; a tap opens that store and the request.
+  every store; a tap opens that store and the request. On Beranda, another store's Kas
+  cards open that store's Kas the same way; its other cards open nothing, since its
+  lists are on its own devices.
+
+## Customers, loyalty and optional payroll extras (2026-12-09)
+
+Agreed with the owner on 2026-12-09.
+
+- **Pelanggan:** a customer list (search by name or number) and a customer page with
+  all their servisan, purchases and bon owed. Owner or Manajer sets the price category
+  and bon limit there and fixes the name or number. Each store keeps its own list.
+- **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
+  prices instead; points would let staff put sales on their own number.
+- **Sales commission** is an optional store setting, off by default, with the
+  technician commission's rules: a percentage of the profit on a sale to whoever made
+  it, earned once fully paid, taken back by a return or Batalkan, paid in Bayar gaji.
+- **BPJS and PPh 21** are optional per business, off unless the owner turns them on.
+  BPJS: per employee programmes, the worker's share held back in Bayar gaji, the
+  store's share a cost, official rates filled in and editable, and the month's total
+  to pay shown (Bolusi does not pay it). PPh 21: each person's PTKP status, the
+  monthly withholding from the TER table, the yearly total for the A1 slip; no
+  e-Bupot filing.
 
 ## Blocking a lost device (2026-11-25)
 
@@ -1181,8 +1206,8 @@ phase/task workflow is retired.
 
 ## Deferred and excluded scope
 
-Agent mode is deferred to V2; payroll and tax/e-Faktur/PPN remain separate later
-scope decisions. Attendance, wholesale delivery, continuous GPS, chat, full
+Agent mode is deferred to V2; e-Faktur/PPN remain separate later scope decisions
+(payroll extras are agreed above). Attendance, wholesale delivery, continuous GPS, chat, full
 reporting, and desktop also remain later scope discussions.
 Their ideas and milestone context are retained in [product direction](product-direction.md).
 

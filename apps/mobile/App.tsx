@@ -39,15 +39,25 @@ import {
 import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
-import { managesPriceCategories, opensSale, tsales } from '@bolusi/modules/sales/screens';
+import {
+  managesPriceCategories,
+  opensSale,
+  parseSalesDraft,
+  SALES_MODULE_ID,
+  tsales,
+  type SaleDraftKeeping,
+} from '@bolusi/modules/sales/screens';
 import { SellHome } from './src/screens/sales/SellHome.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import {
   DownloadProvider,
   downloadsFor,
+  NO_STORE_VISITS,
   ToastProvider,
+  useStoreSwitch,
   type PlaceOpen,
   type StoreVisits,
+  type VisitStore,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
 import { systemClock } from '@bolusi/device/ports/clock';
@@ -680,6 +690,22 @@ export default function App(props: AppProps): React.JSX.Element {
     [publishWorkspace, onDeviceDraftChange],
   );
 
+  // The counter's carts belong to the phone, like an intake: the one in hand and those held survive
+  // a lock, a colleague signing in and a restart.
+  const deviceSalesRef = useRef<unknown>(props.deviceDrafts?.[SALES_MODULE_ID] ?? null);
+  const salesKeeping = useMemo<SaleDraftKeeping>(
+    () => ({
+      restored: parseSalesDraft(deviceSalesRef.current),
+      onChange: (draft) => {
+        if (onDeviceDraftChange === undefined) return;
+        if (JSON.stringify(deviceSalesRef.current) === JSON.stringify(draft)) return;
+        deviceSalesRef.current = draft;
+        onDeviceDraftChange(SALES_MODULE_ID, draft);
+      },
+    }),
+    [onDeviceDraftChange],
+  );
+
   // Lists read it: while a new phone's first sync brings the store's data, empty is loading.
   const arriving = dataArriving(props.sync);
   useEffect(() => setDataArriving(arriving), [arriving]);
@@ -1099,25 +1125,19 @@ export default function App(props: AppProps): React.JSX.Element {
         ...(showsKas ? (['kas'] as const) : []),
         ...(showsItems ? (['items'] as const) : []),
       ];
+  // The stores this person may open, read once per store visits; a Beranda card of another store
+  // opens its Kas once the visit has landed.
+  const afterVisit = useRef<(() => void) | null>(null);
+  const storeSwitch = useStoreSwitch(props.stores ?? NO_STORE_VISITS, () => {
+    const next = afterVisit.current;
+    afterVisit.current = null;
+    next?.();
+  });
   // Whether there is another store to open: the switch shows only then.
-  const [otherStores, setOtherStores] = useState(false);
-  useEffect(() => {
-    const stores = props.stores;
-    if (stores === undefined) {
-      setOtherStores(false);
-      return;
-    }
-    let live = true;
-    void stores.others().then(
-      (others) => {
-        if (live) setOtherStores(others.length > 0);
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [props.stores]);
+  const otherStores =
+    props.stores !== undefined &&
+    storeSwitch.list.status === 'ready' &&
+    storeSwitch.list.stores.length > 1;
   const [pickingStore, setPickingStore] = useState(false);
   // A tapped request of another store opens that store first (a store visit), then the request;
   // one that cannot be opened (offline, no longer theirs) is left to the store switch.
@@ -1346,9 +1366,18 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [openSyncStatus, selectTab],
   );
-  /** A Beranda card of this device's store: the list its figure comes from, back returning here. */
+  const chooseStore = storeSwitch.choose;
+  /**
+   * A Beranda card: the list its figure comes from, back returning here; another store's Kas opens
+   * as a visit to that store.
+   */
   const openFromBeranda = useCallback(
-    (place: OverviewPlace, partId: string | null): void => {
+    (place: OverviewPlace, partId: string | null, store: VisitStore | null): void => {
+      if (store !== null) {
+        afterVisit.current = () => selectTab('kas');
+        chooseStore(store);
+        return;
+      }
       askNonce.current += 1;
       const nonce = askNonce.current;
       switch (place) {
@@ -1382,7 +1411,7 @@ export default function App(props: AppProps): React.JSX.Element {
           return;
       }
     },
-    [selectTab],
+    [selectTab, chooseStore],
   );
   // Out of a servisan Perlu dicek opened: back to Perlu dicek, if that is where the person came from.
   const returnToRef = useRef<HomeTab | null>(null);
@@ -2392,6 +2421,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     avatar={homeAvatar}
                                     onAsk={() => leaveHome(() => setRoute('assistant'))}
                                     onOpen={openFromBeranda}
+                                    visit={storeSwitch}
                                     onOpenSummary={(day) =>
                                       leaveHome(() => {
                                         summaryTaps.current += 1;
@@ -2440,6 +2470,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     avatar={homeAvatar}
                                     onOpenSyncStatus={openSyncStatus}
                                     onRegisterSurfaceNav={registerSellNav}
+                                    keeping={salesKeeping}
                                   />
                                 </ShellTabsProvider>
                               </View>

@@ -39,7 +39,7 @@ test('a card says its second figure, and an overdue debt as a warning', () => {
   expect(model.cards.find((card) => card.id === 'cash')!.comparison).toBeNull();
 });
 
-test("only this device's store opens its lists, narrowed to what a warning counts", () => {
+test("this device's store opens its lists, another store only its Kas", () => {
   // Every store: another store's lists are not on this device, so no card opens one.
   const every = overviewModel(demoOverview('today', null), 'today');
   expect(every.cards.map((card) => card.place)).toStrictEqual(every.cards.map(() => null));
@@ -65,7 +65,26 @@ test("only this device's store opens its lists, narrowed to what a warning count
   // Abepura is another store.
   const abepura = every.stores.find((store) => store.name === 'Toko Abepura');
   const there = overviewModel(demoOverview('today', abepura?.id ?? null), 'today');
-  expect(there.cards.every((card) => card.place === null)).toBe(true);
+  // Only its Kas opens, as a store visit; its other lists are not on this device.
+  expect(Object.fromEntries(there.cards.map((card) => [card.id, card.place]))).toStrictEqual({
+    payments: 'kas',
+    open: null,
+    received: null,
+    cash: 'kas',
+    costs: 'kas',
+    used: null,
+    owed: null,
+    gudang: null,
+    profit: null,
+  });
+  expect(there.cards.find((card) => card.id === 'cash')!.store).toStrictEqual({
+    id: abepura!.id,
+    name: 'Toko Abepura',
+  });
+  expect(there.cards.find((card) => card.id === 'cash')!.openLabel).toBe('Buka Kas Toko Abepura');
+  expect(here.cards.find((card) => card.id === 'open')!.openLabel).toBe('Lihat yang terlambat');
+  expect(here.cards.every((card) => card.store === null)).toBe(true);
+  expect(every.cards.every((card) => card.store === null)).toBe(true);
 });
 
 test('Laba rugi reads as a result for the month, beside the whole of last month', () => {

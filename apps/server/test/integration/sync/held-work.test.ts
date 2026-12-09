@@ -14,6 +14,7 @@ import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { mintPersonSession } from '../../../src/auth/person-sessions.js';
+import { createTenantQueue, type TenantQueue } from '../../../src/sync/tenant-queue.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
 let h: SyncHarness;
@@ -207,6 +208,90 @@ describe('changes by someone who left, synced after they left', () => {
     expect(
       (await post(owner, '/v1/held-work/decide', { ...body, decision: 'accept' })).status,
     ).toBe(404);
+  });
+
+  // Review 2026-12-09: taking work in judges it in the push queue, after the rows were read. A turn
+  // down of the same group meanwhile must find nothing left to decide, or the log takes in what the
+  // rows say was turned down.
+  test('taken in and turned down at once: the second decision finds nothing, the rows say what the log holds', async () => {
+    let entered = (): void => undefined;
+    let hold: Promise<void> | null = null;
+    const queue = createTenantQueue();
+    const gated: TenantQueue = async (tenantId, task) => {
+      const wait = hold;
+      if (wait !== null) {
+        hold = null;
+        entered();
+        await wait;
+      }
+      return queue(tenantId, task);
+    };
+    await h.close();
+    h = await makeSyncHarness({ overrides: { tenantPushQueue: gated } });
+    const { pc, owner, kasir, morning } = await kasirLeft(9212);
+    await push(pc, morning);
+    const body = { deviceId: pc.world.deviceId, userId: kasir, storeId: pc.world.storeId };
+
+    let release = (): void => undefined;
+    hold = new Promise<void>((resolve) => (release = resolve));
+    const inQueue = new Promise<void>((resolve) => (entered = resolve));
+    const accepting = post(owner, '/v1/held-work/decide', { ...body, decision: 'accept' });
+    await inQueue;
+    const declining = await post(owner, '/v1/held-work/decide', { ...body, decision: 'decline' });
+    release();
+    const accepted = await accepting;
+
+    expect(declining.status).toBe(404);
+    expect(accepted.status).toBe(200);
+    expect(((await accepted.json()) as HeldWorkDecided).accepted).toBe(2);
+    const rows = await h.db
+      .selectFrom('heldOperations')
+      .select('status')
+      .where(
+        'id',
+        'in',
+        morning.map((op) => op.id),
+      )
+      .execute();
+    expect(rows.map((row) => row.status)).toEqual(['accepted', 'accepted']);
+    const logged = await h.db
+      .selectFrom('operations')
+      .select('id')
+      .where(
+        'id',
+        'in',
+        morning.map((op) => op.id),
+      )
+      .execute();
+    expect(logged).toHaveLength(2);
+  });
+
+  test('work whose judging failed waits for the owner again', async () => {
+    let fail = false;
+    const queue = createTenantQueue();
+    const failing: TenantQueue = async (tenantId, task) => {
+      if (fail) {
+        fail = false;
+        throw new Error('judging failed');
+      }
+      return queue(tenantId, task);
+    };
+    await h.close();
+    h = await makeSyncHarness({ overrides: { tenantPushQueue: failing } });
+    const { pc, owner, kasir, morning } = await kasirLeft(9213);
+    await push(pc, morning);
+    fail = true;
+    const body = {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    };
+
+    expect((await post(owner, '/v1/held-work/decide', body)).status).toBe(500);
+    expect((await heldFor(owner))[0]!.changes.map((c) => c.id)).toEqual(morning.map((op) => op.id));
+    const retried = await post(owner, '/v1/held-work/decide', body);
+    expect(((await retried.json()) as HeldWorkDecided).accepted).toBe(2);
   });
 
   test('taken in still pass every other rule: a permission her role lost since is refused', async () => {

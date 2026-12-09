@@ -13,7 +13,7 @@
   "editor": {
     "bodyField": "Isi",
     "titleField": "Judul",
-    "titleRequired": "Judul belum diisi"
+    "titleRequired": "Isi judul terlebih dahulu."
   },
   "filter": {
     "showArchived": "Tampilkan arsip",

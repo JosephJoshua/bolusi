@@ -242,7 +242,9 @@ export async function runRebuild<DB>(
   let cursor: RebuildCursorState = resumable ?? { version, after: null };
   if (startedFresh) {
     ctx.stats.recordRebuildStart();
-    await ctx.makeStore(ctx.db).writeCursor(moduleId, cursor);
+    // In its own transaction, as each batch: a bare write on the one client connection could land
+    // inside another caller's open transaction and be rolled back with it.
+    await ctx.db.transaction().execute((trx) => ctx.makeStore(trx).writeCursor(moduleId, cursor));
   }
 
   let batches = 0;

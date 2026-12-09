@@ -675,7 +675,9 @@ test('Batas biaya AI: a row opens its limit, and the saved amount is what the ro
   page,
 }) => {
   await open(page, 'ai-limits', 'ready');
-  await expect(page.getByTestId('ai-limits-row-business:')).toContainText('Memakai model hemat');
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText(
+    'Menggunakan model hemat',
+  );
   await page.getByTestId('ai-limits-row-feature:assistant').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'ai-limits-features');
   await page.getByTestId('ai-limits-row-business:').click();

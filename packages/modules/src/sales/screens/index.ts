@@ -7,3 +7,6 @@ export { PriceCategoriesSurface, type PriceCategoriesSurfaceProps } from './Pric
 export { ItemPrices, PriceStep, type ItemPricesProps, type PriceStepProps } from './ItemPrices.js';
 export { SaleSurface, type SaleSurfaceProps } from './Sale.js';
 export { opensSale } from '../sale-access.js';
+export { parseSalesDraft, type SalesDraft } from '../cart-draft.js';
+export type { SaleDraftKeeping } from '../sale.js';
+export { SALES_MODULE_ID } from '../constants.js';
