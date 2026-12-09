@@ -89,6 +89,7 @@ import { AssistantDemo, BerandaDemo } from './assistant-demo.js';
 import { DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
+  demoDeviceAt,
   DEMO_LOGIN,
   DEMO_PIN_ROWS,
   DEMO_REJECTED_OP_ID,
@@ -433,7 +434,10 @@ function AppMode({
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
   const [current, setCurrent] = useState(session);
   const [setupPending, setSetupPending] = useState(setup);
-  const [deviceInfo, setDeviceInfo] = useState(DEMO_DEVICE_INFO);
+  // `?store=warehouse` or `?store=warehouse_only` shows what a Gudang offers.
+  const [deviceInfo, setDeviceInfo] = useState(() =>
+    demoDeviceAt(typeof window === 'undefined' ? '' : window.location.search),
+  );
   const [camera] = useState(() => previewPermission(false));
   const [notifications] = useState(() => previewPermission(true));
   const onSubmitPin = (userId: string): Promise<boolean> => {

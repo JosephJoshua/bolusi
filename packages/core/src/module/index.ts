@@ -53,6 +53,7 @@ export {
   type AnyModuleDefinition,
   type ModuleRegistry,
   type OperationRegistry,
+  worksIn,
 } from './registry.js';
 
 export { createModuleRuntime, type ModuleRuntime, type ModuleRuntimeOptions } from './runtime.js';

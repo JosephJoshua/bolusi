@@ -27,7 +27,7 @@
 // and are likewise called. This file's own contribution is the operation registry (04 §3) and the
 // composition — one module list feeding three registries that previously had no common entry point
 // (CLAUDE.md §2.8).
-import type { SignedOperation } from '@bolusi/schemas';
+import type { SignedOperation, StoreKind } from '@bolusi/schemas';
 
 import {
   assemblePermissionRegistry,
@@ -78,6 +78,15 @@ export interface AnyModuleDefinition<DB> {
   readonly queries?: Readonly<Record<string, AnyQueryDeclaration & { readonly name: string }>>;
   readonly permissions?: Readonly<Record<string, PermissionDeclaration>>;
   readonly refusals?: readonly string[];
+  readonly places?: readonly StoreKind[];
+}
+
+/** Whether `module` works in a store of `kind` (`ModuleManifest.places`): the shell shows it there. */
+export function worksIn(
+  module: { readonly places?: readonly StoreKind[] },
+  kind: StoreKind,
+): boolean {
+  return module.places?.includes(kind) ?? true;
 }
 
 /**

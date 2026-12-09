@@ -67,6 +67,8 @@ import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
 
 export interface AttentionPageProps {
+  /** Whether this store keeps servisan; a Gudang does not, so search names no servisan. */
+  readonly servisan?: boolean;
   readonly now: () => number;
   /** This person's own changes the server refused, still to be looked at. */
   readonly refused: number;
@@ -87,6 +89,7 @@ export function AttentionPage({
   onOpenOrder,
   onOpenSyncStatus,
   onStartClaim,
+  servisan = true,
 }: AttentionPageProps): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
@@ -211,7 +214,9 @@ export function AttentionPage({
           <SearchField
             value={view.text}
             onChange={(text) => setView(changeView(view, { text }))}
-            placeholder={tn('repair.attention.searchHint')}
+            placeholder={tn(
+              servisan ? 'repair.attention.searchHint' : 'repair.attention.searchHintGudang',
+            )}
             label={t('core.action.search')}
             clearLabel={t('core.table.clearSearch')}
             shortcut="/"

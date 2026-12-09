@@ -36,7 +36,8 @@ import {
   opensPay,
   tpay,
 } from '@bolusi/modules/pay/desktop';
-import { keptIntakeDraft, startedByOther } from '@bolusi/modules/repair';
+import { keptIntakeDraft, placesAt, startedByOther } from '@bolusi/modules/repair';
+import type { StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   TableViewProvider,
@@ -147,6 +148,9 @@ type Page =
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
+/** The pages of Servisan, which a Gudang does not have. */
+const SERVISAN_PAGES: ReadonlySet<Page['kind']> = new Set(['board', 'check', 'intake', 'prices']);
+
 /** The screen a toast belongs to: the page, and on the board the servisan open beside it. */
 function toastPlace(page: Page, ticketId: string | null): string {
   return page.kind === 'board' ? `board:${ticketId ?? ''}` : page.kind;
@@ -198,6 +202,8 @@ export interface CounterPerson {
 
 interface CounterProps {
   readonly storeName: string;
+  /** A shop, or a Gudang: a Gudang has no Servisan, and a pure one no Kas drawer. */
+  readonly storeKind: StoreKind;
   readonly person: CounterPerson;
   /** A colleague's name, for who counted the drawer; null for someone this PC does not know. */
   readonly nameOf: (userId: string) => string | null;
@@ -239,6 +245,7 @@ export function Counter(props: CounterProps): React.JSX.Element {
 
 function CounterPages({
   storeName,
+  storeKind,
   person,
   nameOf,
   menuHeader,
@@ -260,16 +267,29 @@ function CounterPages({
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
   const showsAttention = opensAttention(repair);
+  // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
+  const places = placesAt(storeKind);
+  const showsRepair = places.servisan;
+  const inventory = repair.inventory;
+  const showsParts = inventory !== undefined && opensParts(inventory);
+  // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
+  const firstPlace: Page = showsRepair
+    ? { kind: 'board' }
+    : showsParts
+      ? { kind: 'parts' }
+      : { kind: 'settings' };
   // Owners start on Beranda, as on the phone; everyone else where work waits.
   const home: Page =
     assistant !== undefined && landsOnBeranda(repair)
       ? { kind: 'beranda' }
       : showsAttention
         ? { kind: 'attention' }
-        : { kind: 'board' };
-  const [page, setPage] = useState<Page>(() =>
-    setupPending ? { kind: 'setup' } : ownDraft ? { kind: 'intake' } : home,
+        : firstPlace;
+  const [chosen, setPage] = useState<Page>(() =>
+    setupPending ? { kind: 'setup' } : ownDraft && showsRepair ? { kind: 'intake' } : home,
   );
+  // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
+  const page: Page = showsRepair || !SERVISAN_PAGES.has(chosen.kind) ? chosen : firstPlace;
   // The intake belongs to the PC; it names who started it the first time it is kept.
   const { userId: personId, name: personName } = person;
   const keepDraft = useCallback(
@@ -310,11 +330,9 @@ function CounterPages({
   // The ledger as Kas and the payment settings read it: repair's money port, live on its feed.
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
-  const inventory = repair.inventory;
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
-  const showsParts = inventory !== undefined && opensParts(inventory);
   const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
     sortable: PART_SORTABLE,
   });
@@ -337,7 +355,7 @@ function CounterPages({
   // Daftar harga sits under Servisan beside the board, for everyone who reads servisan.
   const repairTrail = [{ key: 'repair', label: tn('repair.board.title') }];
   // Kas is for whoever counts the drawer or reads the store's money, as on the phone.
-  const showsKas = opensKas(money);
+  const showsKas = places.counter && opensKas(money);
   // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
   const showsPay = pay !== null && opensPay(pay);
@@ -371,7 +389,7 @@ function CounterPages({
   }, [setupPending]);
   const finishSetup = (): void => {
     onSetupDone?.();
-    setPage(ownDraft ? { kind: 'intake' } : home);
+    setPage(ownDraft && showsRepair ? { kind: 'intake' } : home);
   };
   // A count on Perlu dicek opens the page where it is worked off, narrowed to it.
   const openFromAttention = (list: AttentionCount): void => {
@@ -462,6 +480,34 @@ function CounterPages({
     leaveGuard.current = guard;
   }, []);
 
+  const settingsSection = page.kind === 'settings' ? page.section : undefined;
+  const settingsPage = (
+    <SettingsPage
+      key={`${settingsSection ?? 'settings'}.${settingsVisit}`}
+      person={person}
+      access={settings}
+      places={places}
+      initialPage={settingsSection}
+      onOpenSetup={() => setPage({ kind: 'setup' })}
+      onRegisterLeaveGuard={registerLeaveGuard}
+    />
+  );
+  const partsPage =
+    showsParts && inventory !== undefined ? (
+      <InventoryRuntimeProvider runtime={inventory}>
+        <SalesRuntimeProvider runtime={sales}>
+          <PartsSection
+            view={partsList}
+            onViewChange={setPartsList}
+            onRegisterLeaveGuard={registerLeaveGuard}
+            place={
+              itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
+            }
+          />
+        </SalesRuntimeProvider>
+      </InventoryRuntimeProvider>
+    ) : null;
+
   const shell = (
     <AppShell
       testId="desktop.shell"
@@ -520,37 +566,42 @@ function CounterPages({
                   },
                 ]
               : []),
-            {
-              key: 'repairPlace',
-              label: tn('repair.board.title'),
-              items: [
-                {
-                  key: 'repair',
-                  label: tn('repair.board.title'),
-                  icon: Wrench,
-                  active:
-                    page.kind === 'board' ||
-                    page.kind === 'check' ||
-                    page.kind === 'intake' ||
-                    (page.kind === 'attention' && !showsAttention) ||
-                    (page.kind === 'kas' && !showsKas) ||
-                    (page.kind === 'pay' && !showsPay) ||
-                    (page.kind === 'parts' && !showsParts) ||
-                    (page.kind === 'purchasing' && !showsPurchasing) ||
-                    (page.kind === 'transfers' && !showsTransfers) ||
-                    (page.kind === 'priceCheck' && !showsPriceCheck) ||
-                    (page.kind === 'opname' && !showsOpname),
-                  onSelect: () => go({ kind: 'board' }),
-                },
-                {
-                  key: 'prices',
-                  label: tn('repair.prices.title'),
-                  icon: Tags,
-                  active: page.kind === 'prices',
-                  onSelect: () => go({ kind: 'prices' }),
-                },
-              ],
-            },
+            // Servisan, with its price list: a shop's alone.
+            ...(showsRepair
+              ? [
+                  {
+                    key: 'repairPlace',
+                    label: tn('repair.board.title'),
+                    items: [
+                      {
+                        key: 'repair',
+                        label: tn('repair.board.title'),
+                        icon: Wrench,
+                        active:
+                          page.kind === 'board' ||
+                          page.kind === 'check' ||
+                          page.kind === 'intake' ||
+                          (page.kind === 'attention' && !showsAttention) ||
+                          (page.kind === 'kas' && !showsKas) ||
+                          (page.kind === 'pay' && !showsPay) ||
+                          (page.kind === 'parts' && !showsParts) ||
+                          (page.kind === 'purchasing' && !showsPurchasing) ||
+                          (page.kind === 'transfers' && !showsTransfers) ||
+                          (page.kind === 'priceCheck' && !showsPriceCheck) ||
+                          (page.kind === 'opname' && !showsOpname),
+                        onSelect: () => go({ kind: 'board' }),
+                      },
+                      {
+                        key: 'prices',
+                        label: tn('repair.prices.title'),
+                        icon: Tags,
+                        active: page.kind === 'prices',
+                        onSelect: () => go({ kind: 'prices' }),
+                      },
+                    ],
+                  },
+                ]
+              : []),
             // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon.
             ...(showsKas && showsPay
               ? [
@@ -738,27 +789,9 @@ function CounterPages({
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
         />
       ) : page.kind === 'settings' ? (
-        <SettingsPage
-          key={`${page.section ?? 'settings'}.${settingsVisit}`}
-          person={person}
-          access={settings}
-          initialPage={page.section}
-          onOpenSetup={() => setPage({ kind: 'setup' })}
-          onRegisterLeaveGuard={registerLeaveGuard}
-        />
-      ) : page.kind === 'parts' && showsParts && inventory !== undefined ? (
-        <InventoryRuntimeProvider runtime={inventory}>
-          <SalesRuntimeProvider runtime={sales}>
-            <PartsSection
-              view={partsList}
-              onViewChange={setPartsList}
-              onRegisterLeaveGuard={registerLeaveGuard}
-              place={
-                itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
-              }
-            />
-          </SalesRuntimeProvider>
-        </InventoryRuntimeProvider>
+        settingsPage
+      ) : page.kind === 'parts' && showsParts ? (
+        partsPage
       ) : page.kind === 'priceCheck' &&
         showsPriceCheck &&
         inventory !== undefined &&
@@ -805,6 +838,7 @@ function CounterPages({
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
+          servisan={showsRepair}
           now={Date.now}
           refused={refused}
           onOpenList={openFromAttention}
@@ -860,6 +894,9 @@ function CounterPages({
           }}
           onCancel={() => setPage({ kind: 'board' })}
         />
+      ) : !showsRepair ? (
+        // At a Gudang, a page this person may not open shows their first place instead.
+        (partsPage ?? settingsPage)
       ) : (
         <RepairBoardPage
           selectedTicketId={selectedTicketId}

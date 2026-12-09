@@ -87,6 +87,8 @@ export const ICON_GLYPHS = Object.freeze({
   list: 'format-list-bulleted',
   /** Settings: a money setting (cancel fees). */
   money: 'cash',
+  /** Gaji: staff pay and kasbon, on its own where a pure Gudang keeps no drawer. */
+  pay: 'hand-coin-outline',
   /** Settings: the store's payment methods (QRIS, EDC, bank accounts). */
   paymentMethods: 'credit-card-outline',
   /** Settings: printed slips (header, terms, paper). */

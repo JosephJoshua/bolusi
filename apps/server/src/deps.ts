@@ -21,6 +21,7 @@ import {
   type ReadScopeRegistry,
 } from '@bolusi/core';
 import { ALL_MODULES, SERVER_FOLLOW_UPS } from '@bolusi/modules';
+import type { StoreKind } from '@bolusi/schemas';
 import type { Context } from 'hono';
 
 import { dbAuthDirectory, type AuthDirectory } from './auth/directory.js';
@@ -133,9 +134,11 @@ const serverModuleRegistry: ModuleRegistry<DB> = registerModules(SERVER_MODULES)
  *  `registerModules` before reaching here (04 §1). */
 function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
   const byType = new Map<string, OperationDeclaration<DB>>();
+  const placesByType = new Map<string, readonly StoreKind[]>();
   for (const module of registry.modules) {
     for (const [type, declaration] of Object.entries(module.operations)) {
       byType.set(type, declaration);
+      if (module.places !== undefined) placesByType.set(type, module.places);
     }
   }
   return {
@@ -162,6 +165,10 @@ function deriveOpRegistry(registry: ModuleRegistry<DB>): OpRegistry {
 
     unitOf(type) {
       return byType.get(type)?.unit;
+    },
+
+    placesOf(type) {
+      return placesByType.get(type);
     },
 
     checkRule: (op, ctx) => registry.checkOpRule(op, ctx),

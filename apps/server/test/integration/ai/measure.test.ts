@@ -215,6 +215,44 @@ test('servisan are counted by store day, in the stores the person may read', asy
   expect(refused.status).toBe(403);
 });
 
+test('a Gudang keeps no servisan: its stock is counted, servisan figures leave it out', async () => {
+  const { p, storeA, storeB, device } = await setup();
+  await h.idb.db
+    .updateTable('stores')
+    .set({ kind: 'warehouse' })
+    .where('id', '=', storeB)
+    .execute();
+  await ticket(p.tenantId, storeA, p.ownerUserId, NOV30);
+
+  const servisan = await measure(device.token, p.ownerUserId, {
+    measure: 'repair.received',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'store',
+  });
+  expect(servisan.body.stores.map((store) => store.name)).toStrictEqual(['Sorong Kota']);
+  // Asked for the Gudang alone, there is nothing to count rather than a zero.
+  const atGudang = await measure(device.token, p.ownerUserId, {
+    measure: 'repair.received',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'total',
+    storeIds: [storeB],
+  });
+  expect(atGudang.body).toMatchObject({ stores: [], total: 0 });
+
+  const payments = await measure(device.token, p.ownerUserId, {
+    measure: 'money.payments',
+    from: '2026-11-30',
+    to: '2026-11-30',
+    by: 'store',
+  });
+  expect(payments.body.stores.map((store) => store.name).sort()).toStrictEqual([
+    'Sentani',
+    'Sorong Kota',
+  ]);
+});
+
 test('payments add up without voided ones; the counter may not ask', async () => {
   const { p, storeA, device, manager, cashier } = await setup();
   await payment(p.tenantId, storeA, cashier, NOV30, 150_000);
