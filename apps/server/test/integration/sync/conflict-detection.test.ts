@@ -64,6 +64,7 @@ import {
   testEntityTypeOf,
   testOtherStoreOf,
   testUnitOf,
+  testPlacesOf,
   testCheckRule,
   testPermissionOf,
   type OplogTestDb,
@@ -169,6 +170,7 @@ const suiteRegistry: OpRegistry = {
   ),
   otherStoreOf: testOtherStoreOf,
   unitOf: testUnitOf,
+  placesOf: testPlacesOf,
   entityTypeOf: testEntityTypeOf((type) =>
     [
       NOTE_CREATED,

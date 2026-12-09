@@ -67,7 +67,9 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
   await writeMeta(
     db,
     STORES_META_KEY,
-    JSON.stringify(bundle.stores ?? [{ id: bundle.store.id, name: bundle.store.name }]),
+    JSON.stringify(
+      bundle.stores ?? [{ id: bundle.store.id, name: bundle.store.name, kind: bundle.store.kind }],
+    ),
   );
 
   // The tenant's idle-lock timeout (api/02-auth §6.4) rides every bundle exactly as the display

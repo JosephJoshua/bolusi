@@ -16,6 +16,7 @@ import { sha256Hex } from '../crypto/index.js';
 import {
   clampIdleLock,
   IDLE_LOCK_DEFAULT,
+  StoreKindSchema,
   type DeviceBundle,
   type PinVerifier,
 } from '@bolusi/schemas';
@@ -78,13 +79,13 @@ export async function buildBundle(
     .executeTakeFirstOrThrow();
   const store = await db
     .selectFrom('stores')
-    .select(['id', 'name'])
+    .select(['id', 'name', 'kind'])
     .where('id', '=', storeId)
     .executeTakeFirstOrThrow();
 
   const stores = await db
     .selectFrom('stores')
-    .select(['id', 'name'])
+    .select(['id', 'name', 'kind'])
     .where('tenantId', '=', tenantId)
     .orderBy('id')
     .execute();
@@ -191,8 +192,12 @@ export async function buildBundle(
 
   return {
     tenant: { id: tenant.id, name: tenant.name },
-    store: { id: store.id, name: store.name },
-    stores: stores.map((row) => ({ id: row.id, name: row.name })),
+    store: { id: store.id, name: store.name, kind: StoreKindSchema.parse(store.kind) },
+    stores: stores.map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: StoreKindSchema.parse(row.kind),
+    })),
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
     // Only on a personal device: an older app parses the bundle strictly and knows no such key, and
     // a shared device's bundle (and so its etag) stays as it was.

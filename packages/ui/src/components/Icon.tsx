@@ -87,6 +87,8 @@ export const ICON_GLYPHS = Object.freeze({
   list: 'format-list-bulleted',
   /** Settings: a money setting (cancel fees). */
   money: 'cash',
+  /** Gaji: staff pay and kasbon, on its own where a pure Gudang keeps no drawer. */
+  pay: 'hand-coin-outline',
   /** Settings: the store's payment methods (QRIS, EDC, bank accounts). */
   paymentMethods: 'credit-card-outline',
   /** Settings: printed slips (header, terms, paper). */
@@ -185,6 +187,8 @@ export const ICON_GLYPHS = Object.freeze({
   stopSending: 'stop',
   /** Tanya AI: today's summary of the stores. */
   summary: 'text-box-check-outline',
+  /** Lists: "Unduh Excel", the list as a spreadsheet file (owners). */
+  download: 'file-download-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

@@ -5,7 +5,12 @@ import { describe, expect, test } from 'vitest';
 import { INVENTORY_PERMISSION, opensParts, opensTransfers } from '../src/inventory/index.js';
 import { MONEY_PERMISSION, managesPaymentMethods, opensKas } from '../src/money/index.js';
 import { PURCHASING_PERMISSION, opensPurchasing } from '../src/purchasing/index.js';
-import { REPAIR_PERMISSION, repairAbilities, repairSettingsAccess } from '../src/repair/index.js';
+import {
+  placesAt,
+  REPAIR_PERMISSION,
+  repairAbilities,
+  repairSettingsAccess,
+} from '../src/repair/index.js';
 
 const holding = (...granted: string[]) => ({
   hasPermission: (id: string) => granted.includes(id),
@@ -44,9 +49,23 @@ describe('places', () => {
   test('repair settings pages follow their permissions', () => {
     const access = repairSettingsAccess(
       repairAbilities(holding(REPAIR_PERMISSION.hideIntakeOptions).hasPermission),
+      placesAt('store'),
     );
     expect(access).toEqual({
       intakeOptions: true,
+      cancelFees: false,
+      uncollected: false,
+      printSettings: false,
+    });
+  });
+
+  test('a Gudang offers no servisan, its settings or, when pure, a drawer', () => {
+    expect(placesAt('store')).toEqual({ servisan: true, counter: true });
+    expect(placesAt('warehouse')).toEqual({ servisan: false, counter: true });
+    expect(placesAt('warehouse_only')).toEqual({ servisan: false, counter: false });
+    const everything = repairAbilities(() => true);
+    expect(repairSettingsAccess(everything, placesAt('warehouse'))).toEqual({
+      intakeOptions: false,
       cancelFees: false,
       uncollected: false,
       printSettings: false,

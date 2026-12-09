@@ -14,7 +14,11 @@ import type { InventoryRuntime } from '@bolusi/modules/inventory/desktop';
 import type { PurchasingRuntime } from '@bolusi/modules/purchasing/desktop';
 import { createDrawerChoice } from '@bolusi/modules/money';
 import { catalogModelSearch } from '@bolusi/modules/repair';
-import type { RepairPrinting, RepairRuntime } from '@bolusi/modules/repair/desktop';
+import {
+  saveAsDownload,
+  type RepairPrinting,
+  type RepairRuntime,
+} from '@bolusi/modules/repair/desktop';
 import type { CapturedMedia, CaptureRequest } from '@bolusi/modules/screen-kit';
 
 import type {
@@ -285,6 +289,7 @@ export function createCoreRepairRuntime(deps: {
         playableVideo(await call<CoreVideoLoad>('media.loadVideo', ref)),
       ),
     printing,
+    saveFile: saveAsDownload,
     diagnostics: consoleDiagnostics,
   };
   return runtime;

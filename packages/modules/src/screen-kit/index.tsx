@@ -97,6 +97,24 @@ export {
   type SearchWordsPort,
 } from './shop-words.js';
 export { useListFilterStep, type OnFilterStep } from './filter-step.js';
+export {
+  listDownload,
+  readEveryPage,
+  sheetFileName,
+  writeSheet,
+  XLSX_MIME,
+  type ListDownload,
+  type Sheet,
+  type SheetColumn,
+} from './sheet.js';
+export {
+  DownloadProvider,
+  downloadsFor,
+  useListDownload,
+  type ListDownloader,
+  type SaveFile,
+  type SavedFile,
+} from './download.js';
 export { useAsk, type AskState } from './ask.js';
 export {
   useChat,

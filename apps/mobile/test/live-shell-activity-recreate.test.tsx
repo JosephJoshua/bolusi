@@ -69,6 +69,7 @@ function rootProps(boot: RootProps['boot']): RootProps {
         deviceId: app.deviceId ?? '',
         deviceName: 'Konter Depan',
         storeName: 'Servis Ponsel Maju',
+        storeKind: 'store',
         tenantName: 'Maju Group',
         platform: 'android',
         appVersion: '0.0.0-test',

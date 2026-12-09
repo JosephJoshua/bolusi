@@ -17,6 +17,7 @@ import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/module
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
 import type { CapturedMedia } from '@bolusi/modules/screen-kit';
+import { StoreKindSchema, type StoreKind } from '@bolusi/schemas';
 import { SIGNATURE_PX, type DrawnSignature } from '@bolusi/ui-web';
 
 import type { ApprovalPinPort, ConfirmingOwner } from './approval-pin.js';
@@ -25,6 +26,18 @@ import { desktopPrinting } from './print.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 export const DEMO_STORE_NAME = 'Toko Sorong Kota';
+
+/**
+ * The demo's store: a shop, or a Gudang when the page is opened with `?store=warehouse` or
+ * `?store=warehouse_only`, to see what a Gudang offers.
+ */
+export const DEMO_STORE: { readonly name: string; readonly kind: StoreKind } = (() => {
+  const asked = StoreKindSchema.safeParse(
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('store'),
+  );
+  const kind = asked.success ? asked.data : 'store';
+  return { name: kind === 'store' ? DEMO_STORE_NAME : 'Gudang Jakarta', kind };
+})();
 
 export interface DemoPerson {
   readonly role: DemoRepairRole;

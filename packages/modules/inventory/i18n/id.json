@@ -860,6 +860,23 @@
     "empty": "Isi modal per pcs terlebih dahulu.",
     "done": "Modal awal disimpan."
   },
+  "sheet": {
+    "name": "Nama",
+    "rusak": "Rusak",
+    "archived": "Diarsipkan",
+    "yes": "Ya",
+    "lines": "Jenis barang",
+    "sentQty": "Jumlah dikirim",
+    "arrivedQty": "Jumlah sampai",
+    "missingQty": "Belum sampai",
+    "sentBy": "Dikirim oleh",
+    "startedAt": "Dimulai",
+    "startedBy": "Dimulai oleh",
+    "partCount": "Jumlah barang",
+    "place": "Tempat",
+    "countedAt": "Waktu hitung",
+    "code": "Kode"
+  },
   "olsera": {
     "open": "Impor dari Olsera",
     "title": "Impor dari Olsera",

@@ -51,7 +51,9 @@ import {
 import { RETURN_COLUMNS, type ReturnColumn, type ReturnRow } from '../returns/queries.js';
 import { dayStart } from '../../money/kas.js';
 import { BILL_FILTER_EMPTY, BILL_LIST_FILTERS, BILL_VIEW_LABEL } from '../payments/pay-form.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from '../runtime.js';
+import { billSheet, orderSheet, returnSheet } from '../sheets.js';
+import { listDownload, readEveryPage, type PageWindow } from '../../screen-kit/sheet.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
 import { OrderDialog, SuppliersDialog } from './dialogs.js';
 import { OrderPane } from './OrderPane.js';
@@ -84,7 +86,6 @@ function queryInput<C extends string>(view: TableView<Facets>) {
     // The headers only offer the query's own columns, and a remembered sort is checked against them.
     sort: view.sort as ColumnSort<C> | null,
     supplierIds: [...view.facets.suppliers],
-    ...pageWindow(view),
     from: from ?? null,
     before: before ?? null,
   };
@@ -152,16 +153,43 @@ export function OrdersPage({
   const setView = bills ? setBillsView : returns ? setReturnsView : setOrdersView;
   const tab = filter === 'done' ? 'done' : 'open';
   const orderScope = JSON.stringify([tab, ordersView]);
+  // Each list's read, for a page or (Unduh Excel) for every page.
+  const readOrders = (rt: PurchasingRuntime, window: PageWindow) => {
+    const { from, before, ...input } = queryInput<OrderColumn>(ordersView);
+    return rt.query('listOrders', {
+      ...input,
+      ...window,
+      filter: tab,
+      stages: [...ordersView.facets.stages],
+      orderedFrom: from,
+      orderedBefore: before,
+    });
+  };
+  const readBills = (rt: PurchasingRuntime, window: PageWindow) => {
+    const { from, before, ...input } = queryInput<BillColumn>(billsView);
+    return rt.query('listBills', {
+      ...input,
+      ...window,
+      filter: billFilter,
+      today,
+      orderId: null,
+      billedFrom: from,
+      billedBefore: before,
+    });
+  };
+  const readReturns = (rt: PurchasingRuntime, window: PageWindow) => {
+    const { from, before, ...input } = queryInput<ReturnColumn>(returnsView);
+    return rt.query('listReturns', {
+      ...input,
+      ...window,
+      filter: 'all',
+      sentFrom: from,
+      sentBefore: before,
+    });
+  };
   const query = usePurchasingQuery(
     async (rt) => {
-      const { from, before, ...input } = queryInput<OrderColumn>(ordersView);
-      const page = await rt.query('listOrders', {
-        ...input,
-        filter: tab,
-        stages: [...ordersView.facets.stages],
-        orderedFrom: from,
-        orderedBefore: before,
-      });
+      const page = await readOrders(rt, pageWindow(ordersView));
       return { scope: orderScope, rows: page.rows, total: page.total };
     },
     `desk.orders:${orderScope}:${String(reloadNonce)}`,
@@ -170,15 +198,7 @@ export function OrdersPage({
   const billQuery = usePurchasingQuery(
     async (rt) => {
       if (!bills) return { scope: billScope, rows: [] as readonly BillRow[], total: 0 };
-      const { from, before, ...input } = queryInput<BillColumn>(billsView);
-      const page = await rt.query('listBills', {
-        ...input,
-        filter: billFilter,
-        today,
-        orderId: null,
-        billedFrom: from,
-        billedBefore: before,
-      });
+      const page = await readBills(rt, pageWindow(billsView));
       return { scope: billScope, rows: page.rows, total: page.total };
     },
     `desk.bills:${billScope}:${String(reloadNonce)}`,
@@ -188,13 +208,7 @@ export function OrdersPage({
   const returnQuery = usePurchasingQuery(
     async (rt) => {
       if (!returns) return { scope: returnScope, rows: [] as readonly ReturnRow[], total: 0 };
-      const { from, before, ...input } = queryInput<ReturnColumn>(returnsView);
-      const page = await rt.query('listReturns', {
-        ...input,
-        filter: 'all',
-        sentFrom: from,
-        sentBefore: before,
-      });
+      const page = await readReturns(rt, pageWindow(returnsView));
       return { scope: returnScope, rows: page.rows, total: page.total };
     },
     `desk.returns:${returnScope}:${String(reloadNonce)}`,
@@ -426,6 +440,9 @@ export function OrdersPage({
                 getRowId={(row) => row.id}
                 filters={facetFilters}
                 filtered={facetCount(returnsView.facets) > 0}
+                download={listDownload(returnSheet(tp('purchasing.view.returns')), () =>
+                  readEveryPage(async (w) => (await readReturns(runtime, w)).rows),
+                )}
                 onResetFilters={() =>
                   setReturnsView(changeView(returnsView, { facets: NO_FACETS }))
                 }
@@ -470,6 +487,13 @@ export function OrdersPage({
                 getRowId={(row) => row.id}
                 filters={facetFilters}
                 filtered={facetCount(billsView.facets) > 0}
+                download={listDownload(
+                  billSheet(
+                    `${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_LABEL[billFilter])}`,
+                    today,
+                  ),
+                  () => readEveryPage(async (w) => (await readBills(runtime, w)).rows),
+                )}
                 onResetFilters={() => setBillsView(changeView(billsView, { facets: NO_FACETS }))}
                 selectedId={selectedId}
                 onSelect={(row) => open(row.id)}
@@ -494,6 +518,12 @@ export function OrdersPage({
                 getRowId={(row) => row.id}
                 filters={facetFilters}
                 filtered={facetCount(ordersView.facets) > 0}
+                download={listDownload(
+                  orderSheet(
+                    `${tp('purchasing.list.title')} - ${tp(tab === 'open' ? 'purchasing.list.open' : 'purchasing.list.done')}`,
+                  ),
+                  () => readEveryPage(async (w) => (await readOrders(runtime, w)).rows),
+                )}
                 onResetFilters={() => setOrdersView(changeView(ordersView, { facets: NO_FACETS }))}
                 selectedId={selectedId}
                 onSelect={(row) => open(row.id)}

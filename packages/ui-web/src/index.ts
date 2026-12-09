@@ -75,6 +75,7 @@ export {
   FilterPopover,
   FilterToggle,
   OptionsFilter,
+  ToolbarAction,
   type ColumnChoice,
   type DayRangePreset,
   type DayRangeValue,

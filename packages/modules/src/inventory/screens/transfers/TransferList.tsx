@@ -19,7 +19,9 @@ import {
 import type { PlaceHeader, ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { RecordRow } from '../../../screen-kit/screens/record-row.js';
 import { useShopSynonyms } from '../../../screen-kit/shop-words.js';
-import { tableView, viewRows } from '../../../screen-kit/table-view.js';
+import { everyRow, tableView, viewRows, type RowsHow } from '../../../screen-kit/table-view.js';
+import { listDownload, type ListDownload } from '../../../screen-kit/sheet.js';
+import { transferSheet } from '../../sheets.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
@@ -73,23 +75,38 @@ export function TransferList({
   );
   const { limit, more } = useRowsShown(`${filter}:${text}:${JSON.stringify(picked)}`);
   const all = query.status === 'ready' ? query.data : null;
-  const shown = useMemo(() => {
-    if (all === null) return null;
+  const how = useMemo((): RowsHow<TransferRow, typeof picked> => {
     const directions = picked['directions'] ?? [];
     const others = picked['stores'] ?? [];
-    return viewRows(
-      all,
-      tableView(picked, { text, pageSize: limit }),
-      {
-        ...transferSearch(stores),
-        matches: (row) =>
-          (directions.length === 0 || directions.includes(row.direction)) &&
-          (others.length === 0 || others.includes(otherStoreId(row))),
-        value: (row) => row.sentAt,
-      },
-      synonyms,
-    );
-  }, [all, picked, text, limit, stores, synonyms]);
+    return {
+      ...transferSearch(stores),
+      matches: (row) =>
+        (directions.length === 0 || directions.includes(row.direction)) &&
+        (others.length === 0 || others.includes(otherStoreId(row))),
+      value: (row) => row.sentAt,
+    };
+  }, [picked, stores]);
+  const shown = useMemo(
+    () =>
+      all === null
+        ? null
+        : viewRows(all, tableView(picked, { text, pageSize: limit }), how, synonyms),
+    [all, picked, text, limit, how, synonyms],
+  );
+  // "Unduh Excel": every transfer the search and filters let through.
+  const download: ListDownload | null =
+    all === null
+      ? null
+      : listDownload(
+          transferSheet(
+            `${place.title} · ${ti(filter === 'open' ? 'inventory.transfer.list.open' : 'inventory.transfer.list.all')}`,
+            stores,
+          ),
+          () =>
+            Promise.resolve(
+              viewRows(all, everyRow(tableView(picked, { text })), how, synonyms).rows,
+            ),
+        );
 
   const listState = useMemo((): ListState<TransferRow> => {
     switch (query.status) {
@@ -218,6 +235,8 @@ export function TransferList({
             testID: `${testID}.filterOpen`,
           },
         ]}
+        download={download}
+        narrowed={text.trim() !== '' || pickedCount(picked) > 0}
         testID={testID}
       />
       <View style={styles.chips}>

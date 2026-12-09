@@ -377,6 +377,7 @@ function Preview({
           </p>
         }
         onHiddenChange={setHidden}
+        download={null}
         label={ti('inventory.olsera.title')}
         testId={`${testId}.table`}
       />

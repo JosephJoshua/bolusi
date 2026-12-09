@@ -321,6 +321,9 @@ function Preview({
           placeholder={ti('inventory.list.searchShort')}
           clearLabel={ti('inventory.list.clearSearch')}
           actions={[]}
+          // The file being read is the owner's own; there is nothing here to download.
+          download={null}
+          narrowed={text.trim() !== ''}
           testID={`${testID}.search`}
         />
         {page.total === 0 ? (

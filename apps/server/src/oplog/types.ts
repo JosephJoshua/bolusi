@@ -8,7 +8,7 @@ import type {
   ProjectionRegistry,
 } from '@bolusi/core';
 import type { DB, ForTenant, TenantDb } from '@bolusi/db-server';
-import type { RejectionCode, SignedOperation } from '@bolusi/schemas';
+import type { RejectionCode, SignedOperation, StoreKind } from '@bolusi/schemas';
 
 import type { DetectConflictsResult, SurfacedConflict } from '../sync/conflict-detection.js';
 
@@ -61,6 +61,11 @@ export interface OpRegistry {
    * read from its already validated payload; null when the type reaches only its own store.
    */
   otherStoreOf(type: string, payload: unknown): string | null;
+  /**
+   * The kinds of store an op of this type may be written in (`ModuleManifest.places`); undefined
+   * when its module works in every kind, or no module declares the type.
+   */
+  placesOf(type: string): readonly StoreKind[] | undefined;
   /** The unit ops of this type are accepted in (`OperationDeclaration.unit`), if any. */
   unitOf(type: string): OperationUnit | undefined;
   /**

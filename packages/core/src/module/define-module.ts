@@ -11,6 +11,8 @@
 // declaration. Cross-module facts (duplicate permission ids, duplicate op types across modules,
 // a `permission` that resolves to nothing) belong to assembly, where the other modules are in
 // scope: `module/registry.ts` + `authz/registry.ts` (02 §3.2 rules 1–4).
+import type { StoreKind } from '@bolusi/schemas';
+
 import type { PermissionDeclaration } from '../authz/registry.js';
 import type {
   OperationConcerns,
@@ -294,6 +296,11 @@ export interface ModuleManifest<DB> {
    * `<id>.refusal.<reason>`. Required once any operation declares a rule.
    */
   readonly refusals?: readonly string[];
+  /**
+   * The kinds of store this module works in (a Gudang takes no servisan). The server refuses a
+   * store-scoped op of this module written in any other kind of store; every kind when absent.
+   */
+  readonly places?: readonly StoreKind[];
 }
 
 /**

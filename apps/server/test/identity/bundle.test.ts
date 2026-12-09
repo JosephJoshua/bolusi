@@ -251,10 +251,10 @@ test('the bundle names every store of its business, and no other business’s', 
   expect(other.storeIds).toHaveLength(1);
   const device = await seedDevice(h, { tenantId, storeId: s1 });
   const bundle = (await fetchBundle(device.token)) as unknown as {
-    stores: { id: string; name: string }[];
+    stores: { id: string; name: string; kind: string }[];
   };
   expect([...bundle.stores].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-    { id: s1, name: 'Store One' },
-    { id: s2, name: 'Store Two' },
+    { id: s1, name: 'Store One', kind: 'store' },
+    { id: s2, name: 'Store Two', kind: 'store' },
   ]);
 });

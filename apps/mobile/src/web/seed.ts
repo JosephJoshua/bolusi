@@ -23,6 +23,7 @@
  * lane.
  */
 import type { PinAttemptRow, SyncState } from '@bolusi/core';
+import { StoreKindSchema } from '@bolusi/schemas';
 import type { NoteRow } from '@bolusi/modules/notes';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 
@@ -98,10 +99,18 @@ export const DEMO_DEVICE_INFO: DeviceInfo = {
   deviceId: 'dev_7Q2K9Z4M',
   deviceName: 'Konter Depan',
   storeName: 'Servis Ponsel Maju',
+  storeKind: 'store',
   tenantName: 'Maju Group',
   platform: 'android',
   appVersion: '0.0.0 (web-approx)',
 };
+
+/** The demo device at the store `?store=` names: a shop unless it names a kind of Gudang. */
+export function demoDeviceAt(search: string): DeviceInfo {
+  const asked = StoreKindSchema.safeParse(new URLSearchParams(search).get('store'));
+  if (!asked.success || asked.data === 'store') return DEMO_DEVICE_INFO;
+  return { ...DEMO_DEVICE_INFO, storeName: 'Gudang Jakarta', storeKind: asked.data };
+}
 
 /** A logged-in owner with two stores to bind — drives the enrollment confirm step. */
 export const DEMO_LOGIN: LoginResult = {

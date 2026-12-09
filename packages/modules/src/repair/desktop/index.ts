@@ -17,6 +17,7 @@ export { PricesPage, type PricesPageProps } from './PricesPage.js';
 export { PrintSettings } from './PrintSettings.js';
 export { DESK_PAPERS, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';
+export { saveAsDownload } from '../../screen-kit/desktop/save-file.js';
 export { deskDocumentPrinter } from '../document-printer.js';
 export {
   STORE_BASIC_KEY,
@@ -35,6 +36,7 @@ export {
   type RepairSettingsProps,
 } from './Settings.js';
 export { landsOnBeranda, opensAttention, repairAbilities, repairSettingsAccess } from '../flows.js';
+export { placesAt, type StorePlaces } from '../places.js';
 export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
 export {

@@ -707,6 +707,32 @@ Designed so a later warehouse is just another place stock moves between.
   had no cost for the part, or the server has no system key, the arrival
   counts as a delivery with no price yet.
 
+## Gudang (2026-12-09)
+
+Agreed with the owner on 2026-12-09.
+
+- **A Gudang is a store of its own kind.** The Jakarta Gudang keeps Barang,
+  Belanja, Kas, sales and staff like a shop, but takes no servisan. A rarer
+  pure Gudang only keeps stock, buys and sends: no sales and no Kas drawer
+  (Gaji stays). The kind is set when the business is set up
+  (`provision-tenant --warehouse-name` / `--warehouse-only-name`).
+- **Built (store kinds):** phone and PC hide Servisan, its price list and its
+  settings at a Gudang, and the drawer at a pure one; people land on Barang.
+  The server refuses a servisan change written at a Gudang, and Tanya AI and
+  Beranda leave Gudangs out of servisan figures. A module that a kind of store
+  does not keep says so in its manifest (`places`).
+- **Agreed, being built:** a store's cost of Gudang goods is the harga kirim
+  (average cost plus a markup % per category, an owner may change a line); only
+  the main owner sees the Gudang's own cost and margin. Each store runs a
+  balance with the Gudang, settled by an owner's "Bayar ke Gudang". Permintaan
+  barang from Hampir habis to the Gudang or another store, which the sender
+  turns into a Kiriman (partly, if need be); nothing moves until it is sent.
+  "Pesan ke supplier" turns the low list into order drafts by each part's last
+  supplier. Kiriman tracking (carrier, resi, boxes, expected arrival; a late one
+  goes to Perlu dicek; parts on the way count against Hampir habis). Barcode
+  labels printed only at the Gudang on one 40×30 mm thermal label printer;
+  factory barcodes scan as they are.
+
 ## Stock opname (2026-11-28)
 
 Agreed with the owner on 2026-11-28. The single-part "Koreksi stok" stays for

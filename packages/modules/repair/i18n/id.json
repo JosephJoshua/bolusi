@@ -1131,6 +1131,7 @@
       "value": "Jumlah"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
+    "searchHintGudang": "Cari permintaan atau peminta",
     "filter": {
       "kind": "Jenis"
     },
@@ -1394,5 +1395,15 @@
     "explain": "Servisan kembali ke {status}.",
     "explainFee": "Tagihan pembatalan {amount} dihapus dan servisan kembali ke {status}.",
     "done": "Servisan dibuka lagi."
+  },
+  "sheet": {
+    "phone": "No. HP",
+    "brand": "Merek",
+    "model": "Model",
+    "color": "Warna",
+    "imei": "IMEI",
+    "complaint": "Keluhan",
+    "cancelFee": "Biaya batal",
+    "note": "Catatan"
   }
 }

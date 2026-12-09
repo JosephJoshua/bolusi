@@ -62,7 +62,7 @@ import type { SettingsAccess } from './settings/access.js';
 import { Counter } from './Counter.js';
 import {
   DEMO_PEOPLE,
-  DEMO_STORE_NAME,
+  DEMO_STORE,
   demoApprovalPinFor,
   demoRuntimeFor,
   demoAiLimitsFor,
@@ -549,6 +549,7 @@ function LiveCounter({
       <RepairRuntimeProvider runtime={runtime}>
         <Counter
           storeName={storeName}
+          storeKind={state.deviceInfo?.storeKind ?? 'store'}
           person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
           nameOf={nameOf}
           menuItems={[
@@ -789,7 +790,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     <RepairRuntimeProvider runtime={runtime}>
       <Counter
         key={person.userId}
-        storeName={DEMO_STORE_NAME}
+        storeName={DEMO_STORE.name}
+        storeKind={DEMO_STORE.kind}
         person={{
           userId: person.userId,
           name: person.name,

@@ -501,6 +501,7 @@ describe('history', () => {
       details: ['B7B-0001', 'QRIS BCA'],
       firstCount: null,
       amount: formatMoney(150_000),
+      signed: 150_000,
       voided: false,
     });
   });

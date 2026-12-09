@@ -860,6 +860,23 @@
     "empty": "Enter the cost per piece first.",
     "done": "Opening cost saved."
   },
+  "sheet": {
+    "name": "Name",
+    "rusak": "Damaged",
+    "archived": "Archived",
+    "yes": "Yes",
+    "lines": "Items",
+    "sentQty": "Qty sent",
+    "arrivedQty": "Qty arrived",
+    "missingQty": "Not arrived",
+    "sentBy": "Sent by",
+    "startedAt": "Started",
+    "startedBy": "Started by",
+    "partCount": "Items",
+    "place": "Place",
+    "countedAt": "Counted at",
+    "code": "Code"
+  },
   "olsera": {
     "open": "Import from Olsera",
     "title": "Import from Olsera",

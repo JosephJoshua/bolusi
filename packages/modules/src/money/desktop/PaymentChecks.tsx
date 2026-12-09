@@ -190,6 +190,8 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
             lockedColumns={['payment', 'answers']}
             getRowId={(row) => row.id}
             filtered={false}
+            // A worklist being checked off; the payments themselves download from Riwayat.
+            download={null}
             onResetFilters={() => setView({ ...view, text: '' })}
             selectedId={selected}
             onSelect={(row) => setSelected(row.id)}

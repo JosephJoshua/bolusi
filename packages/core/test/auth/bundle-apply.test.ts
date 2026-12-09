@@ -16,6 +16,8 @@ import {
   applyBundle,
   buildPinVerifier,
   readStores,
+  readStoreKind,
+  STORE_ID_META_KEY,
   FLOOR_KDF_PARAMS,
   readIdleLockSeconds,
   readMeta,
@@ -172,6 +174,19 @@ describe('applyBundle — the four directory tables (api/02-auth §5.2)', () => 
     ];
     await applyBundle(k, { ...bundle([], { store: stores[0]! }), stores });
     expect(await readStores(k)).toEqual(stores);
+  });
+
+  it('knows what its own store is: a shop until a bundle says it is a Gudang', async () => {
+    const k = await open();
+    await writeMeta(k, STORE_ID_META_KEY, 'store-2');
+    expect(await readStoreKind(k)).toBe('store');
+
+    const stores = [
+      { id: 'store-1', name: 'Toko Jayapura', kind: 'store' as const },
+      { id: 'store-2', name: 'Gudang Jakarta', kind: 'warehouse_only' as const },
+    ];
+    await applyBundle(k, { ...bundle([], { store: stores[1]! }), stores });
+    expect(await readStoreKind(k)).toBe('warehouse_only');
   });
 
   it('persists the tenant`s idleLockSeconds into meta_kv, clamped, refreshing it on a change (§6.4)', async () => {

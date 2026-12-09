@@ -31,9 +31,18 @@ import {
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { ALL_MODULES } from '@bolusi/modules';
+import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
 import { ApiError } from '../errors.js';
+
+/** The kinds of store each module works in, for those that do not work in every kind. */
+const PLACES_BY_MODULE: ReadonlyMap<string, readonly StoreKind[]> = new Map(
+  ALL_MODULES.flatMap((module) =>
+    module.places === undefined ? [] : [[module.id, module.places] as const],
+  ),
+);
 
 /** The stores' clock (WIT, UTC+9): a day is a store day. */
 const STORE_OFFSET_MS = 9 * 3_600_000;
@@ -761,8 +770,21 @@ export async function runMeasure(
   if ((beforeMs - fromMs) / DAY_MS > AI_MEASURE_MAX_DAYS) throw new ApiError('VALIDATION_FAILED');
 
   const allowed = new Set(await readable(def.permission));
-  const storeIds = query.storeIds ?? [...allowed];
-  if (storeIds.some((id) => !allowed.has(id))) throw new ApiError('PERMISSION_DENIED');
+  const asked = query.storeIds ?? [...allowed];
+  if (asked.some((id) => !allowed.has(id))) throw new ApiError('PERMISSION_DENIED');
+  // A figure of a module a kind of store does not keep (servisan at a Gudang) leaves those stores out.
+  const places = PLACES_BY_MODULE.get(def.permission.split('.')[0] ?? '');
+  const storeIds =
+    places === undefined || asked.length === 0
+      ? asked
+      : (
+          await db
+            .selectFrom('stores')
+            .select('id')
+            .where('id', 'in', [...asked])
+            .where('kind', 'in', [...places])
+            .execute()
+        ).map((row) => row.id);
 
   const raw =
     storeIds.length === 0

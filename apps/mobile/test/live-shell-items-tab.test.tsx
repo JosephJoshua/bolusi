@@ -6,7 +6,9 @@
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import type { StoreKind } from '@bolusi/schemas';
 import { STORES_META_KEY, writeMeta } from '@bolusi/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -99,6 +101,7 @@ async function press(target: RenderResult, testID: string): Promise<void> {
 async function signedIn(
   permissions: readonly string[],
   scope: 'store' | 'tenant' = 'store',
+  storeKind: StoreKind = 'store',
 ): Promise<RenderResult> {
   const target = await bootFixture();
   fixture = target;
@@ -112,6 +115,7 @@ async function signedIn(
     JSON.stringify([{ id: target.storeId, name: 'Bolusi Rufei' }, OTHER_STORE]),
   );
   const mounted = await mountRoot(target, {
+    storeKind,
     createRepair: (app, runtime, identity, media, capture) =>
       createSessionRepairRuntime({
         app,
@@ -127,12 +131,39 @@ async function signedIn(
   fireOn(mounted, `switcher-user-${target.userId}`);
   await settle();
   expect(await submitPin(mounted, TEST_PIN)).toBe(true);
-  expect(await waitUntil(() => mounted.query('repair.board.newIntake') !== null)).toBe(true);
+  expect(
+    await waitUntil(
+      () =>
+        mounted.query(storeKind === 'store' ? 'repair.board.newIntake' : 'inventory.list') !== null,
+    ),
+  ).toBe(true);
   return mounted;
 }
 
 const selected = (shown: RenderResult, testID: string): unknown =>
   shown.all(testID)[0]!.props['accessibilityState'];
+
+describe('at a Gudang', () => {
+  test('there is no Servisan: whoever keeps the stock lands on Barang, without a lone tab', async () => {
+    const shown = await signedIn(READS_STOCK, 'store', 'warehouse');
+    expect(shown.query('repair.board.newIntake')).toBeNull();
+    expect(shown.query('shell-tabs')).toBeNull();
+    expect(shown.query('inventory.list')).not.toBeNull();
+  });
+
+  test('Barang sits beside Kas for an owner, and Servisan is not offered', async () => {
+    const shown = await signedIn([...SENDS, MONEY_PERMISSION.read], 'store', 'warehouse');
+    expect(shown.query('shell-tabs.items')).not.toBeNull();
+    expect(shown.query('shell-tabs.kas')).not.toBeNull();
+    expect(shown.query('shell-tabs.repair')).toBeNull();
+  });
+
+  test('a pure Gudang keeps no drawer', async () => {
+    const shown = await signedIn([...SENDS, MONEY_PERMISSION.read], 'store', 'warehouse_only');
+    expect(shown.query('shell-tabs.kas')).toBeNull();
+    expect(shown.query('inventory.list')).not.toBeNull();
+  });
+});
 
 describe('the Barang tab', () => {
   test('is not there for someone who may not read the stock', async () => {

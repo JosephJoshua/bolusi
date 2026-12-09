@@ -65,7 +65,9 @@ import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.j
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
 import { reminderNthLine, reminderStepLine, statusLabel } from '../labels.js';
-import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
+import { ticketSheet } from '../sheets.js';
+import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import type { ReminderStep } from '../reminders.js';
 import {
   NO_FACETS,
@@ -215,6 +217,17 @@ export function RepairBoardPage({
     setRefused([]);
   }, [scope, clearTicks]);
 
+  // Search ranks across every ticket; the filters and sort then apply to its matches.
+  const searchedRows = async (rt: RepairRuntime): Promise<readonly TicketSummaryRow[]> => {
+    const found = (await rt.query('searchTickets', { text: text.trim(), limit: SEARCH_LIMIT }))
+      .rows;
+    return sortRows(
+      found.filter((row) => matchesFacets(row, facets)),
+      sort,
+    );
+  };
+  const listFilter = (userId: string, uncollectedLimit: number, readAt: number, due: BoardDue) =>
+    tableFilter(view, userId, uncollectedBefore(uncollectedLimit, readAt), facets, due);
   const query = useRepairQuery<LoadedBoard>(
     async (rt) => {
       let rows: readonly TicketSummaryRow[];
@@ -232,24 +245,12 @@ export function RepairBoardPage({
       const requests = await readApprovals(rt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
-        // Search ranks across every ticket; the filters, sort and pages then apply to its matches.
-        const found = (await rt.query('searchTickets', { text: text.trim(), limit: SEARCH_LIMIT }))
-          .rows;
-        const kept = sortRows(
-          found.filter((row) => matchesFacets(row, facets)),
-          sort,
-        );
+        const kept = await searchedRows(rt);
         total = kept.length;
         const { offset, limit } = pageWindow(state);
         rows = kept.slice(offset, offset + limit);
       } else {
-        const filter = tableFilter(
-          view,
-          rt.userId,
-          uncollectedBefore(uncollectedLimit, readAt),
-          facets,
-          due,
-        );
+        const filter = listFilter(rt.userId, uncollectedLimit, readAt, due);
         const [list, count] = await Promise.all([
           rt.query('listTickets', {
             filter,
@@ -314,6 +315,30 @@ export function RepairBoardPage({
     `desk.board:${scope}:${String(reloadNonce)}:${String(hour)}`,
   );
   const loaded = query.status === 'ready' ? query.data : null;
+  // Every row the list shows, on all pages, as the last read counted them.
+  const download: ListDownload | null =
+    loaded === null
+      ? null
+      : listDownload(
+          ticketSheet(searching ? null : tn(boardViewLabel(view, { pickup: null }).key)),
+          () => {
+            if (searching) return searchedRows(runtime);
+            const filter = listFilter(
+              runtime.userId,
+              loaded.uncollectedLimit,
+              loaded.readAt,
+              loaded.due,
+            );
+            return readEveryPage(async (window) => {
+              const list = await runtime.query('listTickets', {
+                filter,
+                sort: tableSort(view, sort),
+                ...window,
+              });
+              return list.rows;
+            });
+          },
+        );
   // The last page's rows stay up while the next one reads, so the table does not flash; they
   // cannot be opened meanwhile, and the count waits for the new rows.
   const stale = loaded !== null && loaded.scope !== scope;
@@ -604,6 +629,7 @@ export function RepairBoardPage({
               getRowId={(row) => row.id}
               filters={facetFilters}
               filtered={facetCount(facets) > 0}
+              download={download}
               onResetFilters={() => update({ facets: NO_FACETS })}
               selectedId={selectedTicketId}
               onSelect={(row) => onSelectTicket(row.id)}

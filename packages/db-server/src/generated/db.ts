@@ -1319,6 +1319,7 @@ export interface SearchWords {
 export interface Stores {
   createdAt: Int8;
   id: string;
+  kind: Generated<string>;
   name: string;
   tenantId: string;
 }

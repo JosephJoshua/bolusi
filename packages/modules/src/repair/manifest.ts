@@ -147,6 +147,8 @@ export const repairModuleManifest = {
 
   operations: repairOperations,
   refusals: REPAIR_REFUSALS.reasons,
+  // A Gudang takes no servisan.
+  places: ['store'],
 
   // DDL lives in the client and server migrations, as for notes.
   projections: {

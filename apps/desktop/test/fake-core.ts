@@ -149,6 +149,7 @@ export function ready(over: Partial<CoreState> = {}): CoreState {
       deviceId: 'd-1',
       deviceName: 'PC Kasir',
       storeName: 'Toko Sorong Kota',
+      storeKind: 'store',
       tenantName: 'Bolusi',
       platform: 'windows',
       appVersion: '0.1.0',

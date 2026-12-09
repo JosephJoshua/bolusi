@@ -24,6 +24,7 @@ import {
   readDeviceId,
   readMeta,
   type StaffAdminPort,
+  readStoreKind,
   STORE_NAME_META_KEY,
   TENANT_NAME_META_KEY,
   writeMeta,
@@ -101,21 +102,24 @@ export async function readDeviceInfo(
       deviceId: '',
       deviceName: '',
       storeName: '',
+      storeKind: 'store',
       tenantName: '',
       platform: ctx.platform,
       appVersion: ctx.appVersion,
     };
   }
 
-  const [deviceName, storeName, tenantName] = await Promise.all([
+  const [deviceName, storeName, storeKind, tenantName] = await Promise.all([
     readMeta(app.db.db, DEVICE_NAME_META_KEY),
     readMeta(app.db.db, STORE_NAME_META_KEY),
+    readStoreKind(app.db.db),
     readMeta(app.db.db, TENANT_NAME_META_KEY),
   ]);
   return {
     deviceId,
     deviceName: deviceName ?? '',
     storeName: storeName ?? '',
+    storeKind,
     tenantName: tenantName ?? '',
     platform: ctx.platform,
     appVersion: ctx.appVersion,

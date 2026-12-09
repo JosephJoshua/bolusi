@@ -49,13 +49,14 @@ import { drawerChoiceStorage } from '../../bootstrap/drawer-choice.js';
 import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
 
-/** The native half: capture, signing, verified thumbnails and sharing a photo. */
+/** The native half: capture, signing, verified thumbnails, sharing a photo and a file. */
 export type RepairMediaSeams = Pick<
   RepairRuntime,
   | 'capturePhoto'
   | 'captureSignature'
   | 'loadThumbnail'
   | 'sharePhoto'
+  | 'saveFile'
   | 'loadModelPhoto'
   | 'pickPhoto'
   | 'recordVideo'
