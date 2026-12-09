@@ -32,6 +32,8 @@ export interface InventoryRuntimeDeps {
   readonly readCountSheet?: InventoryRuntime['readCountSheet'];
   /** Shows a photo taken here, checked against its signed hash. */
   readonly loadPhoto?: InventoryRuntime['loadPhoto'];
+  /** The system file picker for an Excel workbook; absent where there is none. */
+  readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
 }
 
 export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRuntime {
@@ -44,6 +46,7 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
     capturePhoto: deps.capturePhoto,
     readCountSheet: deps.readCountSheet,
     loadPhoto: deps.loadPhoto,
+    pickSpreadsheet: deps.pickSpreadsheet,
     otherStores: async () =>
       (await readStores(deps.db)).filter((store) => store.id !== deps.identity.storeId),
   };

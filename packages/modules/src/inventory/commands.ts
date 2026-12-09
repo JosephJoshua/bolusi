@@ -45,8 +45,11 @@ import {
   type ItemDetailRow,
   receivedStockQuery,
   itemCostQuery,
+  productOptionsQuery,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
+import { SALES_OP, SALES_PRICES_ENTITY, SALES_STORE_PRICES_ENTITY } from '../sales/constants.js';
+import { zSellPrice } from '../sales/operations.js';
 
 /** A change a command is about to record, as `ctx.op` makes it. */
 export type OpDraft = ReturnType<CommandContext['op']>;
@@ -784,4 +787,188 @@ export async function priceStockHandler(
     ops: [stockCostedOp(ctx, { ...input, itemId: movement.itemId })],
     result: { movementId: input.movementId },
   };
+}
+
+// ── importing an Olsera product list ─────────────────────────────────────────────────────────────
+
+/** Products one import save carries: a run of the preview's lines, small enough for one push. */
+export const MAX_IMPORT_LINES = 40;
+/** Items one import save carries in all (store prices share one op of MAX_PRICES_PER_SAVE). */
+export const MAX_IMPORT_UNITS_PER_SAVE = 100;
+
+const zImportUnit = z
+  .object({
+    /** The item Barang already has; null adds a new one. */
+    itemId: z.string().min(1).nullable(),
+    name: z.string().trim().min(1).max(MAX_PART_NAME),
+    code: zOptionalText(MAX_PART_CODE),
+    barcode: zOptionalText(MAX_BARCODE),
+    /** The option's value in the category's stocked field, for a line of options. */
+    label: z.string().trim().min(1).max(MAX_FIELD_VALUE).nullable(),
+    counted: z.number().int().min(0).max(MAX_COUNTED_QTY),
+    unitCost: z.number().int().min(0).max(MAX_UNIT_COST).nullable(),
+    listPrice: zSellPrice.nullable(),
+    storePrice: zSellPrice.nullable(),
+  })
+  .strict();
+
+export const importItemsInput = z
+  .object({
+    lines: z
+      .array(
+        z
+          .object({
+            categoryId: z.string().min(1).nullable(),
+            asOptions: z.boolean(),
+            joinProductId: z.string().min(1).nullable(),
+            productPrice: zSellPrice.nullable(),
+            units: z.array(zImportUnit).min(1).max(MAX_IMPORT_UNITS_PER_SAVE),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_IMPORT_LINES)
+      .refine(
+        (lines) => lines.reduce((n, line) => n + line.units.length, 0) <= MAX_IMPORT_UNITS_PER_SAVE,
+        {
+          message: 'too many items in one save',
+        },
+      ),
+  })
+  .strict();
+export type ImportItemsInput = z.input<typeof importItemsInput>;
+
+/**
+ * Import a run of an Olsera product list as the preview showed it (olsera-plan.ts): new items (a
+ * line of variants as one product's options), and what this store has of each, counted in at its
+ * cost, with its Umum price. All or none, like `addItems`. Each op keeps its own permission, so a
+ * cost needs `inventory.read_cost` and a price the sales permissions, on the device and the server.
+ */
+export async function importItemsHandler(
+  input: z.output<typeof importItemsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ itemIds: readonly string[] }>> {
+  const categories = new Map<string, Promise<CategoryRow>>();
+  const load = (categoryId: string): Promise<CategoryRow> => {
+    let category = categories.get(categoryId);
+    if (category === undefined) {
+      category = loadCategory(ctx, categoryId);
+      categories.set(categoryId, category);
+    }
+    return category;
+  };
+  const ops: OpDraft[] = [];
+  const itemIds: string[] = [];
+  const storePrices: { itemId: string; categoryId: string; price: number }[] = [];
+  const umum = ctx.tenantId;
+  const listPrice = (itemId: string, price: number): OpDraft =>
+    ctx.op({
+      type: SALES_OP.pricesSet,
+      entityType: SALES_PRICES_ENTITY,
+      entityId: itemId,
+      payload: { prices: [{ categoryId: umum, price }] },
+    });
+
+  for (const line of input.lines) {
+    let categoryId = line.categoryId;
+    let productId: string | null = null;
+    let field: CategoryField | null = null;
+    if (line.asOptions) {
+      if (line.joinProductId !== null) {
+        // New options join the product where its options already are.
+        const option = (await ctx.query(productOptionsQuery, { productIds: [line.joinProductId] }))
+          .rows[0];
+        if (option === undefined) {
+          throw new DomainError('ENTITY_NOT_FOUND', {
+            entityType: INVENTORY_ITEM_ENTITY,
+            entityId: line.joinProductId,
+          });
+        }
+        categoryId = option.categoryId;
+        productId = line.joinProductId;
+      } else {
+        productId = ctx.newId();
+      }
+      field = categoryId === null ? null : stockedField(await load(categoryId));
+      if (field === null) {
+        throw new DomainError('VALIDATION_FAILED', {
+          field: 'asOptions',
+          issue: 'the category keeps no options',
+        });
+      }
+    }
+    for (const unit of line.units) {
+      let itemId = unit.itemId;
+      if (itemId === null) {
+        itemId = ctx.newId();
+        const values = field !== null && unit.label !== null ? { [field.id]: [unit.label] } : {};
+        ops.push(
+          ctx.op({
+            type: INVENTORY_OP.itemAdded,
+            entityType: INVENTORY_ITEM_ENTITY,
+            entityId: itemId,
+            payload: await itemPayload(
+              ctx,
+              {
+                name: unit.name,
+                nameAuto: false,
+                code: unit.code,
+                barcode: unit.barcode,
+                categoryId,
+                productId,
+                values,
+                tags: [],
+                fits: [],
+              },
+              load,
+            ),
+          }),
+        );
+      }
+      itemIds.push(itemId);
+      if (unit.counted > 0) {
+        // Only a store that never held the item takes the file's stock, so it starts from 0.
+        const movementId = ctx.newId();
+        ops.push(
+          ctx.op({
+            type: INVENTORY_OP.stockCounted,
+            entityType: INVENTORY_MOVEMENT_ENTITY,
+            entityId: movementId,
+            payload: { itemId, counted: unit.counted, expected: 0, note: null },
+          }),
+        );
+        if (unit.unitCost !== null) {
+          ops.push(
+            ctx.op({
+              type: INVENTORY_OP.openingCostSet,
+              entityType: INVENTORY_COST_ENTITY,
+              entityId: movementId,
+              payload: { itemId, unitCost: unit.unitCost },
+            }),
+          );
+        }
+      }
+      if (unit.listPrice !== null) ops.push(listPrice(itemId, unit.listPrice));
+      if (unit.storePrice !== null) {
+        storePrices.push({ itemId, categoryId: umum, price: unit.storePrice });
+      }
+    }
+    if (productId !== null && line.productPrice !== null) {
+      ops.push(listPrice(productId, line.productPrice));
+    }
+  }
+  if (storePrices.length > 0) {
+    if (ctx.storeId === null) {
+      throw new DomainError('VALIDATION_FAILED', { field: 'storePrice', issue: 'no store' });
+    }
+    ops.push(
+      ctx.op({
+        type: SALES_OP.storePricesSet,
+        entityType: SALES_STORE_PRICES_ENTITY,
+        entityId: ctx.storeId,
+        payload: { prices: storePrices },
+      }),
+    );
+  }
+  return { ops, result: { itemIds } };
 }
