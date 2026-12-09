@@ -713,14 +713,19 @@ export default function App(props: AppProps): React.JSX.Element {
   } | null>(null);
   const summaryTaps = useRef(0);
   // An approval request's notification opens Perlu dicek on that request, once per tap.
-  const [approvalOpen, setApprovalOpen] = useState<{ readonly requestId: string } | null>(null);
+  const [approvalOpen, setApprovalOpen] = useState<{
+    readonly requestId: string;
+    readonly storeId: string | undefined;
+  } | null>(null);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
       const day = pushRoute.summaryDay;
       if (day !== undefined) summaryTaps.current += 1;
       setSummaryOpen(day === undefined ? null : { day, tap: summaryTaps.current });
       const requestId = pushRoute.approvalRequestId;
-      setApprovalOpen(requestId === undefined ? null : { requestId });
+      setApprovalOpen(
+        requestId === undefined ? null : { requestId, storeId: pushRoute.approvalStoreId },
+      );
       setRoute(pushRoute.route);
     }
   }, [pushRoute]);
@@ -1109,6 +1114,40 @@ export default function App(props: AppProps): React.JSX.Element {
     };
   }, [props.stores]);
   const [pickingStore, setPickingStore] = useState(false);
+  // A tapped request of another store opens that store first (a store visit), then the request;
+  // one that cannot be opened (offline, no longer theirs) is left to the store switch.
+  const shownStoreId = props.stores?.visiting?.id ?? props.stores?.home.id;
+  const approvalStoreId = approvalOpen?.storeId;
+  const approvalHere =
+    approvalOpen !== null && (approvalStoreId === undefined || approvalStoreId === shownStoreId);
+  const storesRef = useRef(props.stores);
+  storesRef.current = props.stores;
+  useEffect(() => {
+    // Read through a ref: a visit re-renders with new store visits, which must not open it twice.
+    const stores = storesRef.current;
+    if (approvalStoreId === undefined || stores === undefined) return;
+    if (approvalStoreId === shownStoreId) return;
+    let live = true;
+    const opened =
+      approvalStoreId === stores.home.id
+        ? stores.leave().then(() => 'opened' as const)
+        : stores.others().then((others) => {
+            const store = others.find((one) => one.id === approvalStoreId);
+            return store === undefined ? ('failed' as const) : stores.visit(store);
+          });
+    void opened.then(
+      (outcome) => {
+        if (live && outcome !== 'opened') setApprovalOpen(null);
+      },
+      () => {
+        if (live) setApprovalOpen(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // Once per tapped request: the store it is opening is shown when it lands.
+  }, [approvalOpen]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
   // starts: Beranda for owners, else the first place where work waits (Perlu dicek, then Servisan,
   // or Barang at a Gudang).
@@ -2339,7 +2378,9 @@ export default function App(props: AppProps): React.JSX.Element {
                                     banner={visitBanner}
                                     onOpen={openFromAttention}
                                     onOpenSyncStatus={openSyncStatus}
-                                    openRequestId={approvalOpen?.requestId}
+                                    openRequestId={
+                                      approvalHere ? approvalOpen.requestId : undefined
+                                    }
                                     onOpenedRequest={() => setApprovalOpen(null)}
                                   />
                                 </ShellTabsProvider>

@@ -252,6 +252,8 @@ export async function sendDeviceAlert(
 interface PersonRecipient extends Recipient {
   readonly userId: string;
   readonly storeId: string | null;
+  /** Someone's own phone, which goes with them to every store they work at. */
+  readonly personal: boolean;
 }
 
 /**
@@ -293,11 +295,12 @@ async function currentPeople(
   for (const session of sessions) {
     if (!signedIn.has(session.deviceId)) signedIn.set(session.deviceId, session.userId);
   }
-  const people: { deviceId: string; token: string; storeId: string | null; userId: string }[] = [];
+  const people: Omit<PersonRecipient, 'locale'>[] = [];
   for (const d of devices) {
     const userId = d.personalUserId ?? signedIn.get(d.deviceId);
     if (userId !== undefined) {
-      people.push({ deviceId: d.deviceId, token: d.token, storeId: d.storeId, userId });
+      const personal = d.personalUserId !== null;
+      people.push({ deviceId: d.deviceId, token: d.token, storeId: d.storeId, userId, personal });
     }
   }
   const userIds = [...new Set(people.map((p) => p.userId))];
@@ -386,9 +389,12 @@ export function scheduleApprovalPush(
 /**
  * Tell a waiting request to the people who can decide it, as Perlu dicek reads it (approvals
  * `decisionNeeds`): not the asker, holding the decision's and its command's permission at the
- * request's store, within their limit for what approving counts, and working there. Only devices of
- * that store whose current person is such a decider (`currentPeople`). A request no longer waiting,
- * or whose record moved on, is told to nobody.
+ * request's store, within their limit for what approving counts, and working there. The devices of
+ * that store whose current person is such a decider (`currentPeople`), and such a decider's own phone
+ * wherever it is kept: an owner of several stores answers from it by opening the request's store (a
+ * store visit), which the tap does, so the push names that store. A shared device of another store
+ * is not told: its decisions belong to its own store. A request no longer waiting, or whose record
+ * moved on, is told to nobody.
  */
 export async function sendApprovalRequested(
   deps: PushDeliveryDeps,
@@ -420,7 +426,8 @@ export async function sendApprovalRequested(
       );
       if (needs === null) return [];
       const deciders: Recipient[] = [];
-      for (const c of await currentPeople(db, deps.now(), request.storeId)) {
+      for (const c of await currentPeople(db, deps.now())) {
+        if (c.storeId !== request.storeId && !c.personal) continue;
         if (c.userId === request.requestedBy) continue;
         if (!(await usableOnDevice(db, { storeId: request.storeId }, c.userId))) continue;
         const directory = await loadUserDirectory(db, params.tenantId, c.userId);
@@ -435,7 +442,7 @@ export async function sendApprovalRequested(
         if (holds && covers) deciders.push(c);
       }
       return outgoing(deciders, (r) =>
-        composeApproval(params.requestId, resolveLocale(localeRow(r))),
+        composeApproval(params.requestId, request.storeId, resolveLocale(localeRow(r))),
       );
     });
     await dispatch(deps, params.tenantId, 'approval', messages);

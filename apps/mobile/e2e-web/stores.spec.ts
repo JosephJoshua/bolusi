@@ -82,3 +82,13 @@ test('on a wide tablet the switch and the banner sit with Perlu dicek', async ({
   await expect(page.getByTestId('stores.visiting')).toBeVisible();
   await shoot(page, 'tablet-visiting');
 });
+
+test("a request's notification from another store opens that store, then the request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner&visits=1&tap=ap-1@store-sentani');
+  await expect(page.getByTestId('stores.visiting')).toContainText('Sentani');
+  await expect(page.getByTestId('approvals.step')).toBeVisible();
+  await shoot(page, 'phone-push-visit');
+});

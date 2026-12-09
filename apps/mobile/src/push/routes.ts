@@ -13,7 +13,11 @@ export type PushNavigation =
   | { readonly screen: 'conflicts'; readonly params: { readonly conflictId: string } }
   | { readonly screen: 'devices'; readonly params: { readonly deviceId: string } }
   | { readonly screen: 'summary'; readonly params: { readonly day: string } }
-  | { readonly screen: 'approvals'; readonly params: { readonly requestId: string } };
+  | {
+      readonly screen: 'approvals';
+      /** `storeId`: the request's store, opened first when it is not the one shown (a store visit). */
+      readonly params: { readonly requestId: string; readonly storeId?: string };
+    };
 
 const STORE_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -43,7 +47,14 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
     return { screen: 'summary', params: { day: params['day'] } };
   }
   if (d['route'] === 'approvals' && typeof params['requestId'] === 'string') {
-    return { screen: 'approvals', params: { requestId: params['requestId'] } };
+    const storeId = params['storeId'];
+    return {
+      screen: 'approvals',
+      params: {
+        requestId: params['requestId'],
+        ...(typeof storeId === 'string' ? { storeId } : {}),
+      },
+    };
   }
   return null;
 }

@@ -44,6 +44,20 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'approvals', params: {} })).toBeNull();
   });
 
+  test('an approval request of another store names it, so Perlu dicek opens that store first', () => {
+    const storeId = '01920000-0000-7000-8000-0000000057a1';
+    const data = {
+      category: 'approval',
+      route: 'approvals',
+      params: { requestId: DEVICE_ID, storeId },
+    };
+    expect(resolvePushRequest(data)).toEqual({
+      route: 'home',
+      approvalRequestId: DEVICE_ID,
+      approvalStoreId: storeId,
+    });
+  });
+
   test('a sync data-only payload (no route) resolves to null', () => {
     expect(resolvePushRoute({ category: 'sync' })).toBeNull();
   });
