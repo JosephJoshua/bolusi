@@ -23,6 +23,7 @@ import {
   ticketBalance,
   ticketMoneyActions,
 } from '../src/repair/flows.js';
+import { readCustomerStatus } from '../src/repair/customer-status.js';
 import { handoverSlip } from '../src/repair/print.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
 import {
@@ -396,6 +397,17 @@ describe('the bill the screens, the slip and the ledger agree on', () => {
     const row = await detail(h, ticketId);
     const owed = (await ledger(h, ticketId)).balance;
     expect(owed).toBe(TOTAL - 100_000 - 20_000);
+    // The customer's status page reads the same bill, less the reduction.
+    const read = await readCustomerStatus(
+      h.db as never,
+      { tenantId: h.tenantId, storeId: h.storeId, ticketId },
+      'Toko',
+      h.now(),
+    );
+    expect(read.kind === 'found' && read.status.money).toEqual({
+      total: TOTAL - 20_000,
+      paid: 100_000,
+    });
     expect(amountOwed(row)).toBe(TOTAL - 20_000);
     expect(ticketBalance(row)).toEqual({ kind: 'due', amount: owed });
     const slip = handoverSlip(row, {

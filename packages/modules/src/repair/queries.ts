@@ -1286,26 +1286,50 @@ export function standardCancelFee(
 }
 
 /**
- * What a cancel at `fee` counts against a limited role's limit: a fee below the store's is a price
- * drop on the servisan, counted with the discounts already on it (`discounts`); otherwise nothing.
- * The same for the rule, an approval request and the step that decides whether to ask.
+ * What a cancel's fee is measured from against a limited role's limit. A finished (repaired) phone
+ * was to be paid its price, so a fee below that price is a drop as much as one below the store's
+ * fee on unfinished work: cancelling a finished repair at the fee must not send it home cheaper for
+ * free.
  */
-export function cancelDrop(standard: number, fee: number, discounts: number): number {
-  const drop = standard - fee;
+export interface CancelBasis {
+  /** The store's fee for this servisan now. */
+  readonly standard: number;
+  /** Where the servisan stood when cancelled (before its latest cancel, once cancelled). */
+  readonly cancelledFrom: RepairOutcome;
+  readonly quoteTotal: number;
+}
+
+/** The bill a cancel's fee drops from: a repaired phone's price, else the store's fee. */
+export function cancelBase(basis: CancelBasis): number {
+  return basis.cancelledFrom === 'repaired'
+    ? Math.max(basis.standard, basis.quoteTotal)
+    : basis.standard;
+}
+
+/**
+ * What a cancel at `fee` counts against a limited role's limit: a fee below its base
+ * (`cancelBase`) is a price drop on the servisan, counted with the discounts already on it
+ * (`discounts`); otherwise nothing. The same for the rule, an approval request and the step that
+ * decides whether to ask.
+ */
+export function cancelDrop(basis: CancelBasis, fee: number, discounts: number): number {
+  const drop = cancelBase(basis) - fee;
   return drop > 0 ? drop + discounts : drop;
 }
 
 /**
  * How far below the store's fee a limited role may cut a cancel's fee without asking, or null when
- * it is not limited or has no room (any cut is then asked, and the step says so).
+ * it is not limited or has no room (any cut is then asked, and the step says so). A repaired phone
+ * cancelled at the store's fee already uses its price less that fee.
  */
 export function cancelRoom(
   limit: number | null,
-  standard: number | null,
+  basis: CancelBasis | null,
   discounts: number,
 ): number | null {
-  if (limit === null || standard === null || standard === 0) return null;
-  const room = Math.min(limit - discounts, standard);
+  if (limit === null || basis === null || basis.standard === 0) return null;
+  const used = cancelBase(basis) - basis.standard;
+  const room = Math.min(limit - discounts - used, basis.standard);
   return room > 0 ? room : null;
 }
 

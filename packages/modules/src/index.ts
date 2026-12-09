@@ -60,7 +60,11 @@ import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
-import { keptDepositFollowUp, stockPricingFollowUp, type SystemFollowUp } from './system-writes.js';
+import {
+  closedChargeFollowUp,
+  stockPricingFollowUp,
+  type SystemFollowUp,
+} from './system-writes.js';
 
 /**
  * The one `inventory` instance: stock rules ask the module that owns each use whether parts may be
@@ -95,7 +99,7 @@ export const SERVER_FOLLOW_UPS: readonly SystemFollowUp[] = [
   stockPricingFollowUp((db, scope, movementId) =>
     serverStockCost(db as unknown as Parameters<typeof serverStockCost>[0], scope, movementId),
   ),
-  keptDepositFollowUp,
+  closedChargeFollowUp,
 ];
 export type { SystemFollowUp, SystemWrite } from './system-writes.js';
 

@@ -7,15 +7,17 @@ import { useState } from 'react';
 import { ta } from '../approvals/i18n.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
-import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
+import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, type RepairOutcome } from './constants.js';
 import { asksApproval, askedBecauseKey, cancelRefund } from './flows.js';
 import { tn } from './i18n.js';
 import { cancelConsequenceKey } from './labels.js';
-import { cancelDrop, cancelRoom, standardCancelFee } from './queries.js';
+import { cancelDrop, cancelRoom, standardCancelFee, type CancelBasis } from './queries.js';
 import { useCancelFees, useRepairRuntime } from './runtime.js';
 
 export interface CancelTicketFacts {
   readonly ticketId: string;
+  /** Where the servisan stands: a repaired phone is cancelled down from its price. */
+  readonly outcome: RepairOutcome;
   readonly workStarted: boolean;
   /** The agreed repair price, which the store's fee never goes above. */
   readonly price: number;
@@ -53,6 +55,8 @@ export function useCancelTicket(
           fees.data,
         )
       : null;
+  const basis: CancelBasis | null =
+    standard === null ? null : { standard, cancelledFrom: facts.outcome, quoteTotal: facts.price };
   const charged = changing ? fee : standard;
   const changed = standard !== null && charged !== null && charged !== standard;
   const complete = charged !== null && reason.trim() !== '';
@@ -62,7 +66,7 @@ export function useCancelTicket(
   const asking = asksApproval(
     holds,
     limit,
-    standard === null || charged === null ? 0 : cancelDrop(standard, charged, facts.discounted),
+    basis === null || charged === null ? 0 : cancelDrop(basis, charged, facts.discounted),
   );
   const refund = cancelRefund(facts.downPayment, charged);
 
@@ -99,7 +103,7 @@ export function useCancelTicket(
     complete,
     asking,
     /** How far below the store's fee this person may go before it is asked; null without a limit. */
-    room: cancelRoom(limit, standard, facts.discounted),
+    room: cancelRoom(limit, basis, facts.discounted),
     title: tn(holds ? 'repair.cancel.title' : 'repair.approval.askCancel'),
     submitLabel: asking ? ta('approvals.action.ask') : tn('repair.action.cancel'),
     /** What cancelling does to the customer's money. */

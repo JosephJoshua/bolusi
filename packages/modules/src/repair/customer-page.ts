@@ -63,11 +63,15 @@ export interface CustomerPageView {
   }[];
   /** Price changes waiting for the customer's yes, signed: "+Rp 250.000". */
   readonly pendingPrices: readonly CustomerPageRow[];
+  /**
+   * Null once the phone was let go of (Tidak diambil) or lost: the customer pays nothing more, and
+   * what happens to money paid is settled with the store (the hint says to contact it).
+   */
   readonly money: {
     readonly rows: readonly CustomerPageRow[];
     /** The amount left to pay (or to get back), set apart under the rows. */
     readonly due: CustomerPageRow;
-  };
+  } | null;
   /** Each repair type with its warranty; the end date once the phone went home. */
   readonly warranty: readonly string[];
   /** While the phone is in the store: the warranty counts from pickup. */
@@ -104,6 +108,7 @@ function statusHint(status: PublicRepairStatus): string | null {
 }
 
 function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
+  if (status.status === 'released' || status.status === 'lost') return null;
   const { total, paid } = status.money;
   const rows: CustomerPageRow[] = [
     {

@@ -49,11 +49,13 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
+import { stateBeforeLatestCancel } from './applier.js';
 import { uncollectedBefore } from './flows.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import {
   cancelDrop,
+  type CancelBasis,
   NO_CANCEL_FEES,
   readIntakeOptionSettings,
   standardCancelFee,
@@ -1393,9 +1395,33 @@ export const ticketCancelledRule: Rule = async (op, ctx) => {
       message: `ticket ${ticket.ticketNumber}: the store's cancellation fee is ${standard}`,
     });
   }
-  const counted = cancelDrop(standard, fee, await discountsStanding(ctx.db, op));
+  const basis = { standard, cancelledFrom: ticket.outcome, quoteTotal: ticket.quoteTotal };
+  const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
 };
+
+/** Where a cancelled servisan stood before its latest cancel, folded from its history. */
+async function cancelledFrom(db: Db, ref: TicketRef): Promise<RepairOutcome> {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['kind', 'actorId', 'at', 'detailJson'])
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  return stateBeforeLatestCancel(events.map((event) => ({ ...event, at: Number(event.at) })))
+    .outcome;
+}
+
+/** What a change to a cancelled servisan's fee counts from (`cancelDrop`). */
+async function cancelledBasis(db: Db, ref: TicketRef, ticket: TicketState): Promise<CancelBasis> {
+  return {
+    standard: await standardFeeOf(db, ref, ticket),
+    cancelledFrom: await cancelledFrom(db, ref),
+    quoteTotal: ticket.quoteTotal,
+  };
+}
 
 /** The store's cancellation fee for this ticket as these records have it now. */
 async function standardFeeOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<number> {
@@ -1438,21 +1464,25 @@ export async function ticketDiscounts(db: Db, ref: TicketRef): Promise<number> {
   return discountsStanding(db, ref);
 }
 
-/** The fee a cancel of this open servisan is held to now, or null when it cannot be cancelled. */
-export async function cancelStandardFee(db: Db, ref: TicketRef): Promise<number | null> {
+/** What a cancel of this open servisan is measured from now, or null when it cannot be cancelled. */
+export async function cancelBasisOf(db: Db, ref: TicketRef): Promise<CancelBasis | null> {
   const ticket = await findTicket(db, ref);
   if (ticket === undefined || ticket.location !== 'in_store' || ticket.outcome === 'cancelled') {
     return null;
   }
-  return standardFeeOf(db, ref, ticket);
+  return {
+    standard: await standardFeeOf(db, ref, ticket),
+    cancelledFrom: ticket.outcome,
+    quoteTotal: ticket.quoteTotal,
+  };
 }
 
 /**
- * The store's fee a change to a cancelled servisan's fee counts from (`cancelFeeChangedRule`), or
- * null when there is no fee to change: not cancelled, or already charged, when a lower bill is a
- * cut off the charge instead (money's own, with its own limit).
+ * What a change to a cancelled servisan's fee counts from (`cancelFeeChangedRule`), or null when
+ * there is no fee to change: not cancelled, or already charged, when a lower bill is a cut off the
+ * charge instead (money's own, with its own limit).
  */
-export async function cancelledFeeStandard(db: Db, ref: TicketRef): Promise<number | null> {
+export async function cancelledFeeBasis(db: Db, ref: TicketRef): Promise<CancelBasis | null> {
   const ticket = await findTicket(db, ref);
   if (ticket === undefined || ticket.outcome !== 'cancelled') return null;
   const charged = await documentTotal(
@@ -1461,7 +1491,7 @@ export async function cancelledFeeStandard(db: Db, ref: TicketRef): Promise<numb
     { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId },
     'charge_recorded',
   );
-  return charged > 0 ? null : standardFeeOf(db, ref, ticket);
+  return charged > 0 ? null : cancelledBasis(db, ref, ticket);
 }
 
 /**
@@ -1658,8 +1688,8 @@ export const cancelFeeChangedRule: Rule = async (op, ctx) => {
       details: { field: 'fee', issue: 'the fee is already this' },
     });
   }
-  const standard = await standardFeeOf(ctx.db, op, ticket);
-  const counted = cancelDrop(standard, fee, await discountsStanding(ctx.db, op));
+  const basis = await cancelledBasis(ctx.db, op, ticket);
+  const counted = cancelDrop(basis, fee, await discountsStanding(ctx.db, op));
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
   // Once charged, the fee is what was charged: a lower bill is a cut off the charge (money's
   // charge_reduced, judged by its own limit), never a lower fee, so fee and ledger never part.
@@ -1690,9 +1720,8 @@ export const handoverReversedRule: Rule = async (op, ctx) => {
   if (ticket.returnedAt === null || at - ticket.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
     throw invalidTransition(ticket, op.type, 'undoTooLate', 'the handover was too long ago');
   }
-  // What went home is at stake: a limited role (a manager) only within its cancel limit.
-  const owed = ticket.outcome === 'cancelled' ? (ticket.cancelFee ?? 0) : ticket.quoteTotal;
-  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, owed);
+  // A mistake put right within a day, moving no money: the cancel permission (the op's) is enough,
+  // with no amount to hold a limited role (a Manajer) to.
   const claim = await db
     .selectFrom('repairTickets')
     .select('id')

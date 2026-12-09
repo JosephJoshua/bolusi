@@ -26,12 +26,12 @@ import {
 } from './commands.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from './constants.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
-import { cancelDrop } from './queries.js';
+import { cancelBase, cancelDrop } from './queries.js';
 import {
   cancelFeeApprovalBasis,
   cancelledFeeBilled,
-  cancelledFeeStandard,
-  cancelStandardFee,
+  cancelBasisOf,
+  cancelledFeeBasis,
   handoverDebt,
   ticketApprovalBasis,
   ticketDiscounts,
@@ -145,17 +145,19 @@ export const repairApprovalKinds: ApprovalKinds = {
     askPermission: REPAIR_PERMISSION.intake,
     fits: () => true,
     target: ticketTarget,
+    // Below the store's fee, or below the price of a repaired phone (`cancelBase`).
     amount: async (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
-      const standard = await cancelStandardFee(at.db, at.ref);
-      if (standard === null) return null;
-      return Math.max(0, standard - (input.fee ?? standard));
+      const basis = await cancelBasisOf(at.db, at.ref);
+      if (basis === null) return null;
+      return Math.max(0, cancelBase(basis) - (input.fee ?? basis.standard));
     },
     // A smaller fee counts with the discounts already on the servisan, as the rule counts it.
     counted: async (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
-      const standard = (await cancelStandardFee(at.db, at.ref)) ?? 0;
-      return cancelDrop(standard, input.fee ?? standard, await ticketDiscounts(at.db, at.ref));
+      const basis = await cancelBasisOf(at.db, at.ref);
+      if (basis === null) return 0;
+      return cancelDrop(basis, input.fee ?? basis.standard, await ticketDiscounts(at.db, at.ref));
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
   }),
@@ -176,13 +178,14 @@ export const repairApprovalKinds: ApprovalKinds = {
     target: ticketTarget,
     amount: async (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
-      const standard = await cancelledFeeStandard(at.db, at.ref);
-      return standard === null ? null : Math.max(0, standard - input.fee);
+      const basis = await cancelledFeeBasis(at.db, at.ref);
+      return basis === null ? null : Math.max(0, cancelBase(basis) - input.fee);
     },
     counted: async (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
-      const standard = (await cancelledFeeStandard(at.db, at.ref)) ?? 0;
-      return cancelDrop(standard, input.fee, await ticketDiscounts(at.db, at.ref));
+      const basis = await cancelledFeeBasis(at.db, at.ref);
+      if (basis === null) return 0;
+      return cancelDrop(basis, input.fee, await ticketDiscounts(at.db, at.ref));
     },
     basis: (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
