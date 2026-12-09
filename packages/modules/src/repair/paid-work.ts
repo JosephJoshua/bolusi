@@ -1,9 +1,10 @@
 // Servisan a technician finished and handed over, for whatever pays them for it (the `pay`
 // module's commission). Read here, from repair's own tables, so pay never reads them.
 //
-// A servisan counts when it was repaired and the phone has gone home, for whoever last marked it
-// repaired: after "Ganti teknisi" that is whoever took it over and finished it, and taking or being
-// given a phone already repaired, with no work done, takes nobody's commission. A warranty claim never counts (the
+// A servisan counts when it was repaired and the phone has gone home, for whoever first marked it
+// repaired (owner decision 2026-12-09): after "Ganti teknisi" that is whoever took it over and
+// finished it, while reopening a finished repair and finishing it again, or taking or being given a
+// phone already repaired, takes nobody's commission. A Selesai taken back (Batalkan) never finished it. A warranty claim never counts (the
 // customer pays nothing), nor does a cancelled one (its fee is not repair work). A handover taken
 // back puts the phone in the store again, so it stops counting until it goes home again.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
@@ -33,7 +34,7 @@ export async function handedOverRepairs(
     .leftJoin('repairCustomers as c', (join) =>
       join.onRef('c.id', '=', 't.customerId').onRef('c.tenantId', '=', 't.tenantId'),
     )
-    .select((eb) => [
+    .select([
       't.id',
       't.ticketNumber',
       't.technicianId',
@@ -41,16 +42,6 @@ export async function handedOverRepairs(
       't.deviceBrand',
       't.deviceModel',
       'c.name as customer',
-      eb
-        .selectFrom('repairTicketEvents as e')
-        .select('e.actorId')
-        .whereRef('e.ticketId', '=', 't.id')
-        .whereRef('e.tenantId', '=', 't.tenantId')
-        .where('e.kind', '=', REPAIR_OP.markedRepaired)
-        .orderBy('e.at', 'desc')
-        .orderBy('e.id', 'desc')
-        .limit(1)
-        .as('finishedBy'),
     ])
     .where('t.tenantId', '=', scope.tenantId)
     .where('t.storeId', '=', scope.storeId)
@@ -59,8 +50,9 @@ export async function handedOverRepairs(
     .where('t.claimOfTicketId', 'is', null)
     .where('t.returnedAt', '<=', options.until)
     .execute();
+  const finishedBy = await firstFinishers(db, scope, options.until);
   return rows.flatMap((row) => {
-    const technicianId = row.finishedBy ?? row.technicianId;
+    const technicianId = finishedBy.get(row.id) ?? row.technicianId;
     if (technicianId === null) return [];
     if (options.technicianId !== null && technicianId !== options.technicianId) return [];
     return [
@@ -74,4 +66,43 @@ export async function handedOverRepairs(
       },
     ];
   });
+}
+
+/**
+ * Who first marked each handed-over servisan repaired, by its id: the earliest Selesai that was not
+ * taken back. Read from the history in the order the fold keeps it, so the device and the server
+ * name the same person.
+ */
+async function firstFinishers(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  until: number,
+): Promise<Map<string, string>> {
+  const events = await db
+    .selectFrom('repairTicketEvents as e')
+    .innerJoin('repairTickets as t', (join) =>
+      join.onRef('t.id', '=', 'e.ticketId').onRef('t.tenantId', '=', 'e.tenantId'),
+    )
+    .select(['e.id', 'e.ticketId', 'e.kind', 'e.actorId', 'e.detailJson'])
+    .where('t.tenantId', '=', scope.tenantId)
+    .where('t.storeId', '=', scope.storeId)
+    .where('t.outcome', '=', 'repaired')
+    .where('t.location', '=', 'returned')
+    .where('t.claimOfTicketId', 'is', null)
+    .where('t.returnedAt', '<=', until)
+    .where('e.kind', 'in', [REPAIR_OP.markedRepaired, REPAIR_OP.changeReverted])
+    .orderBy('e.at')
+    .orderBy('e.id')
+    .execute();
+  const undone = new Set(
+    events
+      .filter((event) => event.kind === REPAIR_OP.changeReverted)
+      .flatMap((event) => (JSON.parse(event.detailJson) as { undoes?: string[] }).undoes ?? []),
+  );
+  const first = new Map<string, string>();
+  for (const event of events) {
+    if (event.kind !== REPAIR_OP.markedRepaired || undone.has(event.id)) continue;
+    if (!first.has(event.ticketId)) first.set(event.ticketId, event.actorId);
+  }
+  return first;
 }

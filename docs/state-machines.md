@@ -281,7 +281,9 @@ shared hook.
 Put to Joseph after this map was drawn; he agreed to 1, 2, 4 and 5.
 
 1. Selesai on a servisan someone else holds takes it over, so the commission
-   goes to whoever finished it.
+   goes to whoever finished it. Since 2026-12-09 it stays with whoever first
+   finished it: reopening a finished repair and finishing it again takes none
+   (`repair/paid-work.ts`).
 2. A phone never collected gets an owner-only end state besides handover
    (Lepas HP, above).
 3. Not wanted: warranty claims stay at the store that did the repair.
