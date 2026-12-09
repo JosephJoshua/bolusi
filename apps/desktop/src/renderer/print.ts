@@ -111,6 +111,13 @@ export function desktopPrinting(
         await printHtml(slip.html);
         return 'unconfirmed';
       },
+      receipt: {
+        width: () => Promise.resolve(80),
+        print: async (job) => {
+          await printHtml(job.html);
+          return 'unconfirmed';
+        },
+      },
     };
   }
   return {
@@ -133,5 +140,18 @@ export function desktopPrinting(
       choose: (name) => printers.choose(name),
     },
     decodeImage,
+    receipt: {
+      width: async () => (await printers.settings()).receiptWidth,
+      print: async (job) => {
+        const result = await printers.printReceipt(job.bytes, job.jobName);
+        if (!result.ok) throw new PrinterProblem(result.problem);
+        return 'done';
+      },
+      printers: {
+        chosen: async () => (await printers.settings()).receiptPrinter,
+        choose: (name) => printers.chooseReceipt(name),
+        setWidth: (width) => printers.setReceiptWidth(width),
+      },
+    },
   };
 }

@@ -6,7 +6,7 @@
  */
 import { InventoryRuntimeProvider, type InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { type PlaceStep, useToastScope } from '@bolusi/modules/screen-kit';
+import { type PlaceStep, type ReceiptPrinter, useToastScope } from '@bolusi/modules/screen-kit';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   CustomersSurface,
@@ -35,6 +35,8 @@ export interface SellHomeProps {
   readonly onOpenSyncStatus: () => void;
   /** The phone's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
+  /** The phone's receipt printer; null where it prints none. */
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** Published while a step is open; null on the list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -50,6 +52,7 @@ export function SellHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
   keeping,
+  receiptPrinter = null,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
   const [section, setSection] = useState<Section>('sale');
@@ -109,6 +112,7 @@ export function SellHome({
               place={place}
               onRegisterStep={registerSaleStep}
               keeping={keeping}
+              receiptPrinter={receiptPrinter}
             />
           </View>
           <View style={section === 'customers' ? styles.fill : styles.hidden}>

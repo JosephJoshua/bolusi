@@ -18,6 +18,10 @@ export interface DeviceSettings {
   readonly paper: unknown;
   /** The Windows name of the barcode label printer (at a Gudang); null until someone picks one. */
   readonly labelPrinter: string | null;
+  /** The Windows name of the thermal receipt printer for sales; null until someone picks one. */
+  readonly receiptPrinter: string | null;
+  /** Its roll in millimetres. */
+  readonly receiptWidth: ReceiptRoll;
   /** Null: the first one Windows lists. */
   readonly camera: MediaInputChoice | null;
   readonly microphone: MediaInputChoice | null;
@@ -27,6 +31,8 @@ const EMPTY: DeviceSettings = {
   printer: null,
   paper: null,
   labelPrinter: null,
+  receiptPrinter: null,
+  receiptWidth: 80,
   camera: null,
   microphone: null,
 };
@@ -50,6 +56,13 @@ function mediaChoice(value: unknown): MediaInputChoice | null {
   return isMediaInputChoice(value) ? { deviceId: value.deviceId, label: value.label } : null;
 }
 
+/** Rolls a receipt printer takes; the counter PC's is usually 80 mm. */
+export type ReceiptRoll = 58 | 80;
+
+export function isReceiptRoll(value: unknown): value is ReceiptRoll {
+  return value === 58 || value === 80;
+}
+
 export function isPrinterName(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= MAX_PRINTER_NAME;
 }
@@ -57,11 +70,14 @@ export function isPrinterName(value: unknown): value is string {
 function parse(text: string): DeviceSettings {
   const value: unknown = JSON.parse(text);
   if (typeof value !== 'object' || value === null) return EMPTY;
-  const { printer, paper, labelPrinter, camera, microphone } = value as Record<string, unknown>;
+  const { printer, paper, labelPrinter, receiptPrinter, receiptWidth, camera, microphone } =
+    value as Record<string, unknown>;
   return {
     printer: isPrinterName(printer) ? printer : null,
     paper: paper ?? null,
     labelPrinter: isPrinterName(labelPrinter) ? labelPrinter : null,
+    receiptPrinter: isPrinterName(receiptPrinter) ? receiptPrinter : null,
+    receiptWidth: isReceiptRoll(receiptWidth) ? receiptWidth : EMPTY.receiptWidth,
     camera: mediaChoice(camera),
     microphone: mediaChoice(microphone),
   };

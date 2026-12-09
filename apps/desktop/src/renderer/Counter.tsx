@@ -30,6 +30,7 @@ import {
 import {
   CustomersPage,
   opensSale,
+  receiptPrinter,
   SalePage,
   SalesRuntimeProvider,
   tsales,
@@ -396,6 +397,7 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
+  const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
   const [openPart, setOpenPart] = useState<{ readonly itemId: string } | undefined>(undefined);
   const [partsList, setPartsList] = useTableView<PartsView>('inventory.parts', partsView, {
     sortable: PART_SORTABLE,
@@ -944,6 +946,8 @@ function CounterPages({
             <SalePage
               place={{ title: tsales('sales.sell.title'), trail: [] }}
               keeping={salesKeeping}
+              receiptPrinter={saleReceipts}
+              onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
