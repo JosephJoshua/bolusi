@@ -265,3 +265,58 @@ export async function storeProfits(
 export function profitTotal(profit: StoreProfit): number {
   return PROFIT_LINES.reduce((sum, line) => sum + profit.lines[line], 0);
 }
+
+/** One stock movement with what it cost the store at its moving average then. */
+export interface CostedMovement {
+  readonly storeId: string;
+  readonly itemId: string;
+  readonly useId: string | null;
+  /** Pieces: out of stock below zero (sold, taken), back in above (put back). */
+  readonly qty: number;
+  /** `qty` at the store's average when it moved, or null while the part has no cost here. */
+  readonly value: number | null;
+}
+
+/**
+ * The movements of a kind in the days, each at the average it moved at: the same figures Laba rugi
+ * counts as parts used and goods sold, so a report's cost per part or per servisan adds up to it.
+ */
+export async function costedMovements(
+  db: TenantDb,
+  storeIds: readonly string[],
+  range: ProfitRange,
+  kinds: readonly ('taken' | 'put_back' | 'sold')[],
+  useKind: string | null,
+): Promise<CostedMovement[]> {
+  if (storeIds.length === 0) return [];
+  let query = db
+    .selectFrom('inventoryMovements')
+    .select(['id', 'storeId', 'itemId', 'useId', 'qty'])
+    .where('storeId', 'in', [...storeIds])
+    .where('kind', 'in', [...kinds])
+    .where('at', '>=', String(range.fromMs))
+    .where('at', '<', String(range.beforeMs));
+  if (useKind !== null) query = query.where('useKind', '=', useKind);
+  const moved = await query.execute();
+  if (moved.length === 0) return [];
+  const tenant = await db
+    .selectFrom('stores')
+    .select('tenantId')
+    .where('id', '=', storeIds[0]!)
+    .executeTakeFirst();
+  if (tenant === undefined) return [];
+  const needed = new Map<string, Set<string>>();
+  for (const row of moved) need(needed, row.storeId, row.itemId);
+  const folds = await foldsOf(db, tenant.tenantId, needed);
+  return moved.map((row) => {
+    const average = averageAt(folds, row.storeId, row.itemId, row.id);
+    const qty = Number(row.qty);
+    return {
+      storeId: row.storeId,
+      itemId: row.itemId,
+      useId: row.useId,
+      qty,
+      value: average === null ? null : qty * average,
+    };
+  });
+}

@@ -96,6 +96,89 @@ async function setup() {
   return { p, storeA, storeB, manager, line, payment, report };
 }
 
+/** A part at storeA, ten bought on 1 Oct at 100.000 each. */
+async function stockedPart(
+  tenantId: string,
+  storeId: string,
+  by: string,
+  name: string,
+  unitCost: number | null = 100_000,
+): Promise<string> {
+  const itemId = uuidv7(OCT15 - 14 * DAY + Math.floor(Math.random() * 1000));
+  await h.idb.db
+    .insertInto('inventoryItems')
+    .values({
+      id: itemId,
+      tenantId,
+      name,
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: String(OCT15 - 14 * DAY),
+      createdBy: by,
+      updatedAt: String(OCT15 - 14 * DAY),
+      updatedBy: by,
+    })
+    .execute();
+  const movementId = uuidv7(OCT15 - 14 * DAY + 1);
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: movementId,
+      tenantId,
+      storeId,
+      itemId,
+      kind: 'received',
+      qty: 10,
+      at: String(OCT15 - 14 * DAY),
+      userId: by,
+    })
+    .execute();
+  if (unitCost === null) return itemId;
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId,
+      tenantId,
+      storeId,
+      itemId,
+      unitCost: String(unitCost),
+      userId: by,
+      at: String(OCT15 - 14 * DAY),
+    })
+    .execute();
+  return itemId;
+}
+
+/** A stock movement out of storeA, filed under a sale or a servisan. */
+async function moved(
+  tenantId: string,
+  storeId: string,
+  by: string,
+  itemId: string,
+  kind: 'sold' | 'taken',
+  qty: number,
+  at: number,
+  useKind: string,
+  useId: string,
+): Promise<void> {
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(at + Math.floor(Math.random() * 1000)),
+      tenantId,
+      storeId,
+      itemId,
+      kind,
+      qty: -qty,
+      at: String(at),
+      userId: by,
+      useKind,
+      useId,
+    })
+    .execute();
+}
+
 test('Perbandingan toko sets each store beside the period before; a Manajer sees no profit', async () => {
   const { p, storeA, storeB, manager, line, payment, report } = await setup();
   // Sorong Kota charged 1.000.000 in November and spent 200.000; 500.000 in October.
@@ -290,4 +373,188 @@ test('a period longer than the limit, or ending before it starts, is refused', a
     (await report(p.ownerUserId, { report: 'stores', from: '2026-11-30', to: '2026-11-01' }))
       .status,
   ).toBe(422);
+});
+
+test('Penjualan names each part sold with its cost at the moving average; a Manajer sees no cost', async () => {
+  const { p, storeA, manager, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A55');
+  // Two sold on 15 Nov at 250.000 each; one in October at 200.000.
+  const sale = async (at: number, qty: number, price: number, item = itemId) => {
+    const saleId = uuidv7(at + Math.floor(Math.random() * 1000));
+    await h.idb.db
+      .insertInto('salesSales')
+      .values({
+        id: saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        saleNumber: `J-${saleId.slice(-4)}`,
+        customerId: null,
+        categoryId: uuidv7(at),
+        total: String(qty * price),
+        pieces: qty,
+        soldBy: p.ownerUserId,
+        soldAt: String(at),
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        position: 0,
+        itemId: item,
+        name: 'Tempered glass A55',
+        qty,
+        unitPrice: String(price),
+      })
+      .execute();
+    await moved(p.tenantId, storeA, p.ownerUserId, item, 'sold', qty, at, 'sale', saleId);
+  };
+  await sale(NOV15, 2, 250_000);
+  await sale(OCT15, 1, 200_000);
+
+  const owner = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  expect(owner.status).toBe(200);
+  const [items, categories] = owner.body.tables;
+  expect(items!.columns.map((column) => column.id)).toStrictEqual([
+    'item',
+    'sold',
+    'income',
+    'cost',
+    'profit',
+    'margin',
+  ]);
+  expect(items!.rows).toStrictEqual([
+    {
+      key: itemId,
+      label: 'Tempered glass A55',
+      values: [2, 500_000, 200_000, 300_000, 600],
+      before: [1, 200_000, 100_000, 100_000, 500],
+    },
+  ]);
+  // A part with no category is filed under the app's own words.
+  expect(categories!.rows.map((row) => [row.term, row.values])).toStrictEqual([
+    ['noCategory', [2, 500_000, 200_000, 300_000, 600]],
+  ]);
+
+  // A part sold before its buy price was filled in: its row and the total show no cost or profit.
+  const unpriced = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Kabel data', null);
+  await sale(NOV15, 1, 50_000, unpriced);
+  const after = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [withUnpriced] = after.body.tables;
+  expect(withUnpriced!.rows.find((row) => row.key === unpriced)!.values).toStrictEqual([
+    1,
+    50_000,
+    null,
+    null,
+    null,
+  ]);
+  expect(withUnpriced!.total!.values).toStrictEqual([3, 550_000, null, null, null]);
+
+  const theirs = await report(manager, { report: 'sales', from: '2026-11-01', to: '2026-11-30' });
+  expect(theirs.status).toBe(200);
+  expect(theirs.body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
+    'item',
+    'sold',
+    'income',
+  ]);
+});
+
+test("Servisan counts each technician's work, income and parts at cost, and each repair type", async () => {
+  const { p, storeA, manager, line, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
+  const ticket = async (
+    at: number,
+    over: { technicianId?: string; returnedAt?: number; cancelledAt?: number; types?: unknown[] },
+  ) => {
+    const id = uuidv7(at + Math.floor(Math.random() * 1000));
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        ticketNumber: `K-${id.slice(-5)}`,
+        customerId: uuidv7(at),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A55',
+        deviceColor: 'Hitam',
+        complaint: 'LCD',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        location: 'in_store',
+        outcome: 'in_progress',
+        quoteTotal: '0',
+        createdAt: String(at - DAY),
+        createdBy: p.ownerUserId,
+        updatedAt: String(at),
+        technicianId: over.technicianId ?? null,
+        returnedAt: over.returnedAt === undefined ? null : String(over.returnedAt),
+        cancelledAt: over.cancelledAt === undefined ? null : String(over.cancelledAt),
+        repairTypesJson: JSON.stringify(over.types ?? []),
+      })
+      .execute();
+    return id;
+  };
+  const lcd = { item: 'lcd-custom', label: 'Ganti LCD', warrantyDays: 30, needsVideo: false };
+  const done = await ticket(NOV15, {
+    technicianId: manager,
+    returnedAt: NOV15,
+    types: [lcd, { item: 'cleaning', label: null, warrantyDays: 0, needsVideo: false }],
+  });
+  await line(storeA, 'service_revenue', NOV15, 0, 400_000, done);
+  await line(storeA, 'receivable', NOV15, 400_000, 0, done);
+  await moved(p.tenantId, storeA, p.ownerUserId, itemId, 'taken', 1, NOV15, 'repair_ticket', done);
+  await ticket(NOV15, { cancelledAt: NOV15 });
+  await ticket(OCT15, { technicianId: manager, returnedAt: OCT15, types: [lcd] });
+
+  const owner = await report(p.ownerUserId, {
+    report: 'repairs',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  expect(owner.status).toBe(200);
+  const [technicians, types] = owner.body.tables;
+  expect(technicians!.columns.map((column) => column.id)).toStrictEqual([
+    'technician',
+    'returned',
+    'income',
+    'cost',
+    'profit',
+    'margin',
+    'cancelled',
+  ]);
+  expect(
+    technicians!.rows.map((row) => [row.label, row.term, row.values, row.before]),
+  ).toStrictEqual([
+    ['M', undefined, [1, 400_000, 100_000, 300_000, 750, 0], [1, 0, 0, 0, null, 0]],
+    ['none', 'noTechnician', [0, 0, 0, 0, null, 1], [null, null, null, null, null, null]],
+  ]);
+  expect(technicians!.total!.values).toStrictEqual([1, 400_000, 100_000, 300_000, 750, 1]);
+  // A built-in type recorded no name; the device words it. Shares are of servisan handed back.
+  expect(types!.rows.map((row) => [row.key, row.label, row.values, row.before])).toStrictEqual([
+    ['cleaning', '', [1, 1000], [null, null]],
+    ['lcd-custom', 'Ganti LCD', [1, 1000], [1, 1000]],
+  ]);
+
+  const theirs = await report(manager, { report: 'repairs', from: '2026-11-01', to: '2026-11-30' });
+  expect(theirs.body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
+    'technician',
+    'returned',
+    'income',
+    'cancelled',
+  ]);
 });

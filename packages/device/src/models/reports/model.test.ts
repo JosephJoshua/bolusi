@@ -98,7 +98,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(abepura.cells[0]).toMatchObject({ text: 'Rp 48.350.000', change: '▲\u00a010%' });
   // A share moves by points; a shortfall keeps its sign.
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
-  expect(abepura.cells[3]!.change).toMatch(/^▼\u00a0[\d,]+\u00a0poin$/);
+  expect(abepura.cells[3]!.change).toMatch(/^▼\u00a0\d+,\d\u00a0poin$/);
   expect(abepura.cells[5]).toMatchObject({ text: '\u2212Rp 35.000', change: '▼\u00a0Rp 35.000' });
   expect(table!.total!.label).toBe('Total');
 
@@ -111,4 +111,26 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(owed!.asOf).toBe('Per 30 November 2026');
   expect(owed!.rows[0]).toMatchObject({ label: '0–30 hari' });
   expect(owed!.rows[0]!.cells.every((cell) => cell.change === null)).toBe(true);
+});
+
+test('a repair type built into the app is named by it; a part with no price leaves the total open', () => {
+  const res = demoReport('repairs', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const types = res.tables.find((table) => table.id === 'repairTypes')!;
+  const model = reportModel({
+    ...res,
+    tables: [{ ...types, rows: [{ ...types.rows[0]!, key: 'lcd-builtin', label: '' }] }],
+  });
+  // An id the app does not know reads as itself rather than as nothing.
+  expect(model.tables[0]!.rows[0]!.label).toBe('lcd-builtin');
+
+  const sales = demoReport('sales', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const items = sales.tables[0]!;
+  const unpriced = reportModel({
+    ...sales,
+    tables: [{ ...items, total: { ...items.total!, values: [1, 1, null, null, null] } }],
+  });
+  expect(unpriced.tables[0]!.note).toBe(
+    'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
+  );
+  expect(reportModel(sales).tables[0]!.note).toBeNull();
 });
