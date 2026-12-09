@@ -177,9 +177,14 @@ describe('a sale at the counter', () => {
     });
     const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
       categoryId: string;
+      customerName: string | null;
+      customerPhone: string | null;
       lines: { unitPrice: number }[];
     };
     expect(row.categoryId).toBe(reseller);
+    // What its receipt names, and where it is sent.
+    expect(row.customerName).toBe('Konter Maju');
+    expect(row.customerPhone).toBe('081234567890');
     expect(row.lines.map((line) => line.unitPrice)).toEqual([25_000, 120_000]);
   });
 

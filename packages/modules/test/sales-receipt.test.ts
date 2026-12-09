@@ -1,0 +1,88 @@
+// A sale's receipt and its WhatsApp message (product-scope.md, "POS: selling goods", receipts):
+// built from the sale as recorded, so a reprint says what the customer was given.
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+
+import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import { registerSalesCatalog } from '../src/sales/i18n.js';
+import {
+  receiptChange,
+  receiptDocument,
+  receiptMessage,
+  type ReceiptSale,
+} from '../src/sales/receipt.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerSalesCatalog({ id: idCatalog, en: enCatalog });
+});
+
+const sale: ReceiptSale = {
+  saleNumber: 'J-K7Q-0042',
+  soldAt: Date.UTC(2026, 11, 9, 10, 53),
+  sellerName: 'Siti Rahayu',
+  customerName: null,
+  lines: [
+    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 2, unitPrice: 380_000 },
+    { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000 },
+  ],
+  total: 910_000,
+  payments: [
+    { method: 'QRIS BCA', amount: 410_000, tendered: null },
+    { method: 'Tunai', amount: 500_000, tendered: 600_000 },
+  ],
+};
+const header = { name: 'Toko Sorong Kota', lines: ['Jl. Ahmad Yani 12'], logo: null };
+
+describe('receiptDocument', () => {
+  test('prints each line, the total, each payment as handed over, and the change', () => {
+    const doc = receiptDocument(sale, header);
+    expect(doc.meta.map((field) => field.label)).toEqual(['No.', 'Tanggal', 'Kasir']);
+    expect(doc.meta[0]?.value).toBe('J-K7Q-0042');
+    expect(doc.footer).toEqual(['Terima kasih.']);
+    expect(doc.items[0]).toEqual({
+      name: 'Tempered glass 9D Samsung Galaxy A14',
+      detail: '2 x Rp 380.000',
+      amount: 'Rp 760.000',
+    });
+    expect(doc.totals.map((row) => [row.label, row.amount])).toEqual([
+      ['Total', 'Rp 910.000'],
+      ['QRIS BCA', 'Rp 410.000'],
+      ['Tunai', 'Rp 600.000'],
+      ['Kembalian', 'Rp 100.000'],
+    ]);
+  });
+
+  test('names the customer when the sale has one, and leaves the change out when there is none', () => {
+    const doc = receiptDocument(
+      {
+        ...sale,
+        customerName: 'Yohanis',
+        payments: [{ method: 'Tunai', amount: 910_000, tendered: 910_000 }],
+      },
+      header,
+    );
+    expect(doc.meta.map((field) => field.value)).toContain('Yohanis');
+    expect(doc.totals.map((row) => row.label)).toEqual(['Total', 'Tunai']);
+  });
+});
+
+test('receiptChange adds up what each cash line gave back', () => {
+  expect(receiptChange(sale)).toBe(100_000);
+  expect(receiptChange({ payments: [] })).toBe(0);
+});
+
+test('receiptMessage carries the same sale as text', () => {
+  const text = receiptMessage(sale, 'Toko Sorong Kota');
+  expect(text.split('\n')[0]).toBe('Struk J-K7Q-0042 dari Toko Sorong Kota');
+  // A named customer is greeted first.
+  const named = receiptMessage({ ...sale, customerName: 'Yohanis' }, 'Toko Sorong Kota');
+  expect(named.split('\n').slice(0, 2)).toEqual([
+    'Halo Yohanis,',
+    'Struk J-K7Q-0042 dari Toko Sorong Kota',
+  ]);
+  expect(text).toContain('Tempered glass 9D Samsung Galaxy A14\n2 x Rp 380.000 = Rp 760.000');
+  expect(text).toContain('Kembalian: Rp 100.000');
+});

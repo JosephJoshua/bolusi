@@ -50,6 +50,8 @@ export {
   type DecodedImage,
   type DevicePrinter,
   type DevicePrinters,
+  type ReceiptJob,
+  type ReceiptOutput,
   type RepairPrinting,
   type RepairRuntime,
   type SlipOutput,

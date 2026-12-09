@@ -5,7 +5,7 @@
  */
 import { InventoryRuntimeProvider, type InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { type PlaceStep, useToastScope } from '@bolusi/modules/screen-kit';
+import { type PlaceStep, type ReceiptPrinter, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   SaleSurface,
   SalesRuntimeProvider,
@@ -26,6 +26,8 @@ export interface SellHomeProps {
   readonly onOpenSyncStatus: () => void;
   /** The phone's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
+  /** The phone's receipt printer; null where it prints none. */
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** Published while a step is open; null on the list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -39,6 +41,7 @@ export function SellHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
   keeping,
+  receiptPrinter = null,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
   const registerStep = useCallback(
@@ -72,6 +75,7 @@ export function SellHome({
             place={place}
             onRegisterStep={registerStep}
             keeping={keeping}
+            receiptPrinter={receiptPrinter}
           />
         </SalesRuntimeProvider>
       </InventoryRuntimeProvider>

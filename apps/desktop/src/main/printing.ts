@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { PrinterInfo, PrintProblem, PrintResult } from './bridge.js';
-import { isPrinterName, type DeviceSettingsFile } from './device-settings.js';
+import { isPrinterName, isReceiptRoll, type DeviceSettingsFile } from './device-settings.js';
 import { sendRaw } from './raw-print.js';
 
 // A slip is a few kilobytes of text, or a page with a logo and a signature; anything far past
@@ -31,7 +31,7 @@ async function printers(contents: WebContents): Promise<PrinterInfo[]> {
 async function target(
   contents: WebContents,
   settings: DeviceSettingsFile,
-  which: 'printer' | 'labelPrinter' = 'printer',
+  which: 'printer' | 'labelPrinter' | 'receiptPrinter' = 'printer',
 ): Promise<{ readonly name: string } | { readonly problem: PrintProblem }> {
   const [read, list] = await Promise.all([settings.read(), printers(contents)]);
   const printer = read[which];
@@ -154,6 +154,26 @@ export function registerPrinting(
     }
     return job(async () => {
       const to = await target(event.sender, settings, 'labelPrinter');
+      if ('problem' in to) return { ok: false, problem: to.problem };
+      return sendRaw(to.name, bytes, jobNameOf(jobName));
+    });
+  });
+  handle('printers:choose-receipt', async (_event, name) => {
+    if (name !== null && !isPrinterName(name)) throw new Error('printers:choose-receipt: bad name');
+    await settings.update({ receiptPrinter: name });
+  });
+  handle('printers:receipt-width', async (_event, width) => {
+    if (!isReceiptRoll(width)) throw new Error('printers:receipt-width: bad width');
+    await settings.update({ receiptWidth: width });
+  });
+  // A sale receipt as ESC/POS, on the receipt printer: never the slip printer, which would print
+  // the commands as text.
+  handle('printers:receipt', async (event, bytes, jobName): Promise<PrintResult> => {
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_RAW_BYTES) {
+      throw new Error('printers:receipt: bad job');
+    }
+    return job(async () => {
+      const to = await target(event.sender, settings, 'receiptPrinter');
       if ('problem' in to) return { ok: false, problem: to.problem };
       return sendRaw(to.name, bytes, jobNameOf(jobName));
     });
