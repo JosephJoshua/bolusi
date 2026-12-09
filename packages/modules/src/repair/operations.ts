@@ -248,6 +248,9 @@ export const zIntakePhotos = z
   })
   .strict();
 
+/** Where customers are added and corrected: every store that serves them, servisan or sale. */
+const CUSTOMER_PLACES = ['store', 'warehouse'] as const;
+
 export const customerRegisteredPayload = z
   .object({ name: zName, phone: z.string().max(40).nullable() })
   .strict();
@@ -673,6 +676,8 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     rule: customerRegisteredRule,
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
+    // The customer list is shared with selling, which a Gudang does too.
+    places: CUSTOMER_PLACES,
     entityType: REPAIR_CUSTOMER_ENTITY,
   },
   [REPAIR_OP.customerDetailsCorrected]: {
@@ -683,6 +688,8 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     rule: customerDetailsCorrectedRule,
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
+    // The customer list is shared with selling, which a Gudang does too.
+    places: CUSTOMER_PLACES,
     entityType: REPAIR_CUSTOMER_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.customer, severity: 'minor' },
   },

@@ -9,10 +9,13 @@
 //   category with neither buys at Umum's price.
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
-import { SALES_PERMISSION } from './constants.js';
+import { customerSearchFor } from '../repair/search.js';
+import { deviceCode, deviceCounter } from '../shared/device-code.js';
+import { MAX_SALE_LINES, SALE_NUMBER_PREFIX, SALES_PERMISSION } from './constants.js';
+import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -156,49 +159,17 @@ async function itemPricesHandler(
 ): Promise<QueryPage<ItemPricesRow>> {
   if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
   const categories = await listCategories(qctx);
-  const key = (itemId: string, categoryId: string): string => `${itemId}:${categoryId}`;
-  // An option of a product sells at the product's prices where it has none of its own.
-  const productOf = new Map<string, string>();
-  for (const row of await qctx.db
-    .selectFrom('inventoryItems')
-    .select(['id', 'productId'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('id', 'in', input.itemIds)
-    .where('productId', 'is not', null)
-    .execute()) {
-    productOf.set(row.id, row.productId!);
-  }
-  const priced = [...new Set([...input.itemIds, ...productOf.values()])];
-  const list = new Map<string, number>();
-  for (const row of await qctx.db
-    .selectFrom('salesPrices')
-    .select(['itemId', 'categoryId', 'price'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('itemId', 'in', priced)
-    .execute()) {
-    list.set(key(row.itemId, row.categoryId), Number(row.price));
-  }
-  const store = new Map<string, number>();
-  if (qctx.storeId !== null) {
-    for (const row of await qctx.db
-      .selectFrom('salesStorePrices')
-      .select(['itemId', 'categoryId', 'price'])
-      .where('tenantId', '=', qctx.tenantId)
-      .where('storeId', '=', qctx.storeId)
-      .where('itemId', 'in', priced)
-      .execute()) {
-      store.set(key(row.itemId, row.categoryId), Number(row.price));
-    }
-  }
+  const key = priceKey;
+  const prices = await loadPrices(qctx.db, qctx, input.itemIds);
+  const { productOf, list, store } = prices;
   const rows = input.itemIds.map((itemId) => {
     const product = productOf.get(itemId);
     // This item's price in a map, else its product's.
-    const of = (prices: Map<string, number>, categoryId: string): number | null =>
+    const of = (prices: ReadonlyMap<string, number>, categoryId: string): number | null =>
       prices.get(key(itemId, categoryId)) ??
       (product === undefined ? undefined : prices.get(key(product, categoryId))) ??
       null;
-    const own = (categoryId: string): number | null =>
-      of(store, categoryId) ?? of(list, categoryId);
+    const own = (categoryId: string): number | null => ownPrice(prices, itemId, categoryId);
     const umum = own(qctx.tenantId);
     const ofProduct = (categoryId: string): number | null =>
       product === undefined
@@ -230,4 +201,200 @@ export const itemPricesQuery = {
   permission: SALES_PERMISSION.read,
   input: itemPricesInput,
   handler: itemPricesHandler,
+} as const;
+
+// ── sales ──────────────────────────────────────────────────────────────────────────────────────
+
+export const nextSaleNumberInput = z.object({ deviceId: z.string().min(1) }).strict();
+
+/** The next `J-<device code>-<counter>` for this device, as servisan numbers are minted. */
+async function nextSaleNumberHandler(
+  input: z.output<typeof nextSaleNumberInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly saleNumber: string }>> {
+  const prefix = `${SALE_NUMBER_PREFIX}${deviceCode(input.deviceId)}-`;
+  const rows = await qctx.db
+    .selectFrom('salesSales')
+    .select('saleNumber')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('saleNumber', 'like', `${prefix}%`)
+    .execute();
+  let highest = 0;
+  for (const row of rows) {
+    const counter = deviceCounter(row.saleNumber.slice(SALE_NUMBER_PREFIX.length));
+    if (counter !== null) highest = Math.max(highest, counter);
+  }
+  return {
+    rows: [{ saleNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
+    nextCursor: null,
+  };
+}
+
+export const nextSaleNumberQuery = {
+  name: 'nextSaleNumber',
+  permission: SALES_PERMISSION.sell,
+  input: nextSaleNumberInput,
+  handler: nextSaleNumberHandler,
+} as const;
+
+export interface SaleItemRow {
+  readonly id: string;
+  readonly name: string;
+  readonly archived: boolean;
+}
+
+export const saleItemsInput = z.object({ itemIds: z.array(zUuid).max(MAX_SALE_LINES) }).strict();
+
+/** The names of the items a sale is about to list, as the business's list has them now. */
+async function saleItemsHandler(
+  input: z.output<typeof saleItemsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SaleItemRow>> {
+  if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
+  const rows = await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name', 'archived'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('id', 'in', input.itemIds)
+    .execute();
+  return {
+    rows: rows.map((row) => ({ id: row.id, name: row.name, archived: Number(row.archived) === 1 })),
+    nextCursor: null,
+  };
+}
+
+export const saleItemsQuery = {
+  name: 'saleItems',
+  permission: SALES_PERMISSION.sell,
+  input: saleItemsInput,
+  handler: saleItemsHandler,
+} as const;
+
+export interface SaleLineRow {
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
+  readonly unitPrice: number;
+}
+
+export interface SaleRow {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly customerId: string | null;
+  readonly categoryId: string;
+  readonly total: number;
+  readonly pieces: number;
+  readonly soldBy: string;
+  readonly soldAt: number;
+  readonly settled: boolean;
+  readonly lines: readonly SaleLineRow[];
+}
+
+export const saleInput = z.object({ saleId: zUuid }).strict();
+
+/** One sale of this store, with its lines in the order rung up. */
+async function saleHandler(
+  input: z.output<typeof saleInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SaleRow>> {
+  const sale = await qctx.db
+    .selectFrom('salesSales')
+    .selectAll()
+    .where('id', '=', input.saleId)
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .executeTakeFirst();
+  if (sale === undefined) return { rows: [], nextCursor: null };
+  const lines = await qctx.db
+    .selectFrom('salesSaleLines')
+    .select(['itemId', 'name', 'qty', 'unitPrice'])
+    .where('saleId', '=', input.saleId)
+    .where('tenantId', '=', qctx.tenantId)
+    .orderBy('position')
+    .execute();
+  return {
+    rows: [
+      {
+        id: sale.id,
+        saleNumber: sale.saleNumber,
+        customerId: sale.customerId,
+        categoryId: sale.categoryId,
+        total: Number(sale.total),
+        pieces: Number(sale.pieces),
+        soldBy: sale.soldBy,
+        soldAt: Number(sale.soldAt),
+        settled: sale.settledAt !== null,
+        lines: lines.map((line) => ({
+          itemId: line.itemId,
+          name: line.name,
+          qty: Number(line.qty),
+          unitPrice: Number(line.unitPrice),
+        })),
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const saleQuery = {
+  name: 'sale',
+  permission: SALES_PERMISSION.read,
+  input: saleInput,
+  handler: saleHandler,
+} as const;
+
+export interface SaleCustomerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+  /** The category they buy at; Umum's is the business's id. */
+  readonly categoryId: string;
+}
+
+export const saleCustomersInput = z
+  .object({ text: z.string().trim().max(100), limit: z.number().int().min(1).max(50).default(20) })
+  .strict();
+
+/**
+ * The store's customers to sell to: matching `text` by name or phone (fuzzy, best first), or the
+ * newest when nothing is typed, each with the category they buy at.
+ */
+async function saleCustomersHandler(
+  input: z.output<typeof saleCustomersInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SaleCustomerRow>> {
+  const base = qctx.db
+    .selectFrom('repairCustomers')
+    .select(['id', 'name', 'phone'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '');
+  let rows: { id: string; name: string; phone: string | null }[];
+  if (input.text === '') {
+    rows = await base.orderBy('createdAt', 'desc').orderBy('id').limit(input.limit).execute();
+  } else {
+    const index = await searchIndexFor(qctx, customerSearchFor<SalesDatabase>());
+    const ids = index.search(input.text, input.limit, NO_SYNONYMS).map((hit) => hit.id);
+    if (ids.length === 0) return { rows: [], nextCursor: null };
+    const found = new Map(
+      (await base.where('id', 'in', ids).execute()).map((row) => [row.id, row]),
+    );
+    rows = ids.map((id) => found.get(id)).filter((row) => row !== undefined);
+  }
+  const terms = new Map(
+    (await customerTermsHandler({ customerIds: rows.map((row) => row.id) }, qctx)).rows.map(
+      (row) => [row.customerId, row.categoryId],
+    ),
+  );
+  return {
+    rows: rows.map((row) => ({ ...row, categoryId: terms.get(row.id) ?? qctx.tenantId })),
+    nextCursor: null,
+  };
+}
+
+export const saleCustomersQuery = {
+  name: 'saleCustomers',
+  permission: SALES_PERMISSION.sell,
+  input: saleCustomersInput,
+  handler: saleCustomersHandler,
 } as const;

@@ -17,6 +17,20 @@ export const SALES_CUSTOMER_ENTITY = 'sales_customer' as const;
 export const SALES_PRICES_ENTITY = 'sales_prices' as const;
 /** The sell prices one store charges apart from the business's list. Id = the store id. */
 export const SALES_STORE_PRICES_ENTITY = 'sales_store_prices' as const;
+/** One sale at the counter. Id = the sale id, which its money and stock moves name. */
+export const SALES_SALE_ENTITY = 'sales_sale' as const;
+
+/** The document kind money records name a sale by (money/documents.ts). */
+export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
+/** What stock movements name a sale by (inventory's outside sinks). */
+export const SALE_SINK_KIND = 'sale' as const;
+/** What comes before the device code in a sale's number: `J-K7Q-0042`. */
+export const SALE_NUMBER_PREFIX = 'J-' as const;
+/**
+ * The kinds of store that sell over a counter: shops and a Gudang that sells to outside konter. A
+ * pure warehouse has no counter, so a sale written there is refused.
+ */
+export const SALE_PLACES = ['store', 'warehouse'] as const;
 
 export const SALES_TABLE = {
   priceCategories: 'sales_price_categories',
@@ -24,6 +38,8 @@ export const SALES_TABLE = {
   customerBonLimits: 'sales_customer_bon_limits',
   prices: 'sales_prices',
   storePrices: 'sales_store_prices',
+  sales: 'sales_sales',
+  saleLines: 'sales_sale_lines',
 } as const;
 
 export const SALES_OP = {
@@ -37,6 +53,10 @@ export const SALES_OP = {
   pricesSet: 'sales.prices_set',
   /** A store owner sets what this store charges apart from the business's list. */
   storePricesSet: 'sales.store_prices_set',
+  /** A sale at the counter: the customer, their category and each item at its price. */
+  saleRecorded: 'sales.sale_recorded',
+  /** The sale is paid in full: recorded after its charge and payments, which it checks. */
+  saleSettled: 'sales.sale_settled',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -52,6 +72,8 @@ export const SALES_PERMISSION = {
   setPrices: 'sales.set_prices',
   /** "Atur harga jual toko": what this store charges apart from the list. Owners. */
   setStorePrices: 'sales.set_store_prices',
+  /** "Jual barang": sell at the counter, at the customer's category prices. */
+  sell: 'sales.sell',
 } as const;
 
 /** Umum plus at most this many: "2 to 3 categories" with room for one more. */
@@ -63,3 +85,11 @@ export const MAX_BON_LIMIT = 1_000_000_000;
 export const MAX_SELL_PRICE = 1_000_000_000;
 /** Prices one save may set: every category of a handful of items. */
 export const MAX_PRICES_PER_SAVE = 200;
+
+/** The most lines one sale holds, and pieces of one item on a line. */
+export const MAX_SALE_LINES = 100;
+export const MAX_SALE_QTY = 9999;
+/** A line's name as the sale keeps it, for receipts and history after the item is renamed. */
+export const MAX_SALE_LINE_NAME = 200;
+/** The most payment methods one sale is split across. */
+export const MAX_PAYMENTS = 6;

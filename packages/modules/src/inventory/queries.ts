@@ -445,7 +445,8 @@ function filtered(
 }
 
 /**
- * Parts this store used in the window: taken from stock, less what was put back. `p` is the part.
+ * Parts this store used in the window: taken from stock or sold, less what was put back. `p` is the
+ * part.
  * Correlated to `p.id`, for the minimum of each listed part.
  */
 function usedOf(qctx: Qctx, usedSince: number) {
@@ -455,7 +456,7 @@ function usedOf(qctx: Qctx, usedSince: number) {
     .where('u.itemId', '=', sql.ref<string>('p.id'))
     .where('u.tenantId', '=', qctx.tenantId)
     .where('u.storeId', '=', qctx.storeId)
-    .where('u.kind', 'in', ['taken', 'put_back'])
+    .where('u.kind', 'in', ['taken', 'put_back', 'sold'])
     .where('u.place', '=', 'stock')
     .where('u.at', '>=', usedSince);
 }

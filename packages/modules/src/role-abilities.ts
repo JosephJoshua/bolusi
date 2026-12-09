@@ -118,6 +118,7 @@ export const ROLE_ABILITY_GROUPS = [
     id: 'sales',
     abilities: [
       { id: 'salesView', permissionIds: [SALES_PERMISSION.read] },
+      { id: 'salesSell', permissionIds: [SALES_PERMISSION.sell], requires: ['salesView'] },
       // Reseller or Grosir is a standing discount, so moving a customer is a decision (owners and
       // Manajer, Joseph 2026-12-01).
       {
@@ -182,6 +183,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyReceive',
     'moneyCash',
     'salesView',
+    'salesSell',
   ],
   technician: ['repairView', 'repairWork', 'stockView', 'stockUse'],
   // The counter's and the technician's work, plus the owners' daily decisions within limits.
@@ -213,6 +215,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyCredit',
     'payKasbon',
     'salesView',
+    'salesSell',
     'salesCustomerCategory',
     'aiScan',
     'aiAsk',

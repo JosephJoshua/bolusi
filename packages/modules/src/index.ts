@@ -61,6 +61,9 @@ import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
 import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
+import { SALES_DOCUMENT_KIND } from './sales/constants.js';
+import { salesMoneyDocument } from './sales/money-document.js';
+import { saleStockSink } from './sales/rules.js';
 import {
   closedChargeFollowUp,
   stockPricingFollowUp,
@@ -80,7 +83,7 @@ const STOCK_SOURCES = {
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
   STOCK_SOURCES,
-  { supplier_return: supplierReturnSink },
+  { supplier_return: supplierReturnSink, sale: saleStockSink },
 );
 
 /**
@@ -111,7 +114,10 @@ export { purchasingModule, payModule, salesModule };
  * drawer payout against the record it pays out. A module that charges customers adds its document
  * source here.
  */
-const moneyDocumentSources = { [REPAIR_DOCUMENT_KIND]: repairMoneyDocument };
+const moneyDocumentSources = {
+  [REPAIR_DOCUMENT_KIND]: repairMoneyDocument,
+  [SALES_DOCUMENT_KIND]: salesMoneyDocument,
+};
 export const moneyModule = createMoneyModule(moneyDocumentSources, {
   supplier_paid: supplierPaymentPayout,
   gudang_paid: gudangPaymentPayout,

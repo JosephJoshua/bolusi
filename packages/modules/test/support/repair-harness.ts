@@ -314,6 +314,7 @@ export async function openRepairHarness(
                 // The Kasir preset counts in deliveries and transfers (owner decision 2026-12-01).
                 I.receive,
                 S.read,
+                S.sell,
               ]),
             ],
             [TECHNICIAN_ROLE, role([P.read, P.work, I.read, I.useParts])],
@@ -392,6 +393,7 @@ export async function openRepairHarness(
                   I.approveOpname,
                   W.advances,
                   S.read,
+                  S.sell,
                   S.setCustomerCategory,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),

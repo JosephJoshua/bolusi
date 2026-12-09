@@ -4,7 +4,9 @@
     "customerCategorySet": "Customer price category set",
     "customerBonLimitSet": "Customer bon limit set",
     "pricesSet": "Sell prices set",
-    "storePricesSet": "Store sell prices set"
+    "storePricesSet": "Store sell prices set",
+    "saleRecorded": "Sale",
+    "saleSettled": "Sale paid in full"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -14,7 +16,20 @@
     "categoryNotFound": "This price category is no longer on the list.",
     "needsPhone": "Add the customer’s phone number first.",
     "itemNotFound": "This item is not on the list.",
-    "otherStore": "These prices belong to another store."
+    "otherStore": "These prices belong to another store.",
+    "saleRecordedTwice": "This sale is already recorded.",
+    "saleNumberNotThisDevice": "The sale number is not from this device.",
+    "saleNumberUsed": "The sale number is already used.",
+    "wrongCategory": "The price category does not match the customer’s category.",
+    "itemArchived": "The item is no longer sold.",
+    "noPrice": "The item has no sell price yet.",
+    "wrongPrice": "The price does not match the store’s sell price.",
+    "wrongTotal": "The sale total does not add up.",
+    "saleNotFound": "The sale is not in this store.",
+    "alreadySettled": "This sale is already paid in full.",
+    "notCharged": "The sale is not charged in full.",
+    "notPaid": "The sale is not paid in full.",
+    "notOnSale": "The stock out does not match the sale."
   },
   "category": {
     "umum": "Umum"
@@ -43,7 +58,11 @@
     "title": "Leave without saving?",
     "message": "Your changes to the price categories will be lost.",
     "confirm": "Leave",
-    "keep": "Stay here"
+    "keep": "Stay here",
+    "saleTitle": "Empty the cart?",
+    "saleMessage": "Every item and payment entered is removed.",
+    "saleConfirm": "Empty cart",
+    "saleKeep": "Keep"
   },
   "settings": {
     "section": "Sales"
@@ -79,5 +98,68 @@
     "optionOwnOver": "This option only (item’s price {amount})",
     "optionOnly": "For {option} only.",
     "forProductRest": "Other prices are the same for every option."
+  },
+  "sell": {
+    "title": "Sell",
+    "search": "Search item or phone model",
+    "customer": "Customer",
+    "anyone": "Walk-in, no name",
+    "pickCustomer": "Pick",
+    "changeCustomer": "Change",
+    "buysAt": "{category} prices",
+    "inCart": "{count} in cart",
+    "add": "Add {name}",
+    "cartEmpty": "Cart is empty",
+    "cartSummary": "{pieces} items",
+    "toPay": "Pay",
+    "full": "A sale holds at most {max} different items.",
+    "noPriceShort": "No price yet",
+    "stock": "Stock {stock}",
+    "addShort": "Add",
+    "price": "Price"
+  },
+  "checkout": {
+    "title": "Payment",
+    "items": "Items",
+    "addMore": "Add items",
+    "qty": "Quantity",
+    "remove": "Remove",
+    "each": "{price} each",
+    "total": "Total",
+    "payment": "Paid with",
+    "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
+    "overStock": "Stock on record is {stock}. The sale can still be saved; the owner checks stock below zero.",
+    "save": "Save sale",
+    "clear": "Empty cart",
+    "qtyOf": "Quantity of {name}"
+  },
+  "hint": {
+    "empty": "The cart is empty.",
+    "loading": "Loading prices…",
+    "noPrice": "An item has no price yet.",
+    "pick": "Pick a payment method.",
+    "payment": "Enter payments that add up to the total.",
+    "ready": "Stock goes down and the money goes into Kas."
+  },
+  "done": {
+    "title": "Sale saved",
+    "summary": "{number} · {amount}",
+    "change": "Change",
+    "exact": "No change due",
+    "new": "New sale"
+  },
+  "customers": {
+    "title": "Pick customer",
+    "search": "Search name or phone",
+    "anyone": "Walk-in, no name",
+    "none": "No matching customer.",
+    "newest": "Newest customers",
+    "add": "Add customer",
+    "newTitle": "New customer",
+    "name": "Name",
+    "phone": "Phone number",
+    "phoneHint": "Optional. Reseller, Grosir and bon customers need a phone number.",
+    "phoneInvalid": "This phone number is not valid.",
+    "save": "Save and pick"
   }
 }

@@ -1,0 +1,635 @@
+// "Jual" on the counter PC: the items on the left (type a name, a code or a phone, or press /),
+// each priced at the customer's category with its stock, a click adding one; the cart and the
+// payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
+// as the phone's.
+import { formatMoney, t } from '@bolusi/i18n';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  Dialog,
+  IconButton,
+  PageHeader,
+  SearchField,
+  StatePanel,
+  TextField,
+  type Crumb,
+} from '@bolusi/ui-web';
+import { CircleCheck, Plus, ShoppingCart, Tags, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+
+import { QtyField } from '../../inventory/desktop/fields.js';
+import { ti } from '../../inventory/i18n.js';
+import { stockText } from '../../inventory/labels.js';
+import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
+import { useSettledValue } from '../../screen-kit/index.js';
+import {
+  ActionError,
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+} from '../../screen-kit/desktop/index.js';
+import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
+import { tsales } from '../i18n.js';
+import {
+  qtyInCart,
+  saleHintKey,
+  useSale,
+  useNewCustomer,
+  useSaleCustomers,
+  type CartPick,
+  type Sale,
+} from '../sale.js';
+
+const testId = 'sales.desk.sell';
+
+export interface SalePageProps {
+  readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
+}
+
+export function SalePage({ place }: SalePageProps): React.JSX.Element {
+  const sale = useSale();
+  const [text, setText] = useState('');
+  const typed = text.trim();
+  const settled = useSettledValue(typed);
+  const searchText = typed === '' ? '' : settled;
+  const [paging, setPaging] = useState({ key: '', pages: 1 });
+  const pages = paging.key === searchText ? paging.pages : 1;
+  const [retry, setRetry] = useState(0);
+  const check = usePriceCheck(searchText, pages, sale.categoryId, retry);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (overlayOpen() || typingInField(event.target)) return;
+      if (event.key === '/' || (event.key === 'k' && event.ctrlKey)) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  return (
+    <div className="flex min-h-0 flex-1" data-testid={testId}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
+          <SearchField
+            ref={searchRef}
+            value={text}
+            onChange={setText}
+            placeholder={tsales('sales.sell.search')}
+            label={t('core.action.search')}
+            clearLabel={t('core.action.clearSearch')}
+            shortcut="/"
+            autoFocus
+            className="w-full max-w-[520px]"
+            testId={`${testId}.search`}
+          />
+        </PageHeader>
+        <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+          {sale.full ? (
+            <div className="pb-3">
+              <Banner tone="warning" message={tsales('sales.sell.full', { max: MAX_SALE_LINES })} />
+            </div>
+          ) : null}
+          <QueryPanel query={check.query} onRetry={() => setRetry((n) => n + 1)}>
+            {(products) =>
+              products.length === 0 ? (
+                <StatePanel
+                  icon={Tags}
+                  title={searchText === '' ? t('core.status.empty') : t('core.status.noMatches')}
+                />
+              ) : (
+                <>
+                  <table
+                    className="w-full table-fixed border-collapse text-left"
+                    data-testid={`${testId}.table`}
+                  >
+                    <colgroup>
+                      <col />
+                      <col className="w-[96px]" />
+                      <col className="w-[140px]" />
+                      <col className="w-[52px]" />
+                    </colgroup>
+                    <thead>
+                      <tr className="border-b border-border text-small text-text-muted">
+                        <th className="py-2 pr-4 font-medium">{ti('inventory.desk.col.name')}</th>
+                        <th className="px-3 py-2 text-right font-medium">
+                          {ti('inventory.desk.col.stock')}
+                        </th>
+                        <th className="py-2 pl-3 text-right font-medium">
+                          {sale.categoryName === ''
+                            ? tsales('sales.sell.price')
+                            : tsales('sales.sell.buysAt', { category: sale.categoryName })}
+                        </th>
+                        <th aria-label={tsales('sales.sell.addShort')} />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {products.map((product) => (
+                        <ProductRow
+                          key={product.key}
+                          product={product}
+                          sale={sale}
+                          onAdd={sale.add}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                  {check.hasMore ? (
+                    <div className="flex justify-center py-4">
+                      <Button
+                        label={ti('inventory.priceCheck.more')}
+                        onClick={() => setPaging({ key: searchText, pages: pages + 1 })}
+                        data-testid={`${testId}.more`}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              )
+            }
+          </QueryPanel>
+        </div>
+      </div>
+      <CartPane sale={sale} onPickCustomer={() => setPicking(true)} />
+      {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
+    </div>
+  );
+}
+
+/**
+ * One product row: a lone item is a click as a whole (or its + button); a product's colours, under
+ * its name, are each a click.
+ */
+function ProductRow({
+  product,
+  sale,
+  onAdd,
+}: {
+  readonly product: CheckedProduct;
+  readonly sale: Sale;
+  readonly onAdd: (pick: CartPick) => void;
+}): React.JSX.Element {
+  const row = `${testId}.row.${product.key}`;
+  const price = product.prices?.find((one) => one.categoryId === sale.categoryId)?.price ?? null;
+  const lone = product.options === null;
+  const add = (): void =>
+    onAdd({ itemId: product.key, name: product.name, onHand: product.onHand });
+  const count = lone ? qtyInCart(sale, product.key) : 0;
+  const stockTone = (onHand: number): string =>
+    onHand < 0 ? 'font-semibold text-danger' : onHand === 0 ? 'text-text-muted' : 'text-text';
+  return (
+    <tr
+      className={`border-b border-border align-top ${lone ? 'cursor-pointer hover:bg-surface-alt' : ''}`}
+      onClick={lone ? add : undefined}
+      data-testid={row}
+    >
+      <td className="py-2 pr-4">
+        <div className="break-words text-body font-semibold text-text">{product.name}</div>
+        {product.fits === null && product.code === null ? null : (
+          <div className="break-words text-small text-text-muted">
+            {[product.code, product.fits].filter((s) => s !== null && s !== '').join(' · ')}
+          </div>
+        )}
+        {count > 0 ? (
+          <div className="text-small font-semibold text-primary" data-testid={`${row}.inCart`}>
+            {tsales('sales.sell.inCart', { count })}
+          </div>
+        ) : null}
+        {product.options === null ? null : (
+          <ul className="mt-1.5 flex flex-wrap gap-1.5" data-testid={`${row}.options`}>
+            {product.options.map((option) => {
+              const name = `${product.name} ${option.label}`;
+              const inCart = qtyInCart(sale, option.id);
+              return (
+                <li key={option.id}>
+                  <button
+                    type="button"
+                    onClick={() => onAdd({ itemId: option.id, name, onHand: option.onHand })}
+                    aria-label={tsales('sales.sell.add', { name })}
+                    className={`flex min-h-8 items-center gap-1.5 rounded-xs border px-2 text-small hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${inCart > 0 ? 'border-primary' : 'border-border'}`}
+                    data-testid={`${row}.option.${option.id}`}
+                  >
+                    <span className={option.onHand > 0 ? 'text-text' : 'text-text-muted'}>
+                      {option.label}
+                    </span>
+                    <span className={`tabular ${stockTone(option.onHand)}`}>
+                      {stockText(option.onHand)}
+                    </span>
+                    {option.ownPrice === null ? null : (
+                      <span className="tabular text-text-muted">
+                        {formatMoney(option.ownPrice)}
+                      </span>
+                    )}
+                    {inCart > 0 ? (
+                      <span className="tabular font-semibold text-primary">×{inCart}</span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </td>
+      <td className="px-3 py-2 text-right">
+        {lone ? (
+          <span className={`tabular text-body ${stockTone(product.onHand)}`}>
+            {stockText(product.onHand)}
+          </span>
+        ) : null}
+      </td>
+      <td className="tabular py-2 pl-3 text-right text-body font-semibold text-text">
+        {price === null ? (
+          <span className="text-small font-normal text-text-muted">
+            {tsales('sales.sell.noPriceShort')}
+          </span>
+        ) : (
+          formatMoney(price)
+        )}
+      </td>
+      <td className="py-1 pl-2 text-right">
+        {lone ? (
+          <IconButton
+            icon={Plus}
+            label={tsales('sales.sell.add', { name: product.name })}
+            onClick={(event) => {
+              // The row adds it too: one click, one piece.
+              event.stopPropagation();
+              add();
+            }}
+            data-testid={`${row}.add`}
+          />
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
+/** The right side: who buys, the cart, the total and the payment, or the sale just saved. */
+function CartPane({
+  sale,
+  onPickCustomer,
+}: {
+  readonly sale: Sale;
+  readonly onPickCustomer: () => void;
+}): React.JSX.Element {
+  const pane = `${testId}.cart`;
+  const [clearing, setClearing] = useState(false);
+  const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
+  const done = sale.done;
+  if (done !== null) {
+    return (
+      <aside className={frame} data-testid={`${pane}.done`}>
+        <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
+          <CircleCheck className="size-6 shrink-0 text-success" aria-hidden />
+          <h2 className="text-title font-semibold text-text">{tsales('sales.done.title')}</h2>
+        </div>
+        <div className="flex flex-1 flex-col gap-4 px-4">
+          <p className="tabular text-body text-text-muted">
+            {tsales('sales.done.summary', {
+              number: done.saleNumber,
+              amount: formatMoney(done.total),
+            })}
+          </p>
+          {done.change > 0 ? (
+            <div
+              className="rounded-sm border border-border bg-surface-alt p-4"
+              data-testid={`${pane}.change`}
+            >
+              <div className="text-body text-text-muted">{tsales('sales.done.change')}</div>
+              <div className="tabular text-display font-semibold text-text">
+                {formatMoney(done.change)}
+              </div>
+            </div>
+          ) : (
+            <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
+          )}
+        </div>
+        <div className="border-t border-border p-4">
+          <Button
+            label={tsales('sales.done.new')}
+            variant="primary"
+            onClick={sale.startNew}
+            className="w-full"
+            autoFocus
+            data-testid={`${pane}.new`}
+          />
+        </div>
+      </aside>
+    );
+  }
+  return (
+    <aside className={frame} data-testid={pane}>
+      <button
+        type="button"
+        onClick={onPickCustomer}
+        className="flex items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-surface-alt"
+        data-testid={`${pane}.customer`}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="text-small text-text-muted">{tsales('sales.sell.customer')}</div>
+          <div className="break-words text-body font-semibold text-text">
+            {sale.customer?.name ?? tsales('sales.sell.anyone')}
+          </div>
+          {sale.customer !== null && sale.hasCategories && sale.categoryName !== '' ? (
+            <div className="text-small font-semibold text-text-muted">
+              {tsales('sales.sell.buysAt', { category: sale.categoryName })}
+            </div>
+          ) : null}
+        </div>
+        <span className="text-body font-semibold text-primary">
+          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+        </span>
+      </button>
+      <div className="min-h-0 flex-1 overflow-auto px-4">
+        {sale.lines.length === 0 ? (
+          <StatePanel icon={ShoppingCart} title={tsales('sales.sell.cartEmpty')} />
+        ) : (
+          <>
+            <div className="flex items-center justify-between pt-3">
+              <span className="text-small font-semibold text-text">
+                {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
+              </span>
+              <Button
+                label={tsales('sales.checkout.clear')}
+                variant="dangerText"
+                size="sm"
+                edge="end"
+                onClick={() => setClearing(true)}
+                data-testid={`${pane}.clear`}
+              />
+            </div>
+            <ul className="flex flex-col" data-testid={`${pane}.lines`}>
+              {sale.lines.map((line) => (
+                <li
+                  key={line.itemId}
+                  className="border-b border-border py-2"
+                  data-testid={`${pane}.line.${line.itemId}`}
+                >
+                  <div className="flex items-start gap-2">
+                    {/* The item's name labels its count, so each line reads as one thing. */}
+                    <div className="min-w-0 flex-1">
+                      <QtyField
+                        label={line.name}
+                        value={line.qty}
+                        onChange={(qty) => sale.setQty(line.itemId, qty)}
+                        min={1}
+                        max={MAX_SALE_QTY}
+                        hint={
+                          line.unitPrice === null
+                            ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
+                            : line.qty > Math.max(line.onHand, 0)
+                              ? tsales('sales.checkout.overStock', {
+                                  stock: stockText(line.onHand),
+                                })
+                              : undefined
+                        }
+                        testId={`${pane}.line.${line.itemId}.qty`}
+                      />
+                    </div>
+                    <div className="shrink-0 pt-6 text-right">
+                      <div className="tabular text-body font-semibold text-text">
+                        {line.amount === null ? '' : formatMoney(line.amount)}
+                      </div>
+                      {line.unitPrice === null ? null : (
+                        <div className="tabular text-small text-text-muted">
+                          {tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                        </div>
+                      )}
+                    </div>
+                    <div className="shrink-0 pt-5">
+                      <IconButton
+                        icon={X}
+                        label={`${tsales('sales.checkout.remove')} ${line.name}`}
+                        onClick={() => sale.remove(line.itemId)}
+                        data-testid={`${pane}.line.${line.itemId}.remove`}
+                      />
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-baseline justify-between py-3" data-testid={`${pane}.total`}>
+              <span className="text-body font-semibold text-text">
+                {tsales('sales.checkout.total')}
+              </span>
+              <span className="tabular text-title font-semibold text-text">
+                {sale.total === null ? '…' : formatMoney(sale.total)}
+              </span>
+            </div>
+            {sale.total !== null && sale.total > 0 ? (
+              <div className="pb-3">
+                <p className="mb-2 text-small font-semibold text-text">
+                  {tsales('sales.checkout.payment')}
+                </p>
+                <PaymentLines
+                  lines={sale.payment.lines}
+                  entry={sale.payment.entry}
+                  accounts={sale.accounts}
+                  onChange={sale.payment.setLines}
+                  newKey={sale.payment.newKey}
+                  testId={`${pane}.pay`}
+                />
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+      <div className="flex flex-col gap-2 border-t border-border p-4">
+        <ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />
+        <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>
+          {tsales(saleHintKey(sale))}
+        </p>
+        <Button
+          label={tsales('sales.checkout.save')}
+          variant="primary"
+          onClick={sale.submit}
+          disabled={!sale.ready}
+          busy={sale.runner.busy}
+          className="w-full"
+          data-testid={`${pane}.save`}
+        />
+      </div>
+      <ChangeCheckDialog check={sale.changeCheck} testId={pane} />
+      <ConfirmDialog
+        open={clearing}
+        title={tsales('sales.discard.saleTitle')}
+        message={tsales('sales.discard.saleMessage')}
+        confirmLabel={tsales('sales.discard.saleConfirm')}
+        cancelLabel={tsales('sales.discard.saleKeep')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          setClearing(false);
+          sale.startNew();
+        }}
+        onCancel={() => setClearing(false)}
+        testId={`${pane}.clearConfirm`}
+      />
+    </aside>
+  );
+}
+
+function CustomerDialog({
+  sale,
+  onClose,
+}: {
+  readonly sale: Sale;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const [text, setText] = useState('');
+  const settled = useSettledValue(text.trim());
+  const [retry, setRetry] = useState(0);
+  const customers = useSaleCustomers(text.trim() === '' ? '' : settled, retry);
+  const pick = (customer: Sale['customer']): void => {
+    sale.setCustomer(customer);
+    onClose();
+  };
+  const [adding, setAdding] = useState(false);
+  const form = useNewCustomer(sale, onClose);
+  const dialog = `${testId}.customers`;
+  const item =
+    'flex w-full items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tsales(adding ? 'sales.customers.newTitle' : 'sales.customers.title')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId={dialog}
+      footer={
+        adding ? (
+          <div className="flex justify-end gap-2">
+            <Button
+              label={t('core.action.back')}
+              variant="secondary"
+              onClick={() => {
+                form.reset();
+                setAdding(false);
+              }}
+              data-testid={`${dialog}.new.back`}
+            />
+            <Button
+              label={tsales('sales.customers.save')}
+              variant="primary"
+              onClick={form.save}
+              disabled={!form.ready}
+              busy={form.runner.busy}
+              data-testid={`${dialog}.new.save`}
+            />
+          </div>
+        ) : undefined
+      }
+    >
+      {adding ? (
+        <div className="flex flex-col gap-4" data-testid={`${dialog}.new`}>
+          <ActionError errorCode={form.runner.errorCode} onDismiss={form.runner.clearError} />
+          <TextField
+            label={tsales('sales.customers.name')}
+            value={form.name}
+            onChange={(event) => form.setName(event.target.value)}
+            maxLength={200}
+            autoFocus
+            data-testid={`${dialog}.new.name`}
+          />
+          <TextField
+            label={tsales('sales.customers.phone')}
+            hint={tsales('sales.customers.phoneHint')}
+            error={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
+            value={form.phone}
+            onChange={(event) => form.setPhone(event.target.value)}
+            inputMode="tel"
+            maxLength={40}
+            data-testid={`${dialog}.new.phone`}
+          />
+        </div>
+      ) : (
+        <>
+          <SearchField
+            value={text}
+            onChange={setText}
+            placeholder={tsales('sales.customers.search')}
+            label={t('core.action.search')}
+            clearLabel={t('core.action.clearSearch')}
+            autoFocus
+            className="w-full"
+            testId={`${dialog}.search`}
+          />
+          {form.canAdd ? (
+            <Button
+              label={tsales('sales.customers.add')}
+              icon={Plus}
+              variant="text"
+              edge="start"
+              onClick={() => {
+                // What was searched for and not found is most likely the new customer.
+                if (/\d/.test(text)) form.setPhone(text.trim());
+                else form.setName(text.trim());
+                setAdding(true);
+              }}
+              className="mt-2"
+              data-testid={`${dialog}.add`}
+            />
+          ) : null}
+          <div className="mt-2 max-h-[360px] overflow-auto">
+            {text.trim() === '' ? (
+              <button
+                type="button"
+                className={item}
+                onClick={() => pick(null)}
+                data-testid={`${dialog}.anyone`}
+              >
+                <span className="flex-1 text-body font-semibold text-text">
+                  {tsales('sales.customers.anyone')}
+                </span>
+              </button>
+            ) : null}
+            <QueryPanel query={customers} onRetry={() => setRetry((n) => n + 1)}>
+              {(rows) =>
+                rows.length === 0 && text.trim() !== '' ? (
+                  <p className="px-3 py-2 text-body text-text-muted">
+                    {tsales('sales.customers.none')}
+                  </p>
+                ) : (
+                  <ul className="flex flex-col">
+                    {rows.map((row) => (
+                      <li key={row.id}>
+                        <button
+                          type="button"
+                          className={`${item} ${sale.customer?.id === row.id ? 'bg-info-bg' : ''}`}
+                          onClick={() => pick(row)}
+                          data-testid={`${dialog}.${row.id}`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-body font-semibold text-text">
+                              {row.name}
+                            </span>
+                            {row.phone === null ? null : (
+                              <span className="tabular block text-small text-text-muted">
+                                {row.phone}
+                              </span>
+                            )}
+                          </span>
+                          {row.atUmum ? null : (
+                            <span className="text-small font-semibold text-primary">
+                              {row.categoryName}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              }
+            </QueryPanel>
+          </div>
+        </>
+      )}
+    </Dialog>
+  );
+}

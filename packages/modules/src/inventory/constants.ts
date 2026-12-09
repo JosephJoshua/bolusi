@@ -186,6 +186,8 @@ export const INVENTORY_OP = {
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
   /** A voided delivery's or arrival's parts taken back out of stock, one part per op. */
   receiptReversed: 'inventory.receipt_reversed',
+  /** Pieces sold at the counter, one item per op; the sale (sales) says what and how many. */
+  itemSold: 'inventory.item_sold',
 } as const;
 
 /**
@@ -256,6 +258,8 @@ export const MOVEMENT_KINDS = [
   'sent',
   'moved',
   'reversed',
+  /** Sold at the counter (sales); its use is the sale. */
+  'sold',
 ] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
 
@@ -332,8 +336,10 @@ export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
 ];
 
 /** Where parts leave to outside the business, checked by the module that owns it (purchasing). */
-export const OUTSIDE_STOCK_SINK_KINDS = ['supplier_return'] as const;
+export const OUTSIDE_STOCK_SINK_KINDS = ['supplier_return', 'sale'] as const;
 export type OutsideStockSinkKind = (typeof OUTSIDE_STOCK_SINK_KINDS)[number];
+/** The outside sinks `inventory.stock_returned` names: a return to a supplier. A sale is sold. */
+export const RETURN_SINK_KINDS = ['supplier_return'] as const;
 
 /**
  * Where sent parts go. A transfer on its way to another store, or an owner's settlement saying

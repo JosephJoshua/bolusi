@@ -194,6 +194,45 @@ for (const [width, height] of [
       }
     }
 
+    // Jual: a lone item clicked twice, a case colour, then cash with change.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Jual', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.sell.table').waitFor();
+    await check(`jual-${size}`);
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    const glass = page.getByTestId('sales.desk.sell.table').getByRole('row').nth(1);
+    await expect(glass).toContainText('Tempered glass');
+    await glass.click();
+    await glass.click();
+    await page.getByTestId('sales.desk.sell.search').fill('softcase 13');
+    await page
+      .getByTestId('sales.desk.sell.row.prod-case-ip13.options')
+      .getByText('Hitam', { exact: true })
+      .click();
+    await check(`jual-cart-${size}`);
+    // A new customer from the pick: the name typed in the search comes along.
+    await page.getByTestId('sales.desk.sell.cart.customer').click();
+    await page.getByTestId('sales.desk.sell.customers.search').fill('Yakobus');
+    await page.getByTestId('sales.desk.sell.customers.add').click();
+    await expect(page.getByTestId('sales.desk.sell.customers.new.name')).toHaveValue('Yakobus');
+    await page.getByTestId('sales.desk.sell.customers.new.phone').fill('081234567890');
+    await check(`jual-customer-new-${size}`);
+    await page.getByTestId('sales.desk.sell.customers.new.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yakobus');
+    const pay = page.getByTestId('sales.desk.sell.cart.pay');
+    await pay.getByText('Tunai', { exact: true }).click();
+    await page.getByTestId('sales.desk.sell.cart.pay.line0.tendered').fill('2000000');
+    await check(`jual-pay-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    // Change of Rp 100.000 or more is checked before the sale is saved.
+    await page.getByTestId('sales.desk.sell.cart.changeCheck.confirm').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
+    await check(`jual-done-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page
       .getByRole('navigation')

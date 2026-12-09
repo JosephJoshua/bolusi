@@ -4,7 +4,9 @@
     "customerCategorySet": "Kategori harga pelanggan diubah",
     "customerBonLimitSet": "Batas bon pelanggan diubah",
     "pricesSet": "Harga jual diatur",
-    "storePricesSet": "Harga jual toko diatur"
+    "storePricesSet": "Harga jual toko diatur",
+    "saleRecorded": "Penjualan",
+    "saleSettled": "Penjualan lunas"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -14,7 +16,20 @@
     "categoryNotFound": "Kategori harga ini sudah tidak ada di daftar.",
     "needsPhone": "Isi nomor HP pelanggan terlebih dahulu.",
     "itemNotFound": "Barang ini tidak ada di daftar.",
-    "otherStore": "Harga ini milik toko lain."
+    "otherStore": "Harga ini milik toko lain.",
+    "saleRecordedTwice": "Penjualan ini sudah tercatat.",
+    "saleNumberNotThisDevice": "Nomor penjualan bukan dari perangkat ini.",
+    "saleNumberUsed": "Nomor penjualan sudah dipakai.",
+    "wrongCategory": "Kategori harga tidak sesuai dengan kategori pelanggan.",
+    "itemArchived": "Barang sudah tidak dijual.",
+    "noPrice": "Barang belum punya harga jual.",
+    "wrongPrice": "Harga tidak sesuai dengan harga jual toko.",
+    "wrongTotal": "Total penjualan tidak sesuai.",
+    "saleNotFound": "Penjualan tidak ditemukan di toko ini.",
+    "alreadySettled": "Penjualan ini sudah lunas.",
+    "notCharged": "Penjualan belum ditagih penuh.",
+    "notPaid": "Penjualan belum dibayar penuh.",
+    "notOnSale": "Barang keluar tidak sesuai dengan penjualan."
   },
   "category": {
     "umum": "Umum"
@@ -43,7 +58,11 @@
     "title": "Keluar tanpa menyimpan?",
     "message": "Perubahan kategori harga akan hilang.",
     "confirm": "Keluar",
-    "keep": "Tetap di sini"
+    "keep": "Tetap di sini",
+    "saleTitle": "Kosongkan keranjang?",
+    "saleMessage": "Semua barang dan pembayaran yang sudah diisi akan dihapus.",
+    "saleConfirm": "Kosongkan",
+    "saleKeep": "Jangan"
   },
   "settings": {
     "section": "Penjualan"
@@ -79,5 +98,68 @@
     "optionOwnOver": "Khusus pilihan ini (harga barang {amount})",
     "optionOnly": "Hanya untuk pilihan {option}.",
     "forProductRest": "Harga lain sama untuk semua pilihan."
+  },
+  "sell": {
+    "title": "Jual",
+    "search": "Cari barang atau tipe HP",
+    "customer": "Pelanggan",
+    "anyone": "Umum, tanpa nama",
+    "pickCustomer": "Pilih",
+    "changeCustomer": "Ganti",
+    "buysAt": "Harga {category}",
+    "inCart": "{count} di keranjang",
+    "add": "Tambah {name}",
+    "cartEmpty": "Keranjang kosong",
+    "cartSummary": "{pieces} barang",
+    "toPay": "Bayar",
+    "full": "Satu penjualan paling banyak {max} jenis barang.",
+    "noPriceShort": "Belum ada harga",
+    "stock": "Stok {stock}",
+    "addShort": "Tambah",
+    "price": "Harga"
+  },
+  "checkout": {
+    "title": "Pembayaran",
+    "items": "Barang",
+    "addMore": "Tambah barang",
+    "qty": "Jumlah",
+    "remove": "Hapus",
+    "each": "{price} / pcs",
+    "total": "Total",
+    "payment": "Dibayar dengan",
+    "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
+    "overStock": "Stok tercatat {stock}. Penjualan tetap bisa disimpan dan stok minus akan dicek pemilik.",
+    "save": "Simpan penjualan",
+    "clear": "Kosongkan",
+    "qtyOf": "Jumlah {name}"
+  },
+  "hint": {
+    "empty": "Keranjang masih kosong.",
+    "loading": "Memuat harga…",
+    "noPrice": "Ada barang yang belum punya harga.",
+    "pick": "Pilih metode pembayaran.",
+    "payment": "Isi pembayaran sampai pas dengan total.",
+    "ready": "Stok berkurang dan uang masuk ke Kas."
+  },
+  "done": {
+    "title": "Penjualan tersimpan",
+    "summary": "{number} · {amount}",
+    "change": "Kembalian",
+    "exact": "Tidak ada kembalian",
+    "new": "Penjualan baru"
+  },
+  "customers": {
+    "title": "Pilih pelanggan",
+    "search": "Cari nama atau nomor HP",
+    "anyone": "Umum, tanpa nama",
+    "none": "Tidak ada pelanggan yang cocok.",
+    "newest": "Pelanggan terbaru",
+    "add": "Tambah pelanggan",
+    "newTitle": "Pelanggan baru",
+    "name": "Nama",
+    "phone": "Nomor HP",
+    "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib punya nomor HP.",
+    "phoneInvalid": "Nomor HP ini belum benar.",
+    "save": "Simpan dan pilih"
   }
 }

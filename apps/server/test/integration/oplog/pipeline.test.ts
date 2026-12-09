@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
+import { resolveDeps } from '../../../src/deps.js';
 import {
   grantAllPermissions,
   grantRole,
@@ -454,11 +455,11 @@ describe('scope validation (05 §9)', () => {
     expect((await readOps(testDb.db, world.tenantId)).map((r) => r.id)).toEqual([genesis.id]);
   });
 
-  test('a Gudang takes no servisan: a repair change written there is refused, a note is not', async () => {
+  test('a pure Gudang takes no servisan: a repair change written there is refused, a note is not', async () => {
     const { world, builder } = await setupWorld(1056);
     await testDb.db
       .updateTable('stores')
-      .set({ kind: 'warehouse' })
+      .set({ kind: 'warehouse_only' })
       .where('id', '=', world.storeId)
       .execute();
     const genesis = builder.genesis();
@@ -476,6 +477,32 @@ describe('scope validation (05 §9)', () => {
     expect(result.results[2]).toMatchObject({ status: 'rejected', code: 'SCOPE_VIOLATION' });
     // A store can change kind while a device is offline: no tamper alarm.
     expect(await readAnomalies(testDb.db, world.deviceId)).toEqual([]);
+  });
+
+  test('a selling Gudang registers a customer at its till though it takes no servisan', async () => {
+    const { world, builder } = await setupWorld(1057);
+    await testDb.db
+      .updateTable('stores')
+      .set({ kind: 'warehouse' })
+      .where('id', '=', world.storeId)
+      .execute();
+    const genesis = builder.genesis();
+    const noted = builder.append(note('a', 'b'));
+    const repair = builder.append({
+      type: 'repair.customer_registered',
+      entityType: 'repair_customer',
+      payload: { name: 'Budi', phone: '081234567890' },
+    });
+    // The real registry: whether a customer may be written at a Gudang is the repair module's own.
+    const deps = makeDeps({
+      forTenant: testDb.appForTenant,
+      registry: resolveDeps({ forTenant: testDb.appForTenant }).opRegistry,
+    });
+
+    const result = await processPushBatch(deps, identityOf(world), [genesis, noted, repair]);
+
+    expect(result.results[1]).toMatchObject({ status: 'accepted' });
+    expect(result.results[2]).toMatchObject({ status: 'accepted' });
   });
 
   test('rejects SCOPE_VIOLATION when userId is not in the tenant directory', async () => {
