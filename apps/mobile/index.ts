@@ -88,7 +88,7 @@ import { deviceColumnAead } from './src/ports/aead.js';
 import { quickCryptoPort } from './src/ports/crypto.js';
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import { SecureStoreDbKeyStore } from './src/ports/db-keystore.js';
-import { SecureStoreKeyStore } from './src/ports/keystore.js';
+import { heldDecisionsItem, SecureStoreKeyStore } from './src/ports/keystore.js';
 import { fileLocaleStore } from './src/ports/locale-store.js';
 import { expoLocationPort } from './src/ports/location.js';
 import { netInfoPort } from './src/ports/netinfo.js';
@@ -165,6 +165,7 @@ function bootDataLayer(launch: 'foreground' | 'background'): Promise<Bootstrappe
       // (via quick-crypto's OpenSSL), replacing SQLCipher's whole-file encryption — task 148.
       aead: deviceColumnAead,
       clock: systemClock,
+      heldDecisions: heldDecisionsItem,
     });
   // A BACKGROUND LAUNCH NEVER WIPES. Nobody is there to re-enroll, and a locked iPhone's keychain is
   // no evidence that the key is gone. The background boot fails instead, the shared boot forgets

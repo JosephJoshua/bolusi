@@ -391,9 +391,9 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
 
   // Conflict detection is ENABLED IFF a system key store is present (conflict-wiring.ts header):
   // detection must sign `platform.conflict_detected` with the tenant system-device key, which comes
-  // from the deployment-owned secret store — in production, main.ts builds one from `SYSTEM_KEY_DIR`
-  // (task 78; 08-stack-and-repo §8.1). With no store, `detectConflicts` stays undefined and the push
-  // pipeline skips detection — the honest no-op, exactly like an empty SERVER_MODULES folds nothing.
+  // from the deployment-owned secret store — in production, main.ts always builds one from
+  // `SYSTEM_KEY_DIR` and checks every active business's key at boot. Only an app built without one
+  // (tests) leaves `detectConflicts` undefined, and the push pipeline then skips detection.
   // This decision is made ONCE, server-wide: it is NOT re-evaluated per tenant, so with a store
   // present a tenant lacking a key fails loudly at emission rather than skipping detection.
   // An explicit override wins for tests.

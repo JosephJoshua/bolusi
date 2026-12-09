@@ -3,9 +3,12 @@
 //   - A shared store device gets what the store's active staff may read (least privilege, owner
 //     decision 2026-11-01): people, not roles, so a role nobody there holds adds nothing, and owner
 //     roles never count. Anyone who may read more, an owner or anyone else, reads the rest online
-//     for their session (a person session pull), never onto the device's disk. A store with no
-//     active staff yet counts its owners instead (owner decision 2026-11-01): they are the only
-//     people there, so a one-person shop works offline; the first staff person narrows it.
+//     for their session (a person session pull), never onto the device's disk. A store whose staff
+//     have all left keeps what the last of them could read (owner decision 2026-12-09, from
+//     `staff_departures`), so deactivating the only Kasir does not put costs and salaries on the
+//     counter. Only a store that never had staff counts its owners (owner decision 2026-11-01):
+//     they are the only people there, so a one-person shop works offline; the first staff person
+//     narrows it.
 //   - A personal device (one person's own phone) gets what that person may read at its store, and
 //     nothing once they are deactivated.
 import {
@@ -72,7 +75,8 @@ export async function personalDeviceReadSet(
  * The read set of a shared store device: what the store's active staff may read there. People, not
  * roles: a role nobody at the store holds puts nothing on its devices, and owner roles never count
  * (their extras are read online, the same way as anyone else's reads beyond the device's). With no
- * active staff at the store yet, what its owners may read there.
+ * active staff, what the staff who left last could read there; with none ever, what its owners may
+ * read there.
  */
 export async function sharedDeviceReadSet(
   db: TenantDb,
@@ -108,7 +112,57 @@ export async function sharedDeviceReadSet(
     for (const permission of rolePermissions) held.add(permission);
   }
   if (staff.size > 0) return readSetOf(registry, held);
+  const last = await lastStaffPermissions(db, storeId);
+  if (last !== null) return readSetOf(registry, last);
   return storeOwnersReadSet(db, tenantId, storeId, registry);
+}
+
+/**
+ * What the store's last staff could do there: the staff roles named by its latest departure of
+ * someone who held one (people leaving together count together). Null when no staff person ever
+ * left, which with no active staff means the store never had any. Owner roles never count, as for
+ * active staff, and the roles are read as they are now.
+ */
+async function lastStaffPermissions(
+  db: TenantDb,
+  storeId: string,
+): Promise<ReadonlySet<string> | null> {
+  const departures = await db
+    .selectFrom('staffDepartures')
+    .innerJoin('users', 'users.id', 'staffDepartures.userId')
+    .select(['staffDepartures.leftAt as leftAt', 'staffDepartures.roleIds as roleIds'])
+    .where('staffDepartures.storeId', '=', storeId)
+    .where('users.isSystem', '=', false)
+    .orderBy('staffDepartures.leftAt', 'desc')
+    .execute();
+  const roleIds = [...new Set(departures.flatMap((d) => d.roleIds))];
+  if (roleIds.length === 0) return null;
+  const roles = await db
+    .selectFrom('roles')
+    .select(['id', 'scopeType'])
+    .where('id', 'in', roleIds)
+    .execute();
+  const scopeOf = new Map(roles.map((role) => [role.id, role.scopeType]));
+  const byRole = await permissionsByRole(
+    db,
+    roles.map((role) => role.id),
+  );
+  const staffRoles = (roleIds: readonly string[]) =>
+    roleIds.filter((id) => {
+      const scope = scopeOf.get(id);
+      return scope !== undefined && !isOwnerRoleOf(scope, byRole.get(id) ?? []);
+    });
+  let at: string | null = null;
+  const held = new Set<string>();
+  for (const departure of departures) {
+    if (at !== null && departure.leftAt !== at) break;
+    const kept = staffRoles(departure.roleIds);
+    if (kept.length === 0) continue;
+    at = departure.leftAt;
+    for (const roleId of kept)
+      for (const permission of byRole.get(roleId) ?? []) held.add(permission);
+  }
+  return at === null ? null : held;
 }
 
 /** What the store's active owners may read there: tenant-wide owners, and owners of this store. */

@@ -172,13 +172,29 @@ test('a photo another device took is read only when a change the asker may read 
   // Named by a supplier bill, which only owners read.
   await h.idb.db
     .insertInto('mediaReads')
-    .values({ tenantId: p.tenantId, mediaId, opType: 'purchasing.bill_recorded' })
+    .values({
+      tenantId: p.tenantId,
+      mediaId,
+      opType: 'purchasing.bill_recorded',
+      deviceId: phone.deviceId,
+    })
+    .execute();
+  expect((await read(device.token, manager, mediaId)).status).toBe(404);
+  // Cited by a change of the asking device itself (a tampered app naming the id): not the taker's.
+  await h.idb.db
+    .insertInto('mediaReads')
+    .values({
+      tenantId: p.tenantId,
+      mediaId,
+      opType: 'money.cash_moved',
+      deviceId: device.deviceId,
+    })
     .execute();
   expect((await read(device.token, manager, mediaId)).status).toBe(404);
   // Named by a store cost, which they do.
   await h.idb.db
     .insertInto('mediaReads')
-    .values({ tenantId: p.tenantId, mediaId, opType: 'money.cash_moved' })
+    .values({ tenantId: p.tenantId, mediaId, opType: 'money.cash_moved', deviceId: phone.deviceId })
     .execute();
   expect((await read(device.token, manager, mediaId)).status).toBe(200);
 });

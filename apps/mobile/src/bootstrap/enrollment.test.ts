@@ -74,6 +74,7 @@ import {
 import { SecureStoreKeyStore } from '../ports/keystore.js';
 import { SecureStoreDbKeyStore } from '../ports/db-keystore.js';
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
+import { memorySecretItem } from '@bolusi/device/ports/secret-keystores';
 
 // The location port is stubbed inline (null fix) rather than importing `../ports/location.js`, which
 // pulls in the native `expo-location` — the runtime only needs `getBestFix()`, non-blocking (04 §5.1).
@@ -102,6 +103,7 @@ beforeEach(async () => {
     aead: nodeColumnAead,
     crypto: dbFakeCrypto,
     clock,
+    heldDecisions: memorySecretItem(),
     databaseLocation: ':memory:',
   });
 });

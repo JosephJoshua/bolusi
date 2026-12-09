@@ -5,7 +5,8 @@ import { DeviceReads, InvalidationBus, SyncTransportError } from '@bolusi/core';
 import type { PersonSessionRequest, PullResponse } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
-import { createPersonAccess, type PersonStoreLike } from './person-access.js';
+import { memorySecretItem } from '../ports/secret-keystores.js';
+import { createPersonAccess, type PersonStoreLike, type SecretItemPort } from './person-access.js';
 import type { PersonTransportPort } from './transport.js';
 
 const COSTS = 'inventory.cost_read';
@@ -23,7 +24,10 @@ interface FakeStore extends PersonStoreLike {
   appended: string[];
 }
 
-function harness(readSet: readonly string[] | null = [REPAIR]) {
+function harness(
+  readSet: readonly string[] | null = [REPAIR],
+  heldDecisions: SecretItemPort = memorySecretItem(),
+) {
   const opened: FakeStore[] = [];
   const opens: PersonSessionRequest[] = [];
   const ended: string[] = [];
@@ -130,6 +134,7 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
     knowsOp: () => true,
     pinPending: () => Promise.resolve(pinPending),
     unpushed: () => Promise.resolve(unpushedWork),
+    heldDecisions,
     openStore(reads, visitStoreId) {
       const store: FakeStore = {
         reads: [...reads].sort(),
@@ -165,6 +170,7 @@ function harness(readSet: readonly string[] | null = [REPAIR]) {
   return {
     access,
     deviceReads,
+    heldDecisions,
     opened,
     opens,
     ended,
@@ -532,6 +538,60 @@ describe('what the device holds itself can change under a signed-in person', () 
     expect(h.access.readHere(COSTS)).toBe(true);
   });
 
+  test('after an online call opened their session, a device that comes to hold less still opens the extra', async () => {
+    const h = harness([REPAIR, COSTS]);
+    await h.access.begin(owner);
+    await h.access.sync();
+    // The owner adds staff online: the session opens while the device still holds everything.
+    h.serverGrants([]);
+    expect(await h.access.sessionFor('owner-1')).toBe('bps_1');
+    await settle();
+    expect(h.opened).toEqual([]);
+
+    // The first staff person shrinks the device's read set; the server now has costs for them.
+    h.serverGrants([COSTS]);
+    h.deviceReads.set([REPAIR]);
+    h.access.afterDeviceShrinks([COSTS]);
+    await settle();
+    await h.access.sync();
+
+    // The same session, no second PIN check, and costs are here.
+    expect(h.opens).toHaveLength(1);
+    expect(h.opened.at(-1)?.reads).toEqual([COSTS]);
+    expect(h.access.status()).toBe('open');
+    expect(h.access.readHere(COSTS)).toBe(true);
+    expect(h.access.readingSession()).toBe('bps_1');
+  });
+
+  test('the device holding less starts the sync itself, with no screen or cycle asking', async () => {
+    const h = harness([REPAIR, COSTS]);
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.serverGrants([]);
+    await h.access.sessionFor('owner-1');
+    h.serverGrants([COSTS]);
+    h.deviceReads.set([REPAIR]);
+
+    h.access.afterDeviceShrinks([COSTS]);
+    await settle();
+    await settle();
+    expect(h.access.readHere(COSTS)).toBe(true);
+  });
+
+  test('a shrink of reads they may not have starts nothing', async () => {
+    const h = harness([REPAIR, COSTS]);
+    const cashier = { userId: 'staff-1', pin: '135790', mayRead: holding(REPAIR) };
+    h.serverGrants([]);
+    await h.access.begin(cashier);
+    await h.access.sync();
+    await h.access.sessionFor('staff-1');
+    h.deviceReads.set([REPAIR]);
+    h.access.afterDeviceShrinks([COSTS]);
+    await settle();
+    await h.access.sync();
+    expect(h.opened).toEqual([]);
+  });
+
   test('signing out forgets a PIN that never had to leave the device', async () => {
     const h = harness([REPAIR, COSTS]);
     await h.access.begin(owner);
@@ -776,14 +836,62 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     expect(h.access.canProve('mgr-1')).toBe(true);
     h.advance(1);
     expect(h.access.canProve('mgr-1')).toBe(false);
+    // Nothing left to send: the session is ended at the next push.
+    await h.access.pushed();
     expect(h.access.proofs(['mgr-1'])).toEqual([]);
+    expect(h.ended).toEqual(['bpd_1']);
   });
 
-  test('a new approval PIN replaces the earlier session and ends it', async () => {
+  test('a decision made in its ten minutes is still proven when pushed long after', async () => {
     const h = harness();
     await h.access.begin(manager);
     await h.access.openDecision('mgr-1', APPROVAL);
+    h.workUnpushed(true);
+    h.advance(TEN_MINUTES + 20 * 60 * 1000);
+    await h.access.pushed();
+    expect(h.access.canProve('mgr-1')).toBe(false);
+    // The server judges the decision by the session as it stood when the decision was made.
+    expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
+    expect(h.ended).toEqual([]);
+  });
+
+  test('a restart keeps the session until the decisions it covers are sent', async () => {
+    const secret = memorySecretItem();
+    const before = harness([REPAIR], secret);
+    await before.access.begin(manager);
+    await before.access.openDecision('mgr-1', APPROVAL);
+    before.workUnpushed(true);
+    expect(await secret.get()).toContain('bpd_1');
+
+    // The app closes before the push; the next run reads it back from secret storage.
+    const after = harness([REPAIR], secret);
+    await after.access.restore();
+    after.workUnpushed(true);
+    expect(after.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
+    expect(after.access.canProve('mgr-1')).toBe(true);
+    after.advance(TEN_MINUTES);
+    expect(after.access.canProve('mgr-1')).toBe(false);
+    await after.access.pushed();
+    expect(after.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
+
+    after.workUnpushed(false);
+    await after.access.pushed();
+    expect(after.access.proofs(['mgr-1'])).toEqual([]);
+    expect(after.ended).toEqual(['bpd_1']);
+    expect(await secret.get()).toBeNull();
+  });
+
+  test('a new approval PIN opens another session, and the earlier one is kept for what it covers', async () => {
+    const h = harness();
+    await h.access.begin(manager);
     await h.access.openDecision('mgr-1', APPROVAL);
+    h.workUnpushed(true);
+    await h.access.openDecision('mgr-1', APPROVAL);
+    expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_1', 'bpd_2']);
+    expect(h.ended).toEqual([]);
+    h.workUnpushed(false);
+    await h.access.pushed();
+    // The open one still proves new decisions; the earlier one is done.
     expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_2']);
     expect(h.ended).toEqual(['bpd_1']);
   });
@@ -822,7 +930,7 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     expect(await h.access.sessionFor('mgr-1')).toBeNull();
   });
 
-  test('a left decision session stops proving when its ten minutes end', async () => {
+  test('a left decision session proves no new decision after its ten minutes, but still carries the old ones', async () => {
     const h = harness();
     await h.access.begin(manager);
     await h.access.openDecision('mgr-1', APPROVAL);
@@ -830,7 +938,10 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     await h.access.end();
     h.advance(TEN_MINUTES);
     expect(h.access.canProve('mgr-1')).toBe(false);
-    expect(h.access.proofs(['mgr-1'])).toEqual([]);
+    expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
+    await h.access.pushed();
+    expect(h.ended).toEqual([]);
+    h.workUnpushed(false);
     await h.access.pushed();
     expect(h.ended).toEqual(['bpd_1']);
   });

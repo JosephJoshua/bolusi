@@ -321,6 +321,28 @@ describe('Settings on the PC', () => {
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
   });
 
+  it('names a store device that has not synced since before deactivating someone, then goes ahead', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => DIRECTORY;
+    const lastContactAt = new Date(2026, 11, 9, 8, 12).getTime();
+    core.answers['staff.unsyncedDevices'] = () => [
+      { id: 'd-pc', name: 'Komputer kasir', lastContactAt },
+    ];
+    core.answers['staff.setActive'] = () => undefined;
+    renderApp();
+    await openSettings('staff');
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    fireEvent.click(await screen.findByTestId('desktop.staff.deactivate'));
+    const confirm = await screen.findByTestId('desktop.staff.deactivateConfirm');
+    await waitFor(() =>
+      expect(confirm.textContent).toContain('Perangkat Komputer kasir belum disinkronkan sejak'),
+    );
+    expect(confirm.textContent).toContain('Karyawan ini tidak dapat masuk lagi.');
+    expect(callsTo('staff.unsyncedDevices')).toEqual([[OWNER.id, TECH.id]]);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Nonaktifkan' }));
+    await waitFor(() => expect(callsTo('staff.setActive')).toEqual([[OWNER.id, TECH.id, false]]));
+  });
+
   it('adds a person, offers their first PIN, and says when the PC is offline', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     let directory = DIRECTORY;

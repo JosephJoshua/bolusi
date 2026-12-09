@@ -248,6 +248,52 @@ describe('the PC over the offline core', () => {
     expect(panel.textContent).toContain('Perubahan ini tidak berlaku.');
   });
 
+  it('lists a former staff member’s changes in Perlu dicek and takes them in for the owner', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    const group = {
+      deviceId: '00000000-0000-4000-8000-0000000000d1',
+      deviceName: 'HP Kasir Depan',
+      userId: '00000000-0000-4000-8000-0000000000a1',
+      userName: 'Selfina Ayomi',
+      storeId: '00000000-0000-4000-8000-0000000000c1',
+      leftAt: Date.now() - 3_600_000,
+      changes: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          type: 'repair.ticket_opened',
+          entityType: 'repair_ticket',
+          entityId: '00000000-0000-4000-8000-000000000001',
+          at: Date.now() - 7_200_000,
+        },
+      ],
+    };
+    let waiting = [group];
+    core.answers['heldWork.list'] = () => waiting;
+    core.answers['heldWork.decide'] = () => {
+      waiting = [];
+      return { accepted: 1, declined: 0, refused: [] };
+    };
+    renderApp();
+    const row = await screen.findByTestId(`repair.desk.attention.heldWork.${group.userId}`);
+    expect(row.textContent).toContain('Selfina Ayomi');
+    expect(row.textContent).toContain('1 servisan');
+    fireEvent.click(row);
+    const open = await screen.findByTestId('repair.desk.attention.heldWork.open');
+    expect(open.textContent).toContain('Servisan diterima');
+    fireEvent.click(within(open).getByRole('button', { name: 'Terima' }));
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.heldWork')).toBeNull());
+    // The owner signed in answers for that person's changes from that device only.
+    expect(
+      core.calls.filter((call) => call.method === 'heldWork.decide').map((c) => c.args),
+    ).toEqual([
+      [
+        OWNER.id,
+        { deviceId: group.deviceId, userId: group.userId, storeId: group.storeId },
+        'accept',
+      ],
+    ]);
+  });
+
   it('signs a person in with their PIN and offers the owner a new intake', async () => {
     core = new FakeCore(ready());
     core.answers['session.submitPin'] = (userId) => {

@@ -932,6 +932,7 @@ function CounterPages({
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
           visiting={visiting}
+          heldWork={settings.staff?.heldWork}
         />
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />

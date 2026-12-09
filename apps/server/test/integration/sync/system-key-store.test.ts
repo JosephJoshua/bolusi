@@ -3,7 +3,7 @@
 // conflict-wiring.test.ts already proves the push route THREADS `detectConflicts` when a key store
 // is injected (with an inline test store). The gap this task closes is that production `main.ts`
 // injected NOTHING, so `detectConflicts` was undefined and detection was a visible no-op. This
-// suite proves the REAL production composition — `loadConfig → systemKeyStoreFromConfig →
+// suite proves the REAL production composition — `loadConfig → requireSystemKeyDir →
 // resolveDeps → runPush` — activates detection, and falsifies the wiring in BOTH directions on real
 // PG16 (task 20/40's lesson: a mechanism wired in a test but not in the composition root is inert).
 //
@@ -36,8 +36,9 @@ import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { runPush, type PushDeps } from '../../../src/sync/push.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import {
+  assertSystemKeys,
   DirectorySystemKeyStore,
-  systemKeyStoreFromConfig,
+  requireSystemKeyDir,
   type ReadKeyFile,
 } from '../../../src/sync/system-key-store.js';
 import { seedDevice, seedWorld } from '../oplog/helpers.js';
@@ -255,19 +256,35 @@ describe('DirectorySystemKeyStore — reads provision-tenant keys; fails loud on
 
 // ── config → store composition (the exact wiring main.ts performs) ───────────────────────────────
 
-describe('systemKeyStoreFromConfig — SYSTEM_KEY_DIR is the on/off switch main.ts reads', () => {
-  test('no SYSTEM_KEY_DIR ⇒ no store (intentional detection-off)', () => {
-    const config = loadConfig({ DATABASE_URL: 'postgres://x' });
-    expect(config.systemKeyDir).toBeUndefined();
-    expect(systemKeyStoreFromConfig(config, serverCryptoPort)).toBeUndefined();
+// Review 2026-12-09: unset, the server never signed its own records (a kept down payment was never
+// charged); a business without its key failed every push that needed one. main.ts now requires the
+// directory and checks every active business's key before serving.
+describe('a running server requires SYSTEM_KEY_DIR and every active business’s key', () => {
+  test('no SYSTEM_KEY_DIR refuses to boot; set, it is the directory main.ts reads', () => {
+    expect(() => requireSystemKeyDir(loadConfig({ DATABASE_URL: 'postgres://x' }))).toThrow(
+      /SYSTEM_KEY_DIR is not set/,
+    );
+    const config = loadConfig({ DATABASE_URL: 'postgres://x', SYSTEM_KEY_DIR: keyDir });
+    expect(requireSystemKeyDir(config)).toBe(keyDir);
   });
 
-  test('SYSTEM_KEY_DIR set ⇒ a DirectorySystemKeyStore over that dir', () => {
-    const config = loadConfig({ DATABASE_URL: 'postgres://x', SYSTEM_KEY_DIR: keyDir });
-    expect(config.systemKeyDir).toBe(keyDir);
-    expect(systemKeyStoreFromConfig(config, serverCryptoPort)).toBeInstanceOf(
-      DirectorySystemKeyStore,
-    );
+  test('the boot check passes with each business’s own key, and names a business whose key is missing or wrong', async () => {
+    const world = await seedCollisionWorld(7070);
+    const tenantId = world.member.tenantId;
+    const check = () =>
+      assertSystemKeys({
+        tenants: () => Promise.resolve([tenantId]),
+        forTenant: appForTenant,
+        // Fresh each time: the store caches a signer once loaded.
+        keyStore: new DirectorySystemKeyStore(keyDir, serverCryptoPort),
+        crypto: serverCryptoPort,
+      });
+
+    await expect(check()).rejects.toThrow(new RegExp(`${tenantId} \\(no system signer`));
+    writeProvisionedKey(tenantId, makeWorld(7071, serverCryptoPort).secretKey);
+    await expect(check()).rejects.toThrow(/not its system device/);
+    writeProvisionedKey(tenantId, world.system.secretKey);
+    await expect(check()).resolves.toBeUndefined();
   });
 });
 
@@ -278,15 +295,10 @@ describe('conflict detection is ACTIVE in production iff a key store is wired (r
     const world = await seedCollisionWorld(7010);
     writeProvisionedKey(world.member.tenantId, world.system.secretKey);
 
-    // The EXACT production path: env → loadConfig → systemKeyStoreFromConfig → resolveDeps.
+    // The EXACT production path: env → loadConfig → requireSystemKeyDir → resolveDeps (main.ts).
     const config = loadConfig({ DATABASE_URL: 'postgres://x', SYSTEM_KEY_DIR: keyDir });
-    const store = systemKeyStoreFromConfig(config, serverCryptoPort);
-    expect(store).toBeInstanceOf(DirectorySystemKeyStore);
-    const deps = resolveDeps({
-      forTenant: appForTenant,
-      now: () => NOW,
-      ...(store === undefined ? {} : { systemKeyStore: store }),
-    });
+    const store = new DirectorySystemKeyStore(requireSystemKeyDir(config), serverCryptoPort);
+    const deps = resolveDeps({ forTenant: appForTenant, now: () => NOW, systemKeyStore: store });
     expect(deps.detectConflicts).toBeInstanceOf(Function); // the injection actually built it.
 
     const { status, noteId } = await pushCollision(pushDepsFrom(deps), world);
@@ -342,10 +354,7 @@ describe('conflict detection is ACTIVE in production iff a key store is wired (r
     const world = await seedCollisionWorld(7020);
     writeProvisionedKey(world.member.tenantId, world.system.secretKey); // key on disk, but…
 
-    // …unset SYSTEM_KEY_DIR ⇒ no store ⇒ resolveDeps leaves detectConflicts undefined.
-    const config = loadConfig({ DATABASE_URL: 'postgres://x' });
-    const store = systemKeyStoreFromConfig(config, serverCryptoPort);
-    expect(store).toBeUndefined();
+    // …an app built without a store (tests; main.ts always passes one) leaves detection undefined.
     const deps = resolveDeps({ forTenant: appForTenant, now: () => NOW });
     expect(deps.detectConflicts).toBeUndefined();
 

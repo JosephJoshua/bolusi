@@ -58,6 +58,11 @@ const MAX_ITEM_BYTES = 2048;
 // keystore.test.ts, because nothing else would notice if it silently changed.
 const privateKeyItem = secureItem(DEVICE_PRIVATE_KEY);
 const tokenItem = secureItem(DEVICE_TOKEN);
+/**
+ * Decision sessions kept for decisions not sent yet (@bolusi/device person-access.ts `held`): bearer
+ * tokens like the device token, so they live beside it.
+ */
+export const heldDecisionsItem = secureItem('bolusi.held_decisions');
 
 function assertUnder2Kb(key: string, value: string): void {
   // The values are a 44-char base64 seed and a ~48-char token, so this can only fire if something
@@ -121,5 +126,6 @@ export class SecureStoreKeyStore implements KeyStorePort {
     this.#signingKey = null;
     await privateKeyItem.delete();
     await tokenItem.delete();
+    await heldDecisionsItem.delete();
   }
 }

@@ -2145,9 +2145,14 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
   expect(Number(owed.rows[0]!.balance)).toBe(0);
   // Each photo is noted under the change that names it, for who may download it (media/reads.ts).
   const intakePhotos = await db
-    .selectFrom('mediaReads')
-    .select('mediaId')
-    .where('opType', '=', 'repair.ticket_opened')
+    .selectFrom('mediaReads as r')
+    .innerJoin('operations as o', (join) =>
+      join.onRef('o.tenantId', '=', 'r.tenantId').on('o.type', '=', 'repair.ticket_opened'),
+    )
+    .select(['r.mediaId', 'r.deviceId', 'o.deviceId as opDeviceId'])
+    .where('r.opType', '=', 'repair.ticket_opened')
     .execute();
   expect(intakePhotos.length).toBeGreaterThan(0);
+  // Under the device whose change named it.
+  for (const row of intakePhotos) expect(row.deviceId).toBe(row.opDeviceId);
 });

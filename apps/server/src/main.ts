@@ -4,7 +4,11 @@
 // @hono/node-server.
 import { resolve } from 'node:path';
 
-import { assertRowSecurityRole, forTenant as dbForTenant } from '@bolusi/db-server';
+import {
+  assertRowSecurityRole,
+  findEveningTenants,
+  forTenant as dbForTenant,
+} from '@bolusi/db-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 
@@ -20,7 +24,11 @@ import { serverCryptoPort } from './oplog/index.js';
 import { pushPortFromConfig } from './push/expo-transport.js';
 import { qrisFromConfig } from './qris/config.js';
 import { serveWithRealtime } from './realtime/serve.js';
-import { systemKeyStoreFromConfig } from './sync/system-key-store.js';
+import {
+  assertSystemKeys,
+  DirectorySystemKeyStore,
+  requireSystemKeyDir,
+} from './sync/system-key-store.js';
 
 const config = loadConfig();
 requireMediaStorageDir();
@@ -31,20 +39,23 @@ await assertRowSecurityRole();
 
 // PUSH DELIVERY (task 134; api/04-push §7, 08 §8). This is the ONE production injection point for
 // the push sender: build the real `ExpoPushSender` from `EXPO_ACCESS_TOKEN` and inject it, so a
-// running server actually delivers what `POST /v1/push/tokens` collects. UNLIKE `SYSTEM_KEY_DIR`,
-// an absent token is NOT a graceful "push off" — `pushPortFromConfig` THROWS here, before `serve`,
+// running server actually delivers what `POST /v1/push/tokens` collects. An absent token is NOT a graceful "push off" — `pushPortFromConfig` THROWS here, before `serve`,
 // because a silent push port is the exact defect this task removed. resolveDeps's field default
 // (`unconfiguredPushPort`) exists only for the type-derivation `createApp()` and tests (fakes).
 const pushPort = pushPortFromConfig(config);
 
-// DEPLOYMENT CONVENTION (task 78): set `SYSTEM_KEY_DIR` to the directory holding the
-// `system-device-<tenantId>.key` files `provision-tenant` writes (base64 Ed25519 secret) to ENABLE
-// conflict detection (01 §8.2); UNSET = detection OFF (the honest v0 default — pushes still succeed,
-// nothing is detected). This is the ONE production injection point: with a dir set this builds a
-// DirectorySystemKeyStore and `resolveDeps` wires `detectConflicts` over it; unset ⇒ undefined ⇒ no
-// detection (deps.ts / conflict-wiring.ts header). A tenant whose key is missing/malformed when the
-// dir IS set fails LOUD at its first real collision, never silently off (sync/system-key-store.ts).
-const systemKeyStore = systemKeyStoreFromConfig(config, serverCryptoPort);
+// SYSTEM KEYS (review 2026-12-09): `SYSTEM_KEY_DIR` holds the `system-device-<tenantId>.key` files
+// `provision-tenant` writes. The server signs its own records with them (conflicts, stock prices, a
+// kept down payment's charge, QRIS payments), so a running server requires the directory, and every
+// business with an active device must have a key there that matches its system device. Checked
+// here, before serving: a missing key would otherwise fail that business's pushes, every retry.
+const systemKeyStore = new DirectorySystemKeyStore(requireSystemKeyDir(config), serverCryptoPort);
+await assertSystemKeys({
+  tenants: findEveningTenants,
+  forTenant: dbForTenant,
+  keyStore: systemKeyStore,
+  crypto: serverCryptoPort,
+});
 
 // Integrated QRIS (qris/service.ts): on when PAYMENT_SECRETS_KEY and PUBLIC_URL are both set.
 const qris = qrisFromConfig(config);
@@ -71,7 +82,7 @@ const app = createApp({
   summaryPush: true,
   approvalPushSweep: true,
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
-  ...(systemKeyStore === undefined ? {} : { systemKeyStore }),
+  systemKeyStore,
   ...(config.appUpdatesRepo === undefined
     ? {}
     : { appUpdates: gitHubReleaseSource({ repo: config.appUpdatesRepo }) }),

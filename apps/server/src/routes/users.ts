@@ -23,6 +23,7 @@ import { verifyPassword } from '../crypto/index.js';
 import {
   countActiveTenantAdmins,
   hasPermission,
+  storesGranting,
   holdsOwnerPowers,
   isTenantAdmin,
   mayManageOwnerPin,
@@ -38,6 +39,7 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { revokeDevice } from '../identity/revocation.js';
 import { appendAudit } from '../identity/audit.js';
+import { closeDepartures, recordDepartures } from '../identity/departures.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
@@ -369,7 +371,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const acting = await resolveActingUser(c, db, deps.now());
             const target = await db
               .selectFrom('users')
-              .select(['id'])
+              .select(['id', 'status'])
               .where('id', '=', targetUserId)
               .executeTakeFirst();
             if (target === undefined) throw new ApiError('NOT_FOUND');
@@ -408,6 +410,21 @@ export function createUsersRouter(deps: ServerDeps) {
                   .where('id', '=', storeId)
                   .executeTakeFirst();
                 if (store === undefined) throw new ApiError('PERMISSION_DENIED');
+              }
+              // Leaving a store and coming back to one are noted while their grants still stand
+              // (identity/departures.ts). A deactivated person's departures stay open.
+              if (target.status === 'active') {
+                await recordDepartures(db, {
+                  tenantId,
+                  userId: targetUserId,
+                  storeIds: currentStores.filter((s) => !body.storeIds?.includes(s)),
+                  at: t,
+                });
+                await closeDepartures(db, {
+                  userId: targetUserId,
+                  storeIds: body.storeIds.filter((s) => !currentStores.includes(s)),
+                  at: t,
+                });
               }
               await db.deleteFrom('userStores').where('userId', '=', targetUserId).execute();
               for (const storeId of body.storeIds) {
@@ -495,6 +512,15 @@ export function createUsersRouter(deps: ServerDeps) {
               if (remaining === 0) throw new IdentityError('LAST_ADMIN_PROTECTED');
             }
 
+            // Each store they leave keeps when, and the roles they held there (departures.ts).
+            if (target.status === 'active') {
+              await recordDepartures(db, {
+                tenantId,
+                userId: targetUserId,
+                storeIds: await targetStoreIds(db, targetUserId),
+                at: t,
+              });
+            }
             await db
               .updateTable('users')
               .set({ status: 'deactivated' })
@@ -539,6 +565,68 @@ export function createUsersRouter(deps: ServerDeps) {
         }),
       )
 
+      // ---- GET /v1/users/:userId/unsynced-devices: asked before deactivating someone ----
+      // The store devices that may still hold their work not yet sent: every active shared device
+      // of their stores with no live connection now, and when it last sent changes. The server
+      // cannot see into an offline device, so this is all it can honestly say (owner decision
+      // 2026-12-09); such work, once it arrives, waits in the owner's Perlu dicek (held-work.ts).
+      .get('/:userId/unsynced-devices', (c) =>
+        withIdentityErrors(c, async () => {
+          const targetUserId = c.req.param('userId');
+          if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
+          const devices = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            // Another business's person, or nobody: not found, as deactivating them would be.
+            const target = await db
+              .selectFrom('users')
+              .select('id')
+              .where('id', '=', targetUserId)
+              .executeTakeFirst();
+            if (target === undefined) throw new ApiError('NOT_FOUND');
+            const stores = await targetStoreIds(db, targetUserId);
+            // Asking is no decision yet: who may deactivate them at every one of their stores may
+            // ask, without the PIN. A person in no store is only a tenant-wide holder's to ask about.
+            const { tenantWide, storeIds: granted } = await storesGranting(db, {
+              userId: acting.userId,
+              tenantId: acting.tenantId,
+              permissionId: PERM.userDeactivate,
+            });
+            const missing = stores.find((storeId) => !granted.includes(storeId));
+            if (missing !== undefined || (stores.length === 0 && !tenantWide)) {
+              throw new PermissionDeniedError({
+                actorUserId: acting.userId,
+                permissionId: PERM.userDeactivate,
+                scopeStoreId: missing ?? null,
+                reason: 'not_granted',
+              });
+            }
+            if (stores.length === 0) return [];
+            const rows = await db
+              .selectFrom('devices')
+              .select(['id', 'name', 'lastSyncAt', 'lastSeenAt'])
+              .where('storeId', 'in', stores)
+              .where('status', '=', 'active')
+              .where('kind', '=', 'member')
+              .where('personalUserId', 'is', null)
+              .execute();
+            return rows
+              .filter((row) => !deps.realtimeHub.isConnected(row.id))
+              .map((row) => {
+                const seen = [row.lastSyncAt, row.lastSeenAt]
+                  .filter((at) => at !== null)
+                  .map(Number);
+                return {
+                  deviceId: row.id,
+                  name: row.name,
+                  lastContactAt: seen.length === 0 ? null : Math.max(...seen),
+                };
+              })
+              .sort((a, b) => (a.lastContactAt ?? 0) - (b.lastContactAt ?? 0));
+          });
+          return c.json({ devices });
+        }),
+      )
+
       // ---- POST /v1/users/:userId/reactivate (§5.4) ----
       .post('/:userId/reactivate', (c) =>
         withIdentityErrors(c, async () => {
@@ -563,6 +651,11 @@ export function createUsersRouter(deps: ServerDeps) {
               await requireTenantAdmin(db, acting, PERM.userDeactivate);
             }
             enforceUsersQuota(deps, tenantId, t);
+            await closeDepartures(db, {
+              userId: targetUserId,
+              storeIds: await targetStoreIds(db, targetUserId),
+              at: t,
+            });
             await db
               .updateTable('users')
               .set({ status: 'active' })

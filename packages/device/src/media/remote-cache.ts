@@ -23,6 +23,7 @@
 // substituted file — verifying against it verifies the file against itself. The signature is the
 // only tamper-evident copy (06 §3.1), so this function takes the ref and never reads the row's hash.
 import {
+  bytesToBase64,
   fetchAndVerifyMedia,
   type CryptoPort,
   type MediaFilePort,
@@ -71,6 +72,12 @@ export interface RemoteMediaDeps {
   readonly writeCached: (mediaId: string, extension: string, bytes: Uint8Array) => Promise<string>;
   /** `remoteMediaCache.evict` (files.ts) — used to discard a cache entry that failed re-verification. */
   readonly evictCached: (mediaId: string) => void;
+  /**
+   * Whether the server let the last download of this id through only for the signed-in person's
+   * session (transport.ts `personRead`). Such bytes never reach the disk: the device's cache outlives
+   * the person, and whoever signs in next, or anyone holding the device, could read it there.
+   */
+  readonly personRead: (mediaId: string) => boolean;
   /**
    * Turn a verified media FILE path into a uri the OS image loader can render (task 158). Media files
    * are AES-256-GCM ciphertext at rest (SEC-MEDIA-09), which `<Image>` cannot decode, so the device
@@ -155,6 +162,10 @@ export async function loadMediaForRender(
   );
   switch (outcome.kind) {
     case 'ok':
+      // Only the signed-in person may see it: shown from memory, gone with the screen.
+      if (deps.personRead(ref.mediaId)) {
+        return { kind: 'cached', uri: `data:${ref.mime};base64,${bytesToBase64(outcome.bytes)}` };
+      }
       // Written ONLY after core returned `ok`, i.e. only after the bytes matched the signed hash.
       // Bytes that failed verification never reach the disk (core discards them) and never reach a
       // screen — which is the whole of §6's "verified before display".

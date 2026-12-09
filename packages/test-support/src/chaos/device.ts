@@ -23,6 +23,7 @@ import {
   type CommandDefinition,
   type LocationPort,
   type ModulePermissionManifest,
+  type OperationUnit,
   type ModuleProjectionManifest,
   type ModuleRuntime,
   type ProjectionEngine,
@@ -253,6 +254,11 @@ export class VirtualDevice {
   }
 
   /** Take an op the server refused back out of its record, as the push phase does. */
+  /** The unit an op type belongs to, so a push batch never splits one (core sync/push.ts). */
+  unitOf(type: string): OperationUnit | undefined {
+    return this.runtime.registry.operations.unitFor(type);
+  }
+
   refoldRefused(op: SignedOperation): Promise<void> {
     return this.engine.refoldRefused(op);
   }

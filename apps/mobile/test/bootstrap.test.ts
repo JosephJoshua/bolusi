@@ -66,6 +66,7 @@ import { CLIENT_MODULES } from '@bolusi/device/bootstrap/modules';
 import { SecureStoreDbKeyStore } from '../src/ports/db-keystore.js';
 import { openBetterSqlite3Driver, openedWith, resetOpenedWith } from './better-sqlite3-driver.js';
 import { nodeColumnAead } from '@bolusi/test-support';
+import { memorySecretItem } from '@bolusi/device/ports/secret-keystores';
 
 /**
  * A CSPRNG stand-in: deterministic across a run (T-6) but DIFFERENT ON EVERY CALL.
@@ -123,6 +124,7 @@ function boot(location?: string) {
     aead: nodeColumnAead,
     crypto: fakeCrypto,
     clock,
+    heldDecisions: memorySecretItem(),
     databaseLocation: location ?? ':memory:',
   });
 }
@@ -362,6 +364,7 @@ describe('the database key (security-guide §6.4) — a §2.5 security surface',
         aead: nodeColumnAead,
         crypto: fakeCrypto,
         clock,
+        heldDecisions: memorySecretItem(),
         databaseLocation: ':memory:',
       }),
     ).rejects.toMatchObject({ code: 'missing_key' });
@@ -701,6 +704,7 @@ describe('restore-to-new-hardware self-heals instead of bricking (task 91 — se
       aead: nodeColumnAead,
       crypto: fakeCrypto,
       clock,
+      heldDecisions: memorySecretItem(),
       databaseLocation: location,
     });
   }

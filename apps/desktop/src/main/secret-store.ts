@@ -1,7 +1,8 @@
-// The PC's secret store: the database key, the device's signing key and its server token. Each value
-// is sealed with Electron's safeStorage (Windows DPAPI, so only this Windows account on this PC can
-// open it) and kept in one small file in the app's data folder. Only the main process can reach
-// safeStorage, so the core asks for secrets over its channel to main.
+// The PC's secret store: the database key, the device's signing key, its server token and the
+// decision sessions held for decisions not sent yet. Each value is sealed with Electron's
+// safeStorage (Windows DPAPI, so only this Windows account on this PC can open it) and kept in one
+// small file in the app's data folder. Only the main process can reach safeStorage, so the core asks
+// for secrets over its channel to main.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -12,6 +13,7 @@ export const SECRET_NAMES = [
   'bolusi.db_encryption_key',
   'bolusi.device_private_key',
   'bolusi.device_token',
+  'bolusi.held_decisions',
 ] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 

@@ -254,9 +254,9 @@ describe('exported readers resolve their keys WITHOUT the CamelCasePlugin (task 
     const op = noteOp(1);
     await seedOperation(h.withPlugin, op, { syncStatus: 'local' });
 
-    expect((await readPushBatch(h.withPlugin))[0]?.id).toBe(op.id);
+    expect((await readPushBatch(h.withPlugin, () => undefined))[0]?.id).toBe(op.id);
 
-    const batch = await readPushBatch(h.noPlugin);
+    const batch = await readPushBatch(h.noPlugin, () => undefined);
     expect(batch[0]?.id).toBe(op.id);
     expect(batch[0]?.hash).toBe(op.hash);
   });
@@ -300,6 +300,7 @@ describe('the two private readers, via their sync-phase entry points (task 74)',
       deviceId: signer.id,
       transaction: (fn) => fn(),
       refoldRefused: async () => undefined,
+      unitOf: () => undefined,
       onChainBroken: async () => undefined,
     });
 

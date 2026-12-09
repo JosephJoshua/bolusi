@@ -106,6 +106,23 @@ export function findUnits<Op extends UnitOp>(
   return spans;
 }
 
+/**
+ * Whether two neighbouring ops come from one command: the same device, the next chain position, the
+ * one stamp a command gives all its ops. A later command on the same record is always stamped later
+ * (oplog/append.ts `commandTimestamp`), so a kasbon and its cancel pushed together stay apart. The
+ * server judges units with it, and the device cuts its push batches with it.
+ */
+export function sameCommand(
+  previous: Pick<SignedOperation, 'deviceId' | 'seq' | 'timestamp'>,
+  next: Pick<SignedOperation, 'deviceId' | 'seq' | 'timestamp'>,
+): boolean {
+  return (
+    previous.deviceId === next.deviceId &&
+    next.seq === previous.seq + 1 &&
+    next.timestamp === previous.timestamp
+  );
+}
+
 /** A unit whose ops all share their own entity id: a money entry is filed under its record's id. */
 export function entityUnit(role: OperationUnit['role']): OperationUnit {
   return { key: (op) => op.entityId, role };

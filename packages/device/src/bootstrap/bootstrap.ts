@@ -66,7 +66,7 @@ import {
 import { readWipedAfterBlock } from './blocked-wipe.js';
 import { assertDatabaseKeyBinding } from './db-identity.js';
 import { CLIENT_MODULES } from './modules.js';
-import { createPersonAccess, type PersonAccess } from './person-access.js';
+import { createPersonAccess, type PersonAccess, type SecretItemPort } from './person-access.js';
 import { knowsOp } from './known-op.js';
 
 /** The database-key store a boot needs: read the key, and mint it once on a first boot. */
@@ -87,6 +87,11 @@ export interface BootstrapDeps {
    */
   readonly aead: AeadCipher;
   readonly clock: ClockPort;
+  /**
+   * The secret-storage item (beside the device token) that keeps decision sessions whose decisions
+   * are not sent yet across a restart (person-access.ts `held`).
+   */
+  readonly heldDecisions: SecretItemPort;
   /** Overrides the 10-db §9 default (`bolusi.db`). Tests pass `:memory:` through `location`. */
   readonly databaseName?: string | undefined;
   readonly databaseLocation?: string | undefined;
@@ -213,7 +218,9 @@ export async function bootstrap(deps: BootstrapDeps): Promise<Bootstrapped> {
       crypto: deps.crypto,
       clock: deps.clock,
       knowsOp: (op) => knowsOp(registry.operations, op),
+      heldDecisions: deps.heldDecisions,
     });
+    await person.restore();
 
     // Is this device enrolled? `readDeviceId` returns the id `meta_kv` holds (task 88) or null. The
     // sync loop is constructed iff this is non-null (Root/index) — the real gate, not a comment.

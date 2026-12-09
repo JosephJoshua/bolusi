@@ -17,3 +17,4 @@ export * from './repair-status.js';
 export * from './qris.js';
 export * from './ai.js';
 export * from './store-day.js';
+export * from './held-work.js';

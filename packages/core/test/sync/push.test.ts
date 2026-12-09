@@ -22,7 +22,9 @@ import {
 import { opRowOf } from '@bolusi/test-support';
 
 import {
+  entityUnit,
   insertOpLogRow,
+  type OperationUnit,
   pendingMediaCount,
   runPushPhase,
   selectDrainable,
@@ -61,10 +63,21 @@ afterEach(async () => {
   await harness.close();
 });
 
+const UNIT_RECORD = '01920000-0000-7000-8000-00000000a001';
+/** `test.unit_part` and `test.unit_close` form units under their record's id (module/op-units.ts). */
+const unitOf = (type: string): OperationUnit | undefined =>
+  type === 'test.unit_part' || type === 'test.unit_close'
+    ? entityUnit(type === 'test.unit_part' ? 'part' : 'close')
+    : undefined;
+
 /** Insert a local (unsynced) op — the state the append path (04 §5.1) leaves behind. */
-async function seedLocalOp(seq: number): Promise<SignedOperation> {
+async function seedLocalOp(
+  seq: number,
+  /** One op of a unit: its role, and whether it starts a new command (a new stamp). */
+  unit?: { readonly role: 'part' | 'close'; readonly starts: boolean },
+): Promise<SignedOperation> {
   const prng = prngFor(7000 + seq);
-  clockAt += 1000;
+  if (unit === undefined || unit.starts) clockAt += 1000;
   const op = makeSignedNoteOp({
     device,
     seq,
@@ -72,9 +85,10 @@ async function seedLocalOp(seq: number): Promise<SignedOperation> {
     tenantId,
     storeId,
     userId,
-    entityId: uuidV7(prng, clockAt),
+    entityId: unit === undefined ? uuidV7(prng, clockAt) : UNIT_RECORD,
     payload: { title: `t${seq}`, body: `b${seq}` },
     prng,
+    ...(unit === undefined ? {} : { type: `test.unit_${unit.role}` }),
   });
   // `signed_core_jcs` via the REAL canonicalizer — the push path rebuilds the wire op from these
   // bytes (05 §3 verbatim-storage), so a hand-rolled approximation here would test a fixture's
@@ -96,6 +110,7 @@ function deps() {
     deviceId: device.id,
     transaction: harness.transaction,
     refoldRefused: (op: SignedOperation) => harness.engine.refoldRefused(op),
+    unitOf: () => undefined,
     onChainBroken: async () => {
       chainBrokenCalls += 1;
       await sql`UPDATE sync_state SET push_halted = 1 WHERE id = 1`.execute(harness.db);
@@ -562,6 +577,47 @@ describe('batching (api/01 §3: ascending seq, ≤ 500 per batch)', () => {
     // The batches partition the queue in ascending order overall — no op sent twice, none skipped.
     const sent = harness.transport.pushes.flatMap((r) => r.ops.map((o) => o.seq));
     expect(sent).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+  });
+
+  // Review 2026-12-09: a full batch ending inside a unit came back CHAIN_GAP, and the device waited
+  // for its next trigger to send the rest. A batch now never splits a unit.
+  it('a full batch that would end inside a unit leaves the unit for the next batch', async () => {
+    for (let seq = 1; seq <= 3; seq += 1) await seedLocalOp(seq);
+    await seedLocalOp(4, { role: 'part', starts: true });
+    await seedLocalOp(5, { role: 'part', starts: false });
+    await seedLocalOp(6, { role: 'close', starts: false });
+    await seedLocalOp(7);
+    harness.transport.scriptPush(
+      () => ackAll(harness.transport.pushes[0]?.ops ?? []),
+      () => ackAll(harness.transport.pushes[1]?.ops ?? []),
+    );
+
+    const result = await runPushPhase({ ...deps(), unitOf, batchSize: 5 });
+
+    expect(harness.transport.pushes.map((r) => r.ops.map((o) => o.seq))).toEqual([
+      [1, 2, 3],
+      [4, 5, 6, 7],
+    ]);
+    expect(result).toMatchObject({ synced: 7, gapped: false, batches: 2 });
+  });
+
+  it('a unit longer than a whole batch is sent whole', async () => {
+    await seedLocalOp(1, { role: 'part', starts: true });
+    for (let seq = 2; seq <= 4; seq += 1) await seedLocalOp(seq, { role: 'part', starts: false });
+    await seedLocalOp(5, { role: 'close', starts: false });
+    await seedLocalOp(6);
+    harness.transport.scriptPush(
+      () => ackAll(harness.transport.pushes[0]?.ops ?? []),
+      () => ackAll(harness.transport.pushes[1]?.ops ?? []),
+    );
+
+    const result = await runPushPhase({ ...deps(), unitOf, batchSize: 2 });
+
+    expect(harness.transport.pushes.map((r) => r.ops.map((o) => o.seq))).toEqual([
+      [1, 2, 3, 4, 5],
+      [6],
+    ]);
+    expect(result.synced).toBe(6);
   });
 
   it('the batch cap is the schema constant, not a local literal', () => {

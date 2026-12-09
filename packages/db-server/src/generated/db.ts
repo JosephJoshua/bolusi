@@ -122,9 +122,10 @@ export interface AiTurns {
 }
 
 export interface ApprovalPushes {
+  claimedAt: Int8;
   requestId: string;
   tenantId: string;
-  toldAt: Int8;
+  toldAt: Int8 | null;
 }
 
 export interface ApprovalRequests {
@@ -237,6 +238,25 @@ export interface Devices {
   storeId: string | null;
   tenantId: string;
   tokenHash: string | null;
+}
+
+export interface HeldOperations {
+  decidedAt: Int8 | null;
+  decidedBy: string | null;
+  deviceId: string;
+  entityId: string;
+  entityType: string;
+  heldAt: Int8;
+  id: string;
+  op: Json;
+  opAt: Int8;
+  reason: string | null;
+  seq: Int8;
+  status: Generated<string>;
+  storeId: string;
+  tenantId: string;
+  type: string;
+  userId: string;
 }
 
 export interface IdempotencyKeys {
@@ -542,6 +562,7 @@ export interface MediaChunks {
 }
 
 export interface MediaReads {
+  deviceId: string;
   mediaId: string;
   opType: string;
   tenantId: string;
@@ -777,6 +798,7 @@ export interface Permissions {
 }
 
 export interface PersonSessions {
+  afterSeq: Int8 | null;
   createdAt: Int8;
   deviceId: string;
   expiresAt: Int8;
@@ -1455,6 +1477,16 @@ export interface SearchWords {
   updatedBy: string;
 }
 
+export interface StaffDepartures {
+  id: Generated<string>;
+  leftAt: Int8;
+  returnedAt: Int8 | null;
+  roleIds: string[];
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface Stores {
   createdAt: Int8;
   id: string;
@@ -1557,6 +1589,7 @@ export interface DB {
   costNotaChecks: CostNotaChecks;
   deviceAnomalies: DeviceAnomalies;
   devices: Devices;
+  heldOperations: HeldOperations;
   idempotencyKeys: IdempotencyKeys;
   identityAudit: IdentityAudit;
   inventoryCategories: InventoryCategories;
@@ -1656,6 +1689,7 @@ export interface DB {
   salesSales: SalesSales;
   salesStorePrices: SalesStorePrices;
   searchWords: SearchWords;
+  staffDepartures: StaffDepartures;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
   tenantOpCounters: TenantOpCounters;

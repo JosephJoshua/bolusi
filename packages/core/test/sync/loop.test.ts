@@ -435,6 +435,7 @@ describe('trigger guards (03 §10)', () => {
       deviceId: device.id,
       applyPulledOp: async () => undefined,
       refoldRefused: async () => undefined,
+      unitOf: () => undefined,
       bundle: { refresh: async () => 'unchanged' as const },
     });
     expect(() => loop.requestSync('manual')).toThrow(/hydrate/);

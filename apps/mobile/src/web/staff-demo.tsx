@@ -10,6 +10,8 @@ import {
   type StaffMember,
   type StaffRole,
 } from '@bolusi/core';
+import type { StaffControls } from '@bolusi/device/bootstrap/staff';
+import { createDemoHeldWork } from '@bolusi/device/models/staff/demo';
 import { useRef, useState } from 'react';
 
 import { StaffPinScreen } from '../screens/pin/StaffPinScreen.js';
@@ -93,6 +95,28 @@ export const STAFF_DEMO: readonly StaffMember[] = [
   member('u-selfina', 'Selfina Ayomi', ['r-cashier'], { active: false, hasPin: false }),
 ];
 
+/**
+ * An owner's staff controls in the app harness (`?held=1`): the small store, changes that only
+ * wait, and a former cashier's changes waiting in Perlu dicek.
+ */
+export function heldWorkStaff(now: number): StaffControls {
+  const wait = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
+  return {
+    tenantAdmin: false,
+    load: () => Promise.resolve({ roles: ROLES, members: STAFF_DEMO }),
+    onCreate: () => wait().then(() => ({ userId: 'u-new' })),
+    onUpdate: wait,
+    onSetActive: wait,
+    canSetLimits: false,
+    onSetLimits: wait,
+    onCreateRole: () => wait().then(() => ({ roleId: 'r-new' })),
+    onUpdateRole: wait,
+    onDeleteRole: wait,
+    unsyncedDevices: () => Promise.resolve([]),
+    heldWork: createDemoHeldWork(now, wait),
+  };
+}
+
 /** A busy store with long names, for the list at realistic volume. */
 export const STAFF_MANY: readonly StaffMember[] = [
   ...STAFF_DEMO,
@@ -118,14 +142,22 @@ function sortMembers(members: readonly StaffMember[]): readonly StaffMember[] {
   );
 }
 
+/** The counter computer that has not synced since this morning (`unsynced`). */
+const UNSYNCED_PC = [
+  { id: 'd-pc', name: 'Komputer kasir', lastContactAt: new Date(2026, 11, 9, 8, 12).getTime() },
+];
+
 export function StaffDemo({
   members,
   tenantAdmin = false,
   offline = false,
+  unsynced = false,
 }: {
   readonly members: readonly StaffMember[];
   readonly tenantAdmin?: boolean;
   readonly offline?: boolean;
+  /** A store device holds work not yet synced, so deactivating someone warns about it. */
+  readonly unsynced?: boolean;
 }): React.JSX.Element {
   const [directory, setDirectory] = useState<StaffDirectory>({
     roles: ROLES,
@@ -199,6 +231,7 @@ export function StaffDemo({
         change((all) => all.map((m) => (m.id === userId ? { ...m, active } : m)));
       }}
       onMakePin={setPinFor}
+      unsyncedDevices={() => Promise.resolve(unsynced ? UNSYNCED_PC : [])}
       onClose={() => undefined}
     />
   );

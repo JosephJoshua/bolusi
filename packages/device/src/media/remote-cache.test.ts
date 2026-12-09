@@ -24,6 +24,8 @@ function rig(options: {
   localBytes?: Uint8Array;
   download?: () => Promise<Uint8Array>;
   seedCache?: Uint8Array;
+  /** The server let it through only for the signed-in person's session. */
+  personRead?: boolean;
 }) {
   const fs = new FakeFs();
   const evictions: string[] = [];
@@ -57,6 +59,7 @@ function rig(options: {
       evictions.push(mediaId);
       fs.files.delete(`/cache/media/${mediaId}.jpg`);
     },
+    personRead: () => options.personRead === true,
     toRenderUri: (path) => Promise.resolve(path),
   };
   return { deps, fs, evictions, downloads };
@@ -94,6 +97,21 @@ describe('§6 — resolution order: local, then cache, then network', () => {
     expect(second.kind).toBe('cached');
     // ONE download for two renders — the cache is doing its job.
     expect(downloads).toHaveLength(1);
+  });
+
+  // Review 2026-12-09: an owner's photo the device holds no read for reached the device's cache, so
+  // it stayed on the shared counter's disk after the owner signed out.
+  test('a photo only the signed-in person may have is shown from memory, never written to the cache', async () => {
+    const { deps, fs, downloads } = rig({ personRead: true });
+    const first = await loadMediaForRender(deps, REF);
+    expect(first).toEqual({
+      kind: 'cached',
+      uri: `data:image/jpeg;base64,${Buffer.from(BYTES).toString('base64')}`,
+    });
+    expect(fs.files.has('/cache/media/m-1.jpg')).toBe(false);
+    // Nothing kept: the next render asks the server again, with whoever is signed in then.
+    await loadMediaForRender(deps, REF);
+    expect(downloads).toHaveLength(2);
   });
 
   test('a PNG signature lands under the .png name — the extension follows the signed mime', async () => {

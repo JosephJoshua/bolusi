@@ -10,6 +10,7 @@ import {
   type StaffDirectory,
   type StaffDraft,
   type StaffMember,
+  type UnsyncedDevice,
 } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
 import {
@@ -34,6 +35,7 @@ import { useLatestCallback } from '../../hooks/useLatestCallback.js';
 import { PinPerson } from '../pin/PinEntry.js';
 
 import {
+  deactivateMessage,
   FAILURE_KEY,
   formRoles,
   PROBLEM_KEY,
@@ -57,6 +59,7 @@ export function PersonForm({
   onUpdate,
   onDeactivate,
   onMakePin,
+  unsyncedDevices,
 }: {
   readonly directory: StaffDirectory;
   readonly actor: StaffActor;
@@ -70,6 +73,8 @@ export function PersonForm({
   ) => Promise<void>;
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
   readonly onMakePin?: ((userId: string) => void) | undefined;
+  /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
+  readonly unsyncedDevices?: ((userId: string) => Promise<readonly UnsyncedDevice[]>) | undefined;
 }): React.JSX.Element {
   const [draft, setDraft] = useState<StaffDraft>(() => ({
     name: editing?.name ?? '',
@@ -79,6 +84,23 @@ export function PersonForm({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
   const [sheet, setSheet] = useState<'discard' | 'deactivate' | null>(null);
+  // The confirm says the consequence at once; devices still holding unsynced work lead it once
+  // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
+  const [unsynced, setUnsynced] = useState<readonly UnsyncedDevice[]>([]);
+  const editingId = editing?.id;
+  useEffect(() => {
+    if (sheet !== 'deactivate' || editingId === undefined || unsyncedDevices === undefined) return;
+    let live = true;
+    void unsyncedDevices(editingId).then(
+      (devices) => {
+        if (live) setUnsynced(devices);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [sheet, editingId, unsyncedDevices]);
 
   const roles = useMemo(
     () => formRoles(directory, actor, editing?.roleIds ?? []),
@@ -171,7 +193,7 @@ export function PersonForm({
         ) : sheet === 'deactivate' && editing !== null ? (
           <ConfirmSheet
             title={t('auth.staff.deactivateTitle', { name: editing.name })}
-            message={t('auth.staff.deactivateBody')}
+            message={deactivateMessage(editing.name, unsynced)}
             confirmLabel={t('auth.staff.deactivateConfirm')}
             onConfirm={() => {
               setSheet(null);

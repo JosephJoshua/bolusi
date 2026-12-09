@@ -80,6 +80,7 @@ import {
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
 import {
+  heldWorkStaff,
   LimitsDemo,
   RolesDemo,
   STAFF_ACTOR,
@@ -472,6 +473,12 @@ function AppMode({
           params: { requestId: tap[1], storeId: tap[2] },
         });
   });
+  // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek.
+  const [staff] = useState(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('held')
+      ? heldWorkStaff(HARNESS_NOW)
+      : undefined,
+  );
   const [camera] = useState(() => previewPermission(false));
   const [notifications] = useState(() => previewPermission(true));
   const onSubmitPin = (userId: string): Promise<boolean> => {
@@ -523,6 +530,7 @@ function AppMode({
       notificationPermission={notifications}
       assistant={assistant}
       overview={assistant}
+      staff={staff}
     />
   );
 }
@@ -951,6 +959,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['many', { members: STAFF_MANY }],
       ['empty', { members: STAFF_DEMO.filter((m) => m.id === STAFF_ACTOR) }],
       ['offline', { members: STAFF_DEMO, offline: true }],
+      ['unsynced', { members: STAFF_DEMO, unsynced: true }],
     ] as const
   ).map(([state, props]) => ({
     screen: 'staff',

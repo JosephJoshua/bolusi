@@ -284,6 +284,7 @@ function pushPhase(push: (request: PushRequest) => Promise<PushResponse>) {
     deviceId,
     onChainBroken: () => Promise.resolve(),
     refoldRefused: () => Promise.resolve(),
+    unitOf: () => undefined,
   });
 }
 

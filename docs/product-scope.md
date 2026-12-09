@@ -403,7 +403,10 @@ approval PIN that only the server checks and no device stores.
 
 - **Asked at the decision.** One approval PIN proves the person's decisions on
   that device for 10 minutes, or until they lock or switch. Offline, the
-  decision waits or is made on the person's own phone, which never asks.
+  decision waits or is made on the person's own phone, which never asks. A
+  decision made inside those minutes stays proven however late it is sent (a
+  dropped connection, a restart): the device keeps the session sealed until
+  the decision is sent, and the server judges it as of when it was made.
 - **Set up:** on a phone the person set up as their own with nothing more;
   elsewhere with the current approval PIN, the main owner's account password,
   or an owner confirming with their own approval PIN. On a phone someone else

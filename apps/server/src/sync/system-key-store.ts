@@ -26,8 +26,9 @@
 //     failure. NOTE what this does NOT buy: it is not a graceful per-tenant "detection off".
 //     Detection is enabled server-wide on whether a store was injected at all (deps.ts), so with
 //     `SYSTEM_KEY_DIR` set, a tenant missing its file THROWS at emission in `systemIdentity`
-//     (conflict-wiring.ts) and rolls that push back. Missing file = BROKEN, not off. Only an unset
-//     `SYSTEM_KEY_DIR` is the graceful default (08-stack-and-repo §8.1).
+//     (conflict-wiring.ts) and rolls that push back. Missing file = BROKEN, not off, which is why
+//     main.ts requires `SYSTEM_KEY_DIR` and checks every active business's key before serving
+//     (`assertSystemKeys`).
 //   * A file that exists but does not decode to a valid Ed25519 secret key ⇒ THROW. The store HAS a
 //     key and cannot produce a signer: a real, loud error. A truncated/corrupt secret must not be
 //     silently treated as "no detection" — that is the §2.11 silent-no-op class.
@@ -50,9 +51,11 @@ import { join } from 'node:path';
 
 import { base64ToBytes, type CryptoPort } from '@bolusi/core';
 
+import type { ForTenant } from '@bolusi/db-server';
+
 import type { ServerConfig } from '../config.js';
 import type { SystemSigner } from '../oplog/system-op.js';
-import type { SystemKeyStore } from './conflict-wiring.js';
+import { loadSystemIdentity, type SystemKeyStore } from './conflict-wiring.js';
 
 /** A tenant id is a UUID (uuidv7) — the traversal guard: anything else builds no path. */
 const TENANT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,17 +144,53 @@ export class DirectorySystemKeyStore implements SystemKeyStore {
 }
 
 /**
- * Build the production `SystemKeyStore` from config — the composition-root helper main.ts calls.
- *
- * Returns `undefined` when no `SYSTEM_KEY_DIR` is configured, which is what leaves `detectConflicts`
- * undefined in `resolveDeps` (deps.ts) — the honest "detection off" default. Extracted from main.ts
- * (which reads argv + calls `serve`/`process.exit` and is not unit-testable) so the config→store
- * wiring is a pure function a test can drive directly.
+ * A running server signs records itself (a conflict, a delivery's stock price, a Kiriman arrival's,
+ * a QRIS payment), so it needs `SYSTEM_KEY_DIR`: without it those records are never written, and a
+ * kept down payment is never charged. Boot check, as for MEDIA_STORAGE_DIR.
  */
-export function systemKeyStoreFromConfig(
-  config: ServerConfig,
-  crypto: CryptoPort,
-): SystemKeyStore | undefined {
-  if (config.systemKeyDir === undefined) return undefined;
-  return new DirectorySystemKeyStore(config.systemKeyDir, crypto);
+export function requireSystemKeyDir(config: Pick<ServerConfig, 'systemKeyDir'>): string {
+  if (config.systemKeyDir === undefined) {
+    throw new Error(
+      'SYSTEM_KEY_DIR is not set: the server signs its own records (conflicts, stock prices, QRIS ' +
+        'payments) and refuses to boot without the per-business system keys provision-tenant writes.',
+    );
+  }
+  return config.systemKeyDir;
+}
+
+export interface SystemKeyCheckDeps {
+  /** Every business with an active device (cross-tenant, definer-gated). */
+  readonly tenants: () => Promise<readonly string[]>;
+  readonly forTenant: ForTenant;
+  readonly keyStore: SystemKeyStore;
+  readonly crypto: CryptoPort;
+}
+
+/**
+ * Refuse to boot while an active business has no usable system key: its first push that needs a
+ * record of the server's own would otherwise fail inside the push transaction, and fail again on
+ * every retry. A key must be there, decode, and match the system device the business registered.
+ * Names the businesses, never key bytes.
+ */
+export async function assertSystemKeys(deps: SystemKeyCheckDeps): Promise<void> {
+  const probe = deps.crypto.sha256(new TextEncoder().encode('bolusi system key check'));
+  const broken: string[] = [];
+  for (const tenantId of await deps.tenants()) {
+    try {
+      const identity = await deps.forTenant(tenantId, (db) =>
+        loadSystemIdentity(db, tenantId, deps.keyStore),
+      );
+      if (!deps.crypto.verify(identity.sign(probe), probe, identity.systemDevicePublicKey)) {
+        broken.push(`${tenantId} (the key is not its system device's)`);
+      }
+    } catch (error) {
+      broken.push(`${tenantId} (${error instanceof Error ? error.message : String(error)})`);
+    }
+  }
+  if (broken.length > 0) {
+    throw new Error(
+      `system keys missing or wrong in SYSTEM_KEY_DIR for: ${broken.join('; ')}. Put each ` +
+        'business’s system-device-<tenantId>.key (from provision-tenant) there and restart.',
+    );
+  }
 }

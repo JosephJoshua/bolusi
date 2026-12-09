@@ -10,6 +10,7 @@
  * Platform-free so the phone and the counter PC offer the same choices. The server enforces the same
  * rules again (apps/server routes/users.ts): these only decide what to offer.
  */
+import type { HeldWorkDecided, HeldWorkDecision, HeldWorkGroup } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 
 import { parseLimitAmounts, type LimitAmounts } from '../authz/limits.js';
@@ -459,6 +460,28 @@ export interface StaffAdminPort {
     readonly targetUserId: string;
     readonly pin: string;
   }): Promise<void>;
+  /**
+   * Asked before deactivating someone: the store devices that may still hold their work not yet
+   * sent (no live connection now), with when each last reached the server.
+   */
+  unsyncedDevices(input: {
+    readonly actingUserId: string;
+    readonly userId: string;
+  }): Promise<readonly UnsyncedDevice[]>;
+  /** Work of people who have since left, held for this owner (Perlu dicek). */
+  heldWork(input: { readonly actingUserId: string }): Promise<readonly HeldWorkGroup[]>;
+  /** Take in or turn down one person's held changes from one device at one store, all together. */
+  decideHeldWork(
+    input: { readonly actingUserId: string } & HeldWorkDecision,
+  ): Promise<HeldWorkDecided>;
+}
+
+/** A store device that may still hold someone's unsent work (`unsyncedDevices`). */
+export interface UnsyncedDevice {
+  readonly id: string;
+  readonly name: string | null;
+  /** When it last reached the server; null when it never has. */
+  readonly lastContactAt: number | null;
 }
 
 /** What proves a person may set their approval PIN off their own phone (`setApprovalPin`). */
