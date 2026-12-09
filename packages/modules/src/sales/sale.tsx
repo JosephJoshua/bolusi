@@ -25,6 +25,7 @@ import { phoneInvalid } from '../repair/contact.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
+import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
 import { categoryName } from './category-settings.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY, SALES_DOCUMENT_KIND } from './constants.js';
 import type { SalesKey } from './i18n.js';
@@ -117,6 +118,19 @@ export interface Sale {
   readonly done: SaleDone | null;
   /** Clears everything for the next customer. */
   readonly startNew: () => void;
+  /** Carts set aside on this device, oldest first. */
+  readonly held: readonly CartDraft[];
+  /** "Tahan": the cart can be set aside (something in it, no QR open, room in the list). */
+  readonly canHold: boolean;
+  readonly hold: () => void;
+  /** Carry on with a held cart; the cart in hand, if any, is held in its place. */
+  readonly resume: (key: string) => void;
+}
+
+/** The device's kept carts, from the app's device drafts. */
+export interface SaleDraftKeeping {
+  readonly restored: SalesDraft | null;
+  readonly onChange: (draft: SalesDraft | null) => void;
 }
 
 const NO_ACCOUNTS: readonly PaymentAccountRow[] = [];
@@ -136,7 +150,7 @@ function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   return accounts.status === 'error' ? NO_ACCOUNTS : null;
 }
 
-export function useSale(): Sale {
+export function useSale(keeping?: SaleDraftKeeping): Sale {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -144,15 +158,22 @@ export function useSale(): Sale {
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? NO_ACCOUNTS;
 
-  const [customer, setCustomer] = useState<SaleCustomerRow | null>(null);
-  const [cart, setCart] = useState<readonly CartLine[]>([]);
+  // The cart in hand and those held come back as the device kept them.
+  const [restored] = useState(() => keeping?.restored ?? null);
+  const [customer, setCustomer] = useState<SaleCustomerRow | null>(
+    restored?.current?.customer ?? null,
+  );
+  const [cart, setCart] = useState<readonly CartLine[]>(restored?.current?.lines ?? []);
+  const [held, setHeld] = useState<readonly CartDraft[]>(restored?.held ?? []);
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const [done, setDone] = useState<SaleDone | null>(null);
   const keys = useRef(0);
   const money = useMoneyRuntime();
   // The cart's id on the server once a QR is asked for, with the number and total it was opened at.
-  const [checkout, setCheckout] = useState<CheckoutOpened | null>(null);
-  const checkoutId = useRef<string | null>(null);
+  const [checkout, setCheckout] = useState<CheckoutOpened | null>(
+    restored?.current?.checkout ?? null,
+  );
+  const checkoutId = useRef<string | null>(restored?.current?.checkout?.id ?? null);
   const [showing, setShowing] = useState<string | null>(null);
 
   const categories = useSalesQuery(
@@ -275,6 +296,57 @@ export function useSale(): Sale {
     keys.current = 0;
   };
 
+  // Kept on the device as it changes; the app skips a write that repeats the last one.
+  const onDraft = keeping?.onChange;
+  useEffect(() => {
+    if (onDraft === undefined) return;
+    const current: CartDraft | null =
+      cart.length === 0 && customer === null && checkout === null
+        ? null
+        : { key: 'current', customer, lines: [...cart], checkout, total, heldAt: null };
+    onDraft(current === null && held.length === 0 ? null : { current, held: [...held] });
+  }, [onDraft, customer, cart, checkout, total, held]);
+
+  const inHand = (heldAt: number): CartDraft => ({
+    key: `held-${String(heldAt)}-${String(held.length)}`,
+    customer,
+    lines: [...cart],
+    checkout,
+    total,
+    heldAt,
+  });
+  const take = (entry: CartDraft): void => {
+    setCustomer(entry.customer);
+    setCart(entry.lines);
+    setLines(null);
+    setCheckout(entry.checkout);
+    setShowing(null);
+    checkoutId.current = entry.checkout?.id ?? null;
+    keys.current = 0;
+  };
+  const canHold =
+    cart.length > 0 &&
+    done === null &&
+    held.length < MAX_HELD_CARTS &&
+    qris.blocking === 0 &&
+    qris.pending === 0 &&
+    qris.open === null;
+  const hold = (): void => {
+    if (!canHold) return;
+    setHeld((all) => [...all, inHand(Date.now())]);
+    clear();
+    runner.clearError();
+  };
+  const resume = (key: string): void => {
+    const entry = held.find((cartHeld) => cartHeld.key === key);
+    if (entry === undefined || qris.blocking > 0 || qris.pending > 0) return;
+    const rest = held.filter((cartHeld) => cartHeld.key !== key);
+    // The cart in hand takes the resumed one's place in the list.
+    setHeld(cart.length > 0 ? [...rest, inHand(Date.now())] : rest);
+    take(entry);
+    setDone(null);
+    runner.clearError();
+  };
   const startNew = (): void => {
     clear();
     setDone(null);
@@ -384,6 +456,10 @@ export function useSale(): Sale {
     submit,
     done,
     startNew,
+    held,
+    canHold,
+    hold,
+    resume,
   };
 }
 

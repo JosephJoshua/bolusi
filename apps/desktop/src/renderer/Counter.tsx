@@ -27,7 +27,13 @@ import {
   recordsCosts,
   tm,
 } from '@bolusi/modules/money/desktop';
-import { opensSale, SalePage, SalesRuntimeProvider, tsales } from '@bolusi/modules/sales/desktop';
+import {
+  opensSale,
+  SalePage,
+  SalesRuntimeProvider,
+  tsales,
+  type SaleDraftKeeping,
+} from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
   OwnPayDialog,
@@ -231,6 +237,8 @@ interface CounterProps {
   /** This PC's unfinished intake, kept across a lock, a restart or a switch to someone else. */
   readonly restoredDraft: IntakeDraft | null;
   readonly onDraftChange: (draft: IntakeDraft | null) => void;
+  /** This PC's carts at Jual, the one in hand and those held; absent where none are kept (the demo). */
+  readonly salesKeeping?: SaleDraftKeeping | undefined;
   /** This PC's first-run setup waits for this person: it opens first. */
   readonly setupPending?: boolean;
   /** The setup was finished or put off; absent where there is none to record (the demo). */
@@ -280,6 +288,7 @@ function CounterPages({
   settings = {},
   restoredDraft,
   onDraftChange,
+  salesKeeping,
   setupPending = false,
   onSetupDone,
   stores,
@@ -868,7 +877,10 @@ function CounterPages({
       ) : page.kind === 'sell' && showsSale && inventory !== undefined && sales !== null ? (
         <InventoryRuntimeProvider runtime={inventory}>
           <SalesRuntimeProvider runtime={sales}>
-            <SalePage place={{ title: tsales('sales.sell.title'), trail: [] }} />
+            <SalePage
+              place={{ title: tsales('sales.sell.title'), trail: [] }}
+              keeping={salesKeeping}
+            />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
       ) : page.kind === 'priceCheck' &&
