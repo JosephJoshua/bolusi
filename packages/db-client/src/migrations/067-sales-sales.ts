@@ -1,9 +1,9 @@
-// Client migration 66 — sales at the counter: the sale and its lines (`sales`). Mirrors server
-// migration 0090.
+// Client migration 67 — sales at the counter: the sale and its lines (`sales`). Mirrors server
+// migration 0091.
 import type { ClientMigration } from './types.js';
 
 export const salesSalesMigration: ClientMigration = {
-  version: 66,
+  version: 67,
   name: 'sales_sales',
   statements: [
     `CREATE TABLE sales_sales (

@@ -123,6 +123,9 @@ const ASKER = id(0x5ff);
 const OTHER_STORE = id(0x700);
 /** Sent from OTHER_STORE by a device the journey does not include, so it is seeded. */
 const INCOMING_TRANSFER = id(0x701);
+/** Asked of this store by OTHER_STORE's device, which the journey does not include: seeded. */
+const DECLINED_REQUEST = id(0x731);
+const ANSWERED_REQUEST = id(0x732);
 /** The business's Gudang, which the store pays for parts it sent (Bayar ke Gudang). */
 const GUDANG_STORE = id(0x7f0);
 
@@ -641,6 +644,32 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       ...sent(2, settled),
+      // It answers what the other store asked for; another ask it declines.
+      {
+        type: 'inventory.stock_request_answered',
+        entityType: 'inventory_stock_request',
+        entityId: ANSWERED_REQUEST,
+        payload: { toStoreId: OTHER_STORE, transferId: settled },
+      },
+      {
+        type: 'inventory.stock_request_declined',
+        entityType: 'inventory_stock_request',
+        entityId: DECLINED_REQUEST,
+        payload: { toStoreId: OTHER_STORE, reason: 'Stok juga habis' },
+      },
+      // This store asks the other for a part, then takes it back.
+      {
+        type: 'inventory.stock_requested',
+        entityType: 'inventory_stock_request',
+        entityId: id(0x730),
+        payload: { fromStoreId: OTHER_STORE, note: null, lines: [{ itemId: part, qty: 2 }] },
+      },
+      {
+        type: 'inventory.stock_request_withdrawn',
+        entityType: 'inventory_stock_request',
+        entityId: id(0x730),
+        payload: { fromStoreId: OTHER_STORE },
+      },
       {
         type: 'inventory.transfer_tracked',
         entityType: 'inventory_transfer_tracking',
@@ -1824,6 +1853,27 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       at: 1_726_000_000_000n,
     })
     .execute();
+  // Two asks from the other store, which this store answers.
+  for (const requestId of [DECLINED_REQUEST, ANSWERED_REQUEST]) {
+    await db
+      .insertInto('inventoryStockRequests')
+      .values({
+        id: requestId,
+        tenantId: world.tenantId,
+        storeId: OTHER_STORE,
+        fromStoreId: world.storeId,
+        linesJson: JSON.stringify([{ itemId: id(8), qty: 1 }]),
+        note: null,
+        createdBy: ASKER,
+        createdAt: 1_726_000_000_000n,
+        closedAs: null,
+        closedBy: null,
+        closedAt: null,
+        closeReason: null,
+        transferId: null,
+      })
+      .execute();
+  }
   // Conflicts are recorded only by the server, so the one the journey acknowledges is seeded.
   await db
     .insertInto('conflicts')

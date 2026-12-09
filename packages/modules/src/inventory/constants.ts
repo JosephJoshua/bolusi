@@ -43,6 +43,11 @@ export const INVENTORY_MARKUP_ENTITY = 'inventory_markup' as const;
 export const INVENTORY_TRANSFER_PRICE_ENTITY = 'inventory_transfer_price' as const;
 /** How a Kiriman travels: carrier, resi, boxes and the day it should arrive (one per Kiriman). */
 export const INVENTORY_TRANSFER_TRACKING_ENTITY = 'inventory_transfer_tracking' as const;
+/**
+ * Permintaan barang (owner decision 2026-12-09): a store asks a Gudang or another store for parts.
+ * Nothing moves until the asked store answers it with a Kiriman.
+ */
+export const INVENTORY_STOCK_REQUEST_ENTITY = 'inventory_stock_request' as const;
 /** One stock opname: a store (or some of its categories) counted in one go (opname/). */
 export const INVENTORY_OPNAME_ENTITY = 'inventory_opname' as const;
 /** One count sheet printed for an opname, to count on paper and type in later. */
@@ -71,6 +76,7 @@ export const INVENTORY_TABLE = {
   markups: 'inventory_markups',
   transferPrices: 'inventory_transfer_prices',
   transferTracking: 'inventory_transfer_tracking',
+  stockRequests: 'inventory_stock_requests',
 } as const;
 
 /**
@@ -166,6 +172,14 @@ export const INVENTORY_OP = {
   transferPriced: 'inventory.transfer_priced',
   /** The sender noted how a Kiriman travels: carrier, resi, boxes, expected arrival. */
   transferTracked: 'inventory.transfer_tracked',
+  /** A store asked another for parts (Permintaan barang); nothing moves yet. */
+  stockRequested: 'inventory.stock_requested',
+  /** The asked store sent a Kiriman for it, partly if need be: the request is closed. */
+  stockRequestAnswered: 'inventory.stock_request_answered',
+  /** The asked store said no, with why. */
+  stockRequestDeclined: 'inventory.stock_request_declined',
+  /** The store that asked took it back. */
+  stockRequestWithdrawn: 'inventory.stock_request_withdrawn',
   /** An owner voided a Kiriman arrival recorded by mistake (owners). */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
   /** A voided delivery's or arrival's parts taken back out of stock, one part per op. */

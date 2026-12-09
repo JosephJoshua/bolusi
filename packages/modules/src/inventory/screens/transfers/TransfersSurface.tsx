@@ -20,11 +20,12 @@ import {
   storeOptions,
   type SendDraft,
 } from '../../transfers/form.js';
-import type {
-  TransferArrivalRow,
-  TransferDetailRow,
-  TransferFilter,
-} from '../../transfers/queries.js';
+import type { TransferArrivalRow, TransferDetailRow } from '../../transfers/queries.js';
+import { sendFromRequest } from '../../transfers/request-forms.js';
+import type { StockRequestDetailRow } from '../../transfers/requests.js';
+import { DeclineRequestStep } from './DeclineRequestStep.js';
+import { RequestDetail } from './RequestDetail.js';
+import { RequestList } from './RequestList.js';
 import { PickStep } from '../../../screen-kit/screens/pick.js';
 import { useStores } from '../../transfers/stores.js';
 import { useShippingPriceAccess } from '../../transfers/shipping-price-forms.js';
@@ -37,10 +38,16 @@ import { SettleStep } from './SettleStep.js';
 import { TransferDetail } from './TransferDetail.js';
 import { VoidArrivalStep } from './VoidArrivalStep.js';
 import { TransferList } from './TransferList.js';
+import type { KirimanView } from '../../transfers/form.js';
 
 type View =
   | { readonly kind: 'list' }
   | { readonly kind: 'transfer'; readonly transferId: string }
+  | { readonly kind: 'request'; readonly requestId: string }
+  | { readonly kind: 'decline'; readonly request: StockRequestDetailRow }
+  | { readonly kind: 'ask' }
+  | { readonly kind: 'askPick' }
+  | { readonly kind: 'askPickStore' }
   | { readonly kind: 'send' }
   | { readonly kind: 'pick' }
   | { readonly kind: 'pickStore' }
@@ -61,9 +68,11 @@ export interface TransfersSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
 }
 
-/** The transfer a view is about, which its toasts stay with. */
+/** The transfer or request a view is about, which its toasts stay with. */
 function shownTransfer(view: View): string | null {
   if (view.kind === 'transfer') return view.transferId;
+  if (view.kind === 'request') return view.requestId;
+  if (view.kind === 'decline') return view.request.id;
   return view.kind === 'receive' ||
     view.kind === 'settle' ||
     view.kind === 'voidArrival' ||
@@ -81,9 +90,10 @@ export function TransfersSurface({
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
   useToastScope(shownTransfer(view));
-  const [filter, setFilter] = useState<TransferFilter>('open');
+  const [listView, setListView] = useState<KirimanView>('open');
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
+  const [askDraft, setAskDraft] = useState<SendDraft>(EMPTY_SEND);
   const stores = useStores();
   const shippingAccess = useShippingPriceAccess();
   const guardRef = useRef<DiscardGuard | null>(null);
@@ -95,14 +105,20 @@ export function TransfersSurface({
     [onRegisterDiscardGuard],
   );
 
+  // A send answering a request goes back to that request.
+  const answering = draft.requestId;
   const closeSend = useCallback((): void => {
     setDraft(EMPTY_SEND);
+    setView(answering === null ? { kind: 'list' } : { kind: 'request', requestId: answering });
+  }, [answering]);
+  const closeAsk = useCallback((): void => {
+    setAskDraft(EMPTY_SEND);
     setView({ kind: 'list' });
   }, []);
 
   // On a wide screen the list stays beside the open transfer. Sending, receiving and settling are
   // tasks of their own and keep the whole screen.
-  const beside = view.kind === 'list' || view.kind === 'transfer';
+  const beside = view.kind === 'list' || view.kind === 'transfer' || view.kind === 'request';
   const split = useListDetailSplit() && beside;
 
   useEffect(() => {
@@ -116,7 +132,21 @@ export function TransfersSurface({
     const back = (): void => {
       switch (view.kind) {
         case 'transfer':
+        case 'request':
           setView({ kind: 'list' });
+          return;
+        case 'decline':
+          setView({ kind: 'request', requestId: view.request.id });
+          return;
+        case 'ask': {
+          const guard = guardRef.current;
+          if (guard === null) closeAsk();
+          else guard(closeAsk);
+          return;
+        }
+        case 'askPick':
+        case 'askPickStore':
+          setView({ kind: 'ask' });
           return;
         case 'send': {
           const guard = guardRef.current;
@@ -150,37 +180,74 @@ export function TransfersSurface({
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
     return () => onRegisterPlaceStep?.(null);
-  }, [view, split, closeSend, onRegisterPlaceStep, filterStep.close]);
+  }, [view, split, closeSend, closeAsk, onRegisterPlaceStep, filterStep.close]);
 
   const openTransfer = (transferId: string, done: InventoryKey | null = null): void => {
     setNotice(done);
     setView({ kind: 'transfer', transferId });
   };
 
-  const paneChrome: ScreenChrome = split ? { syncChip: null, avatar: null } : chrome;
-  const openId = view.kind === 'transfer' ? view.transferId : null;
+  const openRequest = (requestId: string, done: InventoryKey | null = null): void => {
+    setNotice(done);
+    setView({ kind: 'request', requestId });
+  };
 
-  const list = (
-    <TransferList
-      chrome={chrome}
-      onFilterStep={filterStep.onStep}
-      filter={filter}
-      onFilter={setFilter}
-      place={place}
-      onOpen={(transferId) => {
-        if (transferId !== openId) openTransfer(transferId);
-      }}
-      onSend={() => {
-        setDraft(EMPTY_SEND);
-        setView({ kind: 'send' });
-      }}
-      onMarkups={shippingAccess.sets ? () => setView({ kind: 'markups' }) : undefined}
-      selectedId={split ? openId : null}
-    />
-  );
+  const paneChrome: ScreenChrome = split ? { syncChip: null, avatar: null } : chrome;
+  const openId =
+    view.kind === 'transfer' ? view.transferId : view.kind === 'request' ? view.requestId : null;
+
+  const list =
+    listView === 'requests' ? (
+      <RequestList
+        chrome={chrome}
+        place={place}
+        onView={setListView}
+        onOpen={(requestId) => {
+          if (requestId !== openId) openRequest(requestId);
+        }}
+        onAsk={() => {
+          setAskDraft(EMPTY_SEND);
+          setView({ kind: 'ask' });
+        }}
+        selectedId={split ? openId : null}
+      />
+    ) : (
+      <TransferList
+        chrome={chrome}
+        onFilterStep={filterStep.onStep}
+        filter={listView}
+        onFilter={setListView}
+        place={place}
+        onOpen={(transferId) => {
+          if (transferId !== openId) openTransfer(transferId);
+        }}
+        onSend={() => {
+          setDraft(EMPTY_SEND);
+          setView({ kind: 'send' });
+        }}
+        onMarkups={shippingAccess.sets ? () => setView({ kind: 'markups' }) : undefined}
+        selectedId={split ? openId : null}
+      />
+    );
 
   const detail =
-    view.kind === 'transfer' ? (
+    view.kind === 'request' ? (
+      <RequestDetail
+        key={view.requestId}
+        requestId={view.requestId}
+        chrome={paneChrome}
+        hideBack={split}
+        onBack={() => setView({ kind: 'list' })}
+        onSend={(request) => {
+          setDraft(sendFromRequest(request));
+          setView({ kind: 'send' });
+        }}
+        onDecline={(request) => setView({ kind: 'decline', request })}
+        onOpenTransfer={(transferId) => openTransfer(transferId)}
+        notice={notice}
+        onClearNotice={() => setNotice(null)}
+      />
+    ) : view.kind === 'transfer' ? (
       <TransferDetail
         key={view.transferId}
         transferId={view.transferId}
@@ -196,7 +263,9 @@ export function TransfersSurface({
       />
     ) : split ? (
       <EmptyState
-        title={ti('inventory.transfer.list.pick')}
+        title={ti(
+          listView === 'requests' ? 'inventory.request.pick' : 'inventory.transfer.list.pick',
+        )}
         testID="inventory.transfers.noneOpen"
       />
     ) : null;
@@ -216,7 +285,66 @@ export function TransfersSurface({
     switch (view.kind) {
       case 'list':
       case 'transfer':
+      case 'request':
         return null;
+      case 'ask':
+        return (
+          <SendForm
+            mode="ask"
+            chrome={chrome}
+            draft={askDraft}
+            onChange={setAskDraft}
+            onPickPart={() => setView({ kind: 'askPick' })}
+            onPickStore={() => setView({ kind: 'askPickStore' })}
+            onDone={(requestId) => {
+              setAskDraft(EMPTY_SEND);
+              setListView('requests');
+              openRequest(requestId, 'inventory.request.done.asked');
+            }}
+            onCancel={closeAsk}
+            dirty={sendChanged(askDraft)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'askPick':
+        return (
+          <PickPartStep
+            chrome={chrome}
+            title={ti('inventory.pick.title')}
+            picked={new Set(askDraft.lines.map((line) => line.itemId))}
+            onPick={(item) => {
+              setAskDraft((now) => addSendLine(now, item));
+              setView({ kind: 'ask' });
+            }}
+            onCancel={() => setView({ kind: 'ask' })}
+            testID="inventory.ask.pick"
+          />
+        );
+      case 'askPickStore':
+        return (
+          <PickStep
+            chrome={chrome}
+            title={ti('inventory.request.form.store')}
+            options={storeOptions(stores)}
+            value={askDraft.toStoreId}
+            onPick={(toStoreId) => {
+              setAskDraft((now) => ({ ...now, toStoreId }));
+              setView({ kind: 'ask' });
+            }}
+            onCancel={() => setView({ kind: 'ask' })}
+            searchHint={ti('inventory.transfer.form.storeSearchHint')}
+            testID="inventory.ask.storePick"
+          />
+        );
+      case 'decline':
+        return (
+          <DeclineRequestStep
+            chrome={chrome}
+            request={view.request}
+            onDone={() => openRequest(view.request.id, 'inventory.request.done.declined')}
+            onCancel={() => setView({ kind: 'request', requestId: view.request.id })}
+          />
+        );
       case 'send':
         return (
           <SendForm

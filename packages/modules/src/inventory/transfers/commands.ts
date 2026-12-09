@@ -12,6 +12,7 @@ import {
   INVENTORY_OP,
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_ENTITY,
+  INVENTORY_STOCK_REQUEST_ENTITY,
   INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
   INVENTORY_TRANSFER_TRACKING_ENTITY,
   MAX_MOVEMENT_QTY,
@@ -21,6 +22,7 @@ import {
 import type { zStockSink } from '../operations.js';
 import { getItemQuery } from '../queries.js';
 import { MAX_TRANSFER_NOTE } from './operations.js';
+import { waitingRequest } from './requests.js';
 import { excessLines, settlementFits } from './state.js';
 import { getTransferQuery, nextTransferNumberQuery, type TransferDetailRow } from './queries.js';
 import { MAX_BOXES, MAX_CARRIER, MAX_RESI, zTrackingDay } from './tracking.js';
@@ -82,6 +84,8 @@ export const sendTransferInput = z
     toStoreId: z.string().min(1),
     note: zOptionalText(MAX_TRANSFER_NOTE),
     lines: zQtyLines,
+    /** The Permintaan barang this Kiriman answers, from the store it goes to; it closes it. */
+    requestId: z.string().min(1).optional(),
   })
   .strict();
 export type SendTransferInput = z.input<typeof sendTransferInput>;
@@ -92,6 +96,11 @@ export async function sendTransferHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ transferId: string; transferNumber: string }>> {
   if (input.toStoreId === ctx.storeId) throw invalid('toStoreId', 'the sending store');
+  const request =
+    input.requestId === undefined ? null : await waitingRequest(ctx, input.requestId, 'in');
+  if (request !== null && request.storeId !== input.toStoreId) {
+    throw invalid('toStoreId', 'not the store that asked');
+  }
   const lines = [];
   for (const line of counted(input.lines)) {
     const item = (await ctx.query(getItemQuery, { itemId: line.itemId })).rows[0];
@@ -121,6 +130,16 @@ export async function sendTransferHandler(
         payload: { transferNumber, toStoreId: input.toStoreId, note: input.note, lines },
       }),
       ...lines.map((line) => stockSentOp(ctx, { itemId: line.itemId, qty: line.qty, sink })),
+      ...(request === null
+        ? []
+        : [
+            ctx.op({
+              type: INVENTORY_OP.stockRequestAnswered,
+              entityType: INVENTORY_STOCK_REQUEST_ENTITY,
+              entityId: request.id,
+              payload: { toStoreId: input.toStoreId, transferId },
+            }),
+          ]),
     ],
     result: { transferId, transferNumber },
   };

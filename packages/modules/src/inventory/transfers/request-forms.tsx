@@ -1,0 +1,347 @@
+// Permintaan barang on the phone and the PC (requests.ts): how a request reads, what the person
+// looking may do with it, the ask form filled from Hampir habis, and the send that answers one. The
+// screens only draw them.
+import { formatDate, joinFactsWhole } from '@bolusi/i18n';
+import { useState } from 'react';
+
+import {
+  useActionRunner,
+  useToast,
+  type ActionRunner,
+  type QueryState,
+} from '../../screen-kit/index.js';
+import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES, minimumUsedSince } from '../constants.js';
+import { ti } from '../i18n.js';
+import type { ItemRow } from '../queries.js';
+import { overStockHint } from '../take-part.js';
+import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { storeName, type SendDraft, type SendLine, type StoreChoice } from './form.js';
+import type { StockRequestDetailRow, StockRequestLine, StockRequestRow } from './requests.js';
+
+/** Where a request stands: waiting for the asked store, or how it closed. */
+export type RequestState = 'waiting' | 'sent' | 'declined' | 'withdrawn';
+
+export const requestState = (row: Pick<StockRequestRow, 'closedAs'>): RequestState =>
+  row.closedAs ?? 'waiting';
+
+/** A request's chip: the asked store sees "Perlu dikirim" as its job, the asker "Menunggu". */
+export function requestChip(row: Pick<StockRequestRow, 'closedAs' | 'direction'>): {
+  readonly label: string;
+  readonly tone: 'neutral' | 'warning' | 'success' | 'danger';
+  readonly icon: 'pending' | 'check' | 'warning' | 'remove';
+} {
+  switch (requestState(row)) {
+    case 'waiting':
+      return row.direction === 'in'
+        ? { label: ti('inventory.request.state.toSend'), tone: 'warning', icon: 'pending' }
+        : { label: ti('inventory.request.state.waiting'), tone: 'neutral', icon: 'pending' };
+    case 'sent':
+      return { label: ti('inventory.request.state.sent'), tone: 'success', icon: 'check' };
+    case 'declined':
+      return { label: ti('inventory.request.state.declined'), tone: 'danger', icon: 'remove' };
+    case 'withdrawn':
+      return { label: ti('inventory.request.state.withdrawn'), tone: 'neutral', icon: 'remove' };
+  }
+}
+
+/** "Permintaan ke Gudang Jakarta" or "Permintaan dari Toko Manokwari": from this store's side. */
+export function requestTitle(
+  row: Pick<StockRequestRow, 'direction' | 'storeId' | 'fromStoreId'>,
+  stores: readonly StoreChoice[],
+): string {
+  return row.direction === 'out'
+    ? ti('inventory.transfer.list.to', { store: storeName(stores, row.fromStoreId) })
+    : ti('inventory.transfer.list.from', { store: storeName(stores, row.storeId) });
+}
+
+/**
+ * A part on the request: how many were asked, and for the store asked its own stock, saying in words
+ * how many it is short ("Diminta 2 · stok di sini 1 · kurang 1").
+ */
+export function requestLineText(
+  row: Pick<StockRequestRow, 'direction'>,
+  line: Pick<StockRequestLine, 'qty' | 'onHand'>,
+): { readonly text: string; readonly short: boolean } {
+  if (row.direction === 'out') {
+    return { text: ti('inventory.request.detail.lineOut', { qty: line.qty }), short: false };
+  }
+  const text = ti('inventory.request.detail.line', { qty: line.qty, onHand: line.onHand });
+  const short = line.qty - Math.max(0, line.onHand);
+  return short > 0
+    ? {
+        text: joinFactsWhole([text, ti('inventory.request.detail.short', { count: short })]),
+        short: true,
+      }
+    : { text, short: false };
+}
+
+/** Why the send or ask cannot go yet, or null: one thing at a time. */
+export function sendBlocker(draft: SendDraft, asking: boolean): string | null {
+  if (draft.toStoreId === null) {
+    return ti(
+      asking ? 'inventory.request.form.pickStoreFirst' : 'inventory.transfer.form.pickFirst',
+    );
+  }
+  return draft.lines.some((line) => line.qty > 0)
+    ? null
+    : ti('inventory.request.form.addPartFirst');
+}
+
+/** What the button does, once nothing blocks it. */
+export function sendConsequence(
+  draft: SendDraft,
+  asking: boolean,
+  stores: readonly StoreChoice[],
+): string {
+  return asking
+    ? ti('inventory.request.form.nothingMoves', { store: storeName(stores, draft.toStoreId ?? '') })
+    : ti('inventory.transfer.form.stockLeaves');
+}
+
+/** "Untuk permintaan Toko Manokwari · 20/07/2026": the request a send answers, or null. */
+export function answersLine(draft: SendDraft, stores: readonly StoreChoice[]): string | null {
+  if (draft.requestId === null || draft.requestedAt === undefined) return null;
+  return ti('inventory.request.detail.forRequest', {
+    store: storeName(stores, draft.toStoreId ?? ''),
+    date: formatDate(draft.requestedAt),
+  });
+}
+
+/** Who asked and when, then how it closed, each on its own line. */
+export function requestLines(row: StockRequestRow): readonly string[] {
+  const asked = ti('inventory.request.asked', {
+    date: formatDate(row.createdAt),
+    name: row.createdByName ?? '',
+  });
+  if (row.closedAs === null || row.closedAt === null) return [asked];
+  const closed = ti(`inventory.request.closed.${row.closedAs}`, {
+    date: formatDate(row.closedAt),
+    name: row.closedByName ?? '',
+  });
+  return [asked, closed];
+}
+
+/** How a request list searches: by the other store and who asked. */
+export function requestSearch(stores: readonly StoreChoice[]): {
+  readonly id: (row: StockRequestRow) => string;
+  readonly document: (row: StockRequestRow) => {
+    readonly text: string[];
+    readonly codes: string[];
+  };
+} {
+  return {
+    id: (row) => row.id,
+    document: (row) => ({
+      text: [requestTitle(row, stores), row.createdByName ?? '', row.note ?? ''],
+      codes: [],
+    }),
+  };
+}
+
+/** The request's size: "3 sparepart · 7 pcs". */
+export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty'>): string =>
+  joinFactsWhole([
+    ti('inventory.transfer.list.parts', { count: row.lineCount }),
+    ti('inventory.request.qty', { count: row.qty }),
+  ]);
+
+/** What the person looking may do now: the asked store sends or declines, the asker withdraws. */
+export function requestMoves(
+  row: Pick<StockRequestRow, 'direction' | 'closedAs'>,
+  runtime: { readonly hasPermission: (permission: string) => boolean },
+): { readonly send: boolean; readonly decline: boolean; readonly withdraw: boolean } {
+  const open = row.closedAs === null && runtime.hasPermission(INVENTORY_PERMISSION.transfer);
+  return {
+    send: open && row.direction === 'in',
+    decline: open && row.direction === 'in',
+    withdraw: open && row.direction === 'out',
+  };
+}
+
+/** This store's requests, both ways: those waiting, then the last week's closed ones. */
+export function useStockRequests(reload: number): QueryState<readonly StockRequestRow[]> {
+  const now = useInventoryRuntime().now?.() ?? Date.now();
+  // The week moves by the hour, so an open list is not re-read on every render.
+  const hour = Math.floor(now / 3_600_000);
+  return useInventoryQuery(
+    async (rt) => (await rt.query('listStockRequests', { now })).rows,
+    `stockRequests:${String(hour)}:${String(reload)}`,
+  );
+}
+
+export function useStockRequest(
+  requestId: string,
+  reload: number,
+): QueryState<StockRequestDetailRow | undefined> {
+  return useInventoryQuery(
+    async (rt) => (await rt.query('getStockRequest', { requestId })).rows[0],
+    `stockRequest:${requestId}:${String(reload)}`,
+  );
+}
+
+/**
+ * The send that answers a request: to the store that asked, each part at what was asked or what
+ * this store has, whichever is less. Parts this store has none of are left off; the person may still
+ * change every number or add parts.
+ */
+export function sendFromRequest(request: StockRequestDetailRow): SendDraft {
+  return {
+    toStoreId: request.storeId,
+    requestId: request.id,
+    requestedAt: request.createdAt,
+    note: '',
+    lines: request.lines
+      .filter((line) => line.onHand > 0)
+      .map((line) => ({
+        itemId: line.itemId,
+        name: line.name,
+        onHand: line.onHand,
+        qty: Math.min(line.qty, line.onHand),
+        asked: line.qty,
+      })),
+  };
+}
+
+/**
+ * Under a line's count: asking, this store's own stock; sending, a warning past the stock, or how
+ * many the other store asked for.
+ */
+export function sendLineCaption(line: SendLine, asking: boolean): string | undefined {
+  if (asking) return ti('inventory.request.form.onHand', { count: line.onHand });
+  const over = overStockHint(line, line.qty);
+  if (over !== null) return over;
+  return line.asked === undefined
+    ? undefined
+    : ti('inventory.request.detail.line', { qty: line.asked, onHand: line.onHand });
+}
+
+/** The ask form's input: the draft's store is the one asked. */
+export function askInput(draft: SendDraft) {
+  return {
+    fromStoreId: draft.toStoreId ?? '',
+    note: draft.note.trim() === '' ? null : draft.note.trim(),
+    lines: draft.lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+  };
+}
+
+/** Sends a request; `onDone` gets the new request's id. The draft stays with its screen. */
+export function useAskStock(onDone: (requestId: string) => void): {
+  readonly runner: ActionRunner;
+  readonly ask: (draft: SendDraft) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    ask: (draft) => {
+      void runner
+        .run(async () => (await runtime.run('requestStock', askInput(draft))).requestId)
+        .then((requestId) => {
+          if (requestId !== undefined) onDone(requestId);
+        });
+    },
+  };
+}
+
+/**
+ * "Isi dari Hampir habis": every part below this store's minimum joins the draft at what brings it
+ * back to the minimum, counting what is already on its way. Parts already on the draft keep their
+ * number; a toast says how many it added.
+ */
+export function useFillFromLow(): {
+  readonly busy: boolean;
+  readonly fill: (draft: SendDraft, onFilled: (draft: SendDraft) => void) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return {
+    busy,
+    fill: (draft, onFilled) => {
+      setBusy(true);
+      void lowLines(runtime, draft)
+        .then((lines) => {
+          onFilled({ ...draft, lines: [...draft.lines, ...lines] });
+          toast?.({
+            message:
+              lines.length === 0
+                ? ti('inventory.request.form.noneLow')
+                : ti('inventory.request.form.filled', { count: lines.length }),
+            tone: lines.length === 0 ? 'neutral' : 'success',
+          });
+        })
+        .finally(() => setBusy(false));
+    },
+  };
+}
+
+async function lowLines(
+  runtime: ReturnType<typeof useInventoryRuntime>,
+  draft: SendDraft,
+): Promise<readonly SendLine[]> {
+  const usedSince = minimumUsedSince(runtime.now?.() ?? Date.now());
+  const taken = new Set(draft.lines.map((line) => line.itemId));
+  const room = MAX_TRANSFER_LINES - draft.lines.length;
+  const low = (
+    await runtime.query('listItems', { filter: 'low', usedSince, limit: 200 })
+  ).rows.filter((item: ItemRow) => !taken.has(item.id));
+  const lines: SendLine[] = [];
+  for (const item of low.slice(0, Math.max(0, room))) {
+    const minimum = (await runtime.query('itemMinimum', { itemId: item.id, usedSince })).rows[0];
+    if (minimum === undefined) continue;
+    const short = minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay;
+    if (short > 0)
+      lines.push({ itemId: item.id, name: item.name, onHand: item.onHand, qty: short });
+  }
+  return lines;
+}
+
+/** Declining a request asked of this store, with why. */
+export function useDeclineRequest(
+  request: StockRequestRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly ready: boolean;
+  readonly save: () => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  return {
+    runner,
+    reason,
+    setReason,
+    ready: reason.trim() !== '',
+    save: () => {
+      void runner
+        .run(() =>
+          runtime.run('declineStockRequest', { requestId: request.id, reason: reason.trim() }),
+        )
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Withdrawing a request this store made, before it is answered. */
+export function useWithdrawRequest(onDone: () => void): {
+  readonly runner: ActionRunner;
+  readonly withdraw: (request: StockRequestRow) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    withdraw: (request) => {
+      void runner
+        .run(() => runtime.run('withdrawStockRequest', { requestId: request.id }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}

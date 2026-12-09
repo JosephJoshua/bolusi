@@ -408,6 +408,22 @@ export interface InventoryOpnameSheets {
   tenantId: string;
 }
 
+export interface InventoryStockRequests {
+  closedAs: string | null;
+  closedAt: Int8 | null;
+  closedBy: string | null;
+  closeReason: string | null;
+  createdAt: Int8;
+  createdBy: string;
+  fromStoreId: string;
+  id: string;
+  linesJson: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  transferId: string | null;
+}
+
 export interface InventoryTransferArrivalLines {
   arrivalId: string;
   itemId: string;
@@ -1531,6 +1547,7 @@ export interface DB {
   inventoryOpnameRecounts: InventoryOpnameRecounts;
   inventoryOpnames: InventoryOpnames;
   inventoryOpnameSheets: InventoryOpnameSheets;
+  inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
   inventoryTransferLines: InventoryTransferLines;

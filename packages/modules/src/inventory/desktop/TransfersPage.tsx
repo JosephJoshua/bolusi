@@ -19,7 +19,7 @@ import {
   Progress,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { ArrowLeftRight, Percent, Send } from 'lucide-react';
+import { ArrowLeftRight, Inbox, Percent, Send } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
@@ -43,9 +43,11 @@ import {
   otherStoreId,
   otherStoreText,
   transferSearch,
+  type KirimanView,
   type StoreChoice,
 } from '../transfers/form.js';
-import { TRANSFER_FILTERS, type TransferFilter, type TransferRow } from '../transfers/queries.js';
+import { TRANSFER_FILTERS, type TransferRow } from '../transfers/queries.js';
+import { RequestsSection } from './RequestsSection.js';
 import { useStores } from '../transfers/stores.js';
 import { useShippingPriceAccess } from '../transfers/shipping-price-forms.js';
 import { MarkupsDialog } from './ShippingPrices.js';
@@ -78,10 +80,20 @@ const facetCount = (facets: TransferFacets): number =>
 export interface TransfersPageProps {
   /** Where the page sits in its place (Barang › Kiriman). */
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
-  /** Open or all, owned by the app so it survives a trip to another page. */
-  readonly filter: TransferFilter;
-  readonly onFilterChange: (filter: TransferFilter) => void;
+  /** Open, all, or Permintaan barang, owned by the app so it survives a trip to another page. */
+  readonly filter: KirimanView;
+  readonly onFilterChange: (filter: KirimanView) => void;
 }
+
+const KIRIMAN_VIEWS: readonly KirimanView[] = [...TRANSFER_FILTERS, 'requests'];
+const viewLabel = (value: KirimanView): string =>
+  ti(
+    value === 'open'
+      ? 'inventory.transfer.list.open'
+      : value === 'all'
+        ? 'inventory.transfer.list.all'
+        : 'inventory.request.section',
+  );
 
 export function TransfersPage({
   place,
@@ -100,6 +112,14 @@ export function TransfersPage({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useToastScope(selectedId);
   const [sending, setSending] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [asked, setAsked] = useState<{
+    readonly requestId: string;
+    readonly notice: InventoryKey;
+  } | null>(null);
+  const requests = filter === 'requests';
+  // The transfer list's own filter: the requests tab reads the open transfers underneath.
+  const transferFilter = requests ? 'open' : filter;
   const [markups, setMarkups] = useState(false);
   const shippingAccess = useShippingPriceAccess();
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -110,13 +130,13 @@ export function TransfersPage({
 
   const query = useInventoryQuery(
     async (rt) => ({
-      filter,
-      rows: (await rt.query('listTransfers', { filter, limit: 500 })).rows,
+      filter: transferFilter,
+      rows: (await rt.query('listTransfers', { filter: transferFilter, limit: 500 })).rows,
     }),
-    `desk.transfers:${filter}:${String(reloadNonce)}`,
+    `desk.transfers:${transferFilter}:${String(reloadNonce)}`,
   );
   const loaded = query.status === 'ready' ? query.data : null;
-  const stale = loaded !== null && loaded.filter !== filter;
+  const stale = loaded !== null && loaded.filter !== transferFilter;
   const how = useMemo((): RowsHow<TransferRow, TransferFacets, string> => {
     const { from, before } =
       view.facets.sent === null
@@ -144,7 +164,7 @@ export function TransfersPage({
   );
   const setFacets = (patch: Partial<TransferFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
-  const stageOptions = filter === 'open' ? OPEN_STAGES : ALL_STAGES;
+  const stageOptions = transferFilter === 'open' ? OPEN_STAGES : ALL_STAGES;
 
   const closePane = (): void => {
     setSelectedId(null);
@@ -158,13 +178,21 @@ export function TransfersPage({
       if (event.key === 'F2' && sends) {
         event.preventDefault();
         setSending(true);
-      } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
+      } else if (event.key === 'F3' && sends) {
+        event.preventDefault();
+        setAsking(true);
+      } else if (
+        event.key === 'Escape' &&
+        !requests &&
+        selectedId !== null &&
+        !typingInField(event.target)
+      ) {
         closePane();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, sends]);
+  }, [selectedId, sends, requests]);
 
   // The store day, so the columns are made again only when the day turns.
   const today = storeDayBounds(runtime.now?.() ?? Date.now()).start;
@@ -179,7 +207,7 @@ export function TransfersPage({
     <StatePanel
       icon={ArrowLeftRight}
       title={ti(
-        filter === 'open'
+        transferFilter === 'open'
           ? 'inventory.transfer.list.emptyOpen'
           : 'inventory.transfer.list.emptyAll',
       )}
@@ -234,6 +262,26 @@ export function TransfersPage({
     </>
   );
 
+  const tabs = (
+    <Tabs<KirimanView>
+      items={KIRIMAN_VIEWS.map((value) => ({ value, label: viewLabel(value) }))}
+      value={filter}
+      onChange={(next) => {
+        // A stage the other tab cannot hold is dropped, so no hidden filter empties it.
+        setView(changeView(view, { facets: { ...view.facets, stages: [] } }));
+        onFilterChange(next);
+      }}
+      label={place.title}
+      testId={`${testId}.views`}
+    />
+  );
+  /** A Kiriman just made or opened from a request: shown open beside the open ones. */
+  const showTransfer = (transferId: string, notice: InventoryKey | null = null): void => {
+    onFilterChange('open');
+    setSelectedId(transferId);
+    setNotice(notice);
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <PageHeader
@@ -254,9 +302,19 @@ export function TransfersPage({
               ) : null}
               {sends ? (
                 <Button
+                  label={ti('inventory.request.new')}
+                  variant="secondary"
+                  icon={Inbox}
+                  shortcut="F3"
+                  onClick={() => setAsking(true)}
+                  data-testid={`${testId}.ask`}
+                />
+              ) : null}
+              {sends ? (
+                <Button
                   label={ti('inventory.transfer.list.new')}
                   // One filled button in view: with an open pane, its next step is the primary.
-                  variant={selectedId === null ? 'primary' : 'secondary'}
+                  variant={selectedId === null && !requests ? 'primary' : 'secondary'}
                   icon={Send}
                   shortcut="F2"
                   onClick={() => setSending(true)}
@@ -270,7 +328,9 @@ export function TransfersPage({
         <SearchField
           value={view.text}
           onChange={(text) => setView(changeView(view, { text }))}
-          placeholder={ti('inventory.transfer.desk.searchHint')}
+          placeholder={ti(
+            requests ? 'inventory.request.searchShort' : 'inventory.transfer.desk.searchHint',
+          )}
           label={t('core.action.search')}
           clearLabel={t('core.table.clearSearch')}
           shortcut="/"
@@ -280,79 +340,70 @@ export function TransfersPage({
       </PageHeader>
 
       <div className="flex min-h-0 flex-1 flex-col @container">
-        <div className={listPaneGrid(selectedId !== null)}>
-          <div className="flex min-h-0 min-w-0 flex-col">
-            <div className="px-6">
-              <Tabs<TransferFilter>
-                items={TRANSFER_FILTERS.map((value) => ({
-                  value,
-                  label: ti(
-                    value === 'open'
-                      ? 'inventory.transfer.list.open'
-                      : 'inventory.transfer.list.all',
-                  ),
-                }))}
-                value={filter}
-                onChange={(next) => {
-                  // A stage the other tab cannot hold is dropped, so no hidden filter empties it.
-                  setView(changeView(view, { facets: { ...view.facets, stages: [] } }));
-                  onFilterChange(next);
+        {requests ? (
+          <RequestsSection
+            text={view.text}
+            tabs={tabs}
+            label={place.title}
+            opened={asked}
+            onSent={showTransfer}
+            onAsk={() => setAsking(true)}
+          />
+        ) : (
+          <div className={listPaneGrid(selectedId !== null)}>
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <div className="px-6">{tabs}</div>
+              <TableFrame
+                view={view}
+                onViewChange={setView}
+                rows={shown.rows}
+                total={loaded === null ? null : shown.total}
+                stale={stale}
+                loading={query.status === 'loading'}
+                columns={columns}
+                lockedColumns={['store']}
+                getRowId={(row) => row.id}
+                filters={filters}
+                filtered={facetCount(view.facets) > 0}
+                download={
+                  loaded === null || stale
+                    ? null
+                    : listDownload(
+                        transferSheet(`${place.title} · ${viewLabel(transferFilter)}`, stores),
+                        () =>
+                          Promise.resolve(
+                            viewRows(loaded.rows, everyRow(view), how, synonyms).rows,
+                          ),
+                      )
+                }
+                onResetFilters={() => setView(changeView(view, { facets: NO_FACETS }))}
+                selectedId={selectedId}
+                onSelect={(row) => {
+                  setNotice(null);
+                  setSelectedId(row.id);
                 }}
+                onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
+                bodyRef={tableRef}
+                empty={empty}
+                problem={problem}
                 label={place.title}
-                testId={`${testId}.views`}
+                testId={`${testId}.table`}
               />
             </div>
-            <TableFrame
-              view={view}
-              onViewChange={setView}
-              rows={shown.rows}
-              total={loaded === null ? null : shown.total}
-              stale={stale}
-              loading={query.status === 'loading'}
-              columns={columns}
-              lockedColumns={['store']}
-              getRowId={(row) => row.id}
-              filters={filters}
-              filtered={facetCount(view.facets) > 0}
-              download={
-                loaded === null || stale
-                  ? null
-                  : listDownload(
-                      transferSheet(
-                        `${place.title} · ${ti(filter === 'open' ? 'inventory.transfer.list.open' : 'inventory.transfer.list.all')}`,
-                        stores,
-                      ),
-                      () =>
-                        Promise.resolve(viewRows(loaded.rows, everyRow(view), how, synonyms).rows),
-                    )
-              }
-              onResetFilters={() => setView(changeView(view, { facets: NO_FACETS }))}
-              selectedId={selectedId}
-              onSelect={(row) => {
-                setNotice(null);
-                setSelectedId(row.id);
-              }}
-              onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
-              bodyRef={tableRef}
-              empty={empty}
-              problem={problem}
-              label={place.title}
-              testId={`${testId}.table`}
-            />
+            {selectedId === null ? null : (
+              <div ref={paneRef} className={LIST_PANE}>
+                <TransferPane
+                  // A fresh pane per transfer: nothing said about the last one carries over.
+                  key={selectedId}
+                  transferId={selectedId}
+                  onClose={closePane}
+                  notice={notice}
+                  onClearNotice={() => setNotice(null)}
+                />
+              </div>
+            )}
           </div>
-          {selectedId === null ? null : (
-            <div ref={paneRef} className={LIST_PANE}>
-              <TransferPane
-                // A fresh pane per transfer: nothing said about the last one carries over.
-                key={selectedId}
-                transferId={selectedId}
-                onClose={closePane}
-                notice={notice}
-                onClearNotice={() => setNotice(null)}
-              />
-            </div>
-          )}
-        </div>
+        )}
       </div>
       {markups ? (
         <MarkupsDialog
@@ -369,9 +420,18 @@ export function TransfersPage({
           onDone={(transferId) => {
             setSending(false);
             // A new transfer is an open one: show it there, open beside the list.
-            onFilterChange('open');
-            setSelectedId(transferId);
-            setNotice('inventory.transfer.done.sent');
+            showTransfer(transferId, 'inventory.transfer.done.sent');
+          }}
+        />
+      ) : null}
+      {asking ? (
+        <SendDialog
+          mode="ask"
+          onClose={() => setAsking(false)}
+          onDone={(requestId) => {
+            setAsking(false);
+            onFilterChange('requests');
+            setAsked({ requestId, notice: 'inventory.request.done.asked' });
           }}
         />
       ) : null}

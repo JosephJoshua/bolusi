@@ -32,6 +32,10 @@
     "markupSet": "Shipping price markup changed",
     "transferPriced": "Shipping price changed",
     "transferTracked": "Shipping info changed",
+    "stockRequested": "Stock requested",
+    "stockRequestAnswered": "Request sent",
+    "stockRequestDeclined": "Request declined",
+    "stockRequestWithdrawn": "Request withdrawn",
     "itemSold": "Item sold"
   },
   "refusal": {
@@ -81,7 +85,10 @@
     "alreadyVoided": "This receipt has already been voided.",
     "priceAfterArrival": "The shipping price can no longer change: this part has already arrived.",
     "costFromSender": "This part is priced by the store that sent it.",
-    "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent."
+    "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent.",
+    "requestNotFound": "This stock request was not found.",
+    "requestClosed": "This request was already answered or withdrawn.",
+    "requestMismatch": "This Kiriman does not match its request."
   },
   "list": {
     "title": "Items",
@@ -1017,5 +1024,72 @@
     "lateBy": "{count, plural, one {# day late} other {# days late}}",
     "lateIn": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the sending store.",
     "lateOut": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the receiving store."
+  },
+  "request": {
+    "section": "Requests",
+    "new": "Request stock",
+    "qty": "{count} pcs",
+    "asked": "Requested {date} by {name}",
+    "closed": {
+      "sent": "Sent {date} by {name}",
+      "declined": "Declined {date} by {name}",
+      "withdrawn": "Withdrawn {date} by {name}"
+    },
+    "state": {
+      "waiting": "Waiting",
+      "toSend": "To send",
+      "sent": "Sent",
+      "declined": "Declined",
+      "withdrawn": "Withdrawn"
+    },
+    "emptyList": "No stock requests yet.",
+    "searchShort": "Search requests",
+    "pick": "Pick a request to see its details.",
+    "form": {
+      "title": "Request stock",
+      "store": "Request from",
+      "pickStore": "Pick a store",
+      "fillLow": "Fill from Running low",
+      "noneLow": "No parts are running low.",
+      "filled": "{count} parts running low added.",
+      "onHand": "{count} in stock here",
+      "send": "Send request",
+      "pickStoreFirst": "Pick a store first.",
+      "addPartFirst": "Add a part first.",
+      "nothingMoves": "Stock moves once {store} sends it."
+    },
+    "detail": {
+      "lines": "Parts",
+      "line": "Requested {qty} · {onHand} in stock here",
+      "lineOut": "Requested {qty}",
+      "reason": "Reason: {reason}",
+      "transfer": "View transfer",
+      "short": "{count} short",
+      "forRequest": "For the request from {store} · {date}"
+    },
+    "action": {
+      "send": "Send parts",
+      "decline": "Decline",
+      "withdraw": "Withdraw request"
+    },
+    "withdraw": {
+      "title": "Withdraw this request?",
+      "message": "{store} will no longer be asked to send these parts."
+    },
+    "decline": {
+      "title": "Decline request",
+      "reason": "Reason",
+      "reasonFirst": "Write a reason first.",
+      "confirm": "Decline request"
+    },
+    "done": {
+      "asked": "Request sent.",
+      "declined": "Request declined.",
+      "withdrawn": "Request withdrawn."
+    },
+    "discard": {
+      "title": "Leave without sending the request?",
+      "message": "This request will be lost."
+    }
   }
 }

@@ -313,6 +313,29 @@ export interface InventoryTransferTrackingTable {
   updatedAt: number;
 }
 
+/** A store's ask for parts from a Gudang or another store (transfers/requests.ts). */
+export interface InventoryStockRequestsTable {
+  id: string;
+  tenantId: string;
+  /** The store that asked. */
+  storeId: string;
+  /** The store asked. */
+  fromStoreId: string;
+  /** JSON `[{ itemId, qty }]`, in the order asked. */
+  linesJson: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: number;
+  /** `sent`, `declined` or `withdrawn`; null while it waits. */
+  closedAs: string | null;
+  closedBy: string | null;
+  closedAt: number | null;
+  /** Why it was declined. */
+  closeReason: string | null;
+  /** The Kiriman that answered it. */
+  transferId: string | null;
+}
+
 export interface InventoryDatabase {
   inventoryOpnames: InventoryOpnamesTable;
   inventoryOpnameRecounts: InventoryOpnameRecountsTable;
@@ -322,6 +345,7 @@ export interface InventoryDatabase {
   inventoryMarkups: InventoryMarkupsTable;
   inventoryTransferPrices: InventoryTransferPricesTable;
   inventoryTransferTracking: InventoryTransferTrackingTable;
+  inventoryStockRequests: InventoryStockRequestsTable;
   inventoryTransfers: InventoryTransfersTable;
   inventoryTransferLines: InventoryTransferLinesTable;
   inventoryTransferArrivals: InventoryTransferArrivalsTable;

@@ -1,5 +1,5 @@
 // Sales at the counter: the sale and its lines (product-scope.md, "POS: selling goods"). Mirrors
-// client migration 66. The money and stock a sale moves live in the money and inventory tables.
+// client migration 67. The money and stock a sale moves live in the money and inventory tables.
 //
 // `sales.sell` is seeded and granted to the system-default roles of existing tenants as the presets
 // hold them (role-abilities.ts), as provisioning grants them to new ones.

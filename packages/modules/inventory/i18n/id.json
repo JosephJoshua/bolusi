@@ -32,6 +32,10 @@
     "markupSet": "Markup harga kirim diubah",
     "transferPriced": "Harga kirim diubah",
     "transferTracked": "Info pengiriman diubah",
+    "stockRequested": "Barang diminta",
+    "stockRequestAnswered": "Permintaan dikirim",
+    "stockRequestDeclined": "Permintaan ditolak",
+    "stockRequestWithdrawn": "Permintaan dibatalkan",
     "itemSold": "Barang terjual"
   },
   "refusal": {
@@ -81,7 +85,10 @@
     "alreadyVoided": "Penerimaan ini sudah dibatalkan.",
     "priceAfterArrival": "Harga kirim tidak dapat diubah karena sparepart ini sudah diterima.",
     "costFromSender": "Harga sparepart ini mengikuti harga dari toko pengirim.",
-    "arrivalBeforeSent": "Perkiraan tiba tidak boleh sebelum tanggal kirim."
+    "arrivalBeforeSent": "Perkiraan tiba tidak boleh sebelum tanggal kirim.",
+    "requestNotFound": "Permintaan barang ini tidak ditemukan.",
+    "requestClosed": "Permintaan ini sudah dijawab atau dibatalkan.",
+    "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya."
   },
   "list": {
     "title": "Barang",
@@ -1017,5 +1024,72 @@
     "lateBy": "Terlambat {count} hari",
     "lateIn": "Terlambat {count} hari. Hubungi ekspedisi atau toko pengirim.",
     "lateOut": "Terlambat {count} hari. Hubungi ekspedisi atau toko tujuan."
+  },
+  "request": {
+    "section": "Permintaan",
+    "new": "Minta barang",
+    "qty": "{count} pcs",
+    "asked": "Diminta {date} oleh {name}",
+    "closed": {
+      "sent": "Dikirim {date} oleh {name}",
+      "declined": "Ditolak {date} oleh {name}",
+      "withdrawn": "Dibatalkan {date} oleh {name}"
+    },
+    "state": {
+      "waiting": "Menunggu",
+      "toSend": "Perlu dikirim",
+      "sent": "Sudah dikirim",
+      "declined": "Ditolak",
+      "withdrawn": "Dibatalkan"
+    },
+    "emptyList": "Belum ada permintaan barang.",
+    "searchShort": "Cari permintaan",
+    "pick": "Pilih permintaan untuk melihat detailnya.",
+    "form": {
+      "title": "Minta barang",
+      "store": "Minta dari",
+      "pickStore": "Pilih toko",
+      "fillLow": "Isi dari Hampir habis",
+      "noneLow": "Tidak ada sparepart yang hampir habis.",
+      "filled": "{count} sparepart hampir habis ditambahkan.",
+      "onHand": "Stok di sini {count}",
+      "send": "Kirim permintaan",
+      "pickStoreFirst": "Pilih toko terlebih dahulu.",
+      "addPartFirst": "Tambah sparepart terlebih dahulu.",
+      "nothingMoves": "Stok berpindah setelah {store} mengirimnya."
+    },
+    "detail": {
+      "lines": "Sparepart",
+      "line": "Diminta {qty} · stok di sini {onHand}",
+      "lineOut": "Diminta {qty}",
+      "reason": "Alasan: {reason}",
+      "transfer": "Lihat kiriman",
+      "short": "kurang {count}",
+      "forRequest": "Untuk permintaan {store} · {date}"
+    },
+    "action": {
+      "send": "Kirim sparepart",
+      "decline": "Tolak",
+      "withdraw": "Batalkan permintaan"
+    },
+    "withdraw": {
+      "title": "Batalkan permintaan ini?",
+      "message": "{store} tidak lagi diminta mengirim barang ini."
+    },
+    "decline": {
+      "title": "Tolak permintaan",
+      "reason": "Alasan",
+      "reasonFirst": "Tulis alasan terlebih dahulu.",
+      "confirm": "Tolak permintaan"
+    },
+    "done": {
+      "asked": "Permintaan dikirim.",
+      "declined": "Permintaan ditolak.",
+      "withdrawn": "Permintaan dibatalkan."
+    },
+    "discard": {
+      "title": "Keluar tanpa mengirim permintaan?",
+      "message": "Permintaan ini akan hilang."
+    }
   }
 }

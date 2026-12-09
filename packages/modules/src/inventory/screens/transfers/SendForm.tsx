@@ -1,9 +1,18 @@
 /**
  * SendForm — parts going to another store: the store, the parts and how many of each, and a note.
  * "Kirim" takes them out of this store's stock at once. The draft is held by the surface, so picking
- * a part and coming back keeps it.
+ * a part and coming back keeps it. As "Minta barang" (`mode` 'ask') the same form asks another store
+ * for parts instead, and can fill itself from Hampir habis; nothing moves until that store sends.
  */
 import { useSendTransfer } from '../../transfers/actions.js';
+import {
+  answersLine,
+  sendBlocker,
+  sendConsequence,
+  sendLineCaption,
+  useAskStock,
+  useFillFromLow,
+} from '../../transfers/request-forms.js';
 import { QuantityStepper, TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -13,7 +22,6 @@ import { PickField } from '../../../screen-kit/screens/pick.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
-import { overStockHint } from '../../take-part.js';
 import {
   canSend,
   removeSendLine,
@@ -31,8 +39,11 @@ export interface SendFormProps {
   readonly onPickPart: () => void;
   /** Opens the store pick step, for a list too long to show in place. */
   readonly onPickStore: () => void;
-  readonly onDone: (transferId: string) => void;
+  /** Gets the new transfer's id, or as "Minta barang" the new request's. */
+  readonly onDone: (id: string) => void;
   readonly onCancel: () => void;
+  /** Sending parts (the default), or asking another store for them. */
+  readonly mode?: 'send' | 'ask' | undefined;
   /** Something is filled in that a back press would lose. */
   readonly dirty: boolean;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
@@ -47,17 +58,24 @@ export function SendForm({
   onPickStore,
   onDone,
   onCancel,
+  mode = 'send',
   dirty,
   onRegisterDiscardGuard,
-  testID = 'inventory.send',
+  testID = mode === 'ask' ? 'inventory.ask' : 'inventory.send',
 }: SendFormProps): React.JSX.Element {
-  const { runner, send: sendDraft } = useSendTransfer(onDone);
+  const asking = mode === 'ask';
+  const sending = useSendTransfer(onDone);
+  const askingStock = useAskStock(onDone);
+  const runner = asking ? askingStock.runner : sending.runner;
+  const low = useFillFromLow();
   const stores = useStores();
   const discard = useDiscardConfirm({
     dirty,
     copy: {
-      title: ti('inventory.transfer.discard.title'),
-      message: ti('inventory.transfer.discard.message'),
+      title: ti(asking ? 'inventory.request.discard.title' : 'inventory.transfer.discard.title'),
+      message: ti(
+        asking ? 'inventory.request.discard.message' : 'inventory.transfer.discard.message',
+      ),
       confirm: ti('inventory.discard.confirm'),
       keep: ti('inventory.discard.keep'),
     },
@@ -65,37 +83,51 @@ export function SendForm({
     testID,
   });
 
-  const send = (): void => sendDraft(draft);
+  const send = (): void => (asking ? askingStock.ask(draft) : sending.send(draft));
+  // A send answering a request goes back to the store that asked: its store is fixed.
+  const answering = draft.requestId !== null;
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={ti('inventory.transfer.form.title')}
+      title={ti(asking ? 'inventory.request.form.title' : 'inventory.transfer.form.title')}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
-      primaryLabel={ti('inventory.transfer.form.send')}
+      primaryLabel={ti(asking ? 'inventory.request.form.send' : 'inventory.transfer.form.send')}
       onPrimary={send}
       primaryDisabled={!canSend(draft)}
-      primaryHint={ti('inventory.transfer.form.pickFirst')}
-      busy={runner.busy}
+      primaryHint={sendBlocker(draft, asking) ?? undefined}
+      busy={runner.busy || low.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Section title={ti('inventory.transfer.form.store')} first testID={`${testID}.store`}>
-        {stores.length === 0 ? (
-          <Text style={styles.muted}>{ti('inventory.transfer.form.noStores')}</Text>
-        ) : (
-          <PickField
-            options={storeOptions(stores)}
-            value={draft.toStoreId}
-            onChange={(toStoreId) => onChange({ ...draft, toStoreId })}
-            onOpen={onPickStore}
-            placeholder={ti('inventory.transfer.form.pickStore')}
-            testID={`${testID}.store`}
-          />
-        )}
-      </Section>
+      {answering ? (
+        <Text style={[styles.lineName, styles.answers]} testID={`${testID}.answers`}>
+          {answersLine(draft, stores)}
+        </Text>
+      ) : (
+        <Section
+          title={ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
+          first
+          testID={`${testID}.store`}
+        >
+          {stores.length === 0 ? (
+            <Text style={styles.muted}>{ti('inventory.transfer.form.noStores')}</Text>
+          ) : (
+            <PickField
+              options={storeOptions(stores)}
+              value={draft.toStoreId}
+              onChange={(toStoreId) => onChange({ ...draft, toStoreId })}
+              onOpen={onPickStore}
+              placeholder={ti(
+                asking ? 'inventory.request.form.pickStore' : 'inventory.transfer.form.pickStore',
+              )}
+              testID={`${testID}.store`}
+            />
+          )}
+        </Section>
+      )}
 
       <Section
         title={ti('inventory.transfer.form.lines')}
@@ -109,7 +141,18 @@ export function SendForm({
         testID={`${testID}.lines`}
       >
         {draft.lines.length === 0 ? (
-          <Text style={styles.muted}>{ti('inventory.transfer.form.noParts')}</Text>
+          <View style={styles.empty}>
+            <Text style={styles.muted}>{ti('inventory.transfer.form.noParts')}</Text>
+            {asking ? (
+              <TextButton
+                label={ti('inventory.request.form.fillLow')}
+                onPress={() => low.fill(draft, onChange)}
+                disabled={low.busy}
+                edge="start"
+                testID={`${testID}.fillLow`}
+              />
+            ) : null}
+          </View>
         ) : (
           <Rows>
             {draft.lines.map((line) => (
@@ -133,7 +176,7 @@ export function SendForm({
                   max={MAX_MOVEMENT_QTY}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
-                  caption={overStockHint(line, line.qty) ?? undefined}
+                  caption={sendLineCaption(line, asking)}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
               </View>
@@ -142,7 +185,7 @@ export function SendForm({
         )}
         {draft.lines.length === 0 ? null : (
           <Text style={[styles.muted, styles.leaves]}>
-            {ti('inventory.transfer.form.stockLeaves')}
+            {sendConsequence(draft, asking, stores)}
           </Text>
         )}
       </Section>
@@ -162,6 +205,8 @@ export function SendForm({
 }
 
 const styles = StyleSheet.create({
+  empty: { alignItems: 'flex-start', gap: space.xs },
+  answers: { marginTop: space.sm },
   noteField: { marginTop: space.xl },
   muted: { ...type.bodySm, color: color.textMuted },
   leaves: { marginTop: space.md },
