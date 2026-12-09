@@ -45,7 +45,9 @@ export function FigureCard({
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
       {/* The total on its own line under the title, the same on every card. */}
       <Text style={styles.figureName}>{figure.title}</Text>
-      <Text style={styles.total}>{figure.totalText}</Text>
+      <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
+        {figure.totalText}
+      </Text>
       {comparison === null ? null : (
         <Text style={styles.comparison} testID={`assistant-comparison-${figure.key}`}>
           {comparison}
@@ -108,7 +110,15 @@ export function FigureCard({
           <View key={row.key} style={styles.row}>
             <View style={styles.rowLine}>
               <Text style={[styles.rowLabel, row.quiet && styles.rest]}>{row.label}</Text>
-              <Text style={[styles.rowValue, row.quiet && styles.rest]}>{row.value}</Text>
+              <Text
+                style={[
+                  styles.rowValue,
+                  row.quiet && styles.rest,
+                  row.danger === true && styles.danger,
+                ]}
+              >
+                {row.value}
+              </Text>
             </View>
           </View>
         ))
@@ -140,10 +150,26 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
   },
-  rowLabel: { ...type.body, color: color.text, flex: 1 },
-  rowValue: { ...type.body, color: color.text, ...numeric },
+  // The label keeps a fair share of the row; an amount too long to sit beside it at a large font
+  // drops under it, at the row's right edge, rather than running past the card.
+  rowLabel: {
+    ...type.bodySm,
+    color: color.text,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: '45%',
+  },
+  rowValue: {
+    ...type.bodySm,
+    fontWeight: '600',
+    color: color.text,
+    ...numeric,
+    marginLeft: 'auto',
+  },
   rest: { color: color.textMuted },
-  rowLine: { flexDirection: 'row', gap: space.md },
+  danger: { color: color.danger },
+  rowLine: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   toggle: {
     minHeight: touch.min,
     flexDirection: 'row',

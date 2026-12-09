@@ -157,8 +157,9 @@ it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps it
 
 It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
 by default) and the measure's own read permission: supplier bills and debts carry buy prices, so they need
-"Tagihan supplier" (owners by default). Naming another store is refused. Not in the catalog yet:
-profit and margin, staff pay.
+"Tagihan supplier" (owners by default). Naming another store is refused. Laba rugi (`money.profit`) and
+the parts it could not price (`inventory.unpriced`) show what parts cost, so they need "Lihat harga
+beli" (owners by default). Not in the catalog yet: staff pay.
 
 `POST /v1/ai/ask` answers a question in a short fixed loop (`ai/ask.ts`): the model plans up
 to four catalog queries (never SQL), the server counts each as the person (a query they may
@@ -191,6 +192,20 @@ never shown as 0. When the cards cover only the device's own store, each one off
 counts on that device: Kas, the board (its Terlambat list when some are late), Barang (Hampir habis
 when parts run low) or Tagihan supplier. Another store's lists are not on the device, so its cards
 offer none. The saved charts follow under "Grafik tersimpan".
+
+The last card, Laba rugi bulan ini, counts the calendar month so far whatever the switch says,
+beside the whole of last month by name, for owners only. Every store reads as "Laba Rp …" or, in
+red, "Rugi Rp …"; one store reads line by line. It is counted when asked from the records
+(`ai/profit.ts`), nothing stored: servisan charged less what owners took off, other money in,
+store costs and written-off kasbon, pay and commission when paid, and cash short or over, from the
+ledger (`money/profit.ts` gives each ledger account its line); parts used and parts a count wrote
+off or found, at the store's moving average when they moved (`inventory/stock-profit.ts`), the
+first record of a part being its start; parts lost on a Kiriman, at the sender's average; parts
+credited back by a supplier, the credit less their cost; and what another store paid for parts this
+one sent less their average (a Gudang's harga kirim). Supplier bills put parts into stock, so they
+count when the parts are used. Parts that moved before they had any cost are counted apart: the card
+says "Laba belum lengkap" with how many, never prices them at 0. A late price changes past months
+too, until Tutup bulan (bookkeeping) keeps a month.
 
 ## Saved charts (Beranda)
 

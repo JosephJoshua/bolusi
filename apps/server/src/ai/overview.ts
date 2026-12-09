@@ -13,17 +13,24 @@ import type {
 import type { TenantDb } from '@bolusi/db-server';
 
 import { ApiError } from '../errors.js';
-import { runMeasure } from './catalog.js';
+import { measurePermission, runMeasure } from './catalog.js';
 
 interface CardDef {
   readonly id: OverviewCardId;
   readonly measure: AiMeasure;
   /** How the card's chart splits the figure over a period. */
   readonly by: (period: OverviewPeriod) => AiBreakdown;
+  /** How it splits when it covers a single store, which a card by store shows as one row. */
+  readonly oneStoreBy?: AiBreakdown;
   /** Whether the period before is counted beside it. */
   readonly compares: boolean;
   /** A second figure the card states beside the first. */
   readonly aside?: AiMeasure;
+  /**
+   * A card counted by the month whatever the period: this month so far, beside the whole of last
+   * month (Laba rugi: a store's month is what an owner judges it by).
+   */
+  readonly monthly?: true;
 }
 
 /** Money and work over days draw a line per day; today alone splits by store. */
@@ -60,6 +67,16 @@ const CARDS: readonly CardDef[] = [
     by: () => 'supplier',
     compares: false,
     aside: 'purchasing.overdue',
+  },
+  // Each store's month line by line once it is the only one, with the parts still unpriced.
+  {
+    id: 'profit',
+    measure: 'money.profit',
+    by: () => 'store',
+    oneStoreBy: 'line',
+    compares: true,
+    aside: 'inventory.unpriced',
+    monthly: true,
   },
 ];
 
@@ -107,6 +124,17 @@ export function overviewDays(
   }
 }
 
+/** This month up to `today`, beside the whole of last month. */
+export function monthDays(today: string): ReturnType<typeof overviewDays> {
+  const from = `${today.slice(0, 8)}01`;
+  const lastMonthEnd = shiftDay(from, -1);
+  return {
+    from,
+    to: today,
+    before: { from: `${lastMonthEnd.slice(0, 8)}01`, to: lastMonthEnd },
+  };
+}
+
 /** Every card the person may read for the period, in Beranda's order. */
 export async function overviewCards(
   db: TenantDb,
@@ -127,17 +155,22 @@ export async function overviewCards(
   };
   const cards: OverviewCard[] = [];
   for (const card of CARDS) {
-    const by = card.by(input.period);
+    const oneStore =
+      card.oneStoreBy !== undefined &&
+      (input.storeId !== undefined ||
+        (await readable(measurePermission(card.measure))).length === 1);
+    const by = oneStore ? card.oneStoreBy! : card.by(input.period);
+    const cardDays = card.monthly === true ? monthDays(input.today) : days;
     const current = await count({
       measure: card.measure,
       by,
-      from: days.from,
-      to: days.to,
+      from: cardDays.from,
+      to: cardDays.to,
       ...stores,
     });
     if (current === null) continue;
     const previous = card.compares
-      ? await count({ measure: card.measure, by, ...days.before, ...stores })
+      ? await count({ measure: card.measure, by, ...cardDays.before, ...stores })
       : null;
     const aside =
       card.aside === undefined
@@ -145,8 +178,8 @@ export async function overviewCards(
         : await count({
             measure: card.aside,
             by: 'total',
-            from: days.from,
-            to: days.to,
+            from: cardDays.from,
+            to: cardDays.to,
             ...stores,
           });
     cards.push({ id: card.id, current, previous, aside });

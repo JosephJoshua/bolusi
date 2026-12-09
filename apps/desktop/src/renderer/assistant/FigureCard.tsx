@@ -51,7 +51,14 @@ export function FigureCard({
         {/* The link's padding hangs outside the title line, so the total stays where it was. */}
         {action === null ? null : <div className="-my-2 shrink-0">{action}</div>}
       </div>
-      <p className="tabular text-title font-semibold text-text">{figure.totalText}</p>
+      <p
+        className={clsx(
+          'tabular text-title font-semibold',
+          figure.totalDanger === true ? 'text-danger' : 'text-text',
+        )}
+      >
+        {figure.totalText}
+      </p>
       {comparison === null ? null : (
         <p className="break-words text-small text-text" data-testid={`${TEST_ID}.comparison`}>
           {comparison}
@@ -129,7 +136,10 @@ export function FigureCard({
                 {row.label}
               </span>
               <span
-                className={clsx('tabular text-body', row.quiet ? 'text-text-muted' : 'text-text')}
+                className={clsx(
+                  'tabular text-body font-semibold',
+                  row.quiet ? 'text-text-muted' : row.danger === true ? 'text-danger' : 'text-text',
+                )}
               >
                 {row.value}
               </span>

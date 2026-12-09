@@ -723,9 +723,17 @@ for (const [width, height] of [
     await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('bulan');
     await check(`beranda-month-${size}`);
+    // Laba rugi: each store's month, beside the whole of last month.
+    await page.getByTestId('desktop.beranda.card.profit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.beranda.card.profit')).toContainText('Rugi Rp');
+    await check(`beranda-profit-${size}`);
     await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
     await expect(page.getByTestId('desktop.beranda.card.cash')).not.toContainText('Abepura');
     await check(`beranda-store-${size}`);
+    // One store's month line by line.
+    await page.getByTestId('desktop.beranda.card.profit').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('desktop.beranda.card.profit')).toContainText('Modal sparepart');
+    await check(`beranda-profit-store-${size}`);
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(3);
     await page.getByTestId('desktop.beranda.chart').first().scrollIntoViewIfNeeded();
     await check(`beranda-${size}`);

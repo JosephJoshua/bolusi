@@ -1,0 +1,61 @@
+// What a store's stock did to its profit over a stretch of days (Beranda's Laba rugi, owner decision
+// 2026-12-09), at the store's moving average cost (cost.ts), so it agrees with each servisan's
+// Modal sparepart and moves with a price filled in late:
+//
+// - Parts used: a part taken for a servisan (or any other use) costs its average when it was taken,
+//   and one put back returns it at the average when it came back.
+// - Counts: a count that finds fewer parts than the book is a loss at the average, one that finds
+//   more a gain. The first record of a part in the store is where its stock starts, not a gain.
+//
+// Receipts, sends and moves between places change what the store holds, not its profit: parts set
+// aside as Rusak still cost what they cost until a count writes them off or a supplier takes them.
+import { OPNAME_USE_KIND } from './constants.js';
+import type { CostFold, CostMovement } from './cost.js';
+
+export interface StockProfit {
+  /** Rupiah: what the parts used cost, as a negative amount (put-backs bring it up). */
+  readonly used: number;
+  /** Rupiah: what counts wrote off (negative) or found (positive). */
+  readonly counted: number;
+  /** Pieces that moved in the days before their part had any cost here: not counted above. */
+  readonly unpriced: number;
+}
+
+export const NO_STOCK_PROFIT: StockProfit = { used: 0, counted: 0, unpriced: 0 };
+
+function byTime(a: CostMovement, b: CostMovement): number {
+  return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
+}
+
+/**
+ * One part's movements in one store, folded (`foldCost`), counted for the movements made from
+ * `fromMs` up to (not including) `beforeMs`.
+ */
+export function stockProfitOfItem(
+  movements: readonly CostMovement[],
+  fold: CostFold,
+  range: { readonly fromMs: number; readonly beforeMs: number },
+): StockProfit {
+  const first = [...movements].sort(byTime)[0];
+  let used = 0;
+  let counted = 0;
+  let unpriced = 0;
+  for (const movement of movements) {
+    if (movement.at < range.fromMs || movement.at >= range.beforeMs) continue;
+    const isUse =
+      (movement.kind === 'taken' || movement.kind === 'put_back') &&
+      movement.useKind !== null &&
+      movement.useKind !== OPNAME_USE_KIND;
+    const isCount = movement.kind === 'counted' && movement !== first;
+    if ((!isUse && !isCount) || movement.qty === 0) continue;
+    const average = fold.at.get(movement.id) ?? null;
+    if (average === null) {
+      unpriced += Math.abs(movement.qty);
+    } else if (isUse) {
+      used += movement.qty * average;
+    } else {
+      counted += movement.qty * average;
+    }
+  }
+  return { used, counted, unpriced };
+}

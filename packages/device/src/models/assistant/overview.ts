@@ -10,6 +10,8 @@ import type {
   OverviewRes,
 } from '@bolusi/schemas';
 
+import { aiMonthName } from '../ai-limits/model.js';
+
 import { assistantFigure, type AssistantFigure } from './model.js';
 
 /** One card as Beranda shows it. */
@@ -25,7 +27,8 @@ export interface OverviewCardModel {
   readonly legend: { readonly value: string; readonly compare: string } | null;
   /**
    * The list on this device the figure comes from, narrowed to what the warning counts; null when
-   * the card covers another store, whose lists this device does not hold.
+   * the card covers another store, whose lists this device does not hold, or has no list (Laba
+   * rugi).
    */
   readonly place: OverviewPlace | null;
 }
@@ -33,7 +36,7 @@ export interface OverviewCardModel {
 /** Where a card opens: Kas, the board (or its Terlambat list), Barang (or Hampir habis), bills. */
 export type OverviewPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills';
 
-function placeOf(card: OverviewCard): OverviewPlace {
+function placeOf(card: OverviewCard): OverviewPlace | null {
   const warned = (card.aside?.total ?? 0) > 0;
   switch (card.id) {
     case 'payments':
@@ -48,7 +51,17 @@ function placeOf(card: OverviewCard): OverviewPlace {
       return warned ? 'low' : 'parts';
     case 'owed':
       return 'bills';
+    case 'profit':
+      return null;
   }
+}
+
+/** A month's result in words: "Laba Rp 4.500.000" or "Rugi Rp 300.000". */
+export function profitText(value: number): string {
+  if (value === 0) return formatMoney(0);
+  return t(value > 0 ? 'auth.overview.profit.gain' : 'auth.overview.profit.loss', {
+    amount: formatMoney(Math.abs(value)),
+  });
 }
 
 export interface OverviewModel {
@@ -85,6 +98,14 @@ export function comparisonLine(
   id?: OverviewCardId,
 ): string | null {
   if (previous === null) return null;
+  // Laba rugi is set beside the whole of last month, not compared to the same day.
+  if (id === 'profit') {
+    // The whole of last month, by its name: "November 2026: laba Rp 5.162.000".
+    const month = aiMonthName(previous.from.slice(0, 7));
+    const amount = formatMoney(Math.abs(previous.total));
+    const key = previous.total > 0 ? 'lastGain' : previous.total < 0 ? 'lastLoss' : 'lastNone';
+    return t(`auth.overview.profit.${key}`, { month, amount });
+  }
   const diff = current.total - previous.total;
   const thanText = than(period, previous);
   if (diff === 0) return t('auth.overview.same', { than: thanText });
@@ -127,6 +148,15 @@ function withCompare(
 
 function asideOf(card: OverviewCard): OverviewCardModel['aside'] {
   if (card.aside === null) return null;
+  if (card.id === 'profit') {
+    // Parts used with no buy price yet leave the month's figure short of their cost.
+    return card.aside.total === 0
+      ? null
+      : {
+          text: t('auth.overview.profit.unpriced', { count: formatNumber(card.aside.total) }),
+          warning: true,
+        };
+  }
   if (card.id === 'owed') {
     return card.aside.total === 0
       ? null
@@ -151,6 +181,30 @@ function asideOf(card: OverviewCard): OverviewCardModel['aside'] {
   };
 }
 
+/**
+ * Laba rugi reads as a result, not a ranking: "Laba Rp 4.500.000", each store or line with its sign
+ * and no bar (a loss has no length to draw).
+ */
+function profitFigure(
+  id: OverviewCardId,
+  figure: AssistantFigure,
+  result: MeasureRes,
+): AssistantFigure {
+  if (id !== 'profit') return figure;
+  const values = new Map(result.rows.map((row) => [row.key, row.value]));
+  return {
+    ...figure,
+    totalText: profitText(result.total),
+    // A loss reads in the danger colour beside its word, so a losing store stands out.
+    totalDanger: result.total < 0,
+    rows: figure.rows.map((row) => {
+      const value = values.get(row.key) ?? 0;
+      return result.by === 'store' ? { ...row, value: profitText(value), danger: value < 0 } : row;
+    }),
+    bars: false,
+  };
+}
+
 export function overviewModel(res: OverviewRes, period: OverviewPeriod): OverviewModel {
   const stores = new Map<string, string>();
   for (const card of res.cards)
@@ -164,7 +218,7 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     cards: res.cards.map((card, index) => {
-      const base = assistantFigure(card.current, index);
+      const base = profitFigure(card.id, assistantFigure(card.current, index), card.current);
       const figure = withCompare(
         // The store switch already says which stores: the card says only its days.
         { ...base, title: t(`auth.overview.card.${card.id}`), meta: base.period },

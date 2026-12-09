@@ -60,6 +60,85 @@ function periodOf(period: OverviewPeriod, today: string) {
   };
 }
 
+/** Each demo store's month, line by line, as the server reads Laba rugi. */
+const PROFIT_LINES_OF: Readonly<Record<string, readonly [string, string, number][]>> = {
+  [STORES[1].id]: [
+    ['revenue', 'Pendapatan servis', 21_450_000],
+    ['otherIncome', 'Pendapatan lain', 350_000],
+    ['parts', 'Modal sparepart', -8_920_000],
+    ['costs', 'Biaya toko', -2_140_000],
+    ['salaries', 'Gaji dan komisi', -4_300_000],
+    ['stock', 'Selisih stok', -185_000],
+    ['cash', 'Selisih kas', -20_000],
+  ],
+  [STORES[0].id]: [
+    ['revenue', 'Pendapatan servis', 9_800_000],
+    ['parts', 'Modal sparepart', -4_610_000],
+    ['costs', 'Biaya toko', -1_790_000],
+    ['salaries', 'Gaji dan komisi', -3_900_000],
+  ],
+};
+
+/**
+ * Laba rugi for the month whatever the period: by store, or by line for one store, beside the whole
+ * of last month, with the parts still unpriced.
+ */
+function profitCard(
+  stores: readonly { readonly id: string; readonly name: string }[],
+  storeId: string | null,
+  today: string,
+): OverviewCard {
+  const from = `${today.slice(0, 8)}01`;
+  const lastEnd = shiftDay(from, -1);
+  const oneStore = stores.length === 1;
+  const result = (scale: number, start: string, end: string): MeasureRes => {
+    const rows = oneStore
+      ? (PROFIT_LINES_OF[stores[0]!.id] ?? []).map(([key, label, value]) => ({
+          key,
+          label,
+          value: Math.round((value * scale) / 1_000) * 1_000,
+        }))
+      : stores
+          .map((store) => ({
+            key: store.id,
+            label: store.name,
+            value:
+              Math.round(
+                ((PROFIT_LINES_OF[store.id] ?? []).reduce((sum, [, , value]) => sum + value, 0) *
+                  scale) /
+                  1_000,
+              ) * 1_000,
+          }))
+          .sort((a, b) => b.value - a.value);
+    return {
+      measure: 'money.profit',
+      unit: 'rupiah',
+      from: start,
+      to: end,
+      by: oneStore ? 'line' : 'store',
+      stores: stores.map((store) => ({ ...store })),
+      ...(storeId === null ? {} : { scoped: true as const }),
+      rows,
+      total: rows.reduce((sum, row) => sum + row.value, 0),
+    };
+  };
+  return {
+    id: 'profit',
+    current: result(1, from, today),
+    previous: result(0.9, `${lastEnd.slice(0, 8)}01`, lastEnd),
+    aside: {
+      measure: 'inventory.unpriced',
+      unit: 'count',
+      from,
+      to: today,
+      by: 'total',
+      stores: stores.map((store) => ({ ...store })),
+      rows: [{ key: '', label: 'Total', value: 2 }],
+      total: 2,
+    },
+  };
+}
+
 export function demoOverview(
   period: OverviewPeriod,
   storeId: string | null,
@@ -225,6 +304,7 @@ export function demoOverview(
         true,
       ),
     },
+    profitCard(stores, storeId, today),
   ];
   // The demo device is in Toko Sentani.
   return { today, from: days.from, to: days.to, deviceStoreId: STORES[1].id, cards };

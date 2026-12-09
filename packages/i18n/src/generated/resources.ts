@@ -947,11 +947,13 @@ const source = {
             costs: 'Biaya toko',
             income: 'Uang masuk lain',
             cash: 'Uang tunai di laci',
+            profit: 'Laba rugi',
           },
           inventory: {
             used: 'Sparepart terpakai',
             stock: 'Stok sparepart',
             low: 'Sparepart hampir habis',
+            unpriced: 'Sparepart belum ada harga beli',
           },
           purchasing: {
             bought: 'Tagihan supplier',
@@ -1131,6 +1133,7 @@ const source = {
           costs: 'Biaya toko',
           used: 'Sparepart terpakai',
           owed: 'Utang ke supplier',
+          profit: 'Laba rugi bulan ini',
         },
         period: { today: 'Hari ini', week: 'Minggu ini', month: 'Bulan ini' },
         allStores: 'Semua toko',
@@ -1170,6 +1173,14 @@ const source = {
         savedCharts: 'Grafik tersimpan',
         periodLabel: 'Periode',
         storeLabel: 'Toko',
+        profit: {
+          gain: 'Laba {amount}',
+          loss: 'Rugi {amount}',
+          lastGain: '{month}: laba {amount}',
+          lastLoss: '{month}: rugi {amount}',
+          lastNone: '{month}: {amount}',
+          unpriced: 'Laba belum lengkap: {count} sparepart belum ada harga beli',
+        },
       },
     },
     sync: {
@@ -2342,11 +2353,13 @@ export const resources = {
               costs: 'Store costs',
               income: 'Other money in',
               cash: 'Cash in drawers',
+              profit: 'Profit and loss',
             },
             inventory: {
               used: 'Spare parts used',
               stock: 'Parts in stock',
               low: 'Parts running low',
+              unpriced: 'Parts without a buy price',
             },
             purchasing: {
               bought: 'Supplier bills',
@@ -2525,6 +2538,7 @@ export const resources = {
             costs: 'Store costs',
             used: 'Parts used',
             owed: 'Owed to suppliers',
+            profit: 'Profit and loss this month',
           },
           period: { today: 'Today', week: 'This week', month: 'This month' },
           allStores: 'All stores',
@@ -2564,6 +2578,14 @@ export const resources = {
           savedCharts: 'Saved charts',
           periodLabel: 'Period',
           storeLabel: 'Store',
+          profit: {
+            gain: 'Profit {amount}',
+            loss: 'Loss {amount}',
+            lastGain: '{month}: profit {amount}',
+            lastLoss: '{month}: loss {amount}',
+            lastNone: '{month}: {amount}',
+            unpriced: 'Profit not complete: {count} parts have no buy price yet',
+          },
         },
       },
       sync: {

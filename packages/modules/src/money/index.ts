@@ -7,6 +7,7 @@ export type * from './schema.js';
 export * from './documents.js';
 export type * from './payouts.js';
 export { postingsFor, reversalOf, type Posting } from './postings.js';
+export { PROFIT_ACCOUNTS, PROFIT_LINES, type ProfitLine } from './profit.js';
 export {
   MONEY_REFUSALS,
   accountVisibleTo,

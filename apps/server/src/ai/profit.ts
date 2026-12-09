@@ -1,0 +1,261 @@
+// Laba rugi per store (Beranda, owner decision 2026-12-09): what each store earned over a stretch of
+// days, line by line, counted when asked from the records themselves, so a price filled in late or a
+// change that synced late lands in the right month. Nothing is stored: a later Tutup bulan keeps a
+// month's figures.
+//
+// - From the ledger (money/profit.ts): servisan charged less what owners took off, other money in,
+//   store costs, pay when paid, and cash short or over at a count.
+// - From stock at the store's moving average (inventory/stock-profit.ts): parts used, and parts a
+//   count wrote off or found.
+// - Parts lost on their way to another store (an owner's settlement), at the sender's average when
+//   they left; found again, they come back.
+// - Parts returned to a supplier for credit: the credit less what they cost the store.
+// - Parts another store received from this one: what the receiver paid (a Gudang's harga kirim)
+//   less this store's average when they left. Between stores at average cost it is nothing.
+import {
+  costedItems,
+  NO_STOCK_PROFIT,
+  stockProfitOfItem,
+  type CostFold,
+} from '@bolusi/modules/inventory';
+import { PROFIT_ACCOUNTS, PROFIT_LINES, type ProfitLine } from '@bolusi/modules/money';
+import type { TenantDb } from '@bolusi/db-server';
+import { sql } from 'kysely';
+
+export interface StoreProfit {
+  /** Rupiah per line: income positive, costs negative. */
+  readonly lines: Readonly<Record<ProfitLine, number>>;
+  /** Pieces counted in the days whose cost is not known yet, so their line is not complete. */
+  readonly unpriced: number;
+}
+
+export interface ProfitRange {
+  /** Epoch ms, the first instant counted. */
+  readonly fromMs: number;
+  /** Epoch ms, the first instant after the last day. */
+  readonly beforeMs: number;
+}
+
+function emptyLines(): Record<ProfitLine, number> {
+  return Object.fromEntries(PROFIT_LINES.map((line) => [line, 0])) as Record<ProfitLine, number>;
+}
+
+type Folded = Map<string, Awaited<ReturnType<typeof costedItems>>>;
+
+/** Each store's parts, folded once and only for the parts asked. */
+async function foldsOf(
+  db: TenantDb,
+  tenantId: string,
+  itemsByStore: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<Folded> {
+  const out: Folded = new Map();
+  for (const [storeId, items] of itemsByStore) {
+    out.set(
+      storeId,
+      // The projection's reader: the same fold a device runs for one part's cost.
+      await costedItems(db as never, { tenantId, storeId }, [...items]),
+    );
+  }
+  return out;
+}
+
+/** The average a store's movement left or came in at, or null while its part has no cost here. */
+function averageAt(folds: Folded, storeId: string, itemId: string, movementId: string) {
+  const fold: CostFold | undefined = folds.get(storeId)?.get(itemId)?.fold;
+  return fold?.at.get(movementId) ?? null;
+}
+
+function need(map: Map<string, Set<string>>, storeId: string, itemId: string): void {
+  const items = map.get(storeId) ?? new Set<string>();
+  items.add(itemId);
+  map.set(storeId, items);
+}
+
+/** Every store's profit over the range, for the stores asked; a store with nothing has all zeros. */
+export async function storeProfits(
+  db: TenantDb,
+  storeIds: readonly string[],
+  range: ProfitRange,
+): Promise<Map<string, StoreProfit>> {
+  const profits = new Map<string, { lines: Record<ProfitLine, number>; unpriced: number }>(
+    storeIds.map((id) => [id, { lines: emptyLines(), unpriced: 0 }]),
+  );
+  if (storeIds.length === 0) return profits;
+  const add = (storeId: string, line: ProfitLine, amount: number) => {
+    const profit = profits.get(storeId);
+    if (profit !== undefined) profit.lines[line] += amount;
+  };
+  const unpriced = (storeId: string, pieces: number) => {
+    const profit = profits.get(storeId);
+    if (profit !== undefined) profit.unpriced += pieces;
+  };
+  const stores = [...storeIds];
+  const from = String(range.fromMs);
+  const before = String(range.beforeMs);
+
+  // The ledger: voids post reversing lines when voided, so a sum over the days nets them.
+  const ledger = await db
+    .selectFrom('moneyLines')
+    .select([
+      'storeId',
+      'account',
+      sql<string>`COALESCE(SUM(credit), 0) - COALESCE(SUM(debit), 0)`.as('amount'),
+    ])
+    .where('storeId', 'in', stores)
+    .where('account', 'in', [...PROFIT_ACCOUNTS.keys()])
+    .where('at', '>=', from)
+    .where('at', '<', before)
+    .groupBy(['storeId', 'account'])
+    .execute();
+  for (const row of ledger) add(row.storeId, PROFIT_ACCOUNTS.get(row.account)!, Number(row.amount));
+
+  const tenant = await db
+    .selectFrom('stores')
+    .select('tenantId')
+    .where('id', '=', stores[0]!)
+    .executeTakeFirst();
+  if (tenant === undefined) return profits;
+  const tenantId = tenant.tenantId;
+
+  // The parts whose fold each store needs: those used or counted in the days, and those of the
+  // settlements, credits and arrivals below (each at the store the parts left).
+  const needed = new Map<string, Set<string>>();
+  const moved = await db
+    .selectFrom('inventoryMovements')
+    .select(['storeId', 'itemId'])
+    .distinct()
+    .where('storeId', 'in', stores)
+    .where('kind', 'in', ['taken', 'put_back', 'counted'])
+    .where('at', '>=', from)
+    .where('at', '<', before)
+    .execute();
+  for (const row of moved) need(needed, row.storeId, row.itemId);
+
+  // Parts an owner wrote off as lost on the way, or found again, on transfers these stores sent.
+  const settled = await db
+    .selectFrom('inventoryTransferSettlementLines as l')
+    .innerJoin('inventoryTransferSettlements as s', 's.id', 'l.settlementId')
+    .innerJoin('inventoryTransfers as t', 't.id', 's.transferId')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.storeId', '=', 't.storeId')
+        .onRef('m.useId', '=', 't.id')
+        .onRef('m.itemId', '=', 'l.itemId')
+        .on('m.kind', '=', 'sent')
+        .on('m.useKind', '=', 'transfer'),
+    )
+    .select(['t.storeId', 'l.itemId', 'l.outcome', 'l.qty', 'm.id as movementId'])
+    .where('t.storeId', 'in', stores)
+    .where('l.outcome', 'in', ['lost', 'found'])
+    .where('s.at', '>=', from)
+    .where('s.at', '<', before)
+    .execute();
+  for (const row of settled) need(needed, row.storeId, row.itemId);
+
+  // Parts these stores returned to a supplier and were given credit for.
+  const credited = await db
+    .selectFrom('purchasingReturnSettlements as s')
+    .innerJoin('purchasingCredits as c', 'c.id', 's.id')
+    .select(['s.id', 's.storeId', 's.returnId', 'c.amount'])
+    .where('s.storeId', 'in', stores)
+    .where('s.outcome', '=', 'credited')
+    .where('s.at', '>=', from)
+    .where('s.at', '<', before)
+    .execute();
+  const creditLines =
+    credited.length === 0
+      ? []
+      : await db
+          .selectFrom('purchasingReturnSettlementLines as l')
+          .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
+          .innerJoin('inventoryMovements as m', (join) =>
+            join
+              .onRef('m.storeId', '=', 's.storeId')
+              .onRef('m.useId', '=', 's.returnId')
+              .onRef('m.itemId', '=', 'l.itemId')
+              .on('m.kind', '=', 'sent')
+              .on('m.useKind', '=', 'supplier_return'),
+          )
+          .select(['l.settlementId', 's.storeId', 'l.itemId', 'l.qty', 'm.id as movementId'])
+          .where(
+            'l.settlementId',
+            'in',
+            credited.map((row) => row.id),
+          )
+          .execute();
+  for (const row of creditLines) need(needed, row.storeId, row.itemId);
+
+  // Parts another store counted in, in the days, from transfers these stores sent; an arrival an
+  // owner voided never came.
+  const arrived = await db
+    .selectFrom('inventoryMovements as r')
+    .innerJoin('inventoryTransferArrivals as a', 'a.id', 'r.useId')
+    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.storeId', '=', 't.storeId')
+        .onRef('m.useId', '=', 't.id')
+        .onRef('m.itemId', '=', 'r.itemId')
+        .on('m.kind', '=', 'sent')
+        .on('m.useKind', '=', 'transfer'),
+    )
+    .leftJoin('inventoryCosts as c', 'c.movementId', 'r.id')
+    .select(['t.storeId as senderId', 'r.itemId', 'r.qty', 'c.unitCost', 'm.id as sentId'])
+    .where('t.storeId', 'in', stores)
+    .where('r.kind', '=', 'received')
+    .where('r.useKind', '=', 'transfer_arrival')
+    .where('a.voidedAt', 'is', null)
+    .where('r.at', '>=', from)
+    .where('r.at', '<', before)
+    .execute();
+  for (const row of arrived) need(needed, row.senderId, row.itemId);
+
+  const folds = await foldsOf(db, tenantId, needed);
+
+  for (const [storeId, items] of folds) {
+    for (const { rows, fold } of items.values()) {
+      const stock = rows.length === 0 ? NO_STOCK_PROFIT : stockProfitOfItem(rows, fold, range);
+      add(storeId, 'parts', stock.used);
+      add(storeId, 'stock', stock.counted);
+      unpriced(storeId, stock.unpriced);
+    }
+  }
+
+  for (const row of settled) {
+    const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
+    const qty = Number(row.qty);
+    if (average === null) unpriced(row.storeId, qty);
+    else add(row.storeId, 'stock', (row.outcome === 'lost' ? -qty : qty) * average);
+  }
+
+  const creditOf = new Map(credited.map((row) => [row.id, Number(row.amount)]));
+  const creditStore = new Map(credited.map((row) => [row.id, row.storeId]));
+  const creditCost = new Map<string, number | null>();
+  for (const row of creditLines) {
+    const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
+    const before = creditCost.get(row.settlementId);
+    if (average === null) unpriced(row.storeId, Number(row.qty));
+    creditCost.set(
+      row.settlementId,
+      average === null || before === null ? null : (before ?? 0) + Number(row.qty) * average,
+    );
+  }
+  for (const [id, amount] of creditOf) {
+    const cost = creditCost.get(id) ?? 0;
+    if (cost !== null) add(creditStore.get(id)!, 'stock', amount - cost);
+  }
+
+  for (const row of arrived) {
+    const average = averageAt(folds, row.senderId, row.itemId, row.sentId);
+    const qty = Number(row.qty);
+    if (average === null || row.unitCost === null) unpriced(row.senderId, qty);
+    else add(row.senderId, 'shipped', qty * (Number(row.unitCost) - average));
+  }
+
+  return profits;
+}
+
+/** A store's profit: the sum of its lines. */
+export function profitTotal(profit: StoreProfit): number {
+  return PROFIT_LINES.reduce((sum, line) => sum + profit.lines[line], 0);
+}
