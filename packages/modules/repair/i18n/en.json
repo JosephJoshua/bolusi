@@ -1364,5 +1364,15 @@
     "days": "Not finished after (days)",
     "intro": "Work waiting for a part is not counted.",
     "hint": "Enter 1 to 60 days."
+  },
+  "sheet": {
+    "phone": "Phone no.",
+    "brand": "Brand",
+    "model": "Model",
+    "color": "Colour",
+    "imei": "IMEI",
+    "complaint": "Complaint",
+    "cancelFee": "Cancel fee",
+    "note": "Note"
   }
 }

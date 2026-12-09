@@ -100,6 +100,13 @@ export const platformModuleManifest = {
       isDangerous: false,
       description: "Can search with the business's own words for the same thing.",
     },
+    [PLATFORM_PERMISSION.exportData]: {
+      scope: 'store',
+      isDangerous: true,
+      decision: false,
+      description:
+        'Can download a list (customers, stock, money) as an Excel file, with only what they may read.',
+    },
     [PLATFORM_PERMISSION.manageSearchWords]: {
       scope: 'tenant',
       isDangerous: false,

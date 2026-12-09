@@ -7,6 +7,19 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const PURCHASING_KEYS = [
+  'purchasing.sheet.orderedOn',
+  'purchasing.sheet.lines',
+  'purchasing.sheet.ordered',
+  'purchasing.sheet.received',
+  'purchasing.sheet.billedOn',
+  'purchasing.sheet.supplierRef',
+  'purchasing.sheet.paid',
+  'purchasing.sheet.status',
+  'purchasing.sheet.paidOff',
+  'purchasing.sheet.sentOn',
+  'purchasing.sheet.reason',
+  'purchasing.sheet.sent',
+  'purchasing.sheet.open',
   'purchasing.opType.supplierAdded',
   'purchasing.opType.supplierEdited',
   'purchasing.opType.orderDrafted',

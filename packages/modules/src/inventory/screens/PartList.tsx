@@ -41,11 +41,14 @@ import {
   EMPTY_VIEW_KEY,
   filterCount,
   listInput,
+  STOCK_VIEW_KEY,
   phoneFilterCount,
   type ListFilter,
 } from '../list-filter.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import type { ItemRow } from '../queries.js';
+import { itemSheet } from '../sheets.js';
+import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 
 const PAGE = 50;
@@ -180,6 +183,30 @@ export function PartList({
   }, [query, searching, narrowed, filter, place.onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
+  // "Unduh Excel": every item the search and filters let through, its category by name.
+  const categories = useInventoryQuery(
+    async (rt) => (await rt.query('listCategories', { includeArchived: true })).rows,
+    'parts.categories',
+  );
+  const categoryNames = new Map(
+    (categories.status === 'ready' ? categories.data : []).map((row) => [row.id, row.name]),
+  );
+  // Offered once the categories are read, so the file never has an empty category column.
+  const download: ListDownload | null =
+    categories.status !== 'ready'
+      ? null
+      : listDownload(
+          itemSheet(filter.stock === 'active' ? null : ti(STOCK_VIEW_KEY[filter.stock]), (id) =>
+            categoryNames.get(id),
+          ),
+          () => {
+            const now = runtime.now?.() ?? Date.now();
+            return readEveryPage(
+              async (window) =>
+                (await runtime.query('listItems', listInput(filter, searchText, window, now))).rows,
+            );
+          },
+        );
   const ticking = useListTicking(ticks, {
     enabled: canManage,
     rows: loaded?.rows ?? null,
@@ -309,6 +336,8 @@ export function PartList({
               testID: `${testID}.filter`,
             },
           ]}
+          download={download}
+          narrowed={narrowed || searching}
           testID={testID}
         />
       </View>

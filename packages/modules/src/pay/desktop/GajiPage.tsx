@@ -38,6 +38,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AmountLine } from '../../money/desktop/parts.js';
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { listDownload } from '../../screen-kit/sheet.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { tableView, useTableView, type ColumnSort } from '../../screen-kit/table-view.js';
 
@@ -51,6 +52,7 @@ import {
   type PayUndo,
 } from '../forms.js';
 import { tpay } from '../i18n.js';
+import { paySheet } from '../sheets.js';
 import type { KasbonStatement, PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
 import {
@@ -206,6 +208,14 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               lockedColumns={['person', 'toPay']}
               getRowId={(row) => row.person.id}
               filtered={false}
+              download={
+                ready === null
+                  ? null
+                  : listDownload(
+                      paySheet(`${tpay('pay.place.title')} · ${monthText(ready.month)}`, can.view),
+                      () => Promise.resolve(rows),
+                    )
+              }
               onResetFilters={() => undefined}
               selectedId={selectedId}
               onSelect={(row) => {

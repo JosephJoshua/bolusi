@@ -411,6 +411,7 @@ describe('history', () => {
       label: 'money.opType.paymentReceived',
       details: ['B7B-0001', 'QRIS BCA'],
       amount: formatMoney(150_000),
+      signed: 150_000,
       voided: false,
     });
   });

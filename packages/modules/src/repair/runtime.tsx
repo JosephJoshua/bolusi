@@ -24,6 +24,7 @@ import type { HandoverQris } from './handover-payment.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { repairModule } from './manifest.js';
 import { ShopWordsProvider, type SearchWordsPort } from '../screen-kit/shop-words.js';
+import { DownloadProvider, downloadsFor, type SaveFile } from '../screen-kit/download.js';
 import {
   createRuntimeContext,
   useLiveQuery,
@@ -159,6 +160,11 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
    */
   readonly sharePhoto?: ((ref: ThumbnailRef) => Promise<'done' | 'failed'>) | undefined;
   /**
+   * Hand a file to the platform ("Unduh Excel"): a download on the PC, the share sheet on a phone.
+   * Absent ⇒ this build cannot, and no list offers a download.
+   */
+  readonly saveFile?: SaveFile | undefined;
+  /**
    * Read a barcode or QR code with the camera (`imei-scan.tsx`): the code read, or null when the
    * person backed out. Absent ⇒ this device has no camera scanner, and the IMEI field offers none.
    */
@@ -201,7 +207,11 @@ export function RepairRuntimeProvider({
 }): React.JSX.Element {
   return (
     <RepairRuntimeContext.Provider runtime={runtime}>
-      <ShopWordsProvider port={runtime.searchWords}>{children}</ShopWordsProvider>
+      <ShopWordsProvider port={runtime.searchWords}>
+        <DownloadProvider save={downloadsFor(runtime.saveFile, (id) => runtime.hasPermission(id))}>
+          {children}
+        </DownloadProvider>
+      </ShopWordsProvider>
     </RepairRuntimeContext.Provider>
   );
 }

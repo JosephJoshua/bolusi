@@ -7,6 +7,8 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const PAY_KEYS = [
+  'pay.sheet.paid',
+  'pay.sheet.yes',
   'pay.opType.termsSet',
   'pay.opType.storeCommissionSet',
   'pay.opType.advanceGranted',

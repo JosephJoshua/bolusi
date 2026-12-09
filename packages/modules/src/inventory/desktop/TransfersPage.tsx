@@ -24,9 +24,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/table.js';
+import { listDownload } from '../../screen-kit/sheet.js';
 import { dayRangeBounds, type DayRange } from '../../screen-kit/days.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
-import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+  type RowsHow,
+} from '../../screen-kit/table-view.js';
+import { transferSheet } from '../sheets.js';
 import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
@@ -103,32 +112,31 @@ export function TransfersPage({
   );
   const loaded = query.status === 'ready' ? query.data : null;
   const stale = loaded !== null && loaded.filter !== filter;
-  const shown = useMemo(() => {
+  const how = useMemo((): RowsHow<TransferRow, TransferFacets, string> => {
     const { from, before } =
       view.facets.sent === null
         ? { from: undefined, before: undefined }
         : dayRangeBounds(view.facets.sent);
-    return viewRows(
-      loaded?.rows ?? [],
-      view,
-      {
-        ...transferSearch(stores),
-        matches: (row, facets) =>
-          (facets.directions.length === 0 || facets.directions.includes(row.direction)) &&
-          (facets.stores.length === 0 || facets.stores.includes(otherStoreId(row))) &&
-          (facets.stages.length === 0 || facets.stages.includes(row.stage)) &&
-          (from === undefined || row.sentAt >= from) &&
-          (before === undefined || row.sentAt < before),
-        value: (row, column) =>
-          column === 'store'
-            ? otherStoreText(row, stores)
-            : column === 'number'
-              ? row.sentAt
-              : row.sentQty,
-      },
-      synonyms,
-    );
-  }, [loaded, view, stores, synonyms]);
+    return {
+      ...transferSearch(stores),
+      matches: (row, facets) =>
+        (facets.directions.length === 0 || facets.directions.includes(row.direction)) &&
+        (facets.stores.length === 0 || facets.stores.includes(otherStoreId(row))) &&
+        (facets.stages.length === 0 || facets.stages.includes(row.stage)) &&
+        (from === undefined || row.sentAt >= from) &&
+        (before === undefined || row.sentAt < before),
+      value: (row, column) =>
+        column === 'store'
+          ? otherStoreText(row, stores)
+          : column === 'number'
+            ? row.sentAt
+            : row.sentQty,
+    };
+  }, [view.facets.sent, stores]);
+  const shown = useMemo(
+    () => viewRows(loaded?.rows ?? [], view, how, synonyms),
+    [loaded, view, how, synonyms],
+  );
   const setFacets = (patch: Partial<TransferFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
   const stageOptions = filter === 'open' ? OPEN_STAGES : ALL_STAGES;
@@ -286,6 +294,18 @@ export function TransfersPage({
               getRowId={(row) => row.id}
               filters={filters}
               filtered={facetCount(view.facets) > 0}
+              download={
+                loaded === null || stale
+                  ? null
+                  : listDownload(
+                      transferSheet(
+                        `${place.title} · ${ti(filter === 'open' ? 'inventory.transfer.list.open' : 'inventory.transfer.list.all')}`,
+                        stores,
+                      ),
+                      () =>
+                        Promise.resolve(viewRows(loaded.rows, everyRow(view), how, synonyms).rows),
+                    )
+              }
               onResetFilters={() => setView(changeView(view, { facets: NO_FACETS }))}
               selectedId={selectedId}
               onSelect={(row) => {

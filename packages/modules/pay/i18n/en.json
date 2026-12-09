@@ -251,5 +251,9 @@
       "toPay": "Take-home pay"
     },
     "close": "Close"
+  },
+  "sheet": {
+    "paid": "Paid",
+    "yes": "Yes"
   }
 }

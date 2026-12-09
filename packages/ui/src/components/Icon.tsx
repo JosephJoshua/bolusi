@@ -182,6 +182,8 @@ export const ICON_GLYPHS = Object.freeze({
   stopSending: 'stop',
   /** Tanya AI: today's summary of the stores. */
   summary: 'text-box-check-outline',
+  /** Lists: "Unduh Excel", the list as a spreadsheet file (owners). */
+  download: 'file-download-outline',
 } as const);
 
 export type IconName = keyof typeof ICON_GLYPHS;

@@ -511,5 +511,9 @@
     "otherTotal": "The receipt’s total is {amount}. Check the amount.",
     "otherDay": "This receipt is dated {date}, not today.",
     "filled": "Filled from the receipt. Check before saving."
+  },
+  "sheet": {
+    "details": "Details",
+    "voided": "Cancelled"
   }
 }

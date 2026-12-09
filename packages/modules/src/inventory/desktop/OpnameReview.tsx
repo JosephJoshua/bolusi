@@ -7,7 +7,16 @@ import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-
 import { useMemo, useState } from 'react';
 
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+  type RowsHow,
+} from '../../screen-kit/table-view.js';
+import { opnameReviewSheet } from '../sheets.js';
 
 import { ti } from '../i18n.js';
 import type { OpnameReview as Review, OpnameReviewLine } from '../opname/queries.js';
@@ -47,21 +56,17 @@ export function OpnameReview({
   );
   const synonyms = useShopSynonyms();
   const lines = useMemo(() => reviewLinesShown(review.lines, filter), [review.lines, filter]);
+  const how: RowsHow<OpnameReviewLine, typeof NO_FACETS, (typeof REVIEW_SORTABLE)[number]> = {
+    id: reviewLineKey,
+    document: (line) => ({
+      text: [line.name, line.countedByName ?? ''],
+      codes: line.code === null ? [] : [line.code],
+    }),
+    value: (line, column) => reviewValue(line, column),
+  };
   const shown = useMemo(
-    () =>
-      viewRows(
-        lines,
-        view,
-        {
-          id: reviewLineKey,
-          document: (line) => ({
-            text: [line.name, line.countedByName ?? ''],
-            codes: line.code === null ? [] : [line.code],
-          }),
-          value: (line, column) => reviewValue(line, column),
-        },
-        synonyms,
-      ),
+    () => viewRows(lines, view, how, synonyms),
+    // `how` is the same each render.
     [lines, view, synonyms],
   );
   const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
@@ -138,6 +143,13 @@ export function OpnameReview({
         lockedColumns={['pick', 'part']}
         getRowId={reviewLineKey}
         filtered={false}
+        narrowed={filter !== 'all'}
+        download={listDownload(
+          opnameReviewSheet(
+            `${review.opname.opnameNumber} · ${ti(`inventory.opname.review.filter.${filter}`)}`,
+          ),
+          () => Promise.resolve(viewRows(lines, everyRow(view), how, synonyms).rows),
+        )}
         onResetFilters={() => setView(changeView(view, { text: '' }))}
         selectedId={null}
         onSelect={(row) => {

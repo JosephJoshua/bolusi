@@ -12,14 +12,24 @@ import {
   OptionsFilter,
   Pagination,
   StatePanel,
+  ToolbarAction,
   type ColumnDef,
   type TableChecks,
   type FilterOption,
 } from '@bolusi/ui-web';
-import { FilterX, SearchX } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { FileDown, FilterX, SearchX } from 'lucide-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { DAY_PRESETS, presetRange, type DayRange } from '../days.js';
+import { useListDownload } from '../download.js';
+import type { ListDownload } from '../sheet.js';
 import { useShopSynonyms } from '../shop-words.js';
 import { changeView, pageCount, PAGE_SIZES, type TableView } from '../table-view.js';
 
@@ -166,6 +176,16 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly paged?: boolean;
   /** Whether any facet narrows the list (shows "Hapus semua filter"). */
   readonly filtered: boolean;
+  /**
+   * "Unduh Excel" for the owners: the list's sheet and every row its search and facets let
+   * through. Null only for a list that is not a record of the business (a picker, a worklist).
+   */
+  readonly download: ListDownload | null;
+  /**
+   * A choice of the list's own (not a facet "Hapus semua filter" clears) leaves rows out, so the
+   * file says it holds only part of the list.
+   */
+  readonly narrowed?: boolean;
   /** The view with every facet cleared. */
   readonly onResetFilters: () => void;
   readonly selectedId: string | null;
@@ -203,6 +223,8 @@ export function TableFrame<T, V extends TableView<unknown>>({
   filters,
   paged = true,
   filtered,
+  download,
+  narrowed = false,
   onResetFilters,
   selectedId,
   onSelect,
@@ -219,6 +241,8 @@ export function TableFrame<T, V extends TableView<unknown>>({
   bodyRef,
 }: TableFrameProps<T, V>): React.JSX.Element {
   const searching = view.text.trim() !== '';
+  const downloader = useListDownload(download, filtered || searching || narrowed);
+  const tools = useToolbarFit();
   const pages = total === null ? 1 : pageCount(total, view.pageSize);
   // A page past the end (rows synced away, or a narrower filter) falls back to the last page.
   useEffect(() => {
@@ -237,12 +261,14 @@ export function TableFrame<T, V extends TableView<unknown>>({
   return (
     <>
       <div
+        ref={tools.boxRef}
         className="@container flex h-12 items-center gap-2 px-6"
         data-testid={`${testId}.filters`}
       >
         {/* One row that scrolls sideways when a pane leaves it little room, never a second row.
             The right edge fades, so a filter running under it reads as more to scroll to. */}
         <div
+          ref={tools.rowRef}
           data-scroll-x="row"
           className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
         >
@@ -258,7 +284,17 @@ export function TableFrame<T, V extends TableView<unknown>>({
             />
           ) : null}
         </div>
-        <div className="shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
+          {downloader === null ? null : (
+            <ToolbarAction
+              label={downloader.label}
+              icon={FileDown}
+              busy={downloader.busy}
+              onClick={downloader.start}
+              iconOnly={tools.iconOnly}
+              testId={`${testId}.download`}
+            />
+          )}
           <ColumnsMenu
             label={t('core.table.columns')}
             // Columns that always show (which record it is, a tick box) are not offered at all.
@@ -282,6 +318,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
                   : [...view.hiddenColumns, id],
               })
             }
+            iconOnly={tools.iconOnly}
             testId={`${testId}.columns`}
           />
         </div>
@@ -356,4 +393,46 @@ export function TableFrame<T, V extends TableView<unknown>>({
       )}
     </>
   );
+}
+
+/**
+ * The toolbar's buttons ("Unduh Excel", "Kolom") show their labels while the filters beside them
+ * fit; once the filters would run under the fade, the buttons draw their icons alone. They take
+ * their labels back when the toolbar has grown by the room the filters were short of.
+ */
+function useToolbarFit(): {
+  readonly boxRef: RefObject<HTMLDivElement | null>;
+  readonly rowRef: RefObject<HTMLDivElement | null>;
+  readonly iconOnly: boolean;
+} {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [iconOnly, setIconOnly] = useState(false);
+  // The toolbar width at which the labelled buttons left the filters enough room.
+  const needed = useRef(0);
+  const fit = useRef(() => undefined as void);
+  fit.current = () => {
+    const box = boxRef.current;
+    const row = rowRef.current;
+    if (box === null || row === null) return;
+    if (!iconOnly) {
+      const short = row.scrollWidth - row.clientWidth;
+      if (short > 1) {
+        needed.current = box.clientWidth + short;
+        setIconOnly(true);
+      }
+    } else if (box.clientWidth >= needed.current) {
+      setIconOnly(false);
+    }
+  };
+  // Every render: a filter's label or a reset button can change the room the filters need.
+  useLayoutEffect(() => fit.current());
+  useEffect(() => {
+    const box = boxRef.current;
+    if (box === null || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => fit.current());
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
+  return { boxRef, rowRef, iconOnly };
 }

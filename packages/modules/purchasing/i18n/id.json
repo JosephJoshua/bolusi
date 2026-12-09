@@ -471,5 +471,20 @@
     "pickPart": "Pilih sparepart",
     "pickOne": "Pilih retur untuk melihat detailnya.",
     "overReason": "Lebih dari pesanan {order}"
+  },
+  "sheet": {
+    "orderedOn": "Tanggal pesan",
+    "lines": "Jenis barang",
+    "ordered": "Jumlah dipesan",
+    "received": "Jumlah diterima",
+    "billedOn": "Tanggal tagihan",
+    "supplierRef": "No. nota supplier",
+    "paid": "Dibayar",
+    "status": "Status",
+    "paidOff": "Lunas",
+    "sentOn": "Tanggal kirim",
+    "reason": "Alasan",
+    "sent": "Jumlah dikirim",
+    "open": "Masih di supplier"
   }
 }

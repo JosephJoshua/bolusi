@@ -99,6 +99,9 @@ export function PriceCheck({
           placeholder={ti('inventory.priceCheck.search')}
           clearLabel={ti('inventory.list.clearSearch')}
           actions={[]}
+          // A lookup at the counter; the items and their prices download from Barang.
+          download={null}
+          narrowed={false}
           testID={testID}
         />
         {check.categories.length > 1 && shown !== null ? (

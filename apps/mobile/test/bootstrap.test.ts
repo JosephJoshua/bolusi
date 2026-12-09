@@ -412,7 +412,7 @@ describe('module registration (04 §1/§3/§4; 02 §3.2 "startup failure, not a 
 
     // Permissions: the authz denominator. An empty registry denies `unknown_permission` on every
     // call forever — a permanent outage wearing an authorization decision's clothes (02 §5.2).
-    expect(app.registry.permissions.size).toBe(85);
+    expect(app.registry.permissions.size).toBe(86);
     expect(app.registry.permissions.ids()).toStrictEqual([
       'approvals.use',
       'auth.audit_view',
@@ -469,6 +469,7 @@ describe('module registration (04 §1/§3/§4; 02 §3.2 "startup failure, not a 
       'platform.ai_scan',
       'platform.conflict_acknowledge',
       'platform.conflict_view',
+      'platform.export_data',
       'platform.manage_search_words',
       'platform.read_search_words',
       'platform.set_locale',

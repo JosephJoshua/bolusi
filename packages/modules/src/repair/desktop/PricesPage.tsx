@@ -30,8 +30,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
+import { listDownload } from '../../screen-kit/sheet.js';
 import { changeView, pageWindow, tableView, useTableView } from '../../screen-kit/table-view.js';
 import { tn } from '../i18n.js';
+import { priceSheet } from '../sheets.js';
 import {
   priceAbilities,
   priceGradeLabel,
@@ -436,6 +438,20 @@ function PriceTable({
         getRowId={(line) => line.key}
         lead={tabs}
         filtered={false}
+        download={
+          rows === null || repairType === null
+            ? null
+            : listDownload(
+                priceSheet(
+                  `${tn('repair.prices.title')} · ${priceTypeLabel(types, repairType)}`,
+                  grid.grades.map((grade) => ({
+                    id: grade,
+                    header: gradeHeader(grades, grade, grid.grades.length === 1),
+                  })),
+                ),
+                () => Promise.resolve(grid.lines),
+              )
+        }
         onResetFilters={() => undefined}
         selectedId={null}
         onSelect={(line) => {

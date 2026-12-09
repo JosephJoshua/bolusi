@@ -266,6 +266,12 @@ setting).
   with 20+ options, long names and an empty list.
 - Desktop and admin screens: enterprise-grade tables with sorting, filtering,
   column control, drag where it helps, and Excel-like inline bulk editing.
+- Every list that is a record of the business offers owners "Unduh Excel"
+  (permission `platform.export_data`, owners only): the PC toolbar button before
+  Kolom, the last round action on a phone list. The file holds exactly the rows
+  the search and filters let through, and says so on its first line. `TableFrame`
+  and `ListSearchBar` require a `download` (a sheet in the module's `sheets.ts`),
+  or `null` with the reason for a worklist or picker.
 - No paid component libraries.
 
 ## 7. States are part of the design

@@ -403,6 +403,8 @@ export interface HistoryLine {
   readonly details: readonly string[];
   /** Signed for the drawer's moves and refunds, as the amount reads. */
   readonly amount: string;
+  /** The same amount as a number. */
+  readonly signed: number;
   readonly voided: boolean;
 }
 
@@ -464,6 +466,7 @@ export function historyLine(
       entry.aiDrafted ? tm('money.history.fromAi') : null,
     ].filter((part): part is string => part !== null && part !== ''),
     amount: formatMoney(signed),
+    signed,
     voided,
   };
 }

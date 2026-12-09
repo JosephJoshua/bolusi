@@ -471,5 +471,20 @@
     "pickPart": "Pick a part",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}"
+  },
+  "sheet": {
+    "orderedOn": "Ordered on",
+    "lines": "Items",
+    "ordered": "Qty ordered",
+    "received": "Qty received",
+    "billedOn": "Billed on",
+    "supplierRef": "Supplier invoice no.",
+    "paid": "Paid",
+    "status": "Status",
+    "paidOff": "Paid off",
+    "sentOn": "Sent on",
+    "reason": "Reason",
+    "sent": "Qty sent",
+    "open": "Still with supplier"
   }
 }

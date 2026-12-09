@@ -163,8 +163,9 @@
   ],
   "dependencies": {
     "@bolusi/core": "workspace:*",
-    "@bolusi/schemas": "workspace:*",
     "@bolusi/i18n": "workspace:*",
+    "@bolusi/schemas": "workspace:*",
+    "fflate": "catalog:",
     "uqr": "0.1.3",
     "zod": "catalog:"
   },
