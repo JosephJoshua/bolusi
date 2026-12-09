@@ -7,6 +7,7 @@ import { zUuid } from '@bolusi/schemas';
 import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
 import { chargeOp, paymentOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/commands.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { sameCustomer } from '../repair/contact.js';
@@ -28,6 +29,7 @@ import {
 import { pricesSetPayload, storePricesSetPayload, zBonLimit, zCategoryName } from './operations.js';
 import {
   customerTermsQuery,
+  saleCheckoutQuery,
   itemPricesQuery,
   nextSaleNumberQuery,
   saleCustomersQuery,
@@ -178,16 +180,23 @@ export function setStorePricesHandler(
 
 // ── a sale ─────────────────────────────────────────────────────────────────────────────────────
 
+const zSaleLines = z
+  .array(z.object({ itemId: zUuid, qty: z.number().int().min(1).max(MAX_SALE_QTY) }).strict())
+  .min(1)
+  .max(MAX_SALE_LINES);
+
 export const recordSaleInput = z
   .object({
     /** The customer; null for an anonymous sale at Umum. */
     customerId: zUuid.nullable(),
-    lines: z
-      .array(z.object({ itemId: zUuid, qty: z.number().int().min(1).max(MAX_SALE_QTY) }).strict())
-      .min(1)
-      .max(MAX_SALE_LINES),
-    /** How it is paid: together exactly its total. */
-    payments: z.array(zPaymentInput).min(1).max(MAX_PAYMENTS),
+    lines: zSaleLines,
+    /**
+     * The cart opened for a QR payment (`openCheckout`), whose id and number the sale takes; null
+     * when nothing was paid by QR.
+     */
+    checkoutId: zUuid.nullable().default(null),
+    /** How the rest is paid: with what the QR already took, exactly its total. */
+    payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -196,15 +205,22 @@ function invalid(field: string, issue: string): DomainError {
   return new DomainError('VALIDATION_FAILED', { field, issue }, issue);
 }
 
-/**
- * Ring up a sale: each item at the customer's category price here, its pieces out of stock, the
- * total charged and paid, then the sale settled. Every op is judged again by its rule.
- */
-export async function recordSaleHandler(
-  input: z.output<typeof recordSaleInput>,
+interface PricedSale {
+  readonly categoryId: string;
+  readonly lines: readonly {
+    readonly itemId: string;
+    readonly name: string;
+    readonly qty: number;
+    readonly unitPrice: number;
+  }[];
+  readonly total: number;
+}
+
+/** The cart at the customer's category price here, one line per item. */
+async function priceSale(
+  input: { readonly customerId: string | null; readonly lines: z.output<typeof zSaleLines> },
   ctx: CommandContext,
-): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
-  requireStore(ctx, 'lines');
+): Promise<PricedSale> {
   // One line per item: the same item picked twice is one line of both.
   const qtyOf = new Map<string, number>();
   for (const line of input.lines) qtyOf.set(line.itemId, (qtyOf.get(line.itemId) ?? 0) + line.qty);
@@ -234,12 +250,83 @@ export async function recordSaleHandler(
     return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
   });
   const total = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  const paid = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
-  if (paid !== total) throw invalid('payments', `expected ${String(total)}`);
+  return { categoryId, lines, total };
+}
 
-  const { saleNumber } = (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId }))
-    .rows[0]!;
-  const saleId = ctx.newId();
+/** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
+async function paidOnCheckout(ctx: CommandContext, checkoutId: string): Promise<number> {
+  return (
+    (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: checkoutId })).rows[0]
+      ?.paid ?? 0
+  );
+}
+
+export const openCheckoutInput = z
+  .object({
+    /** The cart's id, minted on the device; the sale takes it when it is rung up. */
+    checkoutId: zUuid,
+    customerId: zUuid.nullable(),
+    lines: zSaleLines,
+  })
+  .strict();
+export type OpenCheckoutInput = z.input<typeof openCheckoutInput>;
+
+/**
+ * Open the cart for a QR payment at its total now, so the server takes a QR for it; again, under
+ * the same number, when the total changed. Nothing leaves stock and nothing is charged yet.
+ */
+export async function openCheckoutHandler(
+  input: z.output<typeof openCheckoutInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ saleNumber: string; total: number }>> {
+  requireStore(ctx, 'lines');
+  const { total } = await priceSale(input, ctx);
+  const opened = (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
+  if (opened !== undefined && opened.total === total) {
+    return { ops: [], result: { saleNumber: opened.saleNumber, total } };
+  }
+  const saleNumber =
+    opened?.saleNumber ??
+    (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId })).rows[0]!.saleNumber;
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.checkoutOpened,
+        entityType: SALES_SALE_ENTITY,
+        entityId: input.checkoutId,
+        payload: { saleNumber, total },
+      }),
+    ],
+    result: { saleNumber, total },
+  };
+}
+
+/**
+ * Ring up a sale: each item at the customer's category price here, its pieces out of stock, the
+ * total charged and paid, then the sale settled. A cart paid by QR first is rung up under its own
+ * id and number, its QR payments counted. Every op is judged again by its rule.
+ */
+export async function recordSaleHandler(
+  input: z.output<typeof recordSaleInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
+  requireStore(ctx, 'lines');
+  const { categoryId, lines, total } = await priceSale(input, ctx);
+  const checkout =
+    input.checkoutId === null
+      ? undefined
+      : (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
+  if (input.checkoutId !== null && checkout === undefined) {
+    throw invalid('checkoutId', 'not opened');
+  }
+  const before = checkout === undefined ? 0 : await paidOnCheckout(ctx, checkout.id);
+  const paid = before + input.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (paid !== total) throw invalid('payments', `expected ${String(total - before)}`);
+
+  const saleNumber =
+    checkout?.saleNumber ??
+    (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId })).rows[0]!.saleNumber;
+  const saleId = checkout?.id ?? ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: saleId, label: saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId, label: saleNumber };
   const saleOp = (type: string, payload: Record<string, unknown>) =>

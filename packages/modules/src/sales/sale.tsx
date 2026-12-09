@@ -2,7 +2,12 @@
 // unless one is picked), the cart with each item at that customer's category price here, and the
 // payment for its total. Prices are never typed: they come from the price lists, and the server
 // checks each again. Each app only draws it.
-import { useRef, useState } from 'react';
+//
+// A QRIS line on a method connected to Xendit is paid by its QR (money/qris-hooks.tsx). The server
+// takes a QR only for a bill it knows, so the cart is opened first (`openCheckout`) under the
+// number its sale will carry; the QR's payment reaches this device by sync, and the sale is rung up
+// after it under the same id, the QR counted. Nothing leaves stock before the money is in.
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import { useCashDrawer } from '../money/drawers.js';
@@ -12,14 +17,16 @@ import {
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
+import { useQrisCheckout, type QrisCheckout } from '../money/qris-hooks.js';
+import { canSimulateQris, type QrisPort } from '../money/qris.js';
 import type { PaymentAccountRow } from '../money/queries.js';
-import { useMoneyQuery } from '../money/runtime.js';
+import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { phoneInvalid } from '../repair/contact.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
 import { categoryName } from './category-settings.js';
-import { MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
+import { MAX_SALE_LINES, MAX_SALE_QTY, SALES_DOCUMENT_KIND } from './constants.js';
 import type { SalesKey } from './i18n.js';
 import type { CategoryPrice, PriceCategoryRow, SaleCustomerRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
@@ -54,6 +61,8 @@ export interface SaleDone {
   readonly total: number;
   /** Change handed back on the cash lines. */
   readonly change: number;
+  /** Some of it was paid in cash: only then is "no change" worth saying. */
+  readonly cash: boolean;
   readonly customerName: string | null;
 }
 
@@ -80,8 +89,22 @@ export interface Sale {
     readonly lines: readonly PaymentLine[];
     readonly setLines: (lines: readonly PaymentLine[]) => void;
     readonly newKey: () => string;
+    /** Against what is still due: the total less what the QR already took or is bringing in. */
     readonly entry: PaymentEntry;
+    /** QRIS through Xendit, with `show` opening the cart on the server before its QR. */
+    readonly qris: QrisCheckout;
+    /** Paid by QR and in this device's ledger: the sale counts it. */
+    readonly paidByQr: number;
+    /** The server's QRIS calls; absent where the device cannot reach it. */
+    readonly qrisPort: QrisPort | undefined;
+    /** Test mode: whoever manages the methods may have Xendit pay a QR. */
+    readonly canSimulate: boolean;
   };
+  /**
+   * Money came in, or may still come in, by QR for this cart: it cannot be emptied, and its total
+   * cannot drop below what was paid.
+   */
+  readonly heldByQr: boolean;
   readonly accounts: readonly PaymentAccountRow[];
   /** Everything is in: a cart, every price, and payments of exactly the total. */
   readonly ready: boolean;
@@ -97,6 +120,12 @@ export interface Sale {
 }
 
 const NO_ACCOUNTS: readonly PaymentAccountRow[] = [];
+
+interface CheckoutOpened {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly total: number;
+}
 
 function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   const accounts = useMoneyQuery(
@@ -120,6 +149,11 @@ export function useSale(): Sale {
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const [done, setDone] = useState<SaleDone | null>(null);
   const keys = useRef(0);
+  const money = useMoneyRuntime();
+  // The cart's id on the server once a QR is asked for, with the number and total it was opened at.
+  const [checkout, setCheckout] = useState<CheckoutOpened | null>(null);
+  const checkoutId = useRef<string | null>(null);
+  const [showing, setShowing] = useState<string | null>(null);
 
   const categories = useSalesQuery(
     async (rt) => (await rt.query('priceCategories', {})).rows as readonly PriceCategoryRow[],
@@ -167,39 +201,121 @@ export function useSale(): Sale {
       ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
       : null;
   const pieces = cart.reduce((sum, line) => sum + line.qty, 0);
-  const due = total ?? 0;
+  const qrMoney = useMoneyQuery(
+    async (rt) =>
+      checkout === null
+        ? null
+        : ((await rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: checkout.id }))
+            .rows[0] ?? null),
+    `saleMoney:${checkout?.id ?? ''}`,
+  );
+  const recorded = useMemo(
+    () =>
+      qrMoney.status !== 'ready'
+        ? null
+        : new Set((qrMoney.data?.entries ?? []).map((entry) => entry.id)),
+    [qrMoney],
+  );
+  const paidByQr = qrMoney.status === 'ready' ? (qrMoney.data?.paid ?? 0) : 0;
+  const due = Math.max(0, (total ?? 0) - paidByQr);
 
-  // Until the counter touches the payment, one line follows the total as the cart changes.
-  const paymentLines = typedLines ?? (due > 0 ? [newPaymentLine('line0', due)] : []);
-  const entry = paymentEntry(due, paymentLines, accounts, cash.ref);
+  // Until the counter touches the payment, one line follows what is due as the cart changes.
+  const qris = useQrisCheckout({
+    port: money.qris,
+    document:
+      checkout === null
+        ? null
+        : { kind: SALES_DOCUMENT_KIND, id: checkout.id, label: checkout.saleNumber },
+    lines: typedLines ?? (due > 0 ? [newPaymentLine('line0', due)] : []),
+    setLines,
+    recorded,
+    newId: () => money.newId(),
+    untouched: typedLines === null,
+  });
+  const paymentLines = qris.lines;
+  const entry = paymentEntry(
+    due - qris.pending,
+    paymentLines,
+    accounts,
+    cash.ref,
+    qris.qrAccounts,
+    qris.blocking,
+  );
+  const heldByQr = paidByQr > 0 || qris.pending > 0 || qris.blocking > 0;
+  // Paid in full by QR, synced in: nothing is left to take.
+  const paidUp = total !== null && paidByQr === total;
 
   const ready =
     cart.length > 0 &&
     total !== null &&
     total > 0 &&
+    total >= paidByQr &&
     loadedAccounts !== null &&
-    entry.complete &&
+    recorded !== null &&
+    qris.pending === 0 &&
+    qris.blocking === 0 &&
+    (entry.complete || paidUp) &&
     done === null;
 
-  const startNew = (): void => {
+  // The QR asked for while the cart was being opened on the server, shown once it is.
+  const showQr = qris.show;
+  useEffect(() => {
+    if (showing === null || checkout === null || checkout.total !== total) return;
+    setShowing(null);
+    showQr(showing);
+  }, [showing, checkout, total, showQr]);
+
+  const clear = (): void => {
     setCustomer(null);
     setCart([]);
     setLines(null);
-    setDone(null);
+    setCheckout(null);
+    setShowing(null);
+    checkoutId.current = null;
     keys.current = 0;
+  };
+
+  const startNew = (): void => {
+    clear();
+    setDone(null);
     runner.clearError();
+  };
+
+  /** Open the cart on the server at its total now (again if it changed), then show the QR. */
+  const show = (key: string): void => {
+    if (total === null || cart.length === 0) return;
+    if (checkout !== null && checkout.total === total) {
+      qris.show(key);
+      return;
+    }
+    const id = (checkoutId.current ??= runtime.newId());
+    void runner
+      .run(() =>
+        runtime.run('openCheckout', {
+          checkoutId: id,
+          customerId: customer?.id ?? null,
+          lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+        }),
+      )
+      .then((opened) => {
+        if (opened === undefined) return;
+        setCheckout({ id, saleNumber: opened.saleNumber, total: opened.total });
+        setShowing(key);
+      });
   };
 
   const submit = (): void => {
     if (!ready || total === null) return;
     const payments = [...entry.payments];
     const change = entry.change;
+    const byCash = payments.some((payment) => payment.account === cash.ref);
     changeCheck.guard(payments, () => {
       void runner
         .run(() =>
           runtime.run('recordSale', {
             customerId: customer?.id ?? null,
             lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
+            checkoutId: checkout?.id ?? null,
             payments,
           }),
         )
@@ -209,13 +325,11 @@ export function useSale(): Sale {
             saleNumber: result.saleNumber,
             total: result.total,
             change,
+            cash: byCash,
             customerName: customer?.name ?? null,
           });
           // Saved: the cart is empty at once, so nothing on screen still reads as in it.
-          setCustomer(null);
-          setCart([]);
-          setLines(null);
-          keys.current = 0;
+          clear();
         });
     });
   };
@@ -256,7 +370,12 @@ export function useSale(): Sale {
       setLines,
       newKey: () => `line${String((keys.current += 1))}`,
       entry,
+      qris: { ...qris, show },
+      paidByQr,
+      qrisPort: money.qris,
+      canSimulate: canSimulateQris(runtime.hasPermission),
     },
+    heldByQr,
     accounts,
     ready,
     touched: cart.length > 0 || customer !== null,
@@ -281,9 +400,13 @@ export function saleHintKey(
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
   if (sale.total === null) return 'sales.hint.loading';
   if (sale.ready) return 'sales.hint.ready';
-  return Object.values(sale.payment.entry.problems).includes('pick')
-    ? 'sales.hint.pick'
-    : 'sales.hint.payment';
+  // A QR the customer can still pay: it is paid, or cancelled, before anything else.
+  if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
+  if (sale.payment.qris.pending > 0) return 'sales.hint.qrComing';
+  if (sale.total < sale.payment.paidByQr) return 'sales.hint.belowPaid';
+  const problems = Object.values(sale.payment.entry.problems);
+  if (problems.includes('pick')) return 'sales.hint.pick';
+  return problems.includes('qr') ? 'sales.hint.showQr' : 'sales.hint.payment';
 }
 
 /** A customer to sell to, with their category's name. */

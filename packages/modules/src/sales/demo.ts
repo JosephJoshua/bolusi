@@ -53,6 +53,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   ];
   let minted = 0;
   let sales = 0;
+  // Carts opened for a QR payment, with the number their sale will carry.
+  const checkouts = new Map<string, string>();
   /** Customers added at the till, before the demo's own. */
   const added: DemoCustomer[] = [];
   /** Every third customer buys at Reseller, as a shop's regular resellers would. */
@@ -171,24 +173,43 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ customerId: customer.id });
       }
-      if (name === 'recordSale') {
-        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
-          return Promise.reject(new DomainError('PERMISSION_DENIED'));
-        }
+      const totalOf = (): number => {
         const customerId = input['customerId'] as string | null;
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
-        const total = lines.reduce(
+        return lines.reduce(
           (sum, line) =>
             sum +
             line.qty *
               (pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0),
           0,
         );
-        sales += 1;
+      };
+      if (name === 'openCheckout') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const id = input['checkoutId'] as string;
+        let saleNumber = checkouts.get(id);
+        if (saleNumber === undefined) {
+          sales += 1;
+          saleNumber = `J-DEMO-${String(sales)}`;
+          checkouts.set(id, saleNumber);
+        }
+        return Promise.resolve({ saleNumber, total: totalOf() });
+      }
+      if (name === 'recordSale') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const lines = input['lines'] as readonly { itemId: string; qty: number }[];
+        const total = totalOf();
+        const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
+        const opened = checkoutId === null ? undefined : checkouts.get(checkoutId);
+        if (opened === undefined) sales += 1;
         const sale = {
-          id: `sale-${String(sales)}`,
-          saleNumber: `J-DEMO-${String(sales)}`,
+          id: checkoutId ?? `sale-${String(sales)}`,
+          saleNumber: opened ?? `J-DEMO-${String(sales)}`,
           total,
           lines,
           payments: input['payments'] as DemoSale['payments'],

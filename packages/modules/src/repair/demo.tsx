@@ -2523,8 +2523,9 @@ export function demoRepairRuntime(
           const id = String(input['id']);
           const recorded = ledger.documentMoney(id);
           // A debt is the ledger's; a servisan still in the store keeps its DP on the ticket.
-          if (recorded !== null && recorded.charged > 0) {
-            return Promise.resolve({ rows: [recorded], nextCursor: null });
+          // Not a servisan (a sale's cart paid by QR): the ledger's own.
+          if ((recorded !== null && recorded.charged > 0) || !tickets.some((t) => t.id === id)) {
+            return ledger.query(name, input);
           }
           const paid = find(id).downPayment ?? 0;
           return Promise.resolve({

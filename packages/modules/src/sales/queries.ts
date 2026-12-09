@@ -213,13 +213,16 @@ async function nextSaleNumberHandler(
   qctx: Qctx,
 ): Promise<QueryPage<{ readonly saleNumber: string }>> {
   const prefix = `${SALE_NUMBER_PREFIX}${deviceCode(input.deviceId)}-`;
-  const rows = await qctx.db
-    .selectFrom('salesSales')
-    .select('saleNumber')
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId ?? '')
-    .where('saleNumber', 'like', `${prefix}%`)
-    .execute();
+  // A cart opened for a QR payment holds its number too, rung up or not.
+  const numbers = (table: 'salesSales' | 'salesCheckouts') =>
+    qctx.db
+      .selectFrom(table)
+      .select('saleNumber')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId ?? '')
+      .where('saleNumber', 'like', `${prefix}%`)
+      .execute();
+  const rows = [...(await numbers('salesSales')), ...(await numbers('salesCheckouts'))];
   let highest = 0;
   for (const row of rows) {
     const counter = deviceCounter(row.saleNumber.slice(SALE_NUMBER_PREFIX.length));
@@ -230,6 +233,39 @@ async function nextSaleNumberHandler(
     nextCursor: null,
   };
 }
+
+export const saleCheckoutInput = z.object({ checkoutId: zUuid }).strict();
+
+export interface SaleCheckoutRow {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly total: number;
+}
+
+/** A cart opened here for a QR payment, as the last `checkout_opened` left it. */
+async function saleCheckoutHandler(
+  input: z.output<typeof saleCheckoutInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SaleCheckoutRow>> {
+  const row = await qctx.db
+    .selectFrom('salesCheckouts')
+    .select(['id', 'saleNumber', 'total'])
+    .where('id', '=', input.checkoutId)
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .executeTakeFirst();
+  return {
+    rows: row === undefined ? [] : [{ ...row, total: Number(row.total) }],
+    nextCursor: null,
+  };
+}
+
+export const saleCheckoutQuery = {
+  name: 'saleCheckout',
+  permission: SALES_PERMISSION.sell,
+  input: saleCheckoutInput,
+  handler: saleCheckoutHandler,
+} as const;
 
 export const nextSaleNumberQuery = {
   name: 'nextSaleNumber',

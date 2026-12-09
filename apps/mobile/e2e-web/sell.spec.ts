@@ -79,3 +79,34 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await tap(page, 'sales.sell.done.primary');
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
 });
+
+test('a sale paid by QRIS opens on the server first and is saved once the QR is paid', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  // An owner, who may have Xendit pay a test QR.
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  // QRIS through Xendit is connected: the payment starts on it.
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr').first()).toBeVisible();
+  await shoot(page, 'checkout-qris');
+  await tap(page, 'sales.sell.checkout.pay.line0.showQr');
+  await expect(page.getByTestId('sales.sell.qris.code').first()).toBeVisible();
+  await shoot(page, 'qris-waiting');
+  await tap(page, 'sales.sell.qris.simulate');
+  await expect(page.getByTestId('sales.sell.qris.paid').first()).toBeVisible();
+  await tap(page, 'sales.sell.qris.primary');
+  // Paid in full by the QR: nothing is left to take, and the sale saves.
+  await expect(page.getByTestId('sales.sell.checkout.pay.qrisReceived').first()).toBeVisible();
+  await expect(page.getByTestId('sales.sell.checkout.clearCart')).toHaveCount(0);
+  await shoot(page, 'checkout-qris-paid');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'done-qris');
+});

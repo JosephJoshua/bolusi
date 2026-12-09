@@ -1348,6 +1348,16 @@ export interface Roles {
   tenantId: string;
 }
 
+export interface SalesCheckouts {
+  id: string;
+  openedAt: Int8;
+  openedBy: string;
+  saleNumber: string;
+  storeId: string;
+  tenantId: string;
+  total: Int8;
+}
+
 export interface SalesCustomerBonLimits {
   bonLimit: Int8 | null;
   customerId: string;
@@ -1622,6 +1632,7 @@ export interface DB {
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
+  salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesPriceCategories: SalesPriceCategories;

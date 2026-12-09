@@ -35,6 +35,7 @@ import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
+import { QrisStep } from '../../money/screens/QrisStep.js';
 import { useSettledValue, type PlaceStep } from '../../screen-kit/index.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -81,11 +82,13 @@ export function SaleSurface({
       onRegisterStep?.(null);
       return;
     }
+    const qr = sale.payment.qris;
     onRegisterStep?.({
-      back: () => (sale.done !== null ? sale.startNew() : setView('list')),
+      back: () =>
+        sale.done !== null ? sale.startNew() : qr.open !== null ? qr.close() : setView('list'),
       listBeside: false,
     });
-  }, [shown, onRegisterStep, sale.done, sale.startNew]);
+  }, [shown, onRegisterStep, sale.done, sale.startNew, sale.payment.qris]);
 
   if (shown === 'customer') {
     return (
@@ -102,6 +105,23 @@ export function SaleSurface({
           toList();
         }}
         testID={`${testID}.done`}
+      />
+    );
+  }
+  const { qris, qrisPort } = sale.payment;
+  if (shown === 'checkout' && qris.open !== null && qrisPort !== undefined) {
+    return (
+      <QrisStep
+        chrome={chrome}
+        open={qris.open}
+        port={qrisPort}
+        canSimulate={sale.payment.canSimulate}
+        onPaid={qris.paid}
+        onRenew={qris.renew}
+        onTakeByHand={qris.takeByHand}
+        onCancel={qris.cancelOpen}
+        onClose={qris.close}
+        testID={`${testID}.qris`}
       />
     );
   }
@@ -681,11 +701,12 @@ function CheckoutStep({
             accounts={sale.accounts}
             onChange={sale.payment.setLines}
             newKey={sale.payment.newKey}
+            qris={sale.payment.qris}
             testID={`${testID}.pay`}
           />
         </Section>
       ) : null}
-      {sale.lines.length > 0 ? (
+      {sale.lines.length > 0 && !sale.heldByQr ? (
         <View style={styles.clear}>
           <TextButton
             label={tsales('sales.checkout.clear')}
@@ -734,16 +755,18 @@ function DoneStep({
         })}
         testID={`${testID}.outcome`}
       >
-        <View style={styles.change} testID={`${testID}.change`}>
-          {done.change > 0 ? (
-            <>
-              <Text style={styles.changeLabel}>{tsales('sales.done.change')}</Text>
-              <Text style={styles.changeAmount}>{formatMoney(done.change)}</Text>
-            </>
-          ) : (
-            <Text style={styles.changeLabel}>{tsales('sales.done.exact')}</Text>
-          )}
-        </View>
+        {done.change > 0 || done.cash ? (
+          <View style={styles.change} testID={`${testID}.change`}>
+            {done.change > 0 ? (
+              <>
+                <Text style={styles.changeLabel}>{tsales('sales.done.change')}</Text>
+                <Text style={styles.changeAmount}>{formatMoney(done.change)}</Text>
+              </>
+            ) : (
+              <Text style={styles.changeLabel}>{tsales('sales.done.exact')}</Text>
+            )}
+          </View>
+        ) : null}
       </OutcomeState>
     </FlowScreen>
   );

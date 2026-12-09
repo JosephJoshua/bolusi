@@ -34,6 +34,8 @@ import { qrisFailure, type QrisFailure, type QrisPort } from './qris.js';
 
 /** How often an open QR asks whether it is paid; the server reads Xendit at most every 4 s. */
 export const QRIS_POLL_MS = 3_000;
+/** How many times a QR is asked for again while its bill is still on its way to the server. */
+export const QRIS_NOT_FOUND_TRIES = 4;
 /** How often an open payment screen asks for QRs shown for its bill on other devices. */
 export const QRIS_OPEN_POLL_MS = 5_000;
 
@@ -474,12 +476,25 @@ export function useQrisCharge(
     };
     setState({ kind: 'creating' });
     setSimulateFailure(null);
-    port.createCharge(bodyRef.current).then(
-      (charge) => apply.current(charge),
-      (error: unknown) => {
-        if (live) setState({ kind: 'failed', reason: qrisFailure(error) });
-      },
-    );
+    // A bill written here a moment ago may not have reached the server yet: asked again a few
+    // times while the device pushes it, before the counter is told.
+    let tries = 0;
+    const create = (): void => {
+      port.createCharge(bodyRef.current).then(
+        (charge) => apply.current(charge),
+        (error: unknown) => {
+          if (!live) return;
+          const reason = qrisFailure(error);
+          if (reason === 'notFound' && tries < QRIS_NOT_FOUND_TRIES) {
+            tries += 1;
+            timer = setTimeout(create, QRIS_POLL_MS);
+            return;
+          }
+          setState({ kind: 'failed', reason });
+        },
+      );
+    };
+    create();
     return () => {
       live = false;
       if (timer !== null) clearTimeout(timer);

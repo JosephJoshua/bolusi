@@ -23,6 +23,7 @@ import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
+import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import {
   ActionError,
@@ -305,9 +306,9 @@ function CartPane({
                 {formatMoney(done.change)}
               </div>
             </div>
-          ) : (
+          ) : done.cash ? (
             <p className="text-body text-text-muted">{tsales('sales.done.exact')}</p>
-          )}
+          ) : null}
         </div>
         <div className="border-t border-border p-4">
           <Button
@@ -360,6 +361,7 @@ function CartPane({
                 size="sm"
                 edge="end"
                 onClick={() => setClearing(true)}
+                disabled={sale.heldByQr}
                 data-testid={`${pane}.clear`}
               />
             </div>
@@ -432,6 +434,7 @@ function CartPane({
                   accounts={sale.accounts}
                   onChange={sale.payment.setLines}
                   newKey={sale.payment.newKey}
+                  qris={sale.payment.qris}
                   testId={`${pane}.pay`}
                 />
               </div>
@@ -455,6 +458,19 @@ function CartPane({
         />
       </div>
       <ChangeCheckDialog check={sale.changeCheck} testId={pane} />
+      {sale.payment.qris.open !== null && sale.payment.qrisPort !== undefined ? (
+        <QrisDialog
+          open={sale.payment.qris.open}
+          port={sale.payment.qrisPort}
+          canSimulate={sale.payment.canSimulate}
+          onPaid={sale.payment.qris.paid}
+          onRenew={sale.payment.qris.renew}
+          onTakeByHand={sale.payment.qris.takeByHand}
+          onCancel={sale.payment.qris.cancelOpen}
+          onClose={sale.payment.qris.close}
+          testId={`${pane}.qris`}
+        />
+      ) : null}
       <ConfirmDialog
         open={clearing}
         title={tsales('sales.discard.saleTitle')}

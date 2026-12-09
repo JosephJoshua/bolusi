@@ -1028,8 +1028,10 @@ checked by the server, and the whole sale works offline.
   sale is charged and paid in full. Selling past the stock warns on the line; the
   stock below zero shows in Perlu dicek. Whoever may register a customer (Kasir,
   Manajer) adds one from the sale's customer pick, also at a selling Gudang; a
-  phone number already on the list picks that customer. Still to come: QRIS by QR for a sale, held
-  carts, receipts, discounts, bon, Batalkan penjualan and returns.
+  phone number already on the list picks that customer. A QRIS line on a method connected to
+  Xendit is paid by its QR: the cart is opened on the server first under the number its sale
+  will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
+  once the payment arrives, the QR counted. Still to come: held carts, receipts, discounts, bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

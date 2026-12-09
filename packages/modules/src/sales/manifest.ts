@@ -15,6 +15,8 @@ import { REPAIR_PERMISSION } from '../repair/constants.js';
 import {
   addSaleCustomerHandler,
   addSaleCustomerInput,
+  openCheckoutHandler,
+  openCheckoutInput,
   recordSaleHandler,
   recordSaleInput,
   setCustomerBonLimitHandler,
@@ -34,6 +36,7 @@ import {
   customerTermsQuery,
   itemPricesQuery,
   nextSaleNumberQuery,
+  saleCheckoutQuery,
   priceCategoriesQuery,
   saleCustomersQuery,
   saleItemsQuery,
@@ -143,6 +146,11 @@ export const salesModuleManifest = {
       input: setStorePricesInput,
       handler: setStorePricesHandler,
     },
+    openCheckout: {
+      permission: P.sell,
+      input: openCheckoutInput,
+      handler: openCheckoutHandler,
+    },
     recordSale: {
       permission: P.sell,
       input: recordSaleInput,
@@ -155,6 +163,7 @@ export const salesModuleManifest = {
     customerTerms: customerTermsQuery,
     itemPrices: itemPricesQuery,
     nextSaleNumber: nextSaleNumberQuery,
+    saleCheckout: saleCheckoutQuery,
     saleItems: saleItemsQuery,
     sale: saleQuery,
     saleCustomers: saleCustomersQuery,
