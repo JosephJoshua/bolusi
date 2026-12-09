@@ -2112,6 +2112,7 @@ export function demoRepairRuntime(
       actor: () => actor.userId,
       nameOf: (userId) => NAMES.get(userId) ?? null,
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
+      seesPay: () => permitted.has(PAY_PERMISSION.read),
       debt:
         unpaid === undefined
           ? undefined

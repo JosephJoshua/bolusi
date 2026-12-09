@@ -57,6 +57,9 @@ export const kasbonSettledPayout: MoneyPayoutSource = {
 export const salaryPaidPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.pay,
   voidPermission: PAY_PERMISSION.pay,
+  // What one person was paid is the owners' (Gaji), not whoever keeps the drawer (owner decision
+  // 2026-12-09): Kas names it "Gaji" without the amount to anyone else.
+  readsAmount: PAY_PERMISSION.read,
   recordFirst: {
     follows: () => true,
     async find(db, { tenantId, storeId, id }) {

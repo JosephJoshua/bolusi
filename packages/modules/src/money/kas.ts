@@ -249,8 +249,11 @@ export interface DrawerMove {
   readonly label: MoneyKey;
   /** A cost's or other income's category, or the other drawer of a move between drawers. */
   readonly about: string | null;
-  /** What it did to the drawer: positive in, negative out. */
-  readonly delta: number;
+  /**
+   * What it did to the drawer: positive in, negative out. Null for an amount this reader may not
+   * see (a month's pay, `MoneyEntryRow.amountHidden`): the row names it without a figure.
+   */
+  readonly delta: number | null;
 }
 
 /**
@@ -296,7 +299,11 @@ function drawerMove(
       entry,
       label: PAYOUT_LABEL[entry.kind],
       about: null,
-      delta: PAYOUT_DIRECTION[entry.kind] === 'out' ? -entry.amount : entry.amount,
+      delta: entry.amountHidden
+        ? null
+        : PAYOUT_DIRECTION[entry.kind] === 'out'
+          ? -entry.amount
+          : entry.amount,
     };
   }
   return null;
@@ -467,10 +474,10 @@ export interface HistoryLine {
   readonly difference: { readonly text: string; readonly tone: 'danger' | 'warning' } | null;
   /** A count counted again: the figure first checked, labelled, for a line of its own. */
   readonly firstCount: string | null;
-  /** Signed for the drawer's moves and refunds, as the amount reads. */
+  /** Signed for the drawer's moves and refunds, as the amount reads; empty where it is hidden. */
   readonly amount: string;
-  /** The same amount as a number. */
-  readonly signed: number;
+  /** The same amount as a number; null for one this reader may not see (`amountHidden`). */
+  readonly signed: number | null;
   /**
    * No money moved (a drawer count, kasbon taken off pay or written off): drawn plain, never as
    * money in, and left out of what came in.
@@ -564,8 +571,10 @@ export function historyLine(
       ? null
       : accountLabel(entry.drawer, accounts, drawers);
   // Kasbon taken off pay or written off moved no money: it reads as it is, neither in nor out.
-  const signed =
-    move !== null
+  // A month's pay whose amount is not this reader's reads as "Gaji" alone.
+  const signed = entry.amountHidden
+    ? null
+    : move !== null
       ? move.delta
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||
@@ -573,7 +582,9 @@ export function historyLine(
         ? -entry.amount
         : entry.amount;
   // A count is a figure read off the drawer, not money that moved.
-  const neutral = move === null && (settledWithoutMoney(entry) || entry.kind === 'cash_counted');
+  const neutral =
+    signed === null ||
+    (move === null && (settledWithoutMoney(entry) || entry.kind === 'cash_counted'));
   return {
     label,
     details: [
@@ -603,7 +614,7 @@ export function historyLine(
           },
     // A blind count counted again keeps the figure first checked, for whoever reads Riwayat.
     firstCount: firstCountLine(entry.firstCounted),
-    amount: formatMoney(signed),
+    amount: signed === null ? '' : formatMoney(signed),
     signed,
     neutral,
     voided,

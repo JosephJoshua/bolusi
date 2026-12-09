@@ -55,6 +55,12 @@ export interface MoneyPayoutSource {
    */
   readonly ownerBook?: true;
   /**
+   * Who sees one record's amount in Kas, besides reading Kas: a month's pay is one person's salary.
+   * Absent, whoever reads Kas does. The entry still syncs to every Kas reader, since the drawer's
+   * figure counts it; `moneyEntries` reads its amount as hidden to anyone else (queries.ts).
+   */
+  readonly readsAmount?: string;
+  /**
    * Accounts besides drawers and bank accounts this kind moves, each with the permission it also
    * needs (null: the kind's own permission is enough), such as the owner's capital for a supplier.
    */

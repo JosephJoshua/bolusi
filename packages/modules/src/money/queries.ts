@@ -18,6 +18,7 @@ import {
   CATEGORY_KINDS,
   DRAWER_KIND,
   MONEY_PERMISSION,
+  PAYOUT_KINDS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
   type EntryKind,
@@ -28,6 +29,7 @@ import {
   type PaymentProvider,
 } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
+import type { MoneyPayoutSources } from './payouts.js';
 import {
   accountVisibleTo,
   cashedOut,
@@ -162,7 +164,14 @@ export interface MoneyEntryRow {
   readonly id: string;
   readonly kind: EntryKind;
   readonly account: string | null;
+  /** 0 where `amountHidden`. */
   readonly amount: number;
+  /**
+   * A month's pay read by someone who may not see what one person was paid (`readsAmount`, money
+   * payouts.ts): `amount` is 0, and Kas names the record without one. Never set on a sum the drawer's
+   * figure needs: those are read from the ledger's lines.
+   */
+  readonly amountHidden: boolean;
   readonly subKind: CashMoveKind | null;
   readonly reference: string | null;
   readonly reason: string | null;
@@ -236,6 +245,7 @@ function entryRow(
     kind: row['kind'] as EntryKind,
     account: (row['account'] as string | null) ?? null,
     amount: Number(row['amount']),
+    amountHidden: false,
     subKind: (row['subKind'] as CashMoveKind | null) ?? null,
     reference: (row['reference'] as string | null) ?? null,
     reason: (row['reason'] as string | null) ?? null,
@@ -863,12 +873,38 @@ async function moneyEntriesHandler(
   return { rows: withDifference, nextCursor };
 }
 
-export const moneyEntriesQuery = {
-  name: 'moneyEntries',
-  permission: MONEY_PERMISSION.read,
-  input: moneyEntriesInput,
-  handler: moneyEntriesHandler,
-} as const;
+/**
+ * The day's records for Kas. A payout whose amount is not this reader's (a month's pay without
+ * `pay.read`, `MoneyPayoutSource.readsAmount`) comes without it, so no screen or sheet can show it.
+ */
+export function createMoneyEntriesQuery(payouts: MoneyPayoutSources) {
+  const hiddenKinds = (qctx: Qctx): ReadonlySet<string> =>
+    new Set(
+      PAYOUT_KINDS.filter((kind) => {
+        const reads = payouts[kind].readsAmount;
+        return reads !== undefined && !qctx.hasPermission(reads);
+      }),
+    );
+  return {
+    name: 'moneyEntries',
+    permission: MONEY_PERMISSION.read,
+    input: moneyEntriesInput,
+    handler: async (
+      input: z.output<typeof moneyEntriesInput>,
+      qctx: Qctx,
+    ): Promise<QueryPage<MoneyEntryRow>> => {
+      const page = await moneyEntriesHandler(input, qctx);
+      const hidden = hiddenKinds(qctx);
+      if (hidden.size === 0) return page;
+      return {
+        ...page,
+        rows: page.rows.map((row) =>
+          hidden.has(row.kind) ? { ...row, amount: 0, amountHidden: true } : row,
+        ),
+      };
+    },
+  } as const;
+}
 
 // ── paymentChecks (non-cash payments taken by hand, to tick off against the statement) ─────────
 //

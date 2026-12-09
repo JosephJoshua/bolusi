@@ -438,7 +438,7 @@ function Today({
                     key={entry.id}
                     label={factsLine([tm(label), about])}
                     detail={factsLine([formatTime(entry.createdAt), entry.reason])}
-                    value={formatSignedMoney(delta)}
+                    value={delta === null ? '' : formatSignedMoney(delta)}
                     testId={`${testId}.moves.${entry.id}`}
                   />
                 ))}

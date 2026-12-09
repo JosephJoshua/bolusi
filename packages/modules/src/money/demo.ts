@@ -57,6 +57,8 @@ export interface DemoMoneyOptions {
   readonly nameOf?: ((userId: string) => string | null) | undefined;
   /** Whether they give back beyond an overpayment (an owner); the counter by default. */
   readonly mayRefund?: (() => boolean) | undefined;
+  /** Whether they see what one person was paid (`pay.read`); no by default, as the counter. */
+  readonly seesPay?: (() => boolean) | undefined;
   /**
    * The store's drawers besides the main one, by name, with whether this person uses each: a store
    * with an accessories counter. None by default, which reads as a store with one drawer.
@@ -132,6 +134,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     checkedByName: null,
     checkedAt: null,
     aiDrafted: false,
+    amountHidden: false,
     ...fields,
     createdByName: options.nameOf?.(fields.createdBy ?? 'u-siti') ?? null,
   });
@@ -150,6 +153,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
   const entries: Stored[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
+    // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
+    entry({
+      kind: 'salary_paid',
+      account: CASH_ACCOUNT,
+      amount: 2_400_000,
+      createdBy: 'u-andi',
+      createdAt: today(1),
+    }),
     entry({
       kind: 'cash_counted',
       amount: 190_000,
@@ -515,7 +526,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                       checkedCount: e.relatedEntryId,
                       countDifference: e.amount - countExpected(e),
                     }
-                  : e,
+                  : e.kind === 'salary_paid' && options.seesPay?.() !== true
+                    ? { ...e, amount: 0, amountHidden: true }
+                    : e,
               ),
           );
         }

@@ -71,6 +71,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     kind: 'payment_received',
     account: 'cash',
     amount: 0,
+    amountHidden: false,
     subKind: null,
     reference: null,
     reason: null,
