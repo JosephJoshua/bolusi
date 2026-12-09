@@ -300,6 +300,19 @@ export interface InventoryTransferPricesTable {
   updatedAt: number;
 }
 
+/** How a Kiriman travels, as its sender last noted it: one row per Kiriman. */
+export interface InventoryTransferTrackingTable {
+  transferId: string;
+  tenantId: string;
+  carrier: string | null;
+  resi: string | null;
+  boxes: number | null;
+  /** The store day it should arrive by (its first ms, store time). */
+  expectedOn: number | null;
+  updatedBy: string;
+  updatedAt: number;
+}
+
 export interface InventoryDatabase {
   inventoryOpnames: InventoryOpnamesTable;
   inventoryOpnameRecounts: InventoryOpnameRecountsTable;
@@ -308,6 +321,7 @@ export interface InventoryDatabase {
   inventoryMinimums: InventoryMinimumsTable;
   inventoryMarkups: InventoryMarkupsTable;
   inventoryTransferPrices: InventoryTransferPricesTable;
+  inventoryTransferTracking: InventoryTransferTrackingTable;
   inventoryTransfers: InventoryTransfersTable;
   inventoryTransferLines: InventoryTransferLinesTable;
   inventoryTransferArrivals: InventoryTransferArrivalsTable;

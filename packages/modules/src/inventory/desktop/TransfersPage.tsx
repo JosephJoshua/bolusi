@@ -40,7 +40,6 @@ import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
-  TRANSFER_STAGE_CHIP,
   otherStoreId,
   otherStoreText,
   transferSearch,
@@ -51,6 +50,8 @@ import { useStores } from '../transfers/stores.js';
 import { useShippingPriceAccess } from '../transfers/shipping-price-forms.js';
 import { MarkupsDialog } from './ShippingPrices.js';
 import { STAGE_ICON } from './stage.js';
+import { transferChip } from '../transfers/tracking-forms.js';
+import { storeDayBounds } from '@bolusi/schemas';
 import { SendDialog } from './transfer-dialogs.js';
 import { TransferPane } from './TransferPane.js';
 
@@ -165,7 +166,9 @@ export function TransfersPage({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [selectedId, sends]);
 
-  const columns = useMemo(() => transferColumns(stores), [stores]);
+  // The store day, so the columns are made again only when the day turns.
+  const today = storeDayBounds(runtime.now?.() ?? Date.now()).start;
+  const columns = useMemo(() => transferColumns(stores, today), [stores, today]);
   const problem =
     query.status === 'unauthorized' || query.status === 'error' ? (
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
@@ -378,7 +381,7 @@ export function TransfersPage({
 
 type Column = ColumnDef<TransferRow, unknown>;
 
-function transferColumns(stores: readonly StoreChoice[]): Column[] {
+function transferColumns(stores: readonly StoreChoice[], now: number): Column[] {
   return [
     {
       id: 'store',
@@ -429,14 +432,10 @@ function transferColumns(stores: readonly StoreChoice[]): Column[] {
       header: ti('inventory.transfer.desk.col.stage'),
       meta: { track: 'minmax(160px, auto)' },
       cell: ({ row: { original: row } }) => {
-        const chip = TRANSFER_STAGE_CHIP[row.stage];
+        const chip = transferChip(row, now);
         return (
           <span data-testid={`inventory.desk.transfers.table.stage.${row.id}`}>
-            <Chip
-              label={ti(`inventory.transfer.stage.${row.stage}`)}
-              icon={STAGE_ICON[chip.icon]}
-              tone={chip.tone}
-            />
+            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },

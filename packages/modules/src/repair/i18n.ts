@@ -34,6 +34,7 @@ export const REPAIR_KEYS = [
   'repair.attention.belowZero',
   'repair.attention.partlyReceived',
   'repair.attention.transfersOver',
+  'repair.attention.transfersLate',
   'repair.attention.opnameWaiting',
   'repair.attention.opnameUnapplied',
   'repair.attention.refused',

@@ -1185,7 +1185,8 @@
       "value": "Lebih {count}",
       "arrived": "Datang {received} dari {ordered}",
       "open": "Buka belanja"
-    }
+    },
+    "transfersLate": "Kiriman terlambat"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

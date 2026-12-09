@@ -35,6 +35,7 @@ import {
   NOTA_OLD_DAYS,
 } from '../money/constants.js';
 import { waitsOnApprover } from '../inventory/opname/view.js';
+import { transferLate } from '../inventory/transfers/tracking-forms.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import type { OrderRow } from '../purchasing/queries.js';
@@ -148,6 +149,8 @@ export interface Attention {
    * settles them, so they wait on whoever may settle.
    */
   readonly transfersOver: number | null;
+  /** Kiriman to or from this store still on their way after the day they should have arrived by. */
+  readonly transfersLate: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
   readonly opnameWaiting: number | null;
   /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
@@ -555,6 +558,16 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
         ).length
       : null;
 
+  // Late ones wait on whoever sends or receives them: they chase the carrier or the other store.
+  const transfersLate =
+    inventory !== undefined &&
+    (inventory.hasPermission(INVENTORY_PERMISSION.transfer) ||
+      inventory.hasPermission(INVENTORY_PERMISSION.receive))
+      ? (await inventory.query('listTransfers', { direction: 'all', filter: 'open' })).rows.filter(
+          (row) => transferLate(row, now),
+        ).length
+      : null;
+
   const approvesOpnames = inventory?.hasPermission(INVENTORY_PERMISSION.approveOpname) === true;
   const opnameWaiting =
     approvesOpnames && inventory !== undefined ? await readOpnameWaiting(inventory) : null;
@@ -576,6 +589,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     belowZero,
     partlyReceived,
     transfersOver,
+    transfersLate,
     opnameWaiting,
     opnameUnapplied,
     flagged,
@@ -646,6 +660,7 @@ export const ATTENTION_COUNTS = [
   'belowZero',
   'partlyReceived',
   'transfersOver',
+  'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
   'refused',
@@ -658,6 +673,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   belowZero: 'repair.attention.belowZero',
   partlyReceived: 'repair.attention.partlyReceived',
   transfersOver: 'repair.attention.transfersOver',
+  transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   refused: 'repair.attention.refused',
@@ -676,6 +692,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.partlyReceived ?? 0;
     case 'transfersOver':
       return attention.transfersOver ?? 0;
+    case 'transfersLate':
+      return attention.transfersLate ?? 0;
     case 'opnameWaiting':
       return attention.opnameWaiting ?? 0;
     case 'opnameUnapplied':

@@ -41,6 +41,8 @@ export const INVENTORY_MARKUP_ENTITY = 'inventory_markup' as const;
  * id is the transfer's id; each part has its own row.
  */
 export const INVENTORY_TRANSFER_PRICE_ENTITY = 'inventory_transfer_price' as const;
+/** How a Kiriman travels: carrier, resi, boxes and the day it should arrive (one per Kiriman). */
+export const INVENTORY_TRANSFER_TRACKING_ENTITY = 'inventory_transfer_tracking' as const;
 /** One stock opname: a store (or some of its categories) counted in one go (opname/). */
 export const INVENTORY_OPNAME_ENTITY = 'inventory_opname' as const;
 /** One count sheet printed for an opname, to count on paper and type in later. */
@@ -68,6 +70,7 @@ export const INVENTORY_TABLE = {
   minimums: 'inventory_minimums',
   markups: 'inventory_markups',
   transferPrices: 'inventory_transfer_prices',
+  transferTracking: 'inventory_transfer_tracking',
 } as const;
 
 /**
@@ -161,6 +164,8 @@ export const INVENTORY_OP = {
   markupSet: 'inventory.markup_set',
   /** An owner's harga kirim for a part on a Kiriman from a Gudang, or none for the markup's. */
   transferPriced: 'inventory.transfer_priced',
+  /** The sender noted how a Kiriman travels: carrier, resi, boxes, expected arrival. */
+  transferTracked: 'inventory.transfer_tracked',
   /** An owner voided a Kiriman arrival recorded by mistake (owners). */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
   /** A voided delivery's or arrival's parts taken back out of stock, one part per op. */

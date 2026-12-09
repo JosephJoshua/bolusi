@@ -15,6 +15,7 @@ import {
   inventoryMovementsTable,
 } from './applier.js';
 import { inventoryMarkupsTable, inventoryTransferPricesTable } from './transfers/shipping-price.js';
+import { inventoryTransferTrackingTable } from './transfers/tracking.js';
 import {
   priceTransferLineHandler,
   priceTransferLineInput,
@@ -123,6 +124,8 @@ import {
 } from './transfers/applier.js';
 import {
   cancelTransferHandler,
+  trackTransferHandler,
+  trackTransferInput,
   cancelTransferInput,
   receiveTransferHandler,
   receiveTransferInput,
@@ -285,6 +288,7 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.minimums]: inventoryMinimumsTable,
         [INVENTORY_TABLE.markups]: inventoryMarkupsTable,
         [INVENTORY_TABLE.transferPrices]: inventoryTransferPricesTable,
+        [INVENTORY_TABLE.transferTracking]: inventoryTransferTrackingTable,
       },
     },
 
@@ -380,6 +384,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.settleTransfer,
         input: settleTransferInput,
         handler: settleTransferHandler,
+      },
+      trackTransfer: {
+        permission: INVENTORY_PERMISSION.transfer,
+        input: trackTransferInput,
+        handler: trackTransferHandler,
       },
       setMarkup: {
         permission: INVENTORY_PERMISSION.setShippingPrice,

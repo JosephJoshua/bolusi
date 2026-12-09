@@ -582,6 +582,18 @@ function journey(world: ChainWorld): OpSpec[] {
       },
       ...sent(2, settled),
       {
+        type: 'inventory.transfer_tracked',
+        entityType: 'inventory_transfer_tracking',
+        entityId: settled,
+        payload: {
+          toStoreId: OTHER_STORE,
+          carrier: 'JNE Cargo',
+          resi: 'JNE0098812345',
+          boxes: 2,
+          expectedOn: Date.UTC(2026, 11, 15) - 9 * 3_600_000,
+        },
+      },
+      {
         type: 'inventory.transfer_settled',
         entityType: 'inventory_transfer_settlement',
         entityId: settlement,

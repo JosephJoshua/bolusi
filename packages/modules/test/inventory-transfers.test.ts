@@ -26,6 +26,7 @@ import {
 } from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import { transferLate } from '../src/inventory/transfers/tracking-forms.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -750,5 +751,60 @@ describe('what an arrival cost', () => {
       'PERMISSION_DENIED',
       'inventory.refusal.costNotYours',
     );
+  });
+});
+
+describe('tracking', () => {
+  test('the sender notes how it travels; the receiving store sees it, and it is late after its day', async () => {
+    const { a, b, sync, transferId } = await sent(7391);
+    const expectedOn = Date.UTC(2026, 11, 15) - 9 * 3_600_000;
+    await a.runInventory(
+      'trackTransfer',
+      { transferId, carrier: ' JNE Cargo ', resi: 'JNE0098812345', boxes: 2, expectedOn },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
+    const atB = await transfer(b, transferId);
+    expect(atB).toMatchObject({
+      carrier: 'JNE Cargo',
+      resi: 'JNE0098812345',
+      boxes: 2,
+      expectedOn,
+    });
+    expect(transferLate(atB, expectedOn + 12 * 3_600_000)).toBe(false);
+    expect(transferLate(atB, expectedOn + 30 * 3_600_000)).toBe(true);
+    // Only the store that sent it notes it.
+    await expectRefused(
+      b.runInventory('trackTransfer', { transferId, carrier: 'Lion' }, b.storeOwnerId),
+      'VALIDATION_FAILED',
+    );
+    // Nor expects it before the day it went.
+    await expectRefused(
+      a.runInventory(
+        'trackTransfer',
+        { transferId, expectedOn: Date.UTC(2020, 0, 1) - 9 * 3_600_000 },
+        a.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+  });
+
+  test('parts on their way count against Hampir habis at the store they go to', async () => {
+    const { a, b, sync, lcd, transferId } = await sent(7392);
+    const low = async () =>
+      (
+        await b.queryInventory('listItems', { filter: 'low', usedSince: 0 }, b.storeOwnerId)
+      ).rows.map((row) => row.id);
+    await b.runInventory('setMinimum', { itemId: lcd, minimum: 3 }, b.storeOwnerId);
+    // Five on their way: not low, though none is in yet.
+    expect(await low()).not.toContain(lcd);
+    expect(
+      (await b.queryInventory('itemMinimum', { itemId: lcd, usedSince: 0 }, b.storeOwnerId))
+        .rows[0],
+    ).toMatchObject({ minimum: 3, onTheWay: 5 });
+    // Taken back: nothing is coming, and the part runs low.
+    await a.runInventory('cancelTransfer', { transferId }, a.storeOwnerId);
+    await sync(a, b);
+    expect(await low()).toContain(lcd);
   });
 });

@@ -18,7 +18,7 @@ export function useItemMinimum(itemId: string): QueryState<ItemMinimumRow> {
   return useInventoryQuery(
     async (rt) => {
       const row = (await rt.query('itemMinimum', { itemId, usedSince })).rows[0];
-      return row ?? { used: 0, suggested: 0, set: null, minimum: 0 };
+      return row ?? { used: 0, suggested: 0, set: null, minimum: 0, onTheWay: 0 };
     },
     `minimum:${itemId}:${String(hour)}`,
   );
@@ -30,9 +30,9 @@ export function lowLabel(part: Pick<ItemRow, 'onHand'>, minimum: ItemMinimumRow)
   return part.onHand === 0 ? ti('inventory.filter.outOfStock') : ti('inventory.list.low');
 }
 
-/** The part runs low: some minimum counts, and the store has less than it. */
+/** The part runs low: some minimum counts, and the store has less than it, counting what is coming. */
 export function runsLow(part: Pick<ItemRow, 'onHand'>, minimum: ItemMinimumRow): boolean {
-  return minimum.minimum > 0 && part.onHand < minimum.minimum;
+  return minimum.minimum > 0 && part.onHand + minimum.onTheWay < minimum.minimum;
 }
 
 /** The minimum in a line, and where it comes from in a quieter one. */

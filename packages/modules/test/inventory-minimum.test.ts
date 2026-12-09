@@ -105,9 +105,21 @@ describe('the suggested minimum', () => {
     await h.runInventory('putBackPart', { itemId: lcd, qty: 1, use: t }, h.technicianId);
 
     // The two taken 40 days ago are out of the window.
-    expect(await minimum(h, lcd)).toEqual({ used: 8, suggested: 2, set: null, minimum: 2 });
+    expect(await minimum(h, lcd)).toEqual({
+      used: 8,
+      suggested: 2,
+      set: null,
+      minimum: 2,
+      onTheWay: 0,
+    });
     expect(suggestedMinimum(8)).toBe(2);
-    expect(await minimum(h, unused)).toEqual({ used: 0, suggested: 0, set: null, minimum: 0 });
+    expect(await minimum(h, unused)).toEqual({
+      used: 0,
+      suggested: 0,
+      set: null,
+      minimum: 0,
+      onTheWay: 0,
+    });
   });
 });
 
@@ -126,7 +138,13 @@ describe('running low', () => {
     await h.runInventory('setMinimum', { itemId: glass, minimum: 5 }, h.storeOwnerId);
     await h.runInventory('setMinimum', { itemId: lcd, minimum: 1 }, h.storeOwnerId);
     expect(await low(h)).toEqual([glass]);
-    expect(await minimum(h, lcd)).toEqual({ used: 8, suggested: 2, set: 1, minimum: 1 });
+    expect(await minimum(h, lcd)).toEqual({
+      used: 8,
+      suggested: 2,
+      set: 1,
+      minimum: 1,
+      onTheWay: 0,
+    });
 
     // Back on the suggestion.
     await h.runInventory('setMinimum', { itemId: lcd, minimum: null }, h.storeOwnerId);

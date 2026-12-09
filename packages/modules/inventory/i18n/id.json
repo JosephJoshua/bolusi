@@ -30,7 +30,8 @@
     "transferArrivalVoided": "Penerimaan kiriman dibatalkan",
     "receiptReversed": "Barang penerimaan yang dibatalkan keluar dari stok",
     "markupSet": "Markup harga kirim diubah",
-    "transferPriced": "Harga kirim diubah"
+    "transferPriced": "Harga kirim diubah",
+    "transferTracked": "Info pengiriman diubah"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -78,7 +79,8 @@
     "notReversed": "Sparepart dari penerimaan ini belum dikeluarkan dari stok.",
     "alreadyVoided": "Penerimaan ini sudah dibatalkan.",
     "priceAfterArrival": "Harga kirim tidak dapat diubah karena sparepart ini sudah diterima.",
-    "costFromSender": "Harga sparepart ini mengikuti harga dari toko pengirim."
+    "costFromSender": "Harga sparepart ini mengikuti harga dari toko pengirim.",
+    "arrivalBeforeSent": "Perkiraan tiba tidak boleh sebelum tanggal kirim."
   },
   "list": {
     "title": "Barang",
@@ -989,5 +991,29 @@
     "save": "Simpan",
     "saved": "Markup disimpan.",
     "empty": "Belum ada kategori."
+  },
+  "tracking": {
+    "section": "Pengiriman",
+    "expected": "Perkiraan tiba",
+    "carrier": "Ekspedisi",
+    "resi": "No. resi",
+    "boxes": "Koli",
+    "by": "Perkiraan tiba {date}",
+    "daysBad": "Isi 0 sampai {max} hari.",
+    "edit": "Ubah",
+    "add": "Isi info pengiriman",
+    "title": "Info pengiriman",
+    "arrival": "Perkiraan tiba",
+    "none": "Belum tahu",
+    "inDays": "{count} hari",
+    "other": "Lainnya",
+    "daysField": "Berapa hari lagi",
+    "carrierPlaceholder": "Contoh: JNE, Lion Parcel",
+    "save": "Simpan",
+    "saved": "Info pengiriman disimpan.",
+    "empty": "Belum ada info pengiriman.",
+    "lateBy": "Terlambat {count} hari",
+    "lateIn": "Terlambat {count} hari. Hubungi ekspedisi atau toko pengirim.",
+    "lateOut": "Terlambat {count} hari. Hubungi ekspedisi atau toko tujuan."
   }
 }

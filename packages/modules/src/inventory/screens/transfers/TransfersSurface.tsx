@@ -29,6 +29,7 @@ import { PickStep } from '../../../screen-kit/screens/pick.js';
 import { useStores } from '../../transfers/stores.js';
 import { useShippingPriceAccess } from '../../transfers/shipping-price-forms.js';
 import { MarkupsStep } from './MarkupsStep.js';
+import { TrackingStep } from './TrackingStep.js';
 import { PickPartStep } from '../PickPartStep.js';
 import { ReceiveTransferStep } from './ReceiveTransferStep.js';
 import { SendForm } from './SendForm.js';
@@ -44,6 +45,7 @@ type View =
   | { readonly kind: 'pick' }
   | { readonly kind: 'pickStore' }
   | { readonly kind: 'markups' }
+  | { readonly kind: 'tracking'; readonly transfer: TransferDetailRow }
   | { readonly kind: 'receive'; readonly transfer: TransferDetailRow }
   | { readonly kind: 'settle'; readonly transfer: TransferDetailRow }
   | {
@@ -62,7 +64,10 @@ export interface TransfersSurfaceProps {
 /** The transfer a view is about, which its toasts stay with. */
 function shownTransfer(view: View): string | null {
   if (view.kind === 'transfer') return view.transferId;
-  return view.kind === 'receive' || view.kind === 'settle' || view.kind === 'voidArrival'
+  return view.kind === 'receive' ||
+    view.kind === 'settle' ||
+    view.kind === 'voidArrival' ||
+    view.kind === 'tracking'
     ? view.transfer.id
     : null;
 }
@@ -134,6 +139,13 @@ export function TransfersSurface({
         case 'voidArrival':
           setView({ kind: 'transfer', transferId: view.transfer.id });
           return;
+        case 'tracking': {
+          const guard = guardRef.current;
+          const leave = (): void => setView({ kind: 'transfer', transferId: view.transfer.id });
+          if (guard === null) leave();
+          else guard(leave);
+          return;
+        }
       }
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
@@ -178,6 +190,7 @@ export function TransfersSurface({
         onReceive={(transfer) => setView({ kind: 'receive', transfer })}
         onSettle={(transfer) => setView({ kind: 'settle', transfer })}
         onVoidArrival={(transfer, arrival) => setView({ kind: 'voidArrival', transfer, arrival })}
+        onTrack={(transfer) => setView({ kind: 'tracking', transfer })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -218,6 +231,16 @@ export function TransfersSurface({
             }}
             onCancel={closeSend}
             dirty={sendChanged(draft)}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'tracking':
+        return (
+          <TrackingStep
+            chrome={chrome}
+            transfer={view.transfer}
+            onDone={() => openTransfer(view.transfer.id, 'inventory.tracking.saved')}
+            onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
             onRegisterDiscardGuard={registerGuard}
           />
         );

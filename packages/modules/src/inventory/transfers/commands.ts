@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { zOptionalText } from '../../shared/optional-text.js';
 import { receiptReversedOp, stockReceivedOp, type OpDraft } from '../commands.js';
@@ -12,6 +13,7 @@ import {
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_ENTITY,
   INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
+  INVENTORY_TRANSFER_TRACKING_ENTITY,
   MAX_MOVEMENT_QTY,
   MAX_TRANSFER_LINES,
   type SettlementOutcome,
@@ -21,6 +23,7 @@ import { getItemQuery } from '../queries.js';
 import { MAX_TRANSFER_NOTE } from './operations.js';
 import { excessLines, settlementFits } from './state.js';
 import { getTransferQuery, nextTransferNumberQuery, type TransferDetailRow } from './queries.js';
+import { MAX_BOXES, MAX_CARRIER, MAX_RESI, zTrackingDay } from './tracking.js';
 
 function invalid(field: string, issue: string): DomainError {
   return new DomainError('VALIDATION_FAILED', { field, issue });
@@ -366,4 +369,47 @@ export async function settleTransferHandler(
     }
   }
   return { ops, result: { settlementId } };
+}
+
+// ── track ──────────────────────────────────────────────────────────────────────────────────────
+
+export const trackTransferInput = z
+  .object({
+    transferId: z.string().min(1),
+    carrier: zOptionalText(MAX_CARRIER),
+    resi: zOptionalText(MAX_RESI),
+    boxes: z.number().int().min(1).max(MAX_BOXES).nullable().default(null),
+    expectedOn: zTrackingDay.nullable().default(null),
+  })
+  .strict();
+export type TrackTransferInput = z.input<typeof trackTransferInput>;
+
+/** Note how a Kiriman sent from here travels: what is left empty is not noted. */
+export async function trackTransferHandler(
+  input: z.output<typeof trackTransferInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ transferId: string }>> {
+  const transfer = await loadTransfer(ctx, input.transferId);
+  if (transfer.direction !== 'out') throw invalid('transferId', 'not sent from this store');
+  if (transfer.stage === 'cancelled') throw invalid('transferId', 'transfer is cancelled');
+  if (input.expectedOn !== null && input.expectedOn < storeDayBounds(transfer.sentAt).start) {
+    throw invalid('expectedOn', 'before the day it was sent');
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: INVENTORY_OP.transferTracked,
+        entityType: INVENTORY_TRANSFER_TRACKING_ENTITY,
+        entityId: transfer.id,
+        payload: {
+          toStoreId: transfer.toStoreId,
+          carrier: input.carrier,
+          resi: input.resi,
+          boxes: input.boxes,
+          expectedOn: input.expectedOn,
+        },
+      }),
+    ],
+    result: { transferId: transfer.id },
+  };
 }
