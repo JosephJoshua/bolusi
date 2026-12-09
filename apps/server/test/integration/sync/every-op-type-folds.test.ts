@@ -11,6 +11,7 @@
 // so they also pass every type's rule: a rule that refuses ordinary shop work fails here too.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
+import { shopBarcode } from '@bolusi/modules/inventory';
 import { formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { findUnits } from '@bolusi/core';
@@ -1691,6 +1692,14 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x703),
       payload: { itemId: id(8), unitPrice: 150_000 },
     },
+    // Its first barcode label, printed at the Gudang: the part has no barcode since its edit.
+    {
+      type: 'inventory.barcode_assigned',
+      entityType: 'inventory_item',
+      entityId: id(8),
+      storeId: null,
+      payload: { barcode: shopBarcode(id(8)) },
+    },
     // Last, and pushed on its own once the server's clock is past it: nobody collected the
     // cancelled phone, so after the store's 45 days an owner lets it go (Lepas HP).
     {
@@ -1714,8 +1723,8 @@ test('the journey covers every op type a device can push, across every registere
   for (const type of SERVER_WRITTEN) expect(declared).toContain(type);
 });
 
-/** The journey's ops just before Lepas HP that only a Gudang writes (harga kirim). */
-const GUDANG_OPS = 2;
+/** The journey's ops just before Lepas HP that only a Gudang writes (harga kirim, labels). */
+const GUDANG_OPS = 3;
 
 test('every sampled op is accepted and folds on PostgreSQL', async () => {
   const world = makeWorld(3202, serverCryptoPort);
@@ -1872,6 +1881,14 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     .map((r, i) => ({ type: ops[i]!.type, ...r }))
     .filter((r) => r.status !== 'accepted');
   expect(refused).toEqual([]);
+
+  // The label's code is the part's: scanning it at any store finds the part.
+  const labelled = await db
+    .selectFrom('inventoryItems')
+    .select('barcode')
+    .where('id', '=', id(8))
+    .executeTakeFirstOrThrow();
+  expect(labelled.barcode).toBe(shopBarcode(id(8)));
 
   // The folds landed: each journey's end state is in the server's projections.
   const tickets = await db

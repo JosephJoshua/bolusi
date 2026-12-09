@@ -18,6 +18,7 @@ export type {
 } from './stock-source.js';
 export { stockCostedOp, stockReceivedOp } from './commands.js';
 export { foldCost, type CostFold, type CostMovement } from './cost.js';
+export { shopBarcode } from './barcode-label.js';
 export { countLowersStock, INVENTORY_REFUSALS } from './rules.js';
 export { itemSearchSource } from './search.js';
 export {

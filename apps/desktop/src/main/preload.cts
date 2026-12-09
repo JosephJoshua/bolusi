@@ -25,6 +25,8 @@ const bridge: DesktopBridge = {
     setPaper: (paper) => electron.ipcRenderer.invoke('printers:set-paper', paper),
     printRaw: (bytes, jobName) => electron.ipcRenderer.invoke('printers:raw', bytes, jobName),
     printPage: (html, paper) => electron.ipcRenderer.invoke('printers:page', html, paper),
+    chooseLabel: (printer) => electron.ipcRenderer.invoke('printers:choose-label', printer),
+    printLabels: (bytes, jobName) => electron.ipcRenderer.invoke('printers:labels', bytes, jobName),
   },
   media: {
     choices: () => electron.ipcRenderer.invoke('media:choices'),

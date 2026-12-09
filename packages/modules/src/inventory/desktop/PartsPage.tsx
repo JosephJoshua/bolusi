@@ -21,12 +21,13 @@ import {
   LIST_PANE,
   listPaneGrid,
 } from '@bolusi/ui-web';
-import { Ellipsis, FileSpreadsheet, Package, Plus, Table2, Tags } from 'lucide-react';
+import { Barcode, Ellipsis, FileSpreadsheet, Package, Plus, Table2, Tags } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   refusedMessage,
   useDoneNote,
+  useToast,
   useSettledValue,
   useTicked,
   type BulkRefusal,
@@ -62,6 +63,8 @@ import { PartDialog } from './dialogs.js';
 import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
 import { useItemsBulk } from '../item-bulk.js';
 import { PartPane } from './PartPane.js';
+import { LabelDialog } from './LabelDialog.js';
+import { useLabelsHere } from '../label-form.js';
 
 const NO_CATEGORIES: readonly CategoryRow[] = [];
 const ALL = 'all';
@@ -167,6 +170,10 @@ export function PartsPage({
   // changes, so nothing off screen is ever acted on.
   const ticked = useTicked();
   const [manyTask, setManyTask] = useState<'move' | 'archive' | null>(null);
+  // Cetak label, at a Gudang: the parts it starts with (ticked ones, or none).
+  const labels = useLabelsHere();
+  const toast = useToast();
+  const [labelling, setLabelling] = useState<readonly { id: string; name: string }[] | null>(null);
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
   const clearTicks = ticked.clear;
   useEffect(() => {
@@ -373,12 +380,21 @@ export function PartsPage({
         trail={place?.trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          canManage || canSetUp ? (
+          canManage || canSetUp || labels !== null ? (
             <>
+              {/* At a Gudang, Cetak label is the everyday step: it stays out, the setup folds. */}
+              {labels === null ? null : (
+                <Button
+                  label={ti('inventory.label.action')}
+                  icon={Barcode}
+                  onClick={() => setLabelling([])}
+                  data-testid="inventory.desk.labelsOpen"
+                />
+              )}
               {/* Below 1280 px the setup buttons fold into one menu, so the search keeps its room. */}
               {secondary.length === 0 ? null : (
                 <>
-                  <div className="hidden items-center gap-2 xl:flex">
+                  <div className={labels === null ? 'hidden items-center gap-2 xl:flex' : 'hidden'}>
                     {secondary.map((item) => (
                       <Button
                         key={item.key}
@@ -389,7 +405,7 @@ export function PartsPage({
                       />
                     ))}
                   </div>
-                  <div className="xl:hidden">
+                  <div className={labels === null ? 'xl:hidden' : undefined}>
                     <Menu
                       align="end"
                       trigger={
@@ -504,6 +520,14 @@ export function PartsPage({
               countLabel={t('core.bulk.selected', { count: tickedRows.length })}
               actions={
                 <>
+                  {labels === null ? null : (
+                    <Button
+                      label={ti('inventory.label.action')}
+                      size="sm"
+                      onClick={() => setLabelling(tickedRows)}
+                      data-testid="inventory.desk.many.labels"
+                    />
+                  )}
                   <Button
                     label={ti('inventory.many.move')}
                     size="sm"
@@ -564,6 +588,17 @@ export function PartsPage({
         />
       ) : manyTask === 'archive' ? (
         <ArchiveItemsDialog many={many} items={tickedRows} onClose={() => setManyTask(null)} />
+      ) : null}
+      {labelling !== null && labels !== null ? (
+        <LabelDialog
+          printer={labels}
+          start={labelling}
+          onClose={() => setLabelling(null)}
+          onDone={(count) => {
+            setLabelling(null);
+            toast?.({ message: ti('inventory.label.done', { count }), tone: 'success' });
+          }}
+        />
       ) : null}
       {adding ? (
         <PartDialog

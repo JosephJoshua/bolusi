@@ -31,8 +31,10 @@ async function printers(contents: WebContents): Promise<PrinterInfo[]> {
 async function target(
   contents: WebContents,
   settings: DeviceSettingsFile,
+  which: 'printer' | 'labelPrinter' = 'printer',
 ): Promise<{ readonly name: string } | { readonly problem: PrintProblem }> {
-  const [{ printer }, list] = await Promise.all([settings.read(), printers(contents)]);
+  const [read, list] = await Promise.all([settings.read(), printers(contents)]);
+  const printer = read[which];
   if (printer === null) return { problem: 'noPrinter' };
   return list.some((p) => p.name === printer) ? { name: printer } : { problem: 'printerMissing' };
 }
@@ -139,6 +141,22 @@ export function registerPrinting(
       throw new Error('printers:set-paper: bad paper');
     }
     await settings.update({ paper });
+  });
+  handle('printers:choose-label', async (_event, name) => {
+    if (name !== null && !isPrinterName(name)) throw new Error('printers:choose-label: bad name');
+    await settings.update({ labelPrinter: name });
+  });
+  // Barcode labels as TSPL text, on the label printer: never the slip printer, which would print
+  // the commands as text.
+  handle('printers:labels', async (event, bytes, jobName): Promise<PrintResult> => {
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_RAW_BYTES) {
+      throw new Error('printers:labels: bad job');
+    }
+    return job(async () => {
+      const to = await target(event.sender, settings, 'labelPrinter');
+      if ('problem' in to) return { ok: false, problem: to.problem };
+      return sendRaw(to.name, bytes, jobNameOf(jobName));
+    });
   });
   handle('printers:raw', async (event, bytes, jobName): Promise<PrintResult> => {
     if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_RAW_BYTES) {
