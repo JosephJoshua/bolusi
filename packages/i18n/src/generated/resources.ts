@@ -214,6 +214,13 @@ const source = {
       table: {
         columns: 'Kolom',
         tooNarrow: 'Tidak muat di layar ini',
+        download: 'Unduh Excel',
+        downloading: 'Menyiapkan Excel…',
+        downloaded: 'Excel ({count} baris) disimpan di Unduhan.',
+        downloadFailed: 'File Excel belum dapat dibuat. Coba lagi.',
+        downloadNote: '{title} · diunduh {at}',
+        downloadNoteNarrowed:
+          '{title} · diunduh {at} · hanya baris yang sesuai pencarian dan filter di layar',
         range: '{from}–{to} dari {total}',
         perPage: '{size} per halaman',
         previous: 'Halaman sebelumnya',
@@ -1601,6 +1608,13 @@ export const resources = {
         table: {
           columns: 'Columns',
           tooNarrow: 'Does not fit on this screen',
+          download: 'Download Excel',
+          downloading: 'Preparing Excel…',
+          downloaded: 'Excel ({count, plural, one {# row} other {# rows}}) saved to Downloads.',
+          downloadFailed: 'The Excel file could not be made. Try again.',
+          downloadNote: '{title} · downloaded {at}',
+          downloadNoteNarrowed:
+            '{title} · downloaded {at} · only the rows matching the search and filters on screen',
           range: '{from}–{to} of {total}',
           perPage: '{size} per page',
           previous: 'Previous page',

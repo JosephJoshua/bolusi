@@ -65,6 +65,15 @@ export function pageWindow(view: { readonly page: number; readonly pageSize: num
   return { offset: (view.page - 1) * view.pageSize, limit: view.pageSize };
 }
 
+/** How a list held in memory is searched, narrowed and sorted (`viewRows`). */
+export interface RowsHow<T, F, C extends string = string> {
+  /** What search matches a row on. */
+  readonly document: (row: T) => Omit<SearchDocument, 'id' | 'rank'>;
+  readonly id: (row: T) => string;
+  readonly matches?: ((row: T, facets: F) => boolean) | undefined;
+  readonly value: (row: T, column: C) => string | number | null;
+}
+
 /**
  * A whole list, already in memory, through a view: fuzzy search (with the shop's synonyms) ranks
  * it, the facets narrow it, a column sorts it and the page cuts it, as `tablePage` does in a query.
@@ -72,19 +81,18 @@ export function pageWindow(view: { readonly page: number; readonly pageSize: num
 export function viewRows<T, F, C extends string>(
   rows: readonly T[],
   view: TableView<F, C>,
-  how: {
-    /** What search matches a row on. */
-    readonly document: (row: T) => Omit<SearchDocument, 'id' | 'rank'>;
-    readonly id: (row: T) => string;
-    readonly matches?: ((row: T, facets: F) => boolean) | undefined;
-    readonly value: (row: T, column: C) => string | number | null;
-  },
+  how: RowsHow<T, F, C>,
   /** The business's synonyms: `useShopSynonyms()` on a screen. */
   synonyms: Synonyms,
 ): TablePage<T> {
   const matches = how.matches;
   const kept = matches === undefined ? rows : rows.filter((row) => matches(row, view.facets));
   return tablePage(kept, { text: view.text, sort: view.sort, ...pageWindow(view) }, how, synonyms);
+}
+
+/** The view on one page holding every row it lets through: what "Unduh Excel" writes. */
+export function everyRow<V extends TableView<unknown>>(view: V): V {
+  return { ...view, page: 1, pageSize: Number.MAX_SAFE_INTEGER };
 }
 
 /** How many filters a list has on: each picked choice, and an order other than the list's own. */

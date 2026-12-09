@@ -206,6 +206,12 @@
   "table": {
     "columns": "Columns",
     "tooNarrow": "Does not fit on this screen",
+    "download": "Download Excel",
+    "downloading": "Preparing Excel…",
+    "downloaded": "Excel ({count, plural, one {# row} other {# rows}}) saved to Downloads.",
+    "downloadFailed": "The Excel file could not be made. Try again.",
+    "downloadNote": "{title} · downloaded {at}",
+    "downloadNoteNarrowed": "{title} · downloaded {at} · only the rows matching the search and filters on screen",
     "range": "{from}–{to} of {total}",
     "perPage": "{size} per page",
     "previous": "Previous page",

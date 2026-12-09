@@ -59,6 +59,7 @@ vi.mock('electron', () => {
     defaultSession: {
       setPermissionRequestHandler: (): void => undefined,
       setPermissionCheckHandler: (): void => undefined,
+      on: (): void => undefined,
     },
   };
   const Menu = {

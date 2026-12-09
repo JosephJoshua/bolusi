@@ -7,6 +7,21 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const INVENTORY_KEYS = [
+  'inventory.sheet.startedAt',
+  'inventory.sheet.startedBy',
+  'inventory.sheet.partCount',
+  'inventory.sheet.place',
+  'inventory.sheet.countedAt',
+  'inventory.sheet.code',
+  'inventory.sheet.lines',
+  'inventory.sheet.sentQty',
+  'inventory.sheet.arrivedQty',
+  'inventory.sheet.missingQty',
+  'inventory.sheet.sentBy',
+  'inventory.sheet.name',
+  'inventory.sheet.rusak',
+  'inventory.sheet.archived',
+  'inventory.sheet.yes',
   'inventory.opType.itemAdded',
   'inventory.opType.itemEdited',
   'inventory.opType.stockCounted',

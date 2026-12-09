@@ -26,7 +26,6 @@ import {
   List,
   type ListState,
   type OperationSyncStatus,
-  SearchField,
   SegmentedControl,
   size,
   space,
@@ -93,6 +92,9 @@ import {
   type RowTick,
 } from '../../screen-kit/screens/ticking.js';
 import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { ticketSheet } from '../sheets.js';
+import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import { listDownload, readEveryPage } from '../../screen-kit/sheet.js';
 import type { ReminderStep } from '../reminders.js';
 
 const PAGE = 50;
@@ -297,6 +299,32 @@ export function RepairBoard({
     },
     `board:${searching ? `q:${searchText}` : view}:${String(pages)}:${String(reloadNonce)}:${String(hour)}`,
   );
+  // "Unduh Excel": the search's matches, or every servisan in the queue open, on all pages.
+  const board = query.status === 'ready' ? query.data : null;
+  const download =
+    board === null
+      ? null
+      : listDownload(
+          ticketSheet(searching ? null : tn(boardViewLabel(view, { pickup: null }).key)),
+          () =>
+            searching
+              ? Promise.resolve(board.rows)
+              : readEveryPage(
+                  async (window) =>
+                    (
+                      await runtime.query('listTickets', {
+                        filter: boardFilter(
+                          view,
+                          runtime.userId,
+                          uncollectedBefore(board.uncollectedLimit, board.readAt),
+                          board.due,
+                        ),
+                        sort: boardSort(view),
+                        ...window,
+                      })
+                    ).rows,
+                ),
+        );
 
   // Recomputed only when the read settles, so typing re-renders the search box, not the list.
   const listState = useMemo((): ListState<TicketSummaryRow> => {
@@ -473,13 +501,15 @@ export function RepairBoard({
     >
       {sections}
       <View style={styles.search}>
-        <SearchField
+        <ListSearchBar
           placeholder={tn('repair.board.searchHint')}
-          accessibilityLabel={t('core.action.search')}
           clearLabel={tn('repair.board.clearSearch')}
           value={text}
           onChangeText={setText}
-          testID={`${testID}.search`}
+          actions={[]}
+          download={download}
+          narrowed={searching}
+          testID={testID}
         />
       </View>
       {searching ? null : (

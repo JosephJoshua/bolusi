@@ -24,6 +24,8 @@ import {
   pickedCount,
   useFilterStep,
 } from '../../screen-kit/screens/list-tools.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import { buysParts, opensBills } from '../constants.js';
@@ -143,6 +145,32 @@ export function OrderList({
   );
 
   const searching = findKey !== ':';
+  // "Unduh Excel": every row of the view open, as searched and narrowed to suppliers.
+  const download = bills
+    ? listDownload(
+        billSheet(`${tp('purchasing.bill.tab')} - ${tp(BILL_VIEW_LABEL[billFilter])}`, today),
+        async () => (await loadBillPages(runtime, billFilter, today, Infinity, 100, find)).rows,
+      )
+    : returns
+      ? listDownload(
+          returnSheet(tp('purchasing.view.returns')),
+          async () => (await loadReturnPages(runtime, Infinity, 100, find)).rows,
+        )
+      : listDownload(
+          orderSheet(
+            `${tp('purchasing.list.title')} - ${tp(filter === 'done' ? 'purchasing.list.done' : 'purchasing.list.open')}`,
+          ),
+          async () =>
+            (
+              await loadOrderPages(
+                runtime,
+                filter === 'done' ? 'done' : 'open',
+                Infinity,
+                100,
+                find,
+              )
+            ).rows,
+        );
   const listState = useMemo((): ListState<ListedRow> => {
     switch (query.status) {
       case 'loading':
@@ -319,6 +347,8 @@ export function OrderList({
             testID: `${testID}.filterOpen`,
           },
         ]}
+        download={download}
+        narrowed={searching}
         testID={testID}
       />
       {/* One row of views that scrolls sideways: the orders' two, the bills' three, the returns. */}

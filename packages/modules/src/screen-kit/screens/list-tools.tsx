@@ -17,8 +17,10 @@ import {
   type IconName,
 } from '@bolusi/ui';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { useListDownload } from '../download.js';
+import type { ListDownload } from '../sheet.js';
 import { FlowScreen, type ScreenChrome } from './views.js';
 
 export { useFilterStep, useListFilterStep, type OnFilterStep } from '../filter-step.js';
@@ -32,16 +34,27 @@ export interface ListAction {
   readonly onPress: () => void;
   /** How many filters it holds; shown on the button when above zero. */
   readonly badge?: number | undefined;
+  /** Working (a file being made): a spinner in place of the icon, and pressing waits for it. */
+  readonly busy?: boolean | undefined;
   readonly testID: string;
 }
 
-/** The search and the list's icon actions on one row, so the first row of the list sits high. */
+/** The search field's own width around its placeholder: padding, magnifier, end padding, border. */
+const FIELD_CHROME = space.md + size.iconInline + space.sm + space.lg + 2;
+
+/**
+ * The search and the list's icon actions on one row, so the first row of the list sits high. Where
+ * the actions would leave the field too narrow for its placeholder on one line (a large font), they
+ * move to their own row under the field, at its end.
+ */
 export function ListSearchBar({
   value,
   onChangeText,
   placeholder,
   clearLabel,
-  actions,
+  actions: own,
+  download,
+  narrowed,
   testID,
 }: {
   readonly value: string;
@@ -50,12 +63,85 @@ export function ListSearchBar({
   readonly placeholder: string;
   readonly clearLabel: string;
   readonly actions: readonly ListAction[];
+  /**
+   * "Unduh Excel" for the owners, last on the row: the list's sheet and every row its search and
+   * filters let through. Null only for a list that is not a record of the business.
+   */
+  readonly download: ListDownload | null;
+  /** A search or a filter leaves rows out (the file says so). */
+  readonly narrowed: boolean;
   /** The list's own: the search is `${testID}.search`, the row `${testID}.tools`. */
   readonly testID: string;
 }): React.JSX.Element {
+  const downloader = useListDownload(download, narrowed);
+  const actions: readonly ListAction[] =
+    downloader === null
+      ? own
+      : [
+          ...own,
+          {
+            icon: 'download',
+            label: downloader.label,
+            onPress: downloader.start,
+            busy: downloader.busy,
+            testID: `${testID}.download`,
+          },
+        ];
+  const [barWidth, setBarWidth] = useState(0);
+  // The placeholder's width on one line at the person's text size, measured off screen.
+  const [hintWidth, setHintWidth] = useState(0);
+  const field = barWidth - actions.length * (touch.min + space.sm);
+  const below =
+    barWidth > 0 && hintWidth > 0 && actions.length > 0 && field < hintWidth + FIELD_CHROME;
+  const buttons = actions.map((action) => {
+    const on = (action.badge ?? 0) > 0;
+    return (
+      <Pressable
+        key={action.testID}
+        accessibilityRole="button"
+        accessibilityLabel={on ? `${action.label}, ${String(action.badge)}` : action.label}
+        accessibilityState={{ busy: action.busy === true }}
+        disabled={action.busy === true}
+        onPress={action.onPress}
+        style={({ pressed }) => [
+          styles.action,
+          on ? styles.actionOn : null,
+          pressed ? styles.pressed : null,
+        ]}
+        hitSlop={space.xs}
+        testID={action.testID}
+      >
+        {action.busy === true ? (
+          <ActivityIndicator size="small" color={color.primary} />
+        ) : (
+          <Icon name={action.icon} size={size.iconInline} color={on ? color.primary : color.text} />
+        )}
+        {on ? (
+          <View style={styles.badge} testID={`${action.testID}.badge`}>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
+              {String(action.badge)}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  });
   return (
-    <View style={styles.bar} testID={`${testID}.tools`}>
-      <View style={styles.search}>
+    <View
+      style={below ? styles.stack : styles.bar}
+      onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+      testID={`${testID}.tools`}
+    >
+      <Text
+        style={styles.hint}
+        aria-hidden
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        onLayout={(event) => setHintWidth(event.nativeEvent.layout.width)}
+      >
+        {placeholder}
+      </Text>
+      <View style={below ? null : styles.search}>
         <SearchField
           value={value}
           onChangeText={onChangeText}
@@ -65,37 +151,7 @@ export function ListSearchBar({
           testID={`${testID}.search`}
         />
       </View>
-      {actions.map((action) => {
-        const on = (action.badge ?? 0) > 0;
-        return (
-          <Pressable
-            key={action.testID}
-            accessibilityRole="button"
-            accessibilityLabel={on ? `${action.label}, ${String(action.badge)}` : action.label}
-            onPress={action.onPress}
-            style={({ pressed }) => [
-              styles.action,
-              on ? styles.actionOn : null,
-              pressed ? styles.pressed : null,
-            ]}
-            hitSlop={space.xs}
-            testID={action.testID}
-          >
-            <Icon
-              name={action.icon}
-              size={size.iconInline}
-              color={on ? color.primary : color.text}
-            />
-            {on ? (
-              <View style={styles.badge} testID={`${action.testID}.badge`}>
-                <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
-                  {String(action.badge)}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {below ? <View style={styles.actionsBelow}>{buttons}</View> : buttons}
     </View>
   );
 }
@@ -268,6 +324,10 @@ export function useRowsShown(resetKey: string): {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  stack: { gap: space.sm },
+  // Off screen: only its width is read (it wraps only past the whole bar, which moves the actions).
+  hint: { ...type.bodySm, position: 'absolute', left: -10_000, top: 0, opacity: 0 },
+  actionsBelow: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
   search: { flex: 1, minWidth: 0 },
   action: {
     width: touch.min,

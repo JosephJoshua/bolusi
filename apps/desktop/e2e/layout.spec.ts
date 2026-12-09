@@ -221,6 +221,13 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     // An owner opens on Beranda; Perlu dicek is a tab away and keeps the rules too.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
+    // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
+    await page.getByTestId('nav.repair').click();
+    await page.getByTestId('repair.desk.board').waitFor();
+    await check(`board-owner-${size}`);
+    await page.getByTestId('nav.parts').click();
+    await page.getByTestId('inventory.desk.table').waitFor();
+    await check(`barang-owner-${size}`);
     await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that

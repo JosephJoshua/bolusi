@@ -1395,5 +1395,15 @@
     "explain": "The servisan goes back to {status}.",
     "explainFee": "The cancellation bill of {amount} is removed and the servisan goes back to {status}.",
     "done": "Servisan reopened."
+  },
+  "sheet": {
+    "phone": "Phone no.",
+    "brand": "Brand",
+    "model": "Model",
+    "color": "Colour",
+    "imei": "IMEI",
+    "complaint": "Complaint",
+    "cancelFee": "Cancel fee",
+    "note": "Note"
   }
 }

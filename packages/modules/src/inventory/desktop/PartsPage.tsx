@@ -55,6 +55,8 @@ import {
   type PartFilter,
 } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { itemSheet } from '../sheets.js';
+import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
 import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
 import { useItemsBulk } from '../item-bulk.js';
@@ -219,10 +221,30 @@ export function PartsPage({
     if (found.length === 1 && found[0] !== undefined) open(found[0].id);
   };
 
-  const columns = useMemo(() => {
+  const categoryName = useMemo(() => {
     const names = new Map(shownCategories.map((c) => [c.id, c.name]));
-    return partColumns((id) => names.get(id));
+    return (id: string) => names.get(id);
   }, [shownCategories]);
+  const columns = useMemo(() => partColumns(categoryName), [categoryName]);
+  // Every item the view lets through, on all pages.
+  const download: ListDownload = listDownload(
+    itemSheet(
+      shownFilter.stock === 'active' ? null : ti(STOCK_VIEW_KEY[shownFilter.stock]),
+      categoryName,
+    ),
+    () => {
+      const now = runtime.now?.() ?? Date.now();
+      return readEveryPage(
+        async (window) =>
+          (
+            await runtime.query('listItems', {
+              ...listInput(shownFilter, searchText, window, now),
+              sort,
+            })
+          ).rows,
+      );
+    },
+  );
   const fieldsNarrowed =
     filter.tags.length > 0 || Object.values(filter.values).some((v) => v.length > 0);
   const resetFilters = (): void => update({ categoryId: null, tags: [], values: {} });
@@ -432,6 +454,7 @@ export function PartsPage({
               getRowId={(row) => row.id}
               filters={facetFilters}
               filtered={filter.categoryId !== null || fieldsNarrowed}
+              download={download}
               onResetFilters={resetFilters}
               selectedId={selectedId}
               onSelect={(row) => open(row.id)}

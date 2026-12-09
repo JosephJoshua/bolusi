@@ -35,7 +35,16 @@ import {
 import type { CostPrefill } from '../cash-forms.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
-import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
+import {
+  changeView,
+  everyRow,
+  tableView,
+  useTableView,
+  viewRows,
+  type RowsHow,
+} from '../../screen-kit/table-view.js';
+import { listDownload, type ListDownload } from '../../screen-kit/sheet.js';
+import { moneySheet } from '../sheets.js';
 
 import {
   cashOutLine,
@@ -647,32 +656,32 @@ function History({
   );
   const lineOf = (entry: MoneyEntryRow) =>
     lines.get(entry.id) ?? historyLine(entry, [], [], BUILT_IN_CATEGORY_LISTS);
+  const how: RowsHow<MoneyEntryRow, HistoryFacets> = {
+    id: (entry) => entry.id,
+    document: (entry) => {
+      const line = lineOf(entry);
+      return {
+        text: [tm(line.label), ...line.details, entry.createdByName],
+        numbers: [String(entry.amount)],
+        codes: [entry.documentLabel, entry.reference],
+      };
+    },
+    matches: (entry, facets) =>
+      (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
+      (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
+      (facets.methods.length === 0 ||
+        historyPlaces(entry).some((place) => facets.methods.includes(place))),
+    value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
+  };
   const shown = useMemo(
-    () =>
-      viewRows(
-        loaded?.rows ?? [],
-        view,
-        {
-          id: (entry) => entry.id,
-          document: (entry) => {
-            const line = lineOf(entry);
-            return {
-              text: [tm(line.label), ...line.details, entry.createdByName],
-              numbers: [String(entry.amount)],
-              codes: [entry.documentLabel, entry.reference],
-            };
-          },
-          matches: (entry, facets) =>
-            (facets.kinds.length === 0 || facets.kinds.includes(lineOf(entry).label)) &&
-            (facets.staff.length === 0 || facets.staff.includes(entry.createdBy)) &&
-            (facets.methods.length === 0 ||
-              historyPlaces(entry).some((place) => facets.methods.includes(place))),
-          value: (entry, column) => (column === 'amount' ? entry.amount : entry.createdAt),
-        },
-        synonyms,
-      ),
-    // `lineOf` reads `lines`.
+    () => viewRows(loaded?.rows ?? [], view, how, synonyms),
+    // `how` reads `lines`.
     [loaded, view, lines, synonyms],
+  );
+  // The day's records the search and filters let through, on all pages.
+  const download: ListDownload = listDownload(
+    moneySheet(`${tm('money.history.title')} · ${formatDate(day)}`, lineOf),
+    () => Promise.resolve(viewRows(loaded?.rows ?? [], everyRow(view), how, synonyms).rows),
   );
   const kindOptions = [...new Set([...lines.values()].map((line) => line.label))]
     .map((label) => ({ value: label, label: tm(label) }))
@@ -899,6 +908,7 @@ function History({
         filtered={
           view.facets.kinds.length + view.facets.staff.length + view.facets.methods.length > 0
         }
+        download={loaded === null ? null : download}
         onResetFilters={() => setView(changeView(view, { facets: NO_HISTORY_FACETS }))}
         selectedId={selected}
         onSelect={(row) => setSelected(row.id)}

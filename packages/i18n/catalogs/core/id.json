@@ -206,6 +206,12 @@
   "table": {
     "columns": "Kolom",
     "tooNarrow": "Tidak muat di layar ini",
+    "download": "Unduh Excel",
+    "downloading": "Menyiapkan Excel…",
+    "downloaded": "Excel ({count} baris) disimpan di Unduhan.",
+    "downloadFailed": "File Excel belum dapat dibuat. Coba lagi.",
+    "downloadNote": "{title} · diunduh {at}",
+    "downloadNoteNarrowed": "{title} · diunduh {at} · hanya baris yang sesuai pencarian dan filter di layar",
     "range": "{from}–{to} dari {total}",
     "perPage": "{size} per halaman",
     "previous": "Halaman sebelumnya",
