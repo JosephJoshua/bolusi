@@ -3,7 +3,8 @@
 // (or bill, on Tagihan, or return, on Retur) is F2; the suppliers are a dialog away. Each table
 // searches by supplier and number, filters by supplier and date, sorts from its headers and pages
 // in the shared frame.
-import { notHere, useDoneNote, useToastScope } from '../../screen-kit/index.js';
+import { notHere, useDoneNote, useToast, useToastScope } from '../../screen-kit/index.js';
+import { RestockDialog } from './RestockDialog.js';
 import { formatDate, t } from '@bolusi/i18n';
 import {
   Button,
@@ -136,9 +137,9 @@ export function OrdersPage({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? null);
   useToastScope(selectedId);
-  const [task, setTask] = useState<'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers'>(
-    newOrder === undefined ? 'none' : 'new',
-  );
+  const [task, setTask] = useState<
+    'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers' | 'restock'
+  >(newOrder === undefined ? 'none' : 'new');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
@@ -150,6 +151,7 @@ export function OrdersPage({
   // Someone who only counts deliveries in (a Kasir) neither orders nor keeps the suppliers.
   const buys = buysParts(runtime);
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
+  const toast = useToast();
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const testId = 'purchasing.desk';
@@ -350,6 +352,15 @@ export function OrdersPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
+            {buys && !returns && !bills ? (
+              <Button
+                label={tp('purchasing.restock.button')}
+                icon={ShoppingCart}
+                onClick={() => setTask('restock')}
+                disabled={missing}
+                data-testid={`${testId}.restock`}
+              />
+            ) : null}
             {buys ? (
               <Button
                 label={tp('purchasing.supplier.listTitle')}
@@ -631,6 +642,16 @@ export function OrdersPage({
         />
       ) : task === 'suppliers' ? (
         <SuppliersDialog onClose={() => setTask('none')} />
+      ) : task === 'restock' ? (
+        <RestockDialog
+          onClose={() => setTask('none')}
+          onDone={(count) => {
+            setTask('none');
+            // The drafts wait among the running orders, to check and send.
+            onFilterChange('open');
+            toast?.({ message: tp('purchasing.restock.done', { count }) });
+          }}
+        />
       ) : null}
     </div>
   );

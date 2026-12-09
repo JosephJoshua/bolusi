@@ -753,8 +753,12 @@ Agreed with the owner on 2026-12-09.
   the store that asked may withdraw it while it waits. Nothing moves until it is
   sent. The first answer stands; the server refuses a send that does not match
   its request.
-- **Agreed, being built:** "Pesan ke supplier" turns the low list into order
-  drafts by each part's last supplier. Barcode labels printed only at the Gudang on one 40×30 mm thermal label printer;
+- **Built (Pesan dari Hampir habis):** in Belanja, the parts running low become
+  one order draft per supplier each was last ordered from (a placed order, a
+  supplier still on the list), each up to its minimum less what suppliers are
+  already sending, drafts included. Parts never ordered are listed apart to add
+  by hand. Nothing goes to a supplier until a draft is sent.
+- **Agreed, being built:** barcode labels printed only at the Gudang on one 40×30 mm thermal label printer;
   factory barcodes scan as they are.
 
 ## Stock opname (2026-11-28)

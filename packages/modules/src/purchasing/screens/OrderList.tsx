@@ -11,6 +11,7 @@ import {
   List,
   type ListState,
   SegmentedControl,
+  TextButton,
   space,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
@@ -72,6 +73,8 @@ export interface OrderListProps {
   readonly place: PlaceHeader;
   readonly onOpenOrder: (orderId: string) => void;
   readonly onNewOrder: () => void;
+  /** "Pesan dari Hampir habis": order drafts from the parts running low. */
+  readonly onRestock?: (() => void) | undefined;
   readonly onOpenBill: (billId: string) => void;
   readonly onNewBill: () => void;
   /** Open what the store owes a Gudang (Bayar ke Gudang), shown above the bills. */
@@ -98,6 +101,7 @@ export function OrderList({
   place,
   onOpenOrder,
   onNewOrder,
+  onRestock,
   onOpenBill,
   onNewBill,
   onOpenGudang,
@@ -388,6 +392,17 @@ export function OrderList({
           testID={`${testID}.filter`}
         />
       </View>
+      {/* Order what runs low: a labelled line above the running orders, never a bare icon. */}
+      {onRestock !== undefined && filter === 'open' && buysParts(runtime) && !notHere(query) ? (
+        <View style={styles.restock}>
+          <TextButton
+            label={tp('purchasing.restock.action')}
+            onPress={onRestock}
+            edge="start"
+            testID={`${testID}.restock`}
+          />
+        </View>
+      ) : null}
       {/* What the store owes its Gudang sits above the suppliers' bills, in every bills view. */}
       {bills && !searching
         ? gudangs.map(({ gudang, account }) => (
@@ -571,6 +586,7 @@ const ReturnListRow = memo(function ReturnListRow({
 });
 
 const styles = StyleSheet.create({
+  restock: { alignItems: 'flex-start', marginBottom: space.xs },
   // The filters across the width, the suppliers' list under them at the start.
   views: { marginTop: space.sm, marginBottom: space.sm },
 });
