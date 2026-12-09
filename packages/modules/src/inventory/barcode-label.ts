@@ -1,0 +1,236 @@
+// Barcode labels (product-scope.md, "Gudang"; owner decision 2026-12-09): printed only at a Gudang,
+// on one 40×30 mm thermal label printer that speaks TSPL (the Xprinter XP-365B and TSC printers).
+// A part with a factory barcode gets a label of that code; one without gets the shop's own code,
+// worked out from its id so two PCs printing it offline agree. The label is laid out here once:
+// the PC sends it as TSPL text and the dialog draws the same layout as its preview.
+
+/** The label roll: 40 × 30 mm, with a 2 mm gap between labels. */
+export const LABEL_SIZE = { widthMm: 40, heightMm: 30, gapMm: 2 } as const;
+/** 203 dpi heads print 8 dots a millimetre. */
+const DOTS_PER_MM = 8;
+const LABEL_W = LABEL_SIZE.widthMm * DOTS_PER_MM;
+const LABEL_H = LABEL_SIZE.heightMm * DOTS_PER_MM;
+/** Font "2" of a TSPL printer: 12 × 20 dots a character. */
+const CHAR_W = 12;
+const CHAR_H = 20;
+const MARGIN = 12;
+/** The part's name: up to three lines of 24 characters above the barcode. */
+export const LABEL_NAME_COLUMNS = Math.floor((LABEL_W - 2 * MARGIN) / CHAR_W);
+export const LABEL_NAME_LINES = 3;
+const NAME_TOP = 10;
+const BARCODE_TOP = NAME_TOP + LABEL_NAME_LINES * (CHAR_H + 2) + 12;
+const BARCODE_HEIGHT = 96;
+/** A thin bar of 2 dots (0.25 mm) scans from any counter scanner; 1 dot only when nothing else fits. */
+const WIDE_MODULE = 2;
+const QUIET_DOTS = 10;
+/** How many copies of one part a single print may ask for. */
+export const MAX_LABEL_COPIES = 500;
+/** How many parts one print may hold. */
+export const MAX_LABEL_PARTS = 200;
+
+/** The shop's own codes start with 20, the range kept for codes a business makes for itself. */
+const SHOP_PREFIX = '20';
+const SHOP_DIGITS = 14;
+const FNV_OFFSET = 0xcbf29ce484222325n;
+const FNV_PRIME = 0x100000001b3n;
+const MASK_64 = (1n << 64n) - 1n;
+
+/**
+ * The shop's barcode for a part with none: `20` and 14 digits from the part's id. Any device works
+ * out the same code, so a label printed offline matches the one the server records.
+ */
+export function shopBarcode(itemId: string): string {
+  let hash = FNV_OFFSET;
+  // Ids are ASCII, so each character is one byte of FNV-1a.
+  for (let i = 0; i < itemId.length; i += 1) {
+    hash ^= BigInt(itemId.charCodeAt(i));
+    hash = (hash * FNV_PRIME) & MASK_64;
+  }
+  const digits = (hash % 10n ** BigInt(SHOP_DIGITS)).toString().padStart(SHOP_DIGITS, '0');
+  return `${SHOP_PREFIX}${digits}`;
+}
+
+// Code 128 bar and space widths, by symbol value (0-105), and the stop symbol.
+// prettier-ignore
+const PATTERNS = [
+  '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212',
+  '221213', '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221',
+  '223211', '221132', '221231', '213212', '223112', '312131', '311222', '321122', '321221',
+  '312212', '322112', '322211', '212123', '212321', '232121', '111323', '131123', '131321',
+  '112313', '132113', '132311', '211313', '231113', '231311', '112133', '112331', '132131',
+  '113123', '113321', '133121', '313121', '211331', '231131', '213113', '213311', '213131',
+  '311123', '311321', '331121', '312113', '312311', '332111', '314111', '221411', '431111',
+  '111224', '111422', '121124', '121421', '141122', '141221', '112214', '112412', '122114',
+  '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111', '111242',
+  '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+  '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311',
+  '113141', '114131', '311141', '411131', '211412', '211214', '211232',
+] as const;
+const STOP = '2331112';
+const START_B = 104;
+const START_C = 105;
+
+/** The code a label can carry: printable ASCII without the quote TSPL wraps it in. */
+export function printableBarcode(code: string): boolean {
+  return /^[\x20-\x21\x23-\x7e]+$/.test(code) && code.length > 0;
+}
+
+interface Encoded {
+  /** Bar and space widths in modules, bar first. */
+  readonly widths: readonly number[];
+  /** What the printer is told, in TSPL's manual Code 128 ("128M": `!105` starts subset C). */
+  readonly tspl: string;
+  readonly modules: number;
+}
+
+/** Code 128: subset C for an even run of digits, else subset B. Null when it cannot be printed. */
+export function encodeCode128(code: string): Encoded | null {
+  if (!printableBarcode(code)) return null;
+  const digits = /^\d+$/.test(code) && code.length % 2 === 0;
+  const values: number[] = [digits ? START_C : START_B];
+  if (digits) {
+    for (let i = 0; i < code.length; i += 2) values.push(Number(code.slice(i, i + 2)));
+  } else {
+    for (const char of code) values.push(char.charCodeAt(0) - 32);
+  }
+  const check = values.reduce((sum, value, i) => sum + value * Math.max(i, 1), 0) % 103;
+  const symbols = [...values.map((v) => PATTERNS[v] ?? ''), PATTERNS[check] ?? '', STOP];
+  const widths = symbols.flatMap((pattern) => [...pattern].map(Number));
+  // A "!" in subset B data would read as a control: such a code goes in TSPL's automatic mode.
+  const tspl = digits ? `!105${code}` : code.includes('!') ? code : `!104${code}`;
+  return { widths, tspl, modules: widths.reduce((a, b) => a + b, 0) };
+}
+
+/** The name as label characters: accents dropped, anything else outside ASCII a "?". */
+function labelText(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/["]/g, "'")
+    .replace(/[^\x20-\x7e]/g, '?')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The name in up to three lines of 24, broken between words; "..." where it runs on. */
+export function labelNameLines(name: string): readonly string[] {
+  const words = labelText(name)
+    .split(' ')
+    .filter((word) => word.length > 0);
+  const lines: string[] = [];
+  let line = '';
+  const push = (): void => {
+    lines.push(line);
+    line = '';
+  };
+  for (let word of words) {
+    while (word.length > 0) {
+      const room = LABEL_NAME_COLUMNS - (line === '' ? 0 : line.length + 1);
+      if (word.length <= room) {
+        line = line === '' ? word : `${line} ${word}`;
+        word = '';
+      } else if (line !== '' && word.length <= LABEL_NAME_COLUMNS) {
+        push();
+      } else {
+        const cut = line === '' ? LABEL_NAME_COLUMNS : room;
+        if (cut <= 0) {
+          push();
+          continue;
+        }
+        line = line === '' ? word.slice(0, cut) : `${line} ${word.slice(0, cut)}`;
+        word = word.slice(cut);
+        push();
+      }
+    }
+  }
+  if (line !== '') push();
+  if (lines.length <= LABEL_NAME_LINES) return lines;
+  const kept = lines.slice(0, LABEL_NAME_LINES);
+  const last = kept[LABEL_NAME_LINES - 1] ?? '';
+  kept[LABEL_NAME_LINES - 1] = `${last.slice(0, LABEL_NAME_COLUMNS - 3).trimEnd()}...`;
+  return kept;
+}
+
+/** One part's labels: its name, the code its barcode carries, and how many to print. */
+export interface LabelJob {
+  readonly name: string;
+  readonly barcode: string;
+  readonly copies: number;
+}
+
+/** Where everything sits on a label, in printer dots: the preview draws this too. */
+export interface LabelLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly charWidth: number;
+  readonly charHeight: number;
+  readonly lines: readonly { readonly x: number; readonly y: number; readonly text: string }[];
+  readonly barcode: {
+    readonly x: number;
+    readonly y: number;
+    readonly height: number;
+    readonly module: number;
+    readonly widths: readonly number[];
+    readonly tspl: string;
+    readonly text: string;
+    readonly textY: number;
+  };
+}
+
+/** The label of one part; null when its code cannot be printed or does not fit. */
+export function labelLayout(name: string, barcode: string): LabelLayout | null {
+  const encoded = encodeCode128(barcode);
+  if (encoded === null) return null;
+  const room = LABEL_W - 2 * QUIET_DOTS;
+  const module = encoded.modules * WIDE_MODULE <= room ? WIDE_MODULE : 1;
+  if (encoded.modules * module > room) return null;
+  const width = encoded.modules * module;
+  return {
+    width: LABEL_W,
+    height: LABEL_H,
+    charWidth: CHAR_W,
+    charHeight: CHAR_H,
+    lines: labelNameLines(name).map((text, i) => ({
+      x: MARGIN,
+      y: NAME_TOP + i * (CHAR_H + 2),
+      text,
+    })),
+    barcode: {
+      x: Math.floor((LABEL_W - width) / 2),
+      y: BARCODE_TOP,
+      height: BARCODE_HEIGHT,
+      module,
+      widths: encoded.widths,
+      tspl: encoded.tspl,
+      text: barcode,
+      textY: BARCODE_TOP + BARCODE_HEIGHT + 6,
+    },
+  };
+}
+
+/**
+ * The TSPL job for these labels: the roll's size and gap once, then each part's label printed as
+ * many times as asked. The printer draws the bars and the digits under them itself.
+ */
+export function labelsTspl(jobs: readonly LabelJob[]): string {
+  const out = [
+    `SIZE ${String(LABEL_SIZE.widthMm)} mm,${String(LABEL_SIZE.heightMm)} mm`,
+    `GAP ${String(LABEL_SIZE.gapMm)} mm,0 mm`,
+    'DIRECTION 1',
+    'REFERENCE 0,0',
+  ];
+  for (const job of jobs) {
+    const layout = labelLayout(job.name, job.barcode);
+    if (layout === null || job.copies < 1) continue;
+    out.push('CLS');
+    for (const line of layout.lines) {
+      out.push(`TEXT ${String(line.x)},${String(line.y)},"2",0,1,1,"${line.text}"`);
+    }
+    const bar = layout.barcode;
+    out.push(
+      `BARCODE ${String(bar.x)},${String(bar.y)},"128M",${String(bar.height)},2,0,${String(bar.module)},${String(bar.module)},"${bar.tspl}"`,
+    );
+    out.push(`PRINT 1,${String(Math.min(job.copies, MAX_LABEL_COPIES))}`);
+  }
+  return `${out.join('\r\n')}\r\n`;
+}

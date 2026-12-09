@@ -5,6 +5,7 @@
 // refuse what must not be recorded, and whatever the server accepted still folds.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
+import { shopBarcode } from './barcode-label.js';
 import { valueKey, type CategoryField, type FieldValues } from './categories.js';
 import {
   INVENTORY_CATEGORY_ENTITY,
@@ -289,10 +290,23 @@ export const itemAddedApplier: Applier = async (db, op) => {
 
 export const itemEditedApplier: Applier = async (db, op) => {
   const payload = payloadOf<PartDetails & { readonly archived: boolean }>(op);
+  // An edit from a device that had not yet heard of the shop's barcode keeps it: labels carrying it
+  // are already on the parts.
+  const kept =
+    payload.barcode === null
+      ? await db
+          .selectFrom('inventoryItems')
+          .select('barcode')
+          .where('id', '=', op.entityId)
+          .where('tenantId', '=', op.tenantId)
+          .executeTakeFirst()
+      : undefined;
+  const barcode = kept?.barcode === shopBarcode(op.entityId) ? kept.barcode : payload.barcode;
   await db
     .updateTable('inventoryItems')
     .set({
       ...detailColumns(payload),
+      barcode,
       archived: payload.archived ? 1 : 0,
       updatedBy: op.userId,
       updatedAt: op.timestamp,

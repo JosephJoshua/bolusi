@@ -1364,6 +1364,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const load = inventoryFor(userId).loadPhoto;
       return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
     },
+    // The business's other stores (where a Kiriman goes) and what kind of store this PC is in.
+    'inventory.otherStores': (userId: string) =>
+      inventoryFor(userId).otherStores?.() ?? Promise.resolve([]),
+    'inventory.storeKind': (userId: string) =>
+      inventoryFor(userId).storeKind?.() ?? Promise.resolve('store'),
     // Orders to suppliers and their deliveries, for the same person.
     'purchasing.query': (userId: string, name: string, input: unknown) =>
       untyped(purchasingFor(userId).query)(knownName(purchasingModule.queries, name), input),

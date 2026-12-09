@@ -15,12 +15,14 @@ import type {
   UpdateState,
 } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
+import { labelPrinting } from '../src/renderer/print.js';
 
 const ESC = 0x1b;
 
 interface FakePrinters extends PrintersBridge {
   readonly printRaw: ReturnType<typeof vi.fn<PrintersBridge['printRaw']>>;
   readonly printPage: ReturnType<typeof vi.fn<PrintersBridge['printPage']>>;
+  readonly printLabels: ReturnType<typeof vi.fn<PrintersBridge['printLabels']>>;
 }
 
 function fakePrinters(
@@ -28,11 +30,12 @@ function fakePrinters(
 ): FakePrinters {
   let printer = options.chosen ?? null;
   let paper: unknown = null;
+  let labelPrinter: string | null = null;
   const result = options.result ?? { ok: true };
   const installed = options.installed ?? ['EPSON LX-310', 'Microsoft Print to PDF'];
   return {
     list: () => Promise.resolve(installed.map((name) => ({ name, displayName: name }))),
-    settings: () => Promise.resolve({ printer, paper }),
+    settings: () => Promise.resolve({ printer, paper, labelPrinter }),
     choose: (name) => {
       printer = name;
       return Promise.resolve();
@@ -43,6 +46,11 @@ function fakePrinters(
     },
     printRaw: vi.fn<PrintersBridge['printRaw']>(() => Promise.resolve(result)),
     printPage: vi.fn<PrintersBridge['printPage']>(() => Promise.resolve(result)),
+    chooseLabel: (name) => {
+      labelPrinter = name;
+      return Promise.resolve();
+    },
+    printLabels: vi.fn<PrintersBridge['printLabels']>(() => Promise.resolve(result)),
   };
 }
 
@@ -261,6 +269,21 @@ describe('printing on the counter PC', () => {
     expect((await screen.findByTestId('repair.desk.printing.none')).textContent).toContain(
       'Belum ada printer',
     );
+  });
+});
+
+describe('barcode labels', () => {
+  it('go to the label printer as TSPL, never to the slip printer', async () => {
+    const printers = fakePrinters({ chosen: 'EPSON LX-310' });
+    const labels = labelPrinting(printers)!;
+    expect(await labels.chosen()).toBeNull();
+    await labels.choose('Xprinter XP-365B');
+    expect(await labels.chosen()).toBe('Xprinter XP-365B');
+    expect(await labels.print('SIZE 40 mm,30 mm\r\n', 'Label barcode')).toEqual({ ok: true });
+    const [bytes, jobName] = printers.printLabels.mock.calls[0]!;
+    expect(new TextDecoder().decode(bytes)).toBe('SIZE 40 mm,30 mm\r\n');
+    expect(jobName).toBe('Label barcode');
+    expect(printers.printRaw).not.toHaveBeenCalled();
   });
 });
 

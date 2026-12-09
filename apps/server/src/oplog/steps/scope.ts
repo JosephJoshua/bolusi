@@ -216,11 +216,13 @@ export async function checkScope(
   }
 
   // A module that does not work in every kind of store (`ModuleManifest.places`: a Gudang takes no
-  // servisan) has nothing written in the others. Not tamper: a store can change kind while a device
-  // is offline.
+  // servisan) has nothing written in the others. A tenant-scoped op (a part's barcode, given as its
+  // label prints at a Gudang) is written where the device is. Not tamper: a store can change kind
+  // while a device is offline.
   const places = registry.placesOf(op.type);
-  if (op.storeId !== null && places !== undefined) {
-    const kind = await lookup.storeKind(op.storeId);
+  const writtenAt = op.storeId ?? device.storeId;
+  if (writtenAt !== null && places !== undefined) {
+    const kind = await lookup.storeKind(writtenAt);
     if (!places.includes(kind)) {
       return {
         reason: `op type ${op.type} is not written in a store of kind ${kind}`,

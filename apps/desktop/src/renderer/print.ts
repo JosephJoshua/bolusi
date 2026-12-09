@@ -11,6 +11,8 @@ import {
   type SlipOutput,
 } from '@bolusi/modules/repair/desktop';
 
+import type { LabelPrinter } from '@bolusi/modules/inventory/desktop';
+
 import type { PrintersBridge } from '../main/bridge.js';
 
 /** The main process's printing calls, when the page runs inside the desktop app. */
@@ -44,6 +46,23 @@ export function printHtml(html: string): Promise<void> {
     };
     document.body.append(frame);
   });
+}
+
+/** The PC's barcode label printer, where the page runs inside the desktop app. */
+export function labelPrinting(
+  printers: PrintersBridge | undefined = printersBridge(),
+): LabelPrinter | undefined {
+  if (printers === undefined) return undefined;
+  return {
+    list: async () =>
+      (await printers.list()).map((printer) => ({
+        name: printer.name,
+        label: printer.displayName,
+      })),
+    chosen: async () => (await printers.settings()).labelPrinter,
+    choose: (name) => printers.chooseLabel(name),
+    print: (tspl, jobName) => printers.printLabels(new TextEncoder().encode(tspl), jobName),
+  };
 }
 
 // A logo bigger than this is scaled down before it is read: the slip needs a couple of inches.

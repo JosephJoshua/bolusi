@@ -35,7 +35,8 @@
     "stockRequested": "Barang diminta",
     "stockRequestAnswered": "Permintaan dikirim",
     "stockRequestDeclined": "Permintaan ditolak",
-    "stockRequestWithdrawn": "Permintaan dibatalkan"
+    "stockRequestWithdrawn": "Permintaan dibatalkan",
+    "barcodeAssigned": "Barcode toko diberikan"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -87,7 +88,9 @@
     "arrivalBeforeSent": "Perkiraan tiba tidak boleh sebelum tanggal kirim.",
     "requestNotFound": "Permintaan barang ini tidak ditemukan.",
     "requestClosed": "Permintaan ini sudah dijawab atau dibatalkan.",
-    "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya."
+    "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
+    "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
+    "hasBarcode": "Barang ini sudah punya barcode."
   },
   "list": {
     "title": "Barang",
@@ -1089,5 +1092,38 @@
       "title": "Keluar tanpa mengirim permintaan?",
       "message": "Permintaan ini akan hilang."
     }
+  },
+  "label": {
+    "action": "Cetak label",
+    "title": "Cetak label barcode",
+    "lead": "Label 40 × 30 mm di printer label Gudang.",
+    "parts": "Barang",
+    "addPart": "Tambah barang",
+    "noParts": "Cari barang atau pindai barcode-nya.",
+    "newCode": "Belum ada barcode · kode baru {code}",
+    "code": "Barcode {code}",
+    "tooLong": "Barcode terlalu panjang untuk label ini",
+    "remove": "Hapus",
+    "preview": "Contoh label",
+    "printer": "Printer label",
+    "printerSearch": "Cari printer",
+    "noPrinters": "Belum ada printer terpasang di PC ini.",
+    "pickParts": "Pilih barang terlebih dahulu.",
+    "noneFit": "Barcode barang ini tidak muat di label.",
+    "pickPrinter": "Pilih printer label terlebih dahulu.",
+    "footer": "Barang tanpa barcode diberi kode toko saat dicetak.",
+    "print": "Cetak {count} label",
+    "jobName": "Label barcode",
+    "done": "{count} label dikirim ke printer.",
+    "problem": {
+      "noPrinter": "Pilih printer label terlebih dahulu.",
+      "printerMissing": "Printer label tidak ditemukan. Periksa kabel dan dayanya, lalu coba lagi.",
+      "failed": "Label gagal dicetak. Periksa printer, lalu coba lagi."
+    },
+    "discard": {
+      "title": "Batalkan cetak label?",
+      "message": "Barang yang dipilih tidak disimpan."
+    },
+    "printNone": "Cetak label"
   }
 }
