@@ -27,11 +27,15 @@ export interface OverviewCardModel {
   /** Under a day chart: what the blue and the grey are. */
   readonly legend: { readonly value: string; readonly compare: string } | null;
   /**
-   * The list on this device the figure comes from, narrowed to what the warning counts; null when
-   * the card covers another store, whose lists this device does not hold, or has no list (Laba
-   * rugi).
+   * The list the figure comes from, narrowed to what the warning counts; null when the card covers
+   * several stores or has no list (Laba rugi). Another store's Kas opens as a store visit (`store`);
+   * its other lists are not on this device, so they do not open.
    */
   readonly place: OverviewPlace | null;
+  /** The other store whose Kas `place` opens as a visit; null when the list is on this device. */
+  readonly store: { readonly id: string; readonly name: string } | null;
+  /** What opening it says ("Lihat yang terlambat", "Buka Kas Toko Abepura"); null with no place. */
+  readonly openLabel: string | null;
   /** For `price`: the part with no buy price yet that most pieces wait on, to price first. */
   readonly part: { readonly id: string; readonly name: string } | null;
 }
@@ -56,6 +60,7 @@ function placeOf(card: OverviewCard): OverviewPlace | null {
     case 'used':
       return warned ? 'low' : 'parts';
     case 'owed':
+    case 'gudang':
       return 'bills';
     case 'profit':
       return firstPart(card) === null ? null : 'price';
@@ -223,8 +228,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
   const stores = new Map<string, string>();
   for (const card of res.cards)
     for (const store of card.current.stores) stores.set(store.id, store.name);
-  // Only this device's store alone: its lists are here, another store's are not.
-  const here = res.deviceStoreId !== null && stores.size === 1 && stores.has(res.deviceStoreId);
+  // One store alone: this device's has its lists here; another's Kas opens as a store visit.
+  const single = stores.size === 1 ? [...stores][0]! : null;
+  const here = single !== null && single[0] === res.deviceStoreId;
+  const there = single !== null && !here ? { id: single[0], name: single[1] } : null;
   return {
     from: res.from,
     to: res.to,
@@ -239,6 +246,9 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
         card.previous,
         card.previous === null ? '' : capitalized(than(period, card.previous)),
       );
+      const place = here ? placeOf(card) : there !== null && placeOf(card) === 'kas' ? 'kas' : null;
+      const store = place === 'kas' ? there : null;
+      const part = here && card.id === 'profit' ? firstPart(card) : null;
       return {
         id: card.id,
         figure: { ...figure, key: card.id },
@@ -251,8 +261,15 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
                 value: t(`auth.overview.period.${period}`),
                 compare: capitalized(than(period, card.previous)),
               },
-        place: here ? placeOf(card) : null,
-        part: here && card.id === 'profit' ? firstPart(card) : null,
+        place,
+        store,
+        openLabel:
+          place === null
+            ? null
+            : store !== null
+              ? t('auth.overview.open.kasAt', { store: store.name })
+              : t(`auth.overview.open.${place}`, { part: part?.name ?? '' }),
+        part,
       };
     }),
   };

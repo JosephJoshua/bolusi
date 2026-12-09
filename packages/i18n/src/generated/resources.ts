@@ -979,6 +979,7 @@ const source = {
             bought: 'Tagihan supplier',
             owed: 'Utang ke supplier',
             overdue: 'Utang lewat jatuh tempo',
+            gudangOwed: 'Utang toko ke Gudang',
           },
         },
         failure: {
@@ -1153,6 +1154,7 @@ const source = {
           costs: 'Biaya toko',
           used: 'Sparepart terpakai',
           owed: 'Utang ke supplier',
+          gudang: 'Utang toko ke Gudang',
           profit: 'Laba rugi bulan ini',
         },
         period: { today: 'Hari ini', week: 'Minggu ini', month: 'Bulan ini' },
@@ -1166,6 +1168,7 @@ const source = {
         low: '{count} hampir habis',
         open: {
           kas: 'Buka Kas',
+          kasAt: 'Buka Kas {store}',
           board: 'Buka Servisan',
           late: 'Lihat yang terlambat',
           parts: 'Buka Barang',
@@ -2474,6 +2477,7 @@ export const resources = {
               bought: 'Supplier bills',
               owed: 'Owed to suppliers',
               overdue: 'Owed past due date',
+              gudangOwed: 'Stores owe the Gudang',
             },
           },
           failure: {
@@ -2647,6 +2651,7 @@ export const resources = {
             costs: 'Store costs',
             used: 'Parts used',
             owed: 'Owed to suppliers',
+            gudang: 'Stores owe the Gudang',
             profit: 'Profit and loss this month',
           },
           period: { today: 'Today', week: 'This week', month: 'This month' },
@@ -2660,6 +2665,7 @@ export const resources = {
           low: '{count} running low',
           open: {
             kas: 'Open Kas',
+            kasAt: 'Open Kas at {store}',
             board: 'Open Servisan',
             late: 'See the late ones',
             parts: 'Open Barang',

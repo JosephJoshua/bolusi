@@ -20,7 +20,7 @@ import { resolveDeps } from '../../../src/deps.js';
 import { DEFAULT_ROLES, type RoleKey } from '../../../src/identity/permissions.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
-import { createDecisionProofs } from '../../../src/oplog/steps/decision.js';
+import { createDecisionProofs, sealDecisionSessions } from '../../../src/oplog/steps/decision.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import {
   readAnomalies,
@@ -700,6 +700,84 @@ describe('a decision on a shared device needs its author’s PIN, checked by the
     const result = await pushWith(world, [op], [proof]);
 
     expect(result.results[0]).toMatchObject({ status: 'accepted' });
+  });
+
+  // Review 2026-12-09: the counter PC keeps its decision sessions' tokens, so whoever copies its
+  // secrets could sign a refund weeks later, stamped inside an old session's window. Once the device
+  // has pushed after the session was over, the session is sealed at its head then.
+  test.each([
+    ['expired', (timestamp: number) => ({ expiresAt: BigInt(timestamp + 60_000) })],
+    ['ended', (timestamp: number) => ({ revokedAt: BigInt(timestamp + 30_000) })],
+  ] as const)(
+    'a session %s and sealed by the device’s next push proves no later op, whatever its stamp',
+    async (_how, over) => {
+      const { world, builder } = await setupWorld(3610);
+      await grantDefaultRole(world, world.userId, 'store_owner', world.storeId, 3610);
+      const second = '01920000-0000-7000-8000-0000000e0002';
+      await seedRepairTicket(db, world, second);
+      const decided = cancel(builder);
+      const proof = await sessionFor(world, world.userId, {
+        afterSeq: 1n,
+        ...over(decided.timestamp),
+      });
+      // Pushed after the session was over: still the owner's decision, and the device's honest work
+      // stamped after the session goes through with it and seals the session.
+      const after = builder.append({
+        type: 'repair.work_started',
+        entityType: 'repair_ticket',
+        entityId: TICKET,
+        schemaVersion: 2,
+        payload: {},
+        timestamp: decided.timestamp + 120_000,
+      });
+      const first = await pushWith(world, [decided, after], [proof]);
+      expect(first.results[0]).toMatchObject({ status: 'accepted' });
+
+      const backdated = builder.append({
+        type: 'repair.ticket_cancelled',
+        schemaVersion: 2,
+        entityType: 'repair_ticket',
+        entityId: second,
+        payload: { reason: 'Pelanggan batal', fee: 0, standardFee: 0 },
+        timestamp: decided.timestamp + 1,
+      });
+      const later = await pushWith(world, [backdated], [proof]);
+
+      expect(later.results[0]).toMatchObject({
+        status: 'rejected',
+        code: 'PERMISSION_DENIED',
+        reason: 'platform.refusal.decisionNeedsPin',
+      });
+    },
+  );
+
+  test('a session is sealed just before the first pushed op stamped after it, not by a push without one', async () => {
+    const { world } = await setupWorld(3611);
+    const proof = await sessionFor(world, world.userId, { afterSeq: 1n, expiresAt: 100n });
+    const sealedSeq = async () =>
+      (
+        await db
+          .selectFrom('personSessions')
+          .select('sealedSeq')
+          .where('tokenHash', '=', createHash('sha256').update(proof).digest('hex'))
+          .executeTakeFirstOrThrow()
+      ).sealedSeq;
+    const seal = (ops: { seq: number; timestamp: number }[]) =>
+      appForTenant(world.tenantId, (tdb) =>
+        sealDecisionSessions(tdb, { deviceId: world.deviceId, ops }),
+      );
+
+    await seal([
+      { seq: 5, timestamp: 90 },
+      { seq: 6, timestamp: 100 },
+    ]);
+    expect(await sealedSeq()).toBeNull();
+    await seal([
+      { seq: 7, timestamp: 99 },
+      { seq: 8, timestamp: 101 },
+      { seq: 9, timestamp: 102 },
+    ]);
+    expect(await sealedSeq()).toBe('7');
   });
 
   test('a session proves nothing its device placed before it opened, nor anything stamped after it ended', async () => {

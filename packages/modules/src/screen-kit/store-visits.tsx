@@ -25,6 +25,15 @@ export interface StoreVisits {
 
 export type VisitOutcome = 'opened' | 'offline' | 'failed';
 
+/** No other store to open: the switch's rules run on nothing and it is not drawn. */
+export const NO_STORE_VISITS: StoreVisits = {
+  home: { id: '', name: '' },
+  visiting: null,
+  others: () => Promise.resolve([]),
+  visit: () => Promise.resolve('failed'),
+  leave: () => Promise.resolve(),
+};
+
 export type StoreList =
   | { readonly status: 'loading' }
   | { readonly status: 'ready'; readonly stores: readonly VisitStore[] };

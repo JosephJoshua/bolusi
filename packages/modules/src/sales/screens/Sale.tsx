@@ -46,6 +46,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { MAX_SALE_LINES } from '../constants.js';
 import { tsales } from '../i18n.js';
+import { heldSummary, heldWhen } from '../held.js';
 import {
   qtyInCart,
   saleHintKey,
@@ -54,25 +55,29 @@ import {
   useSaleCustomers,
   type CartPick,
   type Sale,
+  type SaleDraftKeeping,
 } from '../sale.js';
 
 export interface SaleSurfaceProps {
   readonly chrome: ScreenChrome;
+  /** The device's kept carts: the one in hand and those held. */
+  readonly keeping?: SaleDraftKeeping | undefined;
   readonly place: PlaceHeader;
   /** Published while a step is open, so hardware back closes it; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
-type SaleStep = 'list' | 'customer' | 'checkout';
+type SaleStep = 'list' | 'customer' | 'checkout' | 'held';
 
 export function SaleSurface({
   chrome,
   place,
   onRegisterStep,
+  keeping,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
-  const sale = useSale();
+  const sale = useSale(keeping);
   const [view, setView] = useState<SaleStep>('list');
   const shown: SaleStep = sale.done !== null ? 'checkout' : view;
   const toList = (): void => setView('list');
@@ -90,6 +95,9 @@ export function SaleSurface({
     });
   }, [shown, onRegisterStep, sale.done, sale.startNew, sale.payment.qris]);
 
+  if (shown === 'held') {
+    return <HeldStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.held`} />;
+  }
   if (shown === 'customer') {
     return (
       <CustomerStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.customer`} />
@@ -136,6 +144,7 @@ export function SaleSurface({
       place={place}
       sale={sale}
       onPickCustomer={() => setView('customer')}
+      onOpenHeld={() => setView('held')}
       onPay={() => setView('checkout')}
       testID={testID}
     />
@@ -147,6 +156,7 @@ function SaleList({
   place,
   sale,
   onPickCustomer,
+  onOpenHeld,
   onPay,
   testID,
 }: {
@@ -154,6 +164,7 @@ function SaleList({
   readonly place: PlaceHeader;
   readonly sale: Sale;
   readonly onPickCustomer: () => void;
+  readonly onOpenHeld: () => void;
   readonly onPay: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -221,7 +232,19 @@ function SaleList({
           onChangeText={setText}
           placeholder={tsales('sales.sell.search')}
           clearLabel={t('core.action.clearSearch')}
-          actions={[]}
+          actions={
+            sale.held.length === 0
+              ? []
+              : [
+                  {
+                    icon: 'hold',
+                    label: tsales('sales.held.open'),
+                    badge: sale.held.length,
+                    onPress: onOpenHeld,
+                    testID: `${testID}.heldOpen`,
+                  },
+                ]
+          }
           // A lookup at the counter; the items download from Barang.
           download={null}
           narrowed={false}
@@ -444,6 +467,62 @@ const ProductRow = memo(function ProductRow({
   );
 });
 
+/** The carts set aside on this device: a tap carries on with one. */
+function HeldStep({
+  chrome,
+  sale,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.held.title')}
+      onBack={onDone}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <Rows>
+        {sale.held.map((cart) => (
+          <ListRow
+            key={cart.key}
+            primaryText={cart.customer?.name ?? tsales('sales.customers.anyone')}
+            emphasis
+            secondaryText={heldSummary(cart)}
+            trailing={
+              cart.total === null ? undefined : (
+                <Text style={styles.heldTotal}>{formatMoney(cart.total)}</Text>
+              )
+            }
+            below={
+              <>
+                <Text style={styles.details}>{heldWhen(cart)}</Text>
+                {cart.checkout === null ? null : (
+                  <Text style={styles.details}>
+                    {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}
+                  </Text>
+                )}
+              </>
+            }
+            onPress={() => {
+              sale.resume(cart.key);
+              onDone();
+            }}
+            testID={`${testID}.${cart.key}`}
+          />
+        ))}
+      </Rows>
+    </FlowScreen>
+  );
+}
+
 function CustomerStep({
   chrome,
   sale,
@@ -625,13 +704,26 @@ function CheckoutStep({
         first
         title={tsales('sales.checkout.items')}
         action={
-          <TextButton
-            label={tsales('sales.checkout.addMore')}
-            icon="add"
-            onPress={onBack}
-            edge="end"
-            testID={`${testID}.addMore`}
-          />
+          <View style={styles.itemActions}>
+            {sale.canHold ? (
+              <TextButton
+                label={tsales('sales.held.hold')}
+                icon="hold"
+                onPress={() => {
+                  sale.hold();
+                  onBack();
+                }}
+                testID={`${testID}.hold`}
+              />
+            ) : null}
+            <TextButton
+              label={tsales('sales.checkout.addMore')}
+              icon="add"
+              onPress={onBack}
+              edge="end"
+              testID={`${testID}.addMore`}
+            />
+          </View>
         }
         testID={`${testID}.items`}
       >
@@ -810,6 +902,13 @@ const styles = StyleSheet.create({
   names: { flex: 1, gap: space.xs },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
+  itemActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: space.md,
+  },
+  heldTotal: { ...type.body, ...numeric, color: color.text, fontWeight: '600' },
   priceBox: { alignItems: 'flex-end', flexShrink: 0, gap: 2 },
   price: { ...type.heading, color: color.text, ...numeric, textAlign: 'right' },
   priceNone: { ...type.bodySm, color: color.textMuted },
@@ -857,7 +956,13 @@ const styles = StyleSheet.create({
   },
   totalLabel: { ...type.bodyBold, color: color.text },
   totalAmount: { ...type.heading, color: color.text, ...numeric },
-  clear: { marginTop: space.lg },
+  clear: {
+    marginTop: space.lg,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
   change: { alignItems: 'center', gap: space.xs, marginTop: space.md },
   changeLabel: { ...type.body, color: color.textMuted },
   changeAmount: { ...type.display, color: color.text, ...numeric },

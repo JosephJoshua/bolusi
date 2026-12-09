@@ -6,12 +6,13 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import type { SignedOperation } from '@bolusi/schemas';
+import { MAX_PUSH_REQUEST_OPS, type SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import {
+  MAX_ORDER_LINES,
   PURCHASING_OP,
   orderMessage,
   orderMessageUrl,
@@ -416,6 +417,31 @@ describe('the orders table', () => {
       await list({ sort: { column: 'supplier', descending: false }, limit: 1, offset: 1 }),
     ).toEqual({ ids: [second], total: 2 });
   });
+});
+
+// Review 2026-12-09: a command's ops travel in one push request, so the biggest receipt (every
+// line an order may hold, each priced, with its nota words) must fit in one.
+test('a receipt of the most lines an order holds, each priced, fits one push request', async () => {
+  const h = await harness(7120);
+  const { orderId, lcd, battery } = await placed(h);
+  const before = (await h.ownOps()).length;
+  await h.purchasing(
+    'receiveOrder',
+    {
+      orderId,
+      lines: [
+        { itemId: lcd, qty: 1, unitCost: 300_000 },
+        { itemId: battery, qty: 1, unitCost: 90_000 },
+      ],
+      note: null,
+      notaWords: [{ itemId: lcd, text: 'LCD RN10' }],
+    },
+    h.storeOwnerId,
+  );
+  const ops = (await h.ownOps()).slice(before);
+  const perLine = ops.filter((op) => op.type.startsWith('inventory.')).length / 2;
+  expect(perLine).toBe(2); // its stock move and its price
+  expect(ops.length + perLine * (MAX_ORDER_LINES - 2)).toBeLessThanOrEqual(MAX_PUSH_REQUEST_OPS);
 });
 
 describe('the stock a receipt brings in', () => {

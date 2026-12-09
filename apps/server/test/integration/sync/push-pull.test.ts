@@ -153,6 +153,30 @@ describe('pull pagination boundaries (api/01-sync §4)', () => {
   });
 });
 
+// Review 2026-12-09: the watermark walked the log above itself on every push, inside the tenant
+// lock. The push now sets it to the tenant's last serverSeq, which has no gaps.
+describe('projection watermark after a push', () => {
+  test('a module the push folded is caught up through the last serverSeq', async () => {
+    const watermark = async (moduleId: string, tenantId: string) =>
+      Number(
+        (
+          await h.db
+            .selectFrom('projectionWatermarks')
+            .select('appliedServerSeq')
+            .where('tenantId', '=', tenantId)
+            .where('moduleId', '=', moduleId)
+            .executeTakeFirstOrThrow()
+        ).appliedServerSeq,
+      );
+    const dev = await h.seedDevice(12);
+    await seedAcceptedOps(dev, 2);
+    expect(await watermark('notes', dev.world.tenantId)).toBe(3);
+    const res = await h.push(dev.auth, dev.world.deviceId, [dev.builder.append(note('e', 'f'))]);
+    expect((await pushJson(res)).results.map((r) => r.serverSeq)).toEqual([4]);
+    expect(await watermark('notes', dev.world.tenantId)).toBe(4);
+  });
+});
+
 describe('poke hook (api/00 §12.1; api/01-sync §4.1)', () => {
   test('push with ≥1 accepted op delivers one poke scoped to the ops pull scope', async () => {
     const dev = await h.seedDevice(9);

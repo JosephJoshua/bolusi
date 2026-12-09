@@ -98,7 +98,8 @@ test('a sale paid by QRIS opens on the server first and is saved once the QR is 
   await tap(page, 'sales.sell.checkout.pay.line0.showQr');
   await expect(page.getByTestId('sales.sell.qris.code').first()).toBeVisible();
   await shoot(page, 'qris-waiting');
-  await tap(page, 'sales.sell.qris.simulate');
+  // Test mode: the step's main button has Xendit pay it.
+  await tap(page, 'sales.sell.qris.primary');
   await expect(page.getByTestId('sales.sell.qris.paid').first()).toBeVisible();
   await tap(page, 'sales.sell.qris.primary');
   // Paid in full by the QR: nothing is left to take, and the sale saves.
@@ -109,4 +110,38 @@ test('a sale paid by QRIS opens on the server first and is saved once the QR is 
   await expect(page.getByTestId('sales.sell.done').first()).toBeVisible();
   await page.waitForTimeout(800);
   await shoot(page, 'done-qris');
+});
+
+test('a cart is held while the next customer is served, then carried on with', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await shoot(page, 'checkout-hold');
+  await tap(page, 'sales.sell.checkout.hold');
+  // Held: the cart is empty for the next customer, and the held list has it.
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+  await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
+  await shoot(page, 'list-held');
+  // A second cart is held too, and a third one is in hand.
+  await rows.nth(1).click();
+  await rows.nth(1).click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.hold');
+  await rows.nth(2).click();
+  await tap(page, 'sales.sell.heldOpen');
+  await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
+  await shoot(page, 'held');
+  await page
+    .getByTestId(/^sales\.sell\.held\.held-/)
+    .first()
+    .click();
+  // The held cart is back in hand; the one in hand is held in its place.
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+  await tap(page, 'sales.sell.heldOpen');
+  await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
+  await expect(page.getByText('2 barang', { exact: false }).first()).toBeVisible();
 });

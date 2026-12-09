@@ -46,6 +46,16 @@ export async function lockTenantCounter(db: TenantDb, tenantId: string): Promise
   return Number(row.nextServerSeq);
 }
 
+/** The tenant's `next_server_seq` as it stands, read under the lock this transaction holds. */
+export async function readTenantCounter(db: TenantDb, tenantId: string): Promise<number> {
+  const row = await db
+    .selectFrom('tenantOpCounters')
+    .select('nextServerSeq')
+    .where('tenantId', '=', tenantId)
+    .executeTakeFirstOrThrow();
+  return Number(row.nextServerSeq);
+}
+
 /**
  * Store the next serverSeq after a push assigned a run of them in memory under the lock. The push
  * numbers its accepted ops itself (next, next+1, …) and writes the counter once, rather than one
