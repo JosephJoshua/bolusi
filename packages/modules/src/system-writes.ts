@@ -7,6 +7,8 @@
 //   receiving devices may not hold (owner decision 2026-12-08).
 // - A servisan whose phone was let go of (Lepas HP) is charged the DP the store keeps, so it counts
 //   as income instead of standing forever as money paid ahead.
+// - A servisan whose phone was lost (HP hilang) is charged nothing: a charge a handover signed before
+//   it is taken off, so the customer owes nothing and its DP is owed back.
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
@@ -14,7 +16,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
 import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from './money/constants.js';
 import { REPAIR_OP } from './repair/constants.js';
-import { REPAIR_DOCUMENT_KIND, keptDepositWrite } from './repair/money-document.js';
+import { REPAIR_DOCUMENT_KIND, closedChargeWrite } from './repair/money-document.js';
 
 /** The signed-core content of a record the server writes; a null entity id takes a new one. */
 export interface SystemWrite {
@@ -62,16 +64,18 @@ export function stockPricingFollowUp(
   };
 }
 
-/** The ops that can change what a servisan whose phone was let go of keeps of its DP. */
+/** The ops that can change what a closed servisan (Lepas HP) keeps of its DP. */
 const DOCUMENT_MONEY_OPS: ReadonlySet<string> = new Set([
   MONEY_OP.paymentReceived,
   MONEY_OP.refundPaid,
 ]);
 
-export const keptDepositFollowUp: SystemFollowUp = {
-  name: 'kept-deposit',
+export const closedChargeFollowUp: SystemFollowUp = {
+  name: 'closed-charge',
   async subjectOf(db, op) {
-    if (op.type === REPAIR_OP.deviceReleased) return op.entityId;
+    if (op.type === REPAIR_OP.deviceReleased || op.type === REPAIR_OP.deviceLost) {
+      return op.entityId;
+    }
     if (DOCUMENT_MONEY_OPS.has(op.type)) {
       const document = (op.payload as { document?: { kind?: string; id?: string } }).document;
       return document?.kind === REPAIR_DOCUMENT_KIND ? (document.id ?? null) : null;
@@ -91,7 +95,7 @@ export const keptDepositFollowUp: SystemFollowUp = {
     return null;
   },
   async write(db, scope, ticketId) {
-    const write = await keptDepositWrite(db, { ...scope, documentId: ticketId });
+    const write = await closedChargeWrite(db, { ...scope, documentId: ticketId });
     if (write === null) return null;
     return write.kind === 'charge'
       ? {
@@ -113,11 +117,14 @@ export const keptDepositFollowUp: SystemFollowUp = {
           payload: {
             document: write.document,
             amount: write.amount,
-            reason: KEPT_DEPOSIT_RETURNED,
+            reason: REDUCTION_REASON[write.reason],
           },
         };
   },
 };
 
-/** The reason the server's reduction carries: an owner gave the kept DP back. */
-export const KEPT_DEPOSIT_RETURNED = 'DP dikembalikan setelah HP dilepas';
+/** The reason the server's reduction carries: an owner gave the kept DP back, or the phone was lost. */
+export const REDUCTION_REASON = {
+  keptDepositReturned: 'DP dikembalikan setelah HP dilepas',
+  deviceLost: 'Tagihan dibatalkan karena HP hilang',
+} as const;

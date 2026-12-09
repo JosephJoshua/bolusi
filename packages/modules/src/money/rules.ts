@@ -38,7 +38,7 @@ import {
   type PaymentAccountKind,
 } from './constants.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
-import type { MoneyDocument, MoneyDocumentSources } from './documents.js';
+import type { MoneyDocument, MoneyDocumentSource, MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
 
@@ -687,6 +687,22 @@ export interface TakenOffChange {
  * paid through it (`overdrawnAccounts`), so credit from a payment through one account does not
  * come back free through another. Before that, every refund counts.
  */
+/**
+ * Whether a document is charged at least what it costs, so what was paid beyond is credit owed back:
+ * charged its full amount, or settled with nothing to charge (a lost phone). A later price drop only
+ * shrinks the credit.
+ */
+async function chargedInFull(
+  db: Db,
+  source: MoneyDocumentSource,
+  document: { readonly kind: string; readonly id: string },
+  lookup: { tenantId: string; storeId: string; documentId: string },
+): Promise<boolean> {
+  const expected = await source.charge(db as unknown as Kysely<never>, lookup);
+  if (expected === null) return source.delivered(db as unknown as Kysely<never>, lookup);
+  return (await documentTotal(db, lookup.storeId, document, 'charge_recorded')) >= expected.amount;
+}
+
 export async function takenOffDocument(
   db: Db,
   sources: MoneyDocumentSources,
@@ -699,20 +715,12 @@ export async function takenOffDocument(
   const refunded = change.refund?.amount ?? 0;
   const voided = change.voiding?.amount ?? 0;
   const source = sources[document.kind];
-  const expected =
-    source === undefined
-      ? null
-      : await source.charge(db as unknown as Kysely<never>, {
-          tenantId: scope.tenantId,
-          storeId: store,
-          documentId: document.id,
-        });
-  const charged = await documentTotal(db, store, document, 'charge_recorded');
+  const lookup = { tenantId: scope.tenantId, storeId: store, documentId: document.id };
   const refunds = (await documentTotal(db, store, document, 'refund_paid')) + refunded;
   const balance = (await documentBalance(db, store, document)) - reduced + refunded + voided;
   const outgoing = [change.refund, change.voiding].filter((move) => move !== undefined);
   const refundsCounted =
-    expected !== null && charged >= expected.amount
+    source !== undefined && (await chargedInFull(db, source, document, lookup))
       ? Math.min(
           refunds,
           Math.max(0, balance) + (await overdrawnAccounts(db, store, document, outgoing)),
@@ -1139,10 +1147,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     const counterRefusal = await (async () => {
-      // Charged at least what the document costs: a later price drop only shrinks the credit.
-      const expected = await source.charge(db as unknown as Kysely<never>, lookup);
-      const charged = await documentTotal(db, store, document, 'charge_recorded');
-      if (expected === null || charged < expected.amount) {
+      if (!(await chargedInFull(db, source, document, lookup))) {
         return refuse('notCharged', {
           code: 'PERMISSION_DENIED',
           details: { permissionId: MONEY_PERMISSION.refund, issue: 'the document is not charged' },

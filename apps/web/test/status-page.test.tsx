@@ -241,3 +241,21 @@ describe('the front page', () => {
     expect(screen.getByText('Kode terdiri dari 12 huruf dan angka. Periksa kembali.')).toBeTruthy();
   });
 });
+
+test('a phone the store let go of or lost asks for no money; the customer contacts the store', async () => {
+  for (const [step, heading] of [
+    ['lost', 'HP hilang'],
+    ['released', 'Tidak diambil'],
+  ] as const) {
+    const status: PublicRepairStatus = {
+      ...IN_REPAIR,
+      status: step,
+      steps: [...IN_REPAIR.steps, { step, at: Date.UTC(2026, 9, 28, 1) }],
+      pendingPrices: [],
+    };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
+    expect(screen.queryByTestId('money')).toBeNull();
+    cleanup();
+  }
+});

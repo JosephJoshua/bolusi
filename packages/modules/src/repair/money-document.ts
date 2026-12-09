@@ -36,7 +36,7 @@ export const repairMoneyDocument: MoneyDocumentSource = {
   },
 
   // A phone lost (HP hilang) is charged nothing: its DP goes back through Kas. One let go of (Lepas
-  // HP) is charged only the DP the store keeps, which the server charges itself (keptDepositWrite).
+  // HP) is charged only the DP the store keeps, which the server charges itself (closedChargeWrite).
   // Either way a handover signed before it charges nothing.
   async charge(db, lookup) {
     const ticket = await ticketQuery(db, lookup);
@@ -63,8 +63,10 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return ticketCharge(ticket)?.amount ?? Number(ticket.quoteTotal);
   },
 
+  // A lost phone is settled too: nothing is charged, so what was paid on it is owed back.
   async delivered(db, lookup) {
-    return (await ticketQuery(db, lookup))?.location === 'returned';
+    const location = (await ticketQuery(db, lookup))?.location;
+    return location === 'returned' || location === 'lost';
   },
 };
 
@@ -105,23 +107,29 @@ async function keptDeposit(
 }
 
 /** A money record the server writes itself, as `money.charge_recorded` or `money.charge_reduced`. */
-export interface KeptDepositWrite {
+export interface ClosedChargeWrite {
   readonly kind: 'charge' | 'reduce';
   readonly document: { kind: string; id: string; label: string };
   readonly amount: number;
+  /** Why the charge goes down, for a reduction. */
+  readonly reason: 'keptDepositReturned' | 'deviceLost';
 }
 
 /**
- * What the server writes so a servisan whose phone was let go of is charged exactly the DP the
- * store keeps: a charge for what was paid on it, or a reduction for what an owner gave back since.
- * Null for any other servisan, or when the charge already matches.
+ * What the server writes so a closed servisan is charged exactly what it should be: one whose phone
+ * was let go of (Lepas HP) the DP the store keeps, a charge for what was paid on it or a reduction
+ * for what an owner gave back since; one whose phone was lost (HP hilang) nothing, so a charge a
+ * handover signed before it is taken off and its DP is owed back. Null for any other servisan, or
+ * when the charge already matches.
  */
-export async function keptDepositWrite(
+export async function closedChargeWrite(
   db: Kysely<never>,
   lookup: { tenantId: string; storeId: string; documentId: string },
-): Promise<KeptDepositWrite | null> {
+): Promise<ClosedChargeWrite | null> {
   const ticket = await ticketQuery(db, lookup);
-  if (ticket === undefined || !released(ticket.location)) return null;
+  if (ticket === undefined) return null;
+  const lost = ticket.location === 'lost';
+  if (!lost && !released(ticket.location)) return null;
   const document = {
     kind: REPAIR_DOCUMENT_KIND,
     id: lookup.documentId,
@@ -131,9 +139,10 @@ export async function keptDepositWrite(
   const bill =
     (await documentTotal(money, lookup.storeId, document, 'charge_recorded')) -
     (await documentTotal(money, lookup.storeId, document, 'charge_reduced'));
-  const kept = Math.max(0, await keptDeposit(db, lookup));
-  if (kept === bill) return null;
-  return kept > bill
-    ? { kind: 'charge', document, amount: kept - bill }
-    : { kind: 'reduce', document, amount: bill - kept };
+  const target = lost ? 0 : Math.max(0, await keptDeposit(db, lookup));
+  if (target === bill) return null;
+  const reason = lost ? 'deviceLost' : 'keptDepositReturned';
+  return target > bill
+    ? { kind: 'charge', document, amount: target - bill, reason }
+    : { kind: 'reduce', document, amount: bill - target, reason };
 }

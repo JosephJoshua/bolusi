@@ -13,7 +13,7 @@ import {
 } from '@bolusi/schemas';
 
 import type { MoneyDatabase } from '../money/schema.js';
-import { paidOnDocumentSql } from '../money/queries.js';
+import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
 import { REPAIR_OP, type DeviceLocation, type RepairOutcome } from './constants.js';
 import { ticketStatus } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
@@ -83,6 +83,9 @@ export async function readCustomerStatus(
       paidOnDocumentSql(REPAIR_DOCUMENT_KIND, 'repairTickets.id', 'repairTickets.storeId').as(
         'paid',
       ),
+      reducedOnDocumentSql(REPAIR_DOCUMENT_KIND, 'repairTickets.id', 'repairTickets.storeId').as(
+        'reduced',
+      ),
     ])
     .where('id', '=', lookup.ticketId)
     .where('tenantId', '=', lookup.tenantId)
@@ -138,8 +141,11 @@ export async function readCustomerStatus(
     steps.push({ step, at: num(event.at) });
   }
 
-  // Before a repair's outcome is settled its bill is the agreed price so far.
+  // Before a repair's outcome is settled its bill is the agreed price so far; what an owner took off
+  // the charge since is off the bill, as the store's own screens show it (flows.ts amountOwed).
   const charge = ticketCharge(ticket);
+  const bill =
+    (charge === null ? num(ticket.quoteTotal) : charge.amount) - num(ticket.reduced ?? 0);
   const status: PublicRepairStatus = {
     store: {
       name: settings?.name ?? storeName,
@@ -155,7 +161,7 @@ export async function readCustomerStatus(
     steps,
     estimatedReadyAt: numOrNull(ticket.estimatedReadyAt),
     money: {
-      total: charge === null ? num(ticket.quoteTotal) : charge.amount,
+      total: bill,
       paid: num(ticket.paid ?? 0),
     },
     pendingPrices: proposals.map((line) => ({

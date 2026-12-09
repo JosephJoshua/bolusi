@@ -1151,7 +1151,7 @@ describe('undoing a handover', () => {
     expect(signatureOf(t)).not.toBe(wrongSignature);
   });
 
-  test('only within a day of the first handover, and a manager only within the cancel limit', async () => {
+  test('only within a day of the first handover; a manager’s cancel limit does not measure it', async () => {
     h = await openRepairHarness(36);
     const handedOver = async (amount: number) => {
       const { ticketId } = await open(h!, {
@@ -1164,7 +1164,9 @@ describe('undoing a handover', () => {
     };
     const reason = (ticketId: string) => ({ ticketId, reason: 'Salah servisan' });
     const dear = await handedOver(750_000);
-    await expectCode(h.run('undoHandover', reason(dear), h.managerId), 'PERMISSION_DENIED');
+    // Taking a handover back moves no money, so a price far past the Manajer's limit is no bar.
+    await h.run('undoHandover', reason(dear), h.managerId);
+    await h.run('returnDevice', (await paidHandover(h, dear, {}, [11, 12])) as never, h.cashierId);
     const cheap = await handedOver(40_000);
     await h.run('undoHandover', reason(cheap), h.managerId);
 

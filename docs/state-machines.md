@@ -67,27 +67,29 @@ of a finished phone that waited the store's not-collected days. Nothing is
 charged and a DP stays with the store; no step follows it. **HP hilang**
 (`location = lost`) is final the same way, for a phone truly gone (stolen,
 handed to the wrong person), from any status while it is in the store; it keeps
-the outcome it had, and ends the Tidak ditemukan flag. **Buka lagi**
+the outcome it had, and ends the Tidak ditemukan flag. Nothing is charged: the
+server takes off a charge a handover taken back left, and a DP is owed back
+(Kas Lebih bayar), unlike Lepas HP. **Buka lagi**
 (`repair.ticket_reopened`) takes a cancel back to the outcome before it, from
 history, clearing the cancel and its fee. Every work step needs `location = in_store` and not cancelled
 (`requireOpen`).
 
-| Step                    | Server rule demands                                                           | Screen offers it when                      |
-| ----------------------- | ----------------------------------------------------------------------------- | ------------------------------------------ |
-| Ambil (claim)           | open; not already yours; v2 names whom it takes from                          | open, not yours, not repaired              |
-| Ganti teknisi           | open; new person holds `repair.work`                                          | open + assign                              |
-| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo           | same three outcomes                        |
-| Tunggu sparepart        | received or in repair                                                         | same                                       |
-| Selesai                 | in repair; an after photo since the last start; author holds it (takes over)  | in repair                                  |
-| Ubah harga / usul harga | open; owner permission for anything lowering the bill                         | open; counter changes, technician proposes |
-| Batalkan                | open; never handed over before; fee not below the store's beyond limit        | open, never handed over                    |
-| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed      | same                                       |
-| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim on it       | same                                       |
-| Ubah biaya batal        | cancelled; fee not below what was charged                                     | cancelled + cancel permission              |
-| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only     | same (Belum diambil)                       |
-| HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason           | same                                       |
-| Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited | same                                       |
-| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                | the toast after that change                |
+| Step                    | Server rule demands                                                                                | Screen offers it when                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Ambil (claim)           | open; not already yours; v2 names whom it takes from                                               | open, not yours, not repaired              |
+| Ganti teknisi           | open; new person holds `repair.work`                                                               | open + assign                              |
+| Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                | same three outcomes                        |
+| Tunggu sparepart        | received or in repair                                                                              | same                                       |
+| Selesai                 | in repair; an after photo since the last start; author holds it (takes over)                       | in repair                                  |
+| Ubah harga / usul harga | open; owner permission for anything lowering the bill                                              | open; counter changes, technician proposes |
+| Batalkan                | open; never handed over; fee below the store's (a repaired phone's price) counts against the limit | open, never handed over                    |
+| Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
+| Batalkan serah terima   | handed over; within 24 h of the first handover; no warranty claim; no limit                        | same                                       |
+| Ubah biaya batal        | cancelled; fee not below what was charged                                                          | cancelled + cancel permission              |
+| Lepas HP                | in the store, repaired or cancelled, waited the store's days; owners only                          | same (Belum diambil)                       |
+| HP hilang               | in the store (any status, Tidak ditemukan too); owners only; reason                                | same                                       |
+| Buka lagi               | cancelled, in the store, never handed over, nothing charged; cancel unlimited                      | same                                       |
+| Batalkan (undo toast)   | own last status/technician change, nothing since, within 2 min                                     | the toast after that change                |
 
 Flags read from the record, never stored as a state: **Belum diambil**
 (finished, in the store, waited the store's days), **Tidak ditemukan** (the

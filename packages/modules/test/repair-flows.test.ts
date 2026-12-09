@@ -60,6 +60,8 @@ import { MONEY_PERMISSION } from '../src/money/constants.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import { decodeScreenLock } from '../src/repair/screen-lock.js';
 
+import { cancelDrop, standardCancelFee } from '../src/repair/queries.js';
+
 const OPTIONS = DEFAULT_INTAKE_OPTIONS;
 import {
   openRepairHarness,
@@ -85,6 +87,18 @@ function abilitiesOf(harness: RepairHarness, userId: string) {
   return repairAbilities(
     (id) => point.hasPermission(identity, id),
     (id) => limitOfAllowance(point.allowance(identity, id)),
+  );
+}
+
+function limitOf(harness: RepairHarness, userId: string, permission: string): number | null {
+  const identity = {
+    tenantId: harness.tenantId,
+    storeId: harness.storeId,
+    deviceId: harness.deviceId,
+    userId,
+  };
+  return limitOfAllowance(
+    harness.runtime.commands.enforcementPoint.allowance(identity, permission),
   );
 }
 
@@ -189,8 +203,21 @@ async function perform(
       );
     case 'cancel': {
       const input = { ticketId, reason: 'no parts', fee: 10_000 };
-      // The counter cannot cancel: the same step asks an owner to (an approval request).
-      return userId === harness.cashierId
+      // The counter cannot cancel, and a limited Manajer not that far below the bill: the same step
+      // asks an owner to (an approval request), as cancel-ticket.tsx decides it.
+      const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
+      const fees = (await harness.query('cancelFees', {}, userId)).rows[0];
+      const can = abilitiesOf(harness, userId);
+      const counted = cancelDrop(
+        {
+          standard: standardCancelFee(ticket, fees),
+          cancelledFrom: ticket.outcome,
+          quoteTotal: ticket.quoteTotal,
+        },
+        input.fee,
+        discountsStanding(ticket.quoteLines),
+      );
+      return asksApproval(can.cancel, limitOf(harness, userId, REPAIR_PERMISSION.cancel), counted)
         ? harness.approvals(
             'requestApproval',
             { kind: 'repair.cancel', input, reason: 'no parts' },
@@ -212,7 +239,7 @@ async function perform(
 }
 
 describe('ticket actions', () => {
-  test('every action offered to the cashier, a technician or a store owner is accepted by its command', async () => {
+  test('every action offered to the cashier, a technician, a store owner or a limited Manajer is accepted by its command', async () => {
     h = await openRepairHarness(4101);
     const states: State[] = [
       'received',
@@ -225,7 +252,7 @@ describe('ticket actions', () => {
     ];
     let checked = 0;
     for (const state of states) {
-      for (const userId of [h.cashierId, h.technicianId, h.storeOwnerId]) {
+      for (const userId of [h.cashierId, h.technicianId, h.storeOwnerId, h.managerId]) {
         const probe = await ticketIn(h, state);
         const row = (await h.query('getTicket', { ticketId: probe }, userId)).rows[0];
         for (const action of ticketActions(row, abilitiesOf(h, userId), userId, h.now())) {
@@ -271,17 +298,20 @@ describe('ticket actions', () => {
       'markLost',
       'cancel',
     ];
+    // A limited Manajer is checked on the actions its limits bear on.
+    const LIMITED_ACTIONS: ReadonlySet<TicketAction> = new Set(['cancel', 'undoHandover']);
     // start, resume and reopen are one command under three names; one of them offered covers all.
     const sameCommand = (a: TicketAction, b: TicketAction): boolean =>
       a === b ||
       (['start', 'resume', 'reopen'].includes(a) && ['start', 'resume', 'reopen'].includes(b));
     const gaps: string[] = [];
     for (const state of states) {
-      for (const userId of [h.cashierId, h.technicianId, h.storeOwnerId]) {
+      for (const userId of [h.cashierId, h.technicianId, h.storeOwnerId, h.managerId]) {
         const probe = await ticketIn(h, state);
         const row = (await h.query('getTicket', { ticketId: probe }, userId)).rows[0];
         const offered = ticketActions(row, abilitiesOf(h, userId), userId, h.now());
         for (const action of all) {
+          if (userId === h.managerId && !LIMITED_ACTIONS.has(action)) continue;
           if (offered.some((o) => sameCommand(o, action))) continue;
           const ticketId = await ticketIn(h, state);
           const accepted = await perform(h, action, ticketId, userId).then(
@@ -293,6 +323,7 @@ describe('ticket actions', () => {
               [h.cashierId, 'cashier'],
               [h.technicianId, 'technician'],
               [h.storeOwnerId, 'store owner'],
+              [h.managerId, 'manager'],
             ]);
             gaps.push(`${state}/${who.get(userId) ?? userId}/${action}`);
           }

@@ -1521,13 +1521,21 @@ export const ticketReopenedApplier: ProjectionApplier<RepairDatabase> = async (d
     .orderBy('id')
     .execute();
   const upTo = events.filter((event) => Number(event.at) <= op.timestamp);
-  const cancels = upTo.filter((event) => event.kind === REPAIR_OP.ticketCancelled);
-  const cancel = cancels.length === 0 ? -1 : upTo.indexOf(cancels.at(-1)!);
-  const { outcome, outcomeNote, readyAt } = workStateAfter(
-    cancel === -1 ? upTo : upTo.slice(0, cancel),
-  );
+  const { outcome, outcomeNote, readyAt } = stateBeforeLatestCancel(upTo);
   await changeTicket(db, op, { outcome, outcomeNote, readyAt });
 };
+
+/**
+ * Where a servisan stood just before its latest cancel, folded from its history in order (all of
+ * it when it was never cancelled): where Buka lagi returns it, and what its cancel dropped from.
+ */
+export function stateBeforeLatestCancel(
+  events: Parameters<typeof workStateAfter>[0],
+): ReturnType<typeof workStateAfter> {
+  const cancels = events.filter((event) => event.kind === REPAIR_OP.ticketCancelled);
+  const cancel = cancels.length === 0 ? -1 : events.indexOf(cancels.at(-1)!);
+  return workStateAfter(cancel === -1 ? events : events.slice(0, cancel));
+}
 
 /** One corrected fact, as the history shows it: what intake wrote and what it is now. */
 export interface DetailChange {
