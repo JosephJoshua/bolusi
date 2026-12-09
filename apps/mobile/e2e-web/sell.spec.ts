@@ -94,6 +94,29 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
 
   await tap(page, 'sales.sell.done.primary');
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+
+  // Riwayat: today's sale, found by its item, opened to print its receipt again.
+  await tap(page, 'sell.sections.history');
+  const row = page.getByTestId(/^sales\.history\.row\.[^.]+$/).first();
+  await expect(row).toContainText('Tempered glass');
+  await expect(page.getByTestId('sales.history.day').first()).toHaveText('Hari ini');
+  await shoot(page, 'history');
+  await fill(page, 'sales.history.search', 'zzzz');
+  await expect(page.getByTestId('sales.history.noMatches').first()).toBeVisible();
+  await fill(page, 'sales.history.search', 'tempered');
+  await row.click();
+  await expect(page.getByTestId('sales.history.sale.total').first()).toContainText('Rp');
+  await shoot(page, 'history-sale');
+  await expect(page.getByTestId('sales.history.sale.print').first()).toBeVisible();
+  await expect(page.getByTestId('sales.history.sale.send').first()).toBeEnabled();
+  await tap(page, 'sales.history.sale.back');
+  // A past day: nothing sold in the demo, and no later day to go to from today.
+  await tap(page, 'sales.history.previous');
+  await expect(page.getByTestId('sales.history.empty').first()).toContainText(
+    'Tidak ada penjualan',
+  );
+  await tap(page, 'sales.history.next');
+  await expect(page.getByTestId('sales.history.day').first()).toHaveText('Hari ini');
 });
 
 test('a sale paid by QRIS opens on the server first and is saved once the QR is paid', async ({
@@ -160,4 +183,36 @@ test('a cart is held while the next customer is served, then carried on with', a
   await tap(page, 'sales.sell.heldOpen');
   await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
   await expect(page.getByText('2 barang', { exact: false }).first()).toBeVisible();
+});
+
+test('a held cart, its customer picked from the list, is still there after switching user', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.hold');
+  await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
+
+  // A colleague signs in, then the counter again: Jual opens afresh from what the phone kept.
+  for (const name of ['Budi Santoso', 'Andi Pratama']) {
+    await tap(page, 'ui.avatarButton');
+    await tap(page, 'account-menu-switch-user');
+    await page.getByText(name).first().click();
+    // The preview opens on any PIN.
+    for (const digit of '123456') {
+      await page.getByRole('button', { name: digit, exact: true }).click();
+    }
+    await expect(page.getByTestId('ui.avatarButton').first()).toBeVisible();
+  }
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.heldOpen');
+  await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(1);
 });

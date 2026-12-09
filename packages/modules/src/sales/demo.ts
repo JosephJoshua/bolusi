@@ -23,6 +23,8 @@ export interface DemoSalesDeps {
   readonly itemName?: ((itemId: string) => string) | undefined;
   /** Who is signed in, as the sale names its seller. */
   readonly sellerName?: (() => string) | undefined;
+  /** The demo's clock, as a sale stamps its time and Riwayat finds its day. */
+  readonly now?: (() => number) | undefined;
 }
 
 export interface DemoCustomer {
@@ -189,6 +191,26 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'daySales') {
+        const from = Number(input['from']);
+        const to = Number(input['to']);
+        return Promise.resolve({
+          rows: [...recorded.values()]
+            .filter((sale) => sale.soldAt >= from && sale.soldAt < to)
+            .sort((a, b) => b.soldAt - a.soldAt)
+            .map((sale) => ({
+              id: sale.id,
+              saleNumber: sale.saleNumber,
+              soldAt: sale.soldAt,
+              customerName: sale.customerName,
+              sellerName: sale.sellerName,
+              total: sale.total,
+              pieces: sale.pieces,
+              itemNames: sale.lines.map((line) => line.name),
+            })),
+          nextCursor: null,
+        });
+      }
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
       const termsOf = (customerId: string) => {
         const categoryId = added.some((row) => row.id === customerId)
@@ -337,7 +359,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',
           sellerName: deps.sellerName?.() ?? null,
-          soldAt: Date.now(),
+          soldAt: (deps.now ?? Date.now)(),
           settled: true,
           lines: lines.map((line) => ({
             itemId: line.itemId,
@@ -355,7 +377,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             saleNumber: sale.saleNumber,
             total,
             pieces: lines.reduce((sum, line) => sum + line.qty, 0),
-            soldAt: Date.now(),
+            soldAt: (deps.now ?? Date.now)(),
             items: lines.map((line) => deps.itemName?.(line.itemId) ?? line.itemId),
           });
         }

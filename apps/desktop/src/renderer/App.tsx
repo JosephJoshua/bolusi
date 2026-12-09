@@ -12,6 +12,7 @@ import {
   retryAfterDecision,
   type DecisionAbout,
   type HeldPhone,
+  type BusinessStores,
   type StaffDirectory,
 } from '@bolusi/core';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
@@ -588,18 +589,21 @@ function LiveCounter({
     [client],
   );
 
-  // The carts at Jual belong to this PC too: the one in hand and those held.
-  const salesSent = useRef<unknown>(session.deviceDrafts?.[SALES_MODULE_ID] ?? null);
+  // The carts at Jual belong to this PC too: the one in hand and those held. Jual reads them each
+  // time it opens, so they are the PC's as they are now, not as they were at sign-in.
+  const deviceSales = session.deviceDrafts?.[SALES_MODULE_ID] ?? null;
+  const salesSent = useRef<unknown>(deviceSales);
+  salesSent.current = deviceSales;
   const salesKeeping = useMemo<SaleDraftKeeping>(
     () => ({
-      restored: parseSalesDraft(salesSent.current),
+      restored: parseSalesDraft(deviceSales),
       onChange: (draft) => {
         if (JSON.stringify(salesSent.current) === JSON.stringify(draft)) return;
         salesSent.current = draft;
         client.call('session.updateDeviceDraft', SALES_MODULE_ID, draft).catch(() => undefined);
       },
     }),
-    [client],
+    [deviceSales, client],
   );
 
   return (
@@ -750,6 +754,10 @@ function useSettingsAccess(
             decide<{ readonly roleId: string }>('staff.createRole', name, copyFromRoleId),
           onUpdateRole: (roleId, change) => decide<void>('staff.updateRole', roleId, change),
           onDeleteRole: (roleId) => decide<void>('staff.deleteRole', roleId),
+          loadStores: () => call<BusinessStores>('staff.stores'),
+          onAddStore: (name, kind) =>
+            decide<{ readonly storeId: string }>('staff.addStore', name, kind),
+          onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
           unsyncedDevices: (memberId) =>
             call<Awaited<ReturnType<StaffControls['unsyncedDevices']>>>(
               'staff.unsyncedDevices',

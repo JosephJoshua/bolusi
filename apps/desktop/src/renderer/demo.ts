@@ -13,7 +13,7 @@ import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { deviceList } from '@bolusi/device/models/devices/model';
 import type { HeldWorkControls, StaffControls } from '@bolusi/device/bootstrap/staff';
-import { createDemoHeldWork } from '@bolusi/device/models/staff/demo';
+import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
 import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
@@ -241,6 +241,8 @@ let demoDirectory: StaffDirectory = {
 
 /** A former cashier's changes waiting for an owner, made once per page. */
 let demoHeld: HeldWorkControls | undefined;
+/** The business's stores for the main owner's "Toko & Gudang", made once per page. */
+let demoStores: ReturnType<typeof createDemoStores> | undefined;
 
 /** Staff controls for the demo's owners; others manage no one. Changes last until reload. */
 export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
@@ -304,6 +306,10 @@ export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
         { id: 'd-pc', name: 'Komputer Kasir', lastContactAt: Date.now() - 3 * HOUR },
       ]),
     heldWork: (demoHeld ??= createDemoHeldWork(Date.now(), server)),
+    ...(demoStores ??= createDemoStores(
+      { id: 's-demo', name: DEMO_STORE.name, kind: DEMO_STORE.kind },
+      server,
+    )),
     canSetLimits: true,
     onSetLimits: async (roleId, limits) => {
       await server();

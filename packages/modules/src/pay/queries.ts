@@ -14,8 +14,10 @@ import { advanceBalance } from './advances.js';
 import type { PayoutFigures } from './commands.js';
 import {
   commissionBalance,
+  earnedSales,
   earnedServisan,
   type CommissionDb,
+  type EarnedSale,
   type EarnedServisan,
   type PayScope,
 } from './commission.js';
@@ -61,6 +63,19 @@ async function termsOf(qctx: Qctx, userIds: readonly string[]): Promise<Map<stri
   return out;
 }
 
+/** The store's rate on sales now, or null while it is off. */
+export async function storeSalesCommission(qctx: Qctx): Promise<number | null> {
+  const row = await qctx.db
+    .selectFrom('payStoreSalesRates')
+    .select(['commissionPercent'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  return row === undefined || row.commissionPercent === null ? null : Number(row.commissionPercent);
+}
+
 /** The store's commission rate now, or null while it is off. */
 export async function storeCommission(qctx: Qctx): Promise<number | null> {
   const row = await qctx.db
@@ -104,6 +119,8 @@ export interface PayPersonRow {
 
 export interface PayPeople {
   readonly storeCommission: number | null;
+  /** The store's rate on sales now; null while commission on sales is off (the default). */
+  readonly salesCommission: number | null;
   readonly month: string;
   readonly people: readonly PayPersonRow[];
 }
@@ -122,6 +139,8 @@ async function payPeopleHandler(
   const percent = await storeCommission(qctx);
   const terms = await termsOf(qctx, input.userIds);
   const earned = await earnedServisan(dbOf(qctx), scopeOf(qctx), { until: at, technicianId: null });
+  const sold = await earnedSales(dbOf(qctx), scopeOf(qctx), { until: at, sellerId: null });
+  const salesPercent = await storeSalesCommission(qctx);
   const seesKasbon = qctx.hasPermission(PAY_PERMISSION.advances);
   const paid = new Map<string, PayoutFigures>(
     input.userIds.length === 0
@@ -149,7 +168,7 @@ async function payPeopleHandler(
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
     const own = terms.get(userId) ?? null;
-    const balance = await commissionBalance(dbOf(qctx), scopeOf(qctx), userId, at, earned);
+    const balance = await commissionBalance(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold);
     people.push({
       userId,
       terms: own,
@@ -159,10 +178,13 @@ async function payPeopleHandler(
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
-      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned),
+      lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold),
     });
   }
-  return { rows: [{ storeCommission: percent, month, people }], nextCursor: null };
+  return {
+    rows: [{ storeCommission: percent, salesCommission: salesPercent, month, people }],
+    nextCursor: null,
+  };
 }
 
 export const payPeopleQuery = {
@@ -214,6 +236,10 @@ export interface PayStatement {
   };
   /** Servisan earned since their last payout, and every one still waiting for a part price. */
   readonly servisan: readonly EarnedServisan[];
+  /** The store's rate on sales now; null while it is off. */
+  readonly salesPercent: number | null;
+  /** Sales earned since their last payout, and every one still waiting for a price. */
+  readonly sales: readonly EarnedSale[];
   readonly adjustments: readonly AdjustmentRow[];
   readonly payouts: readonly PayoutRow[];
   /** Absent for a reader who does not keep kasbon. */
@@ -233,7 +259,8 @@ async function payPersonHandler(
   const percent = await storeCommission(qctx);
   const terms = (await termsOf(qctx, [input.userId])).get(input.userId) ?? null;
   const earned = await earnedServisan(dbOf(qctx), scope, { until: at, technicianId: input.userId });
-  const commission = await commissionBalance(dbOf(qctx), scope, input.userId, at, earned);
+  const sold = await earnedSales(dbOf(qctx), scope, { until: at, sellerId: input.userId });
+  const commission = await commissionBalance(dbOf(qctx), scope, input.userId, at, earned, sold);
   const payouts = (
     await qctx.db
       .selectFrom('payPayouts')
@@ -285,6 +312,8 @@ async function payPersonHandler(
     servisan: earned
       .filter((row) => row.earnedAt > lastPaidAt || row.commission === null)
       .reverse(),
+    salesPercent: await storeSalesCommission(qctx),
+    sales: sold.filter((row) => row.earnedAt > lastPaidAt || row.commission === null).reverse(),
     adjustments,
     payouts,
     ...(qctx.hasPermission(PAY_PERMISSION.advances)

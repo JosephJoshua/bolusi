@@ -1,5 +1,5 @@
-// The carts a counter device keeps (product-scope.md, "POS: selling goods", held carts): a draft
-// this version cannot read is dropped whole, never half-read into a cart.
+// The carts a counter device keeps (product-scope.md, "POS: selling goods", held carts): a cart this
+// version cannot read is dropped on its own, never half-read, and never takes the others with it.
 import { describe, expect, test } from 'vitest';
 
 import { MAX_HELD_CARTS, parseSalesDraft } from '../src/sales/cart-draft.js';
@@ -26,17 +26,47 @@ describe('parseSalesDraft', () => {
     expect(parseSalesDraft({ current: null, held: [older] })?.held[0]?.total).toBeNull();
   });
 
+  test('a customer picked from the list keeps the cart, with only what the cart keeps of them', () => {
+    // As an earlier build kept it: the list's row, with its category's name besides.
+    const customer = {
+      id: 'cust-1',
+      name: 'Toko Sinar',
+      phone: null,
+      categoryId: 'cat-reseller',
+      categoryName: 'Reseller',
+      atUmum: false,
+    };
+    const draft = parseSalesDraft({
+      current: { ...cart('current', null), customer },
+      held: [{ ...cart('held-1', 1), customer }, cart('held-2', 2)],
+    });
+    expect(draft?.current?.customer).toEqual({
+      id: 'cust-1',
+      name: 'Toko Sinar',
+      phone: null,
+      categoryId: 'cat-reseller',
+    });
+    expect(draft?.held.map((entry) => entry.key)).toEqual(['held-1', 'held-2']);
+  });
+
+  test('a cart this version cannot read is dropped on its own', () => {
+    const draft = parseSalesDraft({
+      current: { ...cart('current', null), extra: 1 },
+      held: [
+        cart('held-1', 1),
+        { ...cart('held-2', 2), lines: [{ itemId: 'x', name: 'x', qty: 0, onHand: 0 }] },
+        cart('held-3', 3),
+      ],
+    });
+    expect(draft?.current).toBeNull();
+    expect(draft?.held.map((entry) => entry.key)).toEqual(['held-1', 'held-3']);
+  });
+
   test('anything else is dropped', () => {
     expect(parseSalesDraft(null)).toBeNull();
     expect(parseSalesDraft({ current: null })).toBeNull();
     expect(
       parseSalesDraft({ current: { ...cart('current', null), extra: 1 }, held: [] }),
-    ).toBeNull();
-    expect(
-      parseSalesDraft({
-        current: null,
-        held: [{ ...cart('held-1', 1), lines: [{ itemId: 'x', name: 'x', qty: 0, onHand: 0 }] }],
-      }),
     ).toBeNull();
     const many = Array.from({ length: MAX_HELD_CARTS + 1 }, (_, i) => cart(`held-${String(i)}`, i));
     expect(parseSalesDraft({ current: null, held: many })).toBeNull();

@@ -38,6 +38,8 @@ export const SHELL_ROUTES = [
   'staffPins',
   'limits',
   'roles',
+  // "Toko & Gudang": the main owner's list of the business's stores, from Settings.
+  'stores',
   'intakeOptions',
   'cancelFees',
   'uncollectedDays',

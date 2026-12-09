@@ -16,6 +16,7 @@ import {
   payoutVoidedApplier,
   repaymentVoidedApplier,
   storeCommissionSetApplier,
+  storeSalesCommissionSetApplier,
   termsSetApplier,
 } from './applier.js';
 import {
@@ -130,6 +131,17 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     payload: storeCommissionSetPayload,
     reversal: 'Superseded by the next pay.store_commission_set.',
     apply: storeCommissionSetApplier,
+    rule: storeCommissionSetRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_STORE_ENTITY,
+  },
+  [PAY_OP.storeSalesCommissionSet]: {
+    schemaVersion: 1,
+    payload: storeCommissionSetPayload,
+    reversal: 'Superseded by the next pay.store_sales_commission_set.',
+    apply: storeSalesCommissionSetApplier,
+    // A store's rate is set at that store only, as for servisan.
     rule: storeCommissionSetRule,
     permission: P.manage,
     read: P.read,

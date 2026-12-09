@@ -299,6 +299,20 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
+    // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
+      .first()
+      .click();
+    const sold = page.getByTestId('sales.desk.history.table').getByRole('row').nth(1);
+    await expect(sold).toContainText('Tempered glass');
+    await check(`jual-history-${size}`);
+    await sold.click();
+    await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
+    await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
+    await check(`jual-history-sale-${size}`);
+    await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his
     // price category and bon limit but does not change them.
@@ -679,8 +693,16 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.setCommission').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
-    await page.keyboard.press('Escape');
+    // Commission on sales: its own switch, then the seller's sales in their pay.
+    await page.getByTestId('pay.desk.storeCommission.salesOn').click();
+    await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('5');
+    await check(`gaji-store-commission-sales-${size}`);
+    await page.getByTestId('pay.desk.storeCommission.submit').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
+    await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
+    await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
+    await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
+    await check(`gaji-sales-${size}`);
     // Someone who left: marked beside their name in the table and the open pane, terms not set.
     await expect(page.getByTestId('pay.desk.table.former.u-yohan')).toBeVisible();
     await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();
@@ -735,6 +757,17 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.settings.aiLimits.row.business:')).toContainText(
       'terpakai dari Rp 750.000 · 55%',
     );
+
+    // The main owner's stores, and a pure Gudang added beside them.
+    await page.getByRole('button', { name: 'Toko & Gudang', exact: true }).first().click();
+    await expect(page.getByTestId('desktop.settings.stores.list')).toBeVisible();
+    await check(`stores-${size}`);
+    await page.getByTestId('desktop.settings.stores.add').click();
+    await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
+    await page.getByText('Gudang saja', { exact: true }).click();
+    await check(`store-add-${size}`);
+    await page.getByTestId('desktop.stores.edit.save').click();
+    await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page

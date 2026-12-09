@@ -27,7 +27,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { usePayBoard, type PayAbilities, type PayRow } from '../forms.js';
+import { usePayBoard, type PayAbilities, type PayRow, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
 import { monthText, payLine, payParts, storeCommissionLine, takeHome } from '../statement-view.js';
 
@@ -39,7 +39,7 @@ export interface PayListProps {
   readonly now: () => number;
   readonly onOpenPerson: (userId: string) => void;
   readonly onGiveKasbon: () => void;
-  readonly onSetCommission: (current: number | null) => void;
+  readonly onSetCommission: (current: StoreRates) => void;
   /** Said at the top once a task is done; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -160,14 +160,19 @@ export function PayList({
                     <View style={styles.rateAction}>
                       <TextButton
                         label={tpay('pay.board.setCommission')}
-                        onPress={() => onSetCommission(ready.storeCommission)}
+                        onPress={() =>
+                          onSetCommission({
+                            servisan: ready.storeCommission,
+                            sales: ready.salesCommission,
+                          })
+                        }
                         testID={`${testID}.setCommission`}
                       />
                     </View>
                   ) : null
                 }
               >
-                <Text style={styles.rateText}>{storeCommissionLine(ready.storeCommission)}</Text>
+                <Text style={styles.rateText}>{storeCommissionLine(ready)}</Text>
               </InlineAction>
               <View style={styles.headTop}>
                 <Text style={styles.month}>

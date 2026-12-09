@@ -319,6 +319,27 @@ export async function isTenantAdmin(
 }
 
 /**
+ * Only the main owner (a tenant admin) gets past this, and on a shared device only with their
+ * approval PIN; anyone else is denied, and the denial is on record. Guards the business-wide
+ * directory: roles and stores.
+ */
+export async function requireMainOwner(
+  db: TenantDb,
+  acting: Actor & { readonly deviceStoreId: string | null },
+): Promise<void> {
+  if (await isTenantAdmin(db, acting.tenantId, acting.userId)) {
+    requireDecisionProof(acting, TENANT_ADMIN_PERMISSION);
+    return;
+  }
+  throw new PermissionDeniedError({
+    actorUserId: acting.userId,
+    permissionId: TENANT_ADMIN_PERMISSION,
+    scopeStoreId: acting.deviceStoreId,
+    reason: 'restriction_violated',
+  });
+}
+
+/**
  * Owner powers (owner decision 2026-10-27): only a tenant admin, the main owner, may make someone an
  * owner, or rename, re-role, deactivate or reactivate an owner, or reset or unlock an owner's PIN.
  * An owner role is one that is

@@ -124,6 +124,17 @@ test('an owner sets the store commission', async ({ page }) => {
   await tap(page, 'pay.list.setCommission');
   await expect(page.getByTestId('pay.storeCommission')).toBeVisible();
   await shoot(page, '10-store-commission');
+  // Commission on sales is its own switch, off until an owner turns it on.
+  await tap(page, 'pay.storeCommission.salesOn');
+  await fill(page, 'pay.storeCommission.salesPercent', '5');
+  await shoot(page, '10b-store-commission-sales');
+  await tap(page, 'pay.storeCommission.primary');
+  await expect(page.getByTestId('pay.list')).toBeVisible();
+  await tap(page, 'pay.list.row.u-siti');
+  const sales = page.getByTestId('pay.person.sales');
+  await sales.scrollIntoViewIfNeeded();
+  await expect(sales.getByTestId('pay.person.sales.lines')).toBeVisible();
+  await shoot(page, '10c-siti-sales');
 });
 
 test('a Manajer over the store limit asks an owner', async ({ page }) => {

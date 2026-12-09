@@ -21,6 +21,7 @@ import {
   useUndoForm,
   type PayAccountChoice,
   type PayUndo,
+  type StoreRates,
 } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { PayStatement } from '../queries.js';
@@ -492,7 +493,7 @@ export function StoreCommissionDialog({
   onDone,
   onClose,
 }: TaskProps & {
-  readonly current: number | null;
+  readonly current: StoreRates;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useStoreCommissionForm(current, onDone);
@@ -512,16 +513,34 @@ export function StoreCommissionDialog({
       <Switch
         label={tpay('pay.storeCommission.on')}
         caption={tpay('pay.storeCommission.hint')}
-        checked={form.on}
-        onChange={form.setOn}
+        checked={form.servisan.on}
+        onChange={form.servisan.setOn}
         testId={`${testId}.on`}
       />
-      {form.on ? (
+      {form.servisan.on ? (
         <PercentField
           label={tpay('pay.storeCommission.percent')}
-          digits={form.percentDigits}
-          onChange={form.setPercentDigits}
+          digits={form.servisan.percentDigits}
+          onChange={form.servisan.setPercentDigits}
           testId={`${testId}.percent`}
+        />
+      ) : null}
+      {/* A setting of its own: a line apart from the servisan one above. */}
+      <div className="border-t border-border pt-5">
+        <Switch
+          label={tpay('pay.storeCommission.salesOn')}
+          caption={tpay('pay.storeCommission.salesHint')}
+          checked={form.sales.on}
+          onChange={form.sales.setOn}
+          testId={`${testId}.salesOn`}
+        />
+      </div>
+      {form.sales.on ? (
+        <PercentField
+          label={tpay('pay.storeCommission.percent')}
+          digits={form.sales.percentDigits}
+          onChange={form.sales.setPercentDigits}
+          testId={`${testId}.salesPercent`}
         />
       ) : null}
     </PayDialog>

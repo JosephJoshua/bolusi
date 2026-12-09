@@ -26,7 +26,7 @@ export async function documentSettlements(
   documentIds: readonly string[],
 ): Promise<Map<string, DocumentSettlement>> {
   const out = new Map<string, DocumentSettlement>();
-  const { receivable, serviceRevenue, revenueAdjustment } = SYSTEM_ACCOUNT;
+  const { receivable, serviceRevenue, salesRevenue, revenueAdjustment } = SYSTEM_ACCOUNT;
   for (const ids of chunks([...new Set(documentIds)])) {
     const rows = await db
       .selectFrom('moneyLines')
@@ -39,7 +39,7 @@ export async function documentSettlements(
         ),
         sql<
           string | number
-        >`COALESCE(SUM(CASE WHEN account = ${serviceRevenue} THEN credit - debit WHEN account = ${revenueAdjustment} THEN credit - debit ELSE 0 END), 0)`.as(
+        >`COALESCE(SUM(CASE WHEN account = ${serviceRevenue} THEN credit - debit WHEN account = ${salesRevenue} THEN credit - debit WHEN account = ${revenueAdjustment} THEN credit - debit ELSE 0 END), 0)`.as(
           'revenue',
         ),
         sql<

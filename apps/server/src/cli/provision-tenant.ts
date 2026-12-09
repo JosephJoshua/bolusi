@@ -19,6 +19,7 @@ import { createPasswordVerifier, randomBase58 } from '../crypto/index.js';
 import { isUniqueViolation } from '../db-errors.js';
 import { appendAudit } from '../identity/audit.js';
 import { DEFAULT_ROLES } from '../identity/permissions.js';
+import { insertStore } from '../identity/stores.js';
 import { uuidv7 } from '../uuidv7.js';
 
 export interface ProvisionOpts {
@@ -105,16 +106,13 @@ export async function provisionTenant(
       await db.insertInto('tenantOpCounters').values({ tenantId }).execute();
 
       for (const store of stores) {
-        await db
-          .insertInto('stores')
-          .values({
-            id: store.id,
-            tenantId,
-            name: store.name,
-            kind: store.kind,
-            createdAt: BigInt(t),
-          })
-          .execute();
+        await insertStore(db, {
+          id: store.id,
+          tenantId,
+          name: store.name,
+          kind: store.kind,
+          at: t,
+        });
       }
 
       // Main owner (§2: argon2id password verifier, pinVerifier absent).
