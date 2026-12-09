@@ -539,6 +539,7 @@ function demoRepairTypes(
 /** The demo's flagged servisan changes, by the history entry the server flagged (Perlu dicek). */
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
+export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
 
 /**
  * The history entries behind two flags: a priced servisan finished with no repair type, and the
@@ -546,6 +547,24 @@ export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
  */
 function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
   return tickets.map((t) => {
+    // Cancelled after work started with the store's fee waived.
+    if (t.id === 't-6' && t.cancelledAt !== null) {
+      return {
+        ...t,
+        events: [
+          ...t.events,
+          {
+            id: DEMO_CANCEL_FEE_LOW_EVENT,
+            kind: 'repair.ticket_cancelled',
+            actorId: t.cancelledBy ?? 'u-yosua',
+            actorName: t.cancelledByName,
+            technicianName: null,
+            at: t.cancelledAt,
+            detail: { reason: t.outcomeNote ?? '', fee: t.cancelFee ?? 0 },
+          },
+        ],
+      };
+    }
     if (t.id === 't-9') {
       const at = t.readyAt ?? t.createdAt;
       return {
@@ -740,7 +759,7 @@ function seedTickets(): TicketDetailRow[] {
           fee: 0,
           standardFee: 50_000,
           by: 'u-yosua',
-          reason: 'Sparepart tidak tersedia. Biaya dibebaskan karena kami yang tidak bisa servis.',
+          reason: 'Sparepart tidak tersedia, biaya dibebaskan.',
           hoursAgo: 100,
         },
       }),
@@ -2385,6 +2404,15 @@ export function demoRepairRuntime(
         conflictKey: REPAIR_CONFLICT_KEY.noRepairType,
         entityType: REPAIR_TICKET_ENTITY,
         authors: ['u-budi'],
+      },
+      // A servisan cancelled after work started with the store's fee waived.
+      {
+        entryId: 't-6',
+        opAId: DEMO_CANCEL_FEE_LOW_EVENT,
+        detectedAt: now - 100 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.cancelFeeLow,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-yosua'],
       },
       // The phone case taken off a servisan's accessories while it was in the store.
       {
