@@ -51,9 +51,11 @@ import {
 import {
   readAccessoryRemovals,
   readBelowList,
+  readCancelFeesLow,
   readNoRepairType,
   type AccessoryRemoval,
   type BelowListTicket,
+  type CancelFeeLow,
   type NoRepairTypeTicket,
 } from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
@@ -181,7 +183,8 @@ export interface Attention {
  * The kinds of record the server flags for an owner: cash that came in after a count it predates,
  * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand,
  * servisan whose first price came in below the price list, servisan finished with a price and no
- * repair type, and accessories taken off a servisan's list. Each is checked off the same way.
+ * repair type, cancels charging less than their record shows, and accessories taken off a
+ * servisan's list. Each is checked off the same way.
  */
 export const FLAGGED_KINDS = [
   'cash',
@@ -190,6 +193,7 @@ export const FLAGGED_KINDS = [
   'rusak',
   'price',
   'noRepairType',
+  'cancelFee',
   'accessory',
   'order',
 ] as const;
@@ -526,6 +530,38 @@ function noRepairTypeRow(
 }
 
 /**
+ * A cancel charging less than its servisan should have cost: the fee charged, the servisan, what it
+ * is measured from (its price once finished, else the store's fee), then who cancelled it and when.
+ */
+function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
+  const { conflictId, ticket, fee, base, finished, by, at } = low;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    line: {
+      what: tn('repair.cancel.fee'),
+      value: formatMoney(fee),
+      on: ticketLine(ticket),
+      note: tn(
+        finished ? 'repair.attention.cancelFeeLow.price' : 'repair.attention.cancelFeeLow.storeFee',
+        { amount: formatMoney(base) },
+      ),
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.cancelledAt'), value: wholeDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
+/**
  * Accessories taken off a servisan's list: which, warning-coloured as what went wrong would be, the
  * servisan, the reason given, then who removed them and when.
  */
@@ -600,18 +636,20 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, rusak, price, noRepairType, accessory, order] = await Promise.all([
-    readCountChanges(rt.money, rt.conflicts),
-    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
-    readLoweredCounts(rt.inventory, rt.conflicts),
-    readIntoRusak(rt.inventory, rt.conflicts),
-    readBelowList(rt, rt.conflicts),
-    readNoRepairType(rt, rt.conflicts),
-    readAccessoryRemovals(rt, rt.conflicts),
-    opensPurchasing(rt.inventory, rt.purchasing)
-      ? readOverDeliveries(rt.purchasing, rt.conflicts)
-      : null,
-  ]);
+  const [cash, nota, stock, rusak, price, noRepairType, cancelFee, accessory, order] =
+    await Promise.all([
+      readCountChanges(rt.money, rt.conflicts),
+      readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
+      readLoweredCounts(rt.inventory, rt.conflicts),
+      readIntoRusak(rt.inventory, rt.conflicts),
+      readBelowList(rt, rt.conflicts),
+      readNoRepairType(rt, rt.conflicts),
+      readCancelFeesLow(rt, rt.conflicts),
+      readAccessoryRemovals(rt, rt.conflicts),
+      opensPurchasing(rt.inventory, rt.purchasing)
+        ? readOverDeliveries(rt.purchasing, rt.conflicts)
+        : null,
+    ]);
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
@@ -623,6 +661,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'noRepairType',
       rows: byTime((noRepairType ?? []).map((ticket) => noRepairTypeRow(ticket, now))),
+    },
+    {
+      kind: 'cancelFee',
+      rows: byTime((cancelFee ?? []).map((low) => cancelFeeRow(low, now))),
     },
     {
       kind: 'accessory',
@@ -951,6 +993,7 @@ export const ATTENTION_SECTIONS = [
   'rusak',
   'price',
   'noRepairType',
+  'cancelFee',
   'margins',
   'accessory',
   'order',
@@ -969,6 +1012,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
+  cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },

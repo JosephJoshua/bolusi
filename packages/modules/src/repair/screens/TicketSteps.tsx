@@ -31,7 +31,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { WORK_PHOTOS_MAX, type RepairOutcome, type WorkPhotoStage } from '../constants.js';
+import { WORK_PHOTOS_MAX, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
@@ -352,7 +352,7 @@ export function CancelStep({
   chrome,
   ticketId,
   stale,
-  outcome,
+  finished,
   workStarted,
   price,
   claimOf,
@@ -364,8 +364,8 @@ export function CancelStep({
   onRegisterDiscardGuard,
   testID = 'repair.cancel',
 }: StepProps & {
-  /** Where the servisan stands: a repaired phone is cancelled down from its price. */
-  readonly outcome: RepairOutcome;
+  /** Whether it was finished (`finishedRepair`): it is then cancelled down from its price. */
+  readonly finished: boolean;
   readonly workStarted: boolean;
   /** The agreed repair price, which the store's fee never goes above. */
   readonly price: number;
@@ -382,7 +382,7 @@ export function CancelStep({
   // Null until the owner taps "Ubah"; the store's fee applies until then.
   const [feeText, setFeeText] = useState<string | null>(null);
   const cancel = useCancelTicket(
-    { ticketId, outcome, workStarted, price, claimOf, downPayment, discounted },
+    { ticketId, finished, workStarted, price, claimOf, downPayment, discounted },
     { fee: feeText === null ? undefined : parseRupiah(feeText), reason },
     { onDone, onAsked },
   );

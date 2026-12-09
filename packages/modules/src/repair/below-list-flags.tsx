@@ -1,8 +1,9 @@
 // What the server flags on a servisan for an owner (server sync/repair-conflicts.ts): "Harga di bawah
 // daftar", a first price below the price list's; "Harga tanpa jenis perbaikan", a priced servisan
 // finished with no repair type, which the list never judged; "Kelengkapan dihapus", an accessory
-// taken off intake's list. The owner looks at each and marks it checked. Shared by Perlu dicek on
-// the phone and the PC.
+// taken off intake's list; "Biaya pembatalan lebih rendah", a cancel charging less than the
+// servisan should have cost while its record does not show it. The owner looks at each and marks it
+// checked. Shared by Perlu dicek on the phone and the PC.
 import {
   PLATFORM_PERMISSION,
   mayCheckConflict,
@@ -13,11 +14,11 @@ import {
 
 import { removedAccessories } from './applier.js';
 
-import { APPROVALS_VIEW_MAX } from './flows.js';
+import { APPROVALS_VIEW_MAX, finishedRepair } from './flows.js';
 import { optionLabel, repairTypeLabel } from './labels.js';
 import { listFloor, listedLines } from './listed-quote.js';
 import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from './constants.js';
-import type { TicketSummaryRow } from './queries.js';
+import { cancelBase, NO_CANCEL_FEES, standardCancelFee, type TicketSummaryRow } from './queries.js';
 import type { RepairRuntime } from './runtime.js';
 
 export interface BelowListTicket {
@@ -168,6 +169,46 @@ export async function readAccessoryRemovals(
         by: event?.actorName ?? null,
         at: event?.at ?? conflict.detectedAt,
         reason: reason.trim() === '' ? null : reason,
+      };
+    }),
+  );
+}
+
+/** A cancel charging less than its servisan should have cost, beside what it should have been. */
+export interface CancelFeeLow {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** What the cancel charges now. */
+  readonly fee: number;
+  /** What it is measured from: the price of a finished servisan, else the store's fee now. */
+  readonly base: number;
+  readonly finished: boolean;
+  readonly by: string | null;
+  readonly at: number;
+}
+
+/** Each cancel the server flagged as charging less than its record shows, for an owner to check. */
+export async function readCancelFeesLow(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly CancelFeeLow[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.cancelFeeLow);
+  if (flagged === null) return null;
+  const fees = (await rt.query('cancelFees', {})).rows[0] ?? NO_CANCEL_FEES;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const detail = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0];
+      const event = detail?.events.find((row) => row.id === conflict.opAId);
+      const finished = detail !== undefined && finishedRepair(detail);
+      const standard = detail === undefined ? 0 : standardCancelFee(detail, fees);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        fee: ticket.cancelFee ?? 0,
+        base: cancelBase({ standard, finished, quoteTotal: ticket.quoteTotal }),
+        finished,
+        by: event?.actorName ?? null,
+        at: event?.at ?? conflict.detectedAt,
       };
     }),
   );
