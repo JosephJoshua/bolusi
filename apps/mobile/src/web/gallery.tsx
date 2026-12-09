@@ -83,6 +83,7 @@ import {
   heldWorkStaff,
   LimitsDemo,
   RolesDemo,
+  StoresDemo,
   STAFF_ACTOR,
   STAFF_DEMO,
   STAFF_MANY,
@@ -264,6 +265,7 @@ function SettingsInteractive(): React.JSX.Element {
       onOpenStaff={noop}
       onOpenLimits={noop}
       onOpenRoles={noop}
+      onOpenStores={noop}
       onOpenStaffPins={noop}
       lockedStaffCount={1}
       modules={[
@@ -1093,6 +1095,22 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => (
       <ApproxFrame screen="roles" state={state}>
         <RolesDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
+  // Toko & Gudang (main owner) — the business's stores, added and renamed; offline refuses saving.
+  ...(
+    [
+      ['ready', {}],
+      ['offline', { offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'stores',
+    state,
+    render: () => (
+      <ApproxFrame screen="stores" state={state}>
+        <StoresDemo {...props} />
       </ApproxFrame>
     ),
   })),

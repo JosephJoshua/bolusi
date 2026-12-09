@@ -1,0 +1,276 @@
+// "Toko & Gudang" on the PC, the phone's StoresScreen in a desktop layout: the business's stores, a
+// new one added as a shop, a Gudang that also sells, or a Gudang that only keeps stock, and a store
+// renamed, each in a dialog. The main owner's alone; the server makes every change.
+import {
+  staffAdminFailure,
+  type BusinessStores,
+  type StaffAdminFailure,
+  type StoreName,
+} from '@bolusi/core';
+import type { StaffControls } from '@bolusi/device/bootstrap/staff';
+import {
+  STORE_KINDS,
+  storeFailureText,
+  storeKindHint,
+  storeKindLabel,
+  storeKindOf,
+  storeNameProblem,
+  storeNameProblemText,
+  storesInOrder,
+} from '@bolusi/device/models/staff/stores';
+import { t } from '@bolusi/i18n';
+import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
+import { STORE_NAME_MAX, type StoreKind } from '@bolusi/schemas';
+import {
+  Banner,
+  Button,
+  ChoiceList,
+  Chip,
+  Dialog,
+  Fact,
+  SettingsPanel,
+  Skeleton,
+  StatePanel,
+  TextField,
+} from '@bolusi/ui-web';
+import { CircleAlert, MapPin, Plus } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+type Loaded =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'error' }
+  | { readonly kind: 'ready'; readonly business: BusinessStores };
+
+/** Which dialog is open: a new store, or one store's new name. */
+type Editing = { readonly kind: 'add' } | { readonly kind: 'rename'; readonly store: StoreName };
+
+export function StoresPanel({ controls }: { readonly controls: StaffControls }): React.JSX.Element {
+  const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
+  const [editing, setEditing] = useState<Editing | null>(null);
+  // A note from the last change goes once the owner opens the next one.
+  useToastScope(editing === null ? null : editing.kind === 'add' ? 'add' : editing.store.id);
+  const { note: notice, say: setNotice } = useDoneNote();
+  const latest = useRef(controls);
+  latest.current = controls;
+
+  const reload = useCallback(async (): Promise<void> => {
+    try {
+      setLoaded({ kind: 'ready', business: await latest.current.loadStores() });
+    } catch {
+      setLoaded({ kind: 'error' });
+    }
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const business = loaded.kind === 'ready' ? loaded.business : null;
+
+  return (
+    <SettingsPanel
+      title={t('auth.stores.title')}
+      lead={t('auth.stores.lead')}
+      actions={
+        business === null ? undefined : (
+          <Button
+            label={t('auth.stores.add')}
+            icon={Plus}
+            variant="primary"
+            onClick={() => {
+              setNotice(null);
+              setEditing({ kind: 'add' });
+            }}
+            data-testid="desktop.settings.stores.add"
+          />
+        )
+      }
+      testId="desktop.settings.stores"
+    >
+      {notice === null ? null : (
+        <Banner
+          tone="success"
+          message={notice}
+          onDismiss={() => setNotice(null)}
+          dismissLabel={t('core.action.close')}
+        />
+      )}
+      {loaded.kind === 'loading' ? (
+        <div className="flex flex-col gap-2" aria-busy>
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-14" />
+          ))}
+        </div>
+      ) : business === null ? (
+        <StatePanel
+          icon={CircleAlert}
+          tone="danger"
+          title={t('core.errors.UNEXPECTED')}
+          action={
+            <Button
+              label={t('core.action.retry')}
+              variant="secondary"
+              onClick={() => void reload()}
+            />
+          }
+        />
+      ) : (
+        <ul
+          aria-label={t('auth.stores.title')}
+          className="rounded-md border border-border bg-surface"
+          data-testid="desktop.settings.stores.list"
+        >
+          {storesInOrder(business).map((store) => (
+            <li key={store.id} className="border-b border-border last:border-b-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setEditing({ kind: 'rename', store });
+                }}
+                className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                data-testid={`desktop.settings.stores.open.${store.id}`}
+              >
+                <span className="min-w-0 flex-1 break-words text-body font-semibold text-text">
+                  {store.name}
+                </span>
+                {store.id === business.homeStoreId ? (
+                  <Chip label={t('auth.stores.here')} icon={MapPin} />
+                ) : null}
+                <span className="w-28 shrink-0 text-small text-text-muted">
+                  {storeKindLabel(storeKindOf(store))}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {business === null || editing === null ? null : (
+        <StoreDialog
+          stores={business.stores}
+          store={editing.kind === 'rename' ? editing.store : null}
+          onClose={() => setEditing(null)}
+          onSave={async (name, kind) => {
+            if (editing.kind === 'add') await latest.current.onAddStore(name, kind);
+            else await latest.current.onRenameStore(editing.store.id, name);
+            await reload();
+            setEditing(null);
+            setNotice(
+              t(editing.kind === 'add' ? 'auth.stores.created' : 'auth.stores.saved', {
+                store: name,
+              }),
+            );
+          }}
+        />
+      )}
+    </SettingsPanel>
+  );
+}
+
+/** A new store (name and kind), or a store's new name (its kind shown, never changed). */
+function StoreDialog({
+  stores,
+  store,
+  onClose,
+  onSave,
+}: {
+  readonly stores: readonly StoreName[];
+  /** The store being renamed; null adds one. */
+  readonly store: StoreName | null;
+  readonly onClose: () => void;
+  readonly onSave: (name: string, kind: StoreKind) => Promise<void>;
+}): React.JSX.Element {
+  const [name, setName] = useState(store?.name ?? '');
+  const [kind, setKind] = useState<StoreKind>(store === null ? 'store' : storeKindOf(store));
+  const [attempted, setAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
+  const problem = storeNameProblem(name, stores, store?.id ?? null);
+
+  const save = (): void => {
+    setAttempted(true);
+    if (problem !== null || busy) return;
+    setBusy(true);
+    setFailure(null);
+    onSave(name.trim(), kind).catch((error: unknown) => {
+      setBusy(false);
+      setFailure(staffAdminFailure(error));
+    });
+  };
+
+  return (
+    <Dialog
+      open
+      onRequestClose={() => {
+        if (!busy) onClose();
+      }}
+      title={t(store === null ? 'auth.stores.addTitle' : 'auth.stores.renameTitle')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId="desktop.stores.edit"
+      banner={
+        failure === null ? undefined : (
+          <Banner
+            tone={failure === 'offline' ? 'warning' : 'danger'}
+            message={storeFailureText(failure)}
+          />
+        )
+      }
+      footer={
+        <>
+          <Button label={t('core.action.cancel')} onClick={onClose} disabled={busy} />
+          <Button
+            label={t(store === null ? 'auth.stores.create' : 'auth.stores.save')}
+            variant="primary"
+            onClick={save}
+            busy={busy}
+            data-testid="desktop.stores.edit.save"
+          />
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <TextField
+          label={t('auth.stores.name')}
+          error={attempted && problem !== null ? storeNameProblemText(problem) : undefined}
+          value={name}
+          onChange={(event) => {
+            setFailure(null);
+            setName(event.target.value);
+          }}
+          maxLength={STORE_NAME_MAX + 10}
+          autoComplete="off"
+          disabled={busy}
+          autoFocus
+          data-testid="desktop.stores.edit.name"
+        />
+        {store === null ? (
+          <div className="flex flex-col gap-2">
+            <span className="text-small font-semibold text-text">{t('auth.stores.kindTitle')}</span>
+            <span className="-mt-1 text-small text-text-muted">{t('auth.stores.kindFixed')}</span>
+            <ChoiceList
+              options={STORE_KINDS.map((option) => ({
+                value: option,
+                label: storeKindLabel(option),
+                detail: storeKindHint(option),
+              }))}
+              value={kind}
+              onChange={(next) => {
+                if (!busy) setKind(next);
+              }}
+              label={t('auth.stores.kindTitle')}
+              testId="desktop.stores.edit.kind"
+            />
+          </div>
+        ) : (
+          <Fact label={t('auth.stores.kindTitle')} value={storeKindLabel(kind)} />
+        )}
+      </form>
+    </Dialog>
+  );
+}

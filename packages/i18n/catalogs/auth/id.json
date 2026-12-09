@@ -491,6 +491,44 @@
     },
     "risky": "Berisiko"
   },
+  "stores": {
+    "title": "Toko & Gudang",
+    "settingsSummary": "Tambah toko atau Gudang, dan ubah namanya",
+    "lead": "Untuk memakai toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.",
+    "here": "Perangkat ini",
+    "add": "Tambah toko",
+    "addTitle": "Tambah toko",
+    "name": "Nama",
+    "kind": {
+      "store": "Toko",
+      "warehouse": "Gudang",
+      "warehouseOnly": "Gudang saja"
+    },
+    "kindFixed": "Jenis tidak dapat diubah setelah toko dibuat.",
+    "create": "Tambah",
+    "created": "{store} dibuat.",
+    "renameTitle": "Ubah nama toko",
+    "save": "Simpan",
+    "saved": "Nama toko diubah menjadi {store}.",
+    "kindTitle": "Jenis",
+    "kindHint": {
+      "store": "Servisan, penjualan, kas, dan stok barang.",
+      "warehouse": "Menyimpan dan mengirim barang ke toko. Dapat berjualan, tanpa servisan.",
+      "warehouseOnly": "Hanya menyimpan dan mengirim barang. Tanpa penjualan dan kas."
+    },
+    "problem": {
+      "missing": "Isi nama toko.",
+      "tooLong": "Nama toko maksimal {max} huruf.",
+      "taken": "Nama ini sudah dipakai toko lain."
+    },
+    "failure": {
+      "offline": "Perlu internet untuk menyimpan. Hubungkan perangkat, lalu coba lagi.",
+      "denied": "Hanya pemilik utama yang dapat menambah atau mengubah toko.",
+      "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
+      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
+      "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
+    }
+  },
   "devices": {
     "title": "Perangkat",
     "settingsSummary": "Lihat HP dan komputer toko, blokir yang hilang",

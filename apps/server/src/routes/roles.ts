@@ -9,19 +9,14 @@ import { CreateRoleReq, UpdateRoleReq } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono } from 'hono';
 
-import { resolveActingUser, type ActingUser } from '../auth/acting-user.js';
-import {
-  isTenantAdmin,
-  requireDecisionProof,
-  rolesConferOwnerPowers,
-} from '../auth/permissions.js';
+import { resolveActingUser } from '../auth/acting-user.js';
+import { requireMainOwner, rolesConferOwnerPowers } from '../auth/permissions.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { appendAudit } from '../identity/audit.js';
-import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
-import { DEFAULT_ROLES, PERM } from '../identity/permissions.js';
+import { DEFAULT_ROLES } from '../identity/permissions.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { announceDirectoryChange } from '../realtime/announce.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
@@ -38,20 +33,6 @@ interface EditableRole {
   readonly isSystemDefault: boolean;
   readonly limited: boolean;
   readonly permissionIds: readonly string[];
-}
-
-/** Only the main owner edits roles; anyone else is denied, and the denial is on record. */
-async function requireMainOwner(db: TenantDb, acting: ActingUser): Promise<void> {
-  if (await isTenantAdmin(db, acting.tenantId, acting.userId)) {
-    requireDecisionProof(acting, PERM.roleManage);
-    return;
-  }
-  throw new PermissionDeniedError({
-    actorUserId: acting.userId,
-    permissionId: PERM.roleManage,
-    scopeStoreId: acting.deviceStoreId,
-    reason: 'restriction_violated',
-  });
 }
 
 /**

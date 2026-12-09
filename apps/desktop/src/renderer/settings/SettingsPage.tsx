@@ -67,6 +67,7 @@ import { AiLimitsPanel } from './AiLimitsPanel.js';
 import { LimitsPanel } from './LimitsPanel.js';
 import { RenameDeviceDialog } from './RenameDevice.js';
 import { RolesPanel } from './RolesPanel.js';
+import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
 import { StaffPinsPanel } from './StaffPinsPanel.js';
 
@@ -78,6 +79,7 @@ type SettingsPageKey =
   | 'limits'
   | 'aiLimits'
   | 'roles'
+  | 'stores'
   | 'fees'
   | 'uncollected'
   | 'slip'
@@ -156,6 +158,10 @@ export function SettingsPage({
           // The role editor is the main owner's alone.
           ...(staff?.tenantAdmin === true
             ? [{ value: 'roles' as const, label: t('auth.roles.title') }]
+            : []),
+          // Adding a store or a Gudang is the main owner's alone too.
+          ...(staff?.tenantAdmin === true
+            ? [{ value: 'stores' as const, label: t('auth.stores.title') }]
             : []),
           ...(devices === undefined
             ? []
@@ -352,6 +358,8 @@ function Page({
       );
     case 'roles':
       return <RolesPanel controls={access.staff!} onDirtyChange={onDirtyChange} />;
+    case 'stores':
+      return <StoresPanel controls={access.staff!} />;
     case 'devices':
       return <DevicesPanel controls={access.devices!} />;
     case 'aiLimits':
