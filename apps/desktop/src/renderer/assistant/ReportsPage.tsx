@@ -271,7 +271,7 @@ function RecordsDialog({
         ) : table === null || table.rows.length === 0 ? (
           <p className="text-body text-text-muted">{t('auth.reports.recordsEmpty')}</p>
         ) : (
-          <div className="max-h-[60vh] overflow-y-auto rounded-sm border border-border bg-surface">
+          <div className="rounded-sm border border-border bg-surface">
             <table className="w-full border-collapse text-body">
               <thead className="sticky top-0">
                 <tr className="border-b border-border bg-surface-alt">
