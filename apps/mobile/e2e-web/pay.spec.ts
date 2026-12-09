@@ -59,6 +59,11 @@ test('someone who left stays listed, marked, while their kasbon is owed', async 
   await expect(page.getByTestId('pay.person.former.label')).toHaveText('Nonaktif');
   await expect(page.getByTestId('pay.person.setTerms')).toHaveCount(0);
   await shoot(page, '02b-former-person');
+  // The owner settles what a leaver still owes here, as on the PC: paid back or written off.
+  await tap(page, 'pay.person.more.open');
+  await expect(page.getByTestId('pay.person.more.repay')).toBeVisible();
+  await expect(page.getByTestId('pay.person.more.writeOff')).toBeVisible();
+  await shoot(page, '02c-former-settle');
 });
 
 test('an owner pays a technician the month, commission included', async ({ page }) => {

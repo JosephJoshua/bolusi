@@ -16,11 +16,14 @@ export const BAR_CONTROL =
 const APP_NAME = 'Bolusi';
 
 // Windows tells the page where its caption buttons are (the Window Controls Overlay values); outside
-// the app, in a browser, the bar simply spans the page.
+// the app, in a browser, the bar simply spans the page. The room on the right is the three caption
+// buttons' at most (about 3.5 bar heights on Windows, less on Linux): geometry left over from an
+// earlier window size (Linux keeps it after a resize) never pushes the controls to mid-bar.
 const FRAMED: CSSProperties = {
   height: 'env(titlebar-area-height, 40px)',
   paddingLeft: 'env(titlebar-area-x, 0px)',
-  paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))',
+  paddingRight:
+    'clamp(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)), calc(env(titlebar-area-height, 40px) * 4.5))',
 };
 // Fullscreen has no caption buttons to leave room for.
 const FULLSCREEN: CSSProperties = { height: 40 };

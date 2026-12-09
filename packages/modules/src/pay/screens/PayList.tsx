@@ -2,7 +2,7 @@
  * Gaji on a phone: the store's people with this month's pay and their kasbon. Pressing someone opens
  * their pay (PayScreens.tsx).
  */
-import { formatMoney, t, translateErrorCode } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -248,16 +248,12 @@ const PayListRow = memo(function PayListRow({
         </View>
         {amount === null ? null : <Amount value={amount} testID={`${testID}.toPay`} />}
       </View>
-      {parts.length === 0 ? null : (
-        <View style={styles.parts}>
-          {parts.map((part) => (
-            <Text key={part} style={styles.details}>
-              {part}
-            </Text>
-          ))}
-        </View>
+      {/* One line of facts, dot between, each kept whole: a narrow row wraps between them. */}
+      {parts.length === 0 && kasbon === null ? null : (
+        <Text style={styles.meta} testID={`${testID}.facts`}>
+          {joinFactsWhole([...parts, ...(kasbon === null ? [] : [kasbon])])}
+        </Text>
       )}
-      {kasbon === null ? null : <Text style={styles.meta}>{kasbon}</Text>}
       {paid === null ? null : (
         <View style={styles.chipRow}>
           <Chip label={paid} icon="check" tone="success" />
@@ -277,9 +273,7 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   asked: { ...type.bodySm, color: color.warning, flexShrink: 1 },
   askedRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  parts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   column: { ...type.caption, color: color.textMuted },
-  details: { ...type.bodySm, color: color.textMuted },
   headTop: {
     marginTop: space.md,
     flexDirection: 'row',

@@ -37,6 +37,16 @@ test.afterEach(async () => {
 async function check(name: string, allow: readonly LayoutRule[] = []): Promise<void> {
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
+  // The title bar's own controls end at the right, past room for the caption buttons only, on
+  // every page and whatever the window's geometry says.
+  const barEnd = await page.evaluate(() => {
+    const person = document.querySelector('[data-testid="desktop.person"]');
+    const bar = document.querySelector('[data-testid="desktop.titlebar"]');
+    return person === null || bar === null
+      ? null
+      : bar.getBoundingClientRect().right - person.getBoundingClientRect().right;
+  });
+  if (barEnd !== null) expect(barEnd, `${name}: title bar controls at the right`).toBeLessThan(200);
   await expectCleanLayout(
     page,
     {
@@ -198,14 +208,18 @@ for (const [width, height] of [
           await page.getByTestId('money.desk.count.counted').fill('0');
           await page.getByRole('button', { name: 'Cek hitungan', exact: true }).click();
           await expect(page.getByTestId('money.desk.count.recount')).toBeVisible();
-          await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+          // Counting again or saving are the footer; the ✕ leaves.
+          await expect(
+            page.getByTestId('money.desk.count').getByRole('button', { name: 'Kembali' }),
+          ).toHaveCount(0);
+          await page.getByTestId('money.desk.count').getByRole('button', { name: 'Tutup' }).click();
           await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
           await page.getByTestId('money.desk.kas.count').click();
           await expect(page.getByTestId('money.desk.count.keptAt')).toContainText(
             'tidak dapat diubah',
           );
           await check(`kas-count-kept-${size}`);
-          await page.getByRole('button', { name: 'Kembali', exact: true }).click();
+          await page.getByTestId('money.desk.count').getByRole('button', { name: 'Tutup' }).click();
           await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
         }
       }
@@ -567,6 +581,8 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();
     await expect(page.getByTestId('pay.desk.person.former')).toBeVisible();
     await expect(page.getByTestId('pay.desk.person.setTerms')).toHaveCount(0);
+    // A leaver's kasbon is settled from the Kasbon section's title.
+    await expect(page.getByTestId('pay.desk.person.kasbon.repay')).toBeVisible();
     await check(`gaji-former-${size}`);
 
     // An owner reads their own pay in Gaji itself, so the person menu has no "Gaji saya".

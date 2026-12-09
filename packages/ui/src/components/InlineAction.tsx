@@ -5,7 +5,7 @@
  * of its own under its text with the rest of that line empty: on a phone that costs a whole row of
  * height for nothing (layout check `stranded-action`). Only when the action would take more than half
  * the row (a long label at a large font) does it go under the text, at the end, so the text keeps the
- * full width instead of a narrow column of short lines.
+ * full width instead of a narrow column of short lines (`besideMax` sets that share).
  */
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -17,6 +17,11 @@ export interface InlineActionProps {
   readonly children: ReactNode;
   /** A compact `Button` or a `TextButton`; null leaves the text the whole row. */
   readonly action: ReactNode;
+  /**
+   * The largest share of the row the action takes beside the text before it goes under it. A
+   * banner keeps its message the wider column (1/3); a row of facts allows more.
+   */
+  readonly besideMax?: number | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -33,12 +38,17 @@ const styles = StyleSheet.create({
 /** Past this share of the row, the action goes under the text instead of beside it. */
 const BESIDE_MAX = 0.55;
 
-export function InlineAction({ children, action, testID }: InlineActionProps): React.JSX.Element {
+export function InlineAction({
+  children,
+  action,
+  besideMax = BESIDE_MAX,
+  testID,
+}: InlineActionProps): React.JSX.Element {
   const [rowWidth, setRowWidth] = useState(0);
   const [actionWidth, setActionWidth] = useState(0);
   const none = action === null || action === undefined;
   // The action's own width is the same beside or under the text, so the choice never flips back.
-  const under = !none && rowWidth > 0 && actionWidth > rowWidth * BESIDE_MAX;
+  const under = !none && rowWidth > 0 && actionWidth > rowWidth * besideMax;
   return (
     <View
       style={under ? styles.stacked : styles.row}

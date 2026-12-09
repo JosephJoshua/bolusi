@@ -460,6 +460,11 @@ export interface HistoryLine {
    * instead.
    */
   readonly details: readonly string[];
+  /**
+   * How far a count was off, in words ("Kurang Rp 198.000"), for whoever sees that figure: a line
+   * of its own in warning colour, danger when money is short. Null when it was exact or not shown.
+   */
+  readonly difference: { readonly text: string; readonly tone: 'danger' | 'warning' } | null;
   /** A count counted again: the figure first checked, labelled, for a line of its own. */
   readonly firstCount: string | null;
   /** Signed for the drawer's moves and refunds, as the amount reads. */
@@ -582,13 +587,21 @@ export function historyLine(
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
           : reasonText(entry.reason),
-      // How far the count was off what the drawer should have held, for whoever sees that figure.
-      entry.countDifference === undefined ? null : differenceText(entry.countDifference),
+      // A count that came out exact says so among its facts; one that was off has its own line.
+      entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
       // Saved from a form Tanya AI filled: the person saved it, the AI drafted it.
       entry.aiDrafted ? tm('money.history.fromAi') : null,
     ].filter((part): part is string => part !== null && part !== ''),
-    // A blind count counted again keeps the figure first checked, for the owner.
+    // How far the count was off what the drawer should have held, for whoever sees that figure.
+    difference:
+      entry.countDifference === undefined || entry.countDifference === 0
+        ? null
+        : {
+            text: differenceText(entry.countDifference),
+            tone: entry.countDifference < 0 ? 'danger' : 'warning',
+          },
+    // A blind count counted again keeps the figure first checked, for whoever reads Riwayat.
     firstCount: firstCountLine(entry.firstCounted),
     amount: formatMoney(signed),
     signed,

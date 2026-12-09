@@ -507,6 +507,7 @@ describe('history', () => {
     expect(line).toEqual({
       label: 'money.opType.paymentReceived',
       details: ['B7B-0001', 'QRIS BCA'],
+      difference: null,
       firstCount: null,
       amount: formatMoney(150_000),
       signed: 150_000,
@@ -863,11 +864,23 @@ describe('the blind count', () => {
     const blind = historyRecords([final], false)[0]!;
     expect('countDifference' in blind).toBe(false);
     const line = historyLine(final, [], [], C);
-    expect(line.details).toContain(`Kurang ${formatMoney(198_000)}`);
+    // The owner reads how far off it was on a line of its own, in danger colour, beside the first
+    // figure checked; the facts line does not carry it.
+    expect(line.difference).toEqual({ text: `Kurang ${formatMoney(198_000)}`, tone: 'danger' });
+    expect(line.details).not.toContain(`Kurang ${formatMoney(198_000)}`);
     expect(line.firstCount).toBe(joinFactsWhole([`Hitungan pertama ${formatMoney(0)}`]));
+    // Over reads in warning colour; exact stays among the facts.
+    expect(historyLine({ ...final, countDifference: 3_000 }, [], [], C).difference).toEqual({
+      text: `Lebih ${formatMoney(3_000)}`,
+      tone: 'warning',
+    });
+    const exact = historyLine({ ...final, countDifference: 0 }, [], [], C);
+    expect(exact.difference).toBeNull();
+    expect(exact.details).toContain('Pas');
     // A count is a figure read off the drawer: drawn plain, never as money in.
     expect(line.neutral).toBe(true);
-    expect(historyLine(blind, [], [], C).details).not.toContain(`Kurang ${formatMoney(198_000)}`);
+    expect(historyLine(blind, [], [], C).difference).toBeNull();
+    expect(historyLine(blind, [], [], C).firstCount).toBe(line.firstCount);
   });
 
   test('a count that is off needs a reason once its difference shows, a right one does not', () => {

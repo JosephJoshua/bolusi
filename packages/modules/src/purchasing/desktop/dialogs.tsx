@@ -37,6 +37,7 @@ import {
   draftChanged,
   draftOf,
   receiptChoiceLabel,
+  receiptItemsLine,
   receiveHint,
   receiveLines,
   removeLine,
@@ -574,7 +575,8 @@ export function VoidReceiptDialog({
   return (
     <TaskDialog
       title={tp('purchasing.receiptVoid.title')}
-      description={form.reference}
+      // Choosing among deliveries, each names its time and items in its row: the order alone here.
+      description={receipts.length > 1 ? order.orderNumber : form.reference}
       runner={runner}
       dirty={reason.trim() !== ''}
       discard={discardCopy()}
@@ -592,13 +594,19 @@ export function VoidReceiptDialog({
                 : 'purchasing.bill.voidReasonFirst',
             )
       }
-      size="sm"
+      // Wide enough that each delivery's items and the consequence keep one line each, so the
+      // choice, the consequence and the reason fit at 1024 x 520 without scrolling.
+      size={receipts.length > 1 ? 'md' : 'sm'}
       testId={testId}
     >
       {receipts.length > 1 ? (
         <ChoiceList
           label={tp('purchasing.receiptVoid.which')}
-          options={receipts.map((row) => ({ value: row.id, label: receiptChoiceLabel(row) }))}
+          options={receipts.map((row) => ({
+            value: row.id,
+            label: receiptChoiceLabel(row),
+            detail: receiptItemsLine(row),
+          }))}
           value={chosenId}
           onChange={setChosenId}
           testId={`${testId}.choice`}
@@ -607,7 +615,7 @@ export function VoidReceiptDialog({
       ) : null}
       {receipt === null ? null : (
         <>
-          <p className="text-body text-text">{form.summary}</p>
+          {receipts.length > 1 ? null : <p className="text-body text-text">{form.summary}</p>}
           <p className="text-body text-text-muted">{form.consequence}</p>
         </>
       )}

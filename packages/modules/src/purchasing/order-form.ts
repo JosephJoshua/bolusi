@@ -353,6 +353,13 @@ export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
  * A delivery as the choice of which to void names it, when more than one can be: when it came and
  * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
  */
+/** What a delivery brought, as a choice of it names it under its time: "LCD Redmi Note 10 × 2". */
+export function receiptItemsLine(receipt: Pick<ReceiptRow, 'lines'>): string {
+  return receipt.lines
+    .map((line) => tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }))
+    .join(', ');
+}
+
 export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines'>): string {
   return tp('purchasing.receiptVoid.choice', {
     when: receiptWhen(receipt),

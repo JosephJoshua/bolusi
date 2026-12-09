@@ -97,6 +97,7 @@ test('the owner reads in Riwayat how far a count was off, the count read plain',
   await tap(page, 'money.count.primary');
   await tap(page, 'money.kas.history');
   const history = page.getByTestId('money.history');
-  await expect(history).toContainText('Kurang Rp');
+  // On a line of its own, not among the grey facts.
+  await expect(history.locator('[data-testid$=".flag"]').first()).toHaveText(/^Kurang Rp/);
   await shoot(page, 'history-owner-difference');
 });

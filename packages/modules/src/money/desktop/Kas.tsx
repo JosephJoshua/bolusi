@@ -677,7 +677,7 @@ function History({
     document: (entry) => {
       const line = lineOf(entry);
       return {
-        text: [tm(line.label), ...line.details, entry.createdByName],
+        text: [tm(line.label), ...line.details, line.difference?.text ?? '', entry.createdByName],
         numbers: [String(entry.amount)],
         codes: [entry.documentLabel, entry.reference],
       };
@@ -744,6 +744,16 @@ function History({
                 <span className={line.voided ? 'text-body text-text-muted' : 'text-body text-text'}>
                   {tm(line.label)}
                 </span>
+                {/* How far a count was off, in bold words beside what the record is: the row keeps
+                    its height and the eye lands on it. */}
+                {line.difference === null ? null : (
+                  <span
+                    className={`whitespace-nowrap text-small font-semibold ${line.difference.tone === 'danger' ? 'text-danger' : 'text-warning'}`}
+                    data-testid={`${testId}.difference.${entry.id}`}
+                  >
+                    {line.difference.text}
+                  </span>
+                )}
                 {entry.receipt === null ? null : (
                   <Button
                     label={tm('money.history.receipt')}

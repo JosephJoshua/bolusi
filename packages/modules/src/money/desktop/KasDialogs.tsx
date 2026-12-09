@@ -104,7 +104,8 @@ export function CountCashDialog({
   return (
     <MoneyDialog
       title={tm('money.kas.count')}
-      description={tm(view.mayRecount ? 'money.count.recountHint' : 'money.count.hint')}
+      // A count taken up again shows its difference in the Selisih row; nothing above repeats it.
+      description={view.mayRecount ? undefined : tm('money.count.hint')}
       runner={runner}
       // A check saved at Cek is on record: leaving loses only what was typed after it.
       dirty={dirty}

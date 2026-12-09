@@ -9,6 +9,8 @@ import { Check } from 'lucide-react';
 export interface ChoiceOption<T extends string> {
   readonly value: T;
   readonly label: string;
+  /** A muted second line under the label: what the choice holds ("Baterai × 2"). */
+  readonly detail?: string | undefined;
 }
 
 export function ChoiceList<T extends string>({
@@ -83,7 +85,16 @@ export function ChoiceList<T extends string>({
               className="hidden text-on-primary group-data-[state=on]:block"
             />
           </span>
-          <span className="min-w-0 flex-1 break-words">{option.label}</span>
+          {option.detail === undefined ? (
+            <span className="min-w-0 flex-1 break-words">{option.label}</span>
+          ) : (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="break-words">{option.label}</span>
+              <span className="break-words text-small font-normal text-text-muted">
+                {option.detail}
+              </span>
+            </span>
+          )}
         </ToggleGroup.Item>
       ))}
     </ToggleGroup.Root>
