@@ -394,6 +394,12 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
+    await page.getByRole('tab', { name: 'Kontrol staf' }).click();
+    await page.getByTestId('desktop.reports.table.staff').waitFor();
+    await check(`reports-staff-${size}`);
+    await page.getByRole('tab', { name: 'Stok' }).click();
+    await page.getByTestId('desktop.reports.table.slowItems').waitFor();
+    await check(`reports-stock-${size}`);
     await page.getByRole('tab', { name: 'Uang' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);

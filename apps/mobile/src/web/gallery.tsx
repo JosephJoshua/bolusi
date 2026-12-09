@@ -1048,6 +1048,8 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['money', { report: 'money' }],
       ['sales', { report: 'sales' }],
       ['repairs', { report: 'repairs' }],
+      ['staff', { report: 'staff' }],
+      ['stock', { report: 'stock' }],
       ['offline', { offline: true }],
     ] as const
   ).map(([state, props]) => ({

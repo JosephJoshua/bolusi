@@ -1223,8 +1223,8 @@
     },
     "cancelFeeLow": {
       "title": "Cancellation fee lower",
-      "price": "repair price {amount}",
-      "storeFee": "store fee {amount}"
+      "price": "Repair price {amount}",
+      "storeFee": "Store fee {amount}"
     },
     "accessoryRemoved": {
       "title": "Accessories removed"
