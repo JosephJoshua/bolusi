@@ -189,15 +189,13 @@ for (const [width, height] of [
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
-        // So does a bank deposit above it: the counter is not an owner.
+        // A bank deposit above it asks nobody: Cocokkan mutasi checks it on the statement.
         await page.getByTestId('money.desk.kas.move').click();
         await page.getByTestId('money.desk.move.kind.deposit').click();
         await page.getByTestId('money.desk.move.reason').fill('Setor hasil minggu ini');
         await page.getByTestId('money.desk.move.amount').fill('1500000');
-        await expect(page.getByTestId('money.desk.move.askHint')).toContainText(
-          'Perlu persetujuan pemilik',
-        );
-        await check(`kas-deposit-ask-${size}`);
+        await expect(page.getByTestId('money.desk.move.askHint')).toHaveCount(0);
+        await check(`kas-deposit-no-ask-${size}`);
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
@@ -326,6 +324,15 @@ for (const [width, height] of [
     await page.locator('[data-testid^="repair.desk.attention.loweredCounts.row."]').first().click();
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await check(`perlu-dicek-stock-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Masuk Rusak: each part put into Rusak, with what was wrong, for the owner to check.
+    await page.getByRole('tab', { name: /Masuk Rusak/ }).click();
+    await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
+    await check(`perlu-dicek-rusak-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('Layar bergaris');
+    await check(`perlu-dicek-rusak-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): its Perlu dicek and Kas only, a banner with
     // the way back, and its requests answered in their dialog.
@@ -1089,6 +1096,27 @@ for (const [width, height] of [
     await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
     await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
     await check(`payment-checks-found-${size}`);
+    // A deposit not on the statement: the owner settles it as the depositor's kasbon or a loss.
+    await page
+      .getByRole('button', { name: /^Tidak ada di mutasi: Transfer BRI Rp.1\.500\.000/ })
+      .click();
+    const settle = page.locator('[data-testid^="money.desk.checks.settle."]').first();
+    await expect(settle).toBeEnabled();
+    await check(`payment-checks-deposit-missing-${size}`);
+    await settle.click();
+    const dialog = page.getByTestId('money.desk.checks.settleDialog');
+    await expect(dialog).toContainText('Siti Rahayu berutang');
+    await check(`payment-checks-settle-${size}`);
+    await page
+      .getByTestId('money.desk.checks.settleDialog.reason')
+      .fill('Uang tidak sampai di bank');
+    await dialog.getByRole('button', { name: 'Jadikan kasbon', exact: true }).last().click();
+    const confirm = page.getByTestId('money.desk.checks.settleDialog.confirm');
+    await expect(confirm).toContainText('Jadikan kasbon Siti Rahayu');
+    await check(`payment-checks-settle-confirm-${size}`);
+    await confirm.getByRole('button', { name: 'Jadikan kasbon', exact: true }).click();
+    await expect(page.getByText('Setoran dijadikan kasbon Siti Rahayu.')).toBeVisible();
+    await check(`payment-checks-settled-${size}`);
   });
 }
 
@@ -1242,5 +1270,16 @@ for (const [width, height] of [
     await expect(supplierRow).toHaveCount(0);
     await expect(page.getByText('Supplier diarsipkan.')).toBeVisible();
     await check(`supplier-archive-after-${size}`);
+
+    // Paid ahead to a supplier with no bill to take it: the owner takes that credit back as money.
+    await page.getByTestId('purchasing.desk.suppliers.row.sup-6').click();
+    await expect(page.getByTestId('purchasing.desk.supplierForm.credit')).toContainText('250.000');
+    await check(`supplier-credit-${size}`);
+    await page.getByTestId('purchasing.desk.supplierForm.refund').click();
+    const refund = page.getByTestId('purchasing.desk.refund');
+    await expect(refund).toBeVisible();
+    await check(`supplier-refund-${size}`);
+    await refund.getByRole('button', { name: /^Terima Rp/ }).click();
+    await expect(page.getByText('Uang dari supplier dicatat.')).toBeVisible();
   });
 }
