@@ -1174,31 +1174,32 @@ describe('owners tick non-cash payments off against the statement', () => {
     (await harness.moneyQuery('paymentChecks', {}, harness.storeOwnerId)).rows as MoneyEntryRow[];
 
   test('whoever took a payment does not tick it off themselves, unless they are an owner', async () => {
-    h = await openRepairHarness(523);
-    const document = await openTicket(h);
-    const transfer = (await h.money(
+    const harness = await openRepairHarness(523);
+    h = harness;
+    const document = await openTicket(harness);
+    const transfer = (await harness.money(
       'saveAccount',
       { kind: 'transfer', name: 'BCA 123' },
-      h.storeOwnerId,
+      harness.storeOwnerId,
     )) as { accountId: string };
     const take = async (userId: string) =>
       (
-        (await h.money(
+        (await harness.money(
           'receivePayments',
           { document, payments: [{ account: `account:${transfer.accountId}`, amount: 10_000 }] },
           userId,
         )) as { entryIds: string[] }
       ).entryIds[0]!;
-    const managers = await take(h.managerId);
+    const managers = await take(harness.managerId);
     // A Manajer an owner gave Cocokkan mutasi, judged as the server judges their push.
     const check = (userId: string) =>
       ({
         id: '01920000-0000-7000-8000-00000000c4ec',
-        tenantId: h.tenantId,
-        storeId: h.storeId,
-        deviceId: h.deviceId,
+        tenantId: harness.tenantId,
+        storeId: harness.storeId,
+        deviceId: harness.deviceId,
         userId,
-        timestamp: h.now(),
+        timestamp: harness.now(),
         type: 'money.payment_checked',
         entityType: 'money_entry',
         entityId: managers,
@@ -1210,16 +1211,26 @@ describe('owners tick non-cash payments off against the statement', () => {
         Promise.resolve(permissionId === 'money.check_payments'),
     };
     await expectRefused(
-      h.checkRule(check(h.managerId), undefined, givenChecks),
+      harness.checkRule(check(harness.managerId), undefined, givenChecks),
       'PERMISSION_DENIED',
       'ownEntry',
     );
-    await expect(h.checkRule(check(h.cashierId), undefined, givenChecks)).resolves.toBeUndefined();
+    await expect(
+      harness.checkRule(check(harness.cashierId), undefined, givenChecks),
+    ).resolves.toBeUndefined();
     // Someone else checks it.
-    await h.money('checkPayment', { entryId: managers, outcome: 'matched' }, h.storeOwnerId);
+    await harness.money(
+      'checkPayment',
+      { entryId: managers, outcome: 'matched' },
+      harness.storeOwnerId,
+    );
     // An owner's own claim is theirs to check.
-    const owners = await take(h.storeOwnerId);
-    await h.money('checkPayment', { entryId: owners, outcome: 'matched' }, h.storeOwnerId);
+    const owners = await take(harness.storeOwnerId);
+    await harness.money(
+      'checkPayment',
+      { entryId: owners, outcome: 'matched' },
+      harness.storeOwnerId,
+    );
   });
 
   test('a transfer waits on the list until an owner finds it; a missing one stays flagged', async () => {

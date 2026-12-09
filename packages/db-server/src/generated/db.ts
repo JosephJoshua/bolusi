@@ -485,18 +485,18 @@ export interface Media {
   type: string;
 }
 
-export interface MediaReads {
-  mediaId: string;
-  opType: string;
-  tenantId: string;
-}
-
 export interface MediaChunks {
   bytes: Buffer;
   byteSize: number;
   chunkIndex: number;
   mediaId: string;
   receivedAt: Int8;
+  tenantId: string;
+}
+
+export interface MediaReads {
+  mediaId: string;
+  opType: string;
   tenantId: string;
 }
 
