@@ -186,6 +186,19 @@ fails a build, a boot or a test rather than waiting for review:
   `qctx.hasPermission` before selecting it, as for any gated field. Each projection table must be read with one permission, so a record with
   fields for different readers is split into separate op types and tables, one per
   reader (part costs live apart from stock moves; `projectionTableReads` throws otherwise).
+- A person who works at several stores can visit another one from any device (2026-12-09):
+  the signed-in pull sends `store`, and the server serves everything the person reads at
+  that store (`personalDeviceReadSet`) into the same in-memory store, which then holds
+  that store only. While visiting, the runtime acts as that store and writes only op
+  types declared `anyStore: true` (decisions: approvals, Perlu dicek checks, Cocokkan
+  mutasi, price-list keeps); anything else throws `HOME_STORE_ONLY`, since numbers,
+  drawers and printers belong to a store's own devices. The server takes an op whose
+  `storeId` is not the device's only of such a type and from a member of that store
+  (`user_stores`), judges its
+  permission and rules at that store (`actingStoreOf`), and on a shared device only with
+  the author's approval-PIN session. The device's own folds write `main` tables only and
+  skip these ops (`withSchema('main')`, `skipVisits`), so a visit never touches the
+  device's store. Media of another store is served only to such a visitor.
 - When a type's rule judges only newer versions, set `minPushVersion` on the type. The
   server refuses a new push below it as `SCHEMA_INVALID`; stored ops still fold at every version.
   Signed ops can't be upgraded, so raise a floor only once the app that signs the newer

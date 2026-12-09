@@ -3,9 +3,36 @@
 // server sends a device the types its read set covers, and the device drops what it may no longer
 // read. Both sides answer "which types" from the same registry through these helpers.
 import type { OperationRegistry } from '../module/registry.js';
+import { PLATFORM_ENTITY } from '../platform/constants.js';
 
 /** The op-type facts read scoping needs: every type and the permission needed to see it. */
 export type ReadScopeRegistry = Pick<OperationRegistry, 'types' | 'readPermissionFor'>;
+
+/** What a store visit's scoping needs besides: each type's record kind. */
+export type VisitScopeRegistry = ReadScopeRegistry & Pick<OperationRegistry, 'entityTypeFor'>;
+
+/**
+ * Op types every device of a store reads (no read permission) that record the store's business
+ * rather than a device's own sign-ins and settings: the conflicts the server found there. A store
+ * visit holds them with the rest of what the person reads there.
+ */
+export function storeRecordTypes(registry: VisitScopeRegistry): readonly string[] {
+  return registry
+    .types()
+    .filter(
+      (type) =>
+        registry.readPermissionFor(type) === null &&
+        registry.entityTypeFor(type) === PLATFORM_ENTITY.conflict,
+    );
+}
+
+/** The op types a store visit with these reads holds: theirs there, and the store's records. */
+export function visitTypes(
+  registry: VisitScopeRegistry,
+  reads: Iterable<string>,
+): readonly string[] {
+  return [...typesReadWith(registry, reads), ...storeRecordTypes(registry)];
+}
 
 /** Every read permission some op type names, sorted: the vocabulary a read set is drawn from. */
 export function readPermissionsOf(registry: ReadScopeRegistry): readonly string[] {

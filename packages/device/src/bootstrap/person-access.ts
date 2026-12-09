@@ -49,14 +49,23 @@ export interface PersonAccessDeps {
   /** Whether the person has changes here not yet pushed; reads the outbox unless a test passes one. */
   readonly unpushed?: (userId: string) => Promise<boolean>;
   /** Opens the store; core's `PersonStore.open` unless a test passes another. */
-  readonly openStore?: (reads: readonly string[]) => Promise<PersonStoreLike>;
+  readonly openStore?: (
+    reads: readonly string[],
+    visitStoreId: string | null,
+  ) => Promise<PersonStoreLike>;
 }
 
 /** The parts of core's `PersonStore` this controller drives. */
 export type PersonStoreLike = Pick<
   PersonStore<never>,
-  'reads' | 'tables' | 'pull' | 'applyAppended' | 'refuse' | 'close'
+  'reads' | 'tables' | 'pull' | 'applyAppended' | 'refuse' | 'close' | 'visitStoreId'
 >;
+
+/**
+ * What opening a store visit came to. `offline`: the server could not be reached. `failed`: they
+ * do not work there, nobody is signed in, or their session could not be opened (sign in again).
+ */
+export type VisitOpening = 'opened' | 'offline' | 'failed';
 
 export interface PersonAccess {
   /** The person legs, bound once the sync client exists (it knows the server and device token). */
@@ -94,8 +103,23 @@ export interface PersonAccess {
   beforeDeviceGrows(added: readonly string[]): Promise<void>;
   /** Fold one of this device's own new changes into the person's store (inside the append). */
   applyAppended(op: SignedOperation): Promise<void>;
+  /**
+   * Open a store visit (owner decision 2026-12-09): the signed-in person reads `storeId`, another
+   * store they work at, live from the server, in place of the device's own store, and makes the
+   * decisions that live there (a runtime acting in that store, device runtime.ts). Online only;
+   * it ends when they leave it, sign out, switch or lock.
+   */
+  visit(storeId: string): Promise<VisitOpening>;
+  /** Back to the device's own store: the visit's data is dropped. */
+  leaveVisit(): Promise<void>;
+  /** The store being visited, or null; `ready` once its data has come down. */
+  visiting(): { readonly storeId: string; readonly ready: boolean } | null;
+  /** Fold a store visit's own decision into the visit (inside the append). */
+  applyVisit(op: SignedOperation): Promise<void>;
   /** A change the server refused: take it back out of the person's store too. */
-  refuse(op: Pick<SignedOperation, 'id' | 'type' | 'entityType' | 'entityId'>): Promise<void>;
+  refuse(
+    op: Pick<SignedOperation, 'id' | 'type' | 'entityType' | 'entityId' | 'storeId'>,
+  ): Promise<void>;
   /**
    * A person session for `userId`, the signed-in person, which the server opened after checking their
    * PIN itself: what a shared device sends to act as them on an online call (server
@@ -164,6 +188,10 @@ interface Person {
   complete: boolean;
   /** Reads to open the store with again, after it closed for the device's own pull. */
   reopen: readonly string[] | null;
+  /** The store they are visiting (the store is that visit's), or null. */
+  visiting: string | null;
+  /** Their extra at the device's own store, to open again when the visit ends. */
+  homeReads: readonly string[] | null;
   status: PersonAccessStatus;
 }
 
@@ -260,12 +288,18 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     deviceHolds: (read: string) => deps.deviceReads.holdsRead(read),
   };
 
-  /** Open a store for `reads`, unless the person left meanwhile, in which case it is dropped. */
+  /**
+   * Open a store for `reads` (their visit's, while visiting), unless the person left or moved on
+   * meanwhile, in which case it is dropped.
+   */
   const openStore = async (target: Person, reads: readonly string[]): Promise<void> => {
+    const visit = target.visiting;
     const store = await (
-      deps.openStore ?? ((wanted) => PersonStore.open<never>(storeDeps, wanted))
-    )(reads);
-    if (person !== target) {
+      deps.openStore ??
+      ((wanted, visitStoreId) =>
+        PersonStore.open<never>(storeDeps, wanted, visitStoreId === null ? {} : { visitStoreId }))
+    )(reads, visit);
+    if (person !== target || target.visiting !== visit) {
       await store.close();
       return;
     }
@@ -278,6 +312,8 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     target.store = null;
     target.complete = false;
     target.reopen = null;
+    target.visiting = null;
+    target.homeReads = null;
     target.token = null;
     target.pin = null;
     await store?.close();
@@ -436,6 +472,8 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         store: null,
         complete: false,
         reopen: null,
+        visiting: null,
+        homeReads: null,
         status: 'waiting',
       };
       retryAt = 0;
@@ -568,8 +606,10 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     readHere(permissionId) {
-      if (deps.deviceReads.holdsRead(permissionId)) return true;
       const store = person?.complete === true ? person.store : null;
+      // A visit's reads are all from the store visited: what the device holds is its own store's.
+      if (person?.visiting != null) return store?.reads.includes(permissionId) ?? false;
+      if (deps.deviceReads.holdsRead(permissionId)) return true;
       return store?.reads.includes(permissionId) ?? false;
     },
 
@@ -608,6 +648,14 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
 
     async beforeDeviceGrows(added) {
       const target = person;
+      if (target !== null && target.visiting !== null) {
+        // The device's folds name its own tables (core createProjectionEngine), so a visit's stay
+        // open; only the extra to open again afterwards loses what the device now holds.
+        if (target.homeReads !== null) {
+          target.homeReads = target.homeReads.filter((read) => !added.includes(read));
+        }
+        return;
+      }
       const store = target?.store ?? null;
       const touched = store?.reads.some((read) => added.includes(read)) ?? false;
       // No store, or one still opening: tables left by a batch that rolled back may still shadow
@@ -630,7 +678,83 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     async applyAppended(op) {
+      // The device's own store's changes: never into a visit's store.
+      if (person?.visiting != null) return;
       await person?.store?.applyAppended(op);
+    },
+
+    async applyVisit(op) {
+      const target = person;
+      if (target === null || target.visiting === null || op.storeId !== target.visiting) {
+        throw new Error('a store visit appended outside its visit');
+      }
+      await target.store?.applyAppended(op);
+    },
+
+    async visit(storeId) {
+      const target = person;
+      const port = transport;
+      if (target === null || port === null) return 'failed';
+      if (target.visiting === storeId) return 'opened';
+      const token = await access.sessionFor(target.userId);
+      if (token === null) return person === target && target.pin !== null ? 'offline' : 'failed';
+      // What they read there, from the first page of the visit's pull; the store pulls the rest.
+      let reads: readonly string[];
+      try {
+        const first = await port.pull(token, {
+          cursor: 0,
+          limit: 1,
+          devicesDirectoryVersion: 0,
+          person: true,
+          store: storeId,
+        });
+        reads = first.readSet ?? [];
+      } catch (error) {
+        if (error instanceof TypeError) return 'offline';
+        if (error instanceof SyncTransportError && error.status === null) return 'offline';
+        return 'failed';
+      }
+      if (person !== target || reads.length === 0) return 'failed';
+      const prior = target.store;
+      // The extra they read at the device's own store opens again when the visit ends.
+      if (target.visiting === null) {
+        target.homeReads = prior?.reads ?? target.reopen ?? target.homeReads;
+      }
+      target.store = null;
+      target.complete = false;
+      target.reopen = null;
+      target.visiting = storeId;
+      await prior?.close();
+      if (person !== target || target.visiting !== storeId) return 'failed';
+      await openStore(target, reads);
+      setStatus(target, 'open');
+      notify();
+      void access.sync();
+      return 'opened';
+    },
+
+    async leaveVisit() {
+      const target = person;
+      if (target === null || target.visiting === null) return;
+      const store = target.store;
+      target.visiting = null;
+      target.store = null;
+      target.complete = false;
+      target.reopen =
+        target.homeReads !== null && target.homeReads.length > 0 ? target.homeReads : null;
+      target.homeReads = null;
+      await store?.close();
+      notify();
+      void access.sync();
+    },
+
+    visiting() {
+      const target = person;
+      if (target === null || target.visiting === null) return null;
+      return {
+        storeId: target.visiting,
+        ready: target.complete && target.store !== null,
+      };
     },
 
     async refuse(op) {

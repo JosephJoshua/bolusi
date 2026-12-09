@@ -12,7 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { isVideoMime, PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
-import { personOfSession } from '../auth/person-sessions.js';
+import { personOfSession, worksAt } from '../auth/person-sessions.js';
 import { requireDevice } from '../auth/principal.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv, DevicePrincipal } from '../env.js';
@@ -27,7 +27,7 @@ import {
 import { MEDIA_CHUNK_RATE_PER_MINUTE, resolveMediaStorageDir } from '../media/config.js';
 import { renderMediaError } from '../media/errors.js';
 import { mayReadMedia } from '../media/reads.js';
-import { deviceReadSet, personExtraReadSet } from '../sync/read-set.js';
+import { deviceReadSet, personalDeviceReadSet, personExtraReadSet } from '../sync/read-set.js';
 import { sweepAbandonedUploads } from '../media/sweep.js';
 import {
   MEDIA_CHUNK_SIZE,
@@ -174,6 +174,22 @@ export function createMediaRouter(deps: ServerDeps) {
       ...held,
       ...(await personExtraReadSet(db, device.tenantId, readDevice, person, deps.readScope)),
     ];
+  };
+
+  /**
+   * What the person signed in reads in another store they work at, for a photo of a store they are
+   * visiting (a store visit's pull, sync/pull.ts). Nothing without their session or membership.
+   */
+  const visitorReadSet = async (
+    db: Parameters<Parameters<typeof withTenant>[1]>[0],
+    device: DevicePrincipal,
+    token: string | undefined,
+    storeId: string,
+  ): Promise<readonly string[]> => {
+    if (token === undefined) return [];
+    const person = await personOfSession(db, { token, device, now: deps.now() });
+    if (person === null || !(await worksAt(db, person, storeId))) return [];
+    return personalDeviceReadSet(db, device.tenantId, person, storeId, deps.readScope);
   };
 
   /** Server-authoritative received chunk indexes, ascending (api/03-media §3.3). */
@@ -553,8 +569,13 @@ export function createMediaRouter(deps: ServerDeps) {
           if (media === undefined || media.status !== 'complete' || media.storageKey === null) {
             return null;
           }
-          if (media.storeId !== null && media.storeId !== device.storeId) return null;
-          const readSet = await readerReadSet(db, device, c.req.header(PERSON_SESSION_HEADER));
+          const token = c.req.header(PERSON_SESSION_HEADER);
+          // Another store's photo only for a person visiting it, as they read it there.
+          const visiting = media.storeId !== null && media.storeId !== device.storeId;
+          const readSet = visiting
+            ? await visitorReadSet(db, device, token, media.storeId as string)
+            : await readerReadSet(db, device, token);
+          if (visiting && readSet.length === 0) return null;
           if (!(await mayReadMedia(db, deps.readScope, media, { ...device, readSet }))) {
             return null;
           }

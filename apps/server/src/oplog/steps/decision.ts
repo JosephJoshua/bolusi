@@ -8,7 +8,8 @@
 // device stores (auth/approval-pins.ts). A sign-in session proves no decision.
 //
 // Structural, for every module: the declared permission and the rule context's two grant checks are
-// the only ways an op uses a power, and both pass through here. A personal phone is exempt: the
+// the only ways an op uses a power, and both pass through here. So does any op a shared device writes
+// into another store (a store visit, pipeline step 7). A personal phone is exempt: the
 // scope step already takes only its own person's ops from it, and that person approves there.
 import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';

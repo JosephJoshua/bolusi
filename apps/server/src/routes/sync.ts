@@ -25,6 +25,7 @@ import {
   mintPersonSession,
   personOfSession,
   usableOnDevice,
+  worksAt,
 } from '../auth/person-sessions.js';
 import {
   approvalPinMatches,
@@ -141,9 +142,25 @@ export function createSyncRouter(deps: ServerDeps) {
           if (person === null) throw new ApiError('PERSON_SESSION_INVALID');
           personUserId = person;
         }
+        // A store visit reads another store the person works at; never the device's own (its pull
+        // already holds it) and never one they do not work at.
+        const visit = request.store;
+        if (visit !== undefined) {
+          const member =
+            personUserId !== undefined &&
+            visit !== device.storeId &&
+            (await deps.forTenant(device.tenantId, (db) => worksAt(db, personUserId, visit)));
+          if (!member) throw new ApiError('PERMISSION_DENIED');
+        }
         const body: PullResponse = await runPull(
           { forTenant: deps.forTenant, now: deps.now, readScope: deps.readScope },
-          personUserId === undefined ? identity : { ...identity, personUserId },
+          personUserId === undefined
+            ? identity
+            : {
+                ...identity,
+                personUserId,
+                ...(visit === undefined ? {} : { visitStoreId: visit }),
+              },
           request,
         );
         return c.json(body);
