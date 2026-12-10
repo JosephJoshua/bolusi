@@ -6,7 +6,9 @@ import { Camera, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
-import { MAX_UNIT_COST } from '../../inventory/constants.js';
+import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../../inventory/constants.js';
+import { PartDialog } from '../../inventory/desktop/dialogs.js';
+import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
@@ -74,6 +76,9 @@ export function OrderDialog({
   const start = order === undefined ? (filled ?? EMPTY_ORDER) : draftOf(order);
   const [draft, setDraft] = useState<OrderDraft>(start);
   const [addingSupplier, setAddingSupplier] = useState(false);
+  // A part searched for and not on the list yet: added to it here, then to the order.
+  const [addingPart, setAddingPart] = useState<string | null>(null);
+  const addsParts = useInventoryRuntime().hasPermission(INVENTORY_PERMISSION.manageItems);
   const [reloadNonce, setReloadNonce] = useState(0);
   const testId = 'purchasing.desk.form';
   const suppliers = usePurchasingQuery(
@@ -143,6 +148,7 @@ export function OrderDialog({
             label={tp('purchasing.form.addPart')}
             picked={new Set(draft.lines.map((line) => line.itemId))}
             onPick={(item) => setDraft(addLine(draft, item))}
+            onAddNew={addsParts ? setAddingPart : undefined}
             testId={`${testId}.part`}
           />
           {draft.lines.length === 0 ? (
@@ -196,6 +202,16 @@ export function OrderDialog({
           }}
         />
       ) : null}
+      {addingPart === null ? null : (
+        <PartDialog
+          name={addingPart}
+          onClose={() => setAddingPart(null)}
+          onDone={(itemId, name) => {
+            setAddingPart(null);
+            setDraft((now) => addLine(now, { id: itemId, name }));
+          }}
+        />
+      )}
     </>
   );
 }

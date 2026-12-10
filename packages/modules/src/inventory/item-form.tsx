@@ -119,6 +119,7 @@ export function useItemForm({
   part,
   optionOf = null,
   categoryId: startCategory = null,
+  name: startName = '',
 }: {
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
@@ -126,13 +127,20 @@ export function useItemForm({
   readonly optionOf?: ItemDetailRow | null | undefined;
   /** For a new item: the category the list was showing, so it starts there. */
   readonly categoryId?: string | null | undefined;
+  /** For a new item: the name searched for and not found, typed in already. */
+  readonly name?: string | undefined;
 }): ItemForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const adding = part === undefined;
   const canCount = adding && runtime.hasPermission(INVENTORY_PERMISSION.count);
   const [draft, setDraft] = useState<ItemDraft>(() => {
-    if (optionOf === null) return draftOf(part, startCategory);
+    if (optionOf === null) {
+      const start = draftOf(part, startCategory);
+      return part === undefined && startName.trim() !== ''
+        ? { ...start, name: startName.trim(), nameAuto: false }
+        : start;
+    }
     const field = optionOf.category === null ? null : stockedField(optionOf.category);
     const values = withoutField(optionOf.values, field?.id);
     return { ...draftOf(optionOf, null), values, name: '', code: '', barcode: '', nameAuto: true };

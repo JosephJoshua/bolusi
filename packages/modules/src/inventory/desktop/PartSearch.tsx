@@ -21,6 +21,7 @@ export function PartSearch({
   label,
   onPick,
   withRusak = false,
+  onAddNew,
   testId,
 }: {
   /** Parts already picked, marked so a second click reads as "one more". */
@@ -30,6 +31,8 @@ export function PartSearch({
   readonly onPick: (item: ItemRow) => void;
   /** Also shows the pieces kept in Rusak, for tasks that can take them (a supplier return). */
   readonly withRusak?: boolean | undefined;
+  /** Offers to add what was searched for as a new item, for whoever may add one. */
+  readonly onAddNew?: ((name: string) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const inventory = useInventoryRuntime();
@@ -131,6 +134,22 @@ export function PartSearch({
               )
             }
           </QueryPanel>
+          {onAddNew === undefined ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                onAddNew(typed);
+                setText('');
+              }}
+              className="flex w-full cursor-pointer items-center gap-3 border-t border-border px-3 py-2 text-left text-body font-semibold text-primary hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+              data-testid={`${testId}.addNew`}
+            >
+              <Plus size={16} aria-hidden className="shrink-0" />
+              <span className="min-w-0 flex-1 break-words">
+                {ti('inventory.pick.addNew', { name: typed })}
+              </span>
+            </button>
+          )}
         </div>
       )}
     </div>

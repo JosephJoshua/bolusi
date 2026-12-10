@@ -53,6 +53,43 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
   await shoot(page, '02-placed');
 });
 
+test('an owner adds a part that is not on the list yet, from the order itself', async ({
+  page,
+}) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.new');
+  await tap(page, 'purchasing.form.supplier.open');
+  await tap(page, 'purchasing.supplierPick.sup-2');
+  await tap(page, 'purchasing.form.addPart');
+  await page
+    .getByTestId('purchasing.pick.search')
+    .locator('input')
+    .fill('Flexible volume Oppo A78');
+  await expect(page.getByTestId('purchasing.pick.addNew')).toContainText(
+    'Tambah barang baru “Flexible volume Oppo A78”',
+  );
+  // Once the search settles, the closest parts list above the offer.
+  await expect(page.locator('[data-testid^="purchasing.pick.choice."]').first()).toContainText(
+    /Oppo|volume/i,
+  );
+  await page.getByTestId('purchasing.pick.addNew').scrollIntoViewIfNeeded();
+  await shoot(page, '01b-pick-add-new');
+  await tap(page, 'purchasing.pick.addNew');
+  // The name searched for is typed in already; saved, the new item is on the order.
+  await expect(page.getByTestId('purchasing.newPart.name').locator('input')).toHaveValue(
+    'Flexible volume Oppo A78',
+  );
+  await expect(page.getByTestId('purchasing.newPart.another')).toHaveCount(0);
+  await shoot(page, '01c-new-part');
+  await tap(page, 'purchasing.newPart.primary');
+  await expect(
+    page
+      .locator('[data-testid^="purchasing.form.line."]')
+      .filter({ hasText: 'Flexible volume Oppo A78' }),
+  ).not.toHaveCount(0);
+  await shoot(page, '01d-form-with-new-part');
+});
+
 test('receiving what came moves the order on and says the stock grew', async ({ page }) => {
   await openBuying(page);
   await rowWith(page, 'Diterima sebagian').click();
