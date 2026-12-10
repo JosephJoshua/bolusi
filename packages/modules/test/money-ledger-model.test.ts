@@ -490,3 +490,36 @@ test('an adjustment folded before its count still corrects the drawer that was c
     ['cash_over_short', -20_000],
   ]);
 });
+
+test('a cash short is booked on the day of its count, however late it is settled or folded', async () => {
+  const a = await openRepairHarness(7_103);
+  open.push(a);
+  await a.money('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' }, a.ownerId);
+  const { entryId: countId } = (await a.money('countCash', { counted: 95_000 }, a.ownerId)) as {
+    entryId: string;
+  };
+  a.advance(3 * 86_400_000);
+  await a.money('adjustCash', { amount: -5_000, countId, reason: 'Kurang' }, a.ownerId);
+  const ops = await a.ownOps();
+  const count = ops.find((op) => op.type === 'money.cash_counted')!;
+  const adjust = ops.find((op) => op.type === 'money.cash_adjusted')!;
+  expect(adjust.timestamp - count.timestamp).toBeGreaterThanOrEqual(3 * 86_400_000);
+  expect(adjust.payload).toMatchObject({ countedAt: count.timestamp });
+
+  // Folded before its count, on another phone, it stands on the same day.
+  const b = await openRepairHarness(7_104, {
+    tenantId: a.tenantId,
+    storeId: a.storeId,
+    users: [a.cashierId, a.technicianId, a.technician2Id, a.zeroUserId, a.ownerId, a.storeOwnerId],
+  });
+  open.push(b);
+  let arrival = 1;
+  for (const op of [adjust, ...ops.filter((op) => op !== adjust)])
+    await b.deliverPulled(op, arrival++);
+  for (const db of [a.db, b.db]) {
+    const lines = await sql<{ at: number }>`
+      SELECT at FROM money_lines WHERE account = 'cash_over_short'
+    `.execute(db);
+    expect(lines.rows.map((row) => Number(row.at))).toStrictEqual([count.timestamp]);
+  }
+});

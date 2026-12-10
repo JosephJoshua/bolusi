@@ -517,16 +517,19 @@ export const countDrawerQuery = {
   handler: async (
     input: { readonly countId: string },
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly drawer: string }>> => {
+  ): Promise<QueryPage<{ readonly drawer: string; readonly countedAt: number }>> => {
     const row = await qctx.db
       .selectFrom('moneyEntries')
-      .select('drawer')
+      .select(['drawer', 'createdAt'])
       .where('id', '=', input.countId)
       .where('storeId', '=', storeOf(qctx))
       .where('kind', '=', 'cash_counted')
       .executeTakeFirst();
     return {
-      rows: row === undefined ? [] : [{ drawer: row.drawer ?? CASH_ACCOUNT }],
+      rows:
+        row === undefined
+          ? []
+          : [{ drawer: row.drawer ?? CASH_ACCOUNT, countedAt: Number(row.createdAt) }],
       nextCursor: null,
     };
   },

@@ -1153,6 +1153,8 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   when paid. Parts with no buy price yet are counted apart. Tutup bulan waits for bookkeeping.
   Someone who reads buy prices but not Gaji sees pay inside Biaya toko, in Laba rugi, Arus kas
   and Untuk akuntan alike, and cannot open payouts on their own (Joseph 2026-12-10).
+  Cash found short or over at a count is booked on the count's day, however late the owner
+  settles it (Joseph 2026-12-10).
 - A servisan is late once it has been in the store unfinished for more than the store's
   days (a store setting, 3 by default); those waiting for a part are counted apart.
   The owner sets it under Batas waktu; the board lists late work under Terlambat (for
