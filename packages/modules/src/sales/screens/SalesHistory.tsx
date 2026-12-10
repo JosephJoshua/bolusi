@@ -316,7 +316,6 @@ function SaleDetailStep({
                 label={tsales('sales.cancel.action')}
                 tone="danger"
                 onPress={() => onCancelling(true)}
-                edge="start"
                 testID={`${testID}.cancelOpen`}
               />
             </View>
@@ -417,7 +416,8 @@ const styles = StyleSheet.create({
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   banner: { marginBottom: space.md },
-  cancelOpen: { marginTop: space.lg, alignItems: 'flex-start' },
+  // Apart from the receipt and its money, as a transfer's cancel is.
+  cancelOpen: { marginTop: space['2xl'], alignItems: 'center' },
   cancelled: {
     marginTop: space.md,
     padding: space.md,
