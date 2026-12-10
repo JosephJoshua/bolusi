@@ -204,7 +204,8 @@
       "category": "Kategori harga",
       "repairs": "Servisan",
       "purchases": "Pembelian",
-      "lastAt": "Terakhir datang"
+      "lastAt": "Terakhir datang",
+      "bonOwed": "Bon belum lunas"
     },
     "since": "Sejak {date}",
     "category": "Kategori harga",
@@ -237,7 +238,11 @@
     "edit": "Ubah nama atau nomor",
     "editTitle": "Nama dan nomor HP",
     "editSaved": "Data pelanggan diubah.",
-    "phoneKept": "Nomor HP wajib diisi."
+    "phoneKept": "Nomor HP wajib diisi.",
+    "owes": "Bon belum lunas",
+    "owesNone": "Tidak ada",
+    "owesOver": "{amount}, melebihi batas",
+    "owesShort": "Bon {amount}"
   },
   "receipt": {
     "bon": "Bon",
@@ -247,6 +252,7 @@
     "customer": "Pelanggan",
     "total": "Total",
     "change": "Kembalian",
+    "refund": "Dikembalikan",
     "lineDetail": "{qty} x {price}",
     "thanks": "Terima kasih.",
     "messageTitle": "Struk {number} dari {store}",

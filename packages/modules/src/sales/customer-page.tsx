@@ -1,6 +1,6 @@
 // Pelanggan, the same on the phone and the PC (owner decision 2026-12-09): the store's customers,
 // searched by name or number, and one customer's page with their servisan, what they bought, the
-// price category they buy at and their bon limit. Each app only draws it.
+// price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
 import { formatDate, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
@@ -50,7 +50,7 @@ export function categoryLabel(
   return row === undefined || row.isUmum ? null : categoryName(row);
 }
 
-export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt';
+export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'bonOwed';
 
 /** Searched by name or number; a number matches by its digits too ("0812 3" finds 0812-3...). */
 export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>, CustomerColumn> {
@@ -70,6 +70,8 @@ export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>
           return row.purchases;
         case 'lastAt':
           return row.lastAt;
+        case 'bonOwed':
+          return row.bonOwed;
       }
     },
   };
@@ -85,16 +87,34 @@ export function customerVisits(row: Pick<CustomerListRow, 'repairs' | 'purchases
   ]);
 }
 
-/** The number and the category a row shows under the name. */
+/** The number, the category and any bon still owed, as a row shows them under the name. */
 export function customerDetails(
-  row: Pick<CustomerListRow, 'phone' | 'categoryId'>,
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'bonOwed'>,
   categories: readonly PriceCategoryRow[],
 ): string {
   const category = categoryLabel(categories, row.categoryId);
   return joinFactsWhole([
     ...(row.phone === null ? [] : [formatPhone(row.phone)]),
     ...(category === null ? [] : [category]),
+    ...(row.bonOwed > 0
+      ? [tsales('sales.customerList.owesShort', { amount: formatMoney(row.bonOwed) })]
+      : []),
   ]);
+}
+
+/** What they still owe on bon here: "Rp 150.000", past their limit said so; "Tidak ada" at none. */
+export function bonOwedText(row: Pick<CustomerListRow, 'bonOwed' | 'bonLimit'>): {
+  readonly text: string;
+  readonly over: boolean;
+} {
+  if (row.bonOwed === 0) return { text: tsales('sales.customerList.owesNone'), over: false };
+  const over = row.bonOwed > row.bonLimit;
+  return {
+    text: over
+      ? tsales('sales.customerList.owesOver', { amount: formatMoney(row.bonOwed) })
+      : formatMoney(row.bonOwed),
+    over,
+  };
 }
 
 /** "Unduh Excel" of the list: what an owner keeps of their customers. */
@@ -126,6 +146,7 @@ export function customerSheet(
         value: (row) => row.purchases,
       },
       { kind: 'date', header: tsales('sales.customerList.col.lastAt'), value: (row) => row.lastAt },
+      { kind: 'rp', header: tsales('sales.customerList.col.bonOwed'), value: (row) => row.bonOwed },
     ],
   };
 }

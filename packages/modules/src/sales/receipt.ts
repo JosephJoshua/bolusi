@@ -45,6 +45,26 @@ export function receiptChange(sale: Pick<ReceiptSale, 'payments'>): number {
   );
 }
 
+/**
+ * Paid beyond the total and given back from Kas: a QR paid twice (one cancelled but still paid)
+ * leaves more paid than the cart, and the store hands the extra back.
+ */
+export function receiptRefund(sale: Pick<ReceiptSale, 'payments' | 'total' | 'bon'>): number {
+  const paid = sale.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  return Math.max(0, paid + sale.bon - sale.total);
+}
+
+/** "Kembalian", "Bon" and "Dikembalikan" after the payments, each only when there is some. */
+function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
+  const change = receiptChange(sale);
+  const refund = receiptRefund(sale);
+  return [
+    ...(change > 0 ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }] : []),
+    ...(sale.bon > 0 ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }] : []),
+    ...(refund > 0 ? [{ label: tsales('sales.receipt.refund'), amount: formatMoney(refund) }] : []),
+  ];
+}
+
 function lineDetail(line: ReceiptSale['lines'][number]): string {
   return tsales('sales.receipt.lineDetail', { qty: line.qty, price: formatMoney(line.unitPrice) });
 }
@@ -59,7 +79,6 @@ function discountRows(sale: ReceiptSale): { label: string; amount: string }[] {
 }
 
 export function receiptDocument(sale: ReceiptSale, header: PrintHeader): ReceiptDocument {
-  const change = receiptChange(sale);
   return {
     jobName: tsales('sales.receipt.jobName', { number: sale.saleNumber }),
     header,
@@ -85,12 +104,7 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
         label: payment.method,
         amount: formatMoney(payment.tendered ?? payment.amount),
       })),
-      ...(change > 0
-        ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }]
-        : []),
-      ...(sale.bon > 0
-        ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }]
-        : []),
+      ...backRows(sale),
     ],
     footer: [tsales('sales.receipt.thanks')],
   };
@@ -98,7 +112,6 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
 
 /** The receipt as a WhatsApp message to the customer. */
 export function receiptMessage(sale: ReceiptSale, storeName: string): string {
-  const change = receiptChange(sale);
   return [
     ...(sale.customerName === null
       ? []
@@ -119,8 +132,7 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
     ...sale.payments.map(
       (payment) => `${payment.method}: ${formatMoney(payment.tendered ?? payment.amount)}`,
     ),
-    ...(change > 0 ? [`${tsales('sales.receipt.change')}: ${formatMoney(change)}`] : []),
-    ...(sale.bon > 0 ? [`${tsales('sales.receipt.bon')}: ${formatMoney(sale.bon)}`] : []),
+    ...backRows(sale).map((row) => `${row.label}: ${row.amount}`),
     '',
     tsales('sales.receipt.thanks'),
   ].join('\n');

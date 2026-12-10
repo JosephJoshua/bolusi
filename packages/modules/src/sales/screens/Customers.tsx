@@ -45,6 +45,7 @@ import { categoryName, usePriceCategories } from '../category-settings.js';
 import { MAX_BON_LIMIT } from '../constants.js';
 import {
   bonLimitText,
+  bonOwedText,
   categoryBonOption,
   categoryBonText,
   categoryLabel,
@@ -440,6 +441,12 @@ function CustomerBody({
           action={canSetBon ? change(onBon, 'bon') : undefined}
           wide
           testID={`${testID}.bon`}
+        />
+        <Fact
+          label={tsales('sales.customerList.owes')}
+          value={bonOwedText(row).text}
+          wide
+          testID={`${testID}.owes`}
         />
       </FactGrid>
       <PastRepairs

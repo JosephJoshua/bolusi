@@ -408,6 +408,8 @@ for (const [width, height] of [
     await check(`pelanggan-bon-${size}`);
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.bon')).toContainText('750.000');
+    // What they still owe on bon sits under their limit.
+    await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText('Tidak ada');
     await check(`pelanggan-owner-${size}`);
     await page.getByTestId('sales.desk.customers.pane.edit').click();
     await page.getByTestId('sales.desk.customers.edit.name').fill('Yakobus Mandowen Rumbiak');
@@ -416,6 +418,16 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.customers.pane')).toContainText(
       'Yakobus Mandowen Rumbiak',
     );
+    // A demo reseller owes Rp 350.000 on bon; a limit set below it shows in the list and pane.
+    await page.getByTestId('sales.desk.customers.search').fill('elias');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.customers.pane.bon.change').click();
+    await page.getByTestId('sales.desk.customers.bon.amount').fill('300000');
+    await page.getByTestId('sales.desk.customers.bon.submit').click();
+    await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText(
+      'Rp\u00a0350.000, melebihi batas',
+    );
+    await check(`pelanggan-over-${size}`);
     // Laporan beside Beranda: each store beside the period before, then money by method and age.
     await page.getByTestId('nav.reports').click();
     await page.getByTestId('desktop.reports.table.stores').waitFor();
