@@ -476,7 +476,7 @@ export function OrderPane({
             title={tp(draft ? 'purchasing.cancel.draftTitle' : 'purchasing.cancel.title')}
             message={tp(draft ? 'purchasing.discard.message' : 'purchasing.cancel.message')}
             confirmLabel={tp(draft ? 'purchasing.action.deleteDraft' : 'purchasing.action.cancel')}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             closeLabel={t('core.action.close')}
             destructive
             onConfirm={() => cancel(row)}

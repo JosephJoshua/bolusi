@@ -5,6 +5,7 @@
  * their name, and its kind never changes once payments may have gone through it. The store's cash
  * drawers are listed first: an owner adds one and sets which roles use it (drawer-settings.tsx).
  */
+import { t } from '@bolusi/i18n';
 import { useDoneNote } from '../../screen-kit/index.js';
 import {
   ConfirmSheet,
@@ -331,7 +332,7 @@ export function PaymentMethodForm({
             title={tm('money.qris.disconnectTitle')}
             message={tm('money.qris.disconnectMessage')}
             confirmLabel={tm('money.qris.disconnect')}
-            cancelLabel={tm('money.qris.cancel')}
+            cancelLabel={t('core.action.back')}
             onConfirm={() => {
               setAskDisconnect(false);
               void xendit.disconnect();

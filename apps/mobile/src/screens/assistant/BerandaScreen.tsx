@@ -164,7 +164,7 @@ export function BerandaScreen({
               charts.remove(removing.id);
               setRemoving(null);
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setRemoving(null)}
             testID="beranda-remove-confirm"
           />

@@ -210,7 +210,7 @@ describe('Belanja on the PC', () => {
     expect(within(confirm).getByText(/Riwayat pesanan tetap tersimpan\./)).toBeTruthy();
 
     // Kept: nothing is archived and the supplier is still open to change.
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Batal' }));
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Kembali' }));
     await waitFor(() =>
       expect(screen.queryByTestId('purchasing.desk.supplierForm.archiveConfirm')).toBeNull(),
     );

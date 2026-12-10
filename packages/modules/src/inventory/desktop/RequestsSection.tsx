@@ -505,7 +505,7 @@ function RequestPane({
               store: storeName(stores, row.fromStoreId),
             })}
             confirmLabel={ti('inventory.request.action.withdraw')}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             closeLabel={t('core.action.close')}
             destructive
             onConfirm={() => {

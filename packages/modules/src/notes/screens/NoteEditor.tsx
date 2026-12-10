@@ -410,7 +410,7 @@ function EditorForm({
           <ConfirmSheet
             // Reuses the app's established "abandon this flow" idiom (EnrollmentScreen) — the notes
             // catalog carries no dedicated discard-confirm copy (flagged for the next i18n pass).
-            title={t('core.action.cancel')}
+            title={t('core.action.back')}
             confirmLabel={t('core.action.confirm')}
             onConfirm={() => {
               setDiscardPrompt(false);

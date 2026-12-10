@@ -149,7 +149,7 @@ export function DevicesPanel({
         title={confirming === null ? '' : t('auth.devices.blockTitle', { name: confirming.name })}
         message={confirming === null ? '' : blockConsequence(confirming)}
         confirmLabel={t('auth.devices.blockConfirm')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

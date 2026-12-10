@@ -170,7 +170,7 @@ export function PartDetail({
             message={ti('inventory.archive.message')}
             confirmLabel={ti('inventory.action.archive')}
             onConfirm={() => setArchived(part, true)}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setConfirmArchive(false)}
             testID={`${testID}.archiveConfirm`}
           />

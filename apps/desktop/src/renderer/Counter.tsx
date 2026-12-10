@@ -1119,7 +1119,7 @@ function CounterPages({
         title={tn('repair.warrantyClaim.replaceTitle')}
         message={tn('repair.warrantyClaim.replaceMessage')}
         confirmLabel={tn('repair.warrantyClaim.replaceConfirm')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

@@ -189,7 +189,7 @@ export function SupplierForm({
               setConfirmArchive(false);
               save(true);
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setConfirmArchive(false)}
             testID={`${testID}.archiveSheet`}
           />

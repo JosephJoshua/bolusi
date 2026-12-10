@@ -340,7 +340,7 @@ export function StaffPinScreen({
               message={t('auth.pin.unlock.confirm')}
               confirmLabel={t('auth.pin.staff.unlock')}
               onConfirm={() => dispatchUnlock({ kind: 'confirm' })}
-              cancelLabel={t('core.action.cancel')}
+              cancelLabel={t('core.action.back')}
               onCancel={() => dispatchUnlock({ kind: 'cancel' })}
               testID="staff-pin-unlock-confirm"
             />

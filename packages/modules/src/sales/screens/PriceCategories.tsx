@@ -208,7 +208,7 @@ function CategoryStep({
               setRemoving(false);
               edit.remove(onDone);
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setRemoving(false)}
             testID={`${testID}.removeConfirm`}
           />

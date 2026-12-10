@@ -1,7 +1,6 @@
 {
   "action": {
     "save": "Simpan",
-    "cancel": "Batal",
     "retry": "Coba lagi",
     "delete": "Hapus",
     "confirm": "Ya, lanjutkan",
