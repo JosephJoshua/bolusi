@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 
 import { measureRows, paidAheadToGudangs, standingBills } from '../ai/catalog.js';
 import { heldParts } from '../ai/profit.js';
+import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
 
@@ -21,7 +22,7 @@ export interface Standing {
 
 async function ledgerAt(db: TenantDb, ids: readonly string[], at: number) {
   const rows = await db
-    .selectFrom('moneyLines')
+    .selectFrom(ledgerLines(db))
     .select([
       sql<string>`CASE WHEN account = ${CASH_ACCOUNT} OR account LIKE 'account:%' THEN 'money' ELSE account END`.as(
         'kind',
