@@ -2,6 +2,7 @@
  * The repair settings reached from Settings: the intake lists (`intakeOptions` route), the
  * cancellation fees (`cancelFees`), when a phone left in the store is flagged (`uncollectedDays`),
  * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
+ * its Bluetooth receipt printer (`receiptPrinter`),
  * and the main owner's search words (`searchWords`). Like `RepairHome` it binds the runtime provider and publishes the
  * surface's back/leave to the shell, so hardware back and a header tap go through the screen's
  * discard confirm instead of dropping edits.
@@ -15,6 +16,7 @@ import {
   UncollectedDaysScreen,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
+import { ReceiptPrinterScreen } from '@bolusi/modules/sales/screens';
 import { SearchWordsScreen } from '@bolusi/modules/search-words/screens';
 import type { ReactNode } from 'react';
 
@@ -27,6 +29,7 @@ export type RepairSettingsPage =
   | 'uncollectedDays'
   | 'printSettings'
   | 'printPaper'
+  | 'receiptPrinter'
   | 'searchWords';
 
 export interface RepairSettingsRouteProps {
@@ -79,6 +82,8 @@ export function RepairSettingsRoute({
         />
       ) : page === 'printPaper' ? (
         <PaperScreen chrome={{ syncChip, avatar: null }} onClose={onClose} />
+      ) : page === 'receiptPrinter' ? (
+        <ReceiptPrinterScreen chrome={{ syncChip, avatar: null }} onClose={onClose} />
       ) : (
         <PrintSettingsScreen
           chrome={{ syncChip, avatar: null }}

@@ -314,7 +314,19 @@
     "greeting": "Halo {name},",
     "openSettings": "Buka pengaturan",
     "subtotal": "Subtotal",
-    "discount": "Diskon"
+    "discount": "Diskon",
+    "bluetoothHint": "Struk penjualan dari HP ini langsung dicetak di printer Bluetooth yang dipilih. Jika belum ada printer yang dipilih, struk dicetak lewat dialog cetak HP.",
+    "bluetoothNone": "HP ini mencetak struk lewat dialog cetak.",
+    "bluetoothNearby": "Printer Bluetooth",
+    "bluetoothSearch": "Cari lagi",
+    "bluetoothSearching": "Mencari printer…",
+    "bluetoothEmpty": "Tidak ada printer Bluetooth di dekat HP ini. Nyalakan printer, lalu cari lagi.",
+    "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan Bolusi memakainya, lalu cari lagi.",
+    "bluetoothAway": "Tidak terjangkau saat ini",
+    "bluetoothDialog": "Pilih printer untuk mencetak contoh.",
+    "printerSummary": "Printer Bluetooth untuk struk penjualan",
+    "sampleSent": "Contoh struk terkirim ke printer.",
+    "testPrintShort": "Cetak contoh"
   },
   "bon": {
     "title": "Bon",
@@ -377,7 +389,8 @@
     "asked": "Permintaan diskon terkirim.",
     "approvalTitle": "Penjualan {total}",
     "approvalAfter": "Pelanggan membayar {amount}.",
-    "cancelTitle": "Penjualan {total} dibatalkan"
+    "cancelTitle": "Penjualan {total} dibatalkan",
+    "cancelTitleOf": "Penjualan {number} dibatalkan"
   },
   "cancel": {
     "title": "Batalkan penjualan",
@@ -418,7 +431,9 @@
     "approvalTitle": "Retur {count} barang",
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",
-    "none": "Semua barang penjualan ini sudah diretur."
+    "none": "Semua barang penjualan ini sudah diretur.",
+    "approvalTitleOf": "Retur {count} barang dari {number}",
+    "byAsked": "Diminta {asker}, disetujui {name}"
   },
   "warranty": {
     "title": "Garansi",

@@ -45,6 +45,8 @@ export const SHELL_ROUTES = [
   'uncollectedDays',
   'printSettings',
   'printPaper',
+  // "Printer struk": this phone's Bluetooth receipt printer and roll, from Settings.
+  'receiptPrinter',
   'paymentMethods',
   'moneyCategories',
   // "Peralatan dan pinjaman": the owners' equipment, loans and starting balances, from Settings.
@@ -209,6 +211,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'uncollectedDays') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'printSettings') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'printPaper') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'receiptPrinter') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'paymentMethods') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyBooks') return { kind: 'shellRoute', route: 'settings' };

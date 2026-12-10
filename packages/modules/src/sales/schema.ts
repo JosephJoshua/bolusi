@@ -5,6 +5,7 @@
 // A customer's category and bon limit are kept as history, one row per change, so who moved a
 // customer to Grosir and when stays on record.
 
+import type { ApprovalRequestsTable } from '../approvals/schema.js';
 import type { InventoryCategoriesTable, InventoryItemsTable } from '../inventory/schema.js';
 import type { RepairCustomersTable, RepairTicketsTable } from '../repair/schema.js';
 
@@ -239,4 +240,9 @@ export interface SalesDatabase {
   repairCustomers: RepairCustomersTable;
   /** Read only: how often each customer brought a phone in (Pelanggan). */
   repairTickets: RepairTicketsTable;
+  /**
+   * Read only: who asked for a return an approver took (approvals owns them). An approved return
+   * has its request's id.
+   */
+  approvalRequests: ApprovalRequestsTable;
 }

@@ -7,7 +7,12 @@ import { z } from 'zod';
 
 import { zUuidV7 } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
+import {
+  approvalKind,
+  type ApprovalKinds,
+  type ApprovalScope,
+  type ApprovalSubject,
+} from '../approvals/kinds.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import {
   cancelSaleHandler,
@@ -21,7 +26,7 @@ import {
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
-import { returnAmount } from './returns.js';
+import { returnAmount, saleSubjectOf } from './returns.js';
 import { returnedFrom } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -88,6 +93,7 @@ export const salesApprovalKinds: ApprovalKinds = {
       (await standingSale(db, scope, input.saleId))?.total ?? null,
     basis: async (db, scope, input) =>
       (await standingSale(db, scope, input.saleId)) === null ? null : `${input.saleId}|standing`,
+    subject: (db, scope, input) => saleSubject(db, scope, input.saleId, []),
   }),
   /**
    * "Retur barang" asked by the counter: approving takes the pieces back, as the approver, an owner
@@ -108,6 +114,7 @@ export const salesApprovalKinds: ApprovalKinds = {
       const found = await returnable(db, scope, input);
       return found === null ? null : `${input.saleId}|${String(found.returnedBefore)}`;
     },
+    subject: (db, scope, input) => saleSubject(db, scope, input.saleId, input.lines),
   }),
 };
 
@@ -146,6 +153,34 @@ async function returnable(
 }
 
 /** A sale of this store not cancelled yet, with its total; null once cancelled or unknown. */
+/**
+ * The sale a request is about by its number, with the asked-for pieces by name (none for a cancel,
+ * which takes the whole sale).
+ */
+async function saleSubject(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  saleId: string,
+  asked: readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[],
+): Promise<ApprovalSubject | null> {
+  const sales = db as unknown as Kysely<SalesDatabase>;
+  const sale = await sales
+    .selectFrom('salesSales')
+    .select('saleNumber')
+    .where('id', '=', saleId)
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .executeTakeFirst();
+  if (sale === undefined) return null;
+  const lines = await sales
+    .selectFrom('salesSaleLines')
+    .select(['itemId', 'name'])
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', scope.tenantId)
+    .execute();
+  return saleSubjectOf(sale.saleNumber, lines, asked);
+}
+
 async function standingSale(db: Kysely<never>, scope: ApprovalScope, saleId: string) {
   const row = await (db as unknown as Kysely<SalesDatabase>)
     .selectFrom('salesSales')

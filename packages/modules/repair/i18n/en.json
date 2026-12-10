@@ -673,7 +673,8 @@
       "noPrinter": "Choose a printer first.",
       "printerMissing": "Printer not found. Check its cable and power, or choose another printer.",
       "failed": "Couldn’t print. Check the printer, then try again.",
-      "stuck": "Couldn’t get the slip ready. Try again."
+      "stuck": "Couldn’t get the slip ready. Try again.",
+      "bluetoothOff": "Bluetooth is off or not allowed. Turn Bluetooth on and allow Bolusi to use it."
     },
     "paperCustom": "Other size",
     "paperSize": "{width} × {height} mm",

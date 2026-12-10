@@ -12,12 +12,19 @@ function decisionKey(permissionId: string): TranslationKey | null {
   return hasKey(key) ? (key as TranslationKey) : null;
 }
 
+function moduleOf(id: string): string {
+  return id.split('.')[0] ?? '';
+}
+
 export function decisionAboutText(about: DecisionAbout | null): string | null {
   if (about === null) return null;
   const action = translateOpType(about.opType);
   const key = about.permissionId === null ? null : decisionKey(about.permissionId);
   if (key === null) return t('auth.approval.ask.about', { action });
+  // A decision another module's permission covers (a sale's return checked against the refund
+  // limit) goes by its own op: "Barang diretur", not "Kembalikan uang".
+  const name = moduleOf(about.permissionId ?? '') === moduleOf(about.opType) ? t(key) : action;
   const decision =
-    about.amount === null || about.amount <= 0 ? t(key) : `${t(key)} ${formatMoney(about.amount)}`;
+    about.amount === null || about.amount <= 0 ? name : `${name} ${formatMoney(about.amount)}`;
   return t('auth.approval.ask.aboutDecision', { decision });
 }

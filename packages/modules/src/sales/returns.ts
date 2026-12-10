@@ -4,6 +4,7 @@
 // A sale's discount is shared over its pieces: each returned piece takes back its price less its
 // share. Worked out on everything returned so far, so several returns of one sale add up to its
 // total exactly once all of it is back, with no rupiah lost or gained to rounding.
+import type { ApprovalSubject } from '../approvals/kinds.js';
 
 export interface ReturnableLine {
   readonly itemId: string;
@@ -50,4 +51,20 @@ export function withinReturnDays(soldAt: number, at: number, days: number): bool
 /** The last moment of a warranty of `days` on a sale made at `soldAt`. */
 export function warrantyEnds(soldAt: number, days: number): number {
   return soldAt + days * DAY_MS;
+}
+
+/** A sale's number and the asked-for pieces by the names they sold under, for an approver. */
+export function saleSubjectOf(
+  saleNumber: string,
+  sold: readonly { readonly itemId: string; readonly name: string }[],
+  asked: readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[],
+): ApprovalSubject {
+  return {
+    label: saleNumber,
+    lines: asked.map((line) => ({
+      name: sold.find((one) => one.itemId === line.itemId)?.name ?? '',
+      qty: line.qty,
+      damaged: line.damaged === true,
+    })),
+  };
 }

@@ -1104,17 +1104,24 @@ checked by the server, and the whole sale works offline.
   and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
   permission and limit; the counter asks. Past 7 days only an owner takes it.
   An exchange is a return and then a new sale. A cancel after a
-  return takes back only what is left. Still to come: Bluetooth printing from a phone.
+  return takes back only what is left.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
-  (Bluetooth), plus a WhatsApp receipt link. No PPN.
+  (Bluetooth), plus a WhatsApp receipt link. No PPN. A phone's printer is picked once
+  in Pengaturan > Printer struk from the Bluetooth Low Energy printers nearby (BLE, so
+  iPhones work too: buy "dual mode" printers); until one is picked, receipts go
+  through the print dialog.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner
   allows later; warranty days are set per category, and an anonymous warranty is
   found by receipt number. A warranty claim swaps the same item: the new one leaves
-  stock, the faulty one goes to Rusak, no money moves.
+  stock, the faulty one goes to Rusak, no money moves. Owners set the days in
+  Pengaturan > Garansi; a sale keeps the days in force when it was made, so a
+  later change covers only later sales. Riwayat penjualan opens any sale by its
+  number. An approval for a return or cancel names the sale and its items, and the
+  return shows who asked and who approved.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
   device matches them with Bolusi's search and learns each buyer's words. The cart is

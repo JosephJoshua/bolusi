@@ -314,7 +314,19 @@
     "greeting": "Hello {name},",
     "openSettings": "Open settings",
     "subtotal": "Subtotal",
-    "discount": "Discount"
+    "discount": "Discount",
+    "bluetoothHint": "Sale receipts from this phone print straight on the Bluetooth printer picked here. If none is picked, they go through the phone’s print dialog.",
+    "bluetoothNone": "This phone prints receipts through the print dialog.",
+    "bluetoothNearby": "Bluetooth printers",
+    "bluetoothSearch": "Look again",
+    "bluetoothSearching": "Looking for printers…",
+    "bluetoothEmpty": "No Bluetooth printer near this phone. Turn the printer on, then look again.",
+    "bluetoothOff": "Bluetooth is off or not allowed. Turn Bluetooth on and allow Bolusi to use it, then look again.",
+    "bluetoothAway": "Out of reach right now",
+    "bluetoothDialog": "Pick a printer to print a sample.",
+    "printerSummary": "Bluetooth printer for sale receipts",
+    "sampleSent": "Sample receipt sent to the printer.",
+    "testPrintShort": "Print sample"
   },
   "bon": {
     "title": "Bon",
@@ -377,7 +389,8 @@
     "asked": "Discount request sent.",
     "approvalTitle": "Sale of {total}",
     "approvalAfter": "The customer pays {amount}.",
-    "cancelTitle": "Cancel a sale of {total}"
+    "cancelTitle": "Cancel a sale of {total}",
+    "cancelTitleOf": "Cancel sale {number}"
   },
   "cancel": {
     "title": "Cancel sale",
@@ -418,7 +431,9 @@
     "approvalTitle": "Return of {count} items",
     "badge": "Returned {amount}",
     "refundReason": "Goods returned",
-    "none": "Everything on this sale has been returned."
+    "none": "Everything on this sale has been returned.",
+    "approvalTitleOf": "Return of {count} items from {number}",
+    "byAsked": "Asked by {asker}, approved by {name}"
   },
   "warranty": {
     "title": "Warranty",

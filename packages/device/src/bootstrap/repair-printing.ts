@@ -10,9 +10,11 @@ import {
   zPaperSettings,
   type PaperSettings,
 } from '@bolusi/core';
-import type { RepairPrinting, SlipOutput } from '@bolusi/modules/repair/screens';
+import type { ReceiptOutput, RepairPrinting, SlipOutput } from '@bolusi/modules/repair/screens';
 import type { ThumbnailLoader } from '@bolusi/modules/screen-kit';
 import type { Kysely } from 'kysely';
+
+import { bluetoothReceipts, type BluetoothPort } from './bluetooth-receipts.js';
 
 /** Device-local: each phone remembers the paper it prints on. */
 export const PRINT_PAPER_META_KEY = 'print.paper';
@@ -33,6 +35,8 @@ export interface PrintPlatform {
   /** Write the page as a PDF named after the job and open the share sheet. */
   sharePdf(slip: SlipOutput): Promise<'done' | 'cancelled'>;
   readBase64(uri: string): Promise<string>;
+  /** The phone's Bluetooth receipt printers; absent where the build has no Bluetooth. */
+  readonly bluetooth?: BluetoothPort | undefined;
 }
 
 export function createRepairPrinting<DB>(deps: {
@@ -40,6 +44,13 @@ export function createRepairPrinting<DB>(deps: {
   readonly loadThumbnail: ThumbnailLoader;
   readonly platform: PrintPlatform;
 }): RepairPrinting {
+  // Through the print dialog, at the roll's width and about the receipt's length.
+  const dialog: ReceiptOutput['print'] = (job) =>
+    deps.platform.print({
+      html: job.html,
+      paper: { widthMm: job.widthMm, heightMm: Math.round(job.heightMm) },
+    });
+  const bluetooth = deps.platform.bluetooth;
   return {
     storeName: async () => (await readMeta(deps.db, STORE_NAME_META_KEY)) ?? '',
     async readPaper(): Promise<PaperSettings | null> {
@@ -55,15 +66,11 @@ export function createRepairPrinting<DB>(deps: {
     writePaper: (paper) => writeMeta(deps.db, PRINT_PAPER_META_KEY, JSON.stringify(paper)),
     output: (slip, how) =>
       how === 'print' ? deps.platform.print(slip) : deps.platform.sharePdf(slip),
-    // Through the print dialog, at the roll's width and about the receipt's length.
-    receipt: {
-      width: () => Promise.resolve(PHONE_RECEIPT_WIDTH),
-      print: (job) =>
-        deps.platform.print({
-          html: job.html,
-          paper: { widthMm: job.widthMm, heightMm: Math.round(job.heightMm) },
-        }),
-    },
+    // Straight to the Bluetooth printer picked in Settings; else through the dialog.
+    receipt:
+      bluetooth === undefined
+        ? { width: () => Promise.resolve(PHONE_RECEIPT_WIDTH), print: dialog }
+        : bluetoothReceipts({ db: deps.db, port: bluetooth, dialog }),
     async imageDataUri(ref) {
       const state = await deps.loadThumbnail(ref).catch(() => ({ kind: 'unavailable' }) as const);
       if (state.kind !== 'ready') return null;

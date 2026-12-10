@@ -60,7 +60,13 @@ export interface SlipOutput {
  * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job, or
  * the phone's print dialog or PDF never got ready (the system's print call hung).
  */
-export type PrinterProblemReason = 'noPrinter' | 'printerMissing' | 'failed' | 'stuck';
+export type PrinterProblemReason =
+  | 'noPrinter'
+  | 'printerMissing'
+  | 'failed'
+  | 'stuck'
+  /** A phone's Bluetooth is off, or Bolusi may not use it. */
+  | 'bluetoothOff';
 
 /** Thrown by `RepairPrinting.output` when the job did not reach the printer. */
 export class PrinterProblem extends Error {
@@ -109,9 +115,17 @@ export interface ReceiptOutput {
   width(): Promise<ReceiptWidth>;
   /** Rejects with `PrinterProblem` when the printer is the reason it did not print. */
   print(job: ReceiptJob): Promise<'done' | 'cancelled' | 'unconfirmed'>;
-  /** Present where receipts go straight to a printer picked in Settings. */
+  /**
+   * Present where receipts go straight to a printer picked in Settings: the PC's installed
+   * printers, or a phone's Bluetooth printer.
+   */
   readonly printers?:
     | {
+        /**
+         * The receipt printers this device can reach, when not its installed ones (a phone's
+         * Bluetooth printers nearby).
+         */
+        list?(): Promise<readonly DevicePrinter[]>;
         chosen(): Promise<string | null>;
         choose(name: string | null): Promise<void>;
         setWidth(width: ReceiptWidth): Promise<void>;

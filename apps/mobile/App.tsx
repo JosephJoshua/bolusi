@@ -1997,6 +1997,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
+                              // The phone's Bluetooth receipt printer, where the build has one.
+                              ...(props.repair?.printing?.receipt?.printers !== undefined
+                                ? [
+                                    {
+                                      icon: 'print' as const,
+                                      title: tsales('sales.receipt.printer'),
+                                      summary: tsales('sales.receipt.printerSummary'),
+                                      onOpen: () => setRoute('receiptPrinter'),
+                                      testID: 'settings-receipt-printer',
+                                    },
+                                  ]
+                                : []),
                             ],
                           },
                           {
@@ -2108,6 +2120,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       shellZone.route === 'uncollectedDays' ||
                       shellZone.route === 'printSettings' ||
                       shellZone.route === 'printPaper' ||
+                      shellZone.route === 'receiptPrinter' ||
                       shellZone.route === 'searchWords') &&
                     props.repair !== undefined
                   ) {
@@ -2883,6 +2896,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'stores',
   'printSettings',
   'printPaper',
+  'receiptPrinter',
   'paymentMethods',
   'moneyCategories',
   'moneyBooks',
