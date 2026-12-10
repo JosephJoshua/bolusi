@@ -240,6 +240,29 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         rows.sort((a, b) => b.lastAt - a.lastAt);
         return Promise.resolve({ rows, nextCursor: null });
       }
+      // Bon left on this preview's sales; paying it back in Kas is not followed here.
+      const bonOwedOf = (customerId: string): number =>
+        [...recorded.values()]
+          .filter((sale) => sale.customerId === customerId)
+          .reduce((sum, sale) => sum + sale.bon, 0);
+      if (name === 'customerTerms') {
+        const ids = input['customerIds'] as readonly string[];
+        return Promise.resolve({
+          rows: ids.map((customerId) => ({ ...termsOf(customerId), bonOwed: bonOwedOf(customerId) })),
+          nextCursor: null,
+        });
+      }
+      if (name === 'bonOverLimit') {
+        const owing = new Set(
+          [...recorded.values()].flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId])),
+        );
+        return Promise.resolve({
+          rows: [...owing]
+            .map((customerId) => ({ customerId, bonOwed: bonOwedOf(customerId), bonLimit: termsOf(customerId).bonLimit }))
+            .filter((row) => row.bonOwed > row.bonLimit),
+          nextCursor: null,
+        });
+      }
       if (name === 'customer') {
         const row = everyone().find((one) => one.id === input['customerId']);
         return Promise.resolve({
@@ -362,6 +385,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           total,
           discount: discountOf()?.amount ?? 0,
           discountReason: discountOf()?.reason ?? null,
+          bon: Number(input['bon'] ?? 0),
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',
           sellerName: deps.sellerName?.() ?? null,

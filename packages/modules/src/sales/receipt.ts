@@ -31,6 +31,8 @@ export interface ReceiptSale {
   readonly discount: number;
   /** Why, for the store's own record; the customer's receipt leaves it off. */
   readonly discountReason: string | null;
+  /** Left owing on bon; 0 when paid in full. */
+  readonly bon: number;
   readonly payments: readonly ReceiptPayment[];
 }
 
@@ -86,6 +88,9 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       ...(change > 0
         ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }]
         : []),
+      ...(sale.bon > 0
+        ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }]
+        : []),
     ],
     footer: [tsales('sales.receipt.thanks')],
   };
@@ -115,6 +120,7 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
       (payment) => `${payment.method}: ${formatMoney(payment.tendered ?? payment.amount)}`,
     ),
     ...(change > 0 ? [`${tsales('sales.receipt.change')}: ${formatMoney(change)}`] : []),
+    ...(sale.bon > 0 ? [`${tsales('sales.receipt.bon')}: ${formatMoney(sale.bon)}`] : []),
     '',
     tsales('sales.receipt.thanks'),
   ].join('\n');

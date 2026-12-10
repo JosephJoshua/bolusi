@@ -32,7 +32,9 @@
     "notPaid": "The sale is not paid in full.",
     "notOnSale": "The stock out does not match the sale.",
     "belowPaid": "The total is below what was already paid by QRIS.",
-    "discountOverLimit": "This discount is above your limit. Ask for approval first."
+    "discountOverLimit": "This discount is above your limit. Ask for approval first.",
+    "bonNeedsCustomer": "Bon is only for a named customer with a phone number.",
+    "bonOverLimit": "This bon is above the customer’s bon limit."
   },
   "category": {
     "umum": "Umum"
@@ -122,6 +124,7 @@
     "price": "Price"
   },
   "checkout": {
+    "changeLine": "Change {amount}",
     "title": "Payment",
     "items": "Items",
     "addMore": "Add items",
@@ -137,12 +140,16 @@
     "qtyOf": "Quantity of {name}"
   },
   "hint": {
+    "bonEmpty": "Enter the bon amount.",
+    "bonTooLarge": "Bon cannot be more than what is still due.",
+    "bonOverRoom": "Bon is above what is left of the customer’s bon limit.",
     "empty": "The cart is empty.",
     "loading": "Loading prices…",
     "noPrice": "An item has no price yet.",
     "pick": "Pick a payment method.",
     "payment": "Enter payments that add up to the total.",
     "ready": "Stock goes down and the money goes into Kas.",
+    "readyBon": "Stock goes down, money goes to Kas, and the rest is recorded as bon.",
     "paidTwice": "The QRIS paid more than the total. Give the extra back in Kas.",
     "showQr": "Show the QR for the customer to scan.",
     "qrOpen": "Waiting for the QR payment. Cancel the QR if the customer will not pay.",
@@ -159,6 +166,7 @@
     "summary": "{number} · {amount}",
     "change": "Change",
     "exact": "No change due",
+    "bon": "Bon of {amount} recorded for {name}.",
     "new": "New sale"
   },
   "customers": {
@@ -171,8 +179,8 @@
     "newTitle": "New customer",
     "name": "Name",
     "phone": "Phone number",
-    "phoneHint": "Optional. Reseller, Grosir and bon customers need a phone number.",
-    "phoneInvalid": "This phone number is not valid.",
+    "phoneHint": "Needed for Reseller, Grosir or bon customers.",
+    "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
     "save": "Save and pick"
   },
   "held": {
@@ -232,6 +240,7 @@
     "phoneKept": "The number can be changed but not removed."
   },
   "receipt": {
+    "bon": "Bon",
     "jobName": "Receipt {number}",
     "date": "Date",
     "seller": "Cashier",
@@ -261,11 +270,21 @@
     "sampleItem": "Sample item",
     "sampleMethod": "Cash",
     "noPrinter": "No receipt printer chosen yet.",
-    "number": "No.",
+    "number": "Receipt no.",
     "greeting": "Hello {name},",
     "openSettings": "Open settings",
     "subtotal": "Subtotal",
     "discount": "Discount"
+  },
+  "bon": {
+    "title": "Bon",
+    "toggle": "Leave the rest on bon",
+    "amount": "Bon amount",
+    "room": "Left {amount}",
+    "owed": "Unpaid {amount}",
+    "limit": "Bon limit {amount}",
+    "raise": "An owner can raise the bon limit on the customer’s page.",
+    "paidNow": "Paid now {amount}"
   },
   "history": {
     "short": "History",

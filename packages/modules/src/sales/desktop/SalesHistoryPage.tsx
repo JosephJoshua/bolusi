@@ -384,6 +384,15 @@ function SalePane({
                   </span>
                 </li>
               ) : null}
+              {sale.bon > 0 ? (
+                <li
+                  className="flex items-baseline justify-between py-1"
+                  data-testid={`${pane}.bon`}
+                >
+                  <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
+                  <span className="tabular text-body text-text">{formatMoney(sale.bon)}</span>
+                </li>
+              ) : null}
             </ul>
           </section>
           <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />

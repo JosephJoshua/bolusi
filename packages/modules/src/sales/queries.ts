@@ -7,6 +7,7 @@
 // - `itemPrices`: each asked-for item's price per category in this store. A store's own price
 //   stands over the business's list; an option of a product falls back to the product's prices; a
 //   category with neither buys at Umum's price.
+import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
@@ -15,7 +16,14 @@ import { zMsEpoch, zUuid } from '@bolusi/schemas';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
-import { MAX_SALE_LINES, SALE_NUMBER_PREFIX, SALES_PERMISSION } from './constants.js';
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import type { MoneyDatabase } from '../money/schema.js';
+import {
+  MAX_SALE_LINES,
+  SALE_NUMBER_PREFIX,
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+} from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -70,6 +78,8 @@ export interface CustomerTermsRow {
   readonly ownBonLimit: number | null;
   /** The limit in force: their own, else their category's. */
   readonly bonLimit: number;
+  /** What they still owe on bon at this store: their sales' open balances. */
+  readonly bonOwed: number;
 }
 
 export const customerTermsInput = z.object({ customerIds: z.array(zUuid).max(500) }).strict();
@@ -107,6 +117,7 @@ export async function customerTermsHandler(
     .execute()) {
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
+  const owed = await bonOwedOf(qctx, storeId, input.customerIds);
   const rows = input.customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
@@ -116,10 +127,80 @@ export async function customerTermsHandler(
       categoryId: category.id,
       ownBonLimit,
       bonLimit: ownBonLimit ?? category.bonLimit,
+      bonOwed: owed.get(customerId) ?? 0,
     };
   });
   return { rows, nextCursor: null };
 }
+
+/**
+ * What each customer still owes on their sales here: the receivable left on each sale's money
+ * document (bon not yet paid back from Kas). Read from the ledger, so a payment counts at once.
+ */
+async function bonOwedOf(
+  qctx: Qctx,
+  storeId: string,
+  customerIds: readonly string[] | null,
+): Promise<ReadonlyMap<string, number>> {
+  const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
+  let query = db
+    .selectFrom('moneyLines')
+    .innerJoin('salesSales', 'salesSales.id', 'moneyLines.documentId')
+    .select([
+      'salesSales.customerId as customerId',
+      sql<string | number>`COALESCE(SUM(money_lines.debit - money_lines.credit), 0)`.as('owed'),
+    ])
+    .where('moneyLines.storeId', '=', storeId)
+    .where('moneyLines.account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('moneyLines.documentKind', '=', SALES_DOCUMENT_KIND)
+    .where('salesSales.tenantId', '=', qctx.tenantId)
+    .where('salesSales.customerId', 'is not', null)
+    .groupBy('salesSales.customerId');
+  if (customerIds !== null) query = query.where('salesSales.customerId', 'in', [...customerIds]);
+  const rows = await query.execute();
+  return new Map(
+    rows
+      .filter((row) => row.customerId !== null)
+      .map((row) => [row.customerId!, Math.max(0, Number(row.owed))]),
+  );
+}
+
+// ── bonOverLimit (customers of this store owing more on bon than their limit) ───────────────────
+// A sale is refused only when its own bon passes the limit; several sales made offline, each within
+// it, can still add up past it. Counted here so an owner or Manajer sees them in Perlu dicek.
+
+export interface BonOverLimitRow {
+  readonly customerId: string;
+  readonly bonOwed: number;
+  readonly bonLimit: number;
+}
+
+export const bonOverLimitInput = z.object({}).strict();
+
+export async function bonOverLimitHandler(
+  _input: z.output<typeof bonOverLimitInput>,
+  qctx: Qctx,
+): Promise<QueryPage<BonOverLimitRow>> {
+  const owed = await bonOwedOf(qctx, qctx.storeId ?? '', null);
+  const owing = [...owed].filter(([, amount]) => amount > 0).map(([id]) => id);
+  const rows: BonOverLimitRow[] = [];
+  for (let at = 0; at < owing.length; at += 500) {
+    const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);
+    for (const row of page.rows) {
+      if (row.bonOwed > row.bonLimit) {
+        rows.push({ customerId: row.customerId, bonOwed: row.bonOwed, bonLimit: row.bonLimit });
+      }
+    }
+  }
+  return { rows, nextCursor: null };
+}
+
+export const bonOverLimitQuery = {
+  name: 'bonOverLimit',
+  permission: SALES_PERMISSION.setCustomerCategory,
+  input: bonOverLimitInput,
+  handler: bonOverLimitHandler,
+} as const;
 
 export const customerTermsQuery = {
   name: 'customerTerms',
@@ -327,6 +408,8 @@ export interface SaleRow {
   /** Taken off the lines; 0 without a discount. */
   readonly discount: number;
   readonly discountReason: string | null;
+  /** Left owing on bon when it was rung up; 0 when paid in full. */
+  readonly bon: number;
   readonly pieces: number;
   readonly soldBy: string;
   /** Null when this device does not know them. */
@@ -381,6 +464,7 @@ async function saleHandler(
         total: Number(sale.total),
         discount: Number(sale.discount),
         discountReason: sale.discountReason,
+        bon: Number(sale.bon),
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,
         soldAt: Number(sale.soldAt),

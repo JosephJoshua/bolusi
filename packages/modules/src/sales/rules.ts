@@ -75,6 +75,8 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notOnSale',
   'belowPaid',
   'discountOverLimit',
+  'bonNeedsCustomer',
+  'bonOverLimit',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -469,6 +471,8 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   }
   // An op from before discounts carries none at all.
   if (payload.discount != null) await requireDiscountAllowed(op, ctx, payload.discount.amount);
+  if (payload.bon > 0)
+    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon);
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -485,6 +489,63 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     }
   }
 };
+
+/**
+ * Bon is for a named customer with a phone number, up to their bon limit as it stood when the sale
+ * was made: their own limit, else their category's. What they already owe is not judged here: two
+ * phones may each sell within the limit offline, so a customer over it is counted on read and shown
+ * in Perlu dicek instead of refusing a sale whose goods have already gone.
+ */
+async function requireBonAllowed(
+  db: Db,
+  op: SignedOperation,
+  customerId: string | null,
+  categoryId: string,
+  bon: number,
+): Promise<void> {
+  if (customerId === null) {
+    throw refuse('bonNeedsCustomer', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'bon', issue: 'bon needs a named customer' },
+    });
+  }
+  requirePhone(await requireCustomer(db, { ...op, entityId: customerId }), 'bon');
+  const limit = await bonLimitAt(db, op, customerId, categoryId);
+  if (bon > limit) {
+    throw refuse('bonOverLimit', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'bon', issue: `at most ${String(limit)}` },
+    });
+  }
+}
+
+/** A customer's bon limit as it stood at the op: their own when set, else their category's. */
+async function bonLimitAt(
+  db: Db,
+  op: SignedOperation,
+  customerId: string,
+  categoryId: string,
+): Promise<number> {
+  const own = await db
+    .selectFrom('salesCustomerBonLimits')
+    .select('bonLimit')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('customerId', '=', customerId)
+    .where('setAt', '<=', op.timestamp)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (own !== undefined && own.bonLimit !== null) return Number(own.bonLimit);
+  const category = await db
+    .selectFrom('salesPriceCategories')
+    .select('bonLimit')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', categoryId)
+    .executeTakeFirst();
+  return Number(category?.bonLimit ?? 0);
+}
 
 /**
  * A discount is the seller's own within their price drop limit (owners have none), or an
@@ -516,12 +577,13 @@ interface SaleRow {
   readonly total: number;
   readonly soldBy: string;
   readonly settledAt: number | null;
+  readonly bon: number;
 }
 
 async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise<SaleRow> {
   const sale = await db
     .selectFrom('salesSales')
-    .select(['saleNumber', 'total', 'soldBy', 'settledAt'])
+    .select(['saleNumber', 'total', 'soldBy', 'settledAt', 'bon'])
     .where('id', '=', saleId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -532,6 +594,7 @@ async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise
       total: Number(sale.total),
       soldBy: sale.soldBy,
       settledAt: sale.settledAt === null ? null : Number(sale.settledAt),
+      bon: Number(sale.bon),
     };
   }
   throw refuse('saleNotFound', {
@@ -565,7 +628,8 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       details: { field: 'charge', issue: `expected ${String(sale.total)}` },
     });
   }
-  if ((await documentBalance(money, store, document)) > 0) {
+  // What was left on bon stays owing; anything more is not paid.
+  if ((await documentBalance(money, store, document)) > sale.bon) {
     throw refuse('notPaid', {
       code: 'VALIDATION_FAILED',
       details: { field: 'payments', issue: 'the sale is not paid in full' },
