@@ -87,6 +87,23 @@ test("this device's store opens its lists, another store only its Kas", () => {
   expect(every.cards.every((card) => card.store === null)).toBe(true);
 });
 
+test("at the Gudang, what the stores owe it opens nothing: it is no bill of the Gudang's", () => {
+  const every = demoOverview('today', null);
+  const sentani = overviewModel(every, 'today').stores.find((s) => s.name === 'Toko Sentani')!;
+  const res = demoOverview('today', sentani.id);
+  const gudangSide = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'gudang'
+        ? { ...card, current: { ...card.current, measure: 'inventory.owedToGudang' as const } }
+        : card,
+    ),
+  };
+  const card = overviewModel(gudangSide, 'today').cards.find((one) => one.id === 'gudang')!;
+  expect(card.place).toBeNull();
+  expect(card.openLabel).toBeNull();
+});
+
 test('Laba rugi reads as a result for the month, beside the whole of last month', () => {
   // Whatever the period, it counts the month: each store's result, signed in words.
   const every = overviewModel(demoOverview('today', null), 'today');

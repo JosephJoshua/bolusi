@@ -531,8 +531,30 @@ export interface PayAdvances {
   voidReason: string | null;
 }
 
+export interface PayBpjsSettings {
+  enabled: number;
+  id: string | null;
+  ratesJson: string;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface PayBpjsTerms {
+  id: string | null;
+  programmesJson: string;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  wage: number | null;
+}
+
 export interface PayPayouts {
   account: string;
+  bpjs: Generated<number>;
+  bpjsStore: Generated<number>;
   commission: number;
   createdAt: number;
   createdBy: string;
@@ -541,9 +563,12 @@ export interface PayPayouts {
   month: string;
   note: string | null;
   paid: number;
+  pph21: Generated<number>;
   repaymentId: string | null;
   salary: number;
   storeId: string;
+  taxGross: Generated<number>;
+  taxPension: Generated<number>;
   tenantId: string;
   userId: string;
   voidedAt: number | null;
@@ -583,6 +608,24 @@ export interface PayStoreSalesRates {
   setBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface PayTaxSettings {
+  enabled: number;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface PayTaxTerms {
+  id: string | null;
+  ptkp: string;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
 }
 
 export interface PayTerms {
@@ -1317,10 +1360,14 @@ export interface DB {
   operations: Operations;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;
+  payBpjsSettings: PayBpjsSettings;
+  payBpjsTerms: PayBpjsTerms;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;
+  payTaxSettings: PayTaxSettings;
+  payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;
   pendingPinVerifiers: PendingPinVerifiers;
   phoneModels: PhoneModels;

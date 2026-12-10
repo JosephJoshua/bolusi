@@ -20,6 +20,7 @@ import { sql } from 'kysely';
 import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
 import { staffReport } from './staff.js';
@@ -170,14 +171,14 @@ async function paymentsByMethod(
 }
 
 /** Days since a moment, at the end of a period: how old something owed is. */
-const AGES = [
+export const AGES = [
   { term: 'age.upTo30', upTo: 30 },
   { term: 'age.upTo60', upTo: 60 },
   { term: 'age.upTo90', upTo: 90 },
   { term: 'age.over90', upTo: Number.POSITIVE_INFINITY },
 ] as const;
 
-function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['term'] {
+export function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['term'] {
   const days = Math.max(0, Math.floor((atMs - sinceMs) / DAY_MS));
   return (AGES.find((age) => days <= age.upTo) ?? AGES[AGES.length - 1]!).term;
 }
@@ -186,15 +187,25 @@ function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['term'] {
  * What customers still owed at the end of the period (Bayar nanti), each servisan or sale apart:
  * what was charged to them less what they paid, aged from when it was first charged.
  */
-async function customersOwing(
+export async function customersOwing(
   db: TenantDb,
   storeIds: readonly string[],
   beforeMs: number,
-): Promise<{ readonly firstAt: number; readonly owed: number }[]> {
+): Promise<
+  {
+    readonly storeId: string;
+    /** The servisan or sale owed on, else the record that charged it. */
+    readonly key: string;
+    readonly firstAt: number;
+    readonly owed: number;
+  }[]
+> {
   if (storeIds.length === 0) return [];
   const rows = await db
     .selectFrom('moneyLines')
     .select([
+      'storeId',
+      sql<string>`COALESCE(document_id, entry_id)`.as('key'),
       sql<string>`MIN(CASE WHEN debit > 0 THEN at END)`.as('firstAt'),
       sql<string>`SUM(debit - credit)`.as('owed'),
     ])
@@ -204,7 +215,12 @@ async function customersOwing(
     .groupBy(['storeId', sql`COALESCE(document_id, entry_id)`])
     .having(sql<boolean>`SUM(debit - credit) > 0`)
     .execute();
-  return rows.map((row) => ({ firstAt: Number(row.firstAt), owed: Number(row.owed) }));
+  return rows.map((row) => ({
+    storeId: row.storeId,
+    key: row.key,
+    firstAt: Number(row.firstAt),
+    owed: Number(row.owed),
+  }));
 }
 
 /** Uang: how customers paid, what customers still owe, and what the stores owe suppliers, by age. */
@@ -394,6 +410,8 @@ export async function runReport(
     beforeTo: before.to,
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
     today,
-    tables: await REPORTS[req.report](db, scope),
+    ...(req.open === undefined
+      ? { tables: await REPORTS[req.report](db, scope) }
+      : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
   };
 }

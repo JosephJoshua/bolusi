@@ -10,11 +10,36 @@ export {
   type EarnedServisan,
 } from './commission.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
+export {
+  BPJS_DEFAULT_RATES,
+  BPJS_PROGRAMMES,
+  bpjsFigures,
+  NO_BPJS,
+  type BpjsFigures,
+  type BpjsProgramme,
+  type BpjsRates,
+  type BpjsTerms,
+} from './bpjs.js';
+export {
+  NO_TAX_CONTEXT,
+  pasal17,
+  PTKP_STATUSES,
+  ptkpAmount,
+  taxYear,
+  terRate,
+  type PtkpStatus,
+  type TaxContext,
+  type TaxYear,
+} from './pph21.js';
 export type {
   AdjustCommissionInput,
   GiveAdvanceInput,
   PayMonthInput,
   RepayAdvanceInput,
+  SetBpjsInput,
+  SetBpjsTermsInput,
+  SetTaxInput,
+  SetTaxTermsInput,
   SetStoreCommissionInput,
   SetTermsInput,
   VoidInput,

@@ -1,6 +1,6 @@
 // Identifiers for the `pay` module: what the business pays its staff (product-scope.md, "Staff
 // pay"). A fixed monthly salary, commission on servisan, kasbon (advances), and one payout per
-// person per month. Payroll with BPJS and PPh 21 builds on these records later.
+// person per month, with BPJS held back when the business has it on (bpjs.ts).
 //
 // Two readers, two sets of records. Kasbon is what an owner or a Manajer hands out and takes back,
 // so it is read with "Kasbon" (`pay.advances`). Salaries, commission and payouts are the owners'
@@ -13,6 +13,8 @@ export const PAY_MODULE_ID = 'pay' as const;
 export const PAY_EMPLOYEE_ENTITY = 'pay_employee' as const;
 /** A store's commission setting. Id = store id. */
 export const PAY_STORE_ENTITY = 'pay_store' as const;
+/** The business's BPJS setting. Id = tenant id. */
+export const PAY_BUSINESS_ENTITY = 'pay_business' as const;
 /** One kasbon handed out. */
 export const PAY_ADVANCE_ENTITY = 'pay_advance' as const;
 /** Kasbon coming back: paid into Kas, taken off a payout, or written off. */
@@ -26,6 +28,10 @@ export const PAY_TABLE = {
   terms: 'pay_terms',
   storeRates: 'pay_store_rates',
   storeSalesRates: 'pay_store_sales_rates',
+  bpjsSettings: 'pay_bpjs_settings',
+  bpjsTerms: 'pay_bpjs_terms',
+  taxSettings: 'pay_tax_settings',
+  taxTerms: 'pay_tax_terms',
   advances: 'pay_advances',
   repayments: 'pay_repayments',
   payouts: 'pay_payouts',
@@ -39,6 +45,14 @@ export const PAY_OP = {
   storeCommissionSet: 'pay.store_commission_set',
   /** An owner turns commission on sales on at a store with a percentage, or off (null). */
   storeSalesCommissionSet: 'pay.store_sales_commission_set',
+  /** The main owner turns BPJS on for the business with its rates, or off. */
+  bpjsSet: 'pay.bpjs_set',
+  /** An owner sets which BPJS programmes someone is in, and the wage reported for them. */
+  bpjsTermsSet: 'pay.bpjs_terms_set',
+  /** The main owner turns PPh 21 on for the business, or off. */
+  taxSet: 'pay.tax_set',
+  /** An owner sets someone's PTKP status. */
+  taxTermsSet: 'pay.tax_terms_set',
   advanceGranted: 'pay.advance_granted',
   /** Kasbon back into Kas, off a payout (`salary`), or written off by an owner. */
   advanceSettled: 'pay.advance_settled',
@@ -66,6 +80,8 @@ export const PAY_PERMISSION = {
   pay: 'pay.pay',
   /** Salaries, commission rates, commission by hand, writing kasbon off. Owners only. */
   manage: 'pay.manage',
+  /** BPJS for the whole business: on or off, and its rates. The main owner's. */
+  managePayroll: 'pay.manage_payroll',
 } as const;
 
 /** How kasbon came back: through a payment account, off a payout, or written off by an owner. */

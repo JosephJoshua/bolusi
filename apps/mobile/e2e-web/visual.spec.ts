@@ -142,7 +142,7 @@ const MATRIX: readonly Row[] = [
     screen: 'reports',
     state: 'offline',
     testId: 'reports-screen',
-    text: 'Laporan perlu koneksi internet.',
+    text: 'Perlu internet untuk membuka Laporan.',
   },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
@@ -721,26 +721,55 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-table-methods')).toContainText('Tunai');
   await check(page, 'screens', 'reports-money');
   await page.getByTestId('reports-table-suppliers').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('reports-table-suppliers')).toContainText('Telat 1–30 hari');
+  await expect(page.getByTestId('reports-table-suppliers')).toContainText(
+    /Terlambat 1\u2060?–\u2060?30\u00a0hari/,
+  );
   await check(page, 'screens', 'reports-suppliers');
+  // What is still owed opens the bills behind it.
+  await page.getByTestId('reports-table-suppliers-total').click();
+  await expect(page.getByTestId('reports-records')).toContainText('INV-5531');
+  await check(page, 'screens', 'reports-records-bills');
+  await page.getByTestId('reports-records.close').click();
 
   // Many parts read one line each under their total.
   await page.getByTestId('beranda-sections').getByText('Penjualan').click();
   await page.getByTestId('reports-table-items-i1').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-items-i1')).toContainText('Terjual');
   await check(page, 'screens', 'reports-sales-rows');
+  // A part's line opens the sales behind it, newest first.
+  await page.getByTestId('reports-table-items-i1').click();
+  await expect(page.getByTestId('reports-records')).toContainText('J-4410');
+  await check(page, 'screens', 'reports-records');
+  await page.getByTestId('reports-records.close').click();
+  await expect(page.getByTestId('reports-records')).toHaveCount(0);
 
-  // Kontrol staf: each person on one line, only what they did.
-  await page.getByTestId('beranda-sections').getByText('Staf').click();
+  // Kontrol karyawan: each person on one line, only what they did.
+  await page.getByTestId('beranda-sections').getByText('Karyawan').click();
   await page.getByTestId('reports-table-staff-t1').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('reports-table-staff-t1')).toContainText('Ke Rusak');
+  await expect(page.getByTestId('reports-table-staff-t1')).toContainText('Barang rusak');
   await check(page, 'screens', 'reports-staff-rows');
+  // A person's line opens what they did, one figure at a time.
+  await page.getByTestId('reports-table-staff-t1').click();
+  await expect(page.getByTestId('reports-records-figures')).toBeVisible();
+  await expect(page.getByTestId('reports-records')).toContainText('K-01290');
+  await check(page, 'screens', 'reports-records-staff');
+  await page.getByTestId('reports-records.close').click();
 
   // Stok: the parts that sat longest, with how long.
   await page.getByTestId('beranda-sections').getByText('Stok').click();
   await page.getByTestId('reports-table-slowItems').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-slowItems')).toContainText('214 hari');
   await check(page, 'screens', 'reports-slow');
+  // What went missing opens each count, lost Kiriman part and supplier credit.
+  const loss = page
+    .locator('[data-testid^="reports-table-stockLosses-"]:not([data-testid$="-download"])')
+    .first();
+  await loss.scrollIntoViewIfNeeded();
+  await loss.click();
+  await expect(page.getByTestId('reports-records')).toContainText('Hitung stok');
+  await expect(page.getByTestId('reports-records')).toContainText('Hilang di Kiriman');
+  await check(page, 'screens', 'reports-records-stock');
+  await page.getByTestId('reports-records.close').click();
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

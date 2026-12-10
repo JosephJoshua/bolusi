@@ -1,6 +1,6 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
-import type { ReportRes } from '@bolusi/schemas';
+import { REPORT_DRILLS, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -396,6 +396,27 @@ test('Uang splits payments by method, ages what customers and stores still owe',
     ['Jaya Cell', [300_000, 0, 300_000, 0, 0]],
   ]);
 
+  // Each figure opens what it adds up: the servisan still owed, and the late bill.
+  const open = async (table: string, column: string, row: string) =>
+    (
+      await report(p.ownerUserId, {
+        report: 'money',
+        from: '2026-11-01',
+        to: '2026-11-30',
+        storeId: storeA,
+        open: { table, column, row },
+      })
+    ).body.tables[0]!;
+  const owedRecords = await open('owed', 'unpaid', 'age.upTo60');
+  expect(owedRecords.rows.map((row) => [row.key, row.values])).toStrictEqual([
+    [owing, [OCT15, 200_000]],
+  ]);
+  const lateBills = await open('suppliers', 'late30', supplierId);
+  expect(lateBills.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['B-1', [OCT15, 300_000]],
+  ]);
+  expect((await open('suppliers', 'notDue', supplierId)).rows).toStrictEqual([]);
+
   // Supplier bills show buy prices: a Manajer gets no supplier table.
   const theirs = await report(manager, { report: 'money', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['methods', 'owed']);
@@ -746,6 +767,17 @@ test('Stok holds each store at its moving average, counts what went missing, and
   ]);
   // The count wrote one LCD off.
   expect(losses!.rows.map((row) => row.values)).toStrictEqual([[-100_000]]);
+  // Opened, the loss is that count, of that part.
+  const counted = await report(p.ownerUserId, {
+    report: 'stock',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+    open: { table: 'stockLosses', column: 'stockLoss', row: storeA },
+  });
+  expect(
+    counted.body.tables[0]!.rows.map((row) => [row.term, row.values, row.detail]),
+  ).toStrictEqual([['record.count', [NOV15 + 3, -100_000], 'LCD Samsung A55']]);
 
   // At the end of January the battery has sat since it came on 1 Oct; the LCD left in November.
   const january = await report(p.ownerUserId, {
@@ -761,10 +793,120 @@ test('Stok holds each store at its moving average, counts what went missing, and
 
   // A Manajer sees pieces, never what they are worth.
   const theirs = await report(manager, { report: 'stock', from: '2026-11-01', to: '2026-11-30' });
+  expect(
+    (
+      await report(manager, {
+        report: 'stock',
+        from: '2026-11-01',
+        to: '2026-11-30',
+        open: { table: 'stockLosses', column: 'stockLoss', row: '' },
+      })
+    ).status,
+  ).toBe(403);
   expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['stockStores', 'slowItems']);
   expect(theirs.body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
     'store',
     'pieces',
     'rusakPieces',
   ]);
+});
+
+test('a figure opens the records it counts, newest first, as the person may read them', async () => {
+  const { p, storeA, storeB, manager, payment, report } = await setup();
+  await payment(storeA, NOV15, 600_000);
+  await payment(storeA, NOV15 + HOUR, 400_000);
+  await payment(storeB, NOV15, 300_000);
+  await payment(storeA, OCT15, 100_000);
+  const nov = { report: 'stores', from: '2026-11-01', to: '2026-11-30' } as const;
+
+  // Sorong Kota's Uang masuk: its two payments in November, the latest first.
+  const one = await report(p.ownerUserId, {
+    ...nov,
+    open: { table: 'stores', column: 'payments', row: storeA },
+  });
+  expect(one.status).toBe(200);
+  const [records] = one.body.tables;
+  expect(records!.id).toBe('records');
+  expect(records!.columns.map((column) => column.id)).toStrictEqual(['record', 'when', 'payments']);
+  // Added up, they give back the figure.
+  expect(records!.total!.values).toStrictEqual([null, 1_000_000]);
+  expect(records!.rows.map((row) => [row.term, row.values, row.detail])).toStrictEqual([
+    ['record.payment', [NOV15 + HOUR, 400_000], 'O'],
+    ['record.payment', [NOV15, 600_000], 'O'],
+  ]);
+  expect(one.body.cut).toBe(false);
+  // The total's figure lists every store's.
+  const all = await report(p.ownerUserId, {
+    ...nov,
+    open: { table: 'stores', column: 'payments', row: '' },
+  });
+  expect(all.body.tables[0]!.rows).toHaveLength(3);
+
+  // Rusak by person, from Kontrol staf.
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + 7),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'moved',
+      qty: 2,
+      place: 'rusak',
+      fromPlace: 'stock',
+      at: String(NOV15),
+      userId: manager,
+    })
+    .execute();
+  const damaged = await report(p.ownerUserId, {
+    ...nov,
+    report: 'staff',
+    open: { table: 'staff', column: 'damaged', row: manager },
+  });
+  expect(damaged.body.tables[0]!.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['LCD Oppo A3s', [NOV15, 2]],
+  ]);
+
+  // Every figure that opens reads, for the total and for a row.
+  for (const [table, columns] of Object.entries(REPORT_DRILLS)) {
+    for (const column of columns) {
+      const named = {
+        repairTypes: 'lcd',
+        methods: 'cash',
+        categories: 'none',
+        technicians: 'none',
+        owed: 'age.upTo30',
+      };
+      for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
+        const listed = await report(p.ownerUserId, { ...nov, open: { table, column, row } });
+        expect(listed.status, `${table}.${column} ${row}`).toBe(200);
+      }
+    }
+  }
+
+  // A row that is no record's id is refused, as is a figure with no records (a margin), and a
+  // store not the person's.
+  expect(
+    (await report(p.ownerUserId, { ...nov, open: { table: 'items', column: 'sold', row: 'x' } }))
+      .status,
+  ).toBe(422);
+  expect(
+    (await report(p.ownerUserId, { ...nov, open: { table: 'stores', column: 'margin', row: '' } }))
+      .status,
+  ).toBe(422);
+  const theirs = await report(manager, {
+    ...nov,
+    open: { table: 'stores', column: 'payments', row: '' },
+  });
+  expect(theirs.body.tables[0]!.rows.map((row) => row.values[1])).toStrictEqual([400_000, 600_000]);
+  expect(
+    (
+      await report(manager, {
+        ...nov,
+        storeId: storeB,
+        open: { table: 'stores', column: 'payments', row: storeB },
+      })
+    ).status,
+  ).toBe(403);
 });

@@ -11,16 +11,26 @@ import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/as
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   REPORT_PERIODS,
+  openableFigures,
+  reportFigureTitle,
   reportMonths,
+  reportOpenOf,
   reportPeriodKey,
   reportPeriodLabel,
+  type ReportFigure,
   type ReportModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
 import { formatTime, t } from '@bolusi/i18n';
-import { reportDownload, useListDownload, useReport } from '@bolusi/modules/screen-kit';
-import { REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import {
+  reportDownload,
+  useListDownload,
+  useReport,
+  useReportRecords,
+  type ReportRecords,
+} from '@bolusi/modules/screen-kit';
+import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
@@ -38,7 +48,7 @@ import {
   space,
   type,
 } from '@bolusi/ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 export interface ReportsScreenProps {
@@ -73,6 +83,12 @@ export function ReportsScreen({
   const failed =
     report.state.kind === 'listed' || report.state.kind === 'loading' ? null : report.state.kind;
   const months = reportMonths(storeDayOf(Date.now()));
+  const loadRecords = useCallback(
+    (figure: ReportFigure) =>
+      load(report.report, report.period, report.storeId, reportOpenOf(figure)),
+    [load, report.report, report.period, report.storeId],
+  );
+  const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
   return (
     <AppShell
       scrollable
@@ -91,7 +107,14 @@ export function ReportsScreen({
         )
       }
       overlay={
-        picking === 'period' ? (
+        records.figure !== null && shown !== null ? (
+          <RecordsSheet
+            figure={records.figure}
+            records={records}
+            fileTitle={`${reportFigureTitle(records.figure)} ${shown.range}`}
+            range={shown.range}
+          />
+        ) : picking === 'period' ? (
           <Sheet
             title={t('auth.overview.periodLabel')}
             closeLabel={t('core.action.close')}
@@ -191,6 +214,7 @@ export function ReportsScreen({
               <ReportTable
                 key={`${shown.report}.${table.id}`}
                 table={table}
+                onOpen={records.open}
                 fileTitle={`${t(`auth.reports.report.${shown.report}`)} ${table.title} ${shown.range}`}
               />
             ))}
@@ -201,12 +225,130 @@ export function ReportsScreen({
   );
 }
 
+/**
+ * The records behind one figure, newest first: each one's number or name, when, where and who, and
+ * its own amount. The row's other figures that open sit above as chips to switch to.
+ */
+function RecordsSheet({
+  figure,
+  records,
+  fileTitle,
+  range,
+}: {
+  readonly figure: ReportFigure;
+  readonly records: ReportRecords<ReportFigure, ReportModel, ChartsFailure>;
+  readonly fileTitle: string;
+  readonly range: string;
+}): React.JSX.Element {
+  const others = openableFigures(figure.table, figure.row);
+  const listed = records.state?.kind === 'listed' ? records.state.records : null;
+  const table = listed?.tables[0] ?? null;
+  const download = useListDownload(table === null ? null : reportDownload(table, fileTitle), false);
+  return (
+    <Sheet
+      title={reportFigureTitle(figure)}
+      subtitle={figure.table.asOf ?? range}
+      closeLabel={t('core.action.close')}
+      onClose={records.close}
+      testID="reports-records"
+    >
+      <View style={styles.recordsBody}>
+        {others.length > 1 ? (
+          <SegmentedControl<string>
+            options={others.map((column) => ({ value: column.id, label: column.header }))}
+            value={figure.column.id}
+            onChange={(id) => {
+              const column = others.find((one) => one.id === id);
+              if (column !== undefined) records.open({ ...figure, column });
+            }}
+            layout={others.length > 3 ? 'scroll' : 'fill'}
+            size="compact"
+            testID="reports-records-figures"
+          />
+        ) : null}
+        {records.state === null || records.state.kind === 'loading' ? (
+          <LoadingState variant="skeleton" testID="reports-records-loading" />
+        ) : records.state.kind !== 'listed' ? (
+          <Banner
+            variant={records.state.kind === 'offline' ? 'warning' : 'danger'}
+            message={t(`auth.reports.failure.${records.state.kind}`)}
+            actionLabel={t('auth.charts.retry')}
+            onAction={records.reload}
+            testID="reports-records-failure"
+          />
+        ) : table === null || table.rows.length === 0 ? (
+          <Text style={styles.compared}>{t('auth.reports.recordsEmpty')}</Text>
+        ) : (
+          <>
+            {download === null ? null : (
+              <TextButton
+                label={download.label}
+                onPress={download.start}
+                disabled={download.busy}
+                edge="start"
+                testID="reports-records-download"
+              />
+            )}
+            <Rows>
+              {table.total === null ? null : (
+                <AmountRow
+                  label={t('auth.reports.recordsCount', { count: table.rows.length })}
+                  value={table.total.cells.at(-1)?.text ?? ''}
+                  detail={table.columns
+                    .slice(1, -1)
+                    .map(
+                      (column, index) =>
+                        `${column.header}\u00a0${table.total?.cells[index + 1]?.text ?? ''}`,
+                    )
+                    .join('\u00a0· ')}
+                  strong
+                  testID="reports-records-total"
+                />
+              )}
+              {table.rows.map((row) => {
+                // When first, then where and who; a second figure (pieces) after them.
+                const [when, ...figures] = row.cells;
+                const amount = figures.at(-1);
+                const facts = [
+                  when?.text ?? null,
+                  row.detail,
+                  ...table.columns
+                    .slice(1, -1)
+                    .map((column, index) => `${column.header}\u00a0${figures[index]?.text ?? ''}`),
+                ].filter((fact): fact is string => fact !== null && fact !== '');
+                return (
+                  <AmountRow
+                    key={row.key}
+                    label={row.label}
+                    value={amount?.text ?? ''}
+                    detail={facts.join('\u00a0· ')}
+                    detailWide
+                    testID={`reports-records-${row.key}`}
+                  />
+                );
+              })}
+            </Rows>
+            {listed?.cut === true ? (
+              <Text style={styles.compared}>
+                {t('auth.reports.recordsCut', { count: REPORT_MAX_RECORDS })}
+              </Text>
+            ) : null}
+          </>
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
 function ReportTable({
   table,
   fileTitle,
+  onOpen,
 }: {
   readonly table: ReportTableModel;
   readonly fileTitle: string;
+  /** Opens the records behind a figure. */
+  readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
   const download = useListDownload(reportDownload(table, fileTitle), false);
   const testID = `reports-table-${table.id}`;
@@ -242,6 +384,7 @@ function ReportTable({
               table={table}
               row={row}
               total={row === table.total}
+              onOpen={onOpen}
               testID={`${testID}-${row.key || 'total'}`}
             />
           ))}
@@ -277,6 +420,11 @@ function ReportTable({
                         label={column.header}
                         value={cell.text}
                         valueDetail={cell.change}
+                        onPress={
+                          column.opens && row.opens
+                            ? () => onOpen({ table, column, row, total })
+                            : undefined
+                        }
                         testID={`${testID}-${row.key || 'total'}-${column.id}`}
                       />
                     ))}
@@ -298,6 +446,7 @@ function ReportTable({
                   table={table}
                   row={row}
                   total={row === table.total}
+                  onOpen={onOpen}
                   oneLine
                   testID={`${testID}-${row.key || 'total'}`}
                 />
@@ -323,12 +472,15 @@ function ShortRow({
   table,
   row,
   total,
+  onOpen,
   oneLine = false,
   testID,
 }: {
   readonly table: ReportTableModel;
   readonly row: ReportRowModel;
   readonly total: boolean;
+  /** Opens the records of the row's figure that leads, else its first that has any. */
+  readonly onOpen: (figure: ReportFigure) => void;
   /** Many figures under the name: how the lead one moved leads them, level with the rest. */
   readonly oneLine?: boolean;
   readonly testID: string;
@@ -361,9 +513,13 @@ function ShortRow({
     oneLine && first?.change != null
       ? [first.change, others].filter((part) => part !== '').join('\u00a0· ')
       : others;
+  const leadColumn = table.columns[lead];
+  const opens =
+    leadColumn?.opens === true && row.opens ? leadColumn : openableFigures(table, row)[0];
   return (
     <AmountRow
       label={row.label}
+      onPress={opens === undefined ? undefined : () => onOpen({ table, column: opens, row, total })}
       value={table.apart ? '' : (first?.text ?? '–')}
       valueDetail={oneLine ? undefined : first?.change}
       detail={detail === '' ? undefined : detail}
@@ -428,4 +584,5 @@ const styles = StyleSheet.create({
   // The total leads the stores, set apart by more room under it.
   totalBlock: { paddingBottom: space.md },
   totalTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
+  recordsBody: { gap: space.md },
 });

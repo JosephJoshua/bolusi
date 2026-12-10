@@ -9,7 +9,11 @@
     "salaryPaid": "Gaji dibayar",
     "payoutVoided": "Pembayaran gaji dibatalkan",
     "commissionAdjusted": "Komisi dikoreksi",
-    "storeSalesCommissionSet": "Komisi penjualan diatur"
+    "storeSalesCommissionSet": "Komisi penjualan diatur",
+    "bpjsSet": "BPJS diatur",
+    "bpjsTermsSet": "Program BPJS karyawan diatur",
+    "taxSet": "PPh 21 diatur",
+    "taxTermsSet": "Status PTKP karyawan diatur"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -36,7 +40,11 @@
     "otherStore": "Pengaturan ini milik toko lain.",
     "overLimit": "Kasbon orang ini akan melebihi batas Anda. Minta persetujuan pemilik toko.",
     "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
-    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas."
+    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas.",
+    "otherBusiness": "BPJS hanya dapat diatur untuk usaha ini.",
+    "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji.",
+    "taxNotAsSet": "PPh 21 harus sesuai pengaturan saat ini. Buka lagi Bayar gaji.",
+    "yearNotSettled": "PPh 21 setahun dihitung di bulan Desember atau saat karyawan berhenti."
   },
   "place": {
     "title": "Gaji"
@@ -66,7 +74,7 @@
     "salary": "Gaji {amount}",
     "noTerms": "Gaji belum diatur",
     "commission": "Komisi {amount}",
-    "deduction": "Potongan {amount}",
+    "deduction": "Kasbon {amount}",
     "kasbon": "Sisa kasbon {amount}",
     "paid": "Sudah dibayar",
     "empty": "Belum ada karyawan",
@@ -76,7 +84,13 @@
     "noKasbon": "Tidak ada kasbon",
     "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
     "askedChip": "Menunggu pemilik",
-    "former": "Nonaktif"
+    "former": "Nonaktif",
+    "bpjs": "BPJS {amount}",
+    "pph21": "PPh 21 {amount}",
+    "dues": "Untuk disetor bulan ini: {parts}",
+    "duesBpjs": "BPJS {amount} (termasuk bagian toko)",
+    "duesTax": "PPh 21 {amount}",
+    "duesOff": "BPJS dan PPh 21 tidak aktif"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -123,7 +137,11 @@
     "askedYou": "Kasbon {amount} yang Anda minta menunggu persetujuan pemilik.",
     "cancelAdvance": "Batalkan kasbon {amount} ({date})",
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
-    "cancelPayout": "Batalkan pembayaran gaji {month}"
+    "cancelPayout": "Batalkan pembayaran gaji {month}",
+    "bpjs": "Potongan BPJS",
+    "bpjsStore": "Ditanggung toko {amount}",
+    "pph21": "Potongan PPh 21",
+    "pph21Refund": "Kelebihan PPh 21"
   },
   "kasbon": {
     "title": "Beri kasbon",
@@ -182,7 +200,14 @@
     "deductionTooHigh": "Potongan melebihi sisa kasbon atau gaji.",
     "missingNote": "Tulis alasan potongan diubah.",
     "done": "Gaji {month} dibayar.",
-    "doneFor": "Gaji {month} untuk {name} sudah dibayar."
+    "doneFor": "Gaji {month} untuk {name} sudah dibayar.",
+    "bpjs": "Potongan BPJS",
+    "bpjsStore": "Ditanggung toko {amount}, disetor sendiri ke BPJS.",
+    "pph21": "Potongan PPh 21",
+    "pph21Refund": "Kelebihan PPh 21 dikembalikan",
+    "pph21Ter": "Tarif efektif {rate}% dari {amount}.",
+    "pph21Year": "Dihitung untuk setahun, dikurangi yang sudah dipotong.",
+    "pph21Settled": "PPh 21 (hitung setahun)"
   },
   "terms": {
     "title": "Gaji dan komisi",
@@ -197,7 +222,13 @@
     "missingSalary": "Isi gaji per bulan.",
     "missingPercent": "Isi persen dari 0 sampai 100.",
     "done": "Gaji {name} disimpan.",
-    "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan."
+    "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan.",
+    "bpjs": "Program BPJS",
+    "bpjsWage": "Upah yang dilaporkan ke BPJS",
+    "bpjsWageHint": "Kosongkan jika sama dengan gaji.",
+    "ptkp": "Status PTKP",
+    "ptkpHint": "TK = tidak kawin, K = kawin, angka = jumlah tanggungan (maks. 3).",
+    "ptkpUnset": "Belum diatur: dihitung TK/0."
   },
   "storeCommission": {
     "title": "Komisi toko",
@@ -261,14 +292,63 @@
       "person": "Karyawan",
       "salary": "Gaji per bulan",
       "commission": "Komisi",
-      "deduction": "Potongan",
+      "deduction": "Kasbon",
       "kasbon": "Sisa kasbon",
-      "toPay": "Gaji bersih"
+      "toPay": "Gaji bersih",
+      "bpjs": "BPJS",
+      "pph21": "PPh 21"
     },
     "close": "Tutup"
   },
   "sheet": {
     "paid": "Sudah dibayar",
     "yes": "Ya"
+  },
+  "bpjs": {
+    "set": "BPJS dan PPh 21",
+    "title": "BPJS dan PPh 21",
+    "on": "Hitung BPJS di gaji",
+    "onHint": "Berlaku di semua toko. Iuran tetap disetor sendiri ke BPJS.",
+    "ratesHint": "Tarif resmi 2026 sudah terisi; ubah jika aturan berubah.",
+    "programme": {
+      "kesehatan": "BPJS Kesehatan",
+      "jht": "Jaminan Hari Tua (JHT)",
+      "jp": "Jaminan Pensiun (JP)",
+      "jkk": "Jaminan Kecelakaan Kerja (JKK)",
+      "jkm": "Jaminan Kematian (JKM)"
+    },
+    "short": {
+      "kesehatan": "Kesehatan",
+      "jht": "JHT",
+      "jp": "JP",
+      "jkk": "JKK",
+      "jkm": "JKM"
+    },
+    "worker": "Karyawan",
+    "store": "Toko",
+    "cap": "Batas upah",
+    "save": "Simpan",
+    "done": "Pengaturan disimpan.",
+    "missingRate": "Isi tarif dengan angka, misalnya 0,24.",
+    "missingCap": "Isi batas upah.",
+    "programmeHeader": "Program",
+    "taxOn": "Hitung PPh 21 di gaji",
+    "taxOnHint": "Berlaku di semua toko. Dipotong dari gaji tiap bulan dan dihitung ulang setahun di gaji Desember. Setor dan lapor ke kantor pajak tetap Anda lakukan sendiri.",
+    "setLink": "Atur BPJS dan PPh 21"
+  },
+  "taxYear": {
+    "title": "PPh 21 tahun {year}",
+    "hint": "Sementara; final setelah gaji Desember.",
+    "gross": "Penghasilan bruto",
+    "jabatan": "Biaya jabatan",
+    "pension": "Iuran JHT dan JP",
+    "ptkp": "PTKP ({status})",
+    "taxable": "Penghasilan kena pajak",
+    "tax": "PPh 21 setahun",
+    "withheld": "Sudah dipotong",
+    "final": "Final untuk bukti potong A1.",
+    "short": "Kurang dipotong",
+    "over": "Lebih dipotong",
+    "even": "Selisih"
   }
 }

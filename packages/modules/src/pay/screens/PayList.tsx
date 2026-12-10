@@ -27,9 +27,23 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { usePayBoard, type PayAbilities, type PayRow, type StoreRates } from '../forms.js';
+import {
+  usePayBoard,
+  type PayAbilities,
+  type PayBoard,
+  type PayRow,
+  type StoreRates,
+} from '../forms.js';
 import { tpay } from '../i18n.js';
-import { monthText, payLine, payParts, storeCommissionLine, takeHome } from '../statement-view.js';
+import {
+  monthDuesLine,
+  monthText,
+  payLine,
+  payParts,
+  storeCommissionLine,
+  takeHome,
+} from '../statement-view.js';
+import type { BpjsSettingRow } from '../queries.js';
 
 // ── the people ─────────────────────────────────────────────────────────────────────────────────
 
@@ -40,6 +54,8 @@ export interface PayListProps {
   readonly onOpenPerson: (userId: string) => void;
   readonly onGiveKasbon: () => void;
   readonly onSetCommission: (current: StoreRates) => void;
+  /** The main owner's BPJS setting for the whole business. */
+  readonly onSetBpjs: (current: BpjsSettingRow) => void;
   /** Said at the top once a task is done; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -54,6 +70,7 @@ export function PayList({
   onOpenPerson,
   onGiveKasbon,
   onSetCommission,
+  onSetBpjs,
   notice,
   onClearNotice,
   selectedId = null,
@@ -174,6 +191,11 @@ export function PayList({
               >
                 <Text style={styles.rateText}>{storeCommissionLine(ready)}</Text>
               </InlineAction>
+              <BpjsLine
+                board={ready}
+                onSet={can.bpjs && ready.bpjs !== null ? () => onSetBpjs(ready.bpjs!) : undefined}
+                testID={`${testID}.bpjs`}
+              />
               <View style={styles.headTop}>
                 <Text style={styles.month}>
                   {tpay('pay.board.heading', { month: monthText(ready.month) })}
@@ -186,6 +208,38 @@ export function PayList({
         testID={`${testID}.rows`}
       />
     </AppShell>
+  );
+}
+
+/**
+ * The month's BPJS and PPh 21 to pay over, and the main owner's way to set them up; nothing for
+ * anyone else while both are off.
+ */
+function BpjsLine({
+  board,
+  onSet,
+  testID,
+}: {
+  readonly board: PayBoard;
+  readonly onSet: (() => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const line = monthDuesLine(board);
+  if (line === null && onSet === undefined) return null;
+  return (
+    <InlineAction
+      action={
+        onSet === undefined ? null : (
+          <View style={styles.rateAction}>
+            <TextButton label={tpay('pay.bpjs.setLink')} onPress={onSet} testID={`${testID}.set`} />
+          </View>
+        )
+      }
+    >
+      <Text style={styles.rateText} testID={testID}>
+        {line ?? tpay('pay.board.duesOff')}
+      </Text>
+    </InlineAction>
   );
 }
 

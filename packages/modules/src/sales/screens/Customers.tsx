@@ -10,6 +10,7 @@ import {
   AppShell,
   Fact,
   FactGrid,
+  InlineAction,
   List,
   ListRow,
   Rows,
@@ -402,25 +403,28 @@ function CustomerBody({
   );
   return (
     <View style={styles.body}>
+      {/* Changing the name or number sits beside the number, not on a row of its own. */}
       <View>
-        {row.phone === null ? null : (
+        <InlineAction
+          action={
+            onEdit === undefined ? null : (
+              <TextButton
+                label={t('core.action.edit')}
+                accessibilityLabel={tsales('sales.customerList.edit')}
+                onPress={onEdit}
+                edge="end"
+                testID={`${testID}.edit`}
+              />
+            )
+          }
+        >
           <Text style={styles.phone} testID={`${testID}.phone`}>
-            {formatPhone(row.phone)}
+            {row.phone === null ? '' : formatPhone(row.phone)}
           </Text>
-        )}
-        <Text style={styles.muted}>
+        </InlineAction>
+        <Text style={styles.since}>
           {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
         </Text>
-        {onEdit === undefined ? null : (
-          <View style={styles.clear}>
-            <TextButton
-              label={tsales('sales.customerList.edit')}
-              onPress={onEdit}
-              edge="start"
-              testID={`${testID}.edit`}
-            />
-          </View>
-        )}
       </View>
       <FactGrid>
         <Fact
@@ -654,6 +658,7 @@ const styles = StyleSheet.create({
   body: { gap: space.lg },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
+  since: { ...type.bodySm, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },

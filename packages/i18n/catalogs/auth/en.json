@@ -723,7 +723,8 @@
         "used": "Spare parts used",
         "stock": "Parts in stock",
         "low": "Parts running low",
-        "unpriced": "Parts without a buy price"
+        "unpriced": "Parts without a buy price",
+        "owedToGudang": "Stores owe this Gudang"
       },
       "purchasing": {
         "bought": "Supplier bills",
@@ -1033,7 +1034,9 @@
       "stockValue": "Stock value",
       "rusakPieces": "Damaged stock",
       "stockLoss": "Difference value",
-      "lastMoved": "Not out for"
+      "lastMoved": "Not out for",
+      "record": "Record",
+      "when": "Time"
     },
     "table": {
       "stores": "By store",
@@ -1047,7 +1050,8 @@
       "staff": "Per staff",
       "stockStores": "Stock per store",
       "stockLosses": "Stock differences",
-      "slowItems": "Slow parts"
+      "slowItems": "Slow parts",
+      "records": "Records"
     },
     "row": {
       "total": "Total",
@@ -1065,7 +1069,16 @@
       },
       "others": "Other items",
       "noTechnician": "No technician yet",
-      "noCategory": "No category"
+      "noCategory": "No category",
+      "record": {
+        "payment": "Payment",
+        "cashCount": "Cash count",
+        "kas": "Kas record",
+        "count": "Stock count",
+        "lost": "Lost in transfer",
+        "found": "Found again",
+        "credit": "Supplier credit"
+      }
     },
     "empty": "There are no figures you can see in this report yet.",
     "emptyTable": "None.",
@@ -1074,6 +1087,11 @@
       "denied": "You cannot open Reports.",
       "unavailable": "The report cannot be opened yet. Try again."
     },
-    "noFigure": "Not visible to you"
+    "noFigure": "Not visible to you",
+    "detail": "Details",
+    "recordsCount": "{count} records",
+    "recordsCut": "Only the latest {count} records are shown.",
+    "recordsEmpty": "No records.",
+    "openRecords": "See records"
   }
 }

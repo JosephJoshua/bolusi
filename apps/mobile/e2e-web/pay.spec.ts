@@ -137,6 +137,63 @@ test('an owner sets the store commission', async ({ page }) => {
   await shoot(page, '10c-siti-sales');
 });
 
+test('the main owner turns BPJS on, and Bayar gaji holds the worker’s share back', async ({
+  page,
+}) => {
+  await openPay(page, 'owner');
+  await expect(page.getByTestId('pay.list.bpjs')).toHaveText('BPJS dan PPh 21 tidak aktif');
+  await tap(page, 'pay.list.bpjs.set');
+  await expect(page.getByTestId('pay.bpjs')).toBeVisible();
+  await tap(page, 'pay.bpjs.on');
+  await expect(page.getByTestId('pay.bpjs.kesehatan.worker.field').first()).toHaveValue('1');
+  await shoot(page, '19-bpjs');
+  await page.getByTestId('pay.bpjs.jkm').scrollIntoViewIfNeeded();
+  await shoot(page, '19b-bpjs-end');
+  await tap(page, 'pay.bpjs.primary');
+  await expect(page.getByTestId('pay.list.bpjs')).toContainText('Untuk disetor bulan ini: BPJS');
+  await shoot(page, '20-list-bpjs');
+
+  // Siti is in every programme: her month shows what is held back and the store's share.
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.bpjs')).toBeVisible();
+  await shoot(page, '21-siti-bpjs');
+  await tap(page, 'pay.person.setTerms');
+  await expect(page.getByTestId('pay.terms.bpjs')).toBeVisible();
+  await page.getByTestId('pay.terms.bpjs').scrollIntoViewIfNeeded();
+  await shoot(page, '22-terms-bpjs');
+  await tap(page, 'pay.terms.back');
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout.bpjs')).toBeVisible();
+  await shoot(page, '23-payout-bpjs');
+});
+
+test('the main owner turns PPh 21 on: TER held back each month, and the year for A1', async ({
+  page,
+}) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.bpjs.set');
+  await tap(page, 'pay.bpjs.taxOn');
+  await shoot(page, '24-tax-on');
+  await tap(page, 'pay.bpjs.primary');
+  await expect(page.getByTestId('pay.list.bpjs')).toContainText('PPh 21');
+  await shoot(page, '25-list-tax');
+
+  // Maria earns Rp 6.500.000 and has no status set: TK/0, 1% this month.
+  await tap(page, 'pay.list.row.u-maria');
+  await expect(page.getByTestId('pay.person.pph21')).toBeVisible();
+  await tap(page, 'pay.person.setTerms');
+  await page.getByTestId('pay.terms.ptkp').scrollIntoViewIfNeeded();
+  await shoot(page, '26-terms-ptkp');
+  await tap(page, 'pay.terms.back');
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout.pph21')).toBeVisible();
+  await shoot(page, '27-payout-tax');
+  await tap(page, 'pay.payout.primary');
+  await expect(page.getByTestId('pay.person.taxYear')).toBeVisible();
+  await page.getByTestId('pay.person.taxYear').scrollIntoViewIfNeeded();
+  await shoot(page, '28-tax-year');
+});
+
 test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await openPay(page, 'manager');
   await shoot(page, '11-manager-list');

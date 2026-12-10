@@ -8,11 +8,15 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 import {
   PAY_ADJUSTMENT_ENTITY,
   PAY_ADVANCE_ENTITY,
+  PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_REPAYMENT_ENTITY,
   PAY_STORE_ENTITY,
 } from './constants.js';
+import { canonicalJson } from '../shared/canonical-json.js';
+
+import { BPJS_PROGRAMMES, type BpjsProgramme, type BpjsRates } from './bpjs.js';
 import type { PayDatabase } from './schema.js';
 
 type Applier = ProjectionApplier<PayDatabase>;
@@ -63,6 +67,68 @@ export const payStoreSalesRatesTable: ProjectionTableManifest = {
   primaryKey: ['id'],
   entityType: PAY_STORE_ENTITY,
   entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const payBpjsSettingsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    enabled: 'integer',
+    rates_json: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_BUSINESS_ENTITY,
+  entityIdColumn: 'tenant_id',
+  projectionVersion: 1,
+};
+
+export const payBpjsTermsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    programmes_json: 'text',
+    wage: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_EMPLOYEE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
+export const payTaxSettingsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    enabled: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_BUSINESS_ENTITY,
+  entityIdColumn: 'tenant_id',
+  projectionVersion: 1,
+};
+
+export const payTaxTermsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    ptkp: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_EMPLOYEE_ENTITY,
+  entityIdColumn: 'user_id',
   projectionVersion: 1,
 };
 
@@ -123,11 +189,16 @@ export const payPayoutsTable: ProjectionTableManifest = {
     created_by: 'text',
     created_at: 'integer',
     ...VOID_COLUMNS,
+    bpjs: 'integer',
+    bpjs_store: 'integer',
+    pph21: 'integer',
+    tax_gross: 'integer',
+    tax_pension: 'integer',
   },
   primaryKey: ['id'],
   entityType: PAY_PAYOUT_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 1,
+  projectionVersion: 3,
 };
 
 export const payAdjustmentsTable: ProjectionTableManifest = {
@@ -205,6 +276,70 @@ export const storeSalesCommissionSetApplier: Applier = async (db, op) => {
     .execute();
 };
 
+export const bpjsSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ on: boolean; rates: BpjsRates }>(op);
+  await db
+    .insertInto('payBpjsSettings')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      enabled: payload.on ? 1 : 0,
+      ratesJson: canonicalJson(payload.rates),
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const bpjsTermsSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ programmes: BpjsProgramme[]; wage: number | null }>(op);
+  await db
+    .insertInto('payBpjsTerms')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      programmesJson: canonicalJson(
+        BPJS_PROGRAMMES.filter((programme) => payload.programmes.includes(programme)),
+      ),
+      wage: payload.wage,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const taxSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ on: boolean }>(op);
+  await db
+    .insertInto('payTaxSettings')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      enabled: payload.on ? 1 : 0,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const taxTermsSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ ptkp: string }>(op);
+  await db
+    .insertInto('payTaxTerms')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      ptkp: payload.ptkp,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
 export const advanceGrantedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{
     userId: string;
@@ -268,6 +403,11 @@ export const paidApplier: Applier = async (db, op) => {
     paid: number;
     account: string;
     note: string | null;
+    bpjs?: number;
+    bpjsStore?: number;
+    pph21?: number;
+    taxGross?: number;
+    taxPension?: number;
   }>(op);
   await db
     .insertInto('payPayouts')
@@ -287,6 +427,13 @@ export const paidApplier: Applier = async (db, op) => {
       createdBy: op.userId,
       createdAt: op.timestamp,
       ...notVoided,
+      // Version 1 came before BPJS: nothing was held back.
+      bpjs: payload.bpjs ?? 0,
+      bpjsStore: payload.bpjsStore ?? 0,
+      // Versions 1 and 2 came before PPh 21.
+      pph21: payload.pph21 ?? 0,
+      taxGross: payload.taxGross ?? 0,
+      taxPension: payload.taxPension ?? 0,
     })
     .execute();
 };
