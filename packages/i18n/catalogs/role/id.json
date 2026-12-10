@@ -6,7 +6,7 @@
     "name": "Pemilik toko"
   },
   "staff": {
-    "name": "Karyawan"
+    "name": "Karyawan umum"
   },
   "cashier": {
     "name": "Kasir"

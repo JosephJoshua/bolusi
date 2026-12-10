@@ -108,13 +108,13 @@ describe('the drawer', () => {
     await press(screen, 'money.count.primary');
     // Checked: now it shows, and a count that is off may be counted once more, blind again.
     expect(text(screen, 'money.count.expected')).toBe('Rp\u00A0100.000');
-    expect(text(screen, 'money.count.difference')).toBe('Kurang\u00A0Rp\u00A05.000');
+    expect(text(screen, 'money.count.difference')).toBe('Kurang Rp\u00A05.000');
     await press(screen, 'money.count.recount');
     expect(screen.query('money.count.expected')).toBeNull();
     type(screen, 'money.count.counted', '95000');
     await settle();
     await press(screen, 'money.count.primary');
-    expect(text(screen, 'money.count.difference')).toBe('Kurang\u00A0Rp\u00A05.000');
+    expect(text(screen, 'money.count.difference')).toBe('Kurang Rp\u00A05.000');
     // Once only.
     expect(screen.query('money.count.recount')).toBeNull();
     expect(text(screen, 'money.count.primary')).toContain('Simpan hitungan');
@@ -129,7 +129,7 @@ describe('the drawer', () => {
     expect(text(screen, 'money.kas.lastCount')).toMatch(/^Sudah tutup kas pukul/);
     // The counter sees the difference waiting, and cannot settle it.
     expect(text(screen, 'money.kas.differences')).toContain('Menunggu pemilik');
-    expect(text(screen, 'money.kas.differences')).toContain('Kurang\u00A0Rp\u00A05.000');
+    expect(text(screen, 'money.kas.differences')).toContain('Kurang Rp\u00A05.000');
   });
 
   test('an owner sees what should be in the drawer up front, and the difference as they type', async () => {
@@ -143,7 +143,7 @@ describe('the drawer', () => {
     expect(text(screen, 'money.count.expected')).toBe('Rp\u00A0100.000');
     type(screen, 'money.count.counted', '95000');
     await settle();
-    expect(text(screen, 'money.count.difference')).toBe('Kurang\u00A0Rp\u00A05.000');
+    expect(text(screen, 'money.count.difference')).toBe('Kurang Rp\u00A05.000');
     expect(text(screen, 'money.count.primary')).toContain('Simpan hitungan');
   });
 
@@ -160,7 +160,7 @@ describe('the drawer', () => {
       }
     ).counts[0]!.id;
     await press(screen, `money.kas.difference.${countId}`);
-    expect(text(screen, 'money.settle.difference')).toBe('Kurang\u00A0Rp\u00A05.000');
+    expect(text(screen, 'money.settle.difference')).toBe('Kurang Rp\u00A05.000');
     expect(screen.all('money.settle.primary')[0]!.props['disabled']).toBe(true);
     type(screen, 'money.settle.reason', 'Salah kembalian');
     await settle();

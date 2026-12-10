@@ -708,10 +708,9 @@ export function settleState(
 /** "Kurang Rp 5.000" or "Lebih Rp 5.000": a count's difference as the counter says it. */
 export function differenceText(difference: number): string {
   if (difference === 0) return tm('money.kas.exact');
-  // One unit: "Lebih" never sits on a line above its amount.
   return tm(difference < 0 ? 'money.kas.short' : 'money.kas.over', {
     amount: formatMoney(Math.abs(difference)),
-  }).replace(/ /g, '\u00A0');
+  });
 }
 
 /** A difference reads in danger colour when money is short, whichever app shows it. */

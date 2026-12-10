@@ -337,7 +337,7 @@ describe('Settings on the PC', () => {
     await waitFor(() =>
       expect(confirm.textContent).toContain('Komputer kasir belum disinkronkan sejak'),
     );
-    expect(confirm.textContent).toContain('Karyawan ini tidak dapat masuk lagi.');
+    expect(confirm.textContent).toContain('Karyawan ini tidak dapat masuk lagi');
     expect(callsTo('staff.unsyncedDevices')).toEqual([[OWNER.id, TECH.id]]);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Nonaktifkan' }));
     await waitFor(() => expect(callsTo('staff.setActive')).toEqual([[OWNER.id, TECH.id, false]]));

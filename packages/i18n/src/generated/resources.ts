@@ -462,9 +462,9 @@ const source = {
         makePin: 'Buat PIN',
         deactivate: 'Nonaktifkan karyawan',
         deactivateTitle: 'Nonaktifkan {name}?',
-        deactivateBody: 'Karyawan ini tidak dapat masuk lagi, dan data di HP pribadinya dihapus.',
+        deactivateBody: 'Karyawan ini tidak dapat masuk lagi dan data di HP pribadinya dihapus.',
         deactivateUnsynced:
-          '{devices} belum disinkronkan sejak {time}. Perubahan {name} di sana akan masuk Perlu dicek.',
+          '{devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek.',
         deactivateUnsyncedNever:
           '{devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek.',
         deviceList: '{first} dan {last}',
@@ -1580,7 +1580,7 @@ const source = {
     role: {
       main_owner: { name: 'Pemilik utama' },
       store_owner: { name: 'Pemilik toko' },
-      staff: { name: 'Karyawan' },
+      staff: { name: 'Karyawan umum' },
       cashier: { name: 'Kasir' },
       technician: { name: 'Teknisi' },
       manager: { name: 'Manajer' },

@@ -509,7 +509,7 @@
     "inHeader": "Masuk",
     "outHeader": "Keluar",
     "period": "Masuk dan keluar",
-    "accountsHint": "Saldo rekening dilihat di aplikasi bank.",
+    "accountsHint": "Lihat saldo rekening di aplikasi bank.",
     "openHint": "Laci, QRIS, EDC, dan transfer"
   },
   "checks": {

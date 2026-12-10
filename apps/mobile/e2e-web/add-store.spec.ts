@@ -53,6 +53,6 @@ test('without internet nothing changes and the owner is told why', async ({ page
   await page.getByTestId('stores-add').click();
   await page.getByTestId('stores-name.field').fill('Toko Biak');
   await page.getByTestId('stores-save').click();
-  await expect(page.getByTestId('stores-failure')).toContainText('Perlu internet');
+  await expect(page.getByTestId('stores-failure')).toContainText('Belum terhubung ke internet');
   await shoot(page, 'offline');
 });
