@@ -38,6 +38,8 @@ export interface ReturnPickLine {
   readonly left: number;
   readonly qty: number;
   readonly damaged: boolean;
+  /** Jasa: nothing comes back to stock or Rusak, only its share of the sale. */
+  readonly service: boolean;
 }
 
 export interface SaleReturn {
@@ -155,7 +157,8 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       returnedBefore: line.returned,
       left,
       qty: Math.min(pick?.qty ?? 0, left),
-      damaged: pick?.damaged ?? false,
+      damaged: !line.service && (pick?.damaged ?? false),
+      service: line.service,
     };
   });
   const chosen = lines

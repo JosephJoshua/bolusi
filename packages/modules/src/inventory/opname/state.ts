@@ -224,7 +224,7 @@ export interface ScopeItem {
 }
 
 /**
- * The parts an opname counts: every part on the list, or those of its categories. Archived parts are
+ * The parts an opname counts: every part on the list but Jasa, or those of its categories. Archived parts are
  * included: one still on the shelf is still stock.
  */
 export async function scopeItems(
@@ -236,7 +236,18 @@ export async function scopeItems(
   let query = db
     .selectFrom('inventoryItems')
     .select(['id', 'name', 'code', 'barcode', 'categoryId', 'archived'])
-    .where('tenantId', '=', tenantId);
+    .where('tenantId', '=', tenantId)
+    // Jasa keeps no stock to count.
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom('inventoryCategories as c')
+            .select('c.id')
+            .whereRef('c.id', '=', 'inventoryItems.categoryId')
+            .where('c.service', '=', 1),
+        ),
+      ),
+    );
   if (categoryIds !== null) query = query.where('categoryId', 'in', categoryIds);
   const rows = await query.execute();
   return rows.map((row) => ({

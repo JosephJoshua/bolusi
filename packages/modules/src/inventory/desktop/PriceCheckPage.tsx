@@ -160,7 +160,11 @@ function PriceRow({
         )}
       </td>
       <td className="px-3 py-2 text-right">
-        {product.options === null ? (
+        {product.onHand === null ? (
+          <span className="text-body text-text-muted" data-testid={`${row}.stock`}>
+            {ti('inventory.category.service')}
+          </span>
+        ) : product.options === null ? (
           <span
             className={`tabular text-body ${product.onHand < 0 ? 'font-semibold text-danger' : product.onHand === 0 ? 'text-text-muted' : 'text-text'}`}
             data-testid={`${row}.stock`}

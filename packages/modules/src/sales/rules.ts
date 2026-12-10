@@ -42,6 +42,7 @@ import {
   SALES_SALE_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
 } from './constants.js';
+import { serviceItemIds } from '../inventory/service-items.js';
 import { returnAmount, withinReturnDays } from './returns.js';
 import { pricesSince, sellPrice } from './pricing.js';
 
@@ -84,6 +85,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notCharged',
   'notPaid',
   'notOnSale',
+  'notSold',
   'belowPaid',
   'discountOverLimit',
   'bonNeedsCustomer',
@@ -678,7 +680,8 @@ export const saleSettledRule: Rule = async (op, { db }) => {
 /**
  * A sale's unit stands whole only when each of its lines left stock under it, in full: so no piece
  * is sold without its sale, charge and payment, and no sale is rung up with its goods still on the
- * shelf (Joseph 2026-12-10). Its charge and payments are judged by the settle's own rule.
+ * shelf (Joseph 2026-12-10). Jasa lines keep no stock, so they are left out. Its charge and
+ * payments are judged by the settle's own rule.
  */
 export async function saleSoldWhole(
   op: SignedOperation,
@@ -703,8 +706,17 @@ export async function saleSoldWhole(
     .where('qty', '<', 0)
     .groupBy('itemId')
     .execute();
+  const services = await serviceItemIds(
+    db,
+    op.tenantId,
+    lines.map((line) => line.itemId),
+  );
   const out = new Map(moved.map((row) => [row.itemId, -Number(row.qty)]));
-  const wanted = new Map(lines.map((line) => [line.itemId, Number(line.qty)]));
+  const wanted = new Map(
+    lines
+      .filter((line) => !services.has(line.itemId))
+      .map((line) => [line.itemId, Number(line.qty)]),
+  );
   const off = [...new Set([...wanted.keys(), ...out.keys()])].find(
     (itemId) => (wanted.get(itemId) ?? 0) !== (out.get(itemId) ?? 0),
   );
@@ -743,8 +755,16 @@ async function goodsBackWhole(
     .where('tenantId', '=', op.tenantId)
     .groupBy(['itemId', 'damaged'])
     .execute();
+  // Jasa left no stock, so nothing of it comes back.
+  const services = await serviceItemIds(
+    db,
+    op.tenantId,
+    sold.map((line) => line.itemId),
+  );
   const expected = new Map<string, number>();
-  const add = (key: string, qty: number) => expected.set(key, (expected.get(key) ?? 0) + qty);
+  const add = (key: string, qty: number) => {
+    if (!services.has(key.split(':')[0]!)) expected.set(key, (expected.get(key) ?? 0) + qty);
+  };
   for (const line of returned) {
     add(`${line.itemId}:${Number(line.damaged) === 1 ? 'rusak' : 'stock'}`, Number(line.qty));
   }
@@ -1082,6 +1102,34 @@ export const saleStockSink: StockSourceTarget = {
     }
     return { label: sale.saleNumber };
   },
+};
+
+/**
+ * A Jasa line taken back stands in its cancel's or return's unit: a service on the sale, no more of
+ * it than the cancel (all of it) or the returns so far take back.
+ */
+export const serviceTakenBackRule: Rule = async (op, { db }) => {
+  const { itemId, qty } = op.payload as { readonly itemId: string; readonly qty: number };
+  const sale = await requireSale(db, op, op.entityId);
+  const line = await db
+    .selectFrom('salesSaleLines')
+    .select('qty')
+    .where('saleId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('itemId', '=', itemId)
+    .executeTakeFirst();
+  const allowed =
+    line === undefined || !(await serviceItemIds(db, op.tenantId, [itemId])).has(itemId)
+      ? 0
+      : sale.cancelledAt !== null
+        ? Number(line.qty)
+        : ((await returnedFrom(db, op, op.entityId)).pieces.get(itemId) ?? 0);
+  if (qty > allowed) {
+    throw refuse('notOnSale', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'qty', entityId: itemId },
+    });
+  }
 };
 
 /** A warranty is set on an item category of this business. */

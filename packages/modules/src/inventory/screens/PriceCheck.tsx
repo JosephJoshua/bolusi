@@ -189,8 +189,12 @@ const PriceRow = memo(function PriceRow({
         style={styles.stock}
         testID={`${testID}.${product.options === null ? 'stock' : 'options'}`}
       >
-        <Text style={styles.stockLabel}>{ti('inventory.list.stock')} </Text>
-        {product.options === null ? (
+        {product.onHand === null ? (
+          <Text style={styles.stockLabel}>{ti('inventory.category.service')}</Text>
+        ) : (
+          <Text style={styles.stockLabel}>{ti('inventory.list.stock')} </Text>
+        )}
+        {product.onHand === null ? null : product.options === null ? (
           <Text style={stockTone(product.onHand)}>{stockText(product.onHand)}</Text>
         ) : (
           product.options.map((option, index) => (

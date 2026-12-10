@@ -2111,6 +2111,93 @@ function journey(world: ChainWorld): OpSpec[] {
         sink: { kind: 'sale', id: id(0x956), label: `J-${formatTicketNumber(world.deviceId, 2)}` },
       },
     },
+    // Jasa: a service category and "Ongkir" in it, sold with no stock and cancelled the same day.
+    // Nothing leaves stock or comes back; the cancel's unit holds the service taken back instead.
+    {
+      type: 'inventory.category_added',
+      entityType: 'inventory_category',
+      entityId: id(0x960),
+      storeId: null,
+      schemaVersion: 3,
+      payload: { name: 'Jasa', isPart: false, service: true, fields: [], nameFormat: 'Jasa' },
+    },
+    {
+      type: 'inventory.item_added',
+      entityType: 'inventory_item',
+      entityId: id(0x961),
+      storeId: null,
+      payload: {
+        name: 'Ongkir',
+        nameAuto: false,
+        code: null,
+        barcode: null,
+        categoryId: id(0x960),
+        values: {},
+        tags: [],
+        fits: [],
+      },
+    },
+    {
+      type: 'sales.prices_set',
+      entityType: 'sales_prices',
+      entityId: id(0x961),
+      storeId: null,
+      payload: { prices: [{ categoryId: world.tenantId, price: 25_000 }] },
+    },
+    {
+      type: 'sales.sale_recorded',
+      entityType: 'sales_sale',
+      entityId: id(0x962),
+      payload: {
+        saleNumber: `J-${formatTicketNumber(world.deviceId, 3)}`,
+        customerId: null,
+        categoryId: world.tenantId,
+        lines: [{ itemId: id(0x961), name: 'Ongkir', qty: 1, unitPrice: 25_000 }],
+        total: 25_000,
+      },
+    },
+    money('money.charge_recorded', 0x963, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x962),
+        label: `J-${formatTicketNumber(world.deviceId, 3)}`,
+      },
+      amount: 25_000,
+      account: 'sales_revenue',
+    }),
+    money('money.payment_received', 0x964, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x962),
+        label: `J-${formatTicketNumber(world.deviceId, 3)}`,
+      },
+      account: 'cash',
+      amount: 25_000,
+      reference: null,
+      tendered: 25_000,
+    }),
+    { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x962), payload: {} },
+    {
+      type: 'sales.sale_cancelled',
+      entityType: 'sales_sale',
+      entityId: id(0x962),
+      payload: { reason: 'Tidak jadi dikirim' },
+    },
+    money('money.charge_reduced', 0x965, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x962),
+        label: `J-${formatTicketNumber(world.deviceId, 3)}`,
+      },
+      amount: 25_000,
+      reason: 'Tidak jadi dikirim',
+    }),
+    {
+      type: 'sales.service_taken_back',
+      entityType: 'sales_sale',
+      entityId: id(0x962),
+      payload: { itemId: id(0x961), qty: 1 },
+    },
     // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
     // on the LCD category, and an owner's price on the settled transfer's line.
     {

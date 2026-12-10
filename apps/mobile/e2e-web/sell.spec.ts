@@ -119,6 +119,47 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.history.day').first()).toHaveText('Hari ini');
 });
 
+test('a Jasa sells beside the goods with no stock, and Barang shows it as Jasa', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await fill(page, 'sales.sell.search', 'pasang tempered');
+  const service = page.getByTestId('sales.sell.row.item-jasa-pasang-tg').first();
+  await expect(service).toContainText('Jasa');
+  await service.click();
+  await fill(page, 'sales.sell.search', 'tempered a14');
+  const glass = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
+  await expect(glass).toContainText('Tempered glass 9D');
+  await glass.click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
+  await fill(page, 'sales.sell.search', 'pasang');
+  await expect(service).toBeVisible();
+  await shoot(page, 'jasa-list');
+  await tap(page, 'sales.sell.cart.pay');
+  // Jasa never warns that the sale goes past stock.
+  await expect(
+    page.getByTestId('sales.sell.checkout.line.item-jasa-pasang-tg.overStock'),
+  ).toHaveCount(0);
+  await shoot(page, 'jasa-checkout');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.change').first()).toBeVisible();
+
+  // Barang lists it with "Jasa" where the stock would be, and its page has no stock to count.
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.items');
+  await fill(page, 'inventory.list.search', 'ongkir');
+  const row = page.getByTestId('inventory.list.row.item-jasa-ongkir').first();
+  await expect(row).toContainText('Jasa');
+  await shoot(page, 'jasa-barang');
+  await row.click();
+  await expect(page.getByTestId('inventory.part.service').first()).toBeVisible();
+  await expect(page.getByTestId('inventory.part.count')).toHaveCount(0);
+  await shoot(page, 'jasa-item');
+});
+
 test('a sale paid by QRIS opens on the server first and is saved once the QR is paid', async ({
   page,
 }) => {
@@ -183,6 +224,12 @@ test('a cart is held while the next customer is served, then carried on with', a
   await tap(page, 'sales.sell.heldOpen');
   await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(2);
   await expect(page.getByText('2 barang', { exact: false }).first()).toBeVisible();
+  // Tutup kas names the carts still at Jual on this phone: two held and the one in hand.
+  await tap(page, 'sales.sell.held.back');
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.count');
+  await expect(page.getByTestId('money.count.cartsLeft').first()).toContainText('3 keranjang');
+  await shoot(page, 'kas-count-carts');
 });
 
 test('a held cart, its customer picked from the list, is still there after switching user', async ({
@@ -616,4 +663,42 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await fill(page, 'sales.sell.order.text', 'softcase ip 13 biru 3');
   await tap(page, 'sales.sell.order.read');
   await expect(lines.nth(1).getByTestId(/\.learned$/)).toBeVisible();
+});
+
+test('an owner adds an item Barang does not have yet from Jual, prices it, and it is in the cart', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page.getByTestId('sales.sell').locator('input').first().fill('Holder HP motor');
+  // Nothing matches: the empty list says so and offers to add it.
+  await expect(page.getByTestId('sales.sell.addNew.title').first()).toHaveText(
+    '“Holder HP motor” belum ada di Barang.',
+  );
+  await expect(page.getByTestId('sales.sell.addNew.cta').first()).toContainText(
+    'Tambah barang baru “Holder HP motor”',
+  );
+  await shoot(page, 'add-new-offer');
+  await tap(page, 'sales.sell.addNew.cta');
+  // The name searched for is typed in already; saved, its price comes next.
+  await expect(page.getByTestId('sales.sell.newItem.name').locator('input')).toHaveValue(
+    'Holder HP motor',
+  );
+  await shoot(page, 'add-new-form');
+  await tap(page, 'sales.sell.newItem.primary');
+  const umum = page
+    .locator('input[data-testid^="sales.priceStep."][data-testid$=".field"]')
+    .first();
+  await expect(umum).toBeVisible();
+  await umum.fill('45000');
+  await shoot(page, 'add-new-price');
+  await tap(page, 'sales.priceStep.primary');
+  // Back at Jual, the new item is in the cart at its price.
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+  await expect(page.getByTestId('sales.sell.cart').first()).toContainText('45.000');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Holder HP motor masuk keranjang.',
+  );
+  await shoot(page, 'add-new-in-cart');
 });

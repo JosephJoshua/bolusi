@@ -56,7 +56,10 @@ export function claimLines(
       warrantyDays: line.warrantyDays,
       ends: line.warrantyDays === 0 ? null : warrantyEnds(sale.soldAt, line.warrantyDays),
       open:
-        line.warrantyDays > 0 && held > 0 && withinReturnDays(sale.soldAt, now, line.warrantyDays),
+        !line.service &&
+        line.warrantyDays > 0 &&
+        held > 0 &&
+        withinReturnDays(sale.soldAt, now, line.warrantyDays),
     };
   });
 }
