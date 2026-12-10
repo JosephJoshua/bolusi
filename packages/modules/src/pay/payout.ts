@@ -4,7 +4,7 @@
 // kasbon leaving the drawer, an installment coming back and a month's pay going out.
 import type { Kysely } from 'kysely';
 
-import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyPayoutSource } from '../money/payouts.js';
 
 import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
@@ -25,6 +25,8 @@ export function repaymentAccountOf(via: string): string {
 export const kasbonGrantedPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.advances,
   voidPermission: PAY_PERMISSION.manage,
+  // An owner may give it from their own pocket when the drawer is short.
+  otherAccounts: { [SYSTEM_ACCOUNT.ownerCapital]: MONEY_PERMISSION.recordAccountMoney },
   async recipient(db, { tenantId, storeId, id }) {
     const row = await asPay(db)
       .selectFrom('payAdvances')

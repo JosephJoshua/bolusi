@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { useWithdrawRequest } from '../approvals/decide.js';
-import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
+import { CASH_ACCOUNT, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { digitsOf, rupiah } from '../money/payment-entry.js';
-import { seesExpected } from '../money/kas.js';
+import { accountLabel, seesExpected } from '../money/kas.js';
 import type { DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useActionRunner, type QueryState } from '../screen-kit/index.js';
 
@@ -109,7 +109,7 @@ export function typedDigits(text: string): string | null {
 /**
  * The drawers this person uses and this store's bank accounts: where kasbon and pay leave from or
  * come back to. Money back into a bank is the owners' to record (pay rules.ts), so a repayment
- * offers banks only to them.
+ * offers banks only to them. An owner may also pay out of their own money, when the drawer is short.
  */
 export interface PayAccountChoice {
   readonly ref: string;
@@ -121,6 +121,7 @@ export function payAccountChoices(
   drawers: readonly DrawerRow[],
   accounts: readonly PaymentAccountRow[],
   banks: boolean,
+  ownerFunds = false,
 ): PayAccountChoice[] {
   const usable = drawers.filter((row) => row.usable && row.active);
   return [
@@ -132,12 +133,34 @@ export function payAccountChoices(
           .filter((row) => row.kind === 'transfer' && row.active)
           .map((row) => ({ ref: `account:${row.id}`, name: row.name }))
       : []),
+    ...(ownerFunds
+      ? [
+          {
+            ref: SYSTEM_ACCOUNT.ownerCapital,
+            name: accountLabel(SYSTEM_ACCOUNT.ownerCapital, [], []),
+          },
+        ]
+      : []),
   ];
+}
+
+/** A drawer too short: point to the bank or the owner's money where the form offers one. */
+function otherSource<K extends MissingKey>(
+  accounts: readonly PayAccountChoice[],
+  drawerOnly: K,
+  other: K,
+): K {
+  return accounts.some((choice) => !isDrawerChoice(choice.ref)) ? other : drawerOnly;
+}
+
+function isDrawerChoice(ref: string): boolean {
+  return !ref.startsWith('account:') && ref !== SYSTEM_ACCOUNT.ownerCapital;
 }
 
 function usePayAccounts(direction: 'out' | 'in') {
   const runtime = usePayRuntime();
-  const banks = direction === 'out' || runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+  const owner = runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+  const banks = direction === 'out' || owner;
   const accounts = usePayQuery(async (rt) => {
     const [drawers, methods] = await Promise.all([
       rt.money.hasPermission(MONEY_PERMISSION.read)
@@ -148,19 +171,24 @@ function usePayAccounts(direction: 'out' | 'in') {
     return { drawers, methods };
   }, 'payAccounts');
   return accounts.status === 'ready'
-    ? payAccountChoices(accounts.data.drawers, accounts.data.methods, banks)
+    ? payAccountChoices(
+        accounts.data.drawers,
+        accounts.data.methods,
+        banks,
+        direction === 'out' && owner,
+      )
     : payAccountChoices([], [], false);
 }
 
 /**
- * What the chosen drawer's book says is in it, for whoever may see that figure; null for a bank,
- * for someone who counts blind, and while it loads. Money paid out of a drawer is never more than
+ * What the chosen drawer's book says is in it, for whoever may see that figure; null for a bank or
+ * the owner's own money, for someone who counts blind, and while it loads. Money paid out of a drawer is never more than
  * this, as the rules check again.
  */
 function useDrawerHolds(account: string): number | null {
   const runtime = usePayRuntime();
   const sees =
-    !account.startsWith('account:') &&
+    isDrawerChoice(account) &&
     seesExpected(
       (permission) => runtime.hasPermission(permission),
       (permission) => runtime.limitOf(permission),
@@ -504,7 +532,7 @@ export function useKasbonForm(
             : reason.trim() === ''
               ? 'pay.kasbon.missingReason'
               : holds !== null && amount > holds
-                ? 'pay.kasbon.aboveDrawer'
+                ? otherSource(accounts, 'pay.kasbon.aboveDrawer', 'pay.kasbon.aboveDrawerOther')
                 : null;
   const submit = (): void => {
     if (missing !== null || userId === null || amount === null || installment === null) return;
@@ -655,7 +683,7 @@ export function usePayMonthForm(
           : changed && note.trim() === ''
             ? 'pay.payout.missingNote'
             : holds !== null && figures.paid > holds
-              ? 'pay.payout.aboveDrawer'
+              ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
               : null;
   const submit = (): void => {
     // Whether they left decides how PPh 21 is counted, so nothing is paid before that is read.

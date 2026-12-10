@@ -1158,6 +1158,70 @@ describe('in Kas', () => {
     expect(await drawer(h)).toBe(before);
   });
 
+  test('an owner pays a month and a kasbon from their own money: the drawer is untouched', async () => {
+    const h = await harness(9410);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 2_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    const before = await drawer(h);
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.technicianId,
+        amount: 300_000,
+        account: 'owner_capital',
+        reason: 'x',
+        installment: 100_000,
+      },
+      h.storeOwnerId,
+    );
+    await h.pay(
+      'payMonth',
+      {
+        userId: h.technicianId,
+        month: monthOf(h.now()),
+        salary: 2_000_000,
+        deduction: 0,
+        account: 'owner_capital',
+        at: h.now(),
+      },
+      h.storeOwnerId,
+    );
+    expect(await drawer(h)).toBe(before);
+    const rows = await h.moneyQuery('moneyEntries', { from: 0, to: h.now() + DAY }, h.ownerId);
+    expect(
+      (rows.rows as MoneyEntryRow[])
+        .filter((r) => r.account === 'owner_capital')
+        .map((r) => [r.kind, r.amount]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['kasbon_granted', 300_000],
+        ['salary_paid', 2_000_000],
+      ]),
+    );
+  });
+
+  test('only an owner says the money came from their own pocket', async () => {
+    const h = await harness(9411);
+    await expectRefused(
+      h.pay(
+        'giveAdvance',
+        {
+          userId: h.technicianId,
+          amount: 300_000,
+          account: 'owner_capital',
+          reason: 'x',
+          installment: 100_000,
+        },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+      'money.refusal.payoutNotAllowed',
+    );
+  });
+
   test('nobody hands out more than the drawer holds', async () => {
     const h = await openRepairHarness(9403);
     open.push(h);
