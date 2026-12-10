@@ -46,6 +46,8 @@ import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { billDraftForOrder } from '../bills/open-bill.js';
 import { overReturnFor } from '../over-orders.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
+import { PartForm } from '../../inventory/screens/PartForm.js';
+import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
 import { ReceiveStep } from './ReceiveStep.js';
@@ -104,6 +106,8 @@ type View =
     }
   | { readonly kind: 'form' }
   | { readonly kind: 'pick' }
+  /** A part searched for and not on the list: added to it, then to the order. */
+  | { readonly kind: 'newPart'; readonly name: string }
   | { readonly kind: 'formSupplier' }
   | { readonly kind: 'formSupplierPick' }
   | { readonly kind: 'receive'; readonly order: OrderDetailRow }
@@ -312,6 +316,14 @@ export function PurchasingSurface({
         case 'formSupplierPick':
           setView({ kind: 'form' });
           return;
+        case 'newPart': {
+          // A half-filled new item asks first, through its form's discard sheet.
+          const guard = guardRef.current;
+          const back = () => setView({ kind: 'pick' });
+          if (guard === null) back();
+          else guard(back);
+          return;
+        }
         case 'receive':
         case 'receiptVoid':
           setView({ kind: 'order', orderId: view.order.id });
@@ -768,7 +780,26 @@ export function PurchasingSurface({
               setDraft((now) => addLine(now, item));
               setView({ kind: 'form' });
             }}
+            onAddNew={
+              inventory.hasPermission(INVENTORY_PERMISSION.manageItems)
+                ? (name) => setView({ kind: 'newPart', name })
+                : undefined
+            }
             onCancel={() => setView({ kind: 'form' })}
+          />
+        );
+      case 'newPart':
+        return (
+          <PartForm
+            chrome={chrome}
+            name={view.name}
+            onDone={(itemId, name) => {
+              setDraft((now) => addLine(now, { id: itemId, name }));
+              setView({ kind: 'form' });
+            }}
+            onCancel={() => setView({ kind: 'pick' })}
+            onRegisterDiscardGuard={registerGuard}
+            testID="purchasing.newPart"
           />
         );
       case 'formSupplierPick':

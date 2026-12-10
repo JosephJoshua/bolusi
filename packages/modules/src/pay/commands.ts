@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../money/kas.js';
-import { MONEY_ENTRY_ENTITY, MONEY_OP } from '../money/constants.js';
+import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { drawerForMoveQuery } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import { zOptionalText } from '../shared/optional-text.js';
@@ -45,7 +45,7 @@ import {
   type TaxContext,
   type TaxMethod,
 } from './pph21.js';
-import { zPayAccount } from './operations.js';
+import { zPayAccount, zPayOutAccount } from './operations.js';
 import { repaymentAccountOf } from './payout.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
 
@@ -63,6 +63,7 @@ async function requireCashInDrawer(
   account: string,
   amount: number,
 ): Promise<void> {
+  if (account === SYSTEM_ACCOUNT.ownerCapital) return;
   if (!seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))) return;
   // A bank account is not a drawer: the query reads only a drawer this person uses.
   const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: account })).rows[0]
@@ -230,7 +231,7 @@ export const giveAdvanceInput = z
   .object({
     userId: zUserId,
     amount: zAmount,
-    account: zPayAccount,
+    account: zPayOutAccount,
     reason: zReason,
     installment: zAmount,
   })
@@ -416,7 +417,7 @@ export const payMonthInput = z
     salary: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     /** The kasbon installment to take this month; capped at the balance and at what is paid. */
     deduction: z.number().int().min(0).max(MAX_PAY_AMOUNT),
-    account: zPayAccount,
+    account: zPayOutAccount,
     note: zOptionalText(MAX_PAY_NOTE),
     /** When the screen showed the figures: commission is read up to then. */
     at: z.number().int(),
