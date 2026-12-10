@@ -204,7 +204,8 @@
       "category": "Price category",
       "repairs": "Repairs",
       "purchases": "Purchases",
-      "lastAt": "Last visit"
+      "lastAt": "Last visit",
+      "bonOwed": "Unpaid bon"
     },
     "since": "Since {date}",
     "category": "Price category",
@@ -237,7 +238,11 @@
     "edit": "Change name or number",
     "editTitle": "Name and phone number",
     "editSaved": "Customer details changed.",
-    "phoneKept": "The number can be changed but not removed."
+    "phoneKept": "The number can be changed but not removed.",
+    "owes": "Unpaid bon",
+    "owesNone": "None",
+    "owesOver": "{amount}, past the limit",
+    "owesShort": "Bon {amount}"
   },
   "receipt": {
     "bon": "Bon",
@@ -247,6 +252,7 @@
     "customer": "Customer",
     "total": "Total",
     "change": "Change",
+    "refund": "Refunded",
     "lineDetail": "{qty} x {price}",
     "thanks": "Thank you.",
     "messageTitle": "Receipt {number} from {store}",

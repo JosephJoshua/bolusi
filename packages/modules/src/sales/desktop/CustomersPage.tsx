@@ -42,6 +42,7 @@ import { categoryName, usePriceCategories } from '../category-settings.js';
 import { MAX_BON_LIMIT } from '../constants.js';
 import {
   bonLimitText,
+  bonOwedText,
   categoryBonOption,
   categoryBonText,
   customerSaleLine,
@@ -127,6 +128,25 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
         enableSorting: true,
         meta: { track: '104px', align: 'end', fold: 2 },
         cell: ({ row }) => <span className="tabular">{row.original.purchases}</span>,
+      },
+      {
+        id: 'bonOwed',
+        header: tsales('sales.customerList.col.bonOwed'),
+        enableSorting: true,
+        meta: { track: '136px', align: 'end', fold: 3 },
+        cell: ({ row }) =>
+          row.original.bonOwed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
+            // Over the limit reads in the tooltip and to screen readers, not by colour alone.
+            <span
+              className="tabular font-semibold text-warning"
+              title={bonOwedText(row.original).text}
+            >
+              <span aria-hidden>{formatMoney(row.original.bonOwed)}</span>
+              <span className="sr-only">{bonOwedText(row.original).text}</span>
+            </span>
+          ) : (
+            <span className="tabular">{formatMoney(row.original.bonOwed)}</span>
+          ),
       },
       {
         id: 'lastAt',
@@ -343,6 +363,20 @@ function CustomerPane({
                       }
                       wide
                       testId={`${pane}.bon`}
+                    />
+                    <Fact
+                      label={tsales('sales.customerList.owes')}
+                      value={
+                        <span
+                          className={
+                            bonOwedText(row).over ? 'tabular font-semibold text-warning' : 'tabular'
+                          }
+                        >
+                          {bonOwedText(row).text}
+                        </span>
+                      }
+                      wide
+                      testId={`${pane}.owes`}
                     />
                   </FactGrid>
                   <PastRepairs
