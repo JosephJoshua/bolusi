@@ -17,10 +17,14 @@ import type { Kysely } from 'kysely';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { INVENTORY_COST_ENTITY, INVENTORY_OP } from './inventory/constants.js';
-import { unpricedArrivalsFrom, unpricedArrivalsOf } from './inventory/transfers/sources.js';
+import {
+  unfrozenSendsFrom,
+  unpricedArrivalsFrom,
+  unpricedArrivalsOf,
+} from './inventory/transfers/sources.js';
 import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from './money/constants.js';
 import { PURCHASING_OP } from './purchasing/constants.js';
-import { unpricedDeliveries } from './purchasing/stock-source.js';
+import { billDeliveries } from './purchasing/stock-source.js';
 import { REPAIR_OP } from './repair/constants.js';
 import { REPAIR_DOCUMENT_KIND, closedChargeWrite } from './repair/money-document.js';
 
@@ -82,16 +86,28 @@ export function stockPricingFollowUp(
       if (op.type === INVENTORY_OP.stockReceived) {
         return [{ storeId: op.storeId, subject: op.entityId }];
       }
-      // A bill that reached the server after deliveries of its order prices them.
-      if (BILL_OPS.has(op.type)) {
-        return movements(await unpricedDeliveries(db, op.tenantId, op.entityId));
+      // A Kiriman's parts leaving: their cost is frozen as they leave, on both sides.
+      if (op.type === INVENTORY_OP.stockSent) {
+        const { sink } = op.payload as { readonly sink: { readonly kind: string } };
+        return sink.kind === 'transfer' ? [{ storeId: op.storeId, subject: op.entityId }] : [];
       }
-      // A part priced in a store prices its arrivals elsewhere that still wait for the sender's cost.
+      // A bill prices the deliveries of its order, over a price typed at receiving.
+      if (BILL_OPS.has(op.type)) {
+        return movements(await billDeliveries(db, op.tenantId, op.entityId));
+      }
+      // A part priced in a store prices its arrivals elsewhere that still wait for the sender's cost,
+      // and a delivery priced by hand after its bill goes back to the bill's price.
       if (COST_OPS.has(op.type)) {
         const { itemId } = op.payload as { readonly itemId: string };
-        return movements(
-          await unpricedArrivalsFrom(db, { tenantId: op.tenantId, storeId: op.storeId, itemId }),
-        );
+        const sender = { tenantId: op.tenantId, storeId: op.storeId, itemId };
+        // Its Kiriman sends that left with no average are frozen first, then their arrivals priced.
+        const arrivals = movements([
+          ...(await unfrozenSendsFrom(db, sender)),
+          ...(await unpricedArrivalsFrom(db, sender)),
+        ]);
+        return op.type === INVENTORY_OP.stockCosted
+          ? [{ storeId: op.storeId, subject: op.entityId }, ...arrivals]
+          : arrivals;
       }
       // A Gudang owner's harga kirim prices that line's arrivals that came in with no price.
       if (op.type === INVENTORY_OP.transferPriced) {

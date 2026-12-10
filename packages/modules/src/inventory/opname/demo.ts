@@ -15,7 +15,9 @@ import {
   latestCounts,
   lossValue,
   unpricedLoss,
+  partsAwaitingRecount,
   pendingRecounts,
+  sheetChangedParts,
   stockAt,
   type OpnameCount,
   type OpnameHead,
@@ -110,6 +112,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       );
   const movementsOf = (itemId: string): Movement[] =>
     options.movements().filter((m) => m.itemId === itemId);
+  /** The moves of each counted part, as the sheet's changed lines read them. */
+  const movesOf = (counts: readonly { readonly itemId: string }[]) =>
+    new Map(counts.map((count) => [count.itemId, movementsOf(count.itemId)]));
 
   const toRow = (opname: DemoOpname): OpnameRow => {
     const byPart = latestCounts(opname.counts, null);
@@ -120,7 +125,8 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       closedByName: nameOf(opname.head.closedBy),
       partCount: scope(opname).filter((item) => !item.archived || byPart.has(item.id)).length,
       countedCount: latestCounts(opname.counts, 'stock').size,
-      recountCount: pendingRecounts(opname.recounts, byPart).length,
+      recountCount: partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts))
+        .length,
       counters: counters.map((userId) => ({ userId, name: nameOf(userId) })),
       unapplied:
         opname.head.adjusted === null
@@ -218,7 +224,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     opnameSheet: (input): ReturnType<typeof page<OpnameSheet>> => {
       const opname = find(input['opnameId']);
       const counts = sheetCounts(opname.counts);
-      const pending = new Set(pendingRecounts(opname.recounts, counts.byPart));
+      const pending = new Set(
+        partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts)),
+      );
       const sheetLines = scope(opname)
         .filter((item) => !item.archived || counts.byPart.has(item.id))
         .map((item) => toSheetLine(item, counts, opname.recounts, pending, nameOf))
@@ -356,6 +364,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.count);
       const opname = find(input['opnameId']);
       if (opname.head.stage !== 'counting') throw INVENTORY_REFUSALS.refuse('opnameNotCounting');
+      if (sheetChangedParts(opname.counts, movesOf(opname.counts)).size > 0) {
+        throw INVENTORY_REFUSALS.refuse('sheetChanged');
+      }
       opname.head = {
         ...opname.head,
         stage: 'submitted',
@@ -383,8 +394,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.approve);
       const opname = find(input['opnameId']);
       if (opname.head.stage !== 'submitted') throw INVENTORY_REFUSALS.refuse('opnameNotSubmitted');
-      const latest = latestCounts(opname.counts, null);
-      if (pendingRecounts(opname.recounts, latest).length > 0) {
+      if (partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts)).length > 0) {
         throw INVENTORY_REFUSALS.refuse('recountPending');
       }
       const missingAsZero = input['missingAsZero'] === true;

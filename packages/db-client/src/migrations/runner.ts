@@ -76,7 +76,8 @@ import { salesReturnsMigration } from './080-sales-returns.js';
 import { salesWarrantyMigration } from './081-sales-warranty.js';
 import { inventoryCostTotalsMigration } from './082-inventory-cost-totals.js';
 import { salesOrderWordsMigration } from './083-sales-order-words.js';
-import { salesBonDaysMigration } from './084-sales-bon-days.js';
+import { inventoryCostReplacedMigration } from './084-inventory-cost-replaced.js';
+import { salesBonDaysMigration } from './085-sales-bon-days.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -157,6 +158,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesWarrantyMigration,
   inventoryCostTotalsMigration,
   salesOrderWordsMigration,
+  inventoryCostReplacedMigration,
   salesBonDaysMigration,
 ];
 

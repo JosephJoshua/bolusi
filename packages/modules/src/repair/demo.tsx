@@ -31,7 +31,11 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
-import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  INVENTORY_COST_ENTITY,
+  INVENTORY_PERMISSION,
+} from '../inventory/constants.js';
 import {
   CASH_ACCOUNT,
   HANDOVER_REFUND_REASON,
@@ -74,7 +78,11 @@ import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
 import { catalogKeys } from './device-models.js';
 import type { DetailChange } from './applier.js';
-import { DEMO_OVER_RECEIPT_ID, demoPurchasingRuntime } from '../purchasing/demo.js';
+import {
+  DEMO_OVER_RECEIPT_ID,
+  DEMO_REPRICED_MOVEMENT_ID,
+  demoPurchasingRuntime,
+} from '../purchasing/demo.js';
 import {
   PURCHASING_CONFLICT_KEY,
   PURCHASING_PERMISSION,
@@ -2466,6 +2474,14 @@ export function demoRepairRuntime(
         conflictKey: PURCHASING_CONFLICT_KEY.orderOver,
         entityType: PURCHASING_RECEIPT_ENTITY,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A delivery the server repriced to its bill over the price typed at receiving.
+      {
+        entryId: DEMO_REPRICED_MOVEMENT_ID,
+        detectedAt: now - 4 * 60 * 60 * 1000,
+        conflictKey: PURCHASING_CONFLICT_KEY.billRepriced,
+        entityType: INVENTORY_COST_ENTITY,
+        authors: ['system'],
       },
       // A servisan taken in to check first, priced afterwards below the list.
       {

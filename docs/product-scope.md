@@ -705,7 +705,11 @@ Designed so a later warehouse is just another place stock moves between.
   delivery counted in after its bill (by a Kasir, whose phone holds no bills)
   gets the bill's price from the server, recorded by the business's system
   device (2026-12-08); a server without a system key leaves it unpriced until
-  the bill is saved again.
+  the bill is saved again. Since 2026-12-10 the bill wins: a price typed at
+  receiving (before or after the bill) that differs from the bill's is replaced
+  by the bill's on the server, and the delivery shows in Perlu dicek as "Harga
+  disesuaikan tagihan" with both prices, until the owner marks it checked. A
+  wrong bill is fixed on the bill.
 - **Rusak:** damaged parts are a separate place per store, out of usable
   stock but in its value. Whoever counts may move parts there with a reason, a
   technician may put a part back as Rusak, and only owners move them back.
@@ -731,6 +735,10 @@ Designed so a later warehouse is just another place stock moves between.
   Owners by default; a role can be given the switch.
 - **Cost of an arrival (2026-12-08):** parts arriving from another store come
   in at the sender's average buy price when they were sent; nobody types it.
+  Since 2026-12-10 that cost is frozen on both sides: the server records the
+  sender's average on the send itself as it leaves (or once the sender first
+  gets a cost), the sender's stock goes out at it and the arrival comes in at
+  it, so a movement that syncs late before the send moves neither side.
   The receiving store's devices may hold no costs, so the server records it
   (signed by the system device) when it accepts the arrival. While the sender
   had no cost for the part, or the server has no system key, the arrival
@@ -766,7 +774,9 @@ Agreed with the owner on 2026-12-09.
   under "Kiriman terlambat" in Perlu dicek; parts on their way count against
   Hampir habis at the receiving store.
 - **Built (Bayar ke Gudang):** each store's Tagihan in Belanja shows what it
-  owes each Gudang: Kiriman arrivals at harga kirim, less payments. The owner
+  owes each Gudang: Kiriman arrivals at harga kirim, less parts it sent back
+  to the Gudang (a Kiriman to it, at the cost frozen as they left, "Dikirim
+  balik"; a cancelled one counts nothing; 2026-12-10), less payments. The owner
   pays from Kas, a bank or their own money (as a supplier payment) and may cancel
   a payment with a reason. The server refuses paying a store that is not a
   Gudang.
@@ -812,7 +822,10 @@ fixing one part on the spot (lowering still needs a reason).
   it is handled right.
 - **Paper:** a printed count sheet (blind, by category) is typed in later. Its
   counts are judged against stock when the sheet was printed, and a part that
-  moved between printing and typing is marked "Berubah saat dihitung".
+  moved between printing and typing is marked "Berubah saat dihitung" and is
+  counted again on a device before the counting ends or the opname is approved
+  (2026-12-10): the sheet cannot tell a piece taken before it was counted from
+  one taken after.
 - **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
   (phone, PC and paper) against what Rusak held, and set on approval apart from
   its stock. An empty Rusak box leaves them uncounted. A recount is of the part.

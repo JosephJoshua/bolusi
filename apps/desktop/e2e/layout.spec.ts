@@ -643,6 +643,15 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('Layar bergaris');
     await check(`perlu-dicek-rusak-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A delivery the bill repriced: both prices, and its order a click away.
+    await page.getByRole('tab', { name: /Harga disesuaikan tagihan/ }).click();
+    await page.getByTestId('repair.desk.attention.billRepriceds').waitFor();
+    await check(`perlu-dicek-bill-repriced-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.billRepriceds.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
+    await check(`perlu-dicek-bill-repriced-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): its Perlu dicek and Kas only, a banner with
     // the way back, and its requests answered in their dialog.
     await page.getByTestId('desktop.stores').click();

@@ -1927,6 +1927,59 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
     { key: storeA, label: 'Sorong Kota', value: 350_000 },
   ]);
   expect((await overview()).cards.find((one) => one.id === 'gudang')?.current.total).toBe(350_000);
+  // A part sent back to the Gudang lowers the debt at the cost frozen as it left; a cancelled
+  // Kiriman back lowers nothing.
+  const sendBack = async (at: number, unitCost: number, cancelled = false) => {
+    n += 1;
+    const transferId = uuidv7(at + n);
+    const movementId = uuidv7(at + n + 200);
+    await h.idb.db
+      .insertInto('inventoryTransfers')
+      .values({
+        id: transferId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        toStoreId: storeB,
+        transferNumber: `TR-A-000${String(n)}`,
+        sentBy: owner,
+        sentAt: String(at),
+        cancelledAt: cancelled ? String(at + HOUR) : null,
+        cancelledBy: cancelled ? owner : null,
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: movementId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        kind: 'sent',
+        qty: -1,
+        at: String(at),
+        userId: manager,
+        useKind: 'transfer',
+        useId: transferId,
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('inventoryCosts')
+      .values({
+        movementId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId,
+        unitCost: String(unitCost),
+        userId: owner,
+        at: String(at),
+      })
+      .execute();
+  };
+  await sendBack(NOV30 - 24 * HOUR, 200_000);
+  await sendBack(NOV30 - 24 * HOUR, 200_000, true);
+  expect((await ask('store')).body.rows).toStrictEqual([
+    { key: storeA, label: 'Sorong Kota', value: 150_000 },
+  ]);
 });
 
 test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {

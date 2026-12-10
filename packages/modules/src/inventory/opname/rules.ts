@@ -37,7 +37,9 @@ import {
   opnameOpen,
   opnameRecounts,
   openOpnameIn,
-  pendingRecounts,
+  partsAwaitingRecount,
+  sheetChangedParts,
+  sheetCountMovements,
   scopeItems,
   type OpnameHead,
 } from './state.js';
@@ -203,6 +205,14 @@ export const opnameSubmittedRule: Rule = async (op, { db }) => {
   const head = await requireOpname(db, op, op.entityId);
   if (head.stage !== 'counting')
     throw refuse('opnameNotCounting', { details: { stage: head.stage } });
+  // A paper sheet's line whose part moved before it was typed in is counted again first.
+  const counts = await opnameCounts(db, op.tenantId, head.id);
+  const movements = await sheetCountMovements(
+    db,
+    { tenantId: op.tenantId, storeId: head.storeId },
+    counts,
+  );
+  if (sheetChangedParts(counts, movements).size > 0) throw refuse('sheetChanged');
 };
 
 export const opnameRecountAskedRule: Rule = async (op, { db }) => {
@@ -260,10 +270,14 @@ export const opnameApprovedRule: Rule = async (op, ctx) => {
     throw refuse('opnameNotSubmitted', { details: { stage: head.stage } });
   }
   const counts = await opnameCounts(db, op.tenantId, head.id);
-  const latest = latestCounts(counts, null);
-  if (pendingRecounts(await opnameRecounts(db, op.tenantId, head.id), latest).length > 0) {
-    throw refuse('recountPending');
-  }
+  // A recount asked, or a paper sheet's line whose part moved before it was typed in, is counted
+  // again first.
+  const awaiting = partsAwaitingRecount(
+    await opnameRecounts(db, op.tenantId, head.id),
+    counts,
+    await sheetCountMovements(db, { tenantId: op.tenantId, storeId: head.storeId }, counts),
+  );
+  if (awaiting.length > 0) throw refuse('recountPending');
   if (
     counts.some((count) => count.userId === op.userId) &&
     !(await mayApproveOwnCount(ctx, op.userId))

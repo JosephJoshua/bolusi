@@ -1,5 +1,5 @@
 // How long a price category's bon may stay unpaid before it is overdue (product-scope.md, "POS:
-// selling goods"): 30 days unless the owner sets another. Mirrors client migration 84.
+// selling goods"): 30 days unless the owner sets another. Mirrors client migration 85.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

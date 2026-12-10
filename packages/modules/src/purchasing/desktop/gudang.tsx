@@ -12,6 +12,7 @@ import { PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import {
   gudangPaymentWhen,
+  gudangKirimanWhen,
   gudangStandingText,
   useGudangAccount,
   type GudangStanding,
@@ -156,7 +157,10 @@ export function GudangPane({
                   )}
                   <dl className="flex flex-col gap-1" data-testid={`${testId}.totals`}>
                     <Total label={tp('purchasing.gudang.received')} value={row.received} />
-                    <Total label={tp('purchasing.gudang.paid')} value={row.paid} />
+                    {row.returned === 0 ? null : (
+                      <Total label={tp('purchasing.gudang.returned')} value={-row.returned} />
+                    )}
+                    <Total label={tp('purchasing.gudang.paid')} value={-row.paid} />
                   </dl>
                   {row.payments.length === 0 ? null : (
                     <Section title={tp('purchasing.gudang.payments')} testId={`${testId}.payments`}>
@@ -234,7 +238,7 @@ export function GudangPane({
                                 {keepCodeWhole(arrival.transferNumber)}
                               </span>
                               <span className="text-small text-text-muted">
-                                {formatDate(arrival.at)}
+                                {gudangKirimanWhen(arrival)}
                               </span>
                               {arrival.unpriced === 0 ? null : (
                                 <span className="text-small text-warning">

@@ -82,6 +82,12 @@ export interface InventoryCostsTable {
   /** Who typed this price, and when. */
   userId: string;
   at: number;
+  /**
+   * The price this one replaced, and who had given it: a price typed at receiving that the bill
+   * replaced (Joseph 2026-12-10). Null when it replaced none, or one the same.
+   */
+  replacedCost: number | null;
+  replacedBy: string | null;
 }
 
 /** One phone model a part fits, picked from the phone catalog (or typed when it is not there). */

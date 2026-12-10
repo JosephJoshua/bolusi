@@ -6,7 +6,7 @@
 // Movements run in the order stock does (queries.ts `stockByPart`): by when they happened on the
 // phone, then by id. A count sets what is on hand in its place and keeps the average. A take, a
 // put-back, a send to another store or a supplier, or a move between places moves stock at the
-// average (a count priced as Modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
+// average (a Kiriman at the cost frozen when it was sent; a count priced as Modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
 // replaced) unless a price was typed for them. Parts arriving from another store are a receipt
 // whose price the server records: the sender's average when they left (transfers/sources.ts).
 //
@@ -166,9 +166,30 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
         }
         break;
       }
+      case 'sent': {
+        // A Kiriman leaves at the cost the server froze when it was sent (transfers/sources.ts),
+        // which is what the receiving store took it in at: a movement that synced late before it
+        // moves neither side. The last pieces out take what is left; the worth never goes below 0.
+        // Unfrozen, it leaves at the average.
+        move(movement);
+        const after = total();
+        if (movement.unitCost !== null && average !== null) {
+          const change =
+            after <= 0
+              ? -value + after * average
+              : Math.max((after - onHand) * movement.unitCost, -value);
+          value += change;
+          moved.set(movement.id, change);
+          if (after > 0) average = roundedAverage(value, after);
+        } else {
+          shift(movement, after - onHand, onHand);
+        }
+        at.set(movement.id, movement.unitCost ?? average);
+        worth.set(movement.id, value);
+        continue;
+      }
       case 'taken':
       case 'put_back':
-      case 'sent':
       case 'moved':
       case 'reversed':
       case 'sold':

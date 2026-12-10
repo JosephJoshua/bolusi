@@ -295,6 +295,51 @@ describe('stock opname', () => {
     );
   });
 
+  test('a sheet line that changed while counted is counted again before the opname goes on', async () => {
+    const h = await harness(8110);
+    const battery = await addItem(h, 'Baterai Redmi Note 10', 4);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 2);
+    const { opnameId } = await start(h);
+    const { sheetId } = (await h.runInventory('printOpnameSheet', { opnameId }, h.managerId)) as {
+      sheetId: string;
+    };
+    h.advance(60_000);
+    // A battery leaves between printing and counting: the shelf shows 3, the sheet's moment had 4.
+    await sendOne(h, battery);
+    h.advance(60_000);
+    await count(
+      h,
+      opnameId,
+      [
+        { itemId: battery, counted: 3 },
+        { itemId: lcd, counted: 2 },
+      ],
+      h.storeOwnerId,
+      sheetId,
+    );
+    const pending = (await sheet(h, opnameId)).lines.filter((l) => l.recount);
+    expect(pending.map((l) => l.itemId)).toEqual([battery]);
+    expect(pending[0]!.recountFrom).toBeNull();
+    await expectRefused(
+      h.runInventory('submitOpname', { opnameId }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.sheetChanged',
+    );
+
+    // Counted again on the device, by anyone: judged at that moment, no loss.
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: battery, counted: 3 }], h.storeOwnerId);
+    const line = (await review(h, opnameId)).lines.find((l) => l.itemId === battery)!;
+    expect(line.recountPending).toBe(false);
+    expect(line.difference).toBe(0);
+    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+  });
+
   test('a recount goes to someone else, and approval waits for it', async () => {
     const h = await harness(8104);
     const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);

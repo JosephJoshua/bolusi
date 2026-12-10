@@ -1,0 +1,12 @@
+// Client migration 84 — the price a delivery's cost replaced, and who gave it (the bill wins over a
+// price typed at receiving). Mirrors server migration 0116.
+import type { ClientMigration } from './types.js';
+
+export const inventoryCostReplacedMigration: ClientMigration = {
+  version: 84,
+  name: 'inventory_cost_replaced',
+  statements: [
+    `ALTER TABLE inventory_costs ADD COLUMN replaced_cost INTEGER`,
+    `ALTER TABLE inventory_costs ADD COLUMN replaced_by TEXT`,
+  ],
+};
