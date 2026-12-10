@@ -107,6 +107,9 @@ export function createSessionRepairRuntime(deps: {
   /** The server's count-sheet reader for a user (`ai-transport.ts`); absent ⇒ no sheet is read. */
   readonly readCountSheet?:
     ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
+  /** Other stores' stock read live for a user (`ai-transport.ts`); absent ⇒ none is shown. */
+  readonly stockElsewhere?:
+    ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
   /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server's order reader for a user (`ai-transport.ts`); absent ⇒ no order is read. */
@@ -160,6 +163,7 @@ export function createSessionRepairRuntime(deps: {
     scanCode: deps.scanCode,
     capturePhoto: deps.media.capturePhoto,
     readCountSheet: deps.readCountSheet?.(identity.userId),
+    stockElsewhere: deps.stockElsewhere?.(identity.userId),
     loadPhoto: deps.media.loadThumbnail,
     pickSpreadsheet: deps.pickSpreadsheet,
   });

@@ -66,6 +66,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchOrderReader,
   createFetchNotaReader,
@@ -340,6 +341,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const countSheetReaderFor = createFetchCountSheetReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const stockElsewhereFor = createFetchStockElsewhere({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -636,6 +643,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       ownPay: ownPayFor,
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
+      stockElsewhere: stockElsewhereFor,
       readReceipt: receiptReaderFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
@@ -1483,6 +1491,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'inventory.readCountSheet': (userId: string, mediaId: string) => {
       const read = inventoryFor(userId).readCountSheet;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    'inventory.stockElsewhere': (userId: string, itemIds: readonly string[]) => {
+      const read = inventoryFor(userId).stockElsewhere;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(itemIds);
     },
     'inventory.loadPhoto': (userId: string, ref: ThumbnailRef) => {
       const load = inventoryFor(userId).loadPhoto;

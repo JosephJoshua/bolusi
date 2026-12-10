@@ -419,6 +419,15 @@ for (const [width, height] of [
       .getByRole('row', { name: /Tempered glass/ })
       .first()
       .click();
+    // What the other stores hold now; the counter sees it without asking (no Minta here).
+    await expect(
+      page
+        .getByTestId('inventory.desk.part.elsewhere')
+        .locator('[data-testid^="inventory.desk.part.elsewhere.store."]')
+        .first(),
+    ).toContainText(/\d/);
+    await page.getByTestId('inventory.desk.part.elsewhere').scrollIntoViewIfNeeded();
+    await check(`part-elsewhere-${size}`);
     const soldLine = page
       .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
       .filter({ hasText: 'Terjual' })

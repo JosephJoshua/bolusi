@@ -44,6 +44,9 @@ import { useOptionalSalesRuntime } from '../../sales/runtime.js';
 import { useAverageCost } from '../average-cost.js';
 import { useLabelsHere } from '../label-form.js';
 import { LabelDialog } from './LabelDialog.js';
+import { StockElsewhereSection } from './StockElsewhere.js';
+import { SendDialog } from './transfer-dialogs.js';
+import type { StockAsk } from '../elsewhere-view.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -66,6 +69,7 @@ type Task =
   | 'minimum'
   | 'opening'
   | 'labels'
+  | { readonly ask: StockAsk }
   | RusakMove;
 
 export function PartPane({
@@ -279,6 +283,15 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
+        {row.archived ? null : (
+          <StockElsewhereSection
+            part={row}
+            onAsk={(ask) => {
+              say(null);
+              setTask({ ask });
+            }}
+          />
+        )}
         {onOpenPart === undefined ? null : (
           <ProductOptionsSection
             part={row}
@@ -415,6 +428,19 @@ export function PartPane({
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
+    if (typeof task === 'object') {
+      return (
+        <SendDialog
+          mode="ask"
+          start={task.ask}
+          onClose={() => setTask('none')}
+          onDone={() => {
+            setTask('none');
+            setDone(ti('inventory.request.done.asked'));
+          }}
+        />
+      );
+    }
     switch (task) {
       case 'none':
         return null;

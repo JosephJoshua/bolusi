@@ -47,8 +47,9 @@ import { shopBarcode } from './barcode-label.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import { itemDocument } from './search.js';
 import { demoOpnames, demoSheetPicture } from './opname/demo.js';
+import type { StockElsewhereOutcome } from './elsewhere.js';
 import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
-import { DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
+import { DEMO_OTHER_STORES, DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 import { DEMO_OLSERA_FILE, demoOlseraWorkbook } from './demo-olsera.js';
 
@@ -1305,6 +1306,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     pickSpreadsheet: () => Promise.resolve({ name: DEMO_OLSERA_FILE, bytes: demoOlseraWorkbook() }),
     now: () => now,
     otherStores: transfers.otherStores,
+    stockElsewhere: (itemIds: readonly string[]) => Promise.resolve(demoStockElsewhere(itemIds)),
     storeKind: () => Promise.resolve(demoStoreKind()),
     labelPrinter: demoLabelPrinter(),
     capturePhoto: options.capturePhoto,
@@ -1368,4 +1370,23 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
   };
   return runtime as unknown as DemoInventoryRuntime;
+}
+
+/**
+ * Stok di toko lain in the preview: the other demo stores hold a few of each part, made up from
+ * the part's id so a part always shows the same, and some parts none at one store.
+ */
+function demoStockElsewhere(itemIds: readonly string[]): StockElsewhereOutcome {
+  const seed = (id: string) => [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return {
+    kind: 'listed',
+    res: {
+      stores: DEMO_OTHER_STORES.map((store, index) => ({
+        id: store.id,
+        name: store.name,
+        kind: 'store',
+        items: itemIds.map((itemId) => ({ itemId, onHand: (seed(itemId) + index * 3) % 6 })),
+      })),
+    },
+  };
 }

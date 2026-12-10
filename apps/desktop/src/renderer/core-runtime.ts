@@ -120,6 +120,7 @@ export function createCoreRepairRuntime(deps: {
     // The PC's camera, for a photo of a filled count sheet; the core asks the server to read it.
     capturePhoto: (request) => runtime.capturePhoto(request),
     readCountSheet: (mediaId) => call('inventory.readCountSheet', mediaId),
+    stockElsewhere: (itemIds) => call('inventory.stockElsewhere', itemIds),
     loadPhoto: (ref) => call('inventory.loadPhoto', ref),
     otherStores: () => call('inventory.otherStores'),
     storeKind: () => call('inventory.storeKind'),

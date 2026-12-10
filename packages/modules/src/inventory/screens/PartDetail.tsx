@@ -35,6 +35,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
+import type { StockAsk } from '../elsewhere-view.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
@@ -43,6 +44,7 @@ import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { MinimumSheet } from './MinimumSheet.js';
 import { PartCost } from './PartCost.js';
+import { StockElsewhereSection } from './StockElsewhere.js';
 import { ProductOptions } from './ProductOptions.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
@@ -70,6 +72,8 @@ export interface PartDetailProps {
   readonly onAddOption?: ((part: ItemDetailRow) => void) | undefined;
   /** Opens the servisan or sale a movement was for; other movements stay plain. */
   readonly openRecord?: RecordOpener | undefined;
+  /** Opens Minta barang asking another store for this part; absent where it cannot open. */
+  readonly onAskStock?: ((ask: StockAsk) => void) | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -90,6 +94,7 @@ export function PartDetail({
   onOpenPart,
   onAddOption,
   openRecord,
+  onAskStock,
   notice,
   onClearNotice,
   hideBack = false,
@@ -291,6 +296,13 @@ export function PartDetail({
                 ) : null}
               </Card>
 
+              {row.archived ? null : (
+                <StockElsewhereSection
+                  part={row}
+                  onAsk={onAskStock}
+                  testID={`${testID}.elsewhere`}
+                />
+              )}
               {onOpenPart === undefined || onAddOption === undefined ? null : (
                 <ProductOptions
                   part={row}
