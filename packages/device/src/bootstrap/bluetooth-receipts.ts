@@ -84,9 +84,7 @@ export function bluetoothReceipts<DB>(deps: {
         const picked = await chosen();
         // The printer picked before stays listed while it is off, so it can still be seen.
         const all =
-          picked === null || found.some((one) => one.id === picked.id)
-            ? found
-            : [picked, ...found];
+          picked === null || found.some((one) => one.id === picked.id) ? found : [picked, ...found];
         return all.map((one) => ({ name: one.id, label: one.name }));
       },
       chosen: async () => (await chosen())?.id ?? null,
