@@ -783,6 +783,19 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await page.getByRole('menuitem', { name: 'Hitung langsung' }).click();
   await expect(paper).toContainText('Lembar kertas');
 
+  // A part taken after its sheet was printed is counted again before the counting ends.
+  const recountTab = sheet.getByTestId('inventory.desk.opname.work.sheet.filter.recount');
+  await recountTab.click();
+  const changed = sheet.locator('input[data-count-item]');
+  const changedLeft = await changed.count();
+  expect(changedLeft).toBeGreaterThan(0);
+  // Typed again, even the same number, it is a count made after the part moved.
+  const same = await changed.first().inputValue();
+  await changed.first().click();
+  await page.keyboard.type(same);
+  await page.keyboard.press('Enter');
+  await expect(changed).toHaveCount(changedLeft - 1);
+
   await page.getByTestId('inventory.desk.opname.work.submit').click();
   await page.getByTestId('inventory.desk.opname.submit.submit').click();
   await expect(page.getByTestId('inventory.desk.opname.work.stage')).toHaveText(

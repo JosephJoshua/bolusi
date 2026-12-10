@@ -653,6 +653,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             name: line.name,
             qty: line.qty,
             unitCost: inventory.demoCostOf(line.movementId),
+            totalCost: null,
           })),
         );
       return Promise.resolve({ rows, nextCursor: null });

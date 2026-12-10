@@ -19,6 +19,7 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Buy prices (rules.ts stockCostedRule).
   'notReceived',
   'costNotYours',
+  'costNotPieces',
   'costAtAverage',
   'costFromSender',
   // Modal awal (rules.ts openingCostSetRule).

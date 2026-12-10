@@ -17,8 +17,10 @@ import {
 
 import { stockCostedOp } from '../../inventory/commands.js';
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../../inventory/constants.js';
+import { costOfPieces, shareOf } from '../../inventory/cost.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { orderCostsQuery } from '../queries.js';
+import type { InventoryDatabase } from '../../inventory/schema.js';
 import type { PurchasingDatabase } from '../schema.js';
 
 export interface LandedLine {
@@ -32,14 +34,33 @@ export interface LandedBill {
   readonly lines: readonly LandedLine[];
 }
 
-/** Each part's cost from `bills`, leaving out a cost no stock price can hold. */
-export function storableCosts(bills: readonly LandedBill[]): ReadonlyMap<string, number> {
-  return new Map([...landedCosts(bills)].filter(([, cost]) => cost <= MAX_UNIT_COST));
+/** What the bills charged for one part in all, for how many pieces, and so a piece. */
+export interface LandedCost {
+  /** Whole rupiah for all the pieces billed: the nota's price plus their share of the charges. */
+  readonly cost: number;
+  readonly pieces: number;
+  /** `cost ÷ pieces`, half up: what a piece shows at. */
+  readonly unitCost: number;
 }
 
-/** total ÷ pieces in whole rupiah, half up, in integers (as the average cost rounds). */
-function rounded(total: number, pieces: number): number {
-  return Math.floor((2 * total + pieces) / (2 * pieces));
+/** Each part's cost from `bills`, leaving out a cost no stock price can hold. */
+export function storableCosts(bills: readonly LandedBill[]): ReadonlyMap<string, LandedCost> {
+  return new Map([...landedTotals(bills)].filter(([, cost]) => cost.unitCost <= MAX_UNIT_COST));
+}
+
+/**
+ * What one delivery of a part cost in all, when `before` of its pieces came in earlier deliveries:
+ * its pieces' share of what the bills charged, each delivery taking its share in turn, so the
+ * deliveries add up to the bills to the rupiah. Pieces past what was billed come at a piece's price.
+ */
+export function deliveryCost(landed: LandedCost, before: number, qty: number): number {
+  const upTo = (pieces: number): number =>
+    pieces <= 0
+      ? 0
+      : pieces >= landed.pieces
+        ? landed.cost + (pieces - landed.pieces) * landed.unitCost
+        : shareOf(landed.cost, pieces, landed.pieces);
+  return upTo(before + qty) - upTo(before);
 }
 
 /**
@@ -48,6 +69,11 @@ function rounded(total: number, pieces: number): number {
  * how many pieces.
  */
 export function landedCosts(bills: readonly LandedBill[]): ReadonlyMap<string, number> {
+  return new Map([...landedTotals(bills)].map(([itemId, cost]) => [itemId, cost.unitCost]));
+}
+
+/** Each part's cost across `bills`, in all and a piece (`landedCosts`). */
+export function landedTotals(bills: readonly LandedBill[]): ReadonlyMap<string, LandedCost> {
   // Per part, rupiah and pieces summed over the bills: costs in whole rupiah until the last step.
   const totals = new Map<string, { cost: number; pieces: number }>();
   for (const bill of bills) {
@@ -68,7 +94,13 @@ export function landedCosts(bills: readonly LandedBill[]): ReadonlyMap<string, n
     }
   }
   return new Map(
-    [...totals].map(([itemId, sum]) => [itemId, rounded(Math.round(sum.cost), sum.pieces)]),
+    [...totals].map(([itemId, sum]) => {
+      const cost = Math.round(sum.cost);
+      return [
+        itemId,
+        { cost, pieces: sum.pieces, unitCost: costOfPieces(cost, sum.pieces).unitCost },
+      ];
+    }),
   );
 }
 
@@ -131,14 +163,81 @@ export async function loadOrderBills(
   }));
 }
 
-/** What the order's standing bills say one part cost a piece, or null when none names it. */
+/** One delivery of a part on an order: its stock movement and how many came. */
+export interface OrderDelivery {
+  readonly movementId: string;
+  readonly receiptId: string;
+  readonly at: number;
+  readonly itemId: string;
+  readonly qty: number;
+}
+
+/**
+ * What each delivery cost in all by `landed`, the order's deliveries taking their share of each part
+ * in the order they came (`deliveryCost`); a part no bill names is left out.
+ */
+export function deliveryCosts(
+  landed: ReadonlyMap<string, LandedCost>,
+  deliveries: readonly OrderDelivery[],
+): ReadonlyMap<string, { readonly itemId: string; readonly qty: number; readonly total: number }> {
+  const ordered = [...deliveries].sort((a, b) =>
+    a.at === b.at
+      ? a.receiptId < b.receiptId
+        ? -1
+        : a.receiptId > b.receiptId
+          ? 1
+          : 0
+      : a.at - b.at,
+  );
+  const before = new Map<string, number>();
+  const out = new Map<string, { itemId: string; qty: number; total: number }>();
+  for (const delivery of ordered) {
+    const cost = landed.get(delivery.itemId);
+    const earlier = before.get(delivery.itemId) ?? 0;
+    before.set(delivery.itemId, earlier + delivery.qty);
+    if (cost === undefined) continue;
+    out.set(delivery.movementId, {
+      itemId: delivery.itemId,
+      qty: delivery.qty,
+      total: deliveryCost(cost, earlier, delivery.qty),
+    });
+  }
+  return out;
+}
+
+/**
+ * What the order's standing bills say one delivery of a part cost, in all and a piece, or null when
+ * none names it or the delivery is not on the order.
+ */
 export async function landedCostOf(
-  db: Kysely<PurchasingDatabase>,
+  db: Kysely<InventoryDatabase & PurchasingDatabase>,
   scope: { readonly tenantId: string; readonly storeId: string },
   orderId: string,
-  itemId: string,
-): Promise<number | null> {
-  return storableCosts(await loadOrderBills(db, scope, orderId)).get(itemId) ?? null;
+  movementId: string,
+): Promise<{ readonly unitCost: number; readonly totalCost: number | null } | null> {
+  const landed = storableCosts(
+    await loadOrderBills(db as unknown as Kysely<PurchasingDatabase>, scope, orderId),
+  );
+  const deliveries = await db
+    .selectFrom('purchasingReceipts as r')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'r.id')
+        .on('m.useKind', '=', 'purchase_receipt')
+        .on('m.kind', '=', 'received'),
+    )
+    .select(['m.id as movementId', 'r.id as receiptId', 'r.at', 'm.itemId', 'm.qty'])
+    .where('r.tenantId', '=', scope.tenantId)
+    .where('r.storeId', '=', scope.storeId)
+    .where('m.storeId', '=', scope.storeId)
+    .where('r.orderId', '=', orderId)
+    .where('r.voidedAt', 'is', null)
+    .execute();
+  const priced = deliveryCosts(
+    landed,
+    deliveries.map((row) => ({ ...row, at: Number(row.at), qty: Number(row.qty) })),
+  ).get(movementId);
+  return priced === undefined ? null : costOfPieces(priced.total, priced.qty);
 }
 
 async function orderBillsHandler(
@@ -180,18 +279,31 @@ function mayPrice(ctx: CommandContext): boolean {
 }
 
 /**
- * What the order's standing bills say each part cost, for a receipt: empty for someone who may not
- * read bills and costs, or on a device that holds no bills.
+ * What the order's standing bills say each part cost and how many of it came before, for a new
+ * delivery: empty for someone who may not read bills and costs, or on a device that holds no bills.
  */
 export async function billedCosts(
   ctx: CommandContext,
   orderId: string,
-): Promise<ReadonlyMap<string, number>> {
+): Promise<ReadonlyMap<string, { readonly landed: LandedCost; readonly before: number }>> {
   if (!mayPrice(ctx) || !ctx.colleagueHasPermission(ctx.userId, PURCHASING_PERMISSION.bills)) {
     return new Map();
   }
   const bills = await rowsHere(ctx.query(orderBillsQuery, { orderId, except: null }));
-  return storableCosts(bills ?? []);
+  const landed = storableCosts(bills ?? []);
+  if (landed.size === 0) return new Map();
+  const receipts = (await rowsHere(ctx.query(orderCostsQuery, { orderId }))) ?? [];
+  return new Map(
+    [...landed].map(([itemId, cost]) => [
+      itemId,
+      {
+        landed: cost,
+        before: receipts
+          .filter((row) => row.itemId === itemId)
+          .reduce((sum, row) => sum + row.qty, 0),
+      },
+    ]),
+  );
 }
 
 /**
@@ -209,15 +321,19 @@ export async function priceDeliveriesOps(
   const landed = storableCosts(bills);
   if (landed.size === 0) return [];
   const receipts = (await rowsHere(ctx.query(orderCostsQuery, { orderId }))) ?? [];
+  const priced = deliveryCosts(landed, receipts);
   return receipts.flatMap((receipt) => {
-    const cost = landed.get(receipt.itemId);
-    return cost === undefined || cost === receipt.unitCost
+    const cost = priced.get(receipt.movementId);
+    if (cost === undefined) return [];
+    const now = costOfPieces(cost.total, cost.qty);
+    return now.unitCost === receipt.unitCost && now.totalCost === receipt.totalCost
       ? []
       : [
           stockCostedOp(ctx, {
             movementId: receipt.movementId,
             itemId: receipt.itemId,
-            unitCost: cost,
+            qty: cost.qty,
+            totalCost: cost.total,
           }),
         ];
   });

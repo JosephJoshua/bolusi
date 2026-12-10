@@ -136,6 +136,7 @@ export const inventoryCostsTable: ProjectionTableManifest = {
     store_id: 'text',
     item_id: 'text',
     unit_cost: 'integer',
+    total_cost: 'integer',
     user_id: 'text',
     at: 'integer',
     replaced_cost: 'integer',
@@ -144,7 +145,7 @@ export const inventoryCostsTable: ProjectionTableManifest = {
   primaryKey: ['movement_id'],
   entityType: INVENTORY_COST_ENTITY,
   entityIdColumn: 'movement_id',
-  projectionVersion: 2,
+  projectionVersion: 3,
 };
 
 export const inventoryMinimumsTable: ProjectionTableManifest = {
@@ -508,7 +509,7 @@ export const receiptReversedApplier: Applier = async (db, op) => {
 };
 
 export const stockCostedApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ itemId: string; unitCost: number }>(op);
+  const payload = payloadOf<{ itemId: string; unitCost: number; totalCost?: number | null }>(op);
   // The latest price stands: the fold runs a movement's prices in order, so a fix replaces a typo.
   // It keeps the price it replaced, and who gave it, so the owner sees a bill's price that replaced
   // one typed at receiving.
@@ -533,6 +534,7 @@ export const stockCostedApplier: Applier = async (db, op) => {
       storeId: op.storeId ?? '',
       itemId: payload.itemId,
       unitCost: payload.unitCost,
+      totalCost: payload.totalCost ?? null,
       userId: op.userId,
       at: op.timestamp,
       replacedCost: replaced === null ? null : Number(replaced.unitCost),

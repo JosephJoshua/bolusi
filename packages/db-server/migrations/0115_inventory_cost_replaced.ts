@@ -1,6 +1,6 @@
 // The bill wins over a price typed at receiving (Joseph 2026-12-10): when a delivery's price is
 // replaced, its cost row keeps the price it replaced and who gave it, so the owner sees both in
-// Perlu dicek. Mirrors client migration 82.
+// Perlu dicek. Mirrors client migration 83.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

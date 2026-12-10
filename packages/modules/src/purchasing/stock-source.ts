@@ -17,7 +17,7 @@ export const purchaseReceiptSource: StockSourceTarget = {
   // The bill is what the store owes: it replaces a price typed at receiving (owner decision 2026-12-10).
   systemCostWins: true,
   // What the order's standing bills say the part cost, as a bill save would price the delivery.
-  async systemCost({ db, tenantId, storeId, sourceId, itemId }) {
+  async systemCost({ db, tenantId, storeId, sourceId, movementId }) {
     const receipt = await (db as Kysely<PurchasingDatabase>)
       .selectFrom('purchasingReceipts')
       .select('orderId')
@@ -27,10 +27,10 @@ export const purchaseReceiptSource: StockSourceTarget = {
       .executeTakeFirst();
     if (receipt === undefined) return null;
     return landedCostOf(
-      db as Kysely<PurchasingDatabase>,
+      db as Kysely<InventoryDatabase & PurchasingDatabase>,
       { tenantId, storeId },
       receipt.orderId,
-      itemId,
+      movementId,
     );
   },
   async voidedBy({ db, tenantId, storeId, sourceId }) {

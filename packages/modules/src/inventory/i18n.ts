@@ -386,6 +386,7 @@ export const INVENTORY_KEYS = [
   'inventory.opType.openingCostSet',
   'inventory.refusal.notReceived',
   'inventory.refusal.costNotYours',
+  'inventory.refusal.costNotPieces',
   'inventory.refusal.notCounted',
   'inventory.refusal.openingCostTaken',
   'inventory.refusal.costAtAverage',

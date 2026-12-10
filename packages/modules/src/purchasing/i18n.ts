@@ -241,6 +241,7 @@ export const PURCHASING_KEYS = [
   'purchasing.receive.nota.pickFor',
   'purchasing.order.costs',
   'purchasing.order.costLine',
+  'purchasing.order.costLineAverage',
   'purchasing.order.costMissing',
   'purchasing.order.costTotal',
   'purchasing.order.costUnpriced',

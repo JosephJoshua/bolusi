@@ -532,16 +532,21 @@ export async function averageCosts(
   movements: ReadonlyMap<string, readonly StoreMovement[]>,
 ): Promise<Map<string, number | null>> {
   const ids = [...movements.keys()];
-  const prices = new Map<string, number>();
+  const prices = new Map<string, { unitCost: number; totalCost: number | null }>();
   for (const chunk of chunks(ids)) {
     const rows = await db
       .selectFrom('inventoryCosts')
-      .select(['movementId', 'unitCost'])
+      .select(['movementId', 'unitCost', 'totalCost'])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .where('itemId', 'in', chunk)
       .execute();
-    for (const row of rows) prices.set(row.movementId, Number(row.unitCost));
+    for (const row of rows) {
+      prices.set(row.movementId, {
+        unitCost: Number(row.unitCost),
+        totalCost: row.totalCost === null ? null : Number(row.totalCost),
+      });
+    }
   }
   const out = new Map<string, number | null>();
   for (const [itemId, list] of movements) {
@@ -553,7 +558,8 @@ export async function averageCosts(
       place: m.place,
       fromPlace: m.fromPlace,
       counted: m.counted,
-      unitCost: prices.get(m.id) ?? null,
+      unitCost: prices.get(m.id)?.unitCost ?? null,
+      totalCost: prices.get(m.id)?.totalCost ?? null,
       useKind: m.useKind,
       useId: m.useId,
     }));

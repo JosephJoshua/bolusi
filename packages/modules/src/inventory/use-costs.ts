@@ -26,16 +26,21 @@ export async function costedItems(
   itemIds: readonly string[],
 ): Promise<Map<string, { rows: CostedMovement[]; fold: CostFold }>> {
   const byItem = new Map<string, CostedMovement[]>();
-  const prices = new Map<string, number>();
+  const prices = new Map<string, { unitCost: number; totalCost: number | null }>();
   for (const ids of chunks([...new Set(itemIds)])) {
     const costs = await db
       .selectFrom('inventoryCosts')
-      .select(['movementId', 'unitCost'])
+      .select(['movementId', 'unitCost', 'totalCost'])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .where('itemId', 'in', ids)
       .execute();
-    for (const row of costs) prices.set(row.movementId, Number(row.unitCost));
+    for (const row of costs) {
+      prices.set(row.movementId, {
+        unitCost: Number(row.unitCost),
+        totalCost: row.totalCost === null ? null : Number(row.totalCost),
+      });
+    }
     const movements = await db
       .selectFrom('inventoryMovements')
       .selectAll()
@@ -65,7 +70,8 @@ export async function costedItems(
   for (const itemId of new Set(itemIds)) {
     const rows = (byItem.get(itemId) ?? []).map((row) => ({
       ...row,
-      unitCost: prices.get(row.id) ?? null,
+      unitCost: prices.get(row.id)?.unitCost ?? null,
+      totalCost: prices.get(row.id)?.totalCost ?? null,
     }));
     out.set(itemId, { rows, fold: foldCost(rows) });
   }

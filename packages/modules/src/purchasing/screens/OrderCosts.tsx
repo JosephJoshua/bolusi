@@ -30,7 +30,7 @@ import {
 import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
-import { pricedTotal, unpricedCount } from '../order-form.js';
+import { lineCost, pricedTotal, unpricedCount } from '../order-form.js';
 import type { ReceiptCostRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 
@@ -97,10 +97,15 @@ function CostLines({
                 <Text style={styles.lineName}>{keepCodeWhole(row.name)}</Text>
                 {priced ? (
                   <Text style={styles.meta}>
-                    {tp('purchasing.order.costLine', {
-                      qty: row.qty,
-                      price: formatMoney(row.unitCost!),
-                    })}
+                    {tp(
+                      row.totalCost === null
+                        ? 'purchasing.order.costLine'
+                        : 'purchasing.order.costLineAverage',
+                      {
+                        qty: row.qty,
+                        price: formatMoney(row.unitCost!),
+                      },
+                    )}
                   </Text>
                 ) : (
                   <InlineAction
@@ -120,7 +125,9 @@ function CostLines({
                 )}
               </View>
               {priced ? (
-                <Text style={styles.amount}>{formatMoney(row.qty * row.unitCost!)}</Text>
+                <Text style={styles.amount}>
+                  {formatMoney(lineCost({ ...row, unitCost: row.unitCost! }))}
+                </Text>
               ) : null}
             </Pressable>
           );

@@ -303,6 +303,7 @@ export interface InventoryCosts {
   replacedCost: Int8 | null;
   storeId: string;
   tenantId: string;
+  totalCost: Int8 | null;
   unitCost: Int8;
   userId: string;
 }

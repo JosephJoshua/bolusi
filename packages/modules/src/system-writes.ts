@@ -75,7 +75,7 @@ export function stockPricingFollowUp(
     db: Kysely<never>,
     scope: { readonly tenantId: string; readonly storeId: string },
     movementId: string,
-  ) => Promise<{ itemId: string; unitCost: number } | null>,
+  ) => Promise<{ itemId: string; unitCost: number; totalCost: number | null } | null>,
 ): SystemFollowUp {
   const movements = (rows: readonly { storeId: string; movementId: string }[]) =>
     rows.map((row) => ({ storeId: row.storeId, subject: row.movementId }));
@@ -125,8 +125,8 @@ export function stockPricingFollowUp(
         type: INVENTORY_OP.stockCosted,
         entityType: INVENTORY_COST_ENTITY,
         entityId: movementId,
-        schemaVersion: 1,
-        payload: { itemId: price.itemId, unitCost: price.unitCost },
+        schemaVersion: 2,
+        payload: { itemId: price.itemId, unitCost: price.unitCost, totalCost: price.totalCost },
       };
     },
   };

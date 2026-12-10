@@ -13,6 +13,7 @@ import { costedItems } from './use-costs.js';
 export interface SystemStockCost {
   readonly itemId: string;
   readonly unitCost: number;
+  readonly totalCost: number | null;
 }
 
 /**
@@ -46,12 +47,12 @@ export async function systemStockCost(
     if (frozen !== undefined) return null;
     const fold = (await costedItems(db as never, scope, [movement.itemId])).get(movement.itemId);
     const unitCost = fold?.fold.at.get(movementId) ?? null;
-    return unitCost === null ? null : { itemId: movement.itemId, unitCost };
+    return unitCost === null ? null : { itemId: movement.itemId, unitCost, totalCost: null };
   }
   if (movement.kind !== 'received') return null;
   const priced = await inventory
     .selectFrom('inventoryCosts')
-    .select('unitCost')
+    .select(['unitCost', 'totalCost'])
     .where('movementId', '=', movementId)
     .where('tenantId', '=', scope.tenantId)
     .executeTakeFirst();
@@ -60,14 +61,21 @@ export async function systemStockCost(
   )[movement.useKind ?? ''];
   if (source?.systemCost === undefined) return null;
   if (priced !== undefined && source.systemCostWins !== true) return null;
-  const unitCost = await source.systemCost({
+  const cost = await source.systemCost({
     db,
     tenantId: scope.tenantId,
     storeId: scope.storeId,
     sourceId: movement.useId,
     itemId: movement.itemId,
+    movementId,
   });
-  if (unitCost === null || (priced !== undefined && Number(priced.unitCost) === unitCost))
+  if (
+    cost === null ||
+    (priced !== undefined &&
+      Number(priced.unitCost) === cost.unitCost &&
+      (priced.totalCost === null ? null : Number(priced.totalCost)) === cost.totalCost)
+  ) {
     return null;
-  return { itemId: movement.itemId, unitCost };
+  }
+  return { itemId: movement.itemId, ...cost };
 }
