@@ -596,6 +596,105 @@
       "loanReceived": "Pinjaman masuk",
       "loanPaid": "Bayar pinjaman",
       "openingBalance": "Saldo awal rekening"
+    },
+    "title": "Peralatan dan pinjaman",
+    "summary": "Untuk Neraca: peralatan, pinjaman dan saldo awal rekening",
+    "equipment": "Peralatan",
+    "loans": "Pinjaman",
+    "banks": "Rekening bank",
+    "add": {
+      "equipment": "Tambah peralatan",
+      "loans": "Tambah pinjaman",
+      "banks": "Catat saldo awal"
+    },
+    "empty": {
+      "equipment": "Belum ada peralatan.",
+      "loans": "Belum ada pinjaman.",
+      "banks": "Belum ada saldo awal rekening."
+    },
+    "source": {
+      "owner": "Uang pribadi pemilik",
+      "opening": "Sudah ada sebelum Bolusi",
+      "into": "Masuk ke",
+      "from": "Dibayar dari"
+    },
+    "valueNow": "Nilai sekarang",
+    "paidOff": "Lunas",
+    "owed": "Sisa",
+    "startedWith": "Saldo awal",
+    "equipmentFacts": "Dibeli {date} · {amount} · {months} bulan",
+    "loanFacts": "Dipinjam {date} · {amount}",
+    "paymentSplit": "Pokok {amount} · Bunga {interest}",
+    "form": {
+      "equipment": "Tambah peralatan",
+      "loan": "Tambah pinjaman",
+      "payment": "Bayar {name}",
+      "bank": "Saldo awal rekening"
+    },
+    "problem": {
+      "name": "Isi nama.",
+      "payment": "Isi pokok atau bunga.",
+      "aboveOwed": "Pokok paling banyak {owed}.",
+      "amount": "Isi jumlah.",
+      "months": "Isi 1 sampai {max} bulan.",
+      "source": "Pilih sumbernya.",
+      "reason": "Isi alasan."
+    },
+    "amount": {
+      "equipmentNow": "Nilai sekarang (perkiraan)",
+      "equipment": "Harga beli",
+      "loanOwed": "Sisa pinjaman sekarang",
+      "loan": "Jumlah pinjaman",
+      "principal": "Pokok",
+      "interest": "Bunga",
+      "bank": "Saldo di rekening"
+    },
+    "name": {
+      "equipment": "Nama peralatan",
+      "loan": "Nama pinjaman",
+      "equipmentExample": "Contoh: Mesin solder",
+      "loanExample": "Contoh: KUR BRI"
+    },
+    "months": {
+      "left": "Sisa masa guna (bulan)",
+      "life": "Masa guna (bulan)"
+    },
+    "voided": "Catatan dibatalkan.",
+    "pay": "Bayar pinjaman",
+    "voidReason": "Alasan",
+    "voidExplain": "Catatan ini hilang dari Neraca dan Laporan, dan tidak dapat dikembalikan.",
+    "payments": "Pembayaran",
+    "noPayments": "Belum ada pembayaran.",
+    "fact": {
+      "cost": "Harga beli",
+      "months": "Masa guna",
+      "monthsValue": "{months} bulan",
+      "worn": "Sudah disusutkan",
+      "loan": "Jumlah pinjaman",
+      "date": "Tanggal"
+    },
+    "noBank": "Belum ada rekening bank. Tambahkan di Metode pembayaran.",
+    "asOf": "Per {date}",
+    "wear": "Nilainya turun {amount} per bulan",
+    "paymentTotal": "Dibayar {total} · sisa {owed}",
+    "owedNow": "Sisa pinjaman {owed}",
+    "save": {
+      "equipment": "Simpan peralatan",
+      "loan": "Simpan pinjaman",
+      "payment": "Catat pembayaran",
+      "bank": "Simpan saldo awal"
+    },
+    "saved": {
+      "equipment": "Peralatan disimpan.",
+      "loan": "Pinjaman disimpan.",
+      "payment": "Pembayaran dicatat.",
+      "bank": "Saldo awal disimpan."
+    },
+    "voidKind": {
+      "equipment": "Batalkan peralatan",
+      "loan": "Batalkan pinjaman",
+      "payment": "Batalkan pembayaran",
+      "bank": "Batalkan saldo awal"
     }
   }
 }

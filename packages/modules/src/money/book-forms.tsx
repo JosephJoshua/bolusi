@@ -1,0 +1,507 @@
+// "Peralatan dan pinjaman": the owners' guided entries (books.ts) as the phone and the PC show them,
+// the same lists and forms on both. Each app only draws them.
+import { formatDate, formatMoney } from '@bolusi/i18n';
+import { useState } from 'react';
+
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+
+import type { BookEntryRow } from './book-entries.js';
+import { BOOK_OPENING, BOOK_OWNER, MAX_LIFE_MONTHS, wornDown, type BookKind } from './books.js';
+import { MAX_REASON, paymentAccountIdOf, paymentAccountRef } from './constants.js';
+import { tm, type MoneyKey } from './i18n.js';
+import { rupiah } from './payment-entry.js';
+import type { PaymentAccountRow } from './queries.js';
+import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
+
+/** This store's entries and bank accounts, kept live; null until both are read. */
+export function useBooks(): {
+  readonly entries: readonly BookEntryRow[];
+  readonly banks: readonly PaymentAccountRow[];
+} | null {
+  const state = useMoneyQuery(
+    async (rt) => ({
+      entries: (await rt.query('bookEntries', { includeVoided: true })).rows,
+      banks: (await rt.query('paymentAccounts', { includeInactive: true })).rows.filter(
+        (row) => row.kind === 'transfer',
+      ),
+    }),
+    'books',
+  );
+  return state.status === 'ready' ? state.data : null;
+}
+
+/** How each list on the page is headed, and what its add button records. */
+export const BOOK_SECTIONS = [
+  { id: 'equipment', title: 'money.book.equipment', add: 'equipment_bought' },
+  { id: 'loans', title: 'money.book.loans', add: 'loan_received' },
+  { id: 'banks', title: 'money.book.banks', add: 'opening_balance' },
+] as const satisfies readonly {
+  id: string;
+  title: MoneyKey;
+  add: BookKind;
+}[];
+export type BookSectionId = (typeof BOOK_SECTIONS)[number]['id'];
+
+const SECTION_OF: Readonly<Record<BookKind, BookSectionId | null>> = {
+  equipment_bought: 'equipment',
+  loan_received: 'loans',
+  loan_paid: null,
+  opening_balance: 'banks',
+};
+
+/** Where an entry's money came from, in words. */
+export function sourceLabel(account: string, banks: readonly PaymentAccountRow[]): string {
+  const source = paymentAccountIdOf(account);
+  if (source !== null) return banks.find((bank) => bank.id === source)?.name ?? '';
+  return account === 'owner_capital'
+    ? tm('money.book.source.owner')
+    : tm('money.book.source.opening');
+}
+
+/** One entry on the page: what it is, its figure now, and a line of facts. */
+export interface BookRow {
+  readonly entry: BookEntryRow;
+  readonly title: string;
+  /** Equipment's value now, a loan's balance, a bank's starting balance. */
+  readonly figure: string;
+  /** What the figure is ("Nilai sekarang", "Sisa"). */
+  readonly figureLabel: string;
+  readonly facts: string;
+}
+
+function rowOf(entry: BookEntryRow, banks: readonly PaymentAccountRow[], now: number): BookRow {
+  const when = formatDate(entry.createdAt);
+  switch (entry.kind) {
+    case 'equipment_bought': {
+      const worn = wornDown(
+        { amount: entry.amount, lifeMonths: entry.lifeMonths ?? 1, at: entry.createdAt },
+        now,
+      );
+      return {
+        entry,
+        title: entry.name ?? '',
+        figure: formatMoney(entry.amount - worn),
+        figureLabel: tm('money.book.valueNow'),
+        facts: tm('money.book.equipmentFacts', {
+          amount: formatMoney(entry.amount),
+          months: entry.lifeMonths ?? 0,
+          date: when,
+        }),
+      };
+    }
+    case 'loan_received':
+      return {
+        entry,
+        title: entry.name ?? '',
+        figure: formatMoney(entry.owed ?? 0),
+        figureLabel: tm(entry.owed === 0 ? 'money.book.paidOff' : 'money.book.owed'),
+        facts: tm('money.book.loanFacts', { amount: formatMoney(entry.amount), date: when }),
+      };
+    default:
+      return {
+        entry,
+        title: sourceLabel(entry.account, banks),
+        figure: formatMoney(entry.amount),
+        figureLabel: tm('money.book.startedWith'),
+        facts: tm('money.book.asOf', { date: when }),
+      };
+  }
+}
+
+export interface BookSection {
+  readonly id: BookSectionId;
+  readonly title: string;
+  readonly add: BookKind;
+  readonly addLabel: string;
+  readonly rows: readonly BookRow[];
+  /** What an empty list says. */
+  readonly empty: string;
+}
+
+/** The page's lists: live entries only; a cancelled one is gone from them. */
+export function bookSections(
+  entries: readonly BookEntryRow[],
+  banks: readonly PaymentAccountRow[],
+  now: number,
+): BookSection[] {
+  return BOOK_SECTIONS.map((section) => ({
+    id: section.id,
+    title: tm(section.title),
+    add: section.add,
+    addLabel: tm(`money.book.add.${section.id}`),
+    empty: tm(`money.book.empty.${section.id}`),
+    rows: entries
+      .filter((entry) => entry.voidedAt === null && SECTION_OF[entry.kind] === section.id)
+      .map((entry) => rowOf(entry, banks, now)),
+  }));
+}
+
+/** One payment on a loan's detail: when, what it paid in all, and how that splits. */
+export interface LoanPayment {
+  readonly entry: BookEntryRow;
+  readonly date: string;
+  readonly total: string;
+  /** "Pokok … · Bunga …", or null when it paid no interest. */
+  readonly split: string | null;
+}
+
+/** A loan's payments, newest first, as its detail lists them. */
+export function loanPayments(
+  entries: readonly BookEntryRow[],
+  loanId: string,
+): readonly LoanPayment[] {
+  return entries
+    .filter((entry) => entry.kind === 'loan_paid' && entry.loanId === loanId)
+    .map((entry) => ({
+      entry,
+      date: formatDate(entry.createdAt),
+      total: formatMoney(entry.amount + entry.interest),
+      split:
+        entry.interest === 0
+          ? null
+          : tm('money.book.paymentSplit', {
+              amount: formatMoney(entry.amount),
+              interest: formatMoney(entry.interest),
+            }),
+    }));
+}
+
+/** What cancelling an entry is called; one that others rest on (a loan with payments) has none. */
+export function bookVoidLabel(
+  entry: BookEntryRow,
+  entries: readonly BookEntryRow[],
+): string | null {
+  if (
+    entry.kind === 'loan_received' &&
+    entries.some(
+      (other) => other.kind === 'loan_paid' && other.loanId === entry.id && other.voidedAt === null,
+    )
+  ) {
+    return null;
+  }
+  return tm(VOID_LABEL[entry.kind]);
+}
+
+const VOID_LABEL: Readonly<Record<BookKind, MoneyKey>> = {
+  equipment_bought: 'money.book.voidKind.equipment',
+  loan_received: 'money.book.voidKind.loan',
+  loan_paid: 'money.book.voidKind.payment',
+  opening_balance: 'money.book.voidKind.bank',
+};
+
+/** Where money for an entry can come from: a bank account, the owner, or before Bolusi. */
+type BookSourceKind = 'bank' | typeof BOOK_OWNER | typeof BOOK_OPENING;
+
+const SOURCES: Readonly<Record<BookKind, readonly BookSourceKind[]>> = {
+  equipment_bought: ['bank', BOOK_OWNER, BOOK_OPENING],
+  loan_received: ['bank', BOOK_OPENING],
+  loan_paid: ['bank', BOOK_OWNER],
+  opening_balance: ['bank'],
+};
+
+const SOURCE_LABEL: Readonly<Record<typeof BOOK_OWNER | typeof BOOK_OPENING, MoneyKey>> = {
+  owner: 'money.book.source.owner',
+  opening: 'money.book.source.opening',
+};
+
+export interface BookForm {
+  readonly title: string;
+  readonly runner: ActionRunner;
+  /** Equipment and loans are named; a payment and a bank balance are not. */
+  readonly named: boolean;
+  readonly name: string;
+  readonly setName: (name: string) => void;
+  readonly nameLabel: string;
+  readonly nameError: string | null;
+  readonly amountLabel: string;
+  readonly amount: string;
+  readonly setAmount: (digits: string) => void;
+  readonly amountError: string | null;
+  /** A loan payment's interest, beside what pays the loan down. */
+  readonly interest: string | null;
+  readonly setInterest: (digits: string) => void;
+  /** Equipment's months of use. */
+  readonly months: string | null;
+  readonly setMonths: (digits: string) => void;
+  readonly monthsLabel: string;
+  readonly monthsError: string | null;
+  /**
+   * Where the money came from or went, each bank account by name, then the owner's own money or
+   * before Bolusi: none to choose when only one is possible.
+   */
+  readonly sources: readonly { readonly value: string; readonly label: string }[];
+  readonly source: string | null;
+  readonly setSource: (source: string) => void;
+  readonly sourceLabel: string;
+  readonly sourceError: string | null;
+  /** No bank account to record a starting balance for: the form says where to add one. */
+  readonly noBank: boolean;
+  /** What the typed figures come to (wear per month, a payment's total), over the save button. */
+  readonly summary: string | undefined;
+  readonly saveLabel: string;
+  readonly dirty: boolean;
+  readonly save: (onDone: (notice: string) => void) => void;
+}
+
+const SAVE: Readonly<Record<BookKind, MoneyKey>> = {
+  equipment_bought: 'money.book.save.equipment',
+  loan_received: 'money.book.save.loan',
+  loan_paid: 'money.book.save.payment',
+  opening_balance: 'money.book.save.bank',
+};
+
+const SAVED: Readonly<Record<BookKind, MoneyKey>> = {
+  equipment_bought: 'money.book.saved.equipment',
+  loan_received: 'money.book.saved.loan',
+  loan_paid: 'money.book.saved.payment',
+  opening_balance: 'money.book.saved.bank',
+};
+
+const TITLE: Readonly<Record<BookKind, MoneyKey>> = {
+  equipment_bought: 'money.book.form.equipment',
+  loan_received: 'money.book.form.loan',
+  loan_paid: 'money.book.form.payment',
+  opening_balance: 'money.book.form.bank',
+};
+
+/**
+ * The form for one new entry of `kind`. A payment names its loan; a bank's starting balance is
+ * offered only for banks that have none yet.
+ */
+export function useBookForm(
+  kind: BookKind,
+  books: NonNullable<ReturnType<typeof useBooks>>,
+  loan?: BookEntryRow | undefined,
+): BookForm {
+  const runtime = useMoneyRuntime();
+  const runner = useActionRunner();
+  const started = new Set(
+    books.entries
+      .filter((entry) => entry.kind === 'opening_balance' && entry.voidedAt === null)
+      .map((entry) => paymentAccountIdOf(entry.account)),
+  );
+  const banks = books.banks.filter(
+    (bank) => bank.active && (kind !== 'opening_balance' || !started.has(bank.id)),
+  );
+  const sources = SOURCES[kind].flatMap((source) =>
+    source === 'bank'
+      ? banks.map((bank) => ({ value: paymentAccountRef(bank.id), label: bank.name }))
+      : [{ value: source, label: tm(SOURCE_LABEL[source]) }],
+  );
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [interest, setInterest] = useState('');
+  const [months, setMonths] = useState('');
+  // One choice is no choice; with several, the owner picks.
+  const [source, setSource] = useState<string | null>(
+    sources.length === 1 ? sources[0]!.value : null,
+  );
+  const [tried, setTried] = useState(false);
+  const named = kind === 'equipment_bought' || kind === 'loan_received';
+  const before = source === BOOK_OPENING;
+  const typedAmount = rupiah(amount) ?? 0;
+  const typedInterest = rupiah(interest) ?? 0;
+  const typedMonths = rupiah(months) ?? 0;
+  const owed = loan?.owed ?? 0;
+
+  const nameProblem = named && name.trim() === '' ? tm('money.book.problem.name') : null;
+  const amountProblem =
+    kind === 'loan_paid'
+      ? typedAmount + typedInterest === 0
+        ? tm('money.book.problem.payment')
+        : typedAmount > owed
+          ? tm('money.book.problem.aboveOwed', { owed: formatMoney(owed) })
+          : null
+      : typedAmount === 0
+        ? tm('money.book.problem.amount')
+        : null;
+  const monthsProblem =
+    kind !== 'equipment_bought'
+      ? null
+      : typedMonths < 1 || typedMonths > MAX_LIFE_MONTHS
+        ? tm('money.book.problem.months', { max: MAX_LIFE_MONTHS })
+        : null;
+  const sourceProblem = source === null ? tm('money.book.problem.source') : null;
+  const problems = [nameProblem, amountProblem, monthsProblem, sourceProblem];
+
+  const amountLabel = ((): string => {
+    switch (kind) {
+      case 'equipment_bought':
+        return tm(before ? 'money.book.amount.equipmentNow' : 'money.book.amount.equipment');
+      case 'loan_received':
+        return tm(before ? 'money.book.amount.loanOwed' : 'money.book.amount.loan');
+      case 'loan_paid':
+        return tm('money.book.amount.principal');
+      default:
+        return tm('money.book.amount.bank');
+    }
+  })();
+  const summary = ((): string | undefined => {
+    switch (kind) {
+      case 'equipment_bought':
+        return typedAmount > 0 && monthsProblem === null
+          ? tm('money.book.wear', {
+              amount: formatMoney(Math.round(typedAmount / typedMonths)),
+            })
+          : undefined;
+      case 'loan_paid':
+        return typedAmount + typedInterest > 0 && amountProblem === null
+          ? tm('money.book.paymentTotal', {
+              total: formatMoney(typedAmount + typedInterest),
+              owed: formatMoney(owed - typedAmount),
+            })
+          : tm('money.book.owedNow', { owed: formatMoney(owed) });
+      default:
+        return undefined;
+    }
+  })();
+
+  const save = (onDone: (notice: string) => void): void => {
+    setTried(true);
+    if (problems.some((problem) => problem !== null)) return;
+    const entry = {
+      kind,
+      ...(named ? { name: name.trim() } : {}),
+      amount: typedAmount,
+      source: source!,
+      ...(kind === 'equipment_bought' ? { lifeMonths: typedMonths } : {}),
+      ...(kind === 'loan_paid' ? { loanId: loan!.id, interest: typedInterest } : {}),
+    };
+    void runner
+      .run(() => runtime.run('recordBookEntry', { entry }))
+      .then((result) => {
+        if (result !== undefined) onDone(tm(SAVED[kind]));
+      });
+  };
+
+  return {
+    title: tm(TITLE[kind], { name: loan?.name ?? '' }),
+    runner,
+    named,
+    name,
+    setName,
+    nameLabel: tm(kind === 'loan_received' ? 'money.book.name.loan' : 'money.book.name.equipment'),
+    nameError: tried ? nameProblem : null,
+    amountLabel,
+    amount,
+    setAmount,
+    amountError: tried ? amountProblem : null,
+    interest: kind === 'loan_paid' ? interest : null,
+    setInterest,
+    months: kind === 'equipment_bought' ? months : null,
+    setMonths,
+    monthsLabel: tm(before ? 'money.book.months.left' : 'money.book.months.life'),
+    monthsError: tried ? monthsProblem : null,
+    sources: sources.length < 2 && kind !== 'opening_balance' ? [] : sources,
+    noBank: sources.length === 0,
+    source,
+    setSource,
+    sourceLabel: tm(kind === 'loan_received' ? 'money.book.source.into' : 'money.book.source.from'),
+    sourceError: tried ? sourceProblem : null,
+    summary,
+    saveLabel: tm(SAVE[kind]),
+    dirty:
+      name !== '' ||
+      amount !== '' ||
+      interest !== '' ||
+      months !== '' ||
+      (sources.length > 1 && source !== null),
+    save,
+  };
+}
+
+export interface BookVoid {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly reasonError: string | null;
+  readonly maxReason: number;
+  readonly save: (onDone: (notice: string) => void) => void;
+}
+
+/** Cancelling an entry recorded by mistake, with why. */
+export function useBookVoid(entry: BookEntryRow): BookVoid {
+  const runtime = useMoneyRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const [tried, setTried] = useState(false);
+  const problem = reason.trim() === '' ? tm('money.book.problem.reason') : null;
+  return {
+    runner,
+    reason,
+    setReason,
+    reasonError: tried ? problem : null,
+    maxReason: MAX_REASON,
+    save: (onDone) => {
+      setTried(true);
+      if (problem !== null) return;
+      void runner
+        .run(() => runtime.run('voidBookEntry', { entryId: entry.id, reason: reason.trim() }))
+        .then((result) => {
+          if (result !== undefined) onDone(tm('money.book.voided'));
+        });
+    },
+  };
+}
+
+/** The one figure an entry's detail leads with: equipment's value now, what a loan still owes. */
+export function bookHeadline(
+  entry: BookEntryRow,
+  now: number,
+): { readonly label: string; readonly value: string } {
+  switch (entry.kind) {
+    case 'equipment_bought':
+      return {
+        label: tm('money.book.valueNow'),
+        value: formatMoney(
+          entry.amount -
+            wornDown(
+              { amount: entry.amount, lifeMonths: entry.lifeMonths ?? 1, at: entry.createdAt },
+              now,
+            ),
+        ),
+      };
+    case 'loan_received':
+      return entry.owed === 0
+        ? { label: tm('money.book.owed'), value: tm('money.book.paidOff') }
+        : { label: tm('money.book.owed'), value: formatMoney(entry.owed ?? 0) };
+    default:
+      return { label: tm('money.book.startedWith'), value: formatMoney(entry.amount) };
+  }
+}
+
+/** An entry's other details, label beside value, under its headline. */
+export function bookFacts(
+  entry: BookEntryRow,
+  banks: readonly PaymentAccountRow[],
+  now: number,
+): readonly { readonly label: string; readonly value: string }[] {
+  const fact = (label: MoneyKey, value: string) => ({ label: tm(label), value });
+  const source = fact(
+    entry.kind === 'loan_received' ? 'money.book.source.into' : 'money.book.source.from',
+    sourceLabel(entry.account, banks),
+  );
+  const date = fact('money.book.fact.date', formatDate(entry.createdAt));
+  switch (entry.kind) {
+    case 'equipment_bought': {
+      const worn = wornDown(
+        { amount: entry.amount, lifeMonths: entry.lifeMonths ?? 1, at: entry.createdAt },
+        now,
+      );
+      return [
+        fact('money.book.fact.cost', formatMoney(entry.amount)),
+        fact(
+          'money.book.fact.months',
+          tm('money.book.fact.monthsValue', { months: entry.lifeMonths ?? 0 }),
+        ),
+        fact('money.book.fact.worn', formatMoney(worn)),
+        source,
+        date,
+      ];
+    }
+    case 'loan_received':
+      return [fact('money.book.fact.loan', formatMoney(entry.amount)), source, date];
+    default:
+      return [date];
+  }
+}
