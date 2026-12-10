@@ -126,6 +126,7 @@ export function bindModulePort<M extends ModuleOperations, DB>(
       return outcome.result as never;
     },
     hasPermission: (permissionId) =>
+      runtime.commands.offers(permissionId) &&
       runtime.commands.enforcementPoint.hasPermission(identity, permissionId),
     colleagueHasPermission: (userId, permissionId) =>
       runtime.commands.enforcementPoint.hasPermission({ ...identity, userId }, permissionId),

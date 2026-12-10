@@ -259,7 +259,7 @@
     "pick": "Choose a store",
     "here": "This device",
     "visitHint": "Other stores: approvals and checks only.",
-    "visiting": "You are viewing {store}.",
+    "visiting": "You opened {store}, to view only.",
     "back": "My store",
     "offline": "Not connected to the internet. Other stores open once connected.",
     "failed": "This store could not be opened. Try again.",

@@ -34,7 +34,12 @@
 // dialect-neutral (04 §2) and the T-8 applier-conformance suite is what proves each folds
 // byte-identically on both engines. `apps/server` re-casts to its own generated `DB` at the import
 // site. The cast lives ONCE here now, in the manifests' home, rather than per element in two apps.
-import { authModule, platformModule, type AnyModuleDefinition } from '@bolusi/core';
+import {
+  authModule,
+  platformModule,
+  registerModules,
+  type AnyModuleDefinition,
+} from '@bolusi/core';
 
 import type { ApprovalKinds } from './approvals/kinds.js';
 import { createApprovalsModule, type ApprovalsModule } from './approvals/manifest.js';
@@ -160,4 +165,15 @@ export const ALL_MODULES = [
   salesModule,
   authModule,
 ] as unknown as readonly AnyModuleDefinition<never>[];
+
+let homeStoreOnly: ((permission: string) => boolean) | null = null;
+
+/**
+ * Whether a store visit offers a permission's actions, as the core's runtime judges it
+ * (`OperationRegistry.homeStoreOnly`), for a preview that has no core (the demo's store visit).
+ */
+export function offeredOnVisit(permission: string): boolean {
+  homeStoreOnly ??= registerModules(ALL_MODULES).operations.homeStoreOnly;
+  return !homeStoreOnly(permission);
+}
 export * from './role-abilities.js';

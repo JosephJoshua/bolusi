@@ -894,7 +894,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
       visiting: visit?.store ?? null,
       others: () => Promise.resolve(DEMO_OTHER_STORES),
       visit: (store) => {
-        setVisit({ store, runtime: demoRuntimeFor(person, capture) });
+        setVisit({ store, runtime: demoRuntimeFor(person, capture, true) });
         return Promise.resolve('opened');
       },
       leave: () => {

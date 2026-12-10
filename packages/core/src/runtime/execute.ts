@@ -367,6 +367,14 @@ export class CommandRuntime {
     return this.#device.storeId !== this.#homeStoreId;
   }
 
+  /**
+   * Whether screens offer a permission's actions now: on a store visit, none whose work belongs to
+   * the store's own devices (`OperationRegistry.homeStoreOnly`), so the visit reads as a view.
+   */
+  offers(permissionId: string): boolean {
+    return !this.visiting || !this.#operations.homeStoreOnly(permissionId);
+  }
+
   /** The denial emitter's throttle state — for diagnostics and for the suite's denominator (T-14). */
   get denialEmitter(): DenialEmitter {
     return this.#denialEmitter;

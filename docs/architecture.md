@@ -207,10 +207,13 @@ fails a build, a boot or a test rather than waiting for review:
   pushes stamped after the session ended seals it there; later seqs are not its. The device's own folds write `main` tables only and
   skip these ops (`withSchema('main')`, `skipVisits`), so a visit never touches the
   device's store. Media of another store is served only to such a visitor.
-  The switch is a store button beside the avatar on Perlu dicek and Kas (phone) and the
-  store name in the title bar (PC), both driven by screen-kit `useStoreSwitch`. A visit
-  shows only Perlu dicek (requests answered in place) and Kas (Cocokkan mutasi and Posisi
-  kas), under a banner naming the store with the way back.
+  The switch is a store button beside the avatar (phone) and the store name in the title
+  bar (PC), both driven by screen-kit `useStoreSwitch`. A visit shows every place of that
+  store to read (Joseph 2026-12-10), under a banner naming the store with the way back;
+  Beranda, settings, intake and the sale cart stay home. Screens hide what a visit refuses
+  without knowing about visits: `hasPermission` (module port) answers false for a permission
+  whose every op is home-store-only (`OperationRegistry.homeStoreOnly`). A permission an op
+  type reads with, or one a module `decides` (approval kinds), stays offered.
 - When a type's rule judges only newer versions, set `minPushVersion` on the type. The
   server refuses a new push below it as `SCHEMA_INVALID`; stored ops still fold at every version.
   Signed ops can't be upgraded, so raise a floor only once the app that signs the newer

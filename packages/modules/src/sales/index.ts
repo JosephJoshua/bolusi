@@ -14,7 +14,7 @@ export type {
   SetPriceCategoriesInput,
 } from './commands.js';
 export type { CustomerTermsRow, PriceCategoryRow } from './queries.js';
-export { opensSale } from './sale-access.js';
+export { opensSale, opensSalesRecords } from './sale-access.js';
 export { parseSalesDraft, type SalesDraft } from './cart-draft.js';
 export { SALES_MODULE_ID } from './constants.js';
 export { registerSalesCatalog } from './i18n.js';
