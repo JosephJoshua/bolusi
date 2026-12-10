@@ -610,7 +610,6 @@ export function historyLine(
       ? move.delta
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||
-          entry.kind === 'charge_reduced' ||
           entry.kind === 'deposit_loss_recorded' ||
           (isBookKind(entry.kind) && BOOK_DIRECTION[entry.kind] === 'out')
         ? -entry.amount
@@ -618,7 +617,11 @@ export function historyLine(
   // A count is a figure read off the drawer, not money that moved.
   const neutral =
     signed === null ||
-    (move === null && (settledWithoutMoney(entry) || entry.kind === 'cash_counted'));
+    (move === null &&
+      (settledWithoutMoney(entry) ||
+        entry.kind === 'cash_counted' ||
+        // A bill made smaller moved no money: a return's cash back is its own refund record.
+        entry.kind === 'charge_reduced'));
   return {
     label,
     details: [
