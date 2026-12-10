@@ -8,6 +8,7 @@ import {
   asPerson,
   makeIdentityHarness,
   provision,
+  roleIdOf,
   seedDevice,
   seedUser,
   type IdentityHarness,
@@ -242,6 +243,43 @@ test('Perbandingan toko sets each store beside the period before; a Manajer sees
     storeId: storeB,
   });
   expect(other.status).toBe(403);
+});
+
+test('Perbandingan toko totals no margin when a store’s profit is hidden, as with income and profit', async () => {
+  const { p, storeA, storeB, line, payment, report } = await setup();
+  await line(storeA, 'service_revenue', NOV15, 0, 1_000_000);
+  await line(storeA, 'cash', NOV15, 1_000_000);
+  await payment(storeA, NOV15, 1_000_000);
+  await line(storeB, 'service_revenue', NOV15, 0, 300_000);
+  await line(storeB, 'expense', NOV15, 100_000);
+  await line(storeB, 'cash', NOV15, 200_000);
+  await payment(storeB, NOV15, 300_000);
+  // Owner of Sorong Kota, Manajer at Sentani: what parts cost is read at Sorong Kota only.
+  const both = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'B',
+    storeIds: [storeA, storeB],
+    roleKeys: ['manager'],
+  });
+  await h.idb.db
+    .insertInto('userRoles')
+    .values({
+      tenantId: p.tenantId,
+      userId: both,
+      roleId: await roleIdOf(h, p.tenantId, 'store_owner'),
+      storeId: storeA,
+    })
+    .execute();
+  const res = await report(both, { report: 'stores', from: '2026-11-01', to: '2026-11-30' });
+  expect(res.status).toBe(200);
+  const [table] = res.body.tables;
+  const at = (id: string) => table!.columns.findIndex((column) => column.id === id) - 1;
+  const sentani = table!.rows.find((row) => row.label === 'Sentani')!;
+  expect(sentani.values[at('margin')]).toBeNull();
+  expect(table!.total!.values[at('income')]).toBeNull();
+  expect(table!.total!.values[at('profit')]).toBeNull();
+  expect(table!.total!.values[at('margin')]).toBeNull();
+  expect(table!.total!.values[at('payments')]).toBe(1_300_000);
 });
 
 test('Uang splits payments by method, ages what customers and stores still owe', async () => {
@@ -872,6 +910,47 @@ test('a figure opens the records it counts, newest first, as the person may read
       })
     ).status,
   ).toBe(403);
+});
+
+test('Neraca counts a store paying a Gudang ahead of its goods as Harta', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const gudang = uuidv7(OCT15 + 7);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: gudang,
+      tenantId: p.tenantId,
+      name: 'Gudang Jayapura',
+      kind: 'warehouse_only',
+      createdAt: String(OCT15),
+    })
+    .execute();
+  // Paid 70.000 before any Kiriman came: the Gudang owes the store goods, not the other way round.
+  await h.idb.db
+    .insertInto('purchasingGudangPayments')
+    .values({
+      id: uuidv7(NOV15 + 9),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      gudangId: gudang,
+      amount: '70000',
+      source: 'owner',
+      createdBy: p.ownerUserId,
+      createdAt: String(NOV15),
+      voidedAt: null,
+      voidedBy: null,
+    })
+    .execute();
+  const owner = await report(p.ownerUserId, {
+    report: 'balance',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [assets, debts] = owner.body.tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.gudang')?.values[0]).toBe(70_000);
+  expect(debts!.rows.find((row) => row.term === 'debt.gudang')?.values[0] ?? 0).toBe(0);
 });
 
 test('Neraca holds money, what customers owe, kasbon and stock against bills and DP', async () => {

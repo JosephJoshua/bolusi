@@ -690,6 +690,7 @@ describe('a cart paid by QR before it is rung up', () => {
         ready: true,
         payment: { paidByQr },
         discount: { status: 'none' },
+        bon: { status: 'off' },
       }) as unknown as Parameters<typeof saleHintKey>[0];
     expect(saleHintKey(sale(140_000))).toBe('sales.hint.paidTwice');
     expect(saleHintKey(sale(70_000))).toBe('sales.hint.ready');
@@ -870,5 +871,135 @@ describe('a discount on a sale', () => {
     expect(await refusalOf(h, fresh({}, h.cashierId), counterHasNone)).toBe(
       'sales.refusal.discountOverLimit',
     );
+  });
+});
+
+describe('a sale on bon', () => {
+  const customerAt = async (h: RepairHarness, categoryId: string | null) => {
+    const { customerId } = (await h.run(
+      'registerCustomer',
+      { name: 'Konter Maju', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    if (categoryId !== null) {
+      await h.sales('setCustomerCategory', { customerId, categoryId }, h.managerId);
+    }
+    return customerId;
+  };
+  const onBon = (
+    h: RepairHarness,
+    input: {
+      customerId: string | null;
+      lines: { itemId: string; qty: number }[];
+      payments: { account: string; amount: number }[];
+      bon: number;
+    },
+  ) => h.sales('recordSale', input, h.cashierId) as Promise<{ saleId: string; total: number }>;
+
+  test('a named customer leaves part owing within their limit, and it counts against it', async () => {
+    const h = await harness(71);
+    const { reseller, softcase } = await shop(h);
+    const customerId = await customerAt(h, reseller);
+    const sale = await onBon(h, {
+      customerId,
+      lines: [{ itemId: softcase, qty: 4 }],
+      payments: [{ account: 'cash', amount: 40_000 }],
+      bon: 60_000,
+    });
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
+      bon: number;
+      settled: boolean;
+    };
+    // Settled with the bon still owing on its money document, for Kas to take back later.
+    expect(row).toMatchObject({ bon: 60_000, settled: true });
+    const terms = (await h.salesQuery('customerTerms', { customerIds: [customerId] }, h.cashierId))
+      .rows[0] as { bonLimit: number; bonOwed: number };
+    expect(terms).toMatchObject({ bonLimit: 500_000, bonOwed: 60_000 });
+    const open = (await h.moneyQuery('openBalances', {}, h.ownerId)).rows as {
+      documentId: string;
+      balance: number;
+    }[];
+    expect(open.find((one) => one.documentId === sale.saleId)?.balance).toBe(60_000);
+  });
+
+  test('customers owing past their limit are listed for owners and Manajer, not the counter', async () => {
+    const h = await harness(74);
+    const { reseller, softcase } = await shop(h);
+    const customerId = await customerAt(h, reseller);
+    await onBon(h, {
+      customerId,
+      lines: [{ itemId: softcase, qty: 4 }],
+      payments: [{ account: 'cash', amount: 40_000 }],
+      bon: 60_000,
+    });
+    expect((await h.salesQuery('bonOverLimit', {}, h.managerId)).rows).toEqual([]);
+    // A lower limit after the fact stands in for offline sales that added up past it.
+    await h.sales('setCustomerBonLimit', { customerId, bonLimit: 50_000 }, h.ownerId);
+    expect((await h.salesQuery('bonOverLimit', {}, h.managerId)).rows).toEqual([
+      { customerId, bonOwed: 60_000, bonLimit: 50_000 },
+    ]);
+    await expectRefused(h.salesQuery('bonOverLimit', {}, h.cashierId), 'PERMISSION_DENIED');
+  });
+
+  test('bon is refused for an anonymous sale, at Umum, or above the limit', async () => {
+    const h = await harness(72);
+    const { reseller, softcase, charger } = await shop(h);
+    await expectRefused(
+      onBon(h, {
+        customerId: null,
+        lines: [{ itemId: softcase, qty: 1 }],
+        payments: [],
+        bon: 35_000,
+      }),
+      'VALIDATION_FAILED',
+    );
+    // Umum allows no bon here (limit 0).
+    const walkIn = await customerAt(h, null);
+    await expectRefused(
+      onBon(h, { customerId: walkIn, lines: [{ itemId: softcase, qty: 1 }], payments: [], bon: 35_000 }),
+      'VALIDATION_FAILED',
+      'sales.refusal.bonOverLimit',
+    );
+    const regular = await customerAt(h, reseller);
+    await expectRefused(
+      onBon(h, {
+        customerId: regular,
+        lines: [{ itemId: charger, qty: 5 }],
+        payments: [{ account: 'cash', amount: 50_000 }],
+        bon: 550_000,
+      }),
+      'VALIDATION_FAILED',
+      'sales.refusal.bonOverLimit',
+    );
+    // Their own limit, set by an owner, stands over the category's.
+    await h.sales('setCustomerBonLimit', { customerId: regular, bonLimit: 1_000_000 }, h.ownerId);
+    const sale = await onBon(h, {
+      customerId: regular,
+      lines: [{ itemId: charger, qty: 5 }],
+      payments: [{ account: 'cash', amount: 50_000 }],
+      bon: 550_000,
+    });
+    expect(sale.total).toBe(600_000);
+  });
+
+  test('a sale is not settled when less is paid than the bon leaves', async () => {
+    const h = await harness(73);
+    const { reseller, softcase } = await shop(h);
+    const customerId = await customerAt(h, reseller);
+    await onBon(h, {
+      customerId,
+      lines: [{ itemId: softcase, qty: 4 }],
+      payments: [{ account: 'cash', amount: 40_000 }],
+      bon: 60_000,
+    });
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    // The same sale claiming less on bon than was left owing: the payments no longer cover it.
+    expect(
+      await refusalOf(h, withPayload(recorded!, { bon: 10_000 })).then(async (refusal) => {
+        if (refusal !== null) return refusal;
+        const [settled] = await ops(h, 'sales.sale_settled');
+        return refusalOf(h, settled!);
+      }),
+    ).not.toBeNull();
   });
 });

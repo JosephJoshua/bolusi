@@ -31,6 +31,7 @@ const sale: ReceiptSale = {
   total: 910_000,
   discount: 0,
   discountReason: null,
+  bon: 0,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
     { method: 'Tunai', amount: 500_000, tendered: 600_000 },
@@ -41,7 +42,7 @@ const header = { name: 'Toko Sorong Kota', lines: ['Jl. Ahmad Yani 12'], logo: n
 describe('receiptDocument', () => {
   test('prints each line, the total, each payment as handed over, and the change', () => {
     const doc = receiptDocument(sale, header);
-    expect(doc.meta.map((field) => field.label)).toEqual(['No.', 'Tanggal', 'Kasir']);
+    expect(doc.meta.map((field) => field.label)).toEqual(['No. struk', 'Tanggal', 'Kasir']);
     expect(doc.meta[0]?.value).toBe('J-K7Q-0042');
     expect(doc.footer).toEqual(['Terima kasih.']);
     expect(doc.items[0]).toEqual({

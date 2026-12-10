@@ -113,6 +113,8 @@ export interface SalesSalesTable {
   total: number;
   /** Integer IDR taken off the lines; 0 when sold at the list. */
   discount: number;
+  /** Integer IDR left owing on bon when it was rung up; 0 when paid in full. */
+  bon: number;
   /** Why it was discounted; null without a discount. */
   discountReason: string | null;
   /** Pieces sold, across its lines. */

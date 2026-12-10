@@ -32,7 +32,9 @@
     "notPaid": "Penjualan belum dibayar penuh.",
     "notOnSale": "Barang keluar tidak sesuai dengan penjualan.",
     "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS.",
-    "discountOverLimit": "Diskon ini di atas batas Anda. Minta persetujuan dulu."
+    "discountOverLimit": "Diskon ini di atas batas Anda. Minta persetujuan dulu.",
+    "bonNeedsCustomer": "Bon hanya untuk pelanggan bernama dengan nomor HP.",
+    "bonOverLimit": "Bon ini melebihi batas bon pelanggan."
   },
   "category": {
     "umum": "Umum"
@@ -122,6 +124,7 @@
     "price": "Harga"
   },
   "checkout": {
+    "changeLine": "Kembalian {amount}",
     "title": "Pembayaran",
     "items": "Barang",
     "addMore": "Tambah barang",
@@ -137,12 +140,16 @@
     "qtyOf": "Jumlah {name}"
   },
   "hint": {
+    "bonEmpty": "Isi jumlah bon.",
+    "bonTooLarge": "Bon tidak boleh lebih dari sisa yang harus dibayar.",
+    "bonOverRoom": "Bon melebihi sisa batas bon pelanggan.",
     "empty": "Keranjang masih kosong.",
     "loading": "Memuat harga…",
     "noPrice": "Ada barang yang belum memiliki harga.",
     "pick": "Pilih metode pembayaran.",
     "payment": "Isi pembayaran sampai pas dengan total.",
     "ready": "Stok berkurang dan uang masuk ke Kas.",
+    "readyBon": "Stok berkurang, uang masuk ke Kas, dan sisanya dicatat sebagai bon.",
     "paidTwice": "QRIS terbayar lebih dari total. Kembalikan kelebihannya di Kas.",
     "showQr": "Tampilkan QR untuk dipindai pelanggan.",
     "qrOpen": "Menunggu pembayaran QR. Batalkan QR jika pelanggan tidak jadi membayar.",
@@ -159,6 +166,7 @@
     "summary": "{number} · {amount}",
     "change": "Kembalian",
     "exact": "Tidak ada kembalian",
+    "bon": "Bon {amount} dicatat atas nama {name}.",
     "new": "Penjualan baru"
   },
   "customers": {
@@ -171,8 +179,8 @@
     "newTitle": "Pelanggan baru",
     "name": "Nama",
     "phone": "Nomor HP",
-    "phoneHint": "Boleh kosong. Pelanggan Reseller, Grosir, dan bon wajib memiliki nomor HP.",
-    "phoneInvalid": "Nomor HP ini belum benar.",
+    "phoneHint": "Wajib untuk pelanggan Reseller, Grosir, atau yang boleh bon.",
+    "phoneInvalid": "Periksa lagi nomor HP ini, contohnya 0812 3456 7890.",
     "save": "Simpan dan pilih"
   },
   "held": {
@@ -232,6 +240,7 @@
     "phoneKept": "Nomor HP wajib diisi."
   },
   "receipt": {
+    "bon": "Bon",
     "jobName": "Struk {number}",
     "date": "Tanggal",
     "seller": "Kasir",
@@ -261,11 +270,21 @@
     "sampleItem": "Contoh barang",
     "sampleMethod": "Tunai",
     "noPrinter": "Printer struk belum dipilih.",
-    "number": "No.",
+    "number": "No. struk",
     "greeting": "Halo {name},",
     "openSettings": "Buka pengaturan",
     "subtotal": "Subtotal",
     "discount": "Diskon"
+  },
+  "bon": {
+    "title": "Bon",
+    "toggle": "Sisanya jadi bon",
+    "amount": "Jumlah bon",
+    "room": "Sisa {amount}",
+    "owed": "Belum lunas {amount}",
+    "limit": "Batas bon {amount}",
+    "raise": "Pemilik dapat menaikkan batas bon di halaman pelanggan.",
+    "paidNow": "Dibayar sekarang {amount}"
   },
   "history": {
     "short": "Riwayat",

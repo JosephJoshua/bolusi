@@ -150,8 +150,17 @@ export const saleRecordedPayload = z
      */
     discount: zSaleDiscount.nullable().default(null),
     total: z.number().int().min(1),
+    /**
+     * Left owing on bon by a named customer: the sale is settled with this much still on its money
+     * document, paid back from Kas later. 0 when paid in full.
+     */
+    bon: z.number().int().min(0).default(0),
   })
-  .strict();
+  .strict()
+  .refine((payload) => payload.bon <= payload.total, {
+    message: 'more on bon than the sale',
+    path: ['bon'],
+  });
 export type SaleRecordedPayload = z.infer<typeof saleRecordedPayload>;
 
 export const saleSettledPayload = z.object({}).strict();

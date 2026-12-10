@@ -57,6 +57,12 @@ const zCart = z
       .strict()
       .nullable()
       .default(null),
+    /** Bon set on it for its named customer; null when off. */
+    bon: z
+      .object({ on: z.boolean(), amount: z.number().int().min(0).nullable() })
+      .strict()
+      .nullable()
+      .default(null),
     /** Its total when it was set aside, so the list tells carts apart; null while prices load. */
     total: z.number().int().nullable().default(null),
     /** When it was set aside; null for the cart being rung up. */

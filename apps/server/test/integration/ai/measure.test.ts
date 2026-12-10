@@ -1791,14 +1791,14 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
         .execute();
     }
   };
-  const pay = (amount: number, at: number, voided = false) =>
+  const pay = (amount: number, at: number, voided = false, gudangId = storeB) =>
     h.idb.db
       .insertInto('purchasingGudangPayments')
       .values({
         id: uuidv7(at + (n += 1)),
         tenantId: p.tenantId,
         storeId: storeA,
-        gudangId: storeB,
+        gudangId,
         amount: String(amount),
         source: 'owner',
         createdBy: owner,
@@ -1864,6 +1864,23 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
     by: 'store',
   });
   expect(shopSide.body).toMatchObject({ rows: [], total: 0 });
+  // Paid ahead to another Gudang: that credit is the other Gudang's, it does not lessen this debt.
+  const other = uuidv7(NOV30 + 7);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: other,
+      tenantId: p.tenantId,
+      name: 'Gudang Jayapura',
+      kind: 'warehouse_only',
+      createdAt: String(NOV30),
+    })
+    .execute();
+  await pay(500_000, NOV30 - 24 * HOUR, false, other);
+  expect((await ask('store')).body.rows).toStrictEqual([
+    { key: storeA, label: 'Sorong Kota', value: 350_000 },
+  ]);
+  expect((await overview()).cards.find((one) => one.id === 'gudang')?.current.total).toBe(350_000);
 });
 
 test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {

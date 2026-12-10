@@ -290,3 +290,42 @@ test('an owner takes a discount off a sale, and the receipt and Riwayat show it'
   );
   await shoot(page, 'history-discount');
 });
+
+test('a Reseller takes goods on bon: part paid now, the rest owed and shown on the receipt', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await rows.first().click();
+  await rows.first().click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  // The bon starts at what is left to pay, within the customer's room.
+  await expect(page.getByTestId('sales.sell.checkout.bon.amount.field').first()).not.toHaveValue('');
+  await fill(page, 'sales.sell.checkout.bon.amount', '20000');
+  await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await page.getByTestId('sales.sell.checkout.pay').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-pay');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'bon-done');
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
+  await shoot(page, 'history-bon');
+});

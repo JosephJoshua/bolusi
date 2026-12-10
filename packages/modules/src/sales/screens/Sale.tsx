@@ -39,6 +39,7 @@ import { QrisStep } from '../../money/screens/QrisStep.js';
 import { useSettledValue, type PlaceStep, type ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptActions } from './ReceiptActions.js';
+import { BonSection } from './BonSection.js';
 import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -49,10 +50,11 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { MAX_SALE_LINES } from '../constants.js';
 import { tsales } from '../i18n.js';
-import { heldSummary, heldWhen } from '../held.js';
+import { heldLines, heldWhen } from '../held.js';
 import {
   qtyInCart,
   saleHintKey,
+  saleNextStep,
   useSale,
   useNewCustomer,
   useSaleCustomers,
@@ -85,6 +87,8 @@ export function SaleSurface({
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping);
   const [view, setView] = useState<SaleStep>('list');
+  // The customer pick goes back where it was opened: the list or the checkout.
+  const [pickFrom, setPickFrom] = useState<SaleStep>('list');
   const shown: SaleStep = sale.done !== null ? 'checkout' : view;
   const toList = (): void => setView('list');
 
@@ -106,7 +110,12 @@ export function SaleSurface({
   }
   if (shown === 'customer') {
     return (
-      <CustomerStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.customer`} />
+      <CustomerStep
+        chrome={chrome}
+        sale={sale}
+        onDone={() => setView(pickFrom)}
+        testID={`${testID}.customer`}
+      />
     );
   }
   if (sale.done !== null) {
@@ -142,7 +151,16 @@ export function SaleSurface({
   }
   if (shown === 'checkout') {
     return (
-      <CheckoutStep chrome={chrome} sale={sale} onBack={toList} testID={`${testID}.checkout`} />
+      <CheckoutStep
+        chrome={chrome}
+        sale={sale}
+        onBack={toList}
+        onPickCustomer={() => {
+          setPickFrom('checkout');
+          setView('customer');
+        }}
+        testID={`${testID}.checkout`}
+      />
     );
   }
   return (
@@ -150,7 +168,10 @@ export function SaleSurface({
       chrome={chrome}
       place={place}
       sale={sale}
-      onPickCustomer={() => setView('customer')}
+      onPickCustomer={() => {
+        setPickFrom('list');
+        setView('customer');
+      }}
       onOpenHeld={() => setView('held')}
       onPay={() => setView('checkout')}
       testID={testID}
@@ -500,9 +521,9 @@ function HeldStep({
         {sale.held.map((cart) => (
           <ListRow
             key={cart.key}
-            primaryText={cart.customer?.name ?? tsales('sales.customers.anyone')}
+            primaryText={heldLines(cart).title}
             emphasis
-            secondaryText={heldSummary(cart)}
+            secondaryText={heldLines(cart).detail}
             trailing={
               cart.total === null ? undefined : (
                 <Text style={styles.heldTotal}>{formatMoney(cart.total)}</Text>
@@ -664,24 +685,47 @@ function CheckoutStep({
   chrome,
   sale,
   onBack,
+  onPickCustomer,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly sale: Sale;
   readonly onBack: () => void;
+  readonly onPickCustomer: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const [clearing, setClearing] = useState(false);
   const [discounting, setDiscounting] = useState(false);
+  const next = saleNextStep(sale);
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.checkout.title')}
       onBack={onBack}
-      // A discount still to be asked for is the cart's next step: asking takes the save's place.
-      primaryLabel={tsales(sale.discount.needsAsk ? 'sales.discount.ask' : 'sales.checkout.save')}
-      onPrimary={sale.discount.needsAsk ? sale.discount.ask : sale.submit}
-      primaryDisabled={!sale.discount.needsAsk && !sale.ready}
+      primaryLabel={next.label}
+      onPrimary={next.run}
+      primaryDisabled={next.disabled}
+      // Set aside for the next customer, beside paying: the two ways a cart leaves the counter.
+      secondary={
+        sale.canHold
+          ? {
+              label: tsales('sales.held.hold'),
+              onPress: () => {
+                sale.hold();
+                onBack();
+              },
+              testID: `${testID}.hold`,
+            }
+          : undefined
+      }
+      // The change to hand back, said over the save so it is never below the fold.
+      question={
+        sale.ready && sale.payment.entry.change > 0
+          ? tsales('sales.checkout.changeLine', {
+              amount: formatMoney(sale.payment.entry.change),
+            })
+          : undefined
+      }
       primaryHint={tsales(saleHintKey(sale))}
       busy={sale.runner.busy || sale.discount.runner.busy}
       errorCode={sale.runner.errorCode ?? sale.discount.runner.errorCode}
@@ -712,30 +756,17 @@ function CheckoutStep({
       }
       testID={testID}
     >
+      {/* Who buys, and so at which price: picked again here without going back to the list. */}
+      <CustomerLine sale={sale} onPick={onPickCustomer} testID={`${testID}.customer`} />
       <Section
-        first
         title={tsales('sales.checkout.items')}
         action={
-          <View style={styles.itemActions}>
-            {sale.canHold ? (
-              <TextButton
-                label={tsales('sales.held.hold')}
-                icon="hold"
-                onPress={() => {
-                  sale.hold();
-                  onBack();
-                }}
-                testID={`${testID}.hold`}
-              />
-            ) : null}
-            <TextButton
-              label={tsales('sales.checkout.addMore')}
-              icon="add"
-              onPress={onBack}
-              edge="end"
-              testID={`${testID}.addMore`}
-            />
-          </View>
+          <TextButton
+            label={tsales('sales.checkout.addMore')}
+            icon="add"
+            onPress={onBack}
+            testID={`${testID}.addMore`}
+          />
         }
         testID={`${testID}.items`}
       >
@@ -810,7 +841,8 @@ function CheckoutStep({
         onClose={() => setDiscounting(false)}
         testID={`${testID}.discount`}
       />
-      {sale.total !== null && sale.total > 0 ? (
+      <BonSection sale={sale} testID={`${testID}.bon`} />
+      {sale.total !== null && sale.total > sale.bon.applied ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
             lines={sale.payment.lines}
@@ -887,6 +919,14 @@ function DoneStep({
             )}
           </View>
         ) : null}
+        {done.bon > 0 ? (
+          <Text style={styles.bonLine} testID={`${testID}.bon`}>
+            {tsales('sales.done.bon', {
+              amount: formatMoney(done.bon),
+              name: done.customerName ?? '',
+            })}
+          </Text>
+        ) : null}
       </OutcomeState>
       <ReceiptActions receipt={receipt} testID={testID} />
     </FlowScreen>
@@ -931,12 +971,6 @@ const styles = StyleSheet.create({
   names: { flex: 1, gap: space.xs },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
-  itemActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    gap: space.md,
-  },
   heldTotal: { ...type.body, ...numeric, color: color.text, fontWeight: '600' },
   priceBox: { alignItems: 'flex-end', flexShrink: 0, gap: 2 },
   price: { ...type.heading, color: color.text, ...numeric, textAlign: 'right' },
@@ -995,4 +1029,5 @@ const styles = StyleSheet.create({
   change: { alignItems: 'center', gap: space.xs, marginTop: space.md },
   changeLabel: { ...type.body, color: color.textMuted },
   changeAmount: { ...type.display, color: color.text, ...numeric },
+  bonLine: { ...type.body, color: color.text, textAlign: 'center', marginTop: space.sm },
 });

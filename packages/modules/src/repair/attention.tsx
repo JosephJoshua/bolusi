@@ -24,6 +24,7 @@ import { drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
@@ -173,6 +174,8 @@ export interface Attention {
   readonly opnameWaiting: number | null;
   /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
   readonly opnameUnapplied: number | null;
+  /** Customers owing more on bon than their limit (offline sales add up), for owners and Manajer. */
+  readonly bonOverLimit: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
   /** Price rows whose part now costs too much for the owner's margin; null for whoever does not check them. */
@@ -776,6 +779,12 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       ? (await inventory.query('listOpnames', {})).rows.filter((row) => row.unapplied > 0).length
       : null;
 
+  const sales = rt.sales;
+  const bonOverLimit =
+    sales?.hasPermission(SALES_PERMISSION.setCustomerCategory) === true
+      ? (await sales.query('bonOverLimit', {})).rows.length
+      : null;
+
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
   const flagged = await readFlagged(rt, now);
   const margins = await readMarginFlags(rt, now);
@@ -791,6 +800,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     transfersLate,
     opnameWaiting,
     opnameUnapplied,
+    bonOverLimit,
     flagged,
     margins,
   };
@@ -862,6 +872,7 @@ export const ATTENTION_COUNTS = [
   'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
+  'bonOverLimit',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -875,6 +886,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
+  bonOverLimit: 'repair.attention.bonOverLimit',
   refused: 'repair.attention.refused',
 };
 
@@ -897,6 +909,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.opnameWaiting ?? 0;
     case 'opnameUnapplied':
       return attention.opnameUnapplied ?? 0;
+    case 'bonOverLimit':
+      return attention.bonOverLimit ?? 0;
     case 'refused':
       return refused;
   }
