@@ -8,6 +8,7 @@ import {
   type ChartSpec,
   type MonthCloseReq,
   type OverviewPeriod,
+  type TaxSettings,
   type ReportId,
   type ReportOpen,
 } from '@bolusi/schemas';
@@ -153,6 +154,8 @@ export interface OverviewControls {
    * approval-PIN refusal, which the app turns into its PIN prompt (port.ts `askingDecision`).
    */
   readonly month: (req: MonthCloseReq) => Promise<MonthOutcome>;
+  /** Pajak: turns tax on, changes how it is counted, or turns it off (null). Never rejects. */
+  readonly tax: (settings: TaxSettings | null) => Promise<'saved' | ChartsFailure>;
 }
 
 export function createAssistantControls(deps: {
@@ -299,7 +302,7 @@ export function reportLoader(
 }
 
 export function createOverviewControls(deps: {
-  readonly charts: Pick<ChartsPort, 'overview' | 'report' | 'month'>;
+  readonly charts: Pick<ChartsPort, 'overview' | 'report' | 'month' | 'tax'>;
   readonly session: Pick<AppSessionController, 'staffContext'>;
 }): OverviewControls {
   return {
@@ -334,6 +337,11 @@ export function createOverviewControls(deps: {
       const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
       if (actingUserId === null) return 'denied';
       return deps.charts.month({ actingUserId, req });
+    },
+    tax: async (settings) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return 'denied';
+      return deps.charts.tax({ actingUserId, settings });
     },
   };
 }

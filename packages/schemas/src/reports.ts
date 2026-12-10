@@ -18,6 +18,7 @@ export const REPORTS = [
   'staff',
   'stock',
   'money',
+  'tax',
 ] as const;
 export type ReportId = (typeof REPORTS)[number];
 
@@ -66,6 +67,10 @@ export const REPORT_COLUMNS = [
   'account',
   'debit',
   'credit',
+  'month',
+  'omzet',
+  'taxable',
+  'pph',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -90,6 +95,7 @@ export const REPORT_TABLES = [
   'equity',
   'cashflow',
   'trial',
+  'tax',
   'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
@@ -380,6 +386,39 @@ export const ReportTable = z.object({
 });
 export type ReportTable = z.infer<typeof ReportTable>;
 
+/**
+ * How the business is taxed (optional, off by default): its form, whether it is PKP, and for a
+ * CV, PT or koperasi the last year it may still pay PPh final 0.5% (PP 20/2026 keeps it only for
+ * those that had it, until their time runs out). Individuals and PT perorangan keep it.
+ */
+export const TAX_FORMS = ['person', 'personalPt', 'cv', 'pt', 'cooperative'] as const;
+export type TaxForm = (typeof TAX_FORMS)[number];
+
+export const TaxSettings = z
+  .object({
+    form: z.enum(TAX_FORMS),
+    pkp: z.boolean(),
+    finalUntil: z.number().int().min(2018).max(2100).optional(),
+  })
+  .strict();
+export type TaxSettings = z.infer<typeof TaxSettings>;
+
+/** Turning tax on with its settings, changing them, or turning it off (null). */
+export const TaxSettingsReq = z.object({ settings: TaxSettings.nullable() }).strict();
+export type TaxSettingsReq = z.infer<typeof TaxSettingsReq>;
+
+/** PPh final: 0.5% of the month's omzet; an individual's first Rp 500 juta of a year is free. */
+export const PPH_FINAL_PERMILLE = 5;
+export const PPH_FREE_OMZET = 500_000_000;
+/** The day of the month after by which a month's PPh final is paid. */
+export const PPH_DUE_DAY = 15;
+
+/** Whether the form pays PPh final in `year`. */
+export function paysFinal(settings: TaxSettings, year: number): boolean {
+  if (settings.form === 'person' || settings.form === 'personalPt') return true;
+  return settings.finalUntil !== undefined && year <= settings.finalUntil;
+}
+
 export const ReportRes = z.object({
   report: z.enum(REPORTS),
   from: zStoreDay,
@@ -394,6 +433,8 @@ export const ReportRes = z.object({
   tables: z.array(ReportTable),
   /** Records asked (`open`): more than `REPORT_MAX_RECORDS`, the oldest left out. */
   cut: z.boolean().optional(),
+  /** Pajak: the business's tax settings (null while off), and whether the person may change them. */
+  tax: z.object({ settings: TaxSettings.nullable(), canChange: z.boolean() }).optional(),
   /** A calendar month's books (Tutup bulan), for a period that is one whole month. */
   month: z
     .object({

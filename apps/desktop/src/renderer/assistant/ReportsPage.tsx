@@ -13,9 +13,12 @@ import {
   reportPeriodKey,
   reportPeriodLabel,
   reportPeriodOf,
+  taxYearOf,
+  taxYears,
   type ReportFigure,
   type ReportModel,
   type ReportMonthModel,
+  type ReportTaxModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
@@ -26,10 +29,12 @@ import {
   useMonthForm,
   useReport,
   useReportRecords,
+  useTaxForm,
   type MonthForm,
+  type TaxForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
-import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -40,6 +45,7 @@ import {
   Segmented,
   Skeleton,
   StatePanel,
+  Switch,
   Tabs,
   TextField,
 } from '@bolusi/ui-web';
@@ -83,6 +89,7 @@ export function ReportsPage({
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
   const monthForm = useMonthForm(controls.month, report.reload);
+  const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={t('auth.reports.title')} />
@@ -112,58 +119,78 @@ export function ReportsPage({
               }
             />
           )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Segmented
-              options={REPORT_PERIODS.map((preset) => ({
-                value: preset,
-                label: t(`auth.reports.period.${preset}`),
-              }))}
-              value={period.kind === 'preset' ? period.preset : ''}
-              onChange={(preset) => report.setPeriod(preset)}
-              label={t('auth.overview.periodLabel')}
-              testId={`${TEST_ID}.period`}
-            />
-            <Menu
-              align="start"
-              trigger={
-                <Button
-                  variant={period.kind === 'month' ? 'secondary' : 'text'}
-                  icon={CalendarDays}
-                  label={
-                    period.kind === 'month'
-                      ? reportPeriodLabel(report.period)
-                      : t('auth.reports.period.pickMonth')
-                  }
-                  data-testid={`${TEST_ID}.month`}
-                />
-              }
-              items={months.map((month) => ({
-                key: month.month,
-                label: month.label,
-                onSelect: () => report.setPeriod(reportPeriodKey({ kind: 'month', ...month })),
-              }))}
-            />
-            {stores.length > 1 ? (
+          {report.report === 'tax' ? (
+            // Pajak counts a year: this one so far, or the whole of last year.
+            <div className="flex">
               <Segmented
-                options={[
-                  { value: '', label: t('auth.overview.allStores') },
-                  ...stores.map((store) => ({ value: store.id, label: store.name })),
-                ]}
-                value={report.storeId ?? ''}
-                onChange={(id) => report.setStoreId(id === '' ? null : id)}
-                label={t('auth.overview.storeLabel')}
-                testId={`${TEST_ID}.store`}
+                options={taxYears(storeDayOf(Date.now())).map((year) => ({
+                  value: year.key,
+                  label: year.label,
+                }))}
+                value={taxYearOf(report.period, storeDayOf(Date.now()))}
+                onChange={report.setPeriod}
+                label={t('auth.overview.periodLabel')}
+                testId={`${TEST_ID}.taxYear`}
               />
-            ) : null}
-          </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Segmented
+                options={REPORT_PERIODS.map((preset) => ({
+                  value: preset,
+                  label: t(`auth.reports.period.${preset}`),
+                }))}
+                value={period.kind === 'preset' ? period.preset : ''}
+                onChange={(preset) => report.setPeriod(preset)}
+                label={t('auth.overview.periodLabel')}
+                testId={`${TEST_ID}.period`}
+              />
+              <Menu
+                align="start"
+                trigger={
+                  <Button
+                    variant={period.kind === 'month' ? 'secondary' : 'text'}
+                    icon={CalendarDays}
+                    label={
+                      period.kind === 'month'
+                        ? reportPeriodLabel(report.period)
+                        : t('auth.reports.period.pickMonth')
+                    }
+                    data-testid={`${TEST_ID}.month`}
+                  />
+                }
+                items={months.map((month) => ({
+                  key: month.month,
+                  label: month.label,
+                  onSelect: () => report.setPeriod(reportPeriodKey({ kind: 'month', ...month })),
+                }))}
+              />
+              {stores.length > 1 ? (
+                <Segmented
+                  options={[
+                    { value: '', label: t('auth.overview.allStores') },
+                    ...stores.map((store) => ({ value: store.id, label: store.name })),
+                  ]}
+                  value={report.storeId ?? ''}
+                  onChange={(id) => report.setStoreId(id === '' ? null : id)}
+                  label={t('auth.overview.storeLabel')}
+                  testId={`${TEST_ID}.store`}
+                />
+              ) : null}
+            </div>
+          )}
           {shown === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${TEST_ID}.range`}>
               <span className="font-semibold text-text">{shown.range}</span>
-              {' · '}
-              {shown.compared}
-              {report.state.kind === 'listed'
-                ? ` · ${t('auth.overview.updated', { time: formatTime(report.state.at) })}`
-                : ''}
+              {[
+                shown.compared,
+                report.state.kind === 'listed'
+                  ? t('auth.overview.updated', { time: formatTime(report.state.at) })
+                  : '',
+              ]
+                .filter((part) => part !== '')
+                .map((part) => ` · ${part}`)
+                .join('')}
             </p>
           )}
           {monthForm.notice === null ? null : (
@@ -188,6 +215,7 @@ export function ReportsPage({
               </span>
             </div>
           )}
+          {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
           {shown === null ? (
             report.state.kind === 'loading' ? (
               <div className="flex flex-col gap-4">
@@ -195,7 +223,8 @@ export function ReportsPage({
                 <Skeleton className="h-48" />
               </div>
             ) : null
-          ) : shown.tables.length === 0 ? (
+          ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
+              .length === 0 ? (
             <StatePanel
               icon={ChartColumn}
               title={t('auth.reports.empty')}
@@ -225,6 +254,104 @@ export function ReportsPage({
         <RecordsDialog figure={records.figure} records={records} range={shown.range} />
       )}
       <MonthDialog form={monthForm} />
+    </div>
+  );
+}
+
+/** Pajak's settings: off until an owner turns it on; then a summary line to change. */
+function TaxCard({
+  tax,
+  form,
+}: {
+  readonly tax: ReportTaxModel;
+  readonly form: TaxForm;
+}): React.JSX.Element {
+  return (
+    <div
+      className="flex flex-col gap-4 rounded-sm border border-border bg-surface px-4 py-3"
+      data-testid={`${TEST_ID}.tax`}
+    >
+      {form.notice === null ? null : <Banner tone="success" message={form.notice} />}
+      {form.summarised ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="min-w-0 flex-1 text-body text-text">{tax.summary}</p>
+          {tax.canChange ? (
+            <Button
+              variant="secondary"
+              label={t('auth.reports.tax.change')}
+              onClick={form.edit}
+              data-testid={`${TEST_ID}.tax.change`}
+            />
+          ) : null}
+        </div>
+      ) : !tax.canChange ? (
+        <p className="text-body text-text-muted">{t('auth.reports.tax.offReader')}</p>
+      ) : (
+        <>
+          <Switch
+            label={t('auth.reports.tax.switch')}
+            caption={tax.settings === null && !form.on ? t('auth.reports.tax.off') : undefined}
+            checked={form.on}
+            onChange={form.setOn}
+            testId={`${TEST_ID}.tax.on`}
+          />
+          {form.on ? (
+            <>
+              <div className="flex flex-col gap-2">
+                <span className="text-small font-semibold text-text">
+                  {t('auth.reports.tax.form')}
+                </span>
+                <Segmented
+                  options={TAX_FORMS.map((kind) => ({
+                    value: kind,
+                    label: t(`auth.reports.tax.forms.${kind}`),
+                  }))}
+                  value={form.form}
+                  onChange={form.setForm}
+                  label={t('auth.reports.tax.form')}
+                  testId={`${TEST_ID}.tax.form`}
+                />
+              </div>
+              {form.asksFinalUntil ? (
+                <TextField
+                  label={t('auth.reports.tax.finalUntil')}
+                  hint={t('auth.reports.tax.finalUntilHint')}
+                  value={form.finalUntil}
+                  onChange={(event) => form.setFinalUntil(event.target.value)}
+                  placeholder={t('auth.reports.tax.finalUntilExample')}
+                  inputMode="numeric"
+                  className="max-w-xs"
+                  data-testid={`${TEST_ID}.tax.finalUntil`}
+                />
+              ) : null}
+              <Switch
+                label={t('auth.reports.tax.pkp')}
+                caption={t('auth.reports.tax.pkpHint')}
+                checked={form.pkp}
+                onChange={form.setPkp}
+                testId={`${TEST_ID}.tax.pkp`}
+              />
+            </>
+          ) : null}
+          {form.error === null ? null : <Banner tone="danger" message={form.error} />}
+          {/* Nothing saved and the switch off: nothing to save yet. */}
+          {tax.settings === null && !form.on ? null : (
+            <div className="flex justify-end gap-3">
+              {tax.settings === null ? null : (
+                <Button label={t('core.action.back')} onClick={form.cancel} disabled={form.busy} />
+              )}
+              <Button
+                variant="primary"
+                label={t('auth.reports.tax.save')}
+                busy={form.busy}
+                disabled={!form.canSave}
+                onClick={form.save}
+                data-testid={`${TEST_ID}.tax.save`}
+              />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

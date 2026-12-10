@@ -495,6 +495,24 @@ for (const [width, height] of [
     await check(`reports-month-reopen-${size}`);
     await page.getByTestId('desktop.reports.monthDialog.submit').click();
     await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
+    // Pajak: off until the owner turns it on, then each month's omzet and PPh final for the year.
+    await page.getByRole('tab', { name: 'Pajak' }).click();
+    await page.getByTestId('desktop.reports.tax').waitFor();
+    await check(`reports-tax-off-${size}`);
+    await page.getByTestId('desktop.reports.tax.on').click();
+    await page.getByTestId('desktop.reports.tax.form.cv').click();
+    await page.getByTestId('desktop.reports.tax.finalUntil').waitFor();
+    await check(`reports-tax-form-${size}`);
+    await page.getByTestId('desktop.reports.tax.form.person').click();
+    await page.getByTestId('desktop.reports.tax.save').click();
+    await expect(page.getByTestId('desktop.reports.tax')).toContainText('Perorangan');
+    await expect(page.getByRole('table').first()).toContainText('PPh final');
+    await check(`reports-tax-${size}`);
+    await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
+    await check(`reports-tax-note-${size}`);
+    await page.locator('[data-testid^="desktop.reports.taxYear.month:"]').click();
+    await expect(page.getByRole('table').first()).toContainText('Desember');
+    await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();

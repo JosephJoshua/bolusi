@@ -48,6 +48,7 @@ import {
 /** The months closed, oldest first, as the month rule takes them. */
 const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
+import { keepsAllBooks, taxReport, taxSettings } from './tax.js';
 import {
   DAY_MS,
   byStore,
@@ -396,6 +397,8 @@ const REPORTS: Readonly<
   staff: staffReport,
   stock: stockReport,
   money: moneyReport,
+  // One taxpayer: every store together, whichever store is picked.
+  tax: async (db, scope) => taxReport(db, scope, await allStoreIds(db)),
 };
 
 /**
@@ -405,18 +408,6 @@ const REPORTS: Readonly<
 /** The stores of the business, every one. */
 async function allStoreIds(db: TenantDb): Promise<string[]> {
   return (await db.selectFrom('stores').select('id').execute()).map((store) => store.id);
-}
-
-/** Whether the person keeps the books of every store: only then may they close a month. */
-async function keepsAllBooks(
-  readable: (permission: string) => Promise<readonly string[]>,
-  stores: readonly string[],
-): Promise<boolean> {
-  for (const permission of [INVENTORY_PERMISSION.readCost, MONEY_PERMISSION.recordAccountMoney]) {
-    const set = new Set(await readable(permission));
-    if (!stores.every((id) => set.has(id))) return false;
-  }
-  return true;
 }
 
 function scopeOf(
@@ -559,7 +550,8 @@ export async function runReport(
   if (req.storeId !== undefined && !storeIds.includes(req.storeId)) {
     throw new ApiError('PERMISSION_DENIED');
   }
-  const asked = req.storeId === undefined ? storeIds : [req.storeId];
+  // Pajak is the business's, so it reads every store whichever one is picked.
+  const asked = req.storeId === undefined || req.report === 'tax' ? storeIds : [req.storeId];
   const stores =
     asked.length === 0
       ? []
@@ -586,6 +578,14 @@ export async function runReport(
     ...(req.open === undefined
       ? { tables: await tablesOf(db, req.report, scope, key, closes, firstOpen) }
       : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
+    ...(req.report === 'tax'
+      ? {
+          tax: {
+            settings: await taxSettings(db),
+            canChange: await keepsAllBooks(readable, all),
+          },
+        }
+      : {}),
     // A closed month keeps only these reports, so only they say whether it is closed.
     ...(month === null || req.open !== undefined || !isFrozen(req.report)
       ? {}

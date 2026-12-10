@@ -986,7 +986,8 @@
       "sales": "Penjualan",
       "repairs": "Servisan",
       "staff": "Karyawan",
-      "stock": "Stok"
+      "stock": "Stok",
+      "tax": "Pajak"
     },
     "summary": "Ringkasan",
     "report": {
@@ -999,7 +1000,8 @@
       "sales": "Penjualan",
       "repairs": "Servisan",
       "staff": "Kontrol karyawan",
-      "stock": "Stok"
+      "stock": "Stok",
+      "tax": "Pajak"
     },
     "period": {
       "thisMonth": "Bulan ini",
@@ -1064,7 +1066,11 @@
       "lastMoved": "Tidak keluar",
       "record": "Catatan",
       "when": "Waktu",
-      "line": "Keterangan"
+      "line": "Keterangan",
+      "month": "Bulan",
+      "omzet": "Omzet",
+      "taxable": "Kena pajak",
+      "pph": "PPh final"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1086,7 +1092,8 @@
       "debts": "Utang",
       "equity": "Milik pemilik",
       "cashflow": "Uang masuk dan keluar",
-      "records": "Catatan"
+      "records": "Catatan",
+      "tax": "PPh final per bulan"
     },
     "row": {
       "total": "Total",
@@ -1218,6 +1225,39 @@
       "refused": "Bulan ini tidak dapat diubah sekarang. Laporan sudah dimuat ulang.",
       "offline": "Perlu internet untuk menutup atau membuka bulan.",
       "unavailable": "Belum berhasil. Coba lagi."
+    },
+    "tax": {
+      "off": "Pajak belum dihitung. Nyalakan untuk melihat omzet dan PPh final 0,5% tiap bulan.",
+      "offReader": "Pemilik belum menyalakan perhitungan pajak.",
+      "switch": "Hitung pajak",
+      "form": "Bentuk usaha",
+      "forms": {
+        "person": "Perorangan",
+        "personalPt": "PT perorangan",
+        "cv": "CV",
+        "pt": "PT",
+        "cooperative": "Koperasi"
+      },
+      "finalUntil": "Tahun terakhir PPh final 0,5%",
+      "finalUntilHint": "Lihat surat dari kantor pajak. Kosongkan jika sudah tidak berlaku.",
+      "finalUntilExample": "Contoh: 2027",
+      "pkp": "Pengusaha Kena Pajak (PKP)",
+      "pkpHint": "PPN tidak dihitung di sini.",
+      "save": "Simpan",
+      "saved": "Pengaturan pajak disimpan",
+      "turnedOff": "Perhitungan pajak dimatikan",
+      "failed": "Pengaturan pajak belum tersimpan. Coba lagi.",
+      "offline": "Perlu internet untuk menyimpan pengaturan pajak.",
+      "summary": "{form} · {pkp}",
+      "notPkp": "Bukan PKP",
+      "isPkp": "PKP",
+      "change": "Ubah",
+      "note": {
+        "person": "Omzet sampai Rp\u00a0500 juta setahun tidak kena pajak, dihitung sejak Januari.",
+        "final": "PPh final 0,5% dari omzet, disetor paling lambat tanggal 15 bulan berikutnya.",
+        "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
+        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
+      }
     }
   }
 }

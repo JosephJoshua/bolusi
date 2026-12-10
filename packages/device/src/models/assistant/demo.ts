@@ -6,6 +6,7 @@ import {
   type ChartSpec,
   type MeasureRes,
   type SummaryRes,
+  type TaxSettings,
 } from '@bolusi/schemas';
 
 import type { AssistantControls, OverviewControls } from '../../bootstrap/assistant.js';
@@ -467,6 +468,8 @@ export function createDemoAssistantControls({
   let turns = 0;
   // Tutup bulan: the months closed, oldest first, changed as the owner closes or reopens one.
   let closed = DEMO_CLOSED_MONTHS;
+  // Pajak: off until the owner turns it on.
+  let tax: TaxSettings | null = null;
   const demoTurnId = () =>
     `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
   // Conversations live in memory, newest first, two kept from earlier days.
@@ -616,6 +619,11 @@ export function createDemoAssistantControls({
         summary: summaryView(DEMO_SUMMARY),
       };
     },
+    tax: async (settings) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      tax = settings;
+      return 'saved';
+    },
     month: async (req) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
       closed =
@@ -636,7 +644,7 @@ export function createDemoAssistantControls({
         kind: 'listed',
         overview: reportModel(
           open === null
-            ? demoReport(report, range, storeId, DEMO_TODAY, closed)
+            ? demoReport(report, range, storeId, DEMO_TODAY, closed, tax)
             : demoRecords(report, range, storeId, open, DEMO_TODAY),
         ),
         at: Date.now(),

@@ -17,9 +17,12 @@ import {
   reportOpenOf,
   reportPeriodKey,
   reportPeriodLabel,
+  taxYearOf,
+  taxYears,
   type ReportFigure,
   type ReportModel,
   type ReportMonthModel,
+  type ReportTaxModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
@@ -30,10 +33,12 @@ import {
   useMonthForm,
   useReport,
   useReportRecords,
+  useTaxForm,
   type MonthForm,
+  type TaxForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
-import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
@@ -48,6 +53,7 @@ import {
   Sheet,
   Text,
   SegmentedControl,
+  SwitchRow,
   TextButton,
   TextInput,
   color,
@@ -98,6 +104,7 @@ export function ReportsScreen({
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
   const monthForm = useMonthForm(controls.month, report.reload);
+  const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   return (
     <AppShell
       scrollable
@@ -178,7 +185,20 @@ export function ReportsScreen({
     >
       <View style={styles.page}>
         {sections}
-        {shown === null ? null : (
+        {shown === null ? null : report.report === 'tax' ? (
+          // Pajak counts a year: this one so far, or the whole of last year.
+          <SegmentedControl<string>
+            options={taxYears(storeDayOf(Date.now())).map((year) => ({
+              value: year.key,
+              label: year.label,
+            }))}
+            value={taxYearOf(report.period, storeDayOf(Date.now()))}
+            onChange={report.setPeriod}
+            layout="fill"
+            size="compact"
+            testID="reports-tax-year"
+          />
+        ) : (
           // Offline before any report came, a period alone would pick nothing to show.
           <View style={styles.filters} testID="reports-filters">
             <ActionChip
@@ -206,10 +226,18 @@ export function ReportsScreen({
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
             <Text style={styles.compared}>
-              {report.state.kind === 'listed'
-                ? // "Diperbarui 04.54" never splits.
-                  `${shown.compared} · ${t('auth.overview.updated', { time: formatTime(report.state.at) }).replace(' ', '\u00a0')}`
-                : shown.compared}
+              {[
+                shown.compared,
+                // "Diperbarui 04.54" never splits.
+                report.state.kind === 'listed'
+                  ? t('auth.overview.updated', { time: formatTime(report.state.at) }).replace(
+                      ' ',
+                      '\u00a0',
+                    )
+                  : '',
+              ]
+                .filter((part) => part !== '')
+                .join(' · ')}
             </Text>
           </View>
         )}
@@ -230,11 +258,13 @@ export function ReportsScreen({
             )}
           </View>
         )}
+        {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
         {shown === null ? (
           report.state.kind === 'loading' ? (
             <LoadingState variant="skeleton" testID="reports-loading" />
           ) : null
-        ) : shown.tables.length === 0 ? (
+        ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
+            .length === 0 ? (
           <EmptyState title={t('auth.reports.empty')} testID="reports-empty" />
         ) : (
           <View style={[styles.tables, report.state.kind === 'loading' && styles.stale]}>
@@ -250,6 +280,109 @@ export function ReportsScreen({
         )}
       </View>
     </AppShell>
+  );
+}
+
+/** Pajak's settings: off until an owner turns it on; then a summary line to change. */
+function TaxCard({
+  tax,
+  form,
+}: {
+  readonly tax: ReportTaxModel;
+  readonly form: TaxForm;
+}): React.JSX.Element {
+  return (
+    <View style={styles.taxCard} testID="reports-tax">
+      {form.notice === null ? null : <Banner variant="info" message={form.notice} />}
+      {form.summarised ? (
+        <View style={styles.monthBar}>
+          <Text style={styles.monthText}>{tax.summary}</Text>
+          {tax.canChange ? (
+            <TextButton
+              label={t('auth.reports.tax.change')}
+              onPress={form.edit}
+              edge="end"
+              testID="reports-tax-change"
+            />
+          ) : null}
+        </View>
+      ) : !tax.canChange ? (
+        <Text style={styles.compared}>{t('auth.reports.tax.offReader')}</Text>
+      ) : (
+        <>
+          <SwitchRow
+            label={t('auth.reports.tax.switch')}
+            caption={tax.settings === null && !form.on ? t('auth.reports.tax.off') : undefined}
+            value={form.on}
+            onValueChange={form.setOn}
+            testID="reports-tax-on"
+          />
+          {form.on ? (
+            <>
+              <View>
+                <Text style={styles.blockTitle}>{t('auth.reports.tax.form')}</Text>
+                <Rows>
+                  {TAX_FORMS.map((kind) => (
+                    <ListRow
+                      key={kind}
+                      primaryText={t(`auth.reports.tax.forms.${kind}`)}
+                      selected={form.form === kind}
+                      onPress={() => form.setForm(kind)}
+                      testID={`reports-tax-form-${kind}`}
+                    />
+                  ))}
+                </Rows>
+              </View>
+              {form.asksFinalUntil ? (
+                <View style={styles.rangeBlock}>
+                  <TextInput
+                    label={t('auth.reports.tax.finalUntil')}
+                    value={form.finalUntil}
+                    onChangeText={form.setFinalUntil}
+                    placeholder={t('auth.reports.tax.finalUntilExample')}
+                    keyboardType="number-pad"
+                    testID="reports-tax-finalUntil"
+                  />
+                  <Text style={styles.compared}>{t('auth.reports.tax.finalUntilHint')}</Text>
+                </View>
+              ) : null}
+              <SwitchRow
+                label={t('auth.reports.tax.pkp')}
+                caption={t('auth.reports.tax.pkpHint')}
+                value={form.pkp}
+                onValueChange={form.setPkp}
+                testID="reports-tax-pkp"
+              />
+            </>
+          ) : null}
+          {form.error === null ? null : <Banner variant="danger" message={form.error} />}
+          {/* Nothing saved and the switch off: nothing to save yet. */}
+          {tax.settings === null && !form.on ? null : (
+            <View style={styles.monthActions}>
+              <Button
+                label={t('auth.reports.tax.save')}
+                variant="primary"
+                busy={form.busy}
+                disabled={!form.canSave}
+                onPress={form.save}
+                fill
+                testID="reports-tax-save"
+              />
+              {tax.settings === null ? null : (
+                <Button
+                  label={t('core.action.back')}
+                  variant="secondary"
+                  disabled={form.busy}
+                  onPress={form.cancel}
+                  fill
+                  testID="reports-tax-back"
+                />
+              )}
+            </View>
+          )}
+        </>
+      )}
+    </View>
   );
 }
 
@@ -587,12 +720,7 @@ function ShortRow({
   readonly testID: string;
 }): React.JSX.Element {
   // Figures that stand apart have no lead: each is listed by its name, nothing beside the name.
-  const lead = table.apart
-    ? -1
-    : Math.max(
-        0,
-        table.columns.findIndex((column) => column.unit === 'rupiah'),
-      );
+  const lead = table.lead;
   const first = row.cells[lead];
   // "Bagian 52,8%" stays on one line, never its word on one and its figure on the next.
   // A total of shares is all of it: not repeated. A one-line total lists its other figures too.
@@ -699,5 +827,6 @@ const styles = StyleSheet.create({
   },
   monthText: { ...type.bodySm, flex: 1, color: color.text },
   monthActions: { gap: space.sm },
+  taxCard: { gap: space.md },
   monthBody: { ...type.body, color: color.text },
 });

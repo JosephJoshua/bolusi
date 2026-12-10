@@ -709,6 +709,30 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await expect(page.getByTestId(removing ?? '')).toHaveCount(0);
 });
 
+test('Pajak: off until the owner turns it on, then each month’s omzet and PPh final', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'tax');
+  await expect(page.getByTestId('reports-tax')).toContainText('Pajak belum dihitung');
+  await expect(page.getByTestId('reports-empty')).toHaveCount(0);
+  await check(page, 'screens', 'reports-tax-off');
+  await page.getByTestId('reports-tax-on').click();
+  await page.getByTestId('reports-tax-form-cv').click();
+  await expect(page.getByTestId('reports-tax-finalUntil')).toBeVisible();
+  await check(page, 'screens', 'reports-tax-form');
+  await page.getByTestId('reports-tax-form-person').click();
+  await page.getByTestId('reports-tax-save').click();
+  await expect(page.getByTestId('reports-tax')).toContainText('Perorangan · Bukan PKP');
+  await expect(page.getByTestId('reports-table-tax')).toContainText('PPh final');
+  await check(page, 'screens', 'reports-tax-on');
+  // The end of the year so far: the last month, then what the figures count and when PPh is paid.
+  await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-tax-total');
+  // Last year, whole.
+  await page.getByTestId('reports-tax-year').getByText('2025').click();
+  await expect(page.getByTestId('reports-range')).toContainText('Desember 2025');
+});
+
 test('Tutup bulan: an owner closes the first open month, and opens it again with a reason', async ({
   page,
 }) => {

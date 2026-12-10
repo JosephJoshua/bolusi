@@ -308,3 +308,37 @@ test('Koreksi bulan lalu counts in the first open month and has no records to op
   );
   expect(september.tables[0]!.rows.map((row) => row.label)).not.toContain('Koreksi bulan lalu');
 });
+
+test('Pajak names each month and what it counts, as the business is taxed', () => {
+  const range = { from: '2026-01-01', to: '2026-11-30' };
+  const off = reportModel(demoReport('tax', range, null, '2026-11-30'));
+  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null });
+  expect(off.tables).toHaveLength(0);
+
+  const person = reportModel(
+    demoReport('tax', range, null, '2026-11-30', [], { form: 'person', pkp: false }),
+  );
+  expect(person.tax?.summary).toBe('Perorangan · Bukan PKP');
+  const [table] = person.tables;
+  expect(table!.columns.map((column) => column.header)).toEqual([
+    'Omzet',
+    'Kena pajak',
+    'PPh final',
+  ]);
+  expect(table!.rows[0]!.label).toBe('Januari 2026');
+  // The tax to pay leads a month on one line, not its omzet.
+  expect(table!.columns[table!.lead]!.header).toBe('PPh final');
+  expect(table!.note).toContain('tanggal 15 bulan berikutnya');
+  // The first Rp 500 juta of the year is free: nothing taxed until the omzet passes it.
+  expect(table!.rows[0]!.cells[1]!.value).toBe(0);
+  expect(table!.note).toContain('Rp 500 juta');
+
+  // A CV past its last year of PPh final: omzet only, the general rate named.
+  const cv = reportModel(
+    demoReport('tax', range, null, '2026-11-30', [], { form: 'cv', pkp: true, finalUntil: 2025 }),
+  );
+  expect(cv.tables[0]!.columns.map((column) => column.header)).toEqual(['Omzet']);
+  expect(cv.tables[0]!.lead).toBe(0);
+  expect(cv.tables[0]!.note).toContain('tarif PPh umum');
+  expect(cv.tables[0]!.note).toContain('PPN tidak dihitung');
+});

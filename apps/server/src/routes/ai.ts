@@ -36,6 +36,7 @@ import {
   type SummaryRes,
   OverviewReq,
   MonthCloseReq,
+  TaxSettingsReq,
   ReportReq,
   type OverviewRes,
   type MeasureRes,
@@ -66,6 +67,7 @@ import { plannedMessage, type PlannedMessage } from '../ai/message-draft.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
+import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
   deleteConversation,
@@ -560,6 +562,36 @@ export function createAiRouter(deps: ServerDeps) {
               at: now,
             });
             return c.json({ month: body.month, closed: body.action === 'close' });
+          }),
+        ),
+      )
+      // Pajak (reports/tax.ts): an owner who keeps every store's books turns tax on with how the
+      // business is taxed, changes it, or turns it off; each change is kept in the audit.
+      .put('/reports/tax', zJson(TaxSettingsReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const tenantId = tenantIdFromContext(c);
+            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const stores = (await db.selectFrom('stores').select('id').execute()).map(
+              (store) => store.id,
+            );
+            if (!(await keepsAllBooks(scope.readable, stores))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            const { settings } = c.req.valid('json');
+            const now = deps.now();
+            const before = await taxSettings(db);
+            await saveTaxSettings(db, { tenantId, settings, userId: scope.userId, nowMs: now });
+            await appendAudit(db, tenantId, {
+              actorUserId: scope.userId,
+              action: 'tax.changed',
+              entityType: 'tax_settings',
+              entityId: null,
+              before,
+              after: await taxSettings(db),
+              at: now,
+            });
+            return c.json({ settings: await taxSettings(db) });
           }),
         ),
       )

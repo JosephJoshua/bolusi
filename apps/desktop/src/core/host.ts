@@ -132,6 +132,7 @@ import {
   type ChartSpec,
   type MonthCloseReq,
   type OverviewPeriod,
+  type TaxSettings,
   type ReportId,
   type HandoffAsk,
   type HandoffPageLabels,
@@ -1305,6 +1306,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       open: ReportOpen | null,
     ) => overviewFor(userId).report(report, range, storeId, open),
     'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
+    'assistant.tax': (userId: string, settings: TaxSettings | null) =>
+      overviewFor(userId).tax(settings),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.

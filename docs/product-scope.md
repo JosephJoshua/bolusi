@@ -1224,6 +1224,10 @@ server from what the stores already record, never kept on a device.
   whether it is PKP. Omzet dan PPh final gives the month's 0.5% (PP 20/2026 made it permanent for
   individuals) with an Excel file; PPN and e-Faktur only when PKP. Sales commission and BPJS stay
   optional as well.
+  Built: Laporan › Pajak, set by whoever keeps every store's books. Omzet is all stores' service,
+  sales and other income per month; a person's first Rp 500 juta a year is free (UU HPP). PT
+  perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
+  20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
 
 ## Blocking a lost device (2026-11-25)
 

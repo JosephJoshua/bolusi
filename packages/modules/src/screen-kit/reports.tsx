@@ -282,3 +282,122 @@ export function useMonthForm(
     submit,
   };
 }
+
+/** Business forms as Pajak offers them (`TAX_FORMS`). */
+export type TaxFormKind = 'person' | 'personalPt' | 'cv' | 'pt' | 'cooperative';
+
+/** How the business is taxed, as the server keeps it (`TaxSettings`). */
+export interface TaxSettingsShape {
+  readonly form: TaxFormKind;
+  readonly pkp: boolean;
+  readonly finalUntil?: number | undefined;
+}
+
+export interface TaxForm {
+  /** The settings shown as a summary line, not being changed; false while changing or off. */
+  readonly summarised: boolean;
+  readonly edit: () => void;
+  readonly cancel: () => void;
+  readonly on: boolean;
+  readonly setOn: (on: boolean) => void;
+  readonly form: TaxFormKind;
+  readonly setForm: (form: TaxFormKind) => void;
+  readonly pkp: boolean;
+  readonly setPkp: (pkp: boolean) => void;
+  /** The last year of PPh final, digits only; asked of a CV, PT or koperasi alone. */
+  readonly finalUntil: string;
+  readonly setFinalUntil: (year: string) => void;
+  readonly asksFinalUntil: boolean;
+  /** Whether there is a change to save. */
+  readonly canSave: boolean;
+  readonly busy: boolean;
+  readonly error: string | null;
+  /** What was saved, where the app shows no toast; else null. */
+  readonly notice: string | null;
+  readonly save: () => void;
+}
+
+const LIMITED_FORMS: ReadonlySet<TaxFormKind> = new Set(['cv', 'pt', 'cooperative']);
+
+/**
+ * Pajak's settings on both apps: off until an owner turns it on, then the business form, PKP and,
+ * for a CV, PT or koperasi, the last year of PPh final; saved on the server, then counted again.
+ */
+export function useTaxForm(
+  call: (
+    settings: TaxSettingsShape | null,
+  ) => Promise<'saved' | 'offline' | 'denied' | 'unavailable'>,
+  current: TaxSettingsShape | null,
+  reload: () => void,
+): TaxForm {
+  const [editing, setEditing] = useState(false);
+  const [on, setOn] = useState(current !== null);
+  const [form, setForm] = useState<TaxFormKind>(current?.form ?? 'person');
+  const [pkp, setPkp] = useState(current?.pkp ?? false);
+  const [finalUntil, setFinalUntil] = useState(
+    current?.finalUntil === undefined ? '' : String(current.finalUntil),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const done = useDoneNote();
+  // What the server holds now, again whenever the report comes back with it.
+  const reset = useCallback(() => {
+    setOn(current !== null);
+    setForm(current?.form ?? 'person');
+    setPkp(current?.pkp ?? false);
+    setFinalUntil(current?.finalUntil === undefined ? '' : String(current.finalUntil));
+    setError(null);
+  }, [current]);
+  useEffect(reset, [reset]);
+  const asksFinalUntil = LIMITED_FORMS.has(form);
+  const year = finalUntil === '' ? undefined : Number(finalUntil);
+  const wanted: TaxSettingsShape | null = on
+    ? { form, pkp, ...(asksFinalUntil && year !== undefined ? { finalUntil: year } : {}) }
+    : null;
+  const changed =
+    (wanted === null) !== (current === null) ||
+    (wanted !== null &&
+      current !== null &&
+      (wanted.form !== current.form ||
+        wanted.pkp !== current.pkp ||
+        wanted.finalUntil !== current.finalUntil));
+  const validYear = !asksFinalUntil || finalUntil === '' || /^\d{4}$/.test(finalUntil);
+  const save = useCallback(() => {
+    if (busy || !changed || !validYear) return;
+    setBusy(true);
+    setError(null);
+    void call(wanted)
+      .then((outcome) => {
+        if (outcome === 'saved') {
+          setEditing(false);
+          done.say(t(wanted === null ? 'auth.reports.tax.turnedOff' : 'auth.reports.tax.saved'));
+          reload();
+          return;
+        }
+        setError(t(outcome === 'offline' ? 'auth.reports.tax.offline' : 'auth.reports.tax.failed'));
+      })
+      .finally(() => setBusy(false));
+  }, [busy, call, changed, done, reload, validYear, wanted]);
+  return {
+    summarised: current !== null && !editing,
+    edit: () => setEditing(true),
+    cancel: () => {
+      setEditing(false);
+      reset();
+    },
+    on,
+    setOn,
+    form,
+    setForm,
+    pkp,
+    setPkp,
+    finalUntil,
+    setFinalUntil: (value) => setFinalUntil(value.replace(/\D/g, '').slice(0, 4)),
+    asksFinalUntil,
+    canSave: changed && validYear && !busy,
+    busy,
+    error,
+    notice: done.note,
+    save,
+  };
+}
