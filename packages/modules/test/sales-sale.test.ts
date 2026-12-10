@@ -967,8 +967,9 @@ describe('a sale on bon', () => {
       payments: [{ account: 'cash', amount: 40_000 }],
       bon: 60_000,
     });
-    const { soldAt } = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId))
-      .rows[0] as { soldAt: number };
+    const { soldAt, saleNumber } = (
+      await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)
+    ).rows[0] as { soldAt: number; saleNumber: string };
     const day = 86_400_000;
     const terms = async (now: number) =>
       (await h.salesQuery('customerTerms', { customerIds: [customerId], now }, h.cashierId))
@@ -1004,7 +1005,7 @@ describe('a sale on bon', () => {
     await h.money(
       'receivePayments',
       {
-        document: { kind: 'sales.sale', id: sale.saleId, label: sale.saleNumber },
+        document: { kind: 'sales.sale', id: sale.saleId, label: saleNumber },
         payments: [{ account: 'cash', amount: 60_000 }],
       },
       h.cashierId,
