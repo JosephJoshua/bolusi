@@ -298,10 +298,24 @@ export function useFillFromLow(): {
   };
 }
 
+/** What this store asked other stores for and still waits on, by part (`requestedParts`). */
+export async function requestedParts(
+  runtime: Pick<InventoryRuntime, 'query'>,
+): Promise<ReadonlyMap<string, number>> {
+  return new Map(
+    (await runtime.query('requestedParts', {})).rows.map((row) => [row.itemId, row.qty]),
+  );
+}
+
+/** Beside a part on Hampir habis: "2 sudah diminta". */
+export function requestedFact(qty: number): string {
+  return ti('inventory.list.requested', { count: qty });
+}
+
 /**
  * Every part below this store's minimum but those in `skip`, each at what brings it back to the
- * minimum, counting what is already on its way from another store. Shared by "Minta barang" and
- * Belanja's "Pesan dari Hampir habis".
+ * minimum, counting what is already on its way from another store and what this store asked for and
+ * still waits on. Shared by "Minta barang" and Belanja's "Pesan dari Hampir habis".
  */
 export async function lowStockLines(
   runtime: Pick<InventoryRuntime, 'query' | 'now'>,
@@ -312,11 +326,13 @@ export async function lowStockLines(
   const low = (
     await runtime.query('listItems', { filter: 'low', usedSince, limit: 200 })
   ).rows.filter((item: ItemRow) => !skip.has(item.id));
+  const requested = await requestedParts(runtime);
   const lines: SendLine[] = [];
   for (const item of low.slice(0, Math.max(0, room))) {
     const minimum = (await runtime.query('itemMinimum', { itemId: item.id, usedSince })).rows[0];
     if (minimum === undefined) continue;
-    const short = minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay;
+    const short =
+      minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay - (requested.get(item.id) ?? 0);
     if (short > 0)
       lines.push({ itemId: item.id, name: item.name, onHand: item.onHand, qty: short });
   }

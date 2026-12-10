@@ -17,6 +17,7 @@ import type {
   StockRequestDetailRow,
   StockRequestRow,
 } from '../src/inventory/transfers/requests.js';
+import { lowStockLines } from '../src/inventory/transfers/request-forms.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {
@@ -97,6 +98,10 @@ describe('asking another store for parts', () => {
     const requestId = await ask(12);
     // Nothing moved: only asked.
     expect((await list(b))[0]).toMatchObject({ direction: 'out', qty: 12, closedAs: null });
+    // Hampir habis says it is asked for, and filling another request or order leaves it out.
+    const requested = async () =>
+      (await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows;
+    expect(await requested()).toEqual([{ itemId: lcd, qty: 12 }]);
     await toA();
     expect(await detail(a, requestId)).toMatchObject({
       direction: 'in',
@@ -114,6 +119,8 @@ describe('asking another store for parts', () => {
     expect(await detail(a, requestId)).toMatchObject({ closedAs: 'sent', transferId });
     await toB();
     expect((await list(b))[0]).toMatchObject({ closedAs: 'sent', transferId });
+    // Answered: no longer waited on (what was sent now counts as on its way).
+    expect(await requested()).toEqual([]);
     // Answered once: a second Kiriman for it is refused.
     await expect(
       a.runInventory(
@@ -266,5 +273,23 @@ describe('the send form answering a request', () => {
     expect(sendBlocker(other, false)).toBe(
       'Baterai tidak ada di permintaan. Hapus dari Kiriman ini.',
     );
+  });
+});
+
+describe('filling from Hampir habis', () => {
+  test('asks only for what is not already asked for or on its way', async () => {
+    const answers: Record<string, unknown> = {
+      listItems: { rows: [{ id: 'lcd', name: 'LCD', onHand: 1 }], nextCursor: null },
+      itemMinimum: { rows: [{ minimum: 10, onTheWay: 2 }], nextCursor: null },
+      requestedParts: { rows: [{ itemId: 'lcd', qty: 3 }], nextCursor: null },
+    };
+    const runtime = {
+      query: (name: string) => Promise.resolve(answers[name]),
+      now: () => 0,
+    } as unknown as Parameters<typeof lowStockLines>[0];
+    // 10 minimum, 1 on the shelf, 2 on the way, 3 already asked for: 4 more.
+    expect(await lowStockLines(runtime)).toEqual([
+      { itemId: 'lcd', name: 'LCD', onHand: 1, qty: 4 },
+    ]);
   });
 });

@@ -76,6 +76,12 @@ test('a part used fast runs low below its suggested minimum, and the owner chang
   await page.getByTestId('inventory.filterStep.primary').click();
   // Fourteen iPhone 11 screens this month suggest four, and none is left.
   await expect(page.getByText(/^LCD .*iPhone 11/).first()).toBeVisible();
+  // A part this store already asked another store for says so, so nobody asks twice.
+  await expect(page.getByText(/\d+ sudah diminta/).first()).toBeVisible();
+  await page
+    .getByText(/\d+ sudah diminta/)
+    .first()
+    .scrollIntoViewIfNeeded();
   await shoot('low-list');
   await page
     .getByText(/^LCD .*iPhone 11/)

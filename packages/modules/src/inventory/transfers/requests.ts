@@ -407,6 +407,43 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
 export const listStockRequestsInput = z.object({ now: z.number().int() }).strict();
 
 /** This store's requests, asked and asked of it: those waiting, then a week of closed ones. */
+export interface RequestedPartRow {
+  readonly itemId: string;
+  /** Asked for on this store's requests still waiting. */
+  readonly qty: number;
+}
+
+/**
+ * What this store asked other stores for and still waits on, by part: Hampir habis says so beside
+ * the part, and filling a request or an order from it leaves it out so nothing is asked twice.
+ */
+export async function requestedPartsHandler(
+  _input: Record<string, never>,
+  qctx: Qctx,
+): Promise<QueryPage<RequestedPartRow>> {
+  const waiting = await qctx.db
+    .selectFrom('inventoryStockRequests')
+    .select('linesJson')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('closedAs', 'is', null)
+    .execute();
+  const qty = new Map<string, number>();
+  for (const row of waiting) {
+    for (const line of JSON.parse(row.linesJson) as { itemId: string; qty: number }[]) {
+      qty.set(line.itemId, (qty.get(line.itemId) ?? 0) + line.qty);
+    }
+  }
+  return { rows: [...qty].map(([itemId, n]) => ({ itemId, qty: n })), nextCursor: null };
+}
+
+export const requestedPartsQuery = {
+  name: 'requestedParts',
+  permission: P.read,
+  input: z.object({}).strict(),
+  handler: requestedPartsHandler,
+} as const;
+
 export const listStockRequestsQuery = {
   name: 'listStockRequests',
   permission: P.read,
