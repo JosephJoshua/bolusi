@@ -394,7 +394,7 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Kontrol staf' }).click();
+    await page.getByRole('tab', { name: 'Kontrol karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
     // A figure opens the records it counts.
