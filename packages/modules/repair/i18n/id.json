@@ -1212,6 +1212,7 @@
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
     "bonOverLimit": "Pelanggan lewat batas bon",
+    "lostCarts": "Sudah dibayar QRIS, belum disimpan",
     "kasDifference": "Selisih kas belum diselesaikan",
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",

@@ -52,7 +52,7 @@ import { MAX_SALE_LINES } from '../constants.js';
 import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
 import { tsales } from '../i18n.js';
-import { heldLines, heldWhen } from '../held.js';
+import { heldLines, heldWhen, paidLines } from '../held.js';
 import {
   qtyInCart,
   saleHintKey,
@@ -298,6 +298,15 @@ function SaleList({
           narrowed={false}
           testID={testID}
         />
+        {/* Money already in for a cart no device saved: a lasting state, said in words. */}
+        {sale.paidCarts.length === 0 ? null : (
+          <TextButton
+            label={tsales('sales.paid.banner', { count: sale.paidCarts.length })}
+            onPress={onOpenHeld}
+            edge="start"
+            testID={`${testID}.paidOpen`}
+          />
+        )}
         {sale.full ? (
           <Text style={styles.warning} testID={`${testID}.full`}>
             {tsales('sales.sell.full', { max: MAX_SALE_LINES })}
@@ -515,7 +524,10 @@ const ProductRow = memo(function ProductRow({
   );
 });
 
-/** The carts set aside on this device: a tap carries on with one. */
+/**
+ * The carts to carry on with: those paid by QR that their device lost, first, then those set aside
+ * on this device. A tap carries on with one.
+ */
 function HeldStep({
   chrome,
   sale,
@@ -527,17 +539,43 @@ function HeldStep({
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  return (
-    <FlowScreen
-      chrome={chrome}
-      title={tsales('sales.held.title')}
-      onBack={onDone}
-      busy={false}
-      errorCode={null}
-      onClearError={() => undefined}
-      testID={testID}
-    >
-      <Rows>
+  const carryOn = (key: string): void => {
+    sale.resume(key);
+    onDone();
+  };
+  const paid =
+    sale.paidCarts.length === 0 ? null : (
+      <>
+        <Text style={[styles.details, styles.paidAbout]}>{tsales('sales.paid.about')}</Text>
+        <Rows style={styles.bleed}>
+          {sale.paidCarts.map((one) => {
+            const lines = paidLines(one);
+            return (
+              <ListRow
+                key={one.cart.key}
+                primaryText={lines.title}
+                emphasis
+                secondaryText={one.noGoods ? undefined : lines.detail}
+                trailing={<Text style={styles.heldTotal}>{formatMoney(one.paid)}</Text>}
+                below={
+                  <>
+                    {one.noGoods ? <Text style={styles.warning}>{lines.detail}</Text> : null}
+                    <Text style={styles.details}>
+                      {[lines.when, lines.by].filter((part) => part !== '').join(' · ')}
+                    </Text>
+                  </>
+                }
+                onPress={() => carryOn(one.cart.key)}
+                testID={`${testID}.${one.cart.key}`}
+              />
+            );
+          })}
+        </Rows>
+      </>
+    );
+  const held =
+    sale.held.length === 0 ? null : (
+      <Rows style={styles.bleed}>
         {sale.held.map((cart) => (
           <ListRow
             key={cart.key}
@@ -559,14 +597,32 @@ function HeldStep({
                 )}
               </>
             }
-            onPress={() => {
-              sale.resume(cart.key);
-              onDone();
-            }}
+            onPress={() => carryOn(cart.key)}
             testID={`${testID}.${cart.key}`}
           />
         ))}
       </Rows>
+    );
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
+      onBack={onDone}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      {paid === null ? (
+        held
+      ) : (
+        <>
+          <Section title={tsales('sales.paid.title')} first testID={`${testID}.paid`}>
+            {paid}
+          </Section>
+          {held === null ? null : <Section title={tsales('sales.held.title')}>{held}</Section>}
+        </>
+      )}
     </FlowScreen>
   );
 }
@@ -1015,6 +1071,9 @@ const styles = StyleSheet.create({
   optionLabel: { ...type.bodyBold, color: color.text },
   optionStock: { ...type.caption, color: color.textMuted, ...numeric },
   pickList: { marginHorizontal: -space.lg, marginTop: space.sm },
+  // A list under a section's text, its rows' own padding lining their text up with it.
+  bleed: { marginHorizontal: -space.lg },
+  paidAbout: { marginBottom: space.sm },
   add: { marginTop: space.sm },
   fields: { gap: space.lg },
   rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },

@@ -384,6 +384,10 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   ) => void;
   /** An item's name, for a sale's line. */
   readonly demoItemName: (itemId: string) => string;
+  /** The first item whose name starts with `prefix`, with its stock here; null when none does. */
+  readonly demoItemNamed: (
+    prefix: string,
+  ) => { readonly id: string; readonly name: string; readonly onHand: number } | null;
   /** An item's category, for its warranty; null when it has none. */
   readonly demoCategoryOf: (itemId: string) => string | null;
   /** The categories in use, for Garansi. */
@@ -1352,6 +1356,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       record(itemId, 'sold', -qty, { useKind: 'sale', useId: sale.id, useLabel: sale.label });
     },
     demoItemName: (itemId: string) => find(itemId).name,
+    demoItemNamed: (prefix: string) => {
+      const item = items.find((p) => p.name.startsWith(prefix));
+      return item === undefined ? null : { id: item.id, name: item.name, onHand: onHand(item.id) };
+    },
     demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
     demoCategories: () =>
       categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })),

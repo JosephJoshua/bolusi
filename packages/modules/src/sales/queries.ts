@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
 import { ORDER_READ_MAX_LINES, zMsEpoch, zUuid } from '@bolusi/schemas';
 
+import { stockHere } from '../inventory/queries.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
@@ -26,6 +27,7 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
+import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
@@ -321,10 +323,22 @@ async function nextSaleNumberHandler(
 
 export const saleCheckoutInput = z.object({ checkoutId: zUuid }).strict();
 
+export interface CheckoutCart {
+  readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
+  readonly discount: SaleDiscount | null;
+}
+
 export interface SaleCheckoutRow {
   readonly id: string;
   readonly saleNumber: string;
   readonly total: number;
+  readonly customerId: string | null;
+  /** The cart as it was last opened; null when an app before carts were kept opened it. */
+  readonly cart: CheckoutCart | null;
+}
+
+function checkoutCart(json: string | null): CheckoutCart | null {
+  return json === null ? null : (JSON.parse(json) as CheckoutCart);
 }
 
 /** A cart opened here for a QR payment, as the last `checkout_opened` left it. */
@@ -334,16 +348,176 @@ async function saleCheckoutHandler(
 ): Promise<QueryPage<SaleCheckoutRow>> {
   const row = await qctx.db
     .selectFrom('salesCheckouts')
-    .select(['id', 'saleNumber', 'total'])
+    .select(['id', 'saleNumber', 'total', 'customerId', 'cartJson'])
     .where('id', '=', input.checkoutId)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .executeTakeFirst();
   return {
-    rows: row === undefined ? [] : [{ ...row, total: Number(row.total) }],
+    rows:
+      row === undefined
+        ? []
+        : [
+            {
+              id: row.id,
+              saleNumber: row.saleNumber,
+              total: Number(row.total),
+              customerId: row.customerId,
+              cart: checkoutCart(row.cartJson),
+            },
+          ],
     nextCursor: null,
   };
 }
+
+// ── lostCarts (carts paid by QR and not rung up) ─────────────────────────────────────────────────
+// A cart lives on the device that rings it up. If that device loses it after the customer paid by
+// QR (a wiped phone, a broken PC), the money is in, the goods left, and no sale says so. The cart
+// was opened on the server with its goods, so any device of the store can ring it up, and Perlu
+// dicek counts the ones left too long (Joseph 2026-12-10).
+
+/** How long a paid cart may wait before it counts as lost: a paid cart is saved in seconds. */
+export const LOST_CART_AFTER_MS = 5 * 60_000;
+
+export interface LostCartLine {
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
+  readonly onHand: number;
+}
+
+export interface LostCartRow {
+  readonly id: string;
+  readonly saleNumber: string;
+  /** What the cart came to when it was last opened. */
+  readonly total: number;
+  readonly paid: number;
+  readonly customer: SaleCustomerRow | null;
+  /** Its goods, as named now; null when an app before carts were kept opened it. */
+  readonly lines: readonly LostCartLine[] | null;
+  readonly discount: SaleDiscount | null;
+  readonly openedByName: string | null;
+  /** When the first payment came in. */
+  readonly paidAt: number;
+}
+
+export const lostCartsInput = z.object({ paidBefore: zMsEpoch }).strict();
+
+/**
+ * This store's carts opened for a QR and paid, with no sale rung up for them, whose first payment
+ * came in before `paidBefore`: oldest first.
+ */
+async function lostCartsHandler(
+  input: z.output<typeof lostCartsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<LostCartRow>> {
+  const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
+  const storeId = qctx.storeId ?? '';
+  const carts = await db
+    .selectFrom('salesCheckouts as c')
+    .innerJoin('moneyLines as l', (join) =>
+      join
+        .onRef('l.documentId', '=', 'c.id')
+        .on('l.documentKind', '=', SALES_DOCUMENT_KIND)
+        .on('l.account', '=', SYSTEM_ACCOUNT.receivable)
+        .on('l.storeId', '=', storeId),
+    )
+    .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
+    .leftJoin('salesSales as s', 's.id', 'c.id')
+    .select([
+      'c.id',
+      'c.saleNumber',
+      'c.total',
+      'c.customerId',
+      'c.cartJson',
+      'c.openedBy',
+      sql<string | number>`SUM(l.credit - l.debit)`.as('paid'),
+      sql<string | number>`MIN(e.created_at)`.as('paidAt'),
+    ])
+    .where('c.tenantId', '=', qctx.tenantId)
+    .where('c.storeId', '=', storeId)
+    .where('s.id', 'is', null)
+    .groupBy(['c.id', 'c.saleNumber', 'c.total', 'c.customerId', 'c.cartJson', 'c.openedBy'])
+    .having(sql<boolean>`SUM(l.credit - l.debit) > 0`)
+    .having(sql<boolean>`MIN(e.created_at) <= ${input.paidBefore}`)
+    .execute();
+  if (carts.length === 0) return { rows: [], nextCursor: null };
+
+  const cartOf = new Map(carts.map((cart) => [cart.id, checkoutCart(cart.cartJson)]));
+  const itemIds = [
+    ...new Set(
+      [...cartOf.values()].flatMap((kept) => (kept?.lines ?? []).map((line) => line.itemId)),
+    ),
+  ];
+  const names = new Map<string, string>();
+  for (let at = 0; at < itemIds.length; at += MAX_SALE_LINES) {
+    const page = await saleItemsHandler({ itemIds: itemIds.slice(at, at + MAX_SALE_LINES) }, qctx);
+    for (const row of page.rows) names.set(row.id, row.name);
+  }
+  const stock = await stockHere(qctx, itemIds);
+  const customerIds = carts.map((cart) => cart.customerId).filter((id) => id !== null);
+  const customers = new Map(
+    customerIds.length === 0
+      ? []
+      : (
+          await db
+            .selectFrom('repairCustomers')
+            .select(['id', 'name', 'phone'])
+            .where('tenantId', '=', qctx.tenantId)
+            .where('id', 'in', customerIds)
+            .execute()
+        ).map((row) => [row.id, row]),
+  );
+  const categories = new Map(
+    (await customerTermsHandler({ customerIds }, qctx)).rows.map((row) => [
+      row.customerId,
+      row.categoryId,
+    ]),
+  );
+  const people = await userNames(
+    qctx.db,
+    carts.map((cart) => cart.openedBy),
+  );
+
+  const rows = carts.map((cart): LostCartRow => {
+    const kept = cartOf.get(cart.id) ?? null;
+    const customer = cart.customerId === null ? undefined : customers.get(cart.customerId);
+    return {
+      id: cart.id,
+      saleNumber: cart.saleNumber,
+      total: Number(cart.total),
+      paid: Number(cart.paid),
+      customer:
+        customer === undefined
+          ? null
+          : { ...customer, categoryId: categories.get(customer.id) ?? qctx.tenantId },
+      lines:
+        kept === null
+          ? null
+          : kept.lines
+              .filter((line) => names.has(line.itemId))
+              .map((line) => ({
+                ...line,
+                name: names.get(line.itemId)!,
+                onHand: stock.get(line.itemId) ?? 0,
+              })),
+      discount: kept?.discount ?? null,
+      openedByName: people.get(cart.openedBy) ?? null,
+      paidAt: Number(cart.paidAt),
+    };
+  });
+  return {
+    rows: rows.sort((a, b) => a.paidAt - b.paidAt || a.id.localeCompare(b.id)),
+    nextCursor: null,
+  };
+}
+
+export const lostCartsQuery = {
+  name: 'lostCarts',
+  permission: SALES_PERMISSION.sell,
+  input: lostCartsInput,
+  handler: lostCartsHandler,
+} as const;
 
 export const saleCheckoutQuery = {
   name: 'saleCheckout',

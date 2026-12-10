@@ -2913,6 +2913,17 @@ export function demoRepairRuntime(
           return [...byCustomer.values()];
         },
         itemName: inventory.demoItemName,
+        itemNamed: inventory.demoItemNamed,
+        paidCart: (cart) => {
+          ledger.recordPayment({
+            id: `m-${cart.id}`,
+            document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
+            account: ledger.qrisAccount(),
+            amount: cart.paid,
+            at: cart.paidAt,
+            provider: 'xendit',
+          });
+        },
         categoryOf: inventory.demoCategoryOf,
         categories: inventory.demoCategories,
         swap: inventory.swapDemoStock,

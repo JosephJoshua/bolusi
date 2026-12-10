@@ -1467,6 +1467,8 @@ export interface Roles {
 }
 
 export interface SalesCheckouts {
+  cartJson: string | null;
+  customerId: string | null;
   id: string;
   openedAt: Int8;
   openedBy: string;

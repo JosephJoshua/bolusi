@@ -530,6 +530,10 @@ function CounterPages({
       case 'opnameUnapplied':
         go({ kind: 'opname', unapplied: true });
         return;
+      case 'lostCarts':
+        // Jual lists them, to save each as its sale.
+        go({ kind: 'sell' });
+        return;
       case 'bonOverLimit':
       case 'kasDifference':
         // Kas lists what each customer still owes and settles the drawer's difference.
