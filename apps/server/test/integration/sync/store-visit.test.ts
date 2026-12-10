@@ -373,6 +373,53 @@ describe('a change written into the store visited', () => {
     expect(await noteStore(visit.entityId)).toBe(w.storeB);
   });
 
+  test('from a shared device by someone since moved out is taken in on the owner’s own proof', async () => {
+    const w = await world();
+    // Store A's staff person works at B too, and wrote into B from A's shared counter.
+    const staff = `${w.storeA.slice(0, 24)}57aff0000000`;
+    await h.db
+      .insertInto('userStores')
+      .values({ userId: staff, storeId: w.storeB, tenantId: w.tenantId })
+      .execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({
+        tenantId: w.tenantId,
+        userId: staff,
+        roleId: `${w.tenantId.slice(0, 24)}5aff00000000`,
+        storeId: w.storeB,
+      })
+      .execute();
+    const visit = note(w.counterA, 'for B', { storeId: w.storeB, userId: staff });
+    const owner = h.controlAuth(w.tenantId, w.owner);
+    const moved = await h.app.request(`${URL}/v1/users/${staff}`, {
+      method: 'PATCH',
+      headers: { Authorization: owner, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeIds: [w.storeA] }),
+    });
+    expect(moved.status).toBe(200);
+    // Pushed with no decision session: it has none by the time anyone could take it in.
+    expect((await push(w.counterA, [visit]))[0]).toMatchObject({
+      status: 'rejected',
+      code: 'PERMISSION_DENIED',
+    });
+
+    // The owner, who proved themselves to decide, vouches for it.
+    const taken = await h.app.request(`${URL}/v1/held-work/decide`, {
+      method: 'POST',
+      headers: { Authorization: owner, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: w.counterA.world.deviceId,
+        userId: staff,
+        storeId: w.storeB,
+        decision: 'accept',
+      }),
+    });
+    expect(taken.status).toBe(200);
+    expect(await taken.json()).toMatchObject({ accepted: 1, refused: [] });
+    expect(await noteStore(visit.entityId)).toBe(w.storeB);
+  });
+
   test('never by someone who does not work at that store', async () => {
     const w = await world();
     const staffPhone = await h.seedDeviceIn(w.tenantId, w.storeA, 9507);

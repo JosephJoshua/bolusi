@@ -14,8 +14,9 @@
 //
 // The store is the one the op was made in (scope.ts `actingStoreOf`): a decision someone made for
 // another store from the device in front of them (a store visit) waits for that store's owner,
-// held apart from the device's own store's work. On a shared device such a change needs its
-// decision session, which a held op no longer carries, so taking it in refuses it.
+// held apart from the device's own store's work. On a shared device such a change, like any
+// decision, needs its decision session, which a held op no longer carries: the owner's own approval
+// PIN on "Terima" stands for it (Joseph 2026-12-10).
 import type { DirectorySnapshot } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';

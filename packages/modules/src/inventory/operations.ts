@@ -93,8 +93,11 @@ const receiptOfReversal: OperationUnit['key'] = (op) => {
   return typeof id === 'string' ? id : null;
 };
 
-/** The sale a cancelled sale's pieces come back from: their unit closes with its cancel. */
-const saleOfReversal: OperationUnit['key'] = (op) => {
+/**
+ * The sale a piece is sold under or comes back from: its unit closes with the sale settled, or with
+ * its cancel or return.
+ */
+const saleOfPiece: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly sink?: { readonly id?: unknown } }).sink?.id;
   return typeof id === 'string' ? id : null;
 };
@@ -430,6 +433,8 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.itemSold]: {
       schemaVersion: 1,
+      // Leaves stock only beside its sale, charged and paid (core op-units.ts).
+      unit: { key: saleOfPiece, role: 'part' },
       payload: itemSoldPayload,
       reversal: 'Brought back by a return of the sale (sales), never edited.',
       apply: itemSoldApplier,
@@ -442,7 +447,7 @@ export function inventoryOperations(
     [INVENTORY_OP.itemSaleReversed]: {
       schemaVersion: 1,
       // Comes back only beside the cancel of the sale it names (core op-units.ts).
-      unit: { key: saleOfReversal, role: 'part' },
+      unit: { key: saleOfPiece, role: 'part' },
       payload: itemSaleReversedPayload,
       reversal: 'Not reversible: the sale was cancelled. Selling the pieces again is a new sale.',
       apply: itemSaleReversedApplier,
