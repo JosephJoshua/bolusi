@@ -184,8 +184,11 @@ async function heldDetails(
         labelIn(payload['document']) ??
         labelIn(payload['use']) ??
         (row.entityType === 'repair_ticket' ? (numberOf.get(row.entityId) ?? null) : null),
-      part: itemName !== undefined && typeof qty === 'number' ? { name: itemName, qty } : null,
-      amount: typeof payload['amount'] === 'number' ? payload['amount'] : null,
+      part:
+        itemName !== undefined && Number.isInteger(qty)
+          ? { name: itemName, qty: qty as number }
+          : null,
+      amount: Number.isInteger(payload['amount']) ? (payload['amount'] as number) : null,
       kind: typeof payload['kind'] === 'string' ? payload['kind'] : null,
     });
   }

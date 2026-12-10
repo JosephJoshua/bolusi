@@ -18,9 +18,9 @@ export const zHeldChange = z.object({
   at: zMsEpoch,
   /** The servisan number or the record's own label ("K7Q-0031"). */
   subject: z.string().nullable().optional(),
-  part: z.object({ name: z.string(), qty: z.number() }).nullable().optional(),
+  part: z.object({ name: z.string(), qty: z.number().int() }).nullable().optional(),
   /** Rupiah, as recorded. */
-  amount: z.number().nullable().optional(),
+  amount: z.number().int().nullable().optional(),
   /** The op's own kind word where it has one, such as a cash move's `expense` or `float`. */
   kind: z.string().nullable().optional(),
 });
