@@ -103,7 +103,7 @@ export function SendForm({
       testID={testID}
     >
       {answering ? (
-        <Text style={[styles.lineName, styles.answers]} testID={`${testID}.answers`}>
+        <Text style={[styles.muted, styles.answers]} testID={`${testID}.answers`}>
           {answersLine(draft, stores)}
         </Text>
       ) : (
@@ -157,28 +157,38 @@ export function SendForm({
           <Rows>
             {draft.lines.map((line) => (
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <View style={styles.lineTop}>
-                  <Text style={styles.lineName}>{line.name}</Text>
+                <Text style={styles.lineName}>{line.name}</Text>
+                {(() => {
+                  const caption = sendLineCaption(line, asking);
+                  return caption === undefined ? null : (
+                    <Text style={caption.warning ? styles.warning : styles.muted}>
+                      {caption.text}
+                    </Text>
+                  );
+                })()}
+                {/* The count sits on the right, as every count in a list does; its own name says
+                    "Jumlah" to a screen reader, so no label repeats on every line. */}
+                <View style={styles.lineBottom}>
                   <TextButton
                     label={ti('inventory.transfer.form.remove')}
                     accessibilityLabel={`${ti('inventory.transfer.form.remove')} ${line.name}`}
                     tone="danger"
                     onPress={() => onChange(removeSendLine(draft, line.itemId))}
-                    edge="end"
+                    edge="start"
                     testID={`${testID}.line.${line.itemId}.remove`}
                   />
+                  <QuantityStepper
+                    label={`${ti('inventory.transfer.form.qty')} ${line.name}`}
+                    labelShown={false}
+                    value={line.qty}
+                    onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
+                    min={1}
+                    max={MAX_MOVEMENT_QTY}
+                    decreaseLabel={ti('inventory.stepper.decrease')}
+                    increaseLabel={ti('inventory.stepper.increase')}
+                    testID={`${testID}.line.${line.itemId}.qty`}
+                  />
                 </View>
-                <QuantityStepper
-                  label={ti('inventory.transfer.form.qty')}
-                  value={line.qty}
-                  onChange={(qty) => onChange(setSendQty(draft, line.itemId, qty))}
-                  min={1}
-                  max={MAX_MOVEMENT_QTY}
-                  decreaseLabel={ti('inventory.stepper.decrease')}
-                  increaseLabel={ti('inventory.stepper.increase')}
-                  caption={sendLineCaption(line, asking)}
-                  testID={`${testID}.line.${line.itemId}.qty`}
-                />
               </View>
             ))}
           </Rows>
@@ -212,8 +222,14 @@ const styles = StyleSheet.create({
   leaves: { marginTop: space.md },
   line: {
     paddingVertical: space.md,
-    gap: space.sm,
+    gap: space.xs,
   },
-  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineName: { ...type.bodyBold, color: color.text },
+  lineBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.md,
+  },
+  warning: { ...type.bodySm, color: color.warning },
 });

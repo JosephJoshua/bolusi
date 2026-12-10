@@ -425,18 +425,25 @@ function RequestPane({
               return (
                 <li
                   key={line.itemId}
-                  className="flex flex-col gap-0.5 border-b border-border py-2 last:border-b-0"
+                  className="flex items-start gap-4 border-b border-border py-2 last:border-b-0"
                   data-testid={`${testId}.line.${line.itemId}`}
                 >
-                  <span className="text-body text-text">{line.name}</span>
-                  <span
-                    className={
-                      moves.send && shown.short
-                        ? 'tabular text-small font-semibold text-warning'
-                        : 'tabular text-small text-text-muted'
-                    }
-                  >
-                    {shown.text}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-body text-text">{line.name}</span>
+                    {shown.meta === null ? null : (
+                      <span
+                        className={
+                          moves.send && shown.short
+                            ? 'tabular text-small font-semibold text-warning'
+                            : 'tabular text-small text-text-muted'
+                        }
+                      >
+                        {shown.meta}
+                      </span>
+                    )}
+                  </span>
+                  <span className="tabular shrink-0 text-body font-semibold text-text">
+                    {shown.qty}
                   </span>
                 </li>
               );
