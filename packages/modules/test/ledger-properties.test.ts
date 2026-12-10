@@ -385,6 +385,17 @@ describe('average cost', () => {
     );
   });
 
+  test("the stock's worth is every rupiah that came in less every rupiah that left", () => {
+    fc.assert(
+      fc.property(movements, (list) => {
+        const fold = foldCost(list);
+        const moved = [...fold.moved.values()].reduce<number>((sum, v) => sum + (v ?? 0), 0);
+        expect(moved).toBe(fold.value);
+        expect(Number.isInteger(fold.value)).toBe(true);
+      }),
+    );
+  });
+
   test('stays a whole rupiah between the cheapest and dearest price paid', () => {
     fc.assert(
       fc.property(movements, (list) => {

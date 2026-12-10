@@ -44,12 +44,18 @@ export interface StockSourceTarget {
    * to price it itself (a delivery by its supplier's bill), or null when they do not say. Absent:
    * the server never prices this source.
    */
-  systemCost?(input: SystemCostInput): Promise<number | null>;
+  systemCost?(input: SystemCostInput): Promise<SystemCost | null>;
   /**
    * Who voided this receipt (an owner taking a delivery recorded by mistake back out), or null while
    * it stands. Absent: this source is never voided.
    */
-  voidedBy?(input: Omit<SystemCostInput, 'itemId'>): Promise<string | null>;
+  voidedBy?(input: Omit<SystemCostInput, 'itemId' | 'movementId'>): Promise<string | null>;
+}
+
+/** A price for a received movement: a piece, and all its pieces when that is not a whole rupiah each. */
+export interface SystemCost {
+  readonly unitCost: number;
+  readonly totalCost: number | null;
 }
 
 export interface SystemCostInput {
@@ -58,6 +64,8 @@ export interface SystemCostInput {
   readonly storeId: string;
   readonly sourceId: string;
   readonly itemId: string;
+  /** The received movement being priced. */
+  readonly movementId: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each source types its own tables
   readonly db: Kysely<any>;
 }

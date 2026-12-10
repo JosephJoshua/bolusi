@@ -1,6 +1,6 @@
 // "Isi dari pesan" (product-scope.md, "AI order reading"): a buyer's order read by AI is kept like
 // any paper reading, and the words each buyer uses for an item are learned once a person matches
-// them. Mirrors client migration 82.
+// them. Mirrors client migration 83.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

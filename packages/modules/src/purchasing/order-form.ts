@@ -130,14 +130,24 @@ export function receiveInput(
   };
 }
 
+interface PricedLine {
+  readonly qty: number;
+  readonly unitCost: number | null;
+  /** What all its pieces cost, when a bill's ongkir does not split into whole rupiah a piece. */
+  readonly totalCost?: number | null;
+}
+
+/** What a priced line cost in all: its exact total, or its price a piece times its pieces. */
+export function lineCost(line: PricedLine & { readonly unitCost: number }): number {
+  return line.totalCost ?? line.qty * line.unitCost;
+}
+
 /** The total of the prices typed, for the lines that have one; null when none has. */
-export function pricedTotal(
-  lines: readonly { readonly qty: number; readonly unitCost: number | null }[],
-): number | null {
+export function pricedTotal(lines: readonly PricedLine[]): number | null {
   const priced = lines.filter((line) => line.unitCost !== null);
   return priced.length === 0
     ? null
-    : priced.reduce((sum, line) => sum + line.qty * line.unitCost!, 0);
+    : priced.reduce((sum, line) => sum + lineCost({ ...line, unitCost: line.unitCost! }), 0);
 }
 
 /** How many delivered pieces still have no buy price, counted as each row reads ("2 barang"). */

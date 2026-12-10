@@ -31,9 +31,9 @@ function heldBy(parts: readonly HeldPart[], keyOf: (part: HeldPart) => string): 
     one.value =
       part.stock === 0
         ? one.value
-        : one.value === null || part.average === null
+        : one.value === null || part.worth === null
           ? null
-          : one.value + part.stock * part.average;
+          : one.value + part.worth;
     out.set(key, one);
   }
   return out;

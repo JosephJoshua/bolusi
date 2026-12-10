@@ -36,7 +36,7 @@ import {
   type SupplierRow,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
-import { billedCosts } from './bills/landed.js';
+import { billedCosts, deliveryCost } from './bills/landed.js';
 import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
 import { orderActions } from './order-form.js';
 import { PURCHASING_REFUSALS } from './rules.js';
@@ -418,9 +418,21 @@ export async function receiveOrderHandler(
   for (const line of arrived) {
     const stock = stockReceivedOp(ctx, { itemId: line.itemId, qty: line.qty, source });
     ops.push(stock);
-    const unitCost = line.unitCost ?? billed.get(line.itemId) ?? null;
-    if (unitCost !== null) {
+    const bill = billed.get(line.itemId);
+    if (line.unitCost !== null) {
+      const { unitCost } = line;
       ops.push(stockCostedOp(ctx, { movementId: stock.entityId, itemId: line.itemId, unitCost }));
+    } else if (bill !== undefined) {
+      // Its pieces' share of what the bills charged, after the deliveries before it took theirs.
+      const totalCost = deliveryCost(bill.landed, bill.before, line.qty);
+      ops.push(
+        stockCostedOp(ctx, {
+          movementId: stock.entityId,
+          itemId: line.itemId,
+          qty: line.qty,
+          totalCost,
+        }),
+      );
     }
   }
   // Only words for parts that came, each word once (the last part given it wins).

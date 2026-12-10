@@ -1,9 +1,9 @@
 // Client migration 82 — "Isi dari pesan": the words each buyer writes for an item, learned once a
-// person matched them (`sales`). Mirrors server migration 0114.
+// person matched them (`sales`). Mirrors server migration 0115.
 import type { ClientMigration } from './types.js';
 
 export const salesOrderWordsMigration: ClientMigration = {
-  version: 82,
+  version: 83,
   name: 'sales_order_words',
   statements: [
     `CREATE TABLE sales_order_words (

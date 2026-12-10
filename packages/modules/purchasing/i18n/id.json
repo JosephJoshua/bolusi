@@ -118,6 +118,7 @@
     "items": "{count}\u00a0barang",
     "costs": "Harga beli",
     "costLine": "{qty} × {price}",
+    "costLineAverage": "{qty} barang, rata-rata {price}",
     "costMissing": "Belum diisi",
     "costTotal": "Total harga beli yang datang",
     "costUnpriced": "{count} barang belum ada harga beli",
