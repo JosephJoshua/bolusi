@@ -55,7 +55,8 @@
     "noWarranty": "This item has no warranty.",
     "pastWarranty": "This item’s warranty is over.",
     "notThisClaim": "The stock move does not match the warranty claim.",
-    "notTakenBack": "A return or cancel must bring its items back and take their charge off."
+    "notTakenBack": "A return or cancel must bring its items back and take their charge off.",
+    "notSold": "A sale must take each of its items out of stock."
   },
   "category": {
     "umum": "Umum"

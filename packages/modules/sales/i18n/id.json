@@ -55,7 +55,8 @@
     "noWarranty": "Barang ini tidak bergaransi.",
     "pastWarranty": "Masa garansi barang ini sudah lewat.",
     "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi.",
-    "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya."
+    "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya.",
+    "notSold": "Penjualan harus mengeluarkan setiap barangnya dari stok."
   },
   "category": {
     "umum": "Umum"

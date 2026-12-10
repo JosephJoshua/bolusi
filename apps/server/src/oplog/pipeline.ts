@@ -668,7 +668,9 @@ async function judgeBatch(
       const failed = rejected?.status === 'rejected' ? rejected.reason : short;
       if (took && (failed !== null || !unit.complete)) {
         await sql`ROLLBACK TO SAVEPOINT push_unit`.execute(db);
-        for (const answer of answers) {
+        // Every op the savepoint undid, carried ones too: one left marked would be answered as a
+        // duplicate when judged again, so its device would drop it as synced.
+        for (const answer of results.slice(before.results)) {
           if (answer.status === 'accepted') verdicts.accepted.delete(answer.id);
         }
         results.length = before.results;

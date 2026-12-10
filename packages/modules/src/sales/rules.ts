@@ -104,6 +104,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'pastWarranty',
   'notThisClaim',
   'notTakenBack',
+  'notSold',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -667,6 +668,47 @@ export const saleSettledRule: Rule = async (op, { db }) => {
     });
   }
 };
+
+/**
+ * A sale's unit stands whole only when each of its lines left stock under it, in full: so no piece
+ * is sold without its sale, charge and payment, and no sale is rung up with its goods still on the
+ * shelf (Joseph 2026-12-10). Its charge and payments are judged by the settle's own rule.
+ */
+export async function saleSoldWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  const sales = db as Kysely<SalesDatabase>;
+  const lines = await sales
+    .selectFrom('salesSaleLines')
+    .select((eb) => ['itemId', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('saleId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .groupBy('itemId')
+    .execute();
+  const moved = await (db as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select((eb) => ['itemId', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('tenantId', '=', op.tenantId)
+    .where('useId', '=', op.entityId)
+    .where('kind', '=', 'sold')
+    .where('place', '=', 'stock')
+    .where('qty', '<', 0)
+    .groupBy('itemId')
+    .execute();
+  const out = new Map(moved.map((row) => [row.itemId, -Number(row.qty)]));
+  const wanted = new Map(lines.map((line) => [line.itemId, Number(line.qty)]));
+  const off = [...new Set([...wanted.keys(), ...out.keys()])].find(
+    (itemId) => (wanted.get(itemId) ?? 0) !== (out.get(itemId) ?? 0),
+  );
+  if (off !== undefined) {
+    throw refuse('notSold', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'lines', issue: `item ${off} did not leave stock as sold` },
+    });
+  }
+}
 
 /**
  * A cancel's or a return's unit stands whole only when the sale's goods and charge agree with what
