@@ -1,6 +1,6 @@
 /**
- * Posisi kas on a phone: every drawer with the cash in it now, and every QRIS, EDC and bank account
- * with what came in and went out over the period chosen (positions.tsx).
+ * Posisi kas on a phone: every drawer with the cash in it now, then every drawer and QRIS, EDC and
+ * bank account with what came in and went out over the period chosen (positions.tsx).
  */
 import {
   AmountRow,
@@ -9,6 +9,7 @@ import {
   SegmentedControl,
   Text,
   color,
+  numeric,
   space,
   type,
 } from '@bolusi/ui';
@@ -23,13 +24,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
-import {
-  PERIOD_LABEL,
-  POSITION_PERIODS,
-  positionLines,
-  useMoneyPositions,
-  type PositionLine,
-} from '../positions.js';
+import { PERIOD_LABEL, POSITION_PERIODS, positionLines, useMoneyPositions } from '../positions.js';
 
 export interface KasPositionsProps {
   readonly chrome: ScreenChrome;
@@ -78,62 +73,88 @@ export function KasPositionsBody({
     query.status === 'ready'
       ? { status: 'ready' as const, data: positionLines(query.data) }
       : query;
-  const rows = (lines: readonly PositionLine[], kind: string) => (
-    <Rows>
-      {lines.map((line) => (
-        <AmountRow
-          key={line.ref}
-          label={line.name}
-          detail={line.detail ?? undefined}
-          value={line.value ?? ''}
-          testID={`${testID}.${kind}.${line.ref}`}
-        />
-      ))}
-    </Rows>
+  const periodPick = (
+    <SegmentedControl
+      size="compact"
+      options={POSITION_PERIODS.map((value) => ({ value, label: tm(PERIOD_LABEL[value]) }))}
+      value={period}
+      onChange={setPeriod}
+      testID={`${testID}.period`}
+    />
   );
 
   return (
-    <View>
-      {/* The period moves only the in and out lines: a drawer's cash is always now. */}
-      <Text style={styles.label}>{tm('money.positions.period')}</Text>
-      <SegmentedControl
-        size="compact"
-        options={POSITION_PERIODS.map((value) => ({ value, label: tm(PERIOD_LABEL[value]) }))}
-        value={period}
-        onChange={setPeriod}
-        testID={`${testID}.period`}
-      />
-      <QueryView
-        query={lines}
-        onBack={onBack}
-        onRetry={() => setNonce((n) => n + 1)}
-        testID={testID}
-      >
-        {({ drawers, accounts }) =>
-          drawers.length + accounts.length === 0 ? (
-            <EmptyState title={tm('money.positions.none')} testID={`${testID}.empty`} />
-          ) : (
-            <View>
-              {drawers.length === 0 ? null : (
-                <Section title={tm('money.positions.drawers')} testID={`${testID}.drawers`}>
-                  {rows(drawers, 'drawer')}
-                </Section>
-              )}
-              {accounts.length === 0 ? null : (
-                <Section title={tm('money.positions.accounts')} testID={`${testID}.accounts`}>
-                  <Text style={styles.hint}>{tm('money.positions.accountsHint')}</Text>
-                  {rows(accounts, 'account')}
-                </Section>
-              )}
-            </View>
-          )
-        }
-      </QueryView>
-    </View>
+    <QueryView query={lines} onBack={onBack} onRetry={() => setNonce((n) => n + 1)} testID={testID}>
+      {({ drawers, flows }) =>
+        flows.length === 0 ? (
+          <EmptyState title={tm('money.positions.none')} testID={`${testID}.empty`} />
+        ) : (
+          <View>
+            {/* The cash in each drawer now leads; the period below moves only the flows. */}
+            {drawers.length === 0 ? null : (
+              <Section first title={tm('money.positions.drawers')} testID={`${testID}.drawers`}>
+                <Rows>
+                  {drawers.map((drawer) => (
+                    <AmountRow
+                      key={drawer.ref}
+                      label={drawer.name}
+                      value={drawer.balance}
+                      testID={`${testID}.drawer.${drawer.ref}`}
+                    />
+                  ))}
+                </Rows>
+              </Section>
+            )}
+            <Section
+              first={drawers.length === 0}
+              title={tm('money.positions.period')}
+              testID={`${testID}.flows`}
+            >
+              <View style={styles.period}>{periodPick}</View>
+              <Rows>
+                {flows.map((flow) => (
+                  <View key={flow.ref} style={styles.flow} testID={`${testID}.flow.${flow.ref}`}>
+                    <Text style={styles.place}>{flow.name}</Text>
+                    {/* Only what moved: a zero line says nothing, so it is left out. */}
+                    <View style={styles.amounts}>
+                      {flow.still ? (
+                        <Text style={styles.still}>{tm('money.positions.still')}</Text>
+                      ) : (
+                        <>
+                          {flow.inAmount === 0 ? null : (
+                            <Text style={styles.amount}>{flow.in}</Text>
+                          )}
+                          {flow.outAmount === 0 ? null : (
+                            <Text style={styles.amount}>{flow.out}</Text>
+                          )}
+                        </>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </Rows>
+              {flows.length > drawers.length ? (
+                <Text style={styles.hint}>{tm('money.positions.accountsHint')}</Text>
+              ) : null}
+            </Section>
+          </View>
+        )
+      }
+    </QueryView>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
-  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
+  period: { marginBottom: space.sm },
+  flow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.md,
+    paddingVertical: space.md,
+  },
+  place: { ...type.body, color: color.text, flex: 1 },
+  amounts: { alignItems: 'flex-end', gap: space.xs },
+  amount: { ...type.bodySm, color: color.text, ...numeric },
+  still: { ...type.bodySm, color: color.textMuted },
+  hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
 });

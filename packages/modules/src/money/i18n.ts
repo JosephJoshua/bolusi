@@ -57,6 +57,7 @@ export const MONEY_KEYS = [
   'money.positions.outHeader',
   'money.positions.period',
   'money.positions.accountsHint',
+  'money.positions.still',
   'money.positions.openHint',
   'money.drawers.title',
   'money.drawers.add',

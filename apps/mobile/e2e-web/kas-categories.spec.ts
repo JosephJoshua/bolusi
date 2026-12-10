@@ -79,11 +79,9 @@ test('an owner adds a cost category, then files a cost and other money in from K
   // Not one of the drawer's moves: it shows on the bank's line in Posisi kas.
   await expect(moves).not.toContainText('Sewa November');
   await tap(page, 'money.kas.positions');
-  await expect(page.getByTestId('money.positions.accounts')).toContainText(
-    'Keluar\u00a0Rp\u00a01.500.000',
-  );
+  await expect(page.getByTestId('money.positions.flows')).toContainText('\u2212Rp\u00a01.500.000');
   await page
-    .getByTestId('money.positions.accounts')
+    .getByTestId('money.positions.flows')
     .getByText('Transfer BRI')
     .scrollIntoViewIfNeeded();
   await shoot(page, 'positions-bank-cost');
