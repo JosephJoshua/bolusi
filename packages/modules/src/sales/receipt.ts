@@ -60,7 +60,9 @@ function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
   const refund = receiptRefund(sale);
   return [
     ...(change > 0 ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }] : []),
-    ...(sale.bon > 0 ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }] : []),
+    ...(sale.bon > 0
+      ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }]
+      : []),
     ...(refund > 0 ? [{ label: tsales('sales.receipt.refund'), amount: formatMoney(refund) }] : []),
   ];
 }

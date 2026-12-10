@@ -3,7 +3,7 @@
  * week of answered ones. Each row names the other store, how many parts, and where it stands; the
  * asked store sees "Perlu dikirim" as its job.
  */
-import { formatDate, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
 import { AppShell, Button, List, type ListState } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
@@ -190,8 +190,9 @@ const RequestListRow = memo(function RequestListRow({
     <RecordRow
       title={requestTitle(row, stores)}
       chip={chip}
-      details={requestSize(row)}
-      meta={formatDate(row.createdAt)}
+      details={null}
+      // What it holds and when, on one muted line, so a row is the store, its state and this.
+      meta={joinFactsWhole([requestSize(row), formatDate(row.createdAt).slice(0, 5)])}
       selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}

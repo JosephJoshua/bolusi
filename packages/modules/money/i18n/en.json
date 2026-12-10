@@ -510,6 +510,8 @@
     "outHeader": "Out",
     "period": "Money in and out",
     "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
+    "still": "None",
+    "place": "Drawer or account",
     "openHint": "Drawers, QRIS, EDC and transfer"
   },
   "checks": {

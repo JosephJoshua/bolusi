@@ -1040,7 +1040,7 @@
   },
   "request": {
     "section": "Requests",
-    "new": "Request stock",
+    "new": "Ask for parts",
     "qty": "{count} pcs",
     "asked": "Requested {date} by {name}",
     "closed": {
@@ -1059,7 +1059,7 @@
     "searchShort": "Search requests",
     "pick": "Pick a request to see its details.",
     "form": {
-      "title": "Request stock",
+      "title": "Ask for parts",
       "store": "Request from",
       "pickStore": "Pick a store",
       "fillLow": "Fill from Running low",
@@ -1069,16 +1069,19 @@
       "send": "Send request",
       "pickStoreFirst": "Pick a store first.",
       "addPartFirst": "Add a part first.",
-      "nothingMoves": "Stock moves once {store} sends it."
+      "nothingMoves": "Stock moves once {store} sends it.",
+      "onlyHere": "Only {count} in stock here"
     },
     "detail": {
       "lines": "Parts",
-      "line": "Requested {qty} · {onHand} in stock here",
+      "line": "In stock here {onHand}",
       "lineOut": "Requested {qty}",
       "reason": "Reason: {reason}",
       "transfer": "View transfer",
       "short": "{count} short",
-      "forRequest": "For the request from {store} · {date}"
+      "forRequest": "Request from {store}, {date}",
+      "title": "Stock request",
+      "asked": "Asked {qty}"
     },
     "action": {
       "send": "Send parts",

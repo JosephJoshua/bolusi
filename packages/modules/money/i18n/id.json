@@ -510,6 +510,8 @@
     "outHeader": "Keluar",
     "period": "Masuk dan keluar",
     "accountsHint": "Lihat saldo rekening di aplikasi bank.",
+    "still": "Tidak ada",
+    "place": "Laci atau rekening",
     "openHint": "Laci, QRIS, EDC, dan transfer"
   },
   "checks": {

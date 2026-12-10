@@ -1,8 +1,8 @@
 // Posisi kas, the same on the phone and the PC: where the store's money sits. Each drawer shows
-// the cash in it now; each QRIS, EDC or bank account only what came in and went out over the
-// period, since Bolusi never sees the bank's own side of it (fees, the owner's own transfers).
-// Each app only draws the rows.
-import { formatMoney } from '@bolusi/i18n';
+// the cash in it now; then every drawer and QRIS, EDC or bank account shows what came in and went
+// out over the period. An account has no balance, since Bolusi never sees the bank's own side of
+// it (fees, the owner's own transfers). Each app only draws the rows.
+import { formatSignedMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import type { QueryState } from '../screen-kit/index.js';
@@ -31,39 +31,52 @@ export function periodRange(period: PositionPeriod, now: number): { from: number
   return { from: shiftDay(today, 1 - PERIOD_DAYS[period]), to: shiftDay(today, 1) };
 }
 
-/** One place as a row: its name, the figure that leads and the lines under it. */
-export interface PositionLine {
+/** A drawer and the cash in it now. */
+export interface DrawerNow {
   readonly ref: string;
   readonly name: string;
-  /**
-   * A drawer's cash now. An account has none Bolusi could know, so its row leads with nothing and
-   * a period's flow never reads as a balance.
-   */
-  readonly value: number | null;
-  /** "Masuk Rp …" over "Keluar Rp …" for the period, zeros too, as the PC's columns show them. */
-  readonly detail: string;
+  readonly balance: number;
 }
 
+/** One place, drawer or account, and what came in and went out of it over the period. */
+export interface PlaceFlow {
+  readonly ref: string;
+  readonly name: string;
+  /** "+Rp 350.000", or "Rp 0". */
+  readonly in: string;
+  /** "−Rp 25.000", or "Rp 0". */
+  readonly out: string;
+  readonly inAmount: number;
+  readonly outAmount: number;
+  /** Nothing came in or went out: a phone row says so once instead of two zeros. */
+  readonly still: boolean;
+}
+
+/**
+ * Posisi kas in two parts that never mix: the cash in each drawer now, then what moved in and out
+ * of every place over the period. A drawer's figure is never set above a period's flows that do
+ * not add up to it (review 2026-12-10): the flows leave out what a reader may not see.
+ */
 export function positionLines(rows: readonly MoneyPositionRow[]): {
-  readonly drawers: readonly PositionLine[];
-  readonly accounts: readonly PositionLine[];
+  readonly drawers: readonly DrawerNow[];
+  readonly flows: readonly PlaceFlow[];
 } {
-  const line = (row: MoneyPositionRow, value: number | null, name: string): PositionLine => ({
-    ref: row.ref,
-    name,
-    value,
-    detail: [
-      tm('money.positions.in', { amount: formatMoney(row.in) }),
-      tm('money.positions.out', { amount: formatMoney(row.out) }),
-    ].join('\n'),
-  });
+  const nameOf = (row: MoneyPositionRow): string =>
+    row.name ?? (row.kind === DRAWER_KIND ? tm('money.drawer.main') : '');
+  const drawers = rows.filter((row) => row.kind === DRAWER_KIND);
+  const accounts = rows.filter((row) => row.kind !== DRAWER_KIND);
   return {
-    drawers: rows
-      .filter((row) => row.kind === DRAWER_KIND)
-      .map((row) => line(row, row.balance ?? 0, row.name ?? tm('money.drawer.main'))),
-    accounts: rows
-      .filter((row) => row.kind !== DRAWER_KIND)
-      .map((row) => line(row, null, row.name ?? '')),
+    drawers: drawers.map((row) => ({ ref: row.ref, name: nameOf(row), balance: row.balance ?? 0 })),
+    flows: [...drawers, ...accounts].map((row) => ({
+      ref: row.ref,
+      name: nameOf(row),
+      in: formatSignedMoney(row.in),
+      // Never "−Rp 0": nothing out reads as a plain zero.
+      out: row.out === 0 ? formatSignedMoney(0) : formatSignedMoney(-row.out),
+      inAmount: row.in,
+      outAmount: row.out,
+      still: row.in === 0 && row.out === 0,
+    })),
   };
 }
 
