@@ -15,7 +15,7 @@ import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
 import { overStockHint } from '../take-part.js';
 import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
-import { storeName, type SendDraft, type SendLine, type StoreChoice } from './form.js';
+import { storeName, unaskedLine, type SendDraft, type SendLine, type StoreChoice } from './form.js';
 import type { StockRequestDetailRow, StockRequestLine, StockRequestRow } from './requests.js';
 
 /** Where a request stands: waiting for the asked store, or how it closed. */
@@ -82,9 +82,12 @@ export function sendBlocker(draft: SendDraft, asking: boolean): string | null {
       asking ? 'inventory.request.form.pickStoreFirst' : 'inventory.transfer.form.pickFirst',
     );
   }
-  return draft.lines.some((line) => line.qty > 0)
-    ? null
-    : ti('inventory.request.form.addPartFirst');
+  if (!draft.lines.some((line) => line.qty > 0)) return ti('inventory.request.form.addPartFirst');
+  const off = unaskedLine(draft);
+  if (off === null) return null;
+  return off.asked === undefined
+    ? ti('inventory.request.form.notAsked', { name: off.name })
+    : ti('inventory.request.form.overAsked', { name: off.name, count: off.asked });
 }
 
 /** What the button does, once nothing blocks it. */

@@ -119,8 +119,25 @@ export function removeSendLine(draft: SendDraft, itemId: string): SendDraft {
   return { ...draft, lines: draft.lines.filter((line) => line.itemId !== itemId) };
 }
 
+/**
+ * A send answering a Permintaan barang gives only what was asked, up to how many: the first line that
+ * does not (a part not asked for, or more than asked), or null. The server refuses the same.
+ */
+export function unaskedLine(draft: SendDraft): SendLine | null {
+  if (draft.requestId === null) return null;
+  return (
+    draft.lines.find(
+      (line) => line.qty > 0 && (line.asked === undefined || line.qty > line.asked),
+    ) ?? null
+  );
+}
+
 export function canSend(draft: SendDraft): boolean {
-  return draft.toStoreId !== null && draft.lines.some((line) => line.qty > 0);
+  return (
+    draft.toStoreId !== null &&
+    draft.lines.some((line) => line.qty > 0) &&
+    unaskedLine(draft) === null
+  );
 }
 
 export function sendChanged(draft: SendDraft): boolean {
