@@ -171,6 +171,37 @@ export interface PayAdjustmentsTable {
   createdAt: number;
 }
 
+/** One clock in or out ("Absen"). Keyed by the clock's own id. */
+export interface PayAttendanceTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `in` or `out` (attendance.ts). */
+  kind: string;
+  at: number;
+  /** The photo of whoever clocked: a `MediaRef` in canonical JSON. */
+  photoJson: string;
+  /** Where the device was, from the op's signed envelope; null where it had no fix. */
+  latE6: number | null;
+  lngE6: number | null;
+  accuracyM: number | null;
+}
+
+/** One change to a store's start time and spot. Keyed by the op; the entity is the store. */
+export interface PayStoreAttendanceTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Minutes after midnight, store time; null: no start time, nobody is late. */
+  startMinutes: number | null;
+  /** The store's spot in millionths of a degree; null: not set, nothing is far. */
+  latE6: number | null;
+  lngE6: number | null;
+  setBy: string;
+  setAt: number;
+}
+
 export interface PayDatabase {
   payTerms: PayTermsTable;
   payStoreRates: PayStoreRatesTable;
@@ -183,4 +214,6 @@ export interface PayDatabase {
   payRepayments: PayRepaymentsTable;
   payPayouts: PayPayoutsTable;
   payAdjustments: PayAdjustmentsTable;
+  payAttendance: PayAttendanceTable;
+  payStoreAttendance: PayStoreAttendanceTable;
 }

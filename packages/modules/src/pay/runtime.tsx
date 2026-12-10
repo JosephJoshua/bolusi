@@ -11,7 +11,10 @@ import {
   createRuntimeContext,
   useLiveQuery,
   type LiveSource,
+  type LocationAccess,
+  type PhotoCapture,
   type QueryState,
+  type ThumbnailLoader,
 } from '../screen-kit/index.js';
 
 import type { PayModule } from './manifest.js';
@@ -48,6 +51,12 @@ export interface PayRuntime extends PayPort, LiveSource {
   readonly approvals: ApprovalsPort;
   /** A colleague's name ("given by"); null for someone this device does not know. */
   nameOf(userId: string): string | null;
+  /** The photo of whoever clocks in or out ("Absen"). */
+  readonly capturePhoto: PhotoCapture;
+  /** The photos of each clock, in the late list and Perlu dicek. */
+  readonly loadThumbnail: ThumbnailLoader;
+  /** Asked for at "Absen"; absent on a device with no location (a PC): clocks carry none. */
+  readonly location?: LocationAccess | undefined;
 }
 
 const PayRuntimeContext = createRuntimeContext<PayRuntime>('pay');

@@ -1590,6 +1590,19 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: ASKER,
       payload: { ptkp: 'TK/0' },
     },
+    // Attendance: the store's start time and spot, and a clock in with one's own photo.
+    {
+      type: 'pay.attendance_set',
+      entityType: 'pay_store_attendance',
+      entityId: world.storeId,
+      payload: { startMinutes: 480, spot: { latE6: -861_453, lngE6: 134_062_042 } },
+    },
+    {
+      type: 'pay.attendance_clocked',
+      entityType: 'pay_attendance',
+      entityId: id(0xa7c),
+      payload: { kind: 'in', photo: photo(40) },
+    },
     {
       type: 'money.kasbon_granted',
       entityType: 'money_entry',

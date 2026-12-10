@@ -298,3 +298,39 @@ test('a technician reads their own pay from Pengaturan', async ({ page }) => {
   await tap(page, 'pay.own.back');
   await expect(page.getByTestId('settings-screen')).toBeVisible();
 });
+
+test('anyone clocks in from the account menu, with a photo', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'account-menu-clock');
+  await expect(page.getByTestId('pay.clock.today')).toBeVisible();
+  await shoot(page, '20-clock');
+  await tap(page, 'pay.clock.primary');
+  await expect(toast(page)).toContainText('Absen masuk tercatat pukul');
+  await expect(page.getByTestId('pay.clock.status')).toContainText('Masuk');
+  await expect(page.getByTestId('pay.clock.primary')).toContainText('Absen pulang');
+  await shoot(page, '21-clocked-in');
+});
+
+test('an owner reads Absensi beside Gaji: late this month, a day, and the setting', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'kas.sections.attendance');
+  await expect(page.getByTestId('pay.attendance.late')).toBeVisible();
+  await shoot(page, '22-attendance');
+  await page.getByTestId('pay.attendance.filter').getByText('Perlu dilihat').click();
+  await shoot(page, '23-attendance-notes');
+  await page
+    .locator('[data-testid^="pay.attendance.day."][data-testid$=".u-yosua"]')
+    .first()
+    .click();
+  await sheetUp(page, 'pay.attendance.open');
+  await shoot(page, '24-attendance-day');
+  await tap(page, 'pay.attendance.open.close');
+  await page.getByTestId('pay.attendance.filter').getByText('Semua').click();
+  await tap(page, 'pay.attendance.set');
+  await expect(page.getByTestId('pay.attendanceSet.start')).toBeVisible();
+  await shoot(page, '25-attendance-setting');
+});

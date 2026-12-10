@@ -1,0 +1,188 @@
+// Attendance in the browser preview and the PC demo: this month's clocks at the store, with someone
+// often late and one clock out made far from the store, so the late list, the day table and Perlu
+// dicek show what an owner sees. The same figures as the module's: distance and late on read.
+import { DomainError } from '@bolusi/core';
+import { STORE_UTC_OFFSET_MS, storeDayBounds, type MediaRef } from '@bolusi/schemas';
+
+import {
+  clockDistance,
+  spotOf,
+  type AttendanceKind,
+  type ClockPlace,
+  type Spot,
+} from './attendance.js';
+import type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
+import { PAY_PERMISSION } from './constants.js';
+
+/** The demo's clock out made far from the store, which its Perlu dicek flags. */
+export const DEMO_FAR_CLOCK_ID = 'att-far';
+
+const DAY = 86_400_000;
+const MINUTE = 60_000;
+
+/** Toko Sorong Kota's spot in the demo. */
+const STORE_SPOT: Spot = { latE6: -876_512, lngE6: 131_254_190 };
+
+interface DemoClock {
+  readonly id: string;
+  readonly userId: string;
+  readonly kind: AttendanceKind;
+  readonly at: number;
+  readonly photo: MediaRef | null;
+  readonly place: ClockPlace | null;
+}
+
+/** Each person's usual day: when they come (minutes after 08.00, store time), and when they go. */
+const HABITS: readonly { userId: string; came: readonly number[]; left: number }[] = [
+  { userId: 'u-siti', came: [-8, -5, -10, 2, -6], left: 17 * 60 },
+  { userId: 'u-budi', came: [4, 25, 8, 17, 40], left: 17 * 60 + 15 },
+  { userId: 'u-yosua', came: [-2, 6, 14, -4, 3], left: 16 * 60 + 50 },
+  { userId: 'u-maria', came: [-15, -12, -20, -10, -14], left: 18 * 60 },
+];
+
+export function demoAttendance(options: {
+  readonly now: number;
+  readonly actor: () => { readonly userId: string; readonly permissions: readonly string[] };
+  readonly notify: () => void;
+}) {
+  const { now, actor, notify } = options;
+  let photos = 0;
+  const photoOf = (userId: string, at: number): MediaRef => {
+    photos += 1;
+    const hex = (0xa77e00 + photos).toString(16).padStart(12, '0');
+    return {
+      mediaId: `01920000-0000-7000-8000-${hex}`,
+      sha256: hex.padStart(64, 'c'),
+      mime: 'image/jpeg',
+      type: 'image',
+      sizeBytes: 90_000,
+      capturedAt: at,
+      location: null,
+      userId,
+      deviceId: 'd-demo',
+    };
+  };
+  const near = (n: number): ClockPlace => ({
+    spot: { latE6: STORE_SPOT.latE6 + (n % 7) * 40, lngE6: STORE_SPOT.lngE6 - (n % 5) * 30 },
+    accuracyMeters: 12 + (n % 4) * 6,
+  });
+  let setting: AttendanceSetting = { startMinutes: 8 * 60, spot: STORE_SPOT };
+  const clocks: DemoClock[] = [];
+  const today = storeDayBounds(now).start;
+  const monthStart =
+    Date.UTC(
+      new Date(today + STORE_UTC_OFFSET_MS).getUTCFullYear(),
+      new Date(today + STORE_UTC_OFFSET_MS).getUTCMonth(),
+      1,
+    ) - STORE_UTC_OFFSET_MS;
+  let n = 0;
+  let ticks = 0;
+  for (let day = monthStart; day <= today; day += DAY) {
+    // Sundays the store opens late with fewer people; the demo leaves them out.
+    if (new Date(day + STORE_UTC_OFFSET_MS).getUTCDay() === 0) continue;
+    const isToday = day === today;
+    for (const habit of HABITS) {
+      n += 1;
+      // Today only the early ones are in yet (the counter clocks in in the demo), and nobody has
+      // gone home.
+      const came = day + 8 * 60 * MINUTE + (habit.came[n % habit.came.length] ?? 0) * MINUTE;
+      if (isToday && (came > now || habit.userId === 'u-yosua' || habit.userId === 'u-siti')) {
+        continue;
+      }
+      clocks.push({
+        id: `att-${String(n)}-in`,
+        userId: habit.userId,
+        kind: 'in',
+        at: came,
+        photo: photoOf(habit.userId, came),
+        place: near(n),
+      });
+      const left = day + habit.left * MINUTE + (n % 9) * MINUTE;
+      // Yesterday Yosua clocked out from home (below).
+      if (isToday || left > now || (day === today - DAY && habit.userId === 'u-yosua')) continue;
+      clocks.push({
+        id: `att-${String(n)}-out`,
+        userId: habit.userId,
+        kind: 'out',
+        at: left,
+        photo: photoOf(habit.userId, left),
+        place: near(n + 1),
+      });
+    }
+  }
+  // Yesterday Yosua clocked out from home, 2,4 km away.
+  const yesterday = today - DAY;
+  const farAt = yesterday + 17 * 60 * MINUTE + 40 * MINUTE;
+  clocks.push({
+    id: DEMO_FAR_CLOCK_ID,
+    userId: 'u-yosua',
+    kind: 'out',
+    at: farAt,
+    photo: photoOf('u-yosua', farAt),
+    place: { spot: spotOf({ lat: -0.8869, lng: 131.2735 }), accuracyMeters: 18 },
+  });
+  clocks.sort((a, b) => a.at - b.at);
+
+  const can = (permission: string): boolean => actor().permissions.includes(permission);
+  const require = (permission: string): void => {
+    if (!can(permission)) throw new DomainError('PERMISSION_DENIED', { permission });
+  };
+  const rowOf = (clock: DemoClock): ClockRow => ({
+    ...clock,
+    name: null,
+    distance: clockDistance(clock.place, setting.spot),
+  });
+  const between = (from: number, to: number): AttendanceRead => ({
+    setting,
+    clocks: clocks.filter((clock) => clock.at >= from && clock.at < to).map(rowOf),
+  });
+
+  const queries: Record<string, (input: Record<string, unknown>) => unknown[]> = {
+    attendanceSetting: () => {
+      require(PAY_PERMISSION.clock);
+      return [setting];
+    },
+    attendanceToday: (input) => {
+      require(PAY_PERMISSION.clock);
+      const bounds = storeDayBounds(Number(input['at']));
+      return [between(bounds.start, bounds.end)];
+    },
+    attendance: (input) => {
+      require(PAY_PERMISSION.read);
+      return [between(Number(input['from']), Number(input['to']))];
+    },
+    clocksById: (input) => {
+      require(PAY_PERMISSION.read);
+      const ids = new Set(input['ids'] as string[]);
+      return [{ setting, clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf) }];
+    },
+  };
+  const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
+    clock: (input) => {
+      require(PAY_PERMISSION.clock);
+      const id = `att-new-${String((n += 1))}`;
+      clocks.push({
+        id,
+        userId: actor().userId,
+        kind: input['kind'] as AttendanceKind,
+        // The demo's own clock, so the clock lands on the day its screens read.
+        at: now + (ticks += 1) * MINUTE,
+        photo: input['photo'] as MediaRef,
+        // The demo device stands in the store.
+        place: near(n),
+      });
+      notify();
+      return { clockId: id };
+    },
+    setAttendance: (input) => {
+      require(PAY_PERMISSION.manage);
+      setting = {
+        startMinutes: (input['startMinutes'] as number | null) ?? null,
+        spot: (input['spot'] as Spot | null) ?? null,
+      };
+      notify();
+      return null;
+    },
+  };
+  return { queries, commands };
+}

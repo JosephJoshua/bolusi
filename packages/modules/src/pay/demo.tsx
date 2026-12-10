@@ -14,6 +14,7 @@ import {
   type BpjsRates,
   type BpjsTerms,
 } from './bpjs.js';
+import { demoAttendance } from './attendance-demo.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import {
   DEFAULT_PTKP,
@@ -66,6 +67,8 @@ export interface DemoPayOptions {
 }
 
 const DAY = 86_400_000;
+
+export { DEMO_FAR_CLOCK_ID } from './attendance-demo.js';
 
 export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   subscribe: (listener: () => void) => () => void;
@@ -420,7 +423,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     return Math.max(...times);
   };
 
+  const attendance = demoAttendance({ now, actor, notify });
+
   const queries: Record<string, (input: Input) => unknown> = {
+    ...attendance.queries,
     payPeople: (input) => {
       require(PAY_PERMISSION.read);
       const at = Number(input['at']);
@@ -475,6 +481,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   };
 
   const commands: Record<string, (input: Input) => unknown> = {
+    ...attendance.commands,
     setTerms: (input) => {
       require(PAY_PERMISSION.manage);
       requireStaff(userId(input));

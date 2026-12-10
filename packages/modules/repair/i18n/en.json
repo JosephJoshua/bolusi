@@ -1252,7 +1252,12 @@
       "value": "{amount}/pc"
     },
     "transfersLate": "Late transfers",
-    "bonOverdue": "Customer bon past due"
+    "bonOverdue": "Customer bon past due",
+    "clockFar": {
+      "title": "Clocked far from the store",
+      "photo": "Attendance photo",
+      "photoHint": "Attendance photo · tap to enlarge"
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",

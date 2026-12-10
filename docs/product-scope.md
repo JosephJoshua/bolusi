@@ -1224,6 +1224,25 @@ Agreed with the owner on 2026-12-09.
   payout, settles the year by Pasal 17 after biaya jabatan, JHT/JP and PTKP, paying
   back any overpayment; the person's page shows the year's A1 figures.
 
+## Attendance (2026-12-10)
+
+Agreed with the owner on 2026-12-10.
+
+- **Absen:** everyone clocks in and out on the store's phone or PC with a photo of
+  themselves (front camera), from the account menu. The photo must be their own, taken
+  on that device.
+- **Place as evidence:** where the device knows its place (the phone asks once, in
+  context, and waits a few seconds), the signed op carries it. The server compares it
+  with the store's spot: farther than 300 m beyond the fix's own accuracy goes to Perlu
+  dicek ("Absen jauh dari toko"). A clock is never refused for its place, and a clock
+  without one (a PC, location off) is recorded and never flagged.
+- **Late:** the owner sets a start time and the spot per store ("Jam masuk dan lokasi
+  toko"; the spot is pasted from a map or taken from the phone at the store). A first
+  clock in more than 10 minutes after the start time is late, counted from the start time.
+- **Absensi** sits beside Gaji under Kas for whoever reads everyone's pay: the month's
+  late tally per person, each day's in and out with notes, and each clock's photo and
+  distance. Nothing is deducted from pay automatically.
+
 ## Laporan and Pembukuan (2026-12-09)
 
 Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, all counted on the

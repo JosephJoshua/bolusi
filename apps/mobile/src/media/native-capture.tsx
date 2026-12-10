@@ -58,8 +58,10 @@ const CAPTURE_SIZE = Platform.OS === 'android' ? { pictureSize: '2048x1536' } : 
  */
 function CameraPreview({
   publish,
+  facing,
 }: {
   readonly publish: (camera: CameraCapturePort | null) => void;
+  readonly facing: 'back' | 'front';
 }): React.JSX.Element {
   const view = useRef<CameraView | null>(null);
 
@@ -73,8 +75,9 @@ function CameraPreview({
         view.current = instance;
       }}
       style={styles.fill}
-      // Evidence photography is rear-camera work (06 §2.1: a technician photographing a handset).
-      facing="back"
+      // Evidence photography is rear-camera work (06 §2.1: a technician photographing a handset);
+      // "Absen" is a photo of whoever holds the phone.
+      facing={facing}
       {...CAPTURE_SIZE}
       onCameraReady={() => {
         const instance = view.current;
@@ -113,7 +116,9 @@ export function createExpoCapturePlatform(): CapturePlatform {
       const response = await Camera.requestCameraPermissionsAsync();
       return response.granted;
     },
-    renderPreview: (publish) => <CameraPreview publish={publish} />,
+    renderPreview: (publish, facing = 'back') => (
+      <CameraPreview publish={publish} facing={facing} />
+    ),
     // `expo-image` per design-system §7 ("required for media thumbnails on 2GB RAM" — it downsamples
     // to layout size). `contain` so the review frame shows the whole photo that was taken: a `cover`
     // crop would hide damage at the edge of the frame, on the one screen whose job is confirming the

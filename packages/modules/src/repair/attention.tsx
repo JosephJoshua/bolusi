@@ -35,6 +35,8 @@ import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-count
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
+import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
+import { clockFarCopy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
   isCashOut,
@@ -247,6 +249,7 @@ export const FLAGGED_KINDS = [
   'accessory',
   'order',
   'billPrice',
+  'clock',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
@@ -301,7 +304,7 @@ export interface FlaggedRow {
    */
   readonly photo: MediaRef | null;
   /** What the photo is of, which names it on screen; `nota` where absent. */
-  readonly photoOf?: 'nota' | 'part' | undefined;
+  readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
 }
@@ -516,6 +519,12 @@ export function flaggedPhotoCopy(row: Pick<FlaggedRow, 'photoOf'>): {
   readonly label: string;
   readonly hint: string;
 } {
+  if (row.photoOf === 'person') {
+    return {
+      label: tn('repair.attention.clockFar.photo'),
+      hint: tn('repair.attention.clockFar.photoHint'),
+    };
+  }
   return row.photoOf === 'part'
     ? {
         label: tn('repair.attention.intoRusak.photo'),
@@ -735,25 +744,65 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
   };
 }
 
+/**
+ * A clock made far from the store: who and how far, clock in or out, then when. The photo they took
+ * is in the opened record, with where the device was.
+ */
+function clockRow({ conflictId, clock }: FarClock, readAt: number): FlaggedRow {
+  const copy = clockFarCopy(clock);
+  return {
+    conflictId,
+    entityId: clock.id,
+    label: copy.name,
+    photo: clock.photo,
+    photoOf: 'person',
+    at: clock.at,
+    line: {
+      what: copy.name,
+      value: copy.distance,
+      on: copy.kind,
+      note: null,
+      meta: metaLine(null, clock.at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(clock.at) },
+      ...copy.facts,
+    ],
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, rusak, price, noRepairType, cancelFee, accessory, order, billPrice] =
-    await Promise.all([
-      readCountChanges(rt.money, rt.conflicts),
-      readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
-      readLoweredCounts(rt.inventory, rt.conflicts),
-      readIntoRusak(rt.inventory, rt.conflicts),
-      readBelowList(rt, rt.conflicts),
-      readNoRepairType(rt, rt.conflicts),
-      readCancelFeesLow(rt, rt.conflicts),
-      readAccessoryRemovals(rt, rt.conflicts),
-      opensPurchasing(rt.inventory, rt.purchasing)
-        ? readOverDeliveries(rt.purchasing, rt.conflicts)
-        : null,
-      opensPurchasing(rt.inventory, rt.purchasing)
-        ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
-        : null,
-    ]);
+  const [
+    cash,
+    nota,
+    stock,
+    rusak,
+    price,
+    noRepairType,
+    cancelFee,
+    accessory,
+    order,
+    billPrice,
+    clock,
+  ] = await Promise.all([
+    readCountChanges(rt.money, rt.conflicts),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
+    readLoweredCounts(rt.inventory, rt.conflicts),
+    readIntoRusak(rt.inventory, rt.conflicts),
+    readBelowList(rt, rt.conflicts),
+    readNoRepairType(rt, rt.conflicts),
+    readCancelFeesLow(rt, rt.conflicts),
+    readAccessoryRemovals(rt, rt.conflicts),
+    opensPurchasing(rt.inventory, rt.purchasing)
+      ? readOverDeliveries(rt.purchasing, rt.conflicts)
+      : null,
+    opensPurchasing(rt.inventory, rt.purchasing)
+      ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
+      : null,
+    readFarClocks(rt.pay, rt.conflicts),
+  ]);
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
@@ -779,6 +828,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'billPrice',
       rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
     },
+    { kind: 'clock', rows: byTime((clock ?? []).map((far) => clockRow(far, now))) },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -1147,6 +1197,7 @@ export const ATTENTION_SECTIONS = [
   'accessory',
   'order',
   'billPrice',
+  'clock',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -1167,6 +1218,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
+  clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
 };
 
 /** One row of a section, with what it opens. */

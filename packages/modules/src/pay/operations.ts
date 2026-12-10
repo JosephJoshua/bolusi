@@ -4,7 +4,7 @@
 import { z } from 'zod';
 
 import { entityUnit, type OperationDeclaration } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zMediaRef, zUuid } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -23,6 +23,8 @@ import {
   storeCommissionSetApplier,
   storeSalesCommissionSetApplier,
   termsSetApplier,
+  clockedApplier,
+  attendanceSetApplier,
 } from './applier.js';
 import {
   MAX_COMMISSION_PERCENT,
@@ -38,6 +40,8 @@ import {
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
   PAY_STORE_ENTITY,
+  PAY_ATTENDANCE_ENTITY,
+  PAY_STORE_ATTENDANCE_ENTITY,
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
@@ -55,7 +59,9 @@ import {
   repaymentVoidedRule,
   storeCommissionSetRule,
   termsSetRule,
+  clockedRule,
 } from './rules.js';
+import { zAttendanceKind, zSpot, zStartMinutes } from './attendance.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 import { zPtkpStatus } from './pph21.js';
@@ -169,6 +175,14 @@ export const commissionAdjustedPayload = z
   .strict();
 
 export const voidedPayload = z.object({ reason: zReason }).strict();
+
+/** In or out, with the photo taken then. Where the device was is the envelope's, not the payload's. */
+export const clockedPayload = z.object({ kind: zAttendanceKind, photo: zMediaRef }).strict();
+
+/** The store's start time and spot; null leaves each unset. */
+export const attendanceSetPayload = z
+  .object({ startMinutes: zStartMinutes.nullable(), spot: zSpot.nullable() })
+  .strict();
 
 const P = PAY_PERMISSION;
 
@@ -338,5 +352,27 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     permission: P.manage,
     read: P.read,
     entityType: PAY_ADJUSTMENT_ENTITY,
+  },
+  [PAY_OP.clocked]: {
+    schemaVersion: 1,
+    payload: clockedPayload,
+    reversal: 'Not reversible: a clock is what happened; the next clock follows it.',
+    apply: clockedApplier,
+    rule: clockedRule,
+    // Everyone at the store reads who is in: the device shows it to whoever clocks next.
+    permission: P.clock,
+    read: P.clock,
+    entityType: PAY_ATTENDANCE_ENTITY,
+  },
+  [PAY_OP.attendanceSet]: {
+    schemaVersion: 1,
+    payload: attendanceSetPayload,
+    reversal: 'Superseded by the next pay.attendance_set.',
+    apply: attendanceSetApplier,
+    // A store's start time is set at that store only, as its commission is.
+    rule: storeCommissionSetRule,
+    permission: P.manage,
+    read: P.clock,
+    entityType: PAY_STORE_ATTENDANCE_ENTITY,
   },
 };

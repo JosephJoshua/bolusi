@@ -57,7 +57,10 @@ export interface CapturePlatform {
    * `null` when it goes away — the host stays in `warming_up` until it arrives, so the shutter can
    * never be pressed against a camera that is not there.
    */
-  renderPreview(publish: (camera: CameraCapturePort | null) => void): ReactNode;
+  renderPreview(
+    publish: (camera: CameraCapturePort | null) => void,
+    facing?: 'back' | 'front',
+  ): ReactNode;
   /** The captured still, for the `review` state. `expo-image` on a device (design-system §7). */
   renderStill(uri: string): ReactNode;
 }
@@ -103,6 +106,7 @@ export interface CaptureHostDeps {
 export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
   const [state, setState] = useState<CaptureScreenState | null>(null);
   const [title, setTitle] = useState<string | null>(null);
+  const [facing, setFacing] = useState<'back' | 'front'>('back');
   /** The captured still awaiting the user's "Pakai foto ini". Cleared on retake / use / cancel. */
   const [review, setReview] = useState<{
     readonly uri: string;
@@ -164,6 +168,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       if (isOpen()) return open(); // Rejects: one capture at a time.
       const opened = open();
       setTitle(request?.title ?? null);
+      setFacing(request?.facing ?? 'back');
       void enterReady();
       return opened;
     },
@@ -235,7 +240,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       preview:
         state.kind === 'review'
           ? platform.renderStill(state.previewUri)
-          : platform.renderPreview(publishCamera),
+          : platform.renderPreview(publishCamera, facing),
       onShutter,
       onRetake: () => {
         // Back to the viewfinder. The discarded capture's row + file stay until the pruning pass's
@@ -247,7 +252,18 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       onRetry: () => void enterReady(),
       onBack: () => settle(null),
     };
-  }, [state, title, deps.platform, stranded, publishCamera, onShutter, enterReady, settle, review]);
+  }, [
+    state,
+    title,
+    facing,
+    deps.platform,
+    stranded,
+    publishCamera,
+    onShutter,
+    enterReady,
+    settle,
+    review,
+  ]);
 
   return { capturePhoto, surface };
 }
