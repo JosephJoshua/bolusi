@@ -5,6 +5,14 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
+import { beforeAll } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+
+import enInventory from '../inventory/i18n/en.json' with { type: 'json' };
+import idInventory from '../inventory/i18n/id.json' with { type: 'json' };
+import { registerInventoryCatalog } from '../src/inventory/i18n.js';
+import { lowStockLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
 import { awaitedPart, ticketsAwaitingParts } from '../src/repair/awaited-part.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -71,5 +79,55 @@ describe('Tunggu sparepart naming a part', () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DomainError);
     expect(refusalKeyOf(err)).toBe('repair.refusal.pricePartNotFound');
+  });
+});
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerInventoryCatalog({ id: idInventory, en: enInventory });
+});
+
+describe('parts a servisan waits for, in what the store gets in', () => {
+  test('Belanja and Minta barang ask for one per waiting servisan, less the stock here', async () => {
+    const { h, itemId, ticketId } = await setup(9304);
+    const part = { itemId, name: 'IC power Redmi Note 12' };
+    await h.run('markWaitingForParts', { ticketId, note: '', part }, h.technicianId);
+    const { ticketId: second } = (await h.run('openTicket', intake(h), h.cashierId)) as {
+      ticketId: string;
+    };
+    await h.run('startWork', { ticketId: second, beforePhotos: [h.photo(21)] }, h.technicianId);
+    await h.run('markWaitingForParts', { ticketId: second, note: '', part }, h.technicianId);
+
+    const waited = (await h.queryInventory('waitedItems', {}, h.cashierId)).rows;
+    expect(waited).toEqual([
+      expect.objectContaining({
+        id: itemId,
+        onHand: 0,
+        tickets: [
+          expect.objectContaining({ ticketId }),
+          expect.objectContaining({ ticketId: second }),
+        ],
+      }),
+    ]);
+
+    const runtime = {
+      query: ((name: never, input: never) =>
+        h.queryInventory(name, input, h.storeOwnerId)) as never,
+      now: () => h.now(),
+    };
+    const lines = await lowStockLines(runtime);
+    expect(lines).toEqual([expect.objectContaining({ itemId, qty: 2, onHand: 0 })]);
+    expect(lines[0]?.waiting).toHaveLength(2);
+    expect(sendLineCaption(lines[0]!, true)?.text).toMatch(/^Ditunggu\s/);
+
+    // One on the shelf already covers one of them; a part already on the ask is left out.
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 1 }] }, h.storeOwnerId);
+    expect(await lowStockLines(runtime)).toEqual([expect.objectContaining({ itemId, qty: 1 })]);
+    expect(await lowStockLines(runtime, new Set([itemId]))).toEqual([]);
+
+    // Back at work on both: nothing is waited for any more.
+    await h.run('startWork', { ticketId, beforePhotos: [] }, h.technicianId);
+    await h.run('startWork', { ticketId: second, beforePhotos: [] }, h.technicianId);
+    expect((await h.queryInventory('waitedItems', {}, h.cashierId)).rows).toEqual([]);
   });
 });

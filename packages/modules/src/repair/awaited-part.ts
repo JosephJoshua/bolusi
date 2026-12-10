@@ -52,16 +52,22 @@ export interface TicketAwaitingPart {
   readonly itemId: string;
 }
 
+/** A servisan in the store waiting for a part it named, held by someone or not yet. */
+export interface WaitingTicket {
+  readonly ticketId: string;
+  readonly ticketNumber: string;
+  readonly technicianId: string | null;
+  readonly itemId: string;
+}
+
 /**
- * The servisan of a store still waiting for one of `itemIds`, each with whoever holds it: those to
- * tell when the part comes into the store's stock. One held by nobody tells nobody.
+ * Every servisan of a store still in the store and waiting for a part it named, oldest first: what
+ * Belanja orders and Minta barang asks for first, since a customer waits on each.
  */
-export async function ticketsAwaitingParts(
+export async function ticketsWaitingForParts(
   db: ReadonlyProjectionDb<RepairDatabase>,
   scope: { readonly tenantId: string; readonly storeId: string },
-  itemIds: readonly string[],
-): Promise<TicketAwaitingPart[]> {
-  if (itemIds.length === 0) return [];
+): Promise<WaitingTicket[]> {
   const waiting = await db
     .selectFrom('repairTickets')
     .select(['id', 'ticketNumber', 'technicianId', 'outcome'])
@@ -69,7 +75,8 @@ export async function ticketsAwaitingParts(
     .where('storeId', '=', scope.storeId)
     .where('outcome', '=', 'waiting_for_parts')
     .where('location', '=', 'in_store')
-    .where('technicianId', 'is not', null)
+    .orderBy('createdAt')
+    .orderBy('id')
     .execute();
   if (waiting.length === 0) return [];
   const events = await db
@@ -86,7 +93,6 @@ export async function ticketsAwaitingParts(
     .orderBy('at')
     .orderBy('id')
     .execute();
-  const wanted = new Set(itemIds);
   return waiting.flatMap((ticket) => {
     const part = awaitedPart({
       outcome: ticket.outcome,
@@ -98,7 +104,7 @@ export async function ticketsAwaitingParts(
           detail: JSON.parse(event.detailJson) as Record<string, unknown>,
         })),
     });
-    return part === null || !wanted.has(part.itemId) || ticket.technicianId === null
+    return part === null
       ? []
       : [
           {
@@ -109,6 +115,24 @@ export async function ticketsAwaitingParts(
           },
         ];
   });
+}
+
+/**
+ * The servisan of a store still waiting for one of `itemIds`, each with whoever holds it: those to
+ * tell when the part comes into the store's stock. One held by nobody tells nobody.
+ */
+export async function ticketsAwaitingParts(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  itemIds: readonly string[],
+): Promise<TicketAwaitingPart[]> {
+  if (itemIds.length === 0) return [];
+  const wanted = new Set(itemIds);
+  return (await ticketsWaitingForParts(db, scope)).flatMap((ticket) =>
+    ticket.technicianId === null || !wanted.has(ticket.itemId)
+      ? []
+      : [{ ...ticket, technicianId: ticket.technicianId }],
+  );
 }
 
 /** Where a part comes in that a waiting servisan is told about: a supplier delivery, a Kiriman. */

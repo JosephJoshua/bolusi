@@ -84,7 +84,8 @@ export const salesApprovalKinds: ApprovalKinds = {
     askPermission: SALES_PERMISSION.sell,
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
-    amount: async (db, scope, input) => (await standingSale(db, scope, input.saleId))?.total ?? null,
+    amount: async (db, scope, input) =>
+      (await standingSale(db, scope, input.saleId))?.total ?? null,
     basis: async (db, scope, input) =>
       (await standingSale(db, scope, input.saleId)) === null ? null : `${input.saleId}|standing`,
   }),
@@ -126,7 +127,11 @@ async function returnable(
       .where('saleId', '=', input.saleId)
       .where('tenantId', '=', scope.tenantId)
       .execute()
-  ).map((line) => ({ itemId: line.itemId, qty: Number(line.qty), unitPrice: Number(line.unitPrice) }));
+  ).map((line) => ({
+    itemId: line.itemId,
+    qty: Number(line.qty),
+    unitPrice: Number(line.unitPrice),
+  }));
   const before = await returnedFrom(sales, scope, input.saleId);
   for (const line of input.lines) {
     const sold = lines.find((one) => one.itemId === line.itemId);

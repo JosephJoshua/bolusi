@@ -7,7 +7,7 @@ import { joinFactsWhole } from '@bolusi/i18n';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import { useInventoryRuntime, type InventoryRuntime } from '../inventory/runtime.js';
-import { lowStockLines } from '../inventory/transfers/request-forms.js';
+import { lowStockLines, waitingCaption } from '../inventory/transfers/request-forms.js';
 import { MAX_ORDER_LINES } from './constants.js';
 import { tp } from './i18n.js';
 import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from './runtime.js';
@@ -21,14 +21,17 @@ export interface RestockLine {
   readonly onHand: number;
   /** Already ordered and still to arrive, or on a draft. */
   readonly coming: number;
+  /** The servisan here waiting for it, by number; empty when it only runs low. */
+  readonly waiting: readonly string[];
 }
 
 /** Under a part's name: its stock, and what is already ordered when some is ("Stok 1 · 2 sudah dipesan"). */
 export function restockCaption(line: RestockLine): string {
-  const stock = tp('purchasing.restock.stock', { count: line.onHand });
-  return line.coming > 0
-    ? joinFactsWhole([stock, tp('purchasing.restock.coming', { count: line.coming })])
-    : stock;
+  return joinFactsWhole([
+    waitingCaption(line.waiting) ?? '',
+    tp('purchasing.restock.stock', { count: line.onHand }),
+    line.coming > 0 ? tp('purchasing.restock.coming', { count: line.coming }) : '',
+  ]);
 }
 
 export interface RestockGroup {
@@ -104,7 +107,14 @@ async function restockPlan(
     const coming = part?.coming ?? 0;
     const qty = line.qty - coming;
     if (qty <= 0) continue;
-    const restock = { itemId: line.itemId, name: line.name, qty, onHand: line.onHand, coming };
+    const restock = {
+      itemId: line.itemId,
+      name: line.name,
+      qty,
+      onHand: line.onHand,
+      coming,
+      waiting: line.waiting ?? [],
+    };
     if (part?.supplierId == null || part.supplierName === null) {
       unknown.push(restock);
       continue;

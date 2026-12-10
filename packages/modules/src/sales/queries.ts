@@ -593,7 +593,16 @@ async function daySalesHandler(
 ): Promise<QueryPage<DaySaleRow>> {
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select(['id', 'saleNumber', 'soldAt', 'customerId', 'soldBy', 'total', 'pieces', 'cancelledAt'])
+    .select([
+      'id',
+      'saleNumber',
+      'soldAt',
+      'customerId',
+      'soldBy',
+      'total',
+      'pieces',
+      'cancelledAt',
+    ])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('soldAt', '>=', input.from)

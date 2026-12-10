@@ -402,7 +402,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'returnSale') {
         const sale = recorded.get(String(input['saleId']));
-        const lines = input['lines'] as readonly { itemId: string; qty: number; damaged: boolean }[];
+        const lines = input['lines'] as readonly {
+          itemId: string;
+          qty: number;
+          damaged: boolean;
+        }[];
         if (sale === undefined || sale.cancelled !== null) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
@@ -414,8 +418,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           ...sale,
           lines: sale.lines.map((line) => ({
             ...line,
-            returned:
-              line.returned + (lines.find((one) => one.itemId === line.itemId)?.qty ?? 0),
+            returned: line.returned + (lines.find((one) => one.itemId === line.itemId)?.qty ?? 0),
           })),
           returns: [
             ...sale.returns,
