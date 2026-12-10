@@ -428,6 +428,9 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Neraca' }).click();
     await page.getByTestId('desktop.reports.table.equity').waitFor();
     await check(`reports-balance-${size}`);
+    await page.getByRole('tab', { name: 'Arus kas' }).click();
+    await page.getByTestId('desktop.reports.table.cashflow').waitFor();
+    await check(`reports-cashflow-${size}`);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
@@ -468,8 +471,8 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
-    // Masuk Rusak: each part put into Rusak, with what was wrong, for the owner to check.
-    await page.getByRole('tab', { name: /Masuk Rusak/ }).click();
+    // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
+    await page.getByRole('tab', { name: /Masuk rusak/ }).click();
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
     await check(`perlu-dicek-rusak-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();

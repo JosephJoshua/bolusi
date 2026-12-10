@@ -427,6 +427,7 @@ export const GLOSSARY_BANS = [
   { word: /\b(kalau|bila)\b/i, use: 'jika' },
   { word: /\bstock\b/i, use: 'stok (stok opname)' },
   { word: /\bpengguna\b/i, use: 'karyawan (or pelanggan / pemilik)' },
+  { word: /\bstaf\b/i, use: 'karyawan' },
   { word: /\b(user|login|device)\b/i, use: 'karyawan / masuk / perangkat' },
   { word: /\bPO\b/, use: 'pesanan' },
   { word: /\btersinkron\b/i, use: 'disinkronkan' },

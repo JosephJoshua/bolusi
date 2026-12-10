@@ -1064,7 +1064,7 @@
       "pickStore": "Pilih toko",
       "fillLow": "Isi dari Hampir habis",
       "noneLow": "Tidak ada sparepart yang hampir habis.",
-      "filled": "{count} sparepart hampir habis ditambahkan.",
+      "filled": "{count} sparepart yang hampir habis ditambahkan.",
       "onHand": "Stok di sini {count}",
       "send": "Kirim permintaan",
       "pickStoreFirst": "Pilih toko terlebih dahulu.",

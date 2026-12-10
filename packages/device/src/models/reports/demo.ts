@@ -172,6 +172,36 @@ function balanceTables(share: number): ReportTable[] {
   ];
 }
 
+function cashflowTables(scale: number, share: number): ReportTable[] {
+  const r = (n: number) => Math.round(n / 1000) * 1000;
+  const lines: readonly (readonly [ReportTerm, number, number])[] = [
+    ['flow.opening', 16_200_000 * share, 14_900_000 * share],
+    ['flow.customers', 76_600_000 * scale, 74_100_000 * scale],
+    ['flow.otherIncome', 1_900_000 * scale, 1_900_000 * scale],
+    ['flow.owner', -12_000_000 * scale, -15_000_000 * scale],
+    ['flow.costs', -9_662_000 * scale, -5_520_000 * scale],
+    ['flow.salaries', -15_200_000 * scale, -15_200_000 * scale],
+    ['flow.advances', 250_000 * scale, -300_000 * scale],
+    ['flow.suppliers', -39_615_000 * scale, -38_960_000 * scale],
+    ['flow.cash', -23_000 * scale, -20_000 * scale],
+  ];
+  const rows = lines.map(([term, now, before]) => row(term, '', [r(now)], [r(before)], term));
+  const sum = (pick: 'values' | 'before') =>
+    rows.reduce((all, one) => all + (one[pick][0] ?? 0), 0);
+  return [
+    {
+      id: 'cashflow',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], 'flow.closing'),
+      snapshot: false,
+    },
+  ];
+}
+
 function moneyTables(scale: number): ReportTable[] {
   const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
   const methods = [
@@ -525,15 +555,17 @@ export function demoReport(
           ? profitTables(scale)
           : report === 'balance'
             ? balanceTables(stores.length / STORES.length)
-            : report === 'sales'
-              ? salesTables(scale)
-              : report === 'repairs'
-                ? repairTables(scale)
-                : report === 'staff'
-                  ? staffTables(scale)
-                  : report === 'stock'
-                    ? stockTables(stores, scale)
-                    : moneyTables(scale),
+            : report === 'cashflow'
+              ? cashflowTables(scale, stores.length / STORES.length)
+              : report === 'sales'
+                ? salesTables(scale)
+                : report === 'repairs'
+                  ? repairTables(scale)
+                  : report === 'staff'
+                    ? staffTables(scale)
+                    : report === 'stock'
+                      ? stockTables(stores, scale)
+                      : moneyTables(scale),
   };
 }
 

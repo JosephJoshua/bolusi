@@ -145,6 +145,7 @@ const MATRIX: readonly Row[] = [
     testId: 'reports-table-equity',
     text: 'Harta dikurangi utang',
   },
+  { screen: 'reports', state: 'cashflow', testId: 'reports-table-cashflow', text: 'Uang di akhir' },
   {
     screen: 'reports',
     state: 'offline',
@@ -783,6 +784,11 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await check(page, 'screens', 'reports-balance');
   await page.getByTestId('reports-table-equity').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'reports-balance-equity');
+
+  // Arus kas: the money there was, what came in and went out, and what was left.
+  await page.getByTestId('beranda-sections').getByText('Arus kas').click();
+  await expect(page.getByTestId('reports-table-cashflow')).toContainText('Uang di akhir');
+  await check(page, 'screens', 'reports-cashflow');
 
   // Stok: the parts that sat longest, with how long.
   await page.getByTestId('beranda-sections').getByText('Stok').click();

@@ -180,9 +180,9 @@
     "makePin": "Buat PIN",
     "deactivate": "Nonaktifkan karyawan",
     "deactivateTitle": "Nonaktifkan {name}?",
-    "deactivateBody": "Karyawan ini tidak dapat masuk lagi. HP pribadinya diblokir dan datanya dihapus; riwayat kerja tetap ada.",
-    "deactivateUnsynced": "Perangkat {devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek untuk Anda terima atau tolak.",
-    "deactivateUnsyncedNever": "Perangkat {devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek untuk Anda terima atau tolak.",
+    "deactivateBody": "Karyawan ini tidak dapat masuk lagi dan data di HP pribadinya dihapus.",
+    "deactivateUnsynced": "{devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek.",
+    "deactivateUnsyncedNever": "{devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek.",
     "deviceList": "{first} dan {last}",
     "deactivateConfirm": "Nonaktifkan",
     "inactiveBody": "Tidak dapat masuk sampai diaktifkan kembali.",
@@ -498,8 +498,8 @@
     "settingsSummary": "Tambah toko atau Gudang, dan ubah namanya",
     "lead": "Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.",
     "here": "Perangkat ini",
-    "add": "Tambah toko",
-    "addTitle": "Tambah toko",
+    "add": "Tambah",
+    "addTitle": "Tambah toko atau gudang",
     "name": "Nama",
     "kind": {
       "store": "Toko",
@@ -508,8 +508,8 @@
     },
     "kindFixed": "Jenis tidak dapat diubah setelah toko dibuat.",
     "create": "Tambah",
-    "created": "{store} dibuat.",
-    "renameTitle": "Ubah nama toko",
+    "created": "{store} ditambahkan.",
+    "renameTitle": "Ubah nama",
     "save": "Simpan",
     "saved": "Nama toko diubah menjadi {store}.",
     "kindTitle": "Jenis",
@@ -524,7 +524,7 @@
       "taken": "Nama ini sudah digunakan toko lain."
     },
     "failure": {
-      "offline": "Perlu internet untuk menyimpan. Hubungkan perangkat, lalu coba lagi.",
+      "offline": "Belum terhubung ke internet. Simpan lagi setelah terhubung.",
       "denied": "Hanya pemilik utama yang dapat menambah atau mengubah toko.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
       "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
@@ -976,6 +976,7 @@
     "title": "Laporan",
     "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
     "tab": {
+      "cashflow": "Arus kas",
       "balance": "Neraca",
       "profit": "Laba rugi",
       "stores": "Toko",
@@ -987,6 +988,7 @@
     },
     "summary": "Ringkasan",
     "report": {
+      "cashflow": "Arus kas",
       "balance": "Neraca",
       "profit": "Laba rugi",
       "stores": "Perbandingan toko",
@@ -1069,10 +1071,25 @@
       "assets": "Harta",
       "debts": "Utang",
       "equity": "Modal",
+      "cashflow": "Uang masuk dan keluar",
       "records": "Catatan"
     },
     "row": {
       "total": "Total",
+      "flow": {
+        "opening": "Uang di awal",
+        "customers": "Dari pelanggan",
+        "otherIncome": "Masuk lainnya",
+        "owner": "Setoran dan ambilan pemilik",
+        "costs": "Biaya toko",
+        "salaries": "Gaji dan komisi",
+        "advances": "Kasbon karyawan",
+        "suppliers": "Ke supplier",
+        "gudang": "Ke Gudang",
+        "cash": "Selisih kas",
+        "other": "Lainnya",
+        "closing": "Uang di akhir"
+      },
       "asset": {
         "money": "Uang di laci dan rekening",
         "receivable": "Bayar nanti belum lunas",

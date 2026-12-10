@@ -221,7 +221,7 @@ describe('Perlu dicek', () => {
   });
 });
 
-describe('Catatan dari staf nonaktif', () => {
+describe('Catatan karyawan nonaktif', () => {
   const GROUP: HeldWorkGroup = {
     deviceId: '00000000-0000-4000-8000-0000000000d1',
     deviceName: 'HP Kasir Depan',
@@ -275,7 +275,7 @@ describe('Catatan dari staf nonaktif', () => {
     expect(label).toContain('Selfina');
     expect(label).toContain(tn('repair.attention.heldWork.count', { count: 2 }));
     expect(label).toContain('1 servisan');
-    expect(label).toContain('1 uang');
+    expect(label).toContain('1 kas');
 
     await press(screen, ROW);
     const changes = text(screen, 'attention.heldWork.open.changes');

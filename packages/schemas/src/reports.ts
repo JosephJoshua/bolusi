@@ -11,6 +11,7 @@ export const REPORTS = [
   'stores',
   'profit',
   'balance',
+  'cashflow',
   'sales',
   'repairs',
   'staff',
@@ -83,6 +84,7 @@ export const REPORT_TABLES = [
   'assets',
   'debts',
   'equity',
+  'cashflow',
   'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
@@ -130,6 +132,18 @@ export const REPORT_TERMS = [
   'equity.owner',
   'assetsTotal',
   'debtsTotal',
+  'flow.opening',
+  'flow.customers',
+  'flow.otherIncome',
+  'flow.owner',
+  'flow.costs',
+  'flow.salaries',
+  'flow.advances',
+  'flow.suppliers',
+  'flow.gudang',
+  'flow.cash',
+  'flow.other',
+  'flow.closing',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
