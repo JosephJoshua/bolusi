@@ -6,3 +6,7 @@ import { sql, type Kysely } from 'kysely';
 export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`ALTER TABLE inventory_costs ADD COLUMN total_cost bigint`.execute(db);
 }
+
+export async function down(db: Kysely<unknown>): Promise<void> {
+  await sql`ALTER TABLE inventory_costs DROP COLUMN total_cost`.execute(db);
+}

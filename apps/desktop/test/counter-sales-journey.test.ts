@@ -9,6 +9,8 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { storeDayOf } from '@bolusi/schemas';
+
 import {
   act,
   approve,
@@ -62,9 +64,9 @@ function cartId(): string {
   return `${time.slice(0, 8)}-${time.slice(8, 12)}-7a5e-8b1c-${'0123456789ab'}`;
 }
 
-/** Today in the store's calendar as Laporan takes it, `2026-12-10`. */
+/** Today in the store's calendar (WIT) as Laporan takes it, `2026-12-10`, whatever the clock's zone. */
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return storeDayOf(Date.now());
 }
 
 test("a counter's sales day and the owner's month end tell one story", async () => {
