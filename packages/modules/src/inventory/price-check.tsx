@@ -47,8 +47,8 @@ export interface CheckedProduct {
   readonly fits: string | null;
   /** The options, by name; null for an item that has none. */
   readonly options: readonly CheckedOption[] | null;
-  /** The lone item's stock, or every option's together. */
-  readonly onHand: number;
+  /** The lone item's stock, or every option's together; null for Jasa, which keeps none. */
+  readonly onHand: number | null;
   /** Null until the prices are read, or for someone who may not see them. */
   readonly prices: readonly CheckedPrice[] | null;
 }
@@ -132,7 +132,7 @@ export function usePriceCheck(
             code: row.code,
             fits: row.fits,
             options: null,
-            onHand: row.onHand,
+            onHand: row.service ? null : row.onHand,
           });
           continue;
         }

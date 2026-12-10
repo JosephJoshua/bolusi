@@ -290,6 +290,7 @@ export interface InventoryCategories {
   isPart: number;
   name: string;
   nameFormat: string;
+  service: Generated<number>;
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;

@@ -7,7 +7,7 @@ import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../
 import { cashMoveHint } from '../cash-out.js';
 import { formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
-import { Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
+import { Banner, Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
@@ -82,9 +82,12 @@ export function CountCashDialog({
   onDone,
   onClose,
   now,
+  cartsLeft = 0,
 }: TaskProps & {
   /** The page's clock: a check left open today is taken up again. */
   readonly now: () => number;
+  /** Carts still at Jual on this PC (sales' `cartsLeft`): a sale there is not in the drawer yet. */
+  readonly cartsLeft?: number | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -127,6 +130,13 @@ export function CountCashDialog({
       }
       testId={testId}
     >
+      {cartsLeft > 0 ? (
+        <Banner
+          tone="warning"
+          message={tm('money.count.cartsLeft', { count: cartsLeft })}
+          className="mb-1"
+        />
+      ) : null}
       {view.locked && amount !== null ? (
         <div className="flex flex-col gap-1">
           <AmountLine

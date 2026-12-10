@@ -86,6 +86,7 @@ export const inventoryCategoriesTable: ProjectionTableManifest = {
     tenant_id: 'text',
     name: 'text',
     is_part: 'integer',
+    service: 'integer',
     fields: 'text',
     name_format: 'text',
     archived: 'integer',
@@ -338,13 +339,15 @@ function categoryColumns(payload: CategoryDetails) {
 }
 
 export const categoryAddedApplier: Applier = async (db, op) => {
-  const payload = payloadOf<CategoryDetails>(op);
+  const payload = payloadOf<CategoryDetails & { readonly service?: boolean }>(op);
   await db
     .insertInto('inventoryCategories')
     .values({
       id: op.entityId,
       tenantId: op.tenantId,
       ...categoryColumns(payload),
+      // Before Jasa (v3) every category kept stock.
+      service: payload.service === true ? 1 : 0,
       archived: 0,
       createdBy: op.userId,
       createdAt: op.timestamp,

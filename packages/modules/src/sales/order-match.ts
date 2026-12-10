@@ -20,7 +20,8 @@ export type OrderReader = (
 export interface CartPick {
   readonly itemId: string;
   readonly name: string;
-  readonly onHand: number;
+  /** The stock here; null for Jasa, which keeps none. */
+  readonly onHand: number | null;
 }
 
 /** One line of the order as the review shows it. */

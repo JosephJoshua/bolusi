@@ -119,6 +119,8 @@ export interface InventoryCategoriesTable {
   name: string;
   /** 1 when its items are spareparts: only those are offered when taking parts for a servisan. */
   isPart: number;
+  /** 1 for Jasa ("Pasang tempered glass", "Ongkir"): sold with no stock. Fixed once made. */
+  service: number;
   /** JSON `CategoryField[]` (categories.ts): its fields, in form order. */
   fields: string;
   /** How its items are named, with a field's label in braces: `LCD {HP} {Kualitas} {Tambahan}`. */

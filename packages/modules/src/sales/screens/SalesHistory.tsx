@@ -575,7 +575,7 @@ function ReturnSaleStep({
                 }
                 testID={`${testID}.line.${line.itemId}.qty`}
               />
-              {line.qty > 0 ? (
+              {line.qty > 0 && !line.service ? (
                 <SwitchRow
                   label={tsales('sales.return.damaged')}
                   value={line.damaged}

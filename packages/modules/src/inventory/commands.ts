@@ -370,7 +370,12 @@ export async function editItemHandler(
 
 // ── categories ─────────────────────────────────────────────────────────────────────────────────
 
-export const addCategoryInput = zCategoryShape.extend({ isPart: z.boolean() }).strict();
+const categoryInput = zCategoryShape.extend({ isPart: z.boolean() }).strict();
+
+/** `service` makes a Jasa category; one is never a sparepart category (the rule refuses it). */
+export const addCategoryInput = categoryInput
+  .extend({ service: z.boolean().default(false) })
+  .strict();
 export type AddCategoryInput = z.input<typeof addCategoryInput>;
 
 export function addCategoryHandler(
@@ -391,7 +396,8 @@ export function addCategoryHandler(
   };
 }
 
-export const editCategoryInput = addCategoryInput
+/** Whether a category is Jasa is fixed when it is made, so an edit does not carry it. */
+export const editCategoryInput = categoryInput
   .extend({ categoryId: z.string().min(1), archived: z.boolean() })
   .strict();
 export type EditCategoryInput = z.input<typeof editCategoryInput>;

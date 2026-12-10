@@ -4,6 +4,7 @@
 import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
+import { DEMO_SERVICES } from '../inventory/demo-services.js';
 import { SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
@@ -41,6 +42,10 @@ export interface DemoSalesDeps {
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
   /** An item's category, for its warranty. */
   readonly categoryOf?: ((itemId: string) => string | null) | undefined;
+  /** Whether an item is Jasa, sold with no stock. */
+  readonly isService?: ((itemId: string) => boolean) | undefined;
+  /** Whether an item was added during the preview: it starts with no prices. */
+  readonly isNew?: ((itemId: string) => boolean) | undefined;
   /** The item categories, for Garansi. */
   readonly categories?:
     (() => readonly { readonly id: string; readonly name: string }[]) | undefined;
@@ -147,8 +152,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const seed = (itemId: string): void => {
     if (seeded.has(itemId)) return;
     seeded.add(itemId);
+    if (deps.isNew?.(itemId) === true) return;
     let hash = 0;
     for (const char of itemId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
+    const service = DEMO_SERVICES[itemId];
+    // A service has one price for everyone.
+    if (service !== undefined) {
+      list.set(key(itemId, deps.tenantId), service);
+      return;
+    }
     const umum = 150_000 + (hash % 30) * 10_000;
     list.set(key(itemId, deps.tenantId), umum);
     list.set(key(itemId, 'c-reseller'), umum - 20_000);
@@ -241,6 +253,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             unitPrice: 35_000,
             returned: 0,
             warrantyDays: 0,
+            service: false,
           },
         ],
         returns: [],
@@ -683,6 +696,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0,
             returned: 0,
             warrantyDays: 0,
+            service: deps.isService?.(line.itemId) ?? false,
           })),
           returns: [],
           returnedAmount: 0,

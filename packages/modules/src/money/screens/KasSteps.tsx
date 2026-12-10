@@ -9,6 +9,7 @@ import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../
 import { cashMoveHint } from '../cash-out.js';
 import { formatMoney, formatTime } from '@bolusi/i18n';
 import {
+  Banner,
   border,
   color,
   EmptyState,
@@ -167,10 +168,13 @@ export function CountCashStep({
   now,
   testID = 'money.count',
   onRegisterDiscardGuard,
+  cartsLeft = 0,
 }: StepProps & {
   /** The screen's clock: a check left open today is taken up again. */
   readonly now: () => number;
   readonly testID?: string | undefined;
+  /** Carts still at Jual on this device (sales' `cartsLeft`): a sale there is not in the drawer yet. */
+  readonly cartsLeft?: number | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -212,6 +216,15 @@ export function CountCashStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {cartsLeft > 0 ? (
+        <View style={styles.cartsLeft}>
+          <Banner
+            variant="warning"
+            message={tm('money.count.cartsLeft', { count: cartsLeft })}
+            testID={`${testID}.cartsLeft`}
+          />
+        </View>
+      ) : null}
       {view.locked && amount !== null ? (
         <View style={styles.sum}>
           <Line
@@ -909,6 +922,7 @@ export function ReduceChargeStep({
 
 const styles = StyleSheet.create({
   gap: { marginTop: space.lg },
+  cartsLeft: { marginBottom: space.lg },
   textAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   sum: { marginTop: space.lg, gap: space.sm },
   kept: { ...type.bodySm, color: color.textMuted },

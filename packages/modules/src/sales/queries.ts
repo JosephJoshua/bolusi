@@ -7,6 +7,7 @@
 // - `itemPrices`: each asked-for item's price per category in this store. A store's own price
 //   stands over the business's list; an option of a product falls back to the product's prices; a
 //   category with neither buys at Umum's price.
+import { serviceItemIds } from '../inventory/service-items.js';
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
@@ -363,6 +364,8 @@ export interface SaleItemRow {
   readonly id: string;
   readonly name: string;
   readonly archived: boolean;
+  /** Jasa: sold with no stock leaving. */
+  readonly service: boolean;
 }
 
 export const saleItemsInput = z.object({ itemIds: z.array(zUuid).max(MAX_SALE_LINES) }).strict();
@@ -379,8 +382,14 @@ async function saleItemsHandler(
     .where('tenantId', '=', qctx.tenantId)
     .where('id', 'in', input.itemIds)
     .execute();
+  const services = await serviceItemIds(qctx.db, qctx.tenantId, input.itemIds);
   return {
-    rows: rows.map((row) => ({ id: row.id, name: row.name, archived: Number(row.archived) === 1 })),
+    rows: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      archived: Number(row.archived) === 1,
+      service: services.has(row.id),
+    })),
     nextCursor: null,
   };
 }
@@ -401,6 +410,8 @@ export interface SaleLineRow {
   readonly returned: number;
   /** Its category's warranty in days as it stands now; 0 for none. */
   readonly warrantyDays: number;
+  /** Jasa: no stock left for it, so none comes back and it has no warranty swap. */
+  readonly service: boolean;
 }
 
 /** One "Klaim garansi" of a sale: faulty pieces swapped for the same item. */
@@ -573,6 +584,11 @@ async function saleHandler(
     ...claims.map((one) => one.claimedBy),
   ]);
   const lineName = new Map(lines.map((line) => [line.itemId, line.name]));
+  const services = await serviceItemIds(
+    qctx.db,
+    qctx.tenantId,
+    lines.map((line) => line.itemId),
+  );
   const returnedOf = new Map<string, number>();
   for (const line of returnLines) {
     returnedOf.set(line.itemId, (returnedOf.get(line.itemId) ?? 0) + Number(line.qty));
@@ -610,6 +626,7 @@ async function saleHandler(
           unitPrice: Number(line.unitPrice),
           returned: returnedOf.get(line.itemId) ?? 0,
           warrantyDays: daysOf.get(line.itemId) ?? 0,
+          service: services.has(line.itemId),
         })),
         returns: returns.map((one) => ({
           id: one.id,

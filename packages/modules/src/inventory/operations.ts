@@ -148,12 +148,19 @@ export const partDetailsPayload = z
 
 export const categoryAddedPayloadV1 = zCategoryShapeV1.extend({ isPart: z.boolean() }).strict();
 /** v2: a field may hold stocked options. */
-export const categoryAddedPayload = zCategoryShape.extend({ isPart: z.boolean() }).strict();
+export const categoryAddedPayloadV2 = zCategoryShape.extend({ isPart: z.boolean() }).strict();
+/**
+ * v3: a Jasa category (`service`), whose items are sold with no stock. Set only when the category is
+ * made: an edit carries no `service`, so an item never moves between stock and a service.
+ */
+export const categoryAddedPayload = categoryAddedPayloadV2
+  .extend({ service: z.boolean() })
+  .strict();
 
 export const categoryEditedPayloadV1 = categoryAddedPayloadV1
   .extend({ archived: z.boolean() })
   .strict();
-export const categoryEditedPayload = categoryAddedPayload
+export const categoryEditedPayload = categoryAddedPayloadV2
   .extend({ archived: z.boolean() })
   .strict();
 
@@ -329,9 +336,9 @@ export function inventoryOperations(
 ): Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> {
   return {
     [INVENTORY_OP.categoryAdded]: {
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: categoryAddedPayload,
-      payloadByVersion: { 1: categoryAddedPayloadV1 },
+      payloadByVersion: { 1: categoryAddedPayloadV1, 2: categoryAddedPayloadV2 },
       scope: 'tenant',
       reversal: 'Taken off the list by inventory.category_edited with archived = true.',
       apply: categoryAddedApplier,

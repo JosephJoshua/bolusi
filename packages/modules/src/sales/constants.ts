@@ -90,6 +90,11 @@ export const SALES_OP = {
    * back to stock, or to Rusak when it is damaged, and its share of the sale comes off.
    */
   saleReturned: 'sales.sale_returned',
+  /**
+   * A Jasa line of a cancelled or returned sale taken back: nothing comes back to stock, so this
+   * stands in its unit where a piece's `inventory.item_sale_reversed` would.
+   */
+  serviceTakenBack: 'sales.service_taken_back',
   /** "Garansi": how many days an item category's warranty lasts, or none. The main owner's. */
   warrantySet: 'sales.warranty_set',
   /**

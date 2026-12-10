@@ -160,7 +160,7 @@ function PriceRow({
 /** Name and price field, under one header row. */
 const ROW = 'grid grid-cols-[minmax(0,1fr)_200px] items-start gap-3';
 
-interface PriceDialogProps {
+export interface PriceDialogProps {
   /** The item, or the product, whose prices the form changes. */
   readonly itemId: string;
   readonly forProduct: boolean;
@@ -169,10 +169,12 @@ interface PriceDialogProps {
   readonly cost: number | null;
   readonly onClose: () => void;
   readonly onDone: (notice: string | null) => void;
+  /** Opened away from the item (from Jual): its name, said first. */
+  readonly itemName?: string | undefined;
 }
 
 /** The form over the prices of what it changes, read afresh: a product's are not its option's. */
-function PriceDialog(props: PriceDialogProps): React.JSX.Element | null {
+export function PriceDialog(props: PriceDialogProps): React.JSX.Element | null {
   const prices = useItemPrices(props.itemId);
   if (prices.status !== 'ready') return null;
   return <PriceForm {...props} lines={prices.data} />;
@@ -187,6 +189,7 @@ function PriceForm({
   cost,
   onClose,
   onDone,
+  itemName,
 }: PriceDialogProps & { readonly lines: readonly PriceLine[] }): React.JSX.Element {
   const form = usePriceForm(itemId, list, lines, cost);
   const dialogId = `${testId}.form`;
@@ -194,6 +197,7 @@ function PriceForm({
     <TaskDialog
       title={tsales(PRICE_EDIT_TITLE[list].title)}
       description={[
+        itemName === undefined ? '' : `${itemName}.`,
         // An option's form names it; each empty field says what it falls back to.
         list === 'option' && optionName !== null
           ? tsales('sales.prices.optionOnly', { option: optionName })

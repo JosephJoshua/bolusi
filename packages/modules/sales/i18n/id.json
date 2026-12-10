@@ -12,7 +12,8 @@
     "saleReturned": "Barang diretur",
     "warrantySet": "Garansi diatur",
     "warrantyClaimed": "Klaim garansi",
-    "orderWordLearned": "Kata pembeli dicocokkan"
+    "orderWordLearned": "Kata pembeli dicocokkan",
+    "serviceTakenBack": "Jasa dikembalikan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -150,7 +151,10 @@
     "toPay": "Bayar",
     "full": "Satu penjualan paling banyak {max} jenis barang.",
     "noPriceShort": "Belum ada harga",
+    "notInBarang": "“{name}” belum ada di Barang.",
+    "newItemAdded": "{name} masuk keranjang.",
     "stock": "Stok {stock}",
+    "service": "Jasa",
     "addShort": "Tambah",
     "price": "Harga"
   },

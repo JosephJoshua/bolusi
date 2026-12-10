@@ -21,7 +21,7 @@ import {
   controlClass,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { Archive, ArrowLeft, Plus, Tags, Wrench, X } from 'lucide-react';
+import { Archive, ArrowLeft, HandHelping, Plus, Tags, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, TaskDialog, overlayOpen } from '../../screen-kit/desktop/index.js';
@@ -51,10 +51,10 @@ import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery } from '../runtime.js';
 import { discardCopy } from './dialogs.js';
 
-const KINDS = ['part', 'other', 'archived'] as const;
+const KINDS = ['part', 'other', 'service', 'archived'] as const;
 type CategoryKind = (typeof KINDS)[number];
 const kindOf = (row: CategoryRow): CategoryKind =>
-  row.archived ? 'archived' : row.isPart ? 'part' : 'other';
+  row.archived ? 'archived' : row.isPart ? 'part' : row.service ? 'service' : 'other';
 const NO_KINDS: { readonly kinds: readonly CategoryKind[] } = { kinds: [] };
 const CATEGORY_ROWS: RowsHow<CategoryRow, typeof NO_KINDS, 'name'> = {
   id: (row) => row.id,
@@ -265,7 +265,7 @@ function COLUMNS(): Column[] {
     },
     {
       id: 'kind',
-      accessorFn: (row) => (row.archived ? 2 : row.isPart ? 0 : 1),
+      accessorFn: (row) => KINDS.indexOf(kindOf(row)),
       header: ti('inventory.category.kindColumn'),
       enableSorting: false,
       meta: { track: '148px' },
@@ -274,6 +274,8 @@ function COLUMNS(): Column[] {
           <Chip label={ti('inventory.category.archived')} icon={Archive} />
         ) : row.isPart ? (
           <Chip label={ti('inventory.category.isPart')} icon={Wrench} tone="info" />
+        ) : row.service ? (
+          <Chip label={ti('inventory.category.service')} icon={HandHelping} />
         ) : null,
     },
   ];
@@ -338,13 +340,28 @@ export function CategoryDialog({
           autoFocus={form.adding}
           data-testid={`${testId}.name`}
         />
-        <Switch
-          label={ti('inventory.category.isPart')}
-          caption={ti('inventory.category.isPartCaption')}
-          checked={draft.isPart}
-          onChange={(isPart) => form.set({ isPart })}
-          testId={`${testId}.isPart`}
-        />
+        {form.serviceOpen ? (
+          <Switch
+            label={ti('inventory.category.serviceSwitch')}
+            caption={ti('inventory.category.serviceCaption')}
+            checked={draft.service}
+            onChange={(service) => form.set({ service })}
+            testId={`${testId}.service`}
+          />
+        ) : draft.service ? (
+          <p className="text-small text-text-muted" data-testid={`${testId}.service`}>
+            {ti('inventory.category.serviceFixedCaption')}
+          </p>
+        ) : null}
+        {draft.service ? null : (
+          <Switch
+            label={ti('inventory.category.isPart')}
+            caption={ti('inventory.category.isPartCaption')}
+            checked={draft.isPart}
+            onChange={(isPart) => form.set({ isPart })}
+            testId={`${testId}.isPart`}
+          />
+        )}
         <section aria-labelledby={`${testId}.fieldsTitle`} className="flex flex-col gap-2">
           <div>
             <h3 id={`${testId}.fieldsTitle`} className="text-body font-semibold text-text">

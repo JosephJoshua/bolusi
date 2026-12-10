@@ -32,6 +32,9 @@ import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 import { BonPanel } from './BonPanel.js';
 import { OrderFillDialog } from './OrderFillDialog.js';
+import { PriceDialog } from './ItemPrices.js';
+import { PartDialog } from '../../inventory/desktop/dialogs.js';
+import { useNewItem } from '../new-item.js';
 import { useOrderFill } from '../order-fill.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
 import { ti } from '../../inventory/i18n.js';
@@ -48,6 +51,7 @@ import {
 } from '../../screen-kit/desktop/index.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
 import { heldLines, heldWhen } from '../held.js';
+import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   qtyInCart,
@@ -81,6 +85,10 @@ export function SalePage({
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
   const fill = useOrderFill(sale);
+  const newItem = useNewItem(sale);
+  // An item not in Barang yet: its form with the name searched for, then its price.
+  const [addingItem, setAddingItem] = useState<string | null>(null);
+  const [pricing, setPricing] = useState<{ itemId: string; name: string } | null>(null);
   const [viewingHeld, setViewingHeld] = useState(false);
   const [readingOrder, setReadingOrder] = useState(false);
   const [text, setText] = useState('');
@@ -152,10 +160,27 @@ export function SalePage({
           <QueryPanel query={check.query} onRetry={() => setRetry((n) => n + 1)}>
             {(products) =>
               products.length === 0 ? (
-                <StatePanel
-                  icon={Tags}
-                  title={searchText === '' ? t('core.status.empty') : t('core.status.noMatches')}
-                />
+                searchText !== '' && newItem.available && !sale.full ? (
+                  // Not in Barang: whoever may add items is offered to add it, right here.
+                  <StatePanel
+                    icon={Tags}
+                    title={tsales('sales.sell.notInBarang', { name: searchText })}
+                    action={
+                      <Button
+                        label={ti('inventory.pick.addNew', { name: searchText })}
+                        icon={Plus}
+                        variant="secondary"
+                        onClick={() => setAddingItem(searchText)}
+                        data-testid={`${testId}.addNew`}
+                      />
+                    }
+                  />
+                ) : (
+                  <StatePanel
+                    icon={Tags}
+                    title={searchText === '' ? t('core.status.empty') : t('core.status.noMatches')}
+                  />
+                )
               ) : (
                 <>
                   <table
@@ -206,6 +231,21 @@ export function SalePage({
               )
             }
           </QueryPanel>
+          {newItem.available &&
+          typed !== '' &&
+          !sale.full &&
+          check.query.status === 'ready' &&
+          check.query.data.length > 0 ? (
+            <div className="pt-3">
+              <Button
+                label={ti('inventory.pick.addNew', { name: typed })}
+                icon={Plus}
+                variant="secondary"
+                onClick={() => setAddingItem(typed)}
+                data-testid={`${testId}.addNew`}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
       <CartPane
@@ -216,6 +256,37 @@ export function SalePage({
       />
       {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
+      {addingItem === null ? null : (
+        <PartDialog
+          name={addingItem}
+          onClose={() => setAddingItem(null)}
+          onDone={(itemId, name) => {
+            setAddingItem(null);
+            setText('');
+            if (newItem.priceList === null) newItem.addToCart(itemId, name);
+            else setPricing({ itemId, name });
+          }}
+        />
+      )}
+      {pricing === null || newItem.priceList === null ? null : (
+        // Saved or closed without a price, the item is in Barang now and goes into the cart.
+        <PriceDialog
+          itemId={pricing.itemId}
+          itemName={pricing.name}
+          forProduct={false}
+          optionName={null}
+          list={newItem.priceList}
+          cost={null}
+          onClose={() => {
+            newItem.addToCart(pricing.itemId, pricing.name);
+            setPricing(null);
+          }}
+          onDone={() => {
+            newItem.addToCart(pricing.itemId, pricing.name);
+            setPricing(null);
+          }}
+        />
+      )}
       {readingOrder ? (
         <OrderFillDialog
           fill={fill}
@@ -302,11 +373,13 @@ function ProductRow({
         )}
       </td>
       <td className="px-3 py-2 text-right">
-        {lone ? (
+        {!lone ? null : product.onHand === null ? (
+          <span className="text-body text-text-muted">{pickStock(null)}</span>
+        ) : (
           <span className={`tabular text-body ${stockTone(product.onHand)}`}>
             {stockText(product.onHand)}
           </span>
-        ) : null}
+        )}
       </td>
       <td className="tabular py-2 pl-3 text-right text-body font-semibold text-text">
         {price === null ? (
@@ -501,7 +574,7 @@ function CartPane({
                         hint={
                           line.unitPrice === null
                             ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
-                            : line.qty > Math.max(line.onHand, 0)
+                            : line.onHand !== null && overStock(line)
                               ? tsales('sales.checkout.overStock', {
                                   stock: stockText(line.onHand),
                                 })
@@ -516,7 +589,9 @@ function CartPane({
                       </div>
                       {line.unitPrice === null ? null : (
                         <div className="tabular text-small text-text-muted">
-                          {tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                          {line.onHand === null
+                            ? formatMoney(line.unitPrice)
+                            : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
                         </div>
                       )}
                     </div>
