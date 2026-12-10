@@ -158,6 +158,11 @@ export const MAX_PRICE_CATEGORIES = 5;
 export const MAX_CATEGORY_NAME = 30;
 /** A bon limit is integer IDR, never negative; Rp 0 means no bon. */
 export const MAX_BON_LIMIT = 1_000_000_000;
+/** Days a sale's bon may stay unpaid before it is overdue, unless the category says otherwise. */
+export const DEFAULT_BON_DAYS = 30;
+/** One day, for bon due dates counted from when the sale was made. */
+export const DAY_MS = 86_400_000;
+export const MAX_BON_DAYS = 365;
 /** A sell price is integer IDR above zero; a price that is not set is absent, never Rp 0. */
 export const MAX_SELL_PRICE = 1_000_000_000;
 /** Prices one save may set: every category of a handful of items. */

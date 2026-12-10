@@ -26,6 +26,7 @@ import { useMemo, useState } from 'react';
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
+import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { listDownload } from '../../screen-kit/sheet.js';
@@ -61,6 +62,7 @@ import {
   owedTotal,
   takesPayments,
   useCustomerMoneyRuntime,
+  useCustomerBill,
   useCustomerOwed,
 } from '../customer-owed.js';
 import type { NamedBalance } from '../../money/kas.js';
@@ -289,6 +291,8 @@ function CustomerPane({
   const owed = useCustomerOwed(customerId, name);
   const owedRows = owed.status === 'ready' ? owed.data : NO_DEBTS;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const bill = useCustomerBill(query.status === 'ready' ? query.data : null, owedRows);
+  const now = Date.now();
   const money = useCustomerMoneyRuntime();
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly NamedBalance[] | null>(null);
@@ -401,22 +405,7 @@ function CustomerPane({
                     />
                   </FactGrid>
                   {owedRows.length === 0 ? null : (
-                    <Section
-                      title={tsales('sales.customerList.owed')}
-                      action={
-                        canTake ? (
-                          <Button
-                            label={tsales('sales.customerList.pay')}
-                            onClick={() => {
-                              say(null);
-                              setPaying(owedRows);
-                            }}
-                            data-testid={`${pane}.pay`}
-                          />
-                        ) : undefined
-                      }
-                      testId={`${pane}.owed`}
-                    >
+                    <Section title={tsales('sales.customerList.owed')} testId={`${pane}.owed`}>
                       <ul className="divide-y divide-border">
                         {owedRows.length > 1 ? (
                           <li className="flex items-start gap-4 py-2">
@@ -432,14 +421,18 @@ function CustomerPane({
                           </li>
                         ) : null}
                         {owedRows.map((debt) => {
-                          const line = owedLine(debt);
+                          const line = owedLine(debt, row.bonDays, now);
                           const body = (
                             <>
                               <span className="flex min-w-0 flex-1 flex-col">
                                 <span className="break-words text-body text-text">
                                   {line.label}
                                 </span>
-                                <span className="text-small text-text-muted">{line.detail}</span>
+                                <span
+                                  className={`text-small ${line.overdue ? 'font-semibold text-danger' : 'text-text-muted'}`}
+                                >
+                                  {line.detail}
+                                </span>
                               </span>
                               <span className="tabular whitespace-nowrap text-body text-text">
                                 {formatMoney(debt.balance)}
@@ -477,6 +470,37 @@ function CustomerPane({
                         >
                           {bonOver(row)}
                         </p>
+                      )}
+                      {/* Sending the bill and taking the money, side by side under what is owed. */}
+                      {bill === null && !canTake ? null : (
+                        <div className="flex flex-wrap gap-2">
+                          {bill === null ? null : (
+                            <Button
+                              label={tsales('sales.customerList.sendBill')}
+                              variant="secondary"
+                              className="flex-1"
+                              onClick={() =>
+                                window.open(
+                                  whatsAppUrl(bill.number, bill.text),
+                                  '_blank',
+                                  'noopener',
+                                )
+                              }
+                              data-testid={`${pane}.sendBill`}
+                            />
+                          )}
+                          {canTake ? (
+                            <Button
+                              label={tsales('sales.customerList.pay')}
+                              className="flex-1"
+                              onClick={() => {
+                                say(null);
+                                setPaying(owedRows);
+                              }}
+                              data-testid={`${pane}.pay`}
+                            />
+                          ) : null}
+                        </div>
                       )}
                     </Section>
                   )}

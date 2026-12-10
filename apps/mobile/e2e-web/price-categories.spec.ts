@@ -22,10 +22,14 @@ test('an owner adds a price category and removes one, each saved at once', async
   await tap(page, 'sales.categories.add');
   await page.getByTestId('sales.categories.edit.name.field').fill('Teknisi luar');
   await page.getByTestId('sales.categories.edit.bon.field').fill('500000');
+  // With a bon limit comes how long a bon may stay unpaid: 30 days unless changed.
+  await expect(page.getByTestId('sales.categories.edit.days.field')).toHaveValue('30');
+  await page.getByTestId('sales.categories.edit.days.field').fill('14');
   await shoot(page, 'added');
   await tap(page, 'sales.categories.edit.primary');
   await expect(page.getByText('Kategori Teknisi luar disimpan.')).toBeVisible();
   await expect(page.getByTestId('sales.categories')).toContainText('Rp\u00a0500.000');
+  await expect(page.getByTestId('sales.categories')).toContainText('Bon\u00a014\u00a0hari');
   await shoot(page, 'saved');
 
   await tap(page, 'sales.categories.row.c-grosir');

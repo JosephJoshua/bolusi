@@ -89,7 +89,12 @@
     "noBon": "No bon",
     "effectUmum": "Base price",
     "effectOther": "Own price",
-    "bonHint": "Leave empty or 0 if customers may not take bon."
+    "bonHint": "Leave empty or 0 if customers may not take bon.",
+    "bonDays": "Bon term",
+    "bonDaysUnit": "days",
+    "bonDaysHint": "Past this, the bon goes to Perlu dicek and the customer gets no new bon.",
+    "bonDaysInvalid": "Enter 1 to 365 days.",
+    "bonDaysShort": "Bon\u00a0{days}\u00a0days"
   },
   "discard": {
     "title": "Leave without saving?",
@@ -282,7 +287,10 @@
     "owedSale": "Bon {number}",
     "nothingOwed": "Everything is paid.",
     "bonOver": "Over the bon limit of {limit}.",
-    "owedShort": "Unpaid {amount}"
+    "owedShort": "Unpaid {amount}",
+    "due": "Due {date}",
+    "overdue": "Overdue since {date}",
+    "sendBill": "Send bill"
   },
   "receipt": {
     "bon": "Bon",
@@ -342,7 +350,8 @@
     "owed": "Unpaid {amount}",
     "limit": "Bon limit {amount}",
     "raise": "An owner can raise the bon limit on the customer’s page.",
-    "paidNow": "Paid now {amount}"
+    "paidNow": "Paid now {amount}",
+    "overdue": "Bon of {amount} is past due. It must be paid before new bon."
   },
   "history": {
     "short": "History",
@@ -369,6 +378,8 @@
       "title": "Sale {number}",
       "items": "Items",
       "payments": "Payments",
+      "bonPaid": "Bon paid {date} · {method}",
+      "bonLeft": "Bon left",
       "customer": "View customer",
       "open": "View"
     },
@@ -508,5 +519,13 @@
   },
   "everywhere": {
     "sales": "Sales"
+  },
+  "bill": {
+    "greeting": "Hello {name}, here is your bill:",
+    "greetingAt": "Hello {name}, here is your bill at {store}:",
+    "bonLine": "Bon {number}: {amount}, due {date}",
+    "repairLine": "Repair {number}: {amount}",
+    "total": "Total: {amount}",
+    "thanks": "Thank you."
   }
 }

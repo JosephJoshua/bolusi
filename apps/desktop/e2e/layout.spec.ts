@@ -493,6 +493,9 @@ for (const [width, height] of [
       'Melebihi batas bon Rp\u00a0300.000.',
     );
     await check(`pelanggan-over-${size}`);
+    // Each bon says when it falls due, and the bill goes to them on WhatsApp.
+    await expect(page.getByTestId('sales.desk.customers.pane.owed')).toContainText(/jatuh tempo/i);
+    await expect(page.getByTestId('sales.desk.customers.pane.sendBill')).toBeVisible();
     // Everything they owe here, paid at once from their page.
     await page.getByTestId('sales.desk.customers.pane.pay').click();
     await expect(page.getByTestId('money.desk.receive.owed')).toContainText('350.000');
@@ -1087,6 +1090,8 @@ for (const [width, height] of [
       .getByText('Reseller', { exact: true })
       .click();
     await expect(page.getByTestId('sales.desk.categories.edit.remove')).toBeVisible();
+    // With a bon limit, how many days a bon may stay unpaid.
+    await expect(page.getByTestId('sales.desk.categories.edit.days')).toBeVisible();
     await check(`price-category-edit-${size}`);
     await page
       .getByTestId('sales.desk.categories.edit')

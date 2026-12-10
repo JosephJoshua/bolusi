@@ -114,6 +114,7 @@
     "pickTicket": "Pilih servisan untuk melihat detailnya.",
     "waited": "{days} hari belum diambil",
     "pickupWaiting": "{count} HP siap diambil",
+    "unassignedWaiting": "Lihat {count} servisan tanpa teknisi",
     "empty": {
       "active": "Belum ada servisan aktif.",
       "mine": "Belum ada tugas untuk Anda.",
@@ -1250,7 +1251,8 @@
       "typed": "Harga terima {typed}, tagihan {billed}",
       "value": "{amount}/pcs"
     },
-    "transfersLate": "Kiriman terlambat"
+    "transfersLate": "Kiriman terlambat",
+    "bonOverdue": "Bon pelanggan lewat jatuh tempo"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

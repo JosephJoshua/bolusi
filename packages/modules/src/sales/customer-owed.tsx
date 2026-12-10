@@ -10,9 +10,15 @@ import type { NamedBalance } from '../money/kas.js';
 import type { MoneyRuntime } from '../money/runtime.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { PAST_REPAIRS_LIMIT } from '../repair/customer-repairs.js';
-import { moneyRuntimeOf, useRepairRuntime, type RepairRuntime } from '../repair/runtime.js';
+import {
+  moneyRuntimeOf,
+  useRepairRuntime,
+  useStoreDisplayName,
+  type RepairRuntime,
+} from '../repair/runtime.js';
 import { useLiveQuery, type QueryState } from '../screen-kit/index.js';
-import { SALES_DOCUMENT_KIND } from './constants.js';
+import { whatsAppNumber } from '../shared/whatsapp.js';
+import { DAY_MS, SALES_DOCUMENT_KIND } from './constants.js';
 import type { CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
 
@@ -74,24 +80,86 @@ export function useCustomerOwed(
 export interface OwedLine {
   /** "Servisan K7Q-0010" or "Bon S-0042". */
   readonly label: string;
-  /** Since when. */
+  /** Since when; for a bon, when it falls due. */
   readonly detail: string;
+  /** A bon past its due date. */
+  readonly overdue: boolean;
   /** The servisan it opens; null for a sale. */
   readonly ticketId: string | null;
   /** The sale a bon row opens. */
   readonly saleId: string | null;
 }
 
-export function owedLine(debt: NamedBalance): OwedLine {
+/** When a bon taken at `since` falls due, for a customer whose category gives `bonDays`. */
+export function bonDueAt(since: number, bonDays: number): number {
+  return since + bonDays * DAY_MS;
+}
+
+/** One debt as the customer page lists it; a bon says when it falls due, or that it is past it. */
+export function owedLine(debt: NamedBalance, bonDays: number, now: number): OwedLine {
   const repair = debt.documentKind === REPAIR_DOCUMENT_KIND;
+  const since = tsales('sales.customerList.since', { date: formatDate(debt.since) });
+  const due = bonDueAt(debt.since, bonDays);
+  const overdue = !repair && due <= now;
   return {
     label: tsales(repair ? 'sales.customerList.owedRepair' : 'sales.customerList.owedSale', {
       number: keepCodeWhole(debt.documentLabel),
     }),
-    detail: tsales('sales.customerList.since', { date: formatDate(debt.since) }),
+    // A bon says when it falls due rather than since when: that date is what the counter acts on.
+    detail: repair
+      ? since
+      : tsales(overdue ? 'sales.customerList.overdue' : 'sales.customerList.due', {
+          date: formatDate(due),
+        }),
+    overdue,
     ticketId: repair ? debt.documentId : null,
     saleId: repair ? null : debt.documentId,
   };
+}
+
+/**
+ * The bill "Kirim tagihan" sends on WhatsApp: every debt with its amount, bon with its due date,
+ * and the total. Null without a WhatsApp number or anything owed.
+ */
+export function customerBill(
+  customer: { readonly name: string; readonly phone: string | null },
+  debts: readonly NamedBalance[],
+  bonDays: number,
+  storeName: string | null,
+): { readonly number: string; readonly text: string } | null {
+  const number = whatsAppNumber(customer.phone);
+  if (number === null || debts.length === 0) return null;
+  const lines = debts.map((debt) => {
+    const repair = debt.documentKind === REPAIR_DOCUMENT_KIND;
+    const what = tsales(repair ? 'sales.bill.repairLine' : 'sales.bill.bonLine', {
+      number: debt.documentLabel,
+      amount: formatMoney(debt.balance),
+      date: formatDate(bonDueAt(debt.since, bonDays)),
+    });
+    return `- ${what}`;
+  });
+  const text = [
+    storeName === null
+      ? tsales('sales.bill.greeting', { name: customer.name })
+      : tsales('sales.bill.greetingAt', { name: customer.name, store: storeName }),
+    ...lines,
+    tsales('sales.bill.total', { amount: formatMoney(owedTotal(debts)) }),
+    tsales('sales.bill.thanks'),
+  ].join('\n');
+  return { number, text };
+}
+
+/** "Kirim tagihan" on a customer page: the bill to send, null when there is none to send. */
+export function useCustomerBill(
+  customer: {
+    readonly name: string;
+    readonly phone: string | null;
+    readonly bonDays: number;
+  } | null,
+  debts: readonly NamedBalance[],
+): { readonly number: string; readonly text: string } | null {
+  const storeName = useStoreDisplayName();
+  return customer === null ? null : customerBill(customer, debts, customer.bonDays, storeName);
 }
 
 /** Their bon over its limit, in words; null when within it. */

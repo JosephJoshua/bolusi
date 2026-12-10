@@ -42,6 +42,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
   // Kas lists what each customer still owes and takes it back.
   bonOverLimit: { place: 'kas' },
+  bonOverdue: { place: 'kas' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },
   refused: { place: 'syncStatus' },
