@@ -220,6 +220,8 @@ interface EntryPayload {
   readonly receipt?: object | null;
   readonly firstCounted?: number | null;
   readonly checkedCount?: string | null;
+  /** When the count an adjustment settles was made (v3). */
+  readonly countedAt?: number;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -264,14 +266,28 @@ async function entryDrawer(
   if (kind !== 'cash_adjusted') return null;
   // v2 names its drawer. A v1 adjustment's is its count's, so it folds right only after the count.
   if (payload.drawer !== undefined) return payload.drawer;
-  if (payload.countId === null || payload.countId === undefined) return CASH_ACCOUNT;
-  const count = await db
+  return (await settledCount(db, op, payload))?.drawer ?? CASH_ACCOUNT;
+}
+
+/** The count an adjustment settles, as this store recorded it, or undefined if it names none. */
+async function settledCount(db: Db, op: ProjectionOperation, payload: EntryPayload) {
+  if (payload.countId === null || payload.countId === undefined) return undefined;
+  return db
     .selectFrom('moneyEntries')
     .select('drawer')
     .where('id', '=', payload.countId)
     .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', 'cash_counted')
     .executeTakeFirst();
-  return count?.drawer ?? CASH_ACCOUNT;
+}
+
+/**
+ * When a record's lines stand in the book: a cash short or over (v3) on the day of the count it
+ * settles, however much later the owner settles it (Joseph 2026-12-10); every other record when
+ * it was made.
+ */
+function linesAt(op: ProjectionOperation, payload: EntryPayload): number {
+  return payload.countedAt ?? op.timestamp;
 }
 
 // ── appliers ───────────────────────────────────────────────────────────────────────────────────
@@ -332,6 +348,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
     postingsFor({ kind, amount, account, subKind, drawer }),
     document,
     op.entityId,
+    linesAt(op, payload),
   );
 };
 

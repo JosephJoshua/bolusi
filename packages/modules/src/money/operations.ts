@@ -214,8 +214,14 @@ const cashAdjustedV1Fields = {
 /** v1 named only the count; its drawer was read from the count when folded. */
 export const cashAdjustedPayloadV1 = z.object(cashAdjustedV1Fields).strict();
 /** v2 names the drawer it corrects, so it folds the same whether or not its count is here yet. */
+const cashAdjustedV2Fields = { ...cashAdjustedV1Fields, drawer: zAccountRef };
+export const cashAdjustedPayloadV2 = z.object(cashAdjustedV2Fields).strict();
+/**
+ * v3 names when its count was made: the short or over is booked on the count's day, however much
+ * later it is settled (Joseph 2026-12-10), the same whether or not the count is here yet.
+ */
 export const cashAdjustedPayload = z
-  .object({ ...cashAdjustedV1Fields, drawer: zAccountRef })
+  .object({ ...cashAdjustedV2Fields, countedAt: z.number().int().positive() })
   .strict();
 
 /** Where a payout is paid from: the drawer, a bank account, or the owner's own money. */
@@ -535,9 +541,10 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashAdjusted]: {
       ...entry,
-      schemaVersion: 2,
+      schemaVersion: 3,
+      minPushVersion: 3,
       payload: cashAdjustedPayload,
-      payloadByVersion: { 1: cashAdjustedPayloadV1 },
+      payloadByVersion: { 1: cashAdjustedPayloadV1, 2: cashAdjustedPayloadV2 },
       reversal: 'Reversed by an opposite money.cash_adjusted.',
       rule: rules.cashAdjustedRule,
       permission: MONEY_PERMISSION.adjustCash,

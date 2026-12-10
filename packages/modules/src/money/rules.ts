@@ -1523,10 +1523,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       amount,
       countId,
       drawer: named,
+      countedAt,
     } = payloadOf<{
       amount: number;
       countId: string | null;
       drawer?: string;
+      countedAt?: number;
     }>(op);
     await requireFreshEntry(db, op);
     if (countId === null) {
@@ -1561,8 +1563,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     // A later count found this difference again, since it was still in the book: only the latest
     // count is settled, or the drawer would be corrected twice.
     const drawer = count.drawer ?? CASH_ACCOUNT;
-    // The drawer it names (v2) is the one counted: the fold books it there without the count.
-    if (named !== undefined && named !== drawer) {
+    // The drawer it names (v2) is the one counted, and the time it names (v3) the count's: the fold
+    // books it there and then without the count.
+    if (
+      (named !== undefined && named !== drawer) ||
+      (countedAt !== undefined && countedAt !== Number(count.createdAt))
+    ) {
       throw refuse('countNotFound', {
         code: 'ENTITY_NOT_FOUND',
         details: { entityType: MONEY_ENTRY_ENTITY, entityId: countId },
