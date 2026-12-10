@@ -74,6 +74,7 @@ export const INVENTORY_TABLE = {
   opnameCounts: 'inventory_opname_counts',
   minimums: 'inventory_minimums',
   markups: 'inventory_markups',
+  markupHistory: 'inventory_markup_history',
   transferPrices: 'inventory_transfer_prices',
   transferTracking: 'inventory_transfer_tracking',
   stockRequests: 'inventory_stock_requests',
