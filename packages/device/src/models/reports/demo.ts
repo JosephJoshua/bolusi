@@ -117,6 +117,61 @@ function profitTables(scale: number): ReportTable[] {
   ];
 }
 
+function balanceTables(share: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * share) / 1000) * 1000;
+  const section = (
+    id: 'assets' | 'debts',
+    total: 'assetsTotal' | 'debtsTotal',
+    lines: readonly (readonly [ReportTerm, number, number])[],
+  ): ReportTable => {
+    const rows = lines.map(([term, now, before]) => row(term, '', [r(now)], [r(before)], term));
+    const sum = (pick: 'values' | 'before') =>
+      rows.reduce((all, one) => all + (one[pick][0] ?? 0), 0);
+    return {
+      id,
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], total),
+      snapshot: true,
+    };
+  };
+  const assets = section('assets', 'assetsTotal', [
+    ['asset.money', 18_450_000, 16_200_000],
+    ['asset.receivable', 3_600_000, 2_950_000],
+    ['asset.advances', 1_250_000, 1_500_000],
+    ['asset.stock', 96_400_000, 91_800_000],
+  ]);
+  const debts = section('debts', 'debtsTotal', [
+    ['debt.suppliers', 17_130_000, 15_600_000],
+    ['debt.deposits', 2_150_000, 1_900_000],
+  ]);
+  const owner = (pick: 'values' | 'before') =>
+    (assets.total![pick][0] ?? 0) - (debts.total![pick][0] ?? 0);
+  return [
+    assets,
+    debts,
+    {
+      id: 'equity',
+      columns: assets.columns,
+      rows: [
+        row('assetsTotal', '', assets.total!.values, assets.total!.before, 'assetsTotal'),
+        row(
+          'debtsTotal',
+          '',
+          [-(debts.total!.values[0] ?? 0)],
+          [-(debts.total!.before[0] ?? 0)],
+          'debtsTotal',
+        ),
+      ],
+      total: row('', 'Total', [owner('values')], [owner('before')], 'equity.owner'),
+      snapshot: true,
+    },
+  ];
+}
+
 function moneyTables(scale: number): ReportTable[] {
   const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
   const methods = [
@@ -468,15 +523,17 @@ export function demoReport(
         ? [storesTable(stores, days / 30)]
         : report === 'profit'
           ? profitTables(scale)
-          : report === 'sales'
-            ? salesTables(scale)
-            : report === 'repairs'
-              ? repairTables(scale)
-              : report === 'staff'
-                ? staffTables(scale)
-                : report === 'stock'
-                  ? stockTables(stores, scale)
-                  : moneyTables(scale),
+          : report === 'balance'
+            ? balanceTables(stores.length / STORES.length)
+            : report === 'sales'
+              ? salesTables(scale)
+              : report === 'repairs'
+                ? repairTables(scale)
+                : report === 'staff'
+                  ? staffTables(scale)
+                  : report === 'stock'
+                    ? stockTables(stores, scale)
+                    : moneyTables(scale),
   };
 }
 

@@ -425,6 +425,9 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
     await check(`reports-profit-records-${size}`);
     await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await page.getByTestId('desktop.reports.table.equity').waitFor();
+    await check(`reports-balance-${size}`);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
