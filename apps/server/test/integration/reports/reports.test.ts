@@ -8,6 +8,7 @@ import {
   asPerson,
   makeIdentityHarness,
   provision,
+  roleIdOf,
   seedDevice,
   seedUser,
   type IdentityHarness,
@@ -242,6 +243,43 @@ test('Perbandingan toko sets each store beside the period before; a Manajer sees
     storeId: storeB,
   });
   expect(other.status).toBe(403);
+});
+
+test('Perbandingan toko totals no margin when a store’s profit is hidden, as with income and profit', async () => {
+  const { p, storeA, storeB, line, payment, report } = await setup();
+  await line(storeA, 'service_revenue', NOV15, 0, 1_000_000);
+  await line(storeA, 'cash', NOV15, 1_000_000);
+  await payment(storeA, NOV15, 1_000_000);
+  await line(storeB, 'service_revenue', NOV15, 0, 300_000);
+  await line(storeB, 'expense', NOV15, 100_000);
+  await line(storeB, 'cash', NOV15, 200_000);
+  await payment(storeB, NOV15, 300_000);
+  // Owner of Sorong Kota, Manajer at Sentani: what parts cost is read at Sorong Kota only.
+  const both = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'B',
+    storeIds: [storeA, storeB],
+    roleKeys: ['manager'],
+  });
+  await h.idb.db
+    .insertInto('userRoles')
+    .values({
+      tenantId: p.tenantId,
+      userId: both,
+      roleId: await roleIdOf(h, p.tenantId, 'store_owner'),
+      storeId: storeA,
+    })
+    .execute();
+  const res = await report(both, { report: 'stores', from: '2026-11-01', to: '2026-11-30' });
+  expect(res.status).toBe(200);
+  const [table] = res.body.tables;
+  const at = (id: string) => table!.columns.findIndex((column) => column.id === id) - 1;
+  const sentani = table!.rows.find((row) => row.label === 'Sentani')!;
+  expect(sentani.values[at('margin')]).toBeNull();
+  expect(table!.total!.values[at('income')]).toBeNull();
+  expect(table!.total!.values[at('profit')]).toBeNull();
+  expect(table!.total!.values[at('margin')]).toBeNull();
+  expect(table!.total!.values[at('payments')]).toBe(1_300_000);
 });
 
 test('Uang splits payments by method, ages what customers and stores still owe', async () => {
@@ -874,6 +912,47 @@ test('a figure opens the records it counts, newest first, as the person may read
   ).toBe(403);
 });
 
+test('Neraca counts a store paying a Gudang ahead of its goods as Harta', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const gudang = uuidv7(OCT15 + 7);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: gudang,
+      tenantId: p.tenantId,
+      name: 'Gudang Jayapura',
+      kind: 'warehouse_only',
+      createdAt: String(OCT15),
+    })
+    .execute();
+  // Paid 70.000 before any Kiriman came: the Gudang owes the store goods, not the other way round.
+  await h.idb.db
+    .insertInto('purchasingGudangPayments')
+    .values({
+      id: uuidv7(NOV15 + 9),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      gudangId: gudang,
+      amount: '70000',
+      source: 'owner',
+      createdBy: p.ownerUserId,
+      createdAt: String(NOV15),
+      voidedAt: null,
+      voidedBy: null,
+    })
+    .execute();
+  const owner = await report(p.ownerUserId, {
+    report: 'balance',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [assets, debts] = owner.body.tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.gudang')?.values[0]).toBe(70_000);
+  expect(debts!.rows.find((row) => row.term === 'debt.gudang')?.values[0] ?? 0).toBe(0);
+});
+
 test('Neraca holds money, what customers owe, kasbon and stock against bills and DP', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, manager, line, report } = await setup();
@@ -926,4 +1005,56 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   // Worth needs the buy prices: a Manajer reads no Neraca.
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables).toStrictEqual([]);
+});
+
+test('Arus kas starts from the money there was, puts each record to its flow, and ends with what was left', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  let n = 0;
+  /** One Kas record: `amount` into `to`, out of `from`. */
+  const entry = async (at: number, to: string, from: string, amount: number) => {
+    const entryId = uuidv7(at + 500 + (n += 1));
+    for (const [account, debit, credit] of [
+      [to, amount, 0],
+      [from, 0, amount],
+    ] as const) {
+      await h.idb.db
+        .insertInto('moneyLines')
+        .values({
+          id: uuidv7(at + 900 + (n += 1)),
+          tenantId: p.tenantId,
+          storeId: storeA,
+          entryId,
+          account,
+          at: String(at),
+          debit: String(debit),
+          credit: String(credit),
+          documentId: null,
+          documentKind: null,
+        })
+        .execute();
+    }
+  };
+  await entry(OCT15, 'cash', 'receivable', 300_000);
+  await entry(NOV15, 'cash', 'receivable', 200_000);
+  await entry(NOV15, 'staff_advances', 'cash', 50_000);
+  await entry(NOV15, 'expense', 'cash', 80_000);
+  // Cash put in the bank is no flow.
+  await entry(NOV15, 'account:b', 'cash', 100_000);
+
+  const owner = await report(p.ownerUserId, {
+    report: 'cashflow',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  expect(owner.status).toBe(200);
+  const [flows] = owner.body.tables;
+  expect(flows!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['flow.opening', 300_000, 0],
+    ['flow.customers', 200_000, 300_000],
+    ['flow.costs', -80_000, 0],
+    ['flow.advances', -50_000, 0],
+  ]);
+  expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [370_000] });
 });

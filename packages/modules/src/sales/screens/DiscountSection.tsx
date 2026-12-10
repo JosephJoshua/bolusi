@@ -78,7 +78,6 @@ export function DiscountSection({
               discount.clear();
               onClose();
             }}
-            edge="end"
             testID={`${testID}.remove`}
           />
         )
@@ -147,7 +146,7 @@ export function DiscountRows({
 }
 
 const styles = StyleSheet.create({
-  open: { marginTop: space.sm },
+  open: { marginTop: space.sm, alignItems: 'flex-start' },
   rows: {
     paddingVertical: space.md,
     gap: space.sm,

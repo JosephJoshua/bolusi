@@ -1509,6 +1509,7 @@ export interface SalesSaleLines {
 }
 
 export interface SalesSales {
+  bon: Generated<Int8>;
   categoryId: string;
   customerId: string | null;
   discount: Generated<Int8>;

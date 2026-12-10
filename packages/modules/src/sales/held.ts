@@ -4,10 +4,16 @@ import { formatTime } from '@bolusi/i18n';
 import { cartPieces, type CartDraft } from './cart-draft.js';
 import { tsales } from './i18n.js';
 
-/** "3 barang · Tempered glass, Softcase" */
-export function heldSummary(cart: CartDraft): string {
+/**
+ * A held cart's two lines: the customer, then what is in it ("3 barang · Tempered glass, Softcase");
+ * an anonymous cart leads with its items instead, since "Umum, tanpa nama" tells one from none.
+ */
+export function heldLines(cart: CartDraft): { readonly title: string; readonly detail: string } {
   const names = cart.lines.map((line) => line.name).join(', ');
-  return tsales('sales.held.summary', { pieces: cartPieces(cart), names });
+  const pieces = cartPieces(cart);
+  return cart.customer === null
+    ? { title: names, detail: tsales('sales.sell.cartSummary', { pieces }) }
+    : { title: cart.customer.name, detail: tsales('sales.held.summary', { pieces, names }) };
 }
 
 /** "Ditahan 14.05" */

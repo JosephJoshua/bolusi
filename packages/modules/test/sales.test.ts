@@ -155,6 +155,7 @@ describe("a customer's category", () => {
       categoryId: h.tenantId,
       ownBonLimit: null,
       bonLimit: 0,
+      bonOwed: 0,
     });
 
     await h.sales('setCustomerCategory', { customerId, categoryId: reseller }, h.managerId);

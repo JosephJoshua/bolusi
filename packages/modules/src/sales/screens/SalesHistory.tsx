@@ -228,6 +228,13 @@ function SaleDetailStep({
                   testID={`${testID}.change`}
                 />
               ) : null}
+              {sale.bon > 0 ? (
+                <AmountRow
+                  label={tsales('sales.receipt.bon')}
+                  value={sale.bon}
+                  testID={`${testID}.bon`}
+                />
+              ) : null}
             </Rows>
           </Section>
         </>

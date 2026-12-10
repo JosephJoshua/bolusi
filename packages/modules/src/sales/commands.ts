@@ -214,6 +214,8 @@ export const recordSaleInput = z
      * more than the total (paid twice).
      */
     payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
+    /** Left owing on bon by the named customer; the payments cover the rest. */
+    bon: z.number().int().min(0).default(0),
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -353,9 +355,10 @@ export async function recordSaleHandler(
     // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
     if (given > 0) throw invalid('payments', 'already paid in full');
     if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
-  } else if (before + given !== total) {
-    throw invalid('payments', `expected ${String(total - before)}`);
+  } else if (before + given + input.bon !== total) {
+    throw invalid('payments', `expected ${String(total - before - input.bon)}`);
   }
+  if (input.bon > 0 && input.customerId === null) throw invalid('bon', 'needs a customer');
 
   const saleNumber =
     checkout?.saleNumber ??
@@ -374,6 +377,7 @@ export async function recordSaleHandler(
         lines,
         discount: input.discount,
         total,
+        bon: input.bon,
       }),
       ...lines.map((line) =>
         ctx.op({

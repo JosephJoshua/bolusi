@@ -92,8 +92,11 @@ export interface RepairHarness {
   readonly checkRule: (
     op: SignedOperation,
     withinLimit?: (userId: string, permissionId: string, amount: number) => Promise<boolean>,
-    /** Who holds what instead, and the server's clock (none: judged as a device does). */
-    extra?: Partial<Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt' | 'bySystem'>>,
+    /** Who holds what instead, the server's clock (none: judged as a device does), and what kind
+     *  of store each is (none: the device knows no other store). */
+    extra?: Partial<
+      Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind'>
+    >,
   ) => Promise<void>;
   readonly tenantId: string;
   readonly storeId: string;
