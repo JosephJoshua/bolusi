@@ -730,6 +730,7 @@ describe('what an arrival cost', () => {
     expect(await serverStockCost(b.db, scope, arrived.entityId)).toEqual({
       itemId: lcd,
       unitCost: 120_000,
+      totalCost: null,
     });
     const system = {
       ...arrived,

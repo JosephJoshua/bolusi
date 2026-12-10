@@ -66,6 +66,7 @@
     "numberUsed": "Nomor ini sudah digunakan.",
     "notReceived": "Harga beli hanya untuk barang yang sudah diterima.",
     "costNotYours": "Anda tidak dapat mengubah harga beli ini.",
+    "costNotPieces": "Harga per barang tidak sesuai dengan total harganya.",
     "costAtAverage": "Barang yang kembali masuk dengan harga beli rata-rata.",
     "moreThanInRusak": "Jumlah melebihi isi Rusak.",
     "moreThanInStock": "Jumlah melebihi stok.",

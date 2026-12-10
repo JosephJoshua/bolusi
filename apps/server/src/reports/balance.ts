@@ -78,10 +78,7 @@ export async function standingAt(
   const at = Math.min(period.beforeMs, scope.nowMs);
   const ledger = await ledgerAt(db, ids, at);
   const customers = await receivablesAt(db, ids, at);
-  const stock = (await heldParts(db, ids, at)).reduce(
-    (sum, part) => sum + (part.average === null ? 0 : part.stock * part.average),
-    0,
-  );
+  const stock = (await heldParts(db, ids, at)).reduce((sum, part) => sum + (part.worth ?? 0), 0);
   const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
   // Worn down to the end of the last day shown, as Laba rugi counts it, so the two agree all day.
   const worn = (await equipmentOf(db, ids, at)).reduce(

@@ -273,7 +273,10 @@ export const TRANSFER_STOCK_SOURCES: Readonly<
 > = {
   transfer_arrival: {
     check: (input) => arrivalLine(input),
-    systemCost: arrivalCost,
+    async systemCost(input) {
+      const unitCost = await arrivalCost(input);
+      return unitCost === null ? null : { unitCost, totalCost: null };
+    },
     async voidedBy({ db, tenantId, storeId, sourceId }) {
       const arrival = await (db as Db)
         .selectFrom('inventoryTransferArrivals')

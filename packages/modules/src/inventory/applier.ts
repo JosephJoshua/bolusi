@@ -136,13 +136,14 @@ export const inventoryCostsTable: ProjectionTableManifest = {
     store_id: 'text',
     item_id: 'text',
     unit_cost: 'integer',
+    total_cost: 'integer',
     user_id: 'text',
     at: 'integer',
   },
   primaryKey: ['movement_id'],
   entityType: INVENTORY_COST_ENTITY,
   entityIdColumn: 'movement_id',
-  projectionVersion: 1,
+  projectionVersion: 2,
 };
 
 export const inventoryMinimumsTable: ProjectionTableManifest = {
@@ -506,7 +507,7 @@ export const receiptReversedApplier: Applier = async (db, op) => {
 };
 
 export const stockCostedApplier: Applier = async (db, op) => {
-  const payload = payloadOf<{ itemId: string; unitCost: number }>(op);
+  const payload = payloadOf<{ itemId: string; unitCost: number; totalCost?: number | null }>(op);
   // The latest price stands: the fold runs a movement's prices in order, so a fix replaces a typo.
   await db
     .deleteFrom('inventoryCosts')
@@ -521,6 +522,7 @@ export const stockCostedApplier: Applier = async (db, op) => {
       storeId: op.storeId ?? '',
       itemId: payload.itemId,
       unitCost: payload.unitCost,
+      totalCost: payload.totalCost ?? null,
       userId: op.userId,
       at: op.timestamp,
     })

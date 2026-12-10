@@ -654,7 +654,10 @@ Agreed with the owner on 2026-10-28; first part built 2026-10-31.
   (a new item with shelf stock, a correction) gets "Modal awal" from an
   owner (whoever reads costs) on the part, phone or PC, while the part has no
   buy price in the store; it is set on the first count that found stock and
-  starts the average (2026-12-08).
+  starts the average (2026-12-08). Costs are kept to the rupiah (2026-12-10):
+  a delivery carries its exact share of the bill, the stock's worth is kept
+  exactly, parts leave at the average and the last ones out take what is left,
+  so parts used add up to what the bill charged.
 - **Voiding a delivery (2026-12-08):** an owner ("Batalkan penerimaan barang",
   owners only) can void a delivery or Kiriman arrival recorded by mistake, with
   a reason, phone or PC: "Batalkan penerimaan terakhir" under "Lainnya" on the

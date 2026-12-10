@@ -74,6 +74,11 @@ export interface InventoryCostsTable {
   itemId: string;
   /** Whole rupiah per piece. */
   unitCost: number;
+  /**
+   * What all its pieces cost, exactly, when that is not a whole rupiah a piece (a bill's ongkir
+   * spread over them); null reads as `unitCost` times the pieces.
+   */
+  totalCost: number | null;
   /** Who typed this price, and when. */
   userId: string;
   at: number;
