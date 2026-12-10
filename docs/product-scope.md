@@ -1130,7 +1130,9 @@ checked by the server, and the whole sale works offline.
   or chat screenshot. The model only copies lines, quantities and colours; the
   device matches them with Bolusi's search and learns each buyer's words. The cart is
   filled for review and nothing is sold until Bayar. It uses the "Baca kertas dengan
-  AI" switch.
+  AI" switch. Only lines a person matched or changed are learned (this buyer's own
+  words win over others'); pasted text is not kept on the server, a screenshot's
+  reading is kept like any paper photo.
 - **Olsera import** (Joseph 2026-12-09): an owner with item and count rights picks
   Olsera's product export (.xlsx) in Barang on the PC or phone and sees a preview
   before anything saves. Stock lands in the device's store. Harga Beli is the opening

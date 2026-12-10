@@ -19,6 +19,7 @@ import {
 } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalsModule, moneyModule, payModule, salesModule } from '@bolusi/modules';
+import type { OrderReader } from '@bolusi/modules/sales';
 import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
 import { SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
@@ -78,6 +79,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
+  /** The server reading a buyer's order for the cart, as this user; absent, none is read. */
+  readonly readOrder?: OrderReader | undefined;
   /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
   readonly ownPay?: ((at: number) => Promise<OwnPayResult>) | undefined;
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
@@ -168,7 +171,10 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),
-    sales: bindModulePort(salesModule, deps.runtime, deps.identity),
+    sales: {
+      ...bindModulePort(salesModule, deps.runtime, deps.identity),
+      ...(deps.readOrder === undefined ? {} : { readOrder: deps.readOrder }),
+    },
     conflicts: bindModulePort(platformModule, deps.runtime, deps.identity),
     searchWords: {
       ...bindModulePort(searchWordsOperations, deps.runtime, deps.identity),

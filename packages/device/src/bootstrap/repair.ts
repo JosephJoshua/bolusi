@@ -8,6 +8,7 @@
 import { askingDecision, type CommandIdentity, type DecisionAbout } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
+import type { OrderReader } from '@bolusi/modules/sales';
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
   REPAIR_DOCUMENT_KIND,
@@ -108,6 +109,8 @@ export function createSessionRepairRuntime(deps: {
     ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
   /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
+  /** The server's order reader for a user (`ai-transport.ts`); absent ⇒ no order is read. */
+  readonly readOrder?: ((userId: string) => OrderReader) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
   /** The system file picker for an Excel workbook (the Olsera import); absent ⇒ PC file input. */
@@ -190,6 +193,7 @@ export function createSessionRepairRuntime(deps: {
     // approval PIN, which the prompt this runtime's commands use asks for.
     qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
+    readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,

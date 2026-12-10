@@ -25,6 +25,8 @@ export const SALES_RETURN_ENTITY = 'sales_return' as const;
 export const SALES_WARRANTY_CLAIM_ENTITY = 'sales_warranty_claim' as const;
 /** How long one item category's warranty lasts. Id = the category (inventory_categories) id. */
 export const SALES_WARRANTY_ENTITY = 'sales_warranty' as const;
+/** A buyer's words for an item, learned from an order read by AI. Id = the op's own. */
+export const SALES_ORDER_WORD_ENTITY = 'sales_order_word' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
@@ -55,6 +57,7 @@ export const SALES_TABLE = {
   returnLines: 'sales_return_lines',
   warranties: 'sales_warranties',
   warrantyClaims: 'sales_warranty_claims',
+  orderWords: 'sales_order_words',
 } as const;
 
 export const SALES_OP = {
@@ -94,6 +97,11 @@ export const SALES_OP = {
    * new piece leaves stock, the faulty one goes to Rusak, and no money moves.
    */
   warrantyClaimed: 'sales.warranty_claimed',
+  /**
+   * "Isi dari pesan": the item a person matched to words a buyer wrote, so the next order with
+   * those words finds it.
+   */
+  orderWordLearned: 'sales.order_word_learned',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -137,6 +145,8 @@ export const SALES_APPROVAL_KIND = {
 export const RETURN_DAYS = 7;
 /** The longest warranty a category may carry: two years. */
 export const MAX_WARRANTY_DAYS = 730;
+/** The longest buyer's words learned for an item. */
+export const MAX_ORDER_WORDS = 200;
 
 /** Umum plus at most this many: "2 to 3 categories" with room for one more. */
 export const MAX_PRICE_CATEGORIES = 5;

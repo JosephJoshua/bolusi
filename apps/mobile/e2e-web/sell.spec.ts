@@ -568,3 +568,52 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   await tap(page, 'sales.history.byNumber');
   await expect(page.getByTestId('sales.history.sale.claims').first()).toBeVisible();
 });
+
+test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills the cart from it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.orderOpen');
+  const read = page.getByTestId('sales.sell.order.read').first();
+  await expect(read).toBeDisabled();
+  await fill(
+    page,
+    'sales.sell.order.text',
+    'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
+  );
+  await shoot(page, 'order-pasted');
+  await read.click();
+  const lines = page.getByTestId(/^sales\.sell\.order\.line\.[^.]+$/);
+  await expect(lines).toHaveCount(4);
+  await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Biru');
+  await shoot(page, 'order-read');
+  await lines.nth(3).scrollIntoViewIfNeeded();
+  await expect(lines.nth(3).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
+  await shoot(page, 'order-read-end');
+
+  // The case line goes in as another colour: picked from the stock list searched by its words.
+  await lines
+    .nth(1)
+    .getByTestId(/\.change$/)
+    .click();
+  await expect(page.getByTestId('sales.sell.order.pick').first()).toBeVisible();
+  await shoot(page, 'order-pick');
+  await page
+    .getByTestId(/^sales\.sell\.order\.pick\.item\./)
+    .filter({ hasText: 'Hitam' })
+    .first()
+    .click();
+  await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Hitam');
+
+  await tap(page, 'sales.sell.order.primary');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toContainText('barang');
+  await shoot(page, 'order-filled');
+
+  // The words matched by hand are learned: the same order again finds that case at once.
+  await tap(page, 'sales.sell.orderOpen');
+  await fill(page, 'sales.sell.order.text', 'softcase ip 13 biru 3');
+  await tap(page, 'sales.sell.order.read');
+  await expect(lines.nth(1).getByTestId(/\.learned$/)).toBeVisible();
+});

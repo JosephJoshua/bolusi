@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { CountSheetReading, NotaReading, ReceiptReading } from '@bolusi/schemas';
+import type { CountSheetReading, NotaReading, OrderReading, ReceiptReading } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { AiBudgetError } from '../../../src/ai/budget.js';
@@ -273,4 +273,49 @@ test('a receipt is read with the categories offered, and a category not offered 
   // Without the categories the request does not fit; the counter, without the switch, may not.
   expect((await read(device.token, manager, other, 'receipt')).status).toBe(422);
   expect((await read(device.token, cashier, other, 'receipt', { categories })).status).toBe(403);
+});
+
+test('a buyer’s order is read from pasted text each time, and from a screenshot once', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  const order: OrderReading = {
+    lines: [
+      { said: 'tg a14', qty: 2, colour: null },
+      { said: 'case ip13', qty: 1, colour: 'hitam' },
+    ],
+  };
+  answer = () => Promise.resolve(order as never);
+  const pasted = async (userId: string, text: unknown) => {
+    const res = await h.app.request('http://srv.test/v1/ai/read/order', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ text }),
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+
+  const res = await pasted(manager, 'kak tg a14 2 pcs, case ip13 hitam 1');
+  expect(res).toStrictEqual({ status: 200, body: { reading: order } });
+  expect(calls[0]!.feature).toBe('scan');
+  expect(JSON.stringify(calls[0]!.request.messages)).toContain('case ip13 hitam 1');
+  await pasted(manager, 'kak tg a14 2 pcs, case ip13 hitam 1');
+  expect(calls).toHaveLength(2);
+  expect(await h.idb.db.selectFrom('aiReads').selectAll().execute()).toHaveLength(0);
+
+  const mediaId = await photo(p.tenantId, storeA, device.deviceId, manager);
+  const shot = await read(device.token, manager, mediaId, 'order');
+  expect(shot.body).toStrictEqual({ reading: order });
+  expect(await read(device.token, manager, mediaId, 'order')).toStrictEqual(shot);
+  expect(calls).toHaveLength(3);
+
+  // Neither, both, or someone without the switch: refused before any model is asked.
+  expect((await pasted(manager, '')).status).toBe(422);
+  expect((await read(device.token, manager, mediaId, 'order', { text: 'tg a14' })).status).toBe(
+    422,
+  );
+  expect((await pasted(cashier, 'tg a14')).status).toBe(403);
+  expect(calls).toHaveLength(3);
 });

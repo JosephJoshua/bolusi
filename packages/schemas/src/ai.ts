@@ -226,6 +226,46 @@ export type ReceiptReading = z.infer<typeof ReceiptReading>;
 export const ReadReceiptRes = z.object({ reading: ReceiptReading });
 export type ReadReceiptRes = z.infer<typeof ReadReceiptRes>;
 
+// ============ POST /v1/ai/read/order ============
+/** The most lines one buyer's message is read into. */
+export const ORDER_READ_MAX_LINES = 40;
+
+/**
+ * A buyer's order to fill the cart from ("Isi dari pesan"): the WhatsApp message pasted as text,
+ * or a screenshot of the chat already uploaded from this store. Exactly one of the two.
+ */
+export const ReadOrderReq = z
+  .object({
+    text: z.string().trim().min(1).max(4000).optional(),
+    mediaId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((req) => (req.text === undefined) !== (req.mediaId === undefined), {
+    message: 'send the text or a screenshot',
+  });
+export type ReadOrderReq = z.infer<typeof ReadOrderReq>;
+
+/** One thing the buyer asked for, in the buyer's own words. */
+export const OrderLineReading = z
+  .object({
+    /** The item as written ("tg a14", "case ip 13"), without the quantity or the colour. */
+    said: z.string().trim().min(1).max(200),
+    qty: z.number().int().min(1).max(999),
+    /** The colour or variant asked for ("hitam", "clear"), or null. */
+    colour: z.string().trim().max(40).nullable(),
+  })
+  .strict();
+export type OrderLineReading = z.infer<typeof OrderLineReading>;
+
+/** What a buyer's message orders, as the model copied it. Nothing is priced or matched here. */
+export const OrderReading = z
+  .object({ lines: z.array(OrderLineReading).max(ORDER_READ_MAX_LINES) })
+  .strict();
+export type OrderReading = z.infer<typeof OrderReading>;
+
+export const ReadOrderRes = z.object({ reading: OrderReading });
+export type ReadOrderRes = z.infer<typeof ReadOrderRes>;
+
 // ============ POST /v1/ai/measure ============
 /**
  * The business catalog the assistant and saved charts ask (docs/ai.md): a named measure over a
