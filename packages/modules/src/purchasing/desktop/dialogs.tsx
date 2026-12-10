@@ -462,7 +462,7 @@ export function SupplierDialog({
         title={archiveCopy.title}
         message={archiveCopy.message}
         confirmLabel={tp('purchasing.supplier.archive')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

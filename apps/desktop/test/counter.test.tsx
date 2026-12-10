@@ -348,7 +348,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.warrantyClaim'));
     const ask = await screen.findByTestId('desktop.claimReplacesIntake');
     expect(ask.textContent).toContain('Data yang belum disimpan akan dihapus.');
-    fireEvent.click(within(ask).getByRole('button', { name: 'Batal' }));
+    fireEvent.click(within(ask).getByRole('button', { name: 'Kembali' }));
     await waitFor(() => expect(screen.queryByTestId('desktop.claimReplacesIntake')).toBeNull());
     expect(screen.queryByTestId('repair.desk.intake')).toBeNull();
     // The intake that waits is untouched.

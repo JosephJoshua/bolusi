@@ -117,7 +117,9 @@ test('the counter takes back an approved cash-out it no longer needs', async ({ 
   await tap(page, `money.kas.cashOut.${APPROVED}.withdraw`);
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
   await expect(confirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
-  await expect(confirm).toContainText('Uang tidak jadi diambil dan persetujuan pemilik batal.');
+  await expect(confirm).toContainText(
+    'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
+  );
   await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-approved-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');

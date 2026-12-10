@@ -441,6 +441,9 @@ export const GLOSSARY_BANS = [
   { word: /\b(dipakai|memakai)\b/i, use: 'digunakan / menggunakan' },
   { word: /\bbisa\b/i, use: 'dapat' },
   { word: /\bpunya\b/i, use: 'memiliki' },
+  // "Batal" beside "Batalkan …" (which takes a record back) reads alike. Leaving a task or a
+  // question says "Kembali" (core.action.back), closing a view "Tutup" (design guide §2).
+  { word: /^Batal$/, use: 'Kembali (leave a task or question) or Tutup (close a view)' },
 ];
 
 /**

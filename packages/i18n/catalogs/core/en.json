@@ -1,7 +1,6 @@
 {
   "action": {
     "save": "Save",
-    "cancel": "Cancel",
     "retry": "Try again",
     "delete": "Delete",
     "confirm": "Yes, continue",

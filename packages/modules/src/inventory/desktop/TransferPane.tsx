@@ -436,7 +436,7 @@ export function TransferPane({
             title={ti('inventory.transfer.cancel.title')}
             message={ti('inventory.transfer.cancel.message')}
             confirmLabel={ti('inventory.transfer.action.cancel')}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             closeLabel={t('core.action.close')}
             destructive
             onConfirm={() => cancel(row)}

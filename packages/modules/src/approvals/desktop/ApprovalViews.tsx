@@ -233,7 +233,7 @@ export function ApprovalDialog({
         title={withdrawCopy.title}
         message={withdrawCopy.message}
         confirmLabel={withdrawCopy.confirm}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

@@ -1569,7 +1569,7 @@ test('an owner reopens a cancelled servisan still in the store (Buka lagi), afte
   await tap(page, 'repair.ticket.action.reopenCancelled');
   // A confirm over the page that names the bill it removes and where the servisan goes back to.
   await expect(page.getByTestId('repair.ticket.reopenCancelled.message')).toContainText(
-    /Tagihan pembatalan Rp.50\.000 dihapus dan servisan kembali ke Dikerjakan\./,
+    /Tagihan pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
   );
   await page.waitForTimeout(600);
   await shoot(page, 'reopen-confirm');

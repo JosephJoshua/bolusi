@@ -622,7 +622,7 @@ test('a check of the phones ticks by click and by number, and flags the rest', a
   await page.getByTestId('repair.desk.check').getByRole('button', { name: 'Kembali' }).click();
   await expect(page.getByTestId('repair.desk.check.discard')).toBeVisible();
   await page.screenshot({ path: `${shots}/leave-asks.png` });
-  await page.getByRole('button', { name: 'Lanjut cek' }).click();
+  await page.getByRole('button', { name: 'Lanjutkan cek' }).click();
 
   await page.getByTestId('repair.desk.check.save').click();
   await expect(page.getByTestId('repair.desk.check.confirm')).toBeVisible();
@@ -1154,7 +1154,7 @@ test('a store owner reopens a cancelled servisan (Buka lagi) after a confirm', a
   await page.getByRole('menuitem', { name: 'Buka lagi' }).click();
   const dialog = page.getByTestId('repair.desk.reopenCancelled');
   await expect(dialog).toContainText(
-    /Tagihan pembatalan Rp.50\.000 dihapus dan servisan kembali ke Dikerjakan\./,
+    /Tagihan pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
   );
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'reopen', 'confirm.png') });

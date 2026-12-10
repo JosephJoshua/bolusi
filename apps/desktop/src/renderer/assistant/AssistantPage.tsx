@@ -212,7 +212,7 @@ export function AssistantPage({
         title={t('auth.assistant.history.confirmDelete')}
         message={t('auth.assistant.history.confirmDeleteBody')}
         confirmLabel={t('core.action.delete')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

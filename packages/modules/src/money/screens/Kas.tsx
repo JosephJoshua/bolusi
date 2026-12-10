@@ -198,7 +198,7 @@ export function KasBoard({
             confirmLabel={record.copy.confirm}
             tone="primary"
             onConfirm={record.confirm}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={record.cancel}
             testID={`${testID}.cashOut.confirm`}
           />
@@ -208,7 +208,7 @@ export function KasBoard({
             message={withdraw.copy.message}
             confirmLabel={withdraw.copy.confirm}
             onConfirm={withdraw.confirm}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={withdraw.cancel}
             testID={`${testID}.cashOut.withdrawConfirm`}
           />

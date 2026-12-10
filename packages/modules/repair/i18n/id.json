@@ -172,7 +172,7 @@
     "save": "Simpan hasil cek",
     "confirmTitle": "{count} HP tidak ditemukan",
     "confirmMessage": "HP yang belum dicentang masuk ke Perlu dicek sampai ditemukan.",
-    "keepChecking": "Lanjut cek",
+    "keepChecking": "Lanjutkan cek",
     "discardTitle": "Tinggalkan cek ini?",
     "discardMessage": "Centang yang sudah dibuat tidak disimpan.",
     "discard": "Tinggalkan",
@@ -1447,8 +1447,8 @@
   },
   "reopen": {
     "title": "Buka lagi servisan?",
-    "explain": "Servisan kembali ke {status}.",
-    "explainFee": "Tagihan pembatalan {amount} dihapus dan servisan kembali ke {status}.",
+    "explain": "Status servisan menjadi {status}.",
+    "explainFee": "Tagihan pembatalan {amount} dihapus dan status servisan menjadi {status}.",
     "done": "Servisan dibuka lagi."
   },
   "sheet": {
