@@ -61,3 +61,18 @@ export {
   type PayTerms,
   type RepaymentRow,
 } from './queries.js';
+export {
+  ATTENDANCE_KINDS,
+  FAR_METERS,
+  LATE_GRACE_MINUTES,
+  clockDistance,
+  clockPlaceOf,
+  lateMinutes,
+  metersBetween,
+  type AttendanceKind,
+  type ClockPlace,
+  type Spot,
+} from './attendance.js';
+export { clockFar } from './attendance-check.js';
+export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
+export type { ClockInput, SetAttendanceInput } from './commands.js';

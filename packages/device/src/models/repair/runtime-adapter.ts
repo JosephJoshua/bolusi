@@ -83,6 +83,8 @@ export interface RepairRuntimeDeps {
   readonly readOrder?: OrderReader | undefined;
   /** The signed-in person's own pay, from the server (`pay-transport.ts`). */
   readonly ownPay?: ((at: number) => Promise<OwnPayResult>) | undefined;
+  /** Where the device is, asked for at "Absen"; absent on a device with no location (a PC). */
+  readonly location?: RepairRuntime['location'];
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
   /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
@@ -190,6 +192,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
         .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
         .map(({ id, name }) => ({ id, name })),
     ...deps.media,
+    ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,
     diagnostics: consoleDiagnostics,

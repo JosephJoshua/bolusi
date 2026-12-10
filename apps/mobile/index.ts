@@ -93,7 +93,7 @@ import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import { SecureStoreDbKeyStore } from './src/ports/db-keystore.js';
 import { heldDecisionsItem, SecureStoreKeyStore } from './src/ports/keystore.js';
 import { fileLocaleStore } from './src/ports/locale-store.js';
-import { expoLocationPort } from './src/ports/location.js';
+import { expoLocationAccess, expoLocationPort } from './src/ports/location.js';
 import { netInfoPort } from './src/ports/netinfo.js';
 import { systemTimer } from '@bolusi/device/ports/timer';
 // Side-effect import (task 27a/175): flag-gated `AppRegistry.registerComponent('BolusiHarness', …)`.
@@ -597,6 +597,7 @@ function createRepair(
       personSession: (userId) => app.person.sessionFor(userId),
     }),
     statusSite: apiBaseUrl(),
+    location: expoLocationAccess,
   });
 }
 

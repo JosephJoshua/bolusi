@@ -1041,6 +1041,42 @@ for (const [width, height] of [
     await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
     await page.keyboard.press('Escape');
 
+    // Absensi under Kas: who came late this month, each day's clocks, one day opened, the setting.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Absensi', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
+    await expect(page.getByTestId('pay.attendance.desk.late')).toBeVisible();
+    await check(`attendance-${size}`);
+    await page.getByTestId('pay.attendance.desk.filter').getByText('Perlu dilihat').click();
+    await expect(
+      page
+        .getByTestId('pay.attendance.desk.table')
+        .getByText(/jauh dari toko/)
+        .first(),
+    ).toBeVisible();
+    await check(`attendance-notes-${size}`);
+    await page.getByTestId('pay.attendance.desk.table').getByText('Yosua Wonda').first().click();
+    await expect(page.getByTestId('pay.attendance.desk.day')).toBeVisible();
+    await check(`attendance-day-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
+    await page.getByTestId('pay.attendance.desk.set').click();
+    await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();
+    await check(`attendance-setting-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.setting')).toHaveCount(0);
+
+    // Absen from the person menu: today at the store, and the button that clocks in.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Absen' }).click();
+    await expect(page.getByTestId('pay.desk.clock.today')).toBeVisible();
+    await check(`clock-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.clock')).toHaveCount(0);
+
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page
       .getByRole('navigation')

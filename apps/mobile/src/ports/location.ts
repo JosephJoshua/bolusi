@@ -19,6 +19,7 @@
 import * as Location from 'expo-location';
 
 import type { LocationPort } from '@bolusi/core';
+import type { LocationAccess } from '@bolusi/modules/screen-kit';
 
 // The envelope's `Location` shape, taken from the PORT rather than imported from `@bolusi/schemas`.
 // Mobile has no dependency on that package (08 §3.3 keeps the app's import edges narrow), and this
@@ -80,5 +81,34 @@ export const expoLocationPort: LocationPort = {
       lng: lastFix.coords.longitude,
       accuracyMeters: lastFix.coords.accuracy ?? 0,
     };
+  },
+};
+
+/**
+ * "Absen" asks here, in context, the one place the app needs the device's location (owner decision
+ * 2026-12-10). Once allowed, the watcher above starts, and `fix` takes one fresh reading for the
+ * clock about to be recorded, which `getBestFix` then stamps on its op. It never holds the clock up
+ * for long: whatever has not come by `timeoutMs` is left out, and the clock is recorded without it.
+ */
+export const expoLocationAccess: LocationAccess = {
+  async ask() {
+    const current = await Location.getForegroundPermissionsAsync();
+    const granted =
+      current.granted ||
+      (current.canAskAgain && (await Location.requestForegroundPermissionsAsync()).granted);
+    if (!granted) return 'denied';
+    if (!(await Location.hasServicesEnabledAsync())) return 'off';
+    void startLocationWatcher();
+    return 'granted';
+  },
+  async fix(timeoutMs) {
+    const reading = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
+      .then((fix) => {
+        lastFix = fix;
+        return expoLocationPort.getBestFix();
+      })
+      .catch(() => null);
+    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
+    return Promise.race([reading, late]);
   },
 };

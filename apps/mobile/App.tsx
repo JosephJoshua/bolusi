@@ -202,6 +202,8 @@ import {
 import {
   OwnPay,
   opensOwnPay,
+  ClockScreen,
+  opensClock,
   opensPay,
   PayRuntimeProvider,
   tpay,
@@ -1110,6 +1112,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
   // "Gaji saya": for everyone paid here, where the device can ask the server.
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
+  // "Absen": everyone who works here clocks in and out, from the account menu.
+  const showsClock = payRuntime !== null && opensClock(payRuntime) && !visiting;
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
   const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
   const canKeepBooks = moneyRuntime !== null && keepsBooks(moneyRuntime);
@@ -2244,6 +2248,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       />
                     );
                   }
+                  if (shellZone.route === 'clock' && payRuntime !== null) {
+                    return (
+                      <PayRuntimeProvider runtime={payRuntime}>
+                        <ClockScreen
+                          chrome={{ syncChip: routeSyncChip, avatar: null }}
+                          now={props.clock ?? systemClock.now}
+                          onBack={() => setRoute('home')}
+                        />
+                      </PayRuntimeProvider>
+                    );
+                  }
                   if (shellZone.route === 'ownPay' && payRuntime !== null) {
                     return (
                       <PayRuntimeProvider runtime={payRuntime}>
@@ -2905,6 +2920,17 @@ export default function App(props: AppProps): React.JSX.Element {
               }}
               testID="account-menu-switch-user"
             />
+            {showsClock ? (
+              <ListRow
+                leading={<Icon name="clock" size={size.iconInline} color={color.text} />}
+                primaryText={tpay('pay.clock.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(() => setRoute('clock'));
+                }}
+                testID="account-menu-clock"
+              />
+            ) : null}
             {props.assistant === undefined ? null : (
               <ListRow
                 leading={<Icon name="search" size={size.iconInline} color={color.text} />}

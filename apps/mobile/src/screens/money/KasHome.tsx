@@ -32,6 +32,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
+  AttendanceSurface,
+  opensAttendance,
   opensPay,
   PayRuntimeProvider,
   PaySurface,
@@ -93,7 +95,7 @@ export interface KasHomeProps {
   readonly openDocument?: DocumentOpener | undefined;
 }
 
-type Section = 'kas' | 'pay';
+type Section = 'kas' | 'pay' | 'attendance';
 
 export function KasHome({
   runtime,
@@ -111,9 +113,24 @@ export function KasHome({
   openDocument,
 }: KasHomeProps): React.JSX.Element {
   const paid = pay !== null && opensPay(pay);
+  // Absensi, beside Gaji, for whoever reads everyone's pay.
+  const attends = paid && pay !== null && opensAttendance(pay);
   const [picked, setPicked] = useState<Section>('kas');
-  // A section taken away (a grant changed) falls back to the other one.
-  const section: Section = !paid ? 'kas' : !showsDrawer ? 'pay' : picked;
+  // A section taken away (a grant changed) falls back to one still here.
+  const shown: readonly Section[] = [
+    ...(showsDrawer ? (['kas'] as const) : []),
+    ...(paid ? (['pay'] as const) : []),
+    ...(attends ? (['attendance'] as const) : []),
+  ];
+  const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'kas');
+  const [attendanceBack, setAttendanceBack] = useState<(() => void) | null>(null);
+  const attendanceGuard = useRef<DiscardGuard | null>(null);
+  const registerAttendanceGuard = useCallback((guard: DiscardGuard | null) => {
+    attendanceGuard.current = guard;
+  }, []);
+  const registerAttendanceBack = useCallback((back: (() => void) | null) => {
+    setAttendanceBack(() => back);
+  }, []);
   useToastScope(section);
   const [payStep, setPayStep] = useState<PlaceStep | null>(null);
   const payGuard = useRef<DiscardGuard | null>(null);
@@ -157,6 +174,26 @@ export function KasHome({
   const stepChrome = { syncChip, avatar: null };
 
   useEffect(() => {
+    if (section === 'attendance') {
+      if (attendanceBack === null) {
+        onRegisterSurfaceNav?.(null);
+        return;
+      }
+      onRegisterSurfaceNav?.({
+        handleBack: () => {
+          const guard = attendanceGuard.current;
+          if (guard === null) attendanceBack();
+          else guard(attendanceBack);
+          return true;
+        },
+        requestLeave: (proceed) => {
+          const guard = attendanceGuard.current;
+          if (guard === null) proceed();
+          else guard(proceed);
+        },
+      });
+      return () => onRegisterSurfaceNav?.(null);
+    }
     if (section === 'pay') {
       if (payStep === null) {
         onRegisterSurfaceNav?.(null);
@@ -190,16 +227,18 @@ export function KasHome({
       requestLeave: leave,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav, leave, section, payStep, historyFilter.close]);
+  }, [view, onRegisterSurfaceNav, leave, section, payStep, attendanceBack, historyFilter.close]);
 
+  const sectionLabel: Readonly<Record<Section, string>> = {
+    kas: tm('money.kas.title'),
+    pay: tpay('pay.place.title'),
+    attendance: tpay('pay.attendance.title'),
+  };
   const sections =
-    paid && showsDrawer ? (
+    shown.length > 1 ? (
       <View style={styles.sections}>
         <SegmentedControl<Section>
-          options={[
-            { value: 'kas', label: tm('money.kas.title') },
-            { value: 'pay', label: tpay('pay.place.title') },
-          ]}
+          options={shown.map((value) => ({ value, label: sectionLabel[value] }))}
           value={section}
           onChange={setPicked}
           testID="kas.sections"
@@ -368,6 +407,19 @@ export function KasHome({
               now={now}
               onRegisterPlaceStep={setPayStep}
               onRegisterDiscardGuard={registerPayGuard}
+            />
+          </View>
+        </PayRuntimeProvider>
+      ) : null}
+      {attends && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <View style={section === 'attendance' ? styles.fill : styles.hidden}>
+            <AttendanceSurface
+              chrome={chrome}
+              place={place}
+              now={now}
+              onRegisterBack={registerAttendanceBack}
+              onRegisterDiscardGuard={registerAttendanceGuard}
             />
           </View>
         </PayRuntimeProvider>

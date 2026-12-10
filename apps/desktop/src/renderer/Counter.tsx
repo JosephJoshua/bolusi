@@ -41,8 +41,12 @@ import {
 } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
+  AttendancePage,
+  ClockDialog,
   OwnPayDialog,
   PayRuntimeProvider,
+  opensAttendance,
+  opensClock,
   opensOwnPay,
   opensPay,
   tpay,
@@ -131,6 +135,7 @@ import {
   ShoppingCart,
   Tags,
   Users,
+  UserCheck,
   Wallet,
   Wrench,
   LayoutDashboard,
@@ -208,6 +213,7 @@ type Page =
       readonly open?: PlaceOpen<CostPrefill> | undefined;
     }
   | { readonly kind: 'pay' }
+  | { readonly kind: 'attendance' }
   | { readonly kind: 'settings'; readonly section?: 'computer' | StoreBasicSetting }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
@@ -491,6 +497,10 @@ function CounterPages({
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
+  // Absen for whoever works at this store; Absensi beside Gaji for whoever reads everyone's pay.
+  const showsClock = pay !== null && opensClock(pay) && !visiting;
+  const [clockOpen, setClockOpen] = useState(false);
+  const showsAttendance = showsPay && pay !== null && opensAttendance(pay);
   const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
   const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
@@ -607,13 +617,24 @@ function CounterPages({
     ...menuItems.map((item) =>
       item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) },
     ),
+    ...(showsClock
+      ? [
+          {
+            key: 'clock',
+            label: tpay('pay.clock.title'),
+            icon: UserCheck,
+            separated: true,
+            onSelect: () => setClockOpen(true),
+          },
+        ]
+      : []),
     ...(showsOwnPay
       ? [
           {
             key: 'ownPay',
             label: tpay('pay.own.title'),
             icon: Wallet,
-            separated: true,
+            separated: !showsClock,
             onSelect: () => setOwnPayOpen(true),
           },
         ]
@@ -622,7 +643,7 @@ function CounterPages({
       key: 'settings',
       label: t('core.settings.title'),
       icon: Settings,
-      separated: !showsOwnPay,
+      separated: !showsOwnPay && !showsClock,
       onSelect: () => go({ kind: 'settings' }),
     },
   ];
@@ -864,6 +885,7 @@ function CounterPages({
                           (page.kind === 'attention' && !showsAttention) ||
                           (page.kind === 'kas' && !showsKas) ||
                           (page.kind === 'pay' && !showsPay) ||
+                          (page.kind === 'attendance' && !showsAttendance) ||
                           (page.kind === 'parts' && !showsParts) ||
                           (page.kind === 'purchasing' && !showsPurchasing) ||
                           (page.kind === 'transfers' && !showsTransfers) ||
@@ -906,6 +928,17 @@ function CounterPages({
                         active: page.kind === 'pay',
                         onSelect: () => go({ kind: 'pay' }),
                       },
+                      ...(showsAttendance
+                        ? [
+                            {
+                              key: 'attendance',
+                              label: tpay('pay.attendance.title'),
+                              icon: UserCheck,
+                              active: page.kind === 'attendance',
+                              onSelect: () => go({ kind: 'attendance' }),
+                            },
+                          ]
+                        : []),
                     ],
                   },
                 ]
@@ -1214,6 +1247,10 @@ function CounterPages({
             place={showsKas ? { title: tpay('pay.place.title'), trail: kasTrail } : undefined}
           />
         </PayRuntimeProvider>
+      ) : page.kind === 'attendance' && showsAttendance ? (
+        <PayRuntimeProvider runtime={pay}>
+          <AttendancePage now={Date.now} trail={showsKas ? kasTrail : undefined} />
+        </PayRuntimeProvider>
       ) : page.kind === 'check' ? (
         <PhoneCheckPage
           onCancel={() => setPage({ kind: 'board' })}
@@ -1291,6 +1328,11 @@ function CounterPages({
       {ownPayOpen && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+        </PayRuntimeProvider>
+      ) : null}
+      {clockOpen && showsClock && pay !== null ? (
+        <PayRuntimeProvider runtime={pay}>
+          <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
         </PayRuntimeProvider>
       ) : null}
     </AppShell>

@@ -92,6 +92,7 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'bpjsNotAsSet',
   'taxNotAsSet',
   'yearNotSettled',
+  'notOwnPhoto',
 ] as const);
 const { refuse } = PAY_REFUSALS;
 
@@ -257,6 +258,16 @@ export const storeCommissionSetRule: Rule = async (op) => {
   throw refuse('otherStore', {
     code: 'VALIDATION_FAILED',
     details: { field: 'entityId', issue: 'not this store' },
+  });
+};
+
+/** A clock carries a photo taken by whoever clocks, on that device: nobody clocks with another's. */
+export const clockedRule: Rule = async (op) => {
+  const photo = payloadOf<{ photo: { userId: string; deviceId: string } }>(op).photo;
+  if (photo.userId === op.userId && photo.deviceId === op.deviceId) return;
+  throw refuse('notOwnPhoto', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'photo', issue: 'taken by someone else or on another device' },
   });
 };
 

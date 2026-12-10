@@ -116,6 +116,8 @@ export function createSessionRepairRuntime(deps: {
   readonly readOrder?: ((userId: string) => OrderReader) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
+  /** Where the device is, asked for at "Absen"; absent ⇒ clocks carry no place (a PC). */
+  readonly location?: RepairRuntime['location'];
   /** The system file picker for an Excel workbook (the Olsera import); absent ⇒ PC file input. */
   readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
   /**
@@ -201,6 +203,8 @@ export function createSessionRepairRuntime(deps: {
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,
+    // A visit acts on another store from afar: nobody clocks in there from here.
+    ...(deps.location === undefined || visit !== undefined ? {} : { location: deps.location }),
   });
   return repair;
 }

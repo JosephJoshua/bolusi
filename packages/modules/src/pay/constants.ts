@@ -23,6 +23,10 @@ export const PAY_REPAYMENT_ENTITY = 'pay_repayment' as const;
 export const PAY_PAYOUT_ENTITY = 'pay_payout' as const;
 /** Commission an owner added or took off by hand, with a reason. */
 export const PAY_ADJUSTMENT_ENTITY = 'pay_adjustment' as const;
+/** One clock in or out ("Absen"), with its photo. */
+export const PAY_ATTENDANCE_ENTITY = 'pay_attendance' as const;
+/** A store's attendance setting: its start time and its spot. Id = store id. */
+export const PAY_STORE_ATTENDANCE_ENTITY = 'pay_store_attendance' as const;
 
 export const PAY_TABLE = {
   terms: 'pay_terms',
@@ -36,6 +40,8 @@ export const PAY_TABLE = {
   repayments: 'pay_repayments',
   payouts: 'pay_payouts',
   adjustments: 'pay_adjustments',
+  attendance: 'pay_attendance',
+  storeAttendance: 'pay_store_attendance',
 } as const;
 
 export const PAY_OP = {
@@ -64,7 +70,14 @@ export const PAY_OP = {
   salaryPaid: 'pay.salary_paid',
   payoutVoided: 'pay.payout_voided',
   commissionAdjusted: 'pay.commission_adjusted',
+  /** Someone clocks in or out at the store with a photo of themselves ("Absen"). */
+  clocked: 'pay.attendance_clocked',
+  /** An owner sets the store's start time and its spot, which clocking is compared to. */
+  attendanceSet: 'pay.attendance_set',
 } as const;
+
+/** Not two devices: the server flags a clock in or out made far from the store's spot. */
+export const PAY_CONFLICT_KEY = { clockFar: 'pay_attendance.far' } as const;
 
 /** Kasbon above a Manajer's store limit, asked of an owner (approvals). */
 export const PAY_APPROVAL_KIND = { advance: 'pay.advance' } as const;
@@ -82,6 +95,8 @@ export const PAY_PERMISSION = {
   manage: 'pay.manage',
   /** BPJS for the whole business: on or off, and its rates. The main owner's. */
   managePayroll: 'pay.manage_payroll',
+  /** Clocking in and out ("Absen"), and seeing who is in today. Every role holds it. */
+  clock: 'pay.clock',
 } as const;
 
 /** How kasbon came back: through a payment account, off a payout, or written off by an owner. */
