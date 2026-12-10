@@ -246,6 +246,7 @@
     "keep": "Tetap di sini"
   },
   "history": {
+    "cashRecord": "Catatan kas",
     "openHint": "Catatan uang per hari",
     "open": "Riwayat",
     "title": "Riwayat kas",

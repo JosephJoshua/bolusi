@@ -246,6 +246,7 @@
     "keep": "Stay here"
   },
   "history": {
+    "cashRecord": "Kas record",
     "openHint": "Money records by day",
     "open": "History",
     "title": "Cash history",

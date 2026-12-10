@@ -431,6 +431,18 @@ export function SaleDetailStep({
                   testID={`${testID}.bonLeft`}
                 />
               ) : null}
+              {receipt.refunds.map((refund, index) => (
+                <AmountRow
+                  key={`refund-${String(index)}`}
+                  label={tsales('sales.history.detail.refunded', {
+                    date: formatDate(refund.at),
+                    method: refund.method,
+                  })}
+                  value={-refund.amount}
+                  signed
+                  testID={`${testID}.refund.${String(index)}`}
+                />
+              ))}
             </Rows>
           </Section>
           <SaleReturns returns={giveBackGoods.done} testID={testID} />
@@ -513,6 +525,7 @@ function CancelSaleStep({
           value={cancel.reason}
           onChangeText={cancel.setReason}
           readOnly={waiting}
+          multiline
           testID={`${testID}.reason`}
         />
       </View>
@@ -612,6 +625,7 @@ function ReturnSaleStep({
           value={sale.reason}
           onChangeText={sale.setReason}
           readOnly={waiting}
+          multiline
           testID={`${testID}.reason`}
         />
       </View>
@@ -726,6 +740,7 @@ function ClaimStep({
           label={tsales('sales.claim.reason')}
           value={claim.reason}
           onChangeText={claim.setReason}
+          multiline
           testID={`${testID}.reason`}
         />
       </View>

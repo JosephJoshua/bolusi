@@ -751,6 +751,10 @@ describe('Riwayat', () => {
 
     await press(screen, row);
     expect(text(screen, 'money.void.amount')).toBe('Rp\u00A0200.000');
+    // A tap opens the record to read: cancelling it is a choice made there.
+    expect(screen.query('money.void.reason')).toBeNull();
+    expect(screen.query('money.void.primary')).toBeNull();
+    await press(screen, 'money.void.start');
     expect(screen.query('money.void.limit')).toBeNull();
     expect(screen.all('money.void.primary')[0]!.props['disabled']).toBe(true);
     type(screen, 'money.void.reason', 'Salah metode');
@@ -794,6 +798,7 @@ describe('Riwayat', () => {
     const screen = await mount(h, h.managerId);
     await press(screen, 'money.kas.history');
     await press(screen, `money.history.entry.${entryId}`);
+    await press(screen, 'money.void.start');
     // The manager's refund limit in the harness, which voids count against too.
     expect(text(screen, 'money.void.limit')).toBe(
       'Batas pembatalan Anda Rp\u00A030.000 per servisan.',
@@ -854,6 +859,7 @@ describe('Riwayat', () => {
     const screen = await mount(h, h.managerId);
     await press(screen, 'money.kas.history');
     await press(screen, `money.history.entry.${second}`);
+    await press(screen, 'money.void.start');
     await settle();
     expect(text(screen, 'money.void.withEarlier')).toMatch(
       /^Bersama pengurangan sebelumnya di servisan ini, totalnya Rp\s?35\.000\.$/,
@@ -893,6 +899,7 @@ describe('Riwayat', () => {
     // In Riwayat the payment says so too, and can be asked about again.
     expect(text(screen, `money.history.entry.${entryId}`)).toContain('Ditolak oleh');
     await press(screen, `money.history.entry.${entryId}`);
+    await press(screen, 'money.void.start');
     // The cancel step names the customer, not only the servisan number.
     expect(text(screen, 'money.void')).toContain('Yohanis Wenda');
     expect(text(screen, 'money.void.primary')).toBe('Minta persetujuan');
@@ -904,6 +911,7 @@ describe('Riwayat', () => {
     const screen = await mount(h, h.cashierId);
     await press(screen, 'money.kas.history');
     await press(screen, `money.history.entry.${entryId}`);
+    await press(screen, 'money.void.start');
     await settle();
     expect(screen.query('money.void.limit')).toBeNull();
     expect(text(screen, 'money.void.asks')).toBe('Perlu persetujuan pemilik toko.');

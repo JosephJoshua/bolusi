@@ -66,7 +66,7 @@ type KasView =
   | { readonly kind: 'history' }
   | { readonly kind: 'checks' }
   | { readonly kind: 'positions' }
-  | { readonly kind: 'void'; readonly entry: MoneyEntryRow };
+  | { readonly kind: 'void'; readonly entry: MoneyEntryRow; readonly cancelling: boolean };
 
 export interface KasHomeProps {
   readonly runtime: MoneyRuntime;
@@ -364,9 +364,9 @@ export function KasHome({
             onBack={toBoard}
             onFilterStep={historyFilter.onStep}
             openDocument={openDocument}
-            onVoid={(entry) => {
+            onVoid={(entry, cancelling) => {
               setNotice(null);
-              setView({ kind: 'void', entry });
+              setView({ kind: 'void', entry, cancelling });
             }}
             notice={notice}
             noticeEntryId={noticeEntryId}
@@ -379,6 +379,7 @@ export function KasHome({
             chrome={stepChrome}
             openDocument={openDocument}
             entry={view.entry}
+            cancelling={view.cancelling}
             onRegisterDiscardGuard={registerGuard}
             onDone={toHistory}
             onAsked={() => {
