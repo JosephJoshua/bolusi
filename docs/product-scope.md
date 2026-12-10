@@ -1063,9 +1063,10 @@ checked by the server, and the whole sale works offline.
   (sidebar) wherever the store keeps a counter; a pure Gudang refuses sale ops on
   the server. One sale is one command: the sale with its lines at the customer's
   category price, each item out of stock, the charge, the payments into the
-  device's drawer, then "settled". The server checks every price against the
-  lists as of the sale (a price changed later does not refuse it) and that the
-  sale is charged and paid in full. Selling past the stock warns on the line; the
+  device's drawer, then "settled", accepted only whole. The server checks every
+  price against the lists as of the sale (a price changed later does not refuse
+  it, nor one changed since the phone last synced) and that the sale is charged
+  and paid in full. Selling past the stock warns on the line; the
   stock below zero shows in Perlu dicek. Whoever may register a customer (Kasir,
   Manajer) adds one from the sale's customer pick, also at a selling Gudang; a
   phone number already on the list picks that customer. A QRIS line on a method connected to

@@ -126,6 +126,51 @@ export function ownPrice(
   return of(prices.store) ?? of(prices.list) ?? null;
 }
 
+/**
+ * The prices as they stood at each moment from `from` to `at` (ms) that any of them changed: what a
+ * phone that last heard from the server at `from` may still sell at, offline, at `at` (Joseph
+ * 2026-12-10). One reading when `from` is not before `at`.
+ */
+export async function pricesSince(
+  db: ReadonlyProjectionDb<SalesDatabase>,
+  scope: PriceScope,
+  itemIds: readonly string[],
+  from: number,
+  at: number,
+): Promise<ResolvedPrices[]> {
+  const moments = new Set([at]);
+  if (from < at) {
+    moments.add(from);
+    const products = (
+      await db
+        .selectFrom('inventoryItems')
+        .select('productId')
+        .where('tenantId', '=', scope.tenantId)
+        .where('id', 'in', [...itemIds])
+        .where('productId', 'is not', null)
+        .execute()
+    ).map((row) => row.productId!);
+    const priced = [...new Set([...itemIds, ...products])];
+    for (const table of ['salesPriceHistory', 'salesStorePriceHistory'] as const) {
+      if (table === 'salesStorePriceHistory' && scope.storeId === null) continue;
+      const rows = await db
+        .selectFrom(table)
+        .select('setAt')
+        .distinct()
+        .where('tenantId', '=', scope.tenantId)
+        .$if(table === 'salesStorePriceHistory', (query) =>
+          query.where('storeId', '=', scope.storeId!),
+        )
+        .where('itemId', 'in', priced)
+        .where('setAt', '>', from)
+        .where('setAt', '<', at)
+        .execute();
+      for (const row of rows) moments.add(Number(row.setAt));
+    }
+  }
+  return Promise.all([...moments].map((moment) => loadPrices(db, scope, itemIds, moment)));
+}
+
 /** What a customer in `categoryId` pays for the item here: its own price, else Umum's; or null. */
 export function sellPrice(
   prices: ResolvedPrices,
