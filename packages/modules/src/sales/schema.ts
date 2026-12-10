@@ -145,6 +145,31 @@ export interface SalesSaleLinesTable {
   unitPrice: number;
 }
 
+/** "Retur barang": pieces brought back from one sale, and what of the sale came off for them. */
+export interface SalesReturnsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  saleId: string;
+  /** Integer IDR: the pieces' share of what the sale cost, after its discount. */
+  amount: number;
+  reason: string;
+  returnedBy: string;
+  returnedAt: number;
+}
+
+/** One item of a return: how many came back and whether they went to Rusak. */
+export interface SalesReturnLinesTable {
+  returnId: string;
+  tenantId: string;
+  storeId: string;
+  saleId: string;
+  itemId: string;
+  qty: number;
+  /** 1 when the pieces came back damaged and went to Rusak, 0 back to stock. */
+  damaged: number;
+}
+
 /**
  * A cart being paid by QR before it is rung up (`sales.checkout_opened`): the server takes a QR
  * payment for it up to its total. Its id becomes the sale's id, and its number the sale's number.
@@ -171,6 +196,8 @@ export interface SalesDatabase {
   salesSales: SalesSalesTable;
   salesSaleLines: SalesSaleLinesTable;
   salesCheckouts: SalesCheckoutsTable;
+  salesReturns: SalesReturnsTable;
+  salesReturnLines: SalesReturnLinesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */
   inventoryItems: InventoryItemsTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */

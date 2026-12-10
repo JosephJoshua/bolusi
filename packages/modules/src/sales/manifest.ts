@@ -4,6 +4,8 @@ import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolus
 
 import {
   salesCheckoutsTable,
+  salesReturnLinesTable,
+  salesReturnsTable,
   salesPriceHistoryTable,
   salesSaleLinesTable,
   salesSalesTable,
@@ -25,6 +27,8 @@ import {
   recordSaleHandler,
   recordSaleInput,
   cancelSaleHandler,
+  returnSaleInput,
+  returnSaleHandler,
   cancelSaleInput,
   setCustomerBonLimitHandler,
   setCustomerBonLimitInput,
@@ -105,6 +109,13 @@ export const SALES_PERMISSIONS = {
     description: 'Can take an amount off a sale with a reason, within their price drop limit.',
     limit: 'priceDrop',
   },
+  [SALES_PERMISSION.returnLate]: {
+    scope: 'store',
+    // Goods taken back long after the sale could hide a sale that never happened.
+    isDangerous: true,
+    decision: true,
+    description: 'Can take goods back after the return days are over.',
+  },
 } as const;
 
 const P = SALES_PERMISSION;
@@ -128,6 +139,8 @@ export const salesModuleManifest = {
       [SALES_TABLE.sales]: salesSalesTable,
       [SALES_TABLE.saleLines]: salesSaleLinesTable,
       [SALES_TABLE.checkouts]: salesCheckoutsTable,
+      [SALES_TABLE.returns]: salesReturnsTable,
+      [SALES_TABLE.returnLines]: salesReturnLinesTable,
     },
   },
 
@@ -180,6 +193,11 @@ export const salesModuleManifest = {
       permission: MONEY_PERMISSION.refund,
       input: cancelSaleInput,
       handler: cancelSaleHandler,
+    },
+    returnSale: {
+      permission: MONEY_PERMISSION.refund,
+      input: returnSaleInput,
+      handler: returnSaleHandler,
     },
   },
 

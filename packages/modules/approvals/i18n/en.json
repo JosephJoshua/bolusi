@@ -33,7 +33,8 @@
     "moneyCashOut": "Take cash from the drawer",
     "payAdvance": "Kasbon",
     "salesDiscount": "Sale discount",
-    "salesCancel": "Cancel sale"
+    "salesCancel": "Cancel sale",
+    "salesReturn": "Return goods"
   },
   "status": {
     "waiting": "Waiting",

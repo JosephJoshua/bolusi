@@ -37,6 +37,7 @@ export const APPROVALS_KEYS = [
   'approvals.kind.payAdvance',
   'approvals.kind.salesDiscount',
   'approvals.kind.salesCancel',
+  'approvals.kind.salesReturn',
   'approvals.status.waiting',
   'approvals.status.approved',
   'approvals.status.rejected',

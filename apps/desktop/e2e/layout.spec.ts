@@ -345,6 +345,27 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
     await check(`jual-history-sale-${size}`);
+    // Retur barang: the counter picks a piece that came back damaged and asks for it.
+    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page
+      .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+      .first()
+      .click();
+    await page
+      .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.damaged$/)
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.history.sale.return.reason').fill('Retak di sudut');
+    await check(`jual-return-ask-${size}`);
+    await page.getByTestId('sales.desk.history.sale.return.primary').click();
+    await expect(page.getByTestId('sales.desk.history.sale.return.status')).toContainText(
+      'Menunggu',
+    );
+    await page.getByTestId('sales.desk.history.sale.return.close').click();
+    await expect(page.getByTestId('sales.desk.history.sale.returnStatus')).toContainText(
+      'Menunggu',
+    );
+    await check(`jual-return-waiting-sale-${size}`);
     // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
     await page.getByTestId('sales.desk.history.sale.cancelOpen').click();
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');

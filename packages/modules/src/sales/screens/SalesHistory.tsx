@@ -10,8 +10,10 @@ import {
   Banner,
   color,
   EmptyState,
+  QuantityStepper,
   Rows,
   space,
+  SwitchRow,
   Text,
   TextButton,
   TextInput,
@@ -22,6 +24,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
+import { ti } from '../../inventory/i18n.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   FlowScreen,
@@ -41,6 +44,8 @@ import { tsales } from '../i18n.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
+import { useSaleReturn, type SaleReturn } from '../sale-return.js';
+import type { SaleReturnRow } from '../queries.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
 export interface SalesHistorySurfaceProps {
@@ -64,7 +69,8 @@ export function SalesHistorySurface({
 }: SalesHistorySurfaceProps): React.JSX.Element {
   const [day, setDay] = useState<number | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  // "Batalkan penjualan" or "Retur barang" open over the sale.
+  const [over, setOver] = useState<SaleStep | null>(null);
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const rows = useSearchedSales(history.all, text);
@@ -74,11 +80,11 @@ export function SalesHistorySurface({
       opened === null
         ? null
         : {
-            back: () => (cancelling ? setCancelling(false) : setOpened(null)),
+            back: () => (over !== null ? setOver(null) : setOpened(null)),
             listBeside: false,
           },
     );
-  }, [opened, cancelling, onRegisterStep]);
+  }, [opened, over, onRegisterStep]);
 
   if (opened !== null) {
     return (
@@ -86,8 +92,9 @@ export function SalesHistorySurface({
         chrome={chrome}
         saleId={opened}
         printer={receiptPrinter}
-        cancelling={cancelling}
-        onCancelling={setCancelling}
+        now={now}
+        over={over}
+        onOver={setOver}
         onBack={() => setOpened(null)}
         testID={`${testID}.sale`}
       />
@@ -142,7 +149,16 @@ export function SalesHistorySurface({
                     detail={`${row.saleNumber} · ${saleRowDetail(row, formatTime(row.soldAt))}`}
                     detailWide
                     flag={
-                      row.cancelled ? { text: tsales('sales.cancel.badge'), tone: 'danger' } : null
+                      row.cancelled
+                        ? { text: tsales('sales.cancel.badge'), tone: 'danger' }
+                        : row.returned > 0
+                          ? {
+                              text: tsales('sales.return.badge', {
+                                amount: formatMoney(row.returned),
+                              }),
+                              tone: 'warning',
+                            }
+                          : null
                     }
                     value={row.total}
                     tone={row.cancelled ? 'struck' : undefined}
@@ -165,36 +181,51 @@ export function SalesHistorySurface({
   );
 }
 
+type SaleStep = 'cancel' | 'return';
+
 /** One sale as it was rung up: its lines, its payments, and the receipt again. */
 function SaleDetailStep({
   chrome,
   saleId,
   printer,
-  cancelling,
-  onCancelling,
+  now,
+  over,
+  onOver,
   onBack,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
-  /** "Batalkan penjualan" open over the sale. */
-  readonly cancelling: boolean;
-  readonly onCancelling: (open: boolean) => void;
+  readonly now: () => number;
+  /** "Batalkan penjualan" or "Retur barang" open over the sale. */
+  readonly over: SaleStep | null;
+  readonly onOver: (step: SaleStep | null) => void;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer);
   const cancel = useSaleCancel(saleId);
+  const giveBackGoods = useSaleReturn(saleId, now());
   const sale = receipt.sale;
   const change = sale === null ? 0 : receiptChange(sale);
-  if (cancelling && sale !== null && cancel.status !== 'cancelled') {
+  if (over === 'cancel' && sale !== null && cancel.status !== 'cancelled') {
     return (
       <CancelSaleStep
         chrome={chrome}
         cancel={cancel}
-        onBack={() => onCancelling(false)}
+        onBack={() => onOver(null)}
         testID={`${testID}.cancel`}
+      />
+    );
+  }
+  if (over === 'return' && sale !== null && giveBackGoods.status !== 'unavailable') {
+    return (
+      <ReturnSaleStep
+        chrome={chrome}
+        sale={giveBackGoods}
+        onBack={() => onOver(null)}
+        testID={`${testID}.return`}
       />
     );
   }
@@ -240,6 +271,7 @@ function SaleDetailStep({
           {cancel.cancelled === null ? (
             <>
               <CancelStatus cancel={cancel} testID={`${testID}.cancelStatus`} />
+              <ReturnStatus sale={giveBackGoods} testID={`${testID}.returnStatus`} />
               <ReceiptActions receipt={receipt} testID={testID} />
             </>
           ) : null}
@@ -308,18 +340,27 @@ function SaleDetailStep({
               ) : null}
             </Rows>
           </Section>
-          {cancel.status === 'unavailable' ||
-          cancel.status === 'cancelled' ||
-          cancel.status === 'waiting' ? null : (
-            <View style={styles.cancelOpen}>
+          <SaleReturns returns={giveBackGoods.done} testID={testID} />
+          {/* Apart from the receipt and its money, as a transfer's cancel is. */}
+          <View style={styles.saleActions}>
+            {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
+              <TextButton
+                label={tsales('sales.return.action')}
+                onPress={() => onOver('return')}
+                testID={`${testID}.returnOpen`}
+              />
+            )}
+            {cancel.status === 'unavailable' ||
+            cancel.status === 'cancelled' ||
+            cancel.status === 'waiting' ? null : (
               <TextButton
                 label={tsales('sales.cancel.action')}
                 tone="danger"
-                onPress={() => onCancelling(true)}
+                onPress={() => onOver('cancel')}
                 testID={`${testID}.cancelOpen`}
               />
-            </View>
-          )}
+            )}
+          </View>
         </>
       )}
     </FlowScreen>
@@ -378,7 +419,186 @@ function CancelSaleStep({
   );
 }
 
+/**
+ * "Retur barang": how many of each item came back and whether it is damaged, why, and what goes
+ * back to the customer; taken at once (an owner, or a Manajer within their limit and the return
+ * days) or asked of one of them.
+ */
+function ReturnSaleStep({
+  chrome,
+  sale,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: SaleReturn;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const waiting = sale.status === 'waiting';
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.return.title')}
+      onBack={onBack}
+      primaryLabel={
+        waiting
+          ? undefined
+          : sale.status === 'own'
+            ? tsales('sales.return.action')
+            : tsales('sales.return.ask')
+      }
+      onPrimary={waiting ? undefined : () => sale.run(onBack)}
+      primaryDisabled={!sale.ready}
+      primaryHint={tsales('sales.return.reasonHint')}
+      busy={sale.runner.busy}
+      errorCode={sale.runner.errorCode}
+      onClearError={sale.runner.clearError}
+      testID={testID}
+    >
+      <ReturnStatus sale={sale} testID={`${testID}.status`} />
+      {sale.late ? (
+        <View style={styles.banner}>
+          <Banner
+            variant="warning"
+            message={tsales('sales.return.late')}
+            testID={`${testID}.late`}
+          />
+        </View>
+      ) : null}
+      <Text style={styles.facts}>{tsales('sales.return.hint')}</Text>
+      <View style={styles.returnLines}>
+        <Rows>
+          {sale.lines.map((line) => (
+            <View
+              key={line.itemId}
+              style={styles.returnLine}
+              testID={`${testID}.line.${line.itemId}`}
+            >
+              <QuantityStepper
+                label={line.name}
+                value={line.qty}
+                onChange={(qty) => sale.setQty(line.itemId, qty)}
+                min={0}
+                max={line.left}
+                decreaseLabel={ti('inventory.stepper.decrease')}
+                increaseLabel={ti('inventory.stepper.increase')}
+                caption={
+                  line.returnedBefore > 0
+                    ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
+                        'sales.return.returnedBefore',
+                        { count: line.returnedBefore },
+                      )}`
+                    : tsales('sales.return.sold', { count: line.sold })
+                }
+                testID={`${testID}.line.${line.itemId}.qty`}
+              />
+              {line.qty > 0 ? (
+                <SwitchRow
+                  label={tsales('sales.return.damaged')}
+                  value={line.damaged}
+                  onValueChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
+                  testID={`${testID}.line.${line.itemId}.damaged`}
+                />
+              ) : null}
+            </View>
+          ))}
+        </Rows>
+      </View>
+      <View style={styles.reason}>
+        <TextInput
+          label={tsales('sales.return.reason')}
+          value={sale.reason}
+          onChangeText={sale.setReason}
+          readOnly={waiting}
+          testID={`${testID}.reason`}
+        />
+      </View>
+      <View style={styles.returnTotal}>
+        <Text style={styles.returnTotalLabel}>{tsales('sales.return.amount')}</Text>
+        <Text style={styles.returnTotalAmount} testID={`${testID}.amount`}>
+          {formatMoney(sale.amount)}
+        </Text>
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** The returns already taken off a sale: who, when, why, which pieces and how much. */
+function SaleReturns({
+  returns,
+  testID,
+}: {
+  readonly returns: readonly SaleReturnRow[];
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (returns.length === 0) return null;
+  return (
+    <Section title={tsales('sales.return.title')} testID={`${testID}.returns`}>
+      <Rows>
+        {returns.map((row, index) => (
+          <AmountRow
+            key={row.id}
+            label={
+              row.byName === null
+                ? tsales('sales.return.byLineUnknown')
+                : tsales('sales.return.byLine', { name: row.byName })
+            }
+            detail={[
+              formatDateTime(row.at),
+              row.reason,
+              ...row.lines.map((line) =>
+                tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
+                  qty: line.qty,
+                  name: line.name,
+                }),
+              ),
+            ].join('\n')}
+            value={-row.amount}
+            signed
+            testID={`${testID}.return.${String(index)}`}
+          />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 /** An ask still waiting, or turned down, as a banner over the step or the sale. */
+function AskStatus({
+  status,
+  note,
+  copy,
+  testID,
+}: {
+  readonly status: string;
+  readonly note: string | null;
+  readonly copy: {
+    readonly waiting: string;
+    readonly rejected: (note: string) => string;
+    readonly rejectedNoNote: string;
+  };
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (status === 'waiting') {
+    return (
+      <View style={styles.banner}>
+        <Banner variant="info" message={copy.waiting} testID={testID} />
+      </View>
+    );
+  }
+  if (status !== 'rejected') return null;
+  return (
+    <View style={styles.banner}>
+      <Banner
+        variant="warning"
+        message={note === null ? copy.rejectedNoNote : copy.rejected(note)}
+        testID={testID}
+      />
+    </View>
+  );
+}
+
 function CancelStatus({
   cancel,
   testID,
@@ -386,26 +606,38 @@ function CancelStatus({
   readonly cancel: SaleCancel;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (cancel.status === 'waiting') {
-    return (
-      <View style={styles.banner}>
-        <Banner variant="info" message={tsales('sales.cancel.waiting')} testID={testID} />
-      </View>
-    );
-  }
-  if (cancel.status !== 'rejected') return null;
   return (
-    <View style={styles.banner}>
-      <Banner
-        variant="warning"
-        message={
-          cancel.note === null
-            ? tsales('sales.cancel.rejectedNoNote')
-            : tsales('sales.cancel.rejected', { note: cancel.note })
-        }
-        testID={testID}
-      />
-    </View>
+    <AskStatus
+      status={cancel.status}
+      note={cancel.note}
+      copy={{
+        waiting: tsales('sales.cancel.waiting'),
+        rejected: (note) => tsales('sales.cancel.rejected', { note }),
+        rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
+      }}
+      testID={testID}
+    />
+  );
+}
+
+function ReturnStatus({
+  sale,
+  testID,
+}: {
+  readonly sale: SaleReturn;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  return (
+    <AskStatus
+      status={sale.status}
+      note={sale.note}
+      copy={{
+        waiting: tsales('sales.return.waiting'),
+        rejected: (note) => tsales('sales.return.rejected', { note }),
+        rejectedNoNote: tsales('sales.return.rejectedNoNote'),
+      }}
+      testID={testID}
+    />
   );
 }
 
@@ -416,8 +648,24 @@ const styles = StyleSheet.create({
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   banner: { marginBottom: space.md },
-  // Apart from the receipt and its money, as a transfer's cancel is.
-  cancelOpen: { marginTop: space['2xl'], alignItems: 'center' },
+  saleActions: {
+    marginTop: space['2xl'],
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: space.lg,
+  },
+  returnLines: { marginTop: space.md },
+  returnLine: { paddingVertical: space.sm, gap: space.xs },
+  returnTotal: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: color.border,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: space.md,
+  },
+  returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
+  returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600' },
   cancelled: {
     marginTop: space.md,
     padding: space.md,

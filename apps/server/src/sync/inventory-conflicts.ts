@@ -23,13 +23,13 @@ export const INVENTORY_STOCK_LOWERED: InvariantCheck = {
 };
 
 /**
- * `inventory:into_rusak`: parts put into Rusak by hand, set aside by whoever counts or put back
- * damaged off a servisan. Each leaves usable stock on someone's word and a note or photo, so the
+ * `inventory:into_rusak`: parts put into Rusak by hand, set aside by whoever counts, put back
+ * damaged off a servisan, or a sold piece that came back damaged. Each leaves usable stock on someone's word and a note or photo, so the
  * server flags every one for the owner ("Masuk Rusak", owner decision 2026-12-09). Never refused.
  */
 export const INVENTORY_INTO_RUSAK: InvariantCheck = {
   name: 'inventory:into_rusak',
-  appliesTo: [INVENTORY_OP.movedToRusak, INVENTORY_OP.itemPutBack],
+  appliesTo: [INVENTORY_OP.movedToRusak, INVENTORY_OP.itemPutBack, INVENTORY_OP.itemSaleReversed],
   conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,
   severity: 'significant',
   fires: (_db, op) => Promise.resolve(movesIntoRusak(op)),
