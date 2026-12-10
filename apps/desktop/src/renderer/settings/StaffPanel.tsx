@@ -487,7 +487,7 @@ function PersonDialog({
                 data-testid="desktop.staff.deactivate"
               />
             )}
-            <Button label={t('core.action.cancel')} onClick={leave} disabled={busy} />
+            <Button label={t('core.action.back')} onClick={leave} disabled={busy} />
             <Button
               label={t(editing === null ? 'auth.staff.add' : 'auth.staff.save')}
               variant="primary"
@@ -616,7 +616,7 @@ function PersonDialog({
         title={editing === null ? '' : t('auth.staff.deactivateTitle', { name: editing.name })}
         message={editing === null ? '' : deactivateMessage(editing.name, unsynced)}
         confirmLabel={t('auth.staff.deactivateConfirm')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

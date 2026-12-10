@@ -437,7 +437,6 @@ export const MONEY_KEYS = [
   'money.qris.failure.needsApprovalPin',
   'money.qris.showKey',
   'money.qris.hideKey',
-  'money.qris.cancel',
   'money.qris.unresolved',
   'money.qris.cancelQr',
   'money.qris.cancelling',

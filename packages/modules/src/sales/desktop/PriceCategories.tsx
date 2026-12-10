@@ -159,7 +159,7 @@ function CategoriesForm({
         title={tsales('sales.categories.removeTitle', { name: removing?.name.trim() ?? '' })}
         message={tsales('sales.categories.removeMessage')}
         confirmLabel={tsales('sales.categories.removeConfirm')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

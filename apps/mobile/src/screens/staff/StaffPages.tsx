@@ -199,7 +199,7 @@ export function PersonForm({
               setSheet(null);
               run(() => onDeactivate(editing));
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setSheet(null)}
             tone="destructive"
             testID="staff-deactivate-confirm"

@@ -251,7 +251,7 @@ describe('ConfirmSheet (§3.10)', () => {
         title="Arsipkan?"
         confirmLabel="Ya, Lanjutkan"
         onConfirm={vi.fn()}
-        cancelLabel="Batal"
+        cancelLabel="Kembali"
         onCancel={vi.fn()}
       />,
     );

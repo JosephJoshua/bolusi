@@ -109,7 +109,7 @@ function CategoriesForm({
           form.remove(removing.key);
           setRemoving(null);
         }}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         onCancel={() => setRemoving(null)}
         testID={`${testID}.removeConfirm`}
       />

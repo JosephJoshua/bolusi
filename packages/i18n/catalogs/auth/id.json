@@ -790,7 +790,7 @@
       "listening": "Mendengarkan… {time}",
       "writing": "Menuliskan pertanyaan…",
       "done": "Selesai",
-      "cancel": "Batal",
+      "cancel": "Hapus",
       "limit": "Maksimal 1 menit",
       "problem": {
         "micDenied": "Izin mikrofon ditolak. Izinkan mikrofon di pengaturan perangkat, lalu coba lagi.",

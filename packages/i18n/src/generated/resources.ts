@@ -6,7 +6,6 @@ const source = {
     core: {
       action: {
         save: 'Simpan',
-        cancel: 'Batal',
         retry: 'Coba lagi',
         delete: 'Hapus',
         confirm: 'Ya, lanjutkan',
@@ -1078,7 +1077,7 @@ const source = {
           listening: 'Mendengarkan… {time}',
           writing: 'Menuliskan pertanyaan…',
           done: 'Selesai',
-          cancel: 'Batal',
+          cancel: 'Hapus',
           limit: 'Maksimal 1 menit',
           problem: {
             micDenied:
@@ -1686,7 +1685,6 @@ export const resources = {
       core: {
         action: {
           save: 'Save',
-          cancel: 'Cancel',
           retry: 'Try again',
           delete: 'Delete',
           confirm: 'Yes, continue',
@@ -2754,7 +2752,7 @@ export const resources = {
             listening: 'Listening… {time}',
             writing: 'Writing down the question…',
             done: 'Done',
-            cancel: 'Cancel',
+            cancel: 'Discard',
             limit: 'Up to 1 minute',
             problem: {
               micDenied:

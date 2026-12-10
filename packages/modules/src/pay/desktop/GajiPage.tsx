@@ -644,7 +644,7 @@ function PersonPane({
           title={withdraw.copy.title}
           message={withdraw.copy.message}
           confirmLabel={withdraw.copy.confirm}
-          cancelLabel={t('core.action.cancel')}
+          cancelLabel={t('core.action.back')}
           closeLabel={t('core.action.close')}
           destructive
           onConfirm={withdraw.confirm}

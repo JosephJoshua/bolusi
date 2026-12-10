@@ -377,7 +377,6 @@
     },
     "showKey": "Tampilkan kunci",
     "hideKey": "Sembunyikan kunci",
-    "cancel": "Batal",
     "unresolved": "QR {amount} belum dibayar. Batalkan terlebih dahulu untuk menerima dengan metode lain.",
     "cancelQr": "Batalkan QR",
     "cancelling": "Membatalkan QR…",

@@ -362,7 +362,7 @@ function SettleDepositDialog({
         title={form.confirm.title}
         message={form.confirm.message}
         confirmLabel={form.confirm.label}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={form.save}

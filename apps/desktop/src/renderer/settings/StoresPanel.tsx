@@ -217,7 +217,7 @@ function StoreDialog({
       }
       footer={
         <>
-          <Button label={t('core.action.cancel')} onClick={onClose} disabled={busy} />
+          <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
           <Button
             label={t(store === null ? 'auth.stores.create' : 'auth.stores.save')}
             variant="primary"

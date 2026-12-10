@@ -186,7 +186,7 @@ export function AttentionList({
               setDeclining(null);
               void held.decide(group, 'decline');
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setDeclining(null)}
             testID={`${testID}.heldWork.declineAsk`}
           />
@@ -244,7 +244,7 @@ export function AttentionList({
               setRefusedIn(asked.section);
               checkAll.markAll(asked.rows);
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setAskingAll(null)}
             testID={`${askingAll.section}.checkAllAsk`}
           />

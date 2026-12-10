@@ -271,7 +271,7 @@ export function BerandaPage({
         title={t('auth.charts.removeTitle')}
         message={t('auth.charts.removeBody', { title: removing?.title ?? '' })}
         confirmLabel={t('auth.charts.remove')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

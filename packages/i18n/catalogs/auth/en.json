@@ -790,7 +790,7 @@
       "listening": "Listening… {time}",
       "writing": "Writing down the question…",
       "done": "Done",
-      "cancel": "Cancel",
+      "cancel": "Discard",
       "limit": "Up to 1 minute",
       "problem": {
         "micDenied": "Microphone access was denied. Allow the microphone in the device settings, then try again.",
