@@ -38,6 +38,16 @@ export function storeCommissionLine(rates: {
       });
 }
 
+/** "Setor BPJS bulan ini Rp 1.234.000": the workers' and the store's shares to pay; null while off. */
+export function bpjsMonthLine(board: {
+  readonly bpjs: { readonly on: boolean } | null;
+  readonly rows: readonly { readonly bpjs: { readonly worker: number; readonly store: number } }[];
+}): string | null {
+  if (board.bpjs?.on !== true) return null;
+  const total = board.rows.reduce((sum, row) => sum + row.bpjs.worker + row.bpjs.store, 0);
+  return tpay('pay.board.bpjsMonth', { amount: formatMoney(total) });
+}
+
 /** Whether this statement carries commission on sales: the servisan list is then named apart. */
 export function earnsOnSales(statement: PayStatement): boolean {
   return statement.salesPercent !== null || statement.sales.length > 0;
@@ -64,6 +74,7 @@ export function payParts(row: PayRow): string[] {
     figures.commission === 0
       ? null
       : tpay('pay.board.commission', { amount: formatMoney(figures.commission) }),
+    figures.bpjs === 0 ? null : tpay('pay.board.bpjs', { amount: formatMoney(-figures.bpjs) }),
     figures.deduction === 0
       ? null
       : tpay('pay.board.deduction', { amount: formatMoney(-figures.deduction) }),
@@ -96,6 +107,7 @@ export function rowFigures(row: PayRow): PayoutFigures | null {
     owed: row.commissionOwed,
     deduction: row.kasbon?.installment ?? 0,
     kasbon: row.kasbon?.balance ?? 0,
+    bpjs: row.bpjs,
   });
 }
 
@@ -116,6 +128,8 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     return {
       salary: paid.salary,
       commission: paid.commission,
+      bpjs: paid.bpjs,
+      bpjsStore: paid.bpjsStore,
       deduction: paid.deduction,
       paid: paid.paid,
     };
@@ -126,6 +140,7 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     owed: statement.commission.owed,
     deduction: statement.kasbon?.installment ?? 0,
     kasbon: statement.kasbon?.balance ?? 0,
+    bpjs: statement.bpjs,
   });
 }
 
@@ -257,11 +272,12 @@ export function payoutUndo(
 
 /** What a payout was made of, a label and amount each; nothing shown for a part that was zero. */
 export function payoutParts(
-  row: Pick<PayoutRow, 'salary' | 'commission' | 'deduction'>,
+  row: Pick<PayoutRow, 'salary' | 'commission' | 'bpjs' | 'deduction'>,
 ): { readonly key: string; readonly label: string; readonly amount: number }[] {
   return [
     { key: 'salary', label: tpay('pay.payout.salary'), amount: row.salary },
     { key: 'commission', label: tpay('pay.payout.commission'), amount: row.commission },
+    { key: 'bpjs', label: tpay('pay.payout.bpjs'), amount: -row.bpjs },
     { key: 'deduction', label: tpay('pay.payout.deduction'), amount: -row.deduction },
   ].filter((part) => part.amount !== 0);
 }

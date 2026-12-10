@@ -4,6 +4,8 @@ import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolus
 import {
   payAdjustmentsTable,
   payAdvancesTable,
+  payBpjsSettingsTable,
+  payBpjsTermsTable,
   payPayoutsTable,
   payRepaymentsTable,
   payStoreRatesTable,
@@ -21,6 +23,10 @@ import {
   payMonthInput,
   repayAdvanceHandler,
   repayAdvanceInput,
+  setBpjsHandler,
+  setBpjsInput,
+  setBpjsTermsHandler,
+  setBpjsTermsInput,
   setStoreCommissionHandler,
   setStoreSalesCommissionHandler,
   setStoreCommissionInput,
@@ -36,7 +42,13 @@ import {
 } from './commands.js';
 import { PAY_MODULE_ID, PAY_PERMISSION, PAY_TABLE } from './constants.js';
 import { PAY_OPERATIONS } from './operations.js';
-import { kasbonBalancesQuery, kasbonQuery, payPeopleQuery, payPersonQuery } from './queries.js';
+import {
+  bpjsSettingQuery,
+  kasbonBalancesQuery,
+  kasbonQuery,
+  payPeopleQuery,
+  payPersonQuery,
+} from './queries.js';
 import { PAY_REFUSALS } from './rules.js';
 import type { PayDatabase } from './schema.js';
 
@@ -73,6 +85,12 @@ export const PAY_PERMISSIONS = {
     description:
       'Can set staff salaries and commission rates, change commission by hand, cancel pay records and write off kasbon.',
   },
+  [PAY_PERMISSION.managePayroll]: {
+    scope: 'tenant',
+    isDangerous: true,
+    decision: true,
+    description: 'Can turn BPJS on for the whole business and set its rates.',
+  },
 } as const;
 
 const P = PAY_PERMISSION;
@@ -89,6 +107,8 @@ export const payModuleManifest = {
       [PAY_TABLE.terms]: payTermsTable,
       [PAY_TABLE.storeRates]: payStoreRatesTable,
       [PAY_TABLE.storeSalesRates]: payStoreSalesRatesTable,
+      [PAY_TABLE.bpjsSettings]: payBpjsSettingsTable,
+      [PAY_TABLE.bpjsTerms]: payBpjsTermsTable,
       [PAY_TABLE.advances]: payAdvancesTable,
       [PAY_TABLE.repayments]: payRepaymentsTable,
       [PAY_TABLE.payouts]: payPayoutsTable,
@@ -109,6 +129,12 @@ export const payModuleManifest = {
       permission: P.manage,
       input: setStoreCommissionInput,
       handler: setStoreSalesCommissionHandler,
+    },
+    setBpjs: { permission: P.managePayroll, input: setBpjsInput, handler: setBpjsHandler },
+    setBpjsTerms: {
+      permission: P.manage,
+      input: setBpjsTermsInput,
+      handler: setBpjsTermsHandler,
     },
     adjustCommission: {
       permission: P.manage,
@@ -142,6 +168,7 @@ export const payModuleManifest = {
     payPerson: payPersonQuery,
     kasbon: kasbonQuery,
     kasbonBalances: kasbonBalancesQuery,
+    bpjsSetting: bpjsSettingQuery,
   },
 } as const satisfies ModuleManifest<PayDatabase>;
 

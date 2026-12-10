@@ -21,6 +21,8 @@ import {
   type EarnedServisan,
   type PayScope,
 } from './commission.js';
+import { BPJS_DEFAULT_RATES, type BpjsFigures, type BpjsRates, type BpjsTerms } from './bpjs.js';
+import { bpjsMonthAt, bpjsSettingAt, bpjsTermsAt } from './bpjs-records.js';
 import { PAY_PERMISSION } from './constants.js';
 import { lastPayRecord } from './leavers.js';
 import type { PayDatabase } from './schema.js';
@@ -91,6 +93,11 @@ export async function storeCommission(qctx: Qctx): Promise<number | null> {
     : Number(row.commissionPercent);
 }
 
+/** A paid month's BPJS as its payout recorded it: the totals, without each programme's line. */
+function paidBpjs(paid: PayoutFigures | undefined): BpjsFigures | null {
+  return paid === undefined ? null : { lines: [], worker: paid.bpjs, store: paid.bpjsStore };
+}
+
 // ── payPeople ──────────────────────────────────────────────────────────────────────────────────
 
 /** `at`: the moment the figures are for (the screen's clock): handlers have none of their own. */
@@ -113,6 +120,8 @@ export interface PayPersonRow {
   readonly paidThisMonth: boolean;
   /** What that payout paid, when there is one. */
   readonly paid: PayoutFigures | null;
+  /** The month's BPJS: as paid once paid, else as set now (nothing while BPJS is off). */
+  readonly bpjs: BpjsFigures;
   /** Their latest pay record at this store (`lastPayRecord`); null when they have none. */
   readonly lastPayRecord: number | null;
 }
@@ -121,6 +130,8 @@ export interface PayPeople {
   readonly storeCommission: number | null;
   /** The store's rate on sales now; null while commission on sales is off (the default). */
   readonly salesCommission: number | null;
+  /** Whether the business holds BPJS back from pay now. */
+  readonly bpjsOn: boolean;
   readonly month: string;
   readonly people: readonly PayPersonRow[];
 }
@@ -148,7 +159,7 @@ async function payPeopleHandler(
       : (
           await qctx.db
             .selectFrom('payPayouts')
-            .select(['userId', 'salary', 'commission', 'deduction', 'paid'])
+            .select(['userId', 'salary', 'commission', 'deduction', 'paid', 'bpjs', 'bpjsStore'])
             .where('tenantId', '=', qctx.tenantId)
             .where('storeId', '=', qctx.storeId ?? '')
             .where('month', '=', month)
@@ -160,11 +171,14 @@ async function payPeopleHandler(
           {
             salary: Number(row.salary),
             commission: Number(row.commission),
+            bpjs: Number(row.bpjs),
+            bpjsStore: Number(row.bpjsStore),
             deduction: Number(row.deduction),
             paid: Number(row.paid),
           },
         ]),
   );
+  const bpjsOn = (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on;
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
     const own = terms.get(userId) ?? null;
@@ -178,11 +192,12 @@ async function payPeopleHandler(
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
+      bpjs: paidBpjs(paid.get(userId)) ?? (await bpjsMonthAt(qctx.db, scopeOf(qctx), userId, at)),
       lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold),
     });
   }
   return {
-    rows: [{ storeCommission: percent, salesCommission: salesPercent, month, people }],
+    rows: [{ storeCommission: percent, salesCommission: salesPercent, bpjsOn, month, people }],
     nextCursor: null,
   };
 }
@@ -203,6 +218,8 @@ export interface PayoutRow {
   readonly month: string;
   readonly salary: number;
   readonly commission: number;
+  readonly bpjs: number;
+  readonly bpjsStore: number;
   readonly deduction: number;
   readonly paid: number;
   readonly account: string;
@@ -244,6 +261,12 @@ export interface PayStatement {
   readonly payouts: readonly PayoutRow[];
   /** Absent for a reader who does not keep kasbon. */
   readonly kasbon?: KasbonStatement;
+  /** Whether the business holds BPJS back from pay now. */
+  readonly bpjsOn: boolean;
+  /** Their BPJS programmes here; null while an owner has set none. */
+  readonly bpjsTerms: BpjsTerms | null;
+  /** The month's BPJS: as paid once paid, else as set now. */
+  readonly bpjs: BpjsFigures;
   /** The month `at` falls in, and whether it is paid. */
   readonly month: string;
   readonly paidThisMonth: boolean;
@@ -276,6 +299,8 @@ async function payPersonHandler(
     month: row.month,
     salary: Number(row.salary),
     commission: Number(row.commission),
+    bpjs: Number(row.bpjs),
+    bpjsStore: Number(row.bpjsStore),
     deduction: Number(row.deduction),
     paid: Number(row.paid),
     account: row.account,
@@ -286,6 +311,7 @@ async function payPersonHandler(
     voidReason: row.voidReason,
   }));
   const lastPaidAt = payouts.find((row) => row.voidedAt === null)?.createdAt ?? 0;
+  const thisMonth = payouts.find((row) => row.month === month && row.voidedAt === null);
   const adjustments = (
     await qctx.db
       .selectFrom('payAdjustments')
@@ -319,8 +345,11 @@ async function payPersonHandler(
     ...(qctx.hasPermission(PAY_PERMISSION.advances)
       ? { kasbon: await kasbonOf(qctx, input.userId) }
       : {}),
+    bpjsOn: (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on,
+    bpjsTerms: await bpjsTermsAt(qctx.db, scope, input.userId, at),
+    bpjs: paidBpjs(thisMonth) ?? (await bpjsMonthAt(qctx.db, scope, input.userId, at)),
     month,
-    paidThisMonth: payouts.some((row) => row.month === month && row.voidedAt === null),
+    paidThisMonth: thisMonth !== undefined,
   };
   return { rows: [statement], nextCursor: null };
 }
@@ -356,6 +385,34 @@ export const payPersonQuery = {
   permission: PAY_PERMISSION.read,
   input: payPersonInput,
   handler: payPersonHandler,
+} as const;
+
+// ── bpjsSetting ────────────────────────────────────────────────────────────────────────────────
+
+export const bpjsSettingInput = z.object({ at: z.number().int() }).strict();
+
+/** The business's BPJS now; the official rates while the owner has never set any. */
+export interface BpjsSettingRow {
+  readonly on: boolean;
+  readonly rates: BpjsRates;
+}
+
+async function bpjsSettingHandler(
+  input: z.output<typeof bpjsSettingInput>,
+  qctx: Qctx,
+): Promise<QueryPage<BpjsSettingRow>> {
+  const setting = await bpjsSettingAt(qctx.db, qctx.tenantId, input.at);
+  return {
+    rows: [{ on: setting.on, rates: setting.rates ?? BPJS_DEFAULT_RATES }],
+    nextCursor: null,
+  };
+}
+
+export const bpjsSettingQuery = {
+  name: 'bpjsSetting',
+  permission: PAY_PERMISSION.read,
+  input: bpjsSettingInput,
+  handler: bpjsSettingHandler,
 } as const;
 
 // ── kasbon ─────────────────────────────────────────────────────────────────────────────────────

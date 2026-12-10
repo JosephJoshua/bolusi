@@ -125,6 +125,13 @@ import { demoSearchWords, demoSynonyms, setDemoSearchWords } from '../shared/dem
 /** The phone harness's fixed clock, so its screenshots never change. */
 export const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
 
+/** The start of the local day `at` falls in. */
+function localMidnight(at: number): number {
+  const day = new Date(at);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
 /** "Now" for the runtime being built; a live demo passes the real clock. */
 let HARNESS_NOW = DEMO_NOW;
 
@@ -258,7 +265,8 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(M).filter(
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
-      ...Object.values(PAY_PERMISSION),
+      // BPJS for the business is the business owner's alone.
+      ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
@@ -2915,7 +2923,8 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
     },
     reason: 'Ganti kaca etalase',
     by: DEMO_REPAIR_ROLES.counter,
-    at: HARNESS_NOW - 90 * 60_000,
+    // Asked earlier today: 90 minutes back, or halfway back to midnight just after it.
+    at: Math.max(HARNESS_NOW - 90 * 60_000, (HARNESS_NOW + localMidnight(HARNESS_NOW)) / 2),
   };
   return [...discounts, cashOut];
 }

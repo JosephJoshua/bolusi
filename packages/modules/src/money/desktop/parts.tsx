@@ -30,17 +30,21 @@ export function AmountField({
   digits,
   onChange,
   error,
+  labelHidden,
   testId,
 }: {
   readonly label: string;
   readonly digits: string;
   readonly onChange: (digits: string) => void;
   readonly error?: string | undefined;
+  /** In a table of fields whose column heading already names it: read aloud, not shown. */
+  readonly labelHidden?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   return (
     <TextField
       label={label}
+      labelHidden={labelHidden}
       error={error}
       prefix={tm('money.pay.currency')}
       inputMode="numeric"

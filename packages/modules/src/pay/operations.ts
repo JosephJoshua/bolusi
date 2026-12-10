@@ -11,6 +11,8 @@ import {
   advanceGrantedApplier,
   advanceSettledApplier,
   advanceVoidedApplier,
+  bpjsSetApplier,
+  bpjsTermsSetApplier,
   commissionAdjustedApplier,
   paidApplier,
   payoutVoidedApplier,
@@ -26,6 +28,7 @@ import {
   MONTH_PATTERN,
   PAY_ADJUSTMENT_ENTITY,
   PAY_ADVANCE_ENTITY,
+  PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
   PAY_OP,
   PAY_PAYOUT_ENTITY,
@@ -39,6 +42,8 @@ import {
   advanceGrantedRule,
   advanceSettledRule,
   advanceVoidedRule,
+  bpjsSetRule,
+  bpjsTermsSetRule,
   commissionAdjustedRule,
   paidRule,
   payoutVoidedRule,
@@ -47,6 +52,7 @@ import {
   termsSetRule,
 } from './rules.js';
 import type { PayDatabase } from './schema.js';
+import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 
 /** The drawer, or a store account. */
 export const zPayAccount = z.union([
@@ -69,6 +75,13 @@ export const storeCommissionSetPayload = z
   .object({ commissionPercent: zPercent.nullable() })
   .strict();
 
+/** BPJS on with its rates, or off (the rates kept for when it is turned on again). */
+export const bpjsSetPayload = z.object({ on: z.boolean(), rates: zBpjsRates }).strict();
+
+export const bpjsTermsSetPayload = z
+  .object({ programmes: zBpjsProgrammes, wage: zBpjsWage })
+  .strict();
+
 export const advanceGrantedPayload = z
   .object({
     userId: zUuid,
@@ -89,7 +102,8 @@ export const advanceSettledPayload = z
   })
   .strict();
 
-export const paidPayload = z
+/** Before BPJS: nothing held back. */
+export const paidPayloadV1 = z
   .object({
     userId: zUuid,
     month: z.string().regex(MONTH_PATTERN),
@@ -100,6 +114,14 @@ export const paidPayload = z
     paid: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     account: zPayAccount,
     note: zOptionalPayloadText(MAX_PAY_NOTE),
+  })
+  .strict();
+
+/** Version 2: the worker's BPJS share held back, and the store's share for the month. */
+export const paidPayload = paidPayloadV1
+  .extend({
+    bpjs: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    bpjsStore: z.number().int().min(0).max(MAX_PAY_AMOUNT),
   })
   .strict();
 
@@ -203,9 +225,34 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     read: P.advances,
     entityType: PAY_REPAYMENT_ENTITY,
   },
-  [PAY_OP.salaryPaid]: {
+  [PAY_OP.bpjsSet]: {
     schemaVersion: 1,
+    payload: bpjsSetPayload,
+    // The whole business has one setting; every store's devices read it to work out pay.
+    scope: 'tenant',
+    reversal: 'Superseded by the next pay.bpjs_set.',
+    apply: bpjsSetApplier,
+    rule: bpjsSetRule,
+    permission: P.managePayroll,
+    read: P.read,
+    entityType: PAY_BUSINESS_ENTITY,
+  },
+  [PAY_OP.bpjsTermsSet]: {
+    schemaVersion: 1,
+    payload: bpjsTermsSetPayload,
+    reversal: 'Superseded by the next pay.bpjs_terms_set for the same person.',
+    apply: bpjsTermsSetApplier,
+    rule: bpjsTermsSetRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_EMPLOYEE_ENTITY,
+  },
+  [PAY_OP.salaryPaid]: {
+    schemaVersion: 2,
     payload: paidPayload,
+    payloadByVersion: { 1: paidPayloadV1 },
+    // The rule holds the BPJS held back to the business's setting, which version 1 cannot carry.
+    minPushVersion: 2,
     reversal: 'Cancelled by pay.payout_voided.',
     apply: paidApplier,
     rule: paidRule,

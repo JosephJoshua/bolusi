@@ -41,6 +41,32 @@ export interface PayStoreSalesRatesTable {
   setAt: number;
 }
 
+/** One change to the business's BPJS setting. Keyed by the op; the entity is the tenant. */
+export interface PayBpjsSettingsTable {
+  id: string;
+  tenantId: string;
+  /** 1 on, 0 off. */
+  enabled: number;
+  /** `BpjsRates` (bpjs.ts) in canonical JSON. */
+  ratesJson: string;
+  setBy: string;
+  setAt: number;
+}
+
+/** One change to someone's BPJS at a store. Keyed by the op; the entity is the employee. */
+export interface PayBpjsTermsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** The programmes they are in, a JSON array in `BPJS_PROGRAMMES` order. */
+  programmesJson: string;
+  /** The wage reported for them, integer IDR; null for their salary. */
+  wage: number | null;
+  setBy: string;
+  setAt: number;
+}
+
 export interface PayAdvancesTable {
   id: string;
   tenantId: string;
@@ -90,7 +116,7 @@ export interface PayPayoutsTable {
   /** Kasbon taken off it (its repayment is `repaymentId`). */
   deduction: number;
   repaymentId: string | null;
-  /** salary + commission − deduction: what left the account. */
+  /** salary + commission − deduction − bpjs: what left the account. */
   paid: number;
   account: string;
   note: string | null;
@@ -99,6 +125,10 @@ export interface PayPayoutsTable {
   voidedBy: string | null;
   voidedAt: number | null;
   voidReason: string | null;
+  /** The worker's BPJS share held back from it (0 before BPJS, or with it off). */
+  bpjs: number;
+  /** The store's BPJS share for the month, owed with the worker's to BPJS. */
+  bpjsStore: number;
 }
 
 export interface PayAdjustmentsTable {
@@ -117,6 +147,8 @@ export interface PayDatabase {
   payTerms: PayTermsTable;
   payStoreRates: PayStoreRatesTable;
   payStoreSalesRates: PayStoreSalesRatesTable;
+  payBpjsSettings: PayBpjsSettingsTable;
+  payBpjsTerms: PayBpjsTermsTable;
   payAdvances: PayAdvancesTable;
   payRepayments: PayRepaymentsTable;
   payPayouts: PayPayoutsTable;
