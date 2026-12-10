@@ -1417,7 +1417,8 @@ for (const [width, height] of [
     await expect(answer.getByRole('heading', { name: 'Ambil uang dari laci' })).toBeVisible();
     await expect(answer).toContainText('Dari laci kas');
     await expect(answer).toContainText('800.000');
-    await expect(answer).toContainText('Hari ini');
+    // Asked 90 minutes before the demo's clock, which is the real one: past midnight that is yesterday.
+    await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.
     expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
     await check(`perlu-dicek-cashout-${size}`);
