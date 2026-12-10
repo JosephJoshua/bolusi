@@ -1098,8 +1098,13 @@ checked by the server, and the whole sale works offline.
   limit, do it after a confirm; others ask one of them. The pieces go back to stock and the
   sale's charge comes off, so what was paid waits as money to give back: cash from the sale
   ("Kembalikan tunai"), QRIS, EDC or transfer by an owner from Kas. A cancelled sale stays in
-  Riwayat, marked, and leaves the day's takings, reports and the customer's purchases. Still
-  to come: Bluetooth printing from a phone and returns.
+  Riwayat, marked, and leaves the day's takings, reports and the customer's purchases.
+  "Retur barang" in Riwayat takes some pieces of a sale back with a reason: each goes to stock,
+  or to Rusak when damaged, and its share of the total (after any discount) comes off the sale
+  and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
+  permission and limit; the counter asks. Past 7 days only an owner takes it.
+  An exchange is a return and then a new sale. A cancel after a
+  return takes back only what is left. Still to come: Bluetooth printing from a phone.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

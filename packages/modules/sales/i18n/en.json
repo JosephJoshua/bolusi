@@ -381,7 +381,7 @@
   "return": {
     "title": "Return goods",
     "action": "Return goods",
-    "hint": "The items go back into stock, or to Rusak when damaged, and their value goes back to the customer.",
+    "hint": "Damaged items go to Rusak, the rest back into stock.",
     "sold": "Sold {count}",
     "returnedBefore": "Returned already {count}",
     "damaged": "Damaged",

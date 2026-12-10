@@ -13,7 +13,7 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { Ban, ChevronLeft, ChevronRight, Inbox, ReceiptText, X } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, Inbox, ReceiptText, Undo2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -33,8 +33,10 @@ import type { DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
+import { useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
-import { CancelStatus } from './CancelStatus.js';
+import { CancelStatus, ReturnStatus } from './CancelStatus.js';
+import { ReturnSaleDialog } from './ReturnSaleDialog.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 
 const testId = 'sales.desk.history';
@@ -147,6 +149,17 @@ export function SalesHistoryPage({
                 {formatMoney(original.total)}
               </span>
               <Chip label={tsales('sales.cancel.badge')} icon={Ban} tone="danger" />
+            </span>
+          ) : original.returned > 0 ? (
+            <span className="flex flex-col items-end gap-1">
+              <span className="tabular text-body font-semibold text-text">
+                {formatMoney(original.total)}
+              </span>
+              <Chip
+                label={tsales('sales.return.badge', { amount: formatMoney(original.returned) })}
+                icon={Undo2}
+                tone="warning"
+              />
             </span>
           ) : (
             <span className="tabular text-body font-semibold text-text">
@@ -264,6 +277,7 @@ export function SalesHistoryPage({
         <SalePane
           saleId={selected}
           printer={receiptPrinter}
+          now={now}
           onOpenSettings={onOpenPrinterSettings}
           onClose={() => setSelected(null)}
         />
@@ -276,17 +290,20 @@ export function SalesHistoryPage({
 function SalePane({
   saleId,
   printer,
+  now,
   onOpenSettings,
   onClose,
 }: {
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
+  readonly now: () => number;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer);
   const cancel = useSaleCancel(saleId);
-  const [cancelling, setCancelling] = useState(false);
+  const giveBackGoods = useSaleReturn(saleId, now());
+  const [over, setOver] = useState<'cancel' | 'return' | null>(null);
   const sale = receipt.sale;
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
@@ -321,6 +338,7 @@ function SalePane({
       {sale === null ? null : (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-4">
           <CancelStatus cancel={cancel} testId={`${pane}.cancelStatus`} />
+          <ReturnStatus sale={giveBackGoods} testId={`${pane}.returnStatus`} />
           {cancel.cancelled === null ? null : (
             <div
               className="flex flex-col gap-1 rounded-sm bg-danger-bg p-3 text-on-danger-bg"
@@ -434,16 +452,62 @@ function SalePane({
           {cancel.cancelled === null ? (
             <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
           ) : null}
-          {cancellable && cancel.status !== 'waiting' ? (
-            <div>
+          {giveBackGoods.done.length === 0 ? null : (
+            <section>
+              <h3 className="pb-1 text-heading font-semibold text-text">
+                {tsales('sales.return.title')}
+              </h3>
+              <ul className="divide-y divide-border" data-testid={`${pane}.returns`}>
+                {giveBackGoods.done.map((row) => (
+                  <li key={row.id} className="flex items-start gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-body text-text">
+                        {row.byName === null
+                          ? tsales('sales.return.byLineUnknown')
+                          : tsales('sales.return.byLine', { name: row.byName })}
+                      </div>
+                      <div className="text-small text-text-muted">
+                        {formatDateTime(row.at)}
+                        <br />
+                        {row.reason}
+                        {row.lines.map((line) => (
+                          <span key={line.itemId} className="block">
+                            {tsales(
+                              line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line',
+                              {
+                                qty: line.qty,
+                                name: line.name,
+                              },
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <span className="tabular text-body text-text">{`−${formatMoney(row.amount)}`}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {/* Apart from the receipt and its money: each opens its own dialog. */}
+          <div className="flex flex-wrap gap-2">
+            {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
+              <Button
+                label={tsales('sales.return.action')}
+                variant="secondary"
+                onClick={() => setOver('return')}
+                data-testid={`${pane}.returnOpen`}
+              />
+            )}
+            {cancellable && cancel.status !== 'waiting' ? (
               <Button
                 label={tsales('sales.cancel.action')}
                 variant="dangerText"
-                onClick={() => setCancelling(true)}
+                onClick={() => setOver('cancel')}
                 data-testid={`${pane}.cancelOpen`}
               />
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       )}
       {giveBack !== null && giveBack.cashTotal > 0 ? (
@@ -459,11 +523,14 @@ function SalePane({
           />
         </div>
       ) : null}
-      {cancelling && sale !== null && cancellable ? (
-        <CancelSaleDialog
-          cancel={cancel}
-          onClose={() => setCancelling(false)}
-          testId={`${pane}.cancel`}
+      {over === 'cancel' && sale !== null && cancellable ? (
+        <CancelSaleDialog cancel={cancel} onClose={() => setOver(null)} testId={`${pane}.cancel`} />
+      ) : null}
+      {over === 'return' && sale !== null && giveBackGoods.status !== 'unavailable' ? (
+        <ReturnSaleDialog
+          sale={giveBackGoods}
+          onClose={() => setOver(null)}
+          testId={`${pane}.return`}
         />
       ) : null}
     </aside>

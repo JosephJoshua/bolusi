@@ -381,7 +381,7 @@
   "return": {
     "title": "Retur barang",
     "action": "Retur barang",
-    "hint": "Barang kembali ke stok, atau ke Rusak bila rusak, dan nilainya dikembalikan ke pelanggan.",
+    "hint": "Barang yang rusak masuk ke Rusak, yang lain kembali ke stok.",
     "sold": "Terjual {count}",
     "returnedBefore": "Sudah diretur {count}",
     "damaged": "Rusak",

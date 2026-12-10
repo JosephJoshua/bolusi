@@ -1,0 +1,181 @@
+// "Retur barang" on a sale in Riwayat, the same on the phone and the PC: pick how many of each item
+// came back and whether it is damaged, say why, and see what goes back to the customer. An owner,
+// or a Manajer within their refund limit and the return days, takes them at once; the counter asks
+// with "Minta persetujuan" and the approval takes them. The server judges both the same way
+// (rules.ts, `saleReturnedRule`). What was paid for them then waits to be given back, as after a
+// cancel (sale-cancel.tsx).
+import { useState } from 'react';
+
+import type { ApprovalRow } from '../approvals/queries.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
+import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
+import { asksApproval } from '../repair/flows.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import {
+  MAX_DISCOUNT_REASON,
+  RETURN_DAYS,
+  SALES_APPROVAL_KIND,
+  SALES_PERMISSION,
+} from './constants.js';
+import type { SaleReturnRow, SaleRow } from './queries.js';
+import { returnAmount, withinReturnDays } from './returns.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/**
+ * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
+ * and waiting; turned down.
+ */
+export type SaleReturnStatus = 'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected';
+
+/** One item of the sale as the return picks it. */
+export interface ReturnPickLine {
+  readonly itemId: string;
+  readonly name: string;
+  readonly sold: number;
+  readonly returnedBefore: number;
+  /** Pieces that can still come back. */
+  readonly left: number;
+  readonly qty: number;
+  readonly damaged: boolean;
+}
+
+export interface SaleReturn {
+  readonly status: SaleReturnStatus;
+  readonly lines: readonly ReturnPickLine[];
+  readonly setQty: (itemId: string, qty: number) => void;
+  readonly setDamaged: (itemId: string, damaged: boolean) => void;
+  /** What these pieces take off the sale. */
+  readonly amount: number;
+  /** Past the return days: only an owner takes it, so a Manajer asks too. */
+  readonly late: boolean;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  /** Some pieces and a reason. */
+  readonly ready: boolean;
+  readonly runner: ActionRunner;
+  /** Takes the pieces back (own) or asks for it (ask, rejected); `onDone` after a return. */
+  readonly run: (onDone?: () => void) => void;
+  readonly note: string | null;
+  /** The returns already taken off the sale, oldest first. */
+  readonly done: readonly SaleReturnRow[];
+}
+
+export function saleReturnStatus(
+  sale: Pick<SaleRow, 'settled' | 'cancelled' | 'lines'>,
+  amount: number,
+  own: {
+    readonly holds: boolean;
+    readonly limit: number | null;
+    readonly sells: boolean;
+    readonly late: boolean;
+    readonly lateAllowed: boolean;
+  },
+  request: Pick<ApprovalRow, 'status'> | null,
+): SaleReturnStatus {
+  if (sale.cancelled !== null || !sale.settled) return 'unavailable';
+  if (sale.lines.every((line) => line.returned >= line.qty)) return 'unavailable';
+  if (!own.holds && !own.sells) return 'unavailable';
+  if (request?.status === 'waiting') return 'waiting';
+  if (own.holds && (!own.late || own.lateAllowed) && !asksApproval(own.holds, own.limit, amount)) {
+    return 'own';
+  }
+  if (request?.status === 'rejected') return 'rejected';
+  return 'ask';
+}
+
+export function useSaleReturn(saleId: string, now: number): SaleReturn {
+  const sales = useSalesRuntime();
+  const money = useMoneyRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const [picked, setPicked] = useState<ReadonlyMap<string, { qty: number; damaged: boolean }>>(
+    new Map(),
+  );
+  const holds = money.hasPermission(MONEY_PERMISSION.refund);
+  const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
+  const sells = sales.hasPermission(SALES_PERMISSION.sell);
+  const lateAllowed = sales.hasPermission(SALES_PERMISSION.returnLate);
+  const read = useSalesQuery(
+    async (rt) => (await rt.query('sale', { saleId })).rows[0] ?? null,
+    `saleToReturn:${saleId}`,
+  );
+  const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
+  const requests = useMoneyQuery(
+    async (rt): Promise<readonly ApprovalRow[]> =>
+      saleId === ''
+        ? []
+        : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
+    `saleReturnAsks:${saleId}`,
+  );
+  const request =
+    (requests.status === 'ready' ? requests.data : []).find(
+      (row) => row.mine && row.kind === SALES_APPROVAL_KIND.return && row.status !== 'approved',
+    ) ?? null;
+  const lines: ReturnPickLine[] = (sale?.lines ?? []).map((line) => {
+    const pick = picked.get(line.itemId);
+    const left = Math.max(0, line.qty - line.returned);
+    return {
+      itemId: line.itemId,
+      name: line.name,
+      sold: line.qty,
+      returnedBefore: line.returned,
+      left,
+      qty: Math.min(pick?.qty ?? 0, left),
+      damaged: pick?.damaged ?? false,
+    };
+  });
+  const chosen = lines
+    .filter((line) => line.qty > 0)
+    .map((line) => ({ itemId: line.itemId, qty: line.qty, damaged: line.damaged }));
+  const amount =
+    sale === null
+      ? 0
+      : returnAmount(sale, new Map(sale.lines.map((line) => [line.itemId, line.returned])), chosen);
+  const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
+  const status =
+    sale === null
+      ? 'unavailable'
+      : saleReturnStatus(sale, amount, { holds, limit, sells, late, lateAllowed }, request);
+  const ready = chosen.length > 0 && reason.trim() !== '';
+  const set = (itemId: string, change: Partial<{ qty: number; damaged: boolean }>) =>
+    setPicked((current) => {
+      const next = new Map(current);
+      const was = next.get(itemId) ?? { qty: 0, damaged: false };
+      next.set(itemId, { ...was, ...change });
+      return next;
+    });
+  return {
+    status,
+    lines,
+    setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
+    setDamaged: (itemId, damaged) => set(itemId, { damaged }),
+    amount,
+    late,
+    reason,
+    setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
+    ready,
+    runner,
+    note: status === 'rejected' ? (request?.note ?? null) : null,
+    done: sale?.returns ?? [],
+    run: (onDone) => {
+      if (sale === null || !ready) return;
+      const input = { saleId: sale.id, reason: reason.trim(), lines: chosen };
+      if (status === 'own') {
+        void runner.run(async () => {
+          await sales.run('returnSale', input);
+          setPicked(new Map());
+          setReason('');
+          onDone?.();
+        });
+      } else if (status === 'ask' || status === 'rejected') {
+        void runner.run(() =>
+          money.approvals.run('requestApproval', {
+            kind: SALES_APPROVAL_KIND.return,
+            input,
+            reason: input.reason,
+          }),
+        );
+      }
+    },
+  };
+}
