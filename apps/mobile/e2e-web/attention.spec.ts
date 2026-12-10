@@ -366,13 +366,16 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
     hasText: 'Ganti kaca etalase',
   });
   // The store's one drawer keeps its built-in name, so it reads in the sentence.
-  await expect(request).toContainText('Biaya toko · Dari laci kas');
+  await expect(request).toContainText('Biaya toko · Perbaikan toko · Dari laci kas');
   await request.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-cash-out-row');
   await request.click();
   await expect(page.getByTestId('approvals.step')).toBeVisible();
   await expect(page.getByTestId('approvals.step.amount')).toContainText('800.000');
   await expect(page.getByTestId('approvals.step')).toContainText('Dari');
+  // What it is for, and what already left the drawer that day, so the owner sees the whole day.
+  await expect(page.getByTestId('approvals.step')).toContainText('Kategori: Perbaikan toko');
+  await expect(page.getByTestId('approvals.step')).toContainText('Sudah keluar hari ini');
   await expect(page.getByTestId('approvals.step.reason')).toContainText('Ganti kaca etalase');
   // When it was asked reads as on the row; the step owns the bottom, so no place tabs under it.
   await expect(page.getByTestId('approvals.step.asked')).toContainText('Hari ini');
