@@ -1136,7 +1136,10 @@ checked by the server, and the whole sale works offline.
   (Bluetooth), plus a WhatsApp receipt link. No PPN. A phone's printer is picked once
   in Pengaturan > Printer struk from the Bluetooth Low Energy printers nearby (BLE, so
   iPhones work too: buy "dual mode" printers); until one is picked, receipts go
-  through the print dialog.
+  through the print dialog. A sale to a named buyer also prints as a "Faktur penjualan" on
+  the store's slip printer and paper (A4 or dot-matrix): buyer, lines, total, paid, what is
+  still owed and its due date (sale date + the buyer's category bon days). Built on the
+  coordinator's recommendation 2026-12-10 while Joseph's answer was pending.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner

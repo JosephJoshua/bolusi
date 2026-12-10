@@ -7,7 +7,12 @@
  */
 import { InventoryRuntimeProvider, type InventoryRuntime } from '@bolusi/modules/inventory/screens';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { type PlaceStep, type ReceiptPrinter, useToastScope } from '@bolusi/modules/screen-kit';
+import {
+  type DocumentPrinter,
+  type PlaceStep,
+  type ReceiptPrinter,
+  useToastScope,
+} from '@bolusi/modules/screen-kit';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   CustomersSurface,
@@ -47,6 +52,8 @@ export interface SellHomeProps {
   readonly keeping?: SaleDraftKeeping | undefined;
   /** The phone's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The phone's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Published while a step is open; null on the list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
 }
@@ -66,6 +73,7 @@ export function SellHome({
   onRegisterSurfaceNav,
   keeping,
   receiptPrinter = null,
+  documentPrinter = null,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
   const [section, setSection] = useState<Section>('sale');
@@ -161,6 +169,7 @@ export function SellHome({
               onRegisterStep={registerSaleStep}
               keeping={keeping}
               receiptPrinter={receiptPrinter}
+              documentPrinter={documentPrinter}
             />
           </View>
           <View style={section === 'history' ? styles.fill : styles.hidden}>
@@ -169,6 +178,7 @@ export function SellHome({
               place={place}
               now={now}
               receiptPrinter={receiptPrinter}
+              documentPrinter={documentPrinter}
               onRegisterStep={registerHistoryStep}
               onOpenCustomer={openCustomer}
               open={openSale}
@@ -182,6 +192,7 @@ export function SellHome({
                 onOpenTicket={onOpenTicket}
                 now={now}
                 receiptPrinter={receiptPrinter}
+                documentPrinter={documentPrinter}
                 open={customerOpen}
                 onRegisterStep={registerCustomersStep}
               />

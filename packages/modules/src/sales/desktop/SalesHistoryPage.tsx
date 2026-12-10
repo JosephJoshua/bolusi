@@ -18,7 +18,7 @@ import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import {
   changeView,
@@ -52,6 +52,8 @@ export interface SalesHistoryPageProps {
   readonly now: () => number;
   /** This PC's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
   readonly onOpenPrinterSettings?: (() => void) | undefined;
   /** A sale to show as the page opens (from a customer's page), on its own day. */
@@ -64,6 +66,7 @@ export function SalesHistoryPage({
   place,
   now,
   receiptPrinter = null,
+  documentPrinter = null,
   onOpenPrinterSettings,
   open,
   onOpenCustomer,
@@ -307,6 +310,7 @@ export function SalesHistoryPage({
         <SalePane
           saleId={selected}
           printer={receiptPrinter}
+          documents={documentPrinter}
           now={now}
           onOpenSettings={onOpenPrinterSettings}
           onOpenCustomer={onOpenCustomer}
@@ -321,6 +325,7 @@ export function SalesHistoryPage({
 function SalePane({
   saleId,
   printer,
+  documents,
   now,
   onOpenSettings,
   onOpenCustomer,
@@ -328,12 +333,13 @@ function SalePane({
 }: {
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
   readonly now: () => number;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onOpenCustomer: ((customerId: string) => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const receipt = useSaleReceipt(saleId, printer);
+  const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const claim = useWarrantyClaim(saleId, now());

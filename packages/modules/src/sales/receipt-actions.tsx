@@ -5,10 +5,12 @@ import { useEffect, useState } from 'react';
 
 import { useMoneyQuery } from '../money/runtime.js';
 import { accountLabel } from '../money/kas.js';
-import { useDoneNote, type ReceiptPrinter } from '../screen-kit/index.js';
+import { useDoneNote, type DocumentPrinter, type ReceiptPrinter } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
+import { bonDueAt } from './customer-owed.js';
 import { tsales } from './i18n.js';
+import { invoiceDocument, type InvoiceSale } from './invoice.js';
 import type { SaleRow } from './queries.js';
 import { receiptDocument, receiptMessage, splitSalePayments, type ReceiptSale } from './receipt.js';
 import { useSalesQuery } from './runtime.js';
@@ -43,9 +45,23 @@ export interface SaleReceipt {
   readonly say: (message: string | null) => void;
   /** The message for the customer, and their WhatsApp number when the sale names one. */
   readonly message: { readonly text: string; readonly number: string | null } | null;
+  /**
+   * "Cetak faktur" on the store's document printer, for a sale to a named buyer that still
+   * stands; null where there is no such printer or no such sale.
+   */
+  readonly invoice: {
+    /** Null until the sale, its payments and the buyer's bon days are read. */
+    readonly sale: InvoiceSale | null;
+    readonly printing: boolean;
+    readonly print: () => void;
+  } | null;
 }
 
-export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | null): SaleReceipt {
+export function useSaleReceipt(
+  saleId: string | null,
+  printer: ReceiptPrinter | null,
+  documents: DocumentPrinter | null = null,
+): SaleReceipt {
   const row = useSalesQuery(
     async (rt): Promise<SaleRow | null> =>
       saleId === null ? null : ((await rt.query('sale', { saleId })).rows[0] ?? null),
@@ -68,6 +84,15 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
     },
     `saleMoney:${saleId ?? ''}`,
   );
+  // The buyer's bon days, for when what is still owed falls due.
+  const customerId = row.status === 'ready' ? (row.data?.customerId ?? null) : null;
+  const terms = useSalesQuery(
+    async (rt) =>
+      customerId === null
+        ? null
+        : ((await rt.query('customerTerms', { customerIds: [customerId] })).rows[0] ?? null),
+    `saleTerms:${customerId ?? ''}`,
+  );
   const [storeName, setStoreName] = useState('');
   useEffect(() => {
     let live = true;
@@ -80,6 +105,7 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
   }, [printer]);
   const [printing, setPrinting] = useState(false);
   const [printed, setPrinted] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const { note, say } = useDoneNote();
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -132,10 +158,47 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
       .finally(() => setPrinting(false));
   };
 
+  const bonLeft = sale === null || sale.bon === 0 ? 0 : Math.max(0, paid?.balance ?? 0);
+  const invoiceSale: InvoiceSale | null =
+    read === null ||
+    read.customerName === null ||
+    sale === null ||
+    terms.status !== 'ready' ||
+    terms.data === null
+      ? null
+      : {
+          saleNumber: read.saleNumber,
+          soldAt: read.soldAt,
+          sellerName: read.sellerName,
+          customerName: read.customerName,
+          customerPhone: read.customerPhone,
+          lines: read.lines,
+          total: read.total,
+          discount: read.discount,
+          returnedAmount: read.returnedAmount,
+          owed: bonLeft,
+          dueAt: bonLeft > 0 ? bonDueAt(read.soldAt, terms.data.bonDays) : null,
+        };
+  const printInvoice = (): void => {
+    if (invoiceSale === null || documents === null || invoicing) return;
+    setInvoicing(true);
+    setProblem(null);
+    documents
+      .print((header) => invoiceDocument(invoiceSale, header))
+      .then(
+        (result) => {
+          if (result.kind === 'problem') setProblem(result.message);
+          else if (result.kind !== 'cancelled') say(tsales('sales.invoice.printed'));
+        },
+        () => setProblem(tsales('sales.invoice.failed')),
+      )
+      .finally(() => setInvoicing(false));
+  };
+
   return {
     sale,
     bonPaid,
-    bonLeft: sale === null || sale.bon === 0 ? 0 : Math.max(0, paid?.balance ?? 0),
+    bonLeft,
     customerId: read?.customerId ?? null,
     canPrint: printer !== null,
     printing,
@@ -151,5 +214,9 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
             text: receiptMessage(sale, storeName),
             number: whatsAppNumber(read?.customerPhone ?? null),
           },
+    invoice:
+      documents === null || read === null || read.customerId === null || read.cancelled !== null
+        ? null
+        : { sale: invoiceSale, printing: invoicing, print: printInvoice },
   };
 }

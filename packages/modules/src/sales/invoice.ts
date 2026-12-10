@@ -1,0 +1,120 @@
+// A sale's invoice ("Faktur penjualan") for a business buyer, printed on the store's document
+// printer (A4 or the dot-matrix form) like the repair slips: the buyer, every line with its
+// amount, the total, what was paid and what is still owed on bon with its due date. Built from the
+// sale as recorded, so a reprint matches the goods that left the store.
+import type { PrintBlock, PrintDocument, PrintHeader } from '@bolusi/core';
+import { formatDate, formatMoney } from '@bolusi/i18n';
+
+import { tsales } from './i18n.js';
+
+export interface InvoiceSale {
+  readonly saleNumber: string;
+  readonly soldAt: number;
+  readonly sellerName: string | null;
+  readonly customerName: string;
+  readonly customerPhone: string | null;
+  readonly lines: readonly {
+    readonly name: string;
+    readonly qty: number;
+    readonly unitPrice: number;
+  }[];
+  /** The lines less the discount. */
+  readonly total: number;
+  readonly discount: number;
+  /** Taken back since, at what the buyer paid for it. */
+  readonly returnedAmount: number;
+  /** Still owed on it now; 0 when paid off. What was paid is the rest. */
+  readonly owed: number;
+  /** When what is still owed falls due; null when nothing is owed. */
+  readonly dueAt: number | null;
+}
+
+export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDocument {
+  // Total less returns less paid is what is owed, so the lines on paper always add up.
+  const paid = Math.max(0, sale.total - sale.returnedAmount - sale.owed);
+  const subtotal = sale.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const buyer: PrintBlock = {
+    kind: 'fields',
+    fields: [
+      { label: tsales('sales.invoice.buyer'), value: sale.customerName },
+      ...(sale.customerPhone === null
+        ? []
+        : [{ label: tsales('sales.invoice.phone'), value: sale.customerPhone }]),
+      ...(sale.sellerName === null
+        ? []
+        : [{ label: tsales('sales.invoice.seller'), value: sale.sellerName }]),
+    ],
+  };
+  const table: PrintBlock = {
+    kind: 'table',
+    columns: [
+      { label: tsales('sales.invoice.col.no'), size: 'fit', align: 'end' },
+      { label: tsales('sales.invoice.col.item'), size: 'fill' },
+      { label: tsales('sales.invoice.col.qty'), size: 'fit', align: 'end' },
+      { label: tsales('sales.invoice.col.price'), size: 'fit', align: 'end' },
+      { label: tsales('sales.invoice.col.amount'), size: 'fit', align: 'end' },
+    ],
+    sections: [
+      {
+        title: null,
+        rows: sale.lines.map((line, index) => [
+          String(index + 1),
+          line.name,
+          String(line.qty),
+          formatMoney(line.unitPrice),
+          formatMoney(line.qty * line.unitPrice),
+        ]),
+      },
+    ],
+  };
+  const totals = [
+    { label: tsales('sales.invoice.total'), amount: formatMoney(sale.total), strong: true },
+    ...(sale.returnedAmount > 0
+      ? [
+          {
+            label: tsales('sales.invoice.returned'),
+            amount: `-${formatMoney(sale.returnedAmount)}`,
+          },
+        ]
+      : []),
+    { label: tsales('sales.invoice.paid'), amount: formatMoney(paid) },
+    sale.owed > 0
+      ? { label: tsales('sales.invoice.owed'), amount: formatMoney(sale.owed), strong: true }
+      : { label: tsales('sales.invoice.owed'), amount: tsales('sales.invoice.paidOff') },
+    // By when, right under what is owed.
+    ...(sale.dueAt === null
+      ? []
+      : [{ label: tsales('sales.invoice.dueAt'), amount: formatDate(sale.dueAt) }]),
+  ];
+  const money: PrintBlock = {
+    kind: 'amounts',
+    rows:
+      sale.discount > 0
+        ? [
+            { label: tsales('sales.invoice.subtotal'), amount: formatMoney(subtotal) },
+            { label: tsales('sales.invoice.discount'), amount: `-${formatMoney(sale.discount)}` },
+          ]
+        : [],
+    totals,
+  };
+  return {
+    jobName: tsales('sales.invoice.jobName', { number: sale.saleNumber }),
+    header,
+    title: tsales('sales.invoice.title'),
+    reference: sale.saleNumber,
+    meta: [tsales('sales.invoice.date', { date: formatDate(sale.soldAt) })],
+    // The money follows the lines at full width, never beside them: a long list needs the room.
+    blocks: [buyer, table, money],
+    aside: [],
+    closing: [
+      {
+        kind: 'signatures',
+        slots: [
+          { role: tsales('sales.invoice.receivedBy'), name: sale.customerName, image: null },
+          { role: tsales('sales.invoice.issuedBy'), name: sale.sellerName, image: null },
+        ],
+      },
+    ],
+    copies: [tsales('sales.invoice.copyStore'), tsales('sales.invoice.copyBuyer')],
+  };
+}

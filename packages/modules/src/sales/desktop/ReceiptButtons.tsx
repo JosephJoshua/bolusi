@@ -1,9 +1,9 @@
-// A saved sale's "Cetak struk" and "Kirim struk" on the counter PC, under the sale just saved and
-// on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number; without one the
+// A saved sale's "Cetak struk", "Kirim struk" and, for a named buyer, "Cetak faktur" on the counter
+// PC, under the sale just saved and on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number; without one the
 // receipt is copied to paste in by hand. A print that cannot go out says why, with the way to
 // this PC's printer settings when that is the fix.
 import { Banner, Button } from '@bolusi/ui-web';
-import { Printer, Send } from 'lucide-react';
+import { FileText, Printer, Send } from 'lucide-react';
 import { useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
@@ -59,6 +59,20 @@ export function ReceiptButtons({
           data-testid={`${testId}.send`}
         />
       </div>
+      {receipt.invoice === null ? null : (
+        <div>
+          <Button
+            label={tsales('sales.invoice.print')}
+            icon={FileText}
+            variant="text"
+            size="sm"
+            onClick={receipt.invoice.print}
+            busy={receipt.invoice.printing}
+            disabled={receipt.invoice.sale === null}
+            data-testid={`${testId}.invoice`}
+          />
+        </div>
+      )}
       {problem !== null ? (
         <div data-testid={`${testId}.receiptProblem`}>
           <Banner

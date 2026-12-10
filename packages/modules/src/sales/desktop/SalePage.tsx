@@ -27,7 +27,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
-import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 import { BonPanel } from './BonPanel.js';
@@ -73,6 +73,8 @@ export interface SalePageProps {
   readonly keeping?: SaleDraftKeeping | undefined;
   /** This PC's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
   readonly onOpenPrinterSettings?: (() => void) | undefined;
 }
@@ -81,6 +83,7 @@ export function SalePage({
   place,
   keeping,
   receiptPrinter = null,
+  documentPrinter = null,
   onOpenPrinterSettings,
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
@@ -251,6 +254,7 @@ export function SalePage({
       <CartPane
         sale={sale}
         printer={receiptPrinter}
+        documents={documentPrinter}
         onOpenSettings={onOpenPrinterSettings}
         onPickCustomer={() => setPicking(true)}
       />
@@ -412,18 +416,20 @@ function ProductRow({
 function DonePane({
   sale,
   printer,
+  documents,
   onOpenSettings,
   frame,
   pane,
 }: {
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
   readonly onOpenSettings: (() => void) | undefined;
   readonly frame: string;
   readonly pane: string;
 }): React.JSX.Element {
   const done = sale.done!;
-  const receipt = useSaleReceipt(done.saleId, printer);
+  const receipt = useSaleReceipt(done.saleId, printer, documents);
   return (
     <aside className={frame} data-testid={`${pane}.done`}>
       <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
@@ -478,11 +484,13 @@ function DonePane({
 function CartPane({
   sale,
   printer,
+  documents,
   onOpenSettings,
   onPickCustomer,
 }: {
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onPickCustomer: () => void;
 }): React.JSX.Element {
@@ -496,6 +504,7 @@ function CartPane({
       <DonePane
         sale={sale}
         printer={printer}
+        documents={documents}
         onOpenSettings={onOpenSettings}
         frame={frame}
         pane={pane}

@@ -1,0 +1,105 @@
+// A sale's invoice for a business buyer (Faktur penjualan): the buyer, every line with its amount,
+// what was paid and what is still owed on bon with its due date, on the store's document paper.
+import { writeFileSync } from 'node:fs';
+
+import { PAPER_PRESETS, layoutGrid, renderHtml, type PaperSettings } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import enCatalog from '../sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import { registerSalesCatalog } from '../src/sales/i18n.js';
+import { invoiceDocument, type InvoiceSale } from '../src/sales/invoice.js';
+
+const HEADER = { name: 'Bolusi Cell Sorong', lines: ['Jl. Basuki Rahmat 12'], logo: null };
+
+const SALE: InvoiceSale = {
+  saleNumber: 'J-K7Q-0042',
+  soldAt: Date.UTC(2026, 11, 9, 1, 30),
+  sellerName: 'Siti Rahayu',
+  customerName: 'Toko Maju Jaya',
+  customerPhone: '081234567890',
+  lines: [
+    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 20, unitPrice: 15_000 },
+    { name: 'Softcase Apple iPhone 13 Biru', qty: 10, unitPrice: 25_000 },
+  ],
+  total: 530_000,
+  discount: 20_000,
+  returnedAmount: 0,
+  owed: 330_000,
+  dueAt: Date.UTC(2026, 11, 23, 1, 30),
+};
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerSalesCatalog({ id: idCatalog, en: enCatalog });
+});
+
+function text(sale: InvoiceSale, paper: PaperSettings): string {
+  return layoutGrid(invoiceDocument(sale, HEADER), paper)
+    .pages.flat()
+    .flatMap((row) => (row.kind === 'text' ? [row.text] : []))
+    .join('\n');
+}
+
+describe('the sale’s invoice', () => {
+  it('names the buyer, every line with its amount, and what is still owed by when', () => {
+    const doc = invoiceDocument(SALE, HEADER);
+    expect(doc.title).toBe('FAKTUR PENJUALAN');
+    expect(doc.reference).toBe('J-K7Q-0042');
+    const table = doc.blocks.find((block) => block.kind === 'table');
+    expect(table?.kind === 'table' && table.sections[0]!.rows).toEqual([
+      ['1', 'Tempered glass 9D Samsung Galaxy A14', '20', 'Rp 15.000', 'Rp 300.000'],
+      ['2', 'Softcase Apple iPhone 13 Biru', '10', 'Rp 25.000', 'Rp 250.000'],
+    ]);
+    const printed = text(SALE, PAPER_PRESETS.continuous_full);
+    for (const words of [
+      'Toko Maju Jaya',
+      '081234567890',
+      'Subtotal',
+      'Diskon',
+      'Dibayar',
+      'Rp 200.000',
+      'Sisa tagihan',
+      'Rp 330.000',
+      'Jatuh tempo',
+      '23/12/2026',
+      'Penerima',
+    ]) {
+      expect(printed.replace(/ /g, ' ')).toContain(words);
+    }
+  });
+
+  it('reads Lunas with no due date once nothing is owed, and adds up after a return', () => {
+    const paidOff = {
+      ...SALE,
+      discount: 0,
+      total: 550_000,
+      owed: 0,
+      dueAt: null,
+      returnedAmount: 50_000,
+    };
+    const printed = text(paidOff, PAPER_PRESETS.continuous_full).replace(/ /g, ' ');
+    expect(printed).toContain('Lunas');
+    expect(printed).toContain('Retur');
+    // 550.000 less 50.000 returned: 500.000 paid.
+    expect(printed).toContain('Rp 500.000');
+    expect(printed).not.toContain('Jatuh tempo');
+    expect(printed).not.toContain('Diskon');
+  });
+
+  it('prints on A4 and on the half-sheet form', () => {
+    for (const paper of [PAPER_PRESETS.a4, PAPER_PRESETS.continuous_half]) {
+      const html = renderHtml(invoiceDocument(SALE, HEADER), paper);
+      expect(html).toContain('Toko Maju Jaya');
+      // Plain paper prints a copy for each; carbonless paper makes both in one pass, unlabelled.
+      if (paper === PAPER_PRESETS.a4) expect(html).toContain('Untuk pembeli');
+      if (process.env['INVOICE_SHOTS'] !== undefined) {
+        writeFileSync(
+          `${process.env['INVOICE_SHOTS']}/${paper === PAPER_PRESETS.a4 ? 'a4' : 'half'}.html`,
+          html,
+        );
+      }
+    }
+  });
+});

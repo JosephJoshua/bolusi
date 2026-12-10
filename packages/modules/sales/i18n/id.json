@@ -527,5 +527,35 @@
     "repairLine": "Servisan {number}: {amount}",
     "total": "Total: {amount}",
     "thanks": "Terima kasih."
+  },
+  "invoice": {
+    "print": "Cetak faktur",
+    "printed": "Faktur dicetak.",
+    "failed": "Faktur tidak tercetak. Coba lagi.",
+    "jobName": "Faktur {number}",
+    "title": "FAKTUR PENJUALAN",
+    "date": "Tanggal {date}",
+    "buyer": "Kepada",
+    "phone": "No. HP",
+    "seller": "Penjual",
+    "col": {
+      "no": "No.",
+      "item": "Barang",
+      "qty": "Banyak",
+      "price": "Harga satuan",
+      "amount": "Jumlah"
+    },
+    "subtotal": "Subtotal",
+    "discount": "Diskon",
+    "total": "Total",
+    "returned": "Retur",
+    "paid": "Dibayar",
+    "owed": "Sisa tagihan",
+    "paidOff": "Lunas",
+    "dueAt": "Jatuh tempo",
+    "receivedBy": "Penerima",
+    "issuedBy": "Hormat kami",
+    "copyStore": "Untuk toko",
+    "copyBuyer": "Untuk pembeli"
   }
 }
