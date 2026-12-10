@@ -11,7 +11,8 @@
     "checkoutOpened": "Cart opened for QRIS",
     "saleReturned": "Goods returned",
     "warrantySet": "Warranty set",
-    "warrantyClaimed": "Warranty claim"
+    "warrantyClaimed": "Warranty claim",
+    "orderWordLearned": "Buyer’s words matched"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -467,6 +468,39 @@
     "qty": "Quantity",
     "section": "Warranty claims",
     "reasonLine": "Fault: {reason}"
+  },
+  "order": {
+    "open": "Fill from message",
+    "title": "Fill from message",
+    "message": "Buyer’s message",
+    "placeholder": "Paste the WhatsApp message here",
+    "read": "Read message",
+    "shot": "Screenshot",
+    "shotNumber": "Screenshot {number}",
+    "removeShot": "Remove screenshot {number}",
+    "reading": "Reading the message…",
+    "later": "The screenshot cannot be read until the device is online.",
+    "offline": "The message cannot be read until the device is online.",
+    "again": "Read again",
+    "budget": "This month’s AI limit is used up. Pick the items from the list.",
+    "unavailable": "AI cannot be used right now. Try again later.",
+    "denied": "Your role may not read messages with AI.",
+    "empty": "No order for goods was read.",
+    "lines": "Order",
+    "said": "Read as: {said}",
+    "saidColour": "Read as: {said}, {colour}",
+    "learned": "Same as an earlier order",
+    "notFound": "Item not found",
+    "leftOut": "Left out",
+    "change": "Change",
+    "pick": "Pick an item",
+    "pickFor": "Pick an item for “{said}”",
+    "leaveOut": "Leave out",
+    "apply": "Put {count} in cart",
+    "applyNone": "Put in cart",
+    "start": "Paste the message or pick a screenshot.",
+    "qty": "Quantity",
+    "qtyOf": "How many {said}"
   },
   "everywhere": {
     "sales": "Sales"

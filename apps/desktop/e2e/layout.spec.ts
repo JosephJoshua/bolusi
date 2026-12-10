@@ -697,6 +697,42 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await page.getByTestId('money.desk.positions.drawers').waitFor();
     await check(`positions-${size}`);
+    // "Isi dari pesan": a buyer's WhatsApp order read into the cart, one line changed by hand.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Jual', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.sell.orderOpen').click();
+    await page
+      .getByTestId('sales.desk.sell.order.text')
+      .fill(
+        'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
+      );
+    await check(`jual-order-pasted-${size}`);
+    await page.getByTestId('sales.desk.sell.order.read').click();
+    const orderLines = page.getByTestId(/^sales\.desk\.sell\.order\.line\.[^.]+$/);
+    await expect(orderLines).toHaveCount(4);
+    await check(`jual-order-read-${size}`);
+    await orderLines
+      .nth(1)
+      .getByTestId(/\.change$/)
+      .click();
+    await expect(page.getByTestId(/^sales\.desk\.sell\.order\.line\..+\.pick$/)).toBeVisible();
+    await check(`jual-order-pick-${size}`);
+    await page
+      .getByTestId(/^sales\.desk\.sell\.order\.line\..+\.pick\.item\./)
+      .filter({ hasText: 'Hitam' })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.sell.order.apply').click();
+    await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
+    await check(`jual-order-filled-${size}`);
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
     // Riwayat narrowed by method: the drawers first, then each account.
     await page.getByTestId('money.desk.kas.tabs.history').click();
     await page.getByTestId('money.desk.history.filter.method').click();

@@ -584,7 +584,12 @@ export function payRuntimeOf(
 /** The sales screens' runtime, over the same device and live tables; null where sales is off. */
 export function salesRuntimeOf(repair: RepairRuntime): SalesRuntime | null {
   if (repair.sales === undefined) return null;
-  return { ...repair.sales, subscribe: repair.subscribe };
+  return {
+    ...repair.sales,
+    subscribe: repair.subscribe,
+    pickPhoto: repair.pickPhoto,
+    loadThumbnail: repair.loadThumbnail,
+  };
 }
 
 export function useModelPhoto(photo: DeviceModelPhoto | null): string | null {

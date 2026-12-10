@@ -175,6 +175,7 @@ export function createCoreRepairRuntime(deps: {
       deps.session.colleaguePermissions[colleague]?.includes(permission) ?? false,
     limitOf,
     newId,
+    readOrder: (order) => call('sales.readOrder', order),
   };
 
   const runtime: RepairRuntime = {

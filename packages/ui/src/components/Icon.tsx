@@ -153,6 +153,8 @@ export const ICON_GLYPHS = Object.freeze({
   sell: 'shopping-outline',
   /** A cart set aside at the counter ("Tahan"), to carry on with later. */
   hold: 'pause-circle-outline',
+  /** A buyer's message read into the cart ("Isi dari pesan"). */
+  order: 'message-text-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */
