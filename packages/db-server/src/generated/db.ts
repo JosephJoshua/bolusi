@@ -301,6 +301,7 @@ export interface InventoryCosts {
   movementId: string;
   storeId: string;
   tenantId: string;
+  totalCost: Int8 | null;
   unitCost: Int8;
   userId: string;
 }

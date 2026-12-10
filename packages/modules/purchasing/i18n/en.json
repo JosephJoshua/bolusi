@@ -118,6 +118,7 @@
     "items": "{count}\u00a0items",
     "costs": "Buy prices",
     "costLine": "{qty} × {price}",
+    "costLineAverage": "{qty} pieces, {price} each on average",
     "costMissing": "Not filled in",
     "costTotal": "Total cost of what arrived",
     "costUnpriced": "{count} items have no buy price yet",

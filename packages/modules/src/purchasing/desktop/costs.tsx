@@ -11,7 +11,7 @@ import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
-import { pricedTotal, unpricedCount } from '../order-form.js';
+import { lineCost, pricedTotal, unpricedCount } from '../order-form.js';
 import type { ReceiptCostRow } from '../queries.js';
 import { usePurchasingQuery } from '../runtime.js';
 
@@ -63,10 +63,15 @@ function CostRows({
               <div className="tabular text-small text-text-muted">
                 {row.unitCost === null
                   ? tp('purchasing.order.items', { count: row.qty })
-                  : tp('purchasing.order.costLine', {
-                      qty: row.qty,
-                      price: formatMoney(row.unitCost),
-                    })}
+                  : tp(
+                      row.totalCost === null
+                        ? 'purchasing.order.costLine'
+                        : 'purchasing.order.costLineAverage',
+                      {
+                        qty: row.qty,
+                        price: formatMoney(row.unitCost),
+                      },
+                    )}
               </div>
             </div>
             {/* The amount on the right edge, with its link under it, so every amount lines up; both
@@ -74,7 +79,7 @@ function CostRows({
             <div className="flex shrink-0 flex-col items-end">
               {row.unitCost === null ? null : (
                 <span className="tabular text-right text-body font-semibold text-text">
-                  {formatMoney(row.qty * row.unitCost)}
+                  {formatMoney(lineCost({ ...row, unitCost: row.unitCost }))}
                 </span>
               )}
               <Button

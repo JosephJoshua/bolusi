@@ -306,8 +306,16 @@ export const receiptReversedPayload = z
   .strict();
 
 /** What a piece of a received movement cost to buy; the movement is the op's entity id. */
-export const stockCostedPayload = z
+export const stockCostedPayloadV1 = z
   .object({ itemId: zUuidV7, unitCost: z.number().int().min(0).max(MAX_UNIT_COST) })
+  .strict();
+
+/**
+ * Version 2: also what all its pieces cost, exactly, when a bill's ongkir does not split into whole
+ * rupiah a piece (null: the price a piece times the pieces). The rule holds `unitCost` to it.
+ */
+export const stockCostedPayload = stockCostedPayloadV1
+  .extend({ totalCost: z.number().int().min(0).nullable() })
   .strict();
 
 /**
@@ -532,8 +540,9 @@ export function inventoryOperations(
     ...BARCODE_OPERATIONS,
     ...OPNAME_OPERATIONS,
     [INVENTORY_OP.stockCosted]: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       payload: stockCostedPayload,
+      payloadByVersion: { 1: stockCostedPayloadV1 },
       reversal: 'Corrected by another inventory.stock_costed for the same movement.',
       apply: stockCostedApplier,
       rule: stockCostedRule(sources),
@@ -545,7 +554,7 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.openingCostSet]: {
       schemaVersion: 1,
-      payload: stockCostedPayload,
+      payload: stockCostedPayloadV1,
       reversal: 'Final: the average then moves with each priced delivery after it.',
       // Kept beside a count's movement as a delivery's price is, so the average folds both alike.
       apply: stockCostedApplier,

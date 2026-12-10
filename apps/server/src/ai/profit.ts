@@ -471,12 +471,15 @@ export interface CostedMovement {
   readonly useId: string | null;
   /** Pieces: out of stock below zero (sold, taken), back in above (put back). */
   readonly qty: number;
-  /** `qty` at the store's average when it moved, or null while the part has no cost here. */
+  /**
+   * What it moved off (below zero) or onto the stock's worth, as Laba rugi counts it, or null while
+   * the part has no cost here.
+   */
   readonly value: number | null;
 }
 
 /**
- * The movements of a kind in the days, each at the average it moved at: the same figures Laba rugi
+ * The movements of a kind in the days, each at the worth it moved: the same figures Laba rugi
  * counts as parts used and goods sold, so a report's cost per part or per servisan adds up to it.
  */
 export async function costedMovements(
@@ -506,17 +509,13 @@ export async function costedMovements(
   const needed = new Map<string, Set<string>>();
   for (const row of moved) need(needed, row.storeId, row.itemId);
   const folds = await foldsOf(db, tenant.tenantId, needed);
-  return moved.map((row) => {
-    const average = averageAt(folds, row.storeId, row.itemId, row.id);
-    const qty = Number(row.qty);
-    return {
-      storeId: row.storeId,
-      itemId: row.itemId,
-      useId: row.useId,
-      qty,
-      value: average === null ? null : qty * average,
-    };
-  });
+  return moved.map((row) => ({
+    storeId: row.storeId,
+    itemId: row.itemId,
+    useId: row.useId,
+    qty: Number(row.qty),
+    value: folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null,
+  }));
 }
 
 /** What a store held of one part at a moment: usable and in Rusak, and its average then. */
@@ -527,6 +526,8 @@ export interface HeldPart {
   readonly rusak: number;
   /** Rupiah per piece at the moment, or null while the part has no cost here. */
   readonly average: number | null;
+  /** What the usable pieces were worth then, to the rupiah, or null while it has no cost here. */
+  readonly worth: number | null;
   /** When pieces last left for use, sale or another store; if they never did, when it first came. */
   readonly quietSince: number;
 }
@@ -563,7 +564,7 @@ export async function heldParts(
   return touched.flatMap((row) => {
     const costed = folds.get(row.storeId)?.get(row.itemId);
     if (costed === undefined) return [];
-    const { held, average } = heldBefore(costed.rows, costed.fold, beforeMs);
+    const { held, average, usable } = heldBefore(costed.rows, costed.fold, beforeMs);
     const stock = held.get('stock') ?? 0;
     const rusak = held.get('rusak') ?? 0;
     if (stock === 0 && rusak === 0) return [];
@@ -574,6 +575,7 @@ export async function heldParts(
         stock,
         rusak,
         average,
+        worth: usable,
         quietSince: Number(row.quietSince),
       },
     ];

@@ -36,6 +36,7 @@ import {
 } from './constants.js';
 
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME, zPartFit } from './operations.js';
+import { costOfPieces } from './cost.js';
 import { compactModel } from '../shared/model-key.js';
 import {
   getItemQuery,
@@ -737,16 +738,25 @@ export function receiptReversedOp(
   });
 }
 
-/** What one piece of a received movement cost to buy, as the receiving module adds it beside it. */
+/**
+ * What a received movement cost, as the receiving module adds it beside it: a price a piece, or
+ * what all its pieces cost (a bill's share), whose price a piece is that rounded half up.
+ */
 export function stockCostedOp(
   ctx: CommandContext,
-  costed: { readonly movementId: string; readonly itemId: string; readonly unitCost: number },
+  costed: { readonly movementId: string; readonly itemId: string } & (
+    { readonly unitCost: number } | { readonly qty: number; readonly totalCost: number }
+  ),
 ): OpDraft {
+  const { unitCost, totalCost } =
+    'unitCost' in costed
+      ? { unitCost: costed.unitCost, totalCost: null }
+      : costOfPieces(costed.totalCost, costed.qty);
   return ctx.op({
     type: INVENTORY_OP.stockCosted,
     entityType: INVENTORY_COST_ENTITY,
     entityId: costed.movementId,
-    payload: { itemId: costed.itemId, unitCost: costed.unitCost },
+    payload: { itemId: costed.itemId, unitCost, totalCost },
   });
 }
 
