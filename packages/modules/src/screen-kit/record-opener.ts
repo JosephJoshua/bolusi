@@ -20,3 +20,13 @@ export function opensRecord(
 ): opener is RecordOpener {
   return opener !== undefined && kind !== null && id !== null && opener.kinds.includes(kind);
 }
+
+/** What opens `record` here, or undefined where it stays plain text. */
+export function recordPress(
+  record: { readonly kind: string; readonly id: string } | null,
+  at: number,
+  opener: RecordOpener | undefined,
+): (() => void) | undefined {
+  if (record === null || !opensRecord(record.kind, record.id, opener)) return undefined;
+  return () => opener.open({ ...record, at });
+}

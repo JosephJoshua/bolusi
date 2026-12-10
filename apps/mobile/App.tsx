@@ -214,7 +214,7 @@ import {
   type CostPrefill,
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { MOVEMENT_RECORD, opensParts } from '@bolusi/modules/inventory';
+import { MOVEMENT_RECORD, opensParts, opensTransfers } from '@bolusi/modules/inventory';
 import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
 import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
@@ -1315,28 +1315,51 @@ export default function App(props: AppProps): React.JSX.Element {
     [homeTabs, selectTab],
   );
   // A stock movement's servisan or sale, opened from Barang; back returns to Barang.
-  const itemsRecords = useMemo(
-    () => ({
+  const itemsRecords = useMemo(() => {
+    const purchasing = props.repair?.purchasing;
+    const moves = itemsRuntime !== undefined && opensTransfers(itemsRuntime);
+    const buys =
+      itemsRuntime !== undefined &&
+      opensPurchasing(itemsRuntime, purchasing) &&
+      purchasing !== undefined &&
+      buysParts(purchasing);
+    return {
       kinds: [
         ...(homeTabs.includes('repair') ? [MOVEMENT_RECORD.ticket] : []),
         ...(homeTabs.includes('sell') ? [MOVEMENT_RECORD.sale] : []),
+        ...(moves ? [MOVEMENT_RECORD.transfer] : []),
+        ...(buys ? [MOVEMENT_RECORD.receipt, MOVEMENT_RECORD.supplierReturn] : []),
       ],
       open: (record: { kind: string; id: string; at: number }) => {
         askNonce.current += 1;
+        const nonce = askNonce.current;
         if (record.kind === MOVEMENT_RECORD.ticket) {
-          setRepairOpen({
-            nonce: askNonce.current,
-            target: { kind: 'ticket', ticketId: record.id },
-          });
+          setRepairOpen({ nonce, target: { kind: 'ticket', ticketId: record.id } });
           selectTab('repair', 'items');
-        } else {
-          setSaleOpen({ nonce: askNonce.current, saleId: record.id, soldAt: record.at });
+        } else if (record.kind === MOVEMENT_RECORD.sale) {
+          setSaleOpen({ nonce, saleId: record.id, soldAt: record.at });
           selectTab('sell', 'items');
+        } else if (record.kind === MOVEMENT_RECORD.transfer) {
+          setItemsOpen({ nonce, target: { section: 'transfers', transferId: record.id } });
+        } else if (record.kind === MOVEMENT_RECORD.supplierReturn) {
+          setItemsOpen({
+            nonce,
+            target: { section: 'orders', orders: 'returns', returnId: record.id },
+          });
+        } else if (record.kind === MOVEMENT_RECORD.receipt && purchasing !== undefined) {
+          // A delivery opens the order it was received on.
+          void purchasing
+            .query('receiptOrders', { receiptIds: [record.id] })
+            .then((page) => {
+              const orderId = page.rows[0]?.orderId;
+              if (orderId === undefined) return;
+              setItemsOpen({ nonce, target: { section: 'orders', orders: 'open', orderId } });
+            })
+            .catch(() => undefined);
         }
       },
-    }),
-    [homeTabs, selectTab],
-  );
+    };
+  }, [homeTabs, selectTab, itemsRuntime, props.repair?.purchasing]);
   useEffect(() => {
     if (itemsOpen !== null) setItemsOpen(null);
   }, [itemsOpen]);

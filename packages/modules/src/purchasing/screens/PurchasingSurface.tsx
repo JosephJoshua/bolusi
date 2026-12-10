@@ -138,6 +138,8 @@ export interface PurchasingSurfaceProps {
   readonly showNewOrder?: PlaceOpen<OrderDraft> | null | undefined;
   /** One supplier's page (from the search across places). */
   readonly showSupplier?: PlaceOpen<string> | null | undefined;
+  /** One return to a supplier (an item's stock history). */
+  readonly showReturn?: PlaceOpen<string> | null | undefined;
 }
 
 /** The order, bill or return a view is about, which its toasts stay with. */
@@ -176,6 +178,7 @@ export function PurchasingSurface({
   showOrder,
   showNewOrder,
   showSupplier,
+  showReturn,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
@@ -220,6 +223,12 @@ export function PurchasingSurface({
   usePlaceOpen(showOrder, (orderId) => {
     if (writing === null && billWriting === null && returnDraft === null) {
       setView({ kind: 'order', orderId });
+    }
+  });
+  usePlaceOpen(showReturn, (returnId) => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setFromSupplier(null);
+      setView({ kind: 'return', returnId });
     }
   });
   usePlaceOpen(showSupplier, (supplierId) => {

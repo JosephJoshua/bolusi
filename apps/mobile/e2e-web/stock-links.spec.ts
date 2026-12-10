@@ -46,3 +46,23 @@ test('a sold tempered glass shows the sale in its history, and the sale opens fr
   await expect(page.getByTestId('sales.history.sale.facts').first()).toBeVisible();
   await shoot(page, 'sale');
 });
+
+test('an item sent to another store opens its Kiriman from the history', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await page.getByTestId('inventory.list.search.field').first().fill('a14 original');
+  const row = page.locator('[data-testid^="inventory.list.row."]').first();
+  await expect(row).toContainText('LCD Samsung Galaxy A14');
+  await row.click();
+  const sent = page
+    .getByTestId(/^inventory\.part\.timeline\.entry\..+\.open$/)
+    .filter({ hasText: 'Dikirim melalui' })
+    .first();
+  await sent.scrollIntoViewIfNeeded();
+  await shoot(page, 'history-transfer');
+  await sent.click();
+  await expect(page.getByTestId('inventory.transfer.stage').first()).toBeVisible();
+  await shoot(page, 'transfer');
+});

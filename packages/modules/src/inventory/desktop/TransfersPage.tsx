@@ -83,6 +83,8 @@ export interface TransfersPageProps {
   /** Open, all, or Permintaan barang, owned by the app so it survives a trip to another page. */
   readonly filter: KirimanView;
   readonly onFilterChange: (filter: KirimanView) => void;
+  /** The Kiriman to open beside the list (an item's stock history). */
+  readonly openTransferId?: string | undefined;
 }
 
 const KIRIMAN_VIEWS: readonly KirimanView[] = [...TRANSFER_FILTERS, 'requests'];
@@ -99,6 +101,7 @@ export function TransfersPage({
   place,
   filter,
   onFilterChange,
+  openTransferId,
 }: TransfersPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const stores = useStores();
@@ -109,7 +112,7 @@ export function TransfersPage({
   );
   const synonyms = useShopSynonyms();
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openTransferId ?? null);
   useToastScope(selectedId);
   const [sending, setSending] = useState(false);
   const [asking, setAsking] = useState(false);
