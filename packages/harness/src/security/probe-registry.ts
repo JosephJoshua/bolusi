@@ -774,7 +774,7 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       init: {
         method: 'POST',
         headers: actingHeaders(ctx, ctx.tenantBUserId),
-        body: JSON.stringify({ month: '2026-11', action: 'close', approvalPin: '482913' }),
+        body: JSON.stringify({ month: '2026-11', action: 'close' }),
       },
       foreignId: ctx.tenantBUserId,
     }),
