@@ -54,6 +54,33 @@ async function soldBy(
         one.pieces += line.qty;
         one.revenue += values[index]! - shares[index]!;
       });
+    } // Pieces brought back ("Retur barang") in the period come off, at what the return gave back,
+    // as Laba rugi takes them off sales when they came back.
+    const back = await db
+      .selectFrom('salesReturnLines as rl')
+      .innerJoin('salesReturns as r', 'r.id', 'rl.returnId')
+      .innerJoin('salesSaleLines as l', (join) =>
+        join.onRef('l.saleId', '=', 'rl.saleId').onRef('l.itemId', '=', 'rl.itemId'),
+      )
+      .innerJoin('salesSales as s', 's.id', 'rl.saleId')
+      .select(['r.id', 'r.amount', 'rl.itemId', 'rl.qty', 'l.unitPrice'])
+      .where('s.storeId', 'in', [...moneyIds])
+      .where('s.cancelledAt', 'is', null)
+      .where('r.returnedAt', '>=', String(period.fromMs))
+      .where('r.returnedAt', '<', String(period.beforeMs))
+      .orderBy('r.id')
+      .orderBy('rl.itemId')
+      .execute();
+    const returns = new Map<string, typeof back>();
+    for (const line of back) returns.set(line.id, [...(returns.get(line.id) ?? []), line]);
+    for (const returnLines of returns.values()) {
+      const values = returnLines.map((line) => line.qty * Number(line.unitPrice));
+      const shares = discountShares(Number(returnLines[0]!.amount), values);
+      returnLines.forEach((line, index) => {
+        const one = at(line.itemId);
+        one.pieces -= line.qty;
+        one.revenue -= shares[index]!;
+      });
     }
   }
   for (const moved of await costedMovements(db, costIds, period, ['sold'], null)) {

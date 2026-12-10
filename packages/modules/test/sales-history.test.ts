@@ -29,6 +29,7 @@ const sales: DaySaleRow[] = [
     pieces: 1,
     itemNames: ['Softcase Apple iPhone 13 Biru'],
     cancelled: false,
+    returned: 0,
   },
   {
     id: 's1',
@@ -40,6 +41,7 @@ const sales: DaySaleRow[] = [
     pieces: 2,
     itemNames: ['Tempered glass 9D Samsung Galaxy A14'],
     cancelled: false,
+    returned: 0,
   },
 ];
 

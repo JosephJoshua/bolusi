@@ -206,6 +206,8 @@ describe('setting damaged parts aside', () => {
     expect(movesIntoRusak(op(INVENTORY_OP.itemPutBack, { rusak: true, note: 'x' }))).toBe(true);
     expect(movesIntoRusak(op(INVENTORY_OP.itemPutBack, {}))).toBe(false);
     expect(movesIntoRusak(op(INVENTORY_OP.movedFromRusak, { note: 'x' }))).toBe(false);
+    expect(movesIntoRusak(op(INVENTORY_OP.itemSaleReversed, { damaged: true }))).toBe(true);
+    expect(movesIntoRusak(op(INVENTORY_OP.itemSaleReversed, {}))).toBe(false);
   });
 });
 

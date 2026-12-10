@@ -148,6 +148,7 @@ export const INVENTORY_KEYS = [
   'inventory.filter.low',
   'inventory.list.noLow',
   'inventory.list.low',
+  'inventory.list.requested',
   'inventory.opType.minimumSet',
   'inventory.minimum.label',
   'inventory.minimum.field',

@@ -306,7 +306,9 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await tap(page, 'sales.sell.cart.pay');
   await tap(page, 'sales.sell.checkout.bon.toggle');
   // The bon starts at what is left to pay, within the customer's room.
-  await expect(page.getByTestId('sales.sell.checkout.bon.amount.field').first()).not.toHaveValue('');
+  await expect(page.getByTestId('sales.sell.checkout.bon.amount.field').first()).not.toHaveValue(
+    '',
+  );
   await fill(page, 'sales.sell.checkout.bon.amount', '20000');
   await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
   await shoot(page, 'bon');
@@ -406,4 +408,58 @@ test('the counter asks to cancel a sale and waits for the approval', async ({ pa
     'Menunggu persetujuan pembatalan.',
   );
   await shoot(page, 'cancel-waiting-sale');
+});
+
+test('an owner takes a damaged piece back from Riwayat, its cash is given back, and the row says Retur', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.returnOpen');
+  const primary = page.getByTestId('sales.history.sale.return.primary').first();
+  await expect(primary).toBeDisabled();
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.damaged$/)
+    .first()
+    .click();
+  await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
+  await expect(page.getByTestId('sales.history.sale.return.amount').first()).not.toHaveText('Rp 0');
+  await shoot(page, 'return');
+  await primary.click();
+  // Back on the sale: the return is listed and its cash waits to be handed back.
+  await expect(page.getByTestId('sales.history.sale.returns').first()).toContainText(
+    'Retak di sudut',
+  );
+  await expect(page.getByTestId('sales.history.sale.returns').first()).toContainText('rusak');
+  await expect(page.getByTestId('sales.history.sale.returnOpen')).toHaveCount(0);
+  await expect(page.getByTestId('sales.history.sale.primary').first()).toContainText(
+    'Kembalikan tunai',
+  );
+  await shoot(page, 'returned');
+  await tap(page, 'sales.history.sale.primary');
+  await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
+  await tap(page, 'sales.history.sale.back');
+  await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/).first()).toContainText('Retur');
+  await shoot(page, 'history-returned');
 });

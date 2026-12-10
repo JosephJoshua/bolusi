@@ -8,7 +8,8 @@
     "saleRecorded": "Penjualan",
     "saleSettled": "Penjualan lunas",
     "saleCancelled": "Penjualan dibatalkan",
-    "checkoutOpened": "Keranjang dibuka untuk QRIS"
+    "checkoutOpened": "Keranjang dibuka untuk QRIS",
+    "saleReturned": "Barang diretur"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -40,7 +41,12 @@
     "alreadyCancelled": "Penjualan ini sudah dibatalkan.",
     "drawerClosed": "Kas sudah ditutup sejak penjualan ini. Gunakan retur barang.",
     "cancelOverLimit": "Jumlah penjualan melebihi batas Anda. Minta persetujuan pemilik.",
-    "notCancelled": "Penjualan ini belum dibatalkan."
+    "notCancelled": "Barang ini belum diretur atau dibatalkan.",
+    "returnRecordedTwice": "Retur ini sudah tercatat.",
+    "notReturnable": "Jumlah retur melebihi barang yang terjual.",
+    "pastReturnDays": "Batas retur 7 hari sudah lewat. Hanya pemilik yang dapat menerima retur ini.",
+    "wrongReturnAmount": "Nilai retur tidak sesuai. Buka penjualan ini lagi.",
+    "returnOverLimit": "Nilai retur melebihi batas Anda. Minta persetujuan pemilik."
   },
   "category": {
     "umum": "Umum"
@@ -371,5 +377,29 @@
     "refundReason": "Penjualan dibatalkan",
     "badge": "Dibatalkan",
     "reasonHint": "Tulis alasan pembatalan."
+  },
+  "return": {
+    "title": "Retur barang",
+    "action": "Retur barang",
+    "hint": "Barang yang rusak masuk ke Rusak, yang lain kembali ke stok.",
+    "sold": "Terjual {count}",
+    "returnedBefore": "Sudah diretur {count}",
+    "damaged": "Rusak",
+    "reason": "Alasan",
+    "reasonHint": "Pilih barang dan tulis alasan retur.",
+    "amount": "Dikembalikan",
+    "ask": "Minta persetujuan",
+    "waiting": "Menunggu persetujuan retur.",
+    "rejected": "Retur ditolak: {note}",
+    "rejectedNoNote": "Retur ditolak.",
+    "late": "Lewat 7 hari sejak penjualan. Hanya pemilik yang dapat menerima retur.",
+    "byLine": "Retur oleh {name}",
+    "byLineUnknown": "Retur",
+    "line": "{qty} × {name}",
+    "lineDamaged": "{qty} × {name}, rusak",
+    "approvalTitle": "Retur {count} barang",
+    "badge": "Retur {amount}",
+    "refundReason": "Retur barang",
+    "none": "Semua barang penjualan ini sudah diretur."
   }
 }

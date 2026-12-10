@@ -19,6 +19,8 @@ export const SALES_PRICES_ENTITY = 'sales_prices' as const;
 export const SALES_STORE_PRICES_ENTITY = 'sales_store_prices' as const;
 /** One sale at the counter. Id = the sale id, which its money and stock moves name. */
 export const SALES_SALE_ENTITY = 'sales_sale' as const;
+/** Goods brought back from one sale ("Retur barang"). Id = the return id. */
+export const SALES_RETURN_ENTITY = 'sales_return' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
@@ -43,6 +45,8 @@ export const SALES_TABLE = {
   sales: 'sales_sales',
   saleLines: 'sales_sale_lines',
   checkouts: 'sales_checkouts',
+  returns: 'sales_returns',
+  returnLines: 'sales_return_lines',
 } as const;
 
 export const SALES_OP = {
@@ -70,6 +74,11 @@ export const SALES_OP = {
    * to stock and what was paid waits in Kas to be given back.
    */
   saleCancelled: 'sales.sale_cancelled',
+  /**
+   * "Retur barang": some or all of a sale's pieces brought back within the return days. Each goes
+   * back to stock, or to Rusak when it is damaged, and its share of the sale comes off.
+   */
+  saleReturned: 'sales.sale_returned',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -92,6 +101,11 @@ export const SALES_PERMISSION = {
    * Owners and Manajer; the counter asks one of them ("Minta persetujuan").
    */
   discount: 'sales.discount',
+  /**
+   * "Retur lewat batas": take goods back after the return days are over. Owners only (owner
+   * decision 2026-11-29: 7 days unless an owner allows later).
+   */
+  returnLate: 'sales.return_late',
 } as const;
 
 /** What can be asked of an approver about a sale. */
@@ -100,7 +114,12 @@ export const SALES_APPROVAL_KIND = {
   discount: 'sales.discount',
   /** "Batalkan penjualan" asked by the counter: the approver's decision cancels the sale. */
   cancel: 'sales.cancel',
+  /** "Retur barang" asked by the counter: the approver's decision takes the goods back. */
+  return: 'sales.return',
 } as const;
+
+/** Goods come back within this many days of the sale; later only by an owner. */
+export const RETURN_DAYS = 7;
 
 /** Umum plus at most this many: "2 to 3 categories" with room for one more. */
 export const MAX_PRICE_CATEGORIES = 5;

@@ -13,6 +13,7 @@ import {
   saleRecordedApplier,
   saleSettledApplier,
   saleCancelledApplier,
+  saleReturnedApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
   priceCategoriesSetApplier,
@@ -26,6 +27,7 @@ import {
   MAX_SALE_QTY,
   SALE_PLACES,
   SALES_SALE_ENTITY,
+  SALES_RETURN_ENTITY,
   MAX_BON_LIMIT,
   MAX_CATEGORY_NAME,
   MAX_PRICE_CATEGORIES,
@@ -43,6 +45,7 @@ import {
   saleRecordedRule,
   saleSettledRule,
   saleCancelledRule,
+  saleReturnedRule,
   customerBonLimitSetRule,
   customerCategorySetRule,
   priceCategoriesSetRule,
@@ -176,6 +179,31 @@ export const saleCancelledPayload = z
 export type SaleCancelledPayload = z.infer<typeof saleCancelledPayload>;
 
 /**
+ * "Retur barang": pieces of one sale brought back, each item once, damaged ones to Rusak, and
+ * their share of what the sale cost (the server works it out again and refuses another figure).
+ */
+export const saleReturnedPayload = z
+  .object({
+    saleId: zUuid,
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: zUuid,
+            qty: z.number().int().min(1).max(MAX_SALE_QTY),
+            damaged: z.boolean(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_SALE_LINES),
+    amount: z.number().int().min(0),
+  })
+  .strict();
+export type SaleReturnedPayload = z.infer<typeof saleReturnedPayload>;
+
+/**
  * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
  * the QR may take for it. Opened again, with the same number, when the cart's total changes.
  */
@@ -285,6 +313,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: MONEY_PERMISSION.refund,
     read: P.read,
     entityType: SALES_SALE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.saleReturned]: {
+    schemaVersion: 1,
+    payload: saleReturnedPayload,
+    reversal: 'Not reversible: the goods came back. Selling them again is a new sale.',
+    apply: saleReturnedApplier,
+    rule: saleReturnedRule,
+    // Goods back means money back: an owner, or a Manajer within their refund limit.
+    permission: MONEY_PERMISSION.refund,
+    read: P.read,
+    entityType: SALES_RETURN_ENTITY,
     places: SALE_PLACES,
   },
 };

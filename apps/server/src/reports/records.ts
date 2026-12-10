@@ -30,6 +30,7 @@ import { equipmentOf, storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { profitStores } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
+import { discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
@@ -313,9 +314,70 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
     .orderBy('l.position')
     .limit(LIMIT)
     .execute();
-  return {
-    figures: [count('sold'), rupiah('income')],
-    found: rows.map((row) => ({
+  // Pieces brought back in the period ("Retur barang"), as Penjualan takes them off.
+  let backQuery = db
+    .selectFrom('salesReturnLines as rl')
+    .innerJoin('salesReturns as r', 'r.id', 'rl.returnId')
+    .innerJoin('salesSaleLines as l', (join) =>
+      join.onRef('l.saleId', '=', 'rl.saleId').onRef('l.itemId', '=', 'rl.itemId'),
+    )
+    .innerJoin('salesSales as s', 's.id', 'rl.saleId')
+    .leftJoin('inventoryItems as i', 'i.id', 'rl.itemId')
+    .leftJoin('users as u', 'u.id', 'r.returnedBy')
+    .select([
+      'r.id',
+      'r.amount',
+      'r.returnedAt as at',
+      's.storeId',
+      's.saleNumber',
+      'rl.itemId',
+      'rl.qty',
+      'l.name',
+      'l.unitPrice',
+      'u.name as person',
+    ])
+    .where('s.storeId', 'in', ids)
+    .where('s.cancelledAt', 'is', null);
+  backQuery = inPeriod(backQuery, 'r.returned_at', scope.now);
+  if (open.row !== '') {
+    if (open.table === 'items') backQuery = backQuery.where('rl.itemId', '=', open.row);
+    else
+      backQuery =
+        open.row === NONE
+          ? backQuery.where('i.categoryId', 'is', null)
+          : backQuery.where('i.categoryId', '=', open.row);
+  }
+  const back = await backQuery.orderBy('r.id').orderBy('rl.itemId').limit(LIMIT).execute();
+  // A return's amount is shared over all its lines, as the report shares it.
+  const returnIds = [...new Set(back.map((row) => row.id))];
+  const allLines =
+    returnIds.length === 0
+      ? []
+      : await db
+          .selectFrom('salesReturnLines as rl')
+          .innerJoin('salesSaleLines as l', (join) =>
+            join.onRef('l.saleId', '=', 'rl.saleId').onRef('l.itemId', '=', 'rl.itemId'),
+          )
+          .select(['rl.returnId', 'rl.itemId', 'rl.qty', 'l.unitPrice'])
+          .where('rl.returnId', 'in', returnIds)
+          .orderBy('rl.returnId')
+          .orderBy('rl.itemId')
+          .execute();
+  const shareOf = new Map<string, number>();
+  const byReturn = new Map<string, typeof allLines>();
+  for (const line of allLines)
+    byReturn.set(line.returnId, [...(byReturn.get(line.returnId) ?? []), line]);
+  for (const one of back) {
+    if (shareOf.has(`${one.id}:${one.itemId}`)) continue;
+    const lines = byReturn.get(one.id) ?? [];
+    const shares = discountShares(
+      Number(one.amount),
+      lines.map((line) => line.qty * Number(line.unitPrice)),
+    );
+    lines.forEach((line, index) => shareOf.set(`${one.id}:${line.itemId}`, shares[index]!));
+  }
+  const found = [
+    ...rows.map((row) => ({
       key: `${row.saleId}:${String(row.position)}`,
       at: Number(row.at),
       label: row.saleNumber,
@@ -324,7 +386,17 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       what: row.name,
       values: [Number(row.qty), Number(row.income)],
     })),
-  };
+    ...back.map((row) => ({
+      key: `${row.id}:${row.itemId}`,
+      at: Number(row.at),
+      label: row.saleNumber,
+      store: scope.stores.get(row.storeId) ?? '',
+      person: row.person,
+      what: row.name,
+      values: [-Number(row.qty), -(shareOf.get(`${row.id}:${row.itemId}`) ?? 0)],
+    })),
+  ].sort((a, b) => b.at - a.at);
+  return { figures: [count('sold'), rupiah('income')], found: found.slice(0, LIMIT) };
 }
 
 /** Pieces one person put into Rusak, or that their counts found missing. */

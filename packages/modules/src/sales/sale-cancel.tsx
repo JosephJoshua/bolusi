@@ -54,13 +54,16 @@ export interface SaleCancel {
 }
 
 export function saleCancelStatus(
-  sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled'>,
+  sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled' | 'returnedAmount'>,
   own: { readonly holds: boolean; readonly limit: number | null; readonly sells: boolean },
   request: Pick<ApprovalRow, 'status'> | null,
 ): SaleCancelStatus {
   if (sale.cancelled !== null) return 'cancelled';
   if (!sale.settled) return 'unavailable';
-  if (own.holds && !asksApproval(own.holds, own.limit, sale.total)) return 'own';
+  // What its returns already took off is not taken again.
+  if (own.holds && !asksApproval(own.holds, own.limit, sale.total - sale.returnedAmount)) {
+    return 'own';
+  }
   if (!own.holds && !own.sells) return 'unavailable';
   if (request?.status === 'waiting') return 'waiting';
   if (request?.status === 'rejected') return 'rejected';
@@ -111,7 +114,9 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
-      saleId === '' ? [] : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
+      saleId === ''
+        ? []
+        : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
     `saleCancelAsks:${saleId}`,
   );
   const request =
@@ -119,9 +124,11 @@ export function useSaleCancel(saleId: string): SaleCancel {
       (row) => row.mine && row.kind === SALES_APPROVAL_KIND.cancel,
     ) ?? null;
   const cancelled = sale?.cancelled ?? null;
+  // Money waits to be given back once the sale is cancelled or anything on it came back.
+  const takenBack = cancelled !== null || (sale?.returns.length ?? 0) > 0;
   const owed = useMoneyQuery(
     async (rt) => {
-      if (saleId === '' || cancelled === null) return null;
+      if (saleId === '' || !takenBack) return null;
       const [document, drawers] = await Promise.all([
         rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: saleId }),
         rt.query('drawers', { includeInactive: true }),
@@ -133,7 +140,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
         new Set(rows.filter((row) => row.usable).map((row) => row.ref)),
       );
     },
-    `saleGiveBack:${saleId}:${cancelled === null ? 'standing' : 'cancelled'}`,
+    `saleGiveBack:${saleId}:${cancelled === null ? 'standing' : 'cancelled'}:${String(sale?.returns.length ?? 0)}`,
   );
   const status =
     sale === null ? 'unavailable' : saleCancelStatus(sale, { holds, limit, sells }, request);
@@ -170,7 +177,10 @@ export function useSaleCancel(saleId: string): SaleCancel {
             document,
             account: line.account,
             amount: line.amount,
-            reason: tsales('sales.cancel.refundReason'),
+            reason:
+              cancelled === null
+                ? tsales('sales.return.refundReason')
+                : tsales('sales.cancel.refundReason'),
             reference: null,
           });
         }
@@ -183,4 +193,3 @@ function useReason(): [string, (reason: string) => void] {
   const [reason, setReason] = useState('');
   return [reason, (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON))];
 }
-

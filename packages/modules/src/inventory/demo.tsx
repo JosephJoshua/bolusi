@@ -1157,7 +1157,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     onHand,
     record,
     item: find,
-    seedItems: [0, 11, 7, 18, 20, 13].map((at) => items[at]!.id),
+    seedItems: [0, 11, 7, 18, 20, 13, 3].map((at) => items[at]!.id),
     newId,
   });
   Object.assign(queries, transfers.queries);

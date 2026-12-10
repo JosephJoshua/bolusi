@@ -50,6 +50,7 @@ import type { ItemRow } from '../queries.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 
 const PAGE = 50;
 
@@ -81,9 +82,13 @@ export interface ItemTicks extends ListTicks {
   readonly busy: boolean;
 }
 
+const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
+
 interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly hasMore: boolean;
+  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  readonly requested: ReadonlyMap<string, number>;
 }
 
 export function PartList({
@@ -131,7 +136,11 @@ export function PartList({
         rows = [...rows, ...page.rows];
         next = page.nextCursor;
       }
-      return { rows, hasMore: next !== null };
+      return {
+        rows,
+        hasMore: next !== null,
+        requested: filter.stock === 'low' ? await requestedParts(rt) : new Map(),
+      };
     },
     `parts:${searchText}:${filterKey}:${String(pages)}:${String(reloadNonce)}`,
   );
@@ -183,6 +192,7 @@ export function PartList({
   }, [query, searching, narrowed, filter, place.onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
+  const requested = loaded?.requested ?? NOTHING_REQUESTED;
   // "Unduh Excel": every item the search and filters let through, its category by name.
   const categories = useInventoryQuery(
     async (rt) => (await rt.query('listCategories', { includeArchived: true })).rows,
@@ -239,12 +249,13 @@ export function PartList({
         row={row}
         selected={row.id === selectedId}
         tick={tickOf(row.id)}
+        requested={requested.get(row.id) ?? 0}
         onTick={toggleTick}
         onOpen={open}
         testID={`${testID}.row.${row.id}`}
       />
     ),
-    [open, selectedId, tickOf, toggleTick, testID],
+    [open, selectedId, tickOf, toggleTick, testID, requested],
   );
 
   return (
@@ -372,6 +383,8 @@ interface PartListRowProps {
   /** Open beside the list on a wide screen. */
   readonly selected: boolean;
   readonly tick: RowTick;
+  /** Asked of another store and still waited on ("2 sudah diminta"), or 0. */
+  readonly requested: number;
   readonly onTick: (itemId: string) => void;
   readonly onOpen: (itemId: string) => void;
   readonly testID: string;
@@ -383,15 +396,19 @@ const PartListRow = memo(
     row,
     selected,
     tick,
+    requested,
     onTick,
     onOpen,
     testID,
   }: PartListRowProps): React.JSX.Element {
     const details = [row.code, row.fits].filter((s) => s !== null && s !== '').join(' · ');
+    // Its own line: a long list of phones the part fits never cuts it off.
+    const asked = requested > 0 ? requestedFact(requested) : null;
     const below = row.onHand < 0;
     const label = [
       row.name,
       details,
+      asked ?? '',
       ti('inventory.list.stockCount', { count: stockText(row.onHand) }),
       below ? ti('inventory.list.belowZero') : '',
       row.archived ? ti('inventory.list.archived') : '',
@@ -431,6 +448,11 @@ const PartListRow = memo(
               {details}
             </ValueText>
           )}
+          {asked === null ? null : (
+            <Text style={styles.requested} testID={`${testID}.requested`}>
+              {asked}
+            </Text>
+          )}
         </View>
         <View style={styles.stock}>
           <Text style={[styles.count, below ? styles.countBelow : null]} testID={`${testID}.stock`}>
@@ -444,6 +466,7 @@ const PartListRow = memo(
   (prev, next) =>
     prev.selected === next.selected &&
     prev.tick === next.tick &&
+    prev.requested === next.requested &&
     prev.onTick === next.onTick &&
     prev.onOpen === next.onOpen &&
     prev.testID === next.testID &&
@@ -469,6 +492,8 @@ const styles = StyleSheet.create({
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  // A status, not a description: the info tone sets it apart from the code and fits line.
+  requested: { ...type.bodySm, color: color.info, fontWeight: '600', marginTop: space.xs },
   stock: { alignItems: 'flex-end', flexShrink: 0 },
   count: { ...type.heading, color: color.text, ...numeric },
   countBelow: { color: color.danger },

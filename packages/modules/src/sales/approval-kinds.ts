@@ -9,13 +9,20 @@ import { zUuidV7 } from '@bolusi/schemas';
 
 import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
-import { cancelSaleHandler, cancelSaleInput } from './commands.js';
+import {
+  cancelSaleHandler,
+  cancelSaleInput,
+  returnSaleHandler,
+  returnSaleInput,
+} from './commands.js';
 import {
   MAX_SELL_PRICE,
   SALES_APPROVAL_KIND,
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
+import { returnAmount } from './returns.js';
+import { returnedFrom } from './rules.js';
 import type { SalesDatabase } from './schema.js';
 
 export const saleDiscountRequestInput = z
@@ -77,11 +84,66 @@ export const salesApprovalKinds: ApprovalKinds = {
     askPermission: SALES_PERMISSION.sell,
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
-    amount: async (db, scope, input) => (await standingSale(db, scope, input.saleId))?.total ?? null,
+    amount: async (db, scope, input) =>
+      (await standingSale(db, scope, input.saleId))?.total ?? null,
     basis: async (db, scope, input) =>
       (await standingSale(db, scope, input.saleId)) === null ? null : `${input.saleId}|standing`,
   }),
+  /**
+   * "Retur barang" asked by the counter: approving takes the pieces back, as the approver, an owner
+   * or a Manajer within their refund limit. Worth the pieces' share of the sale.
+   */
+  [SALES_APPROVAL_KIND.return]: approvalKind({
+    id: SALES_APPROVAL_KIND.return,
+    input: returnSaleInput,
+    handler: returnSaleHandler,
+    commandPermission: MONEY_PERMISSION.refund,
+    permission: MONEY_PERMISSION.refund,
+    askPermission: SALES_PERMISSION.sell,
+    fits: () => true,
+    target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
+    amount: async (db, scope, input) => (await returnable(db, scope, input))?.amount ?? null,
+    // Another return of the same sale since the ask changes what these pieces are worth.
+    basis: async (db, scope, input) => {
+      const found = await returnable(db, scope, input);
+      return found === null ? null : `${input.saleId}|${String(found.returnedBefore)}`;
+    },
+  }),
 };
+
+/** What asked-for pieces of a standing sale are worth now; null when they cannot come back. */
+async function returnable(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  input: { readonly saleId: string; readonly lines: readonly { itemId: string; qty: number }[] },
+) {
+  const sales = db as unknown as Kysely<SalesDatabase>;
+  const sale = await standingSale(db, scope, input.saleId);
+  if (sale === null) return null;
+  const lines = (
+    await sales
+      .selectFrom('salesSaleLines')
+      .select(['itemId', 'qty', 'unitPrice'])
+      .where('saleId', '=', input.saleId)
+      .where('tenantId', '=', scope.tenantId)
+      .execute()
+  ).map((line) => ({
+    itemId: line.itemId,
+    qty: Number(line.qty),
+    unitPrice: Number(line.unitPrice),
+  }));
+  const before = await returnedFrom(sales, scope, input.saleId);
+  for (const line of input.lines) {
+    const sold = lines.find((one) => one.itemId === line.itemId);
+    if (sold === undefined || (before.pieces.get(line.itemId) ?? 0) + line.qty > sold.qty) {
+      return null;
+    }
+  }
+  return {
+    amount: returnAmount({ total: sale.total, lines }, before.pieces, input.lines),
+    returnedBefore: before.amount,
+  };
+}
 
 /** A sale of this store not cancelled yet, with its total; null once cancelled or unknown. */
 async function standingSale(db: Kysely<never>, scope: ApprovalScope, saleId: string) {

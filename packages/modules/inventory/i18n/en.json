@@ -98,6 +98,7 @@
     "notInStock": "Not every part has come into stock."
   },
   "list": {
+    "requested": "{count} already requested",
     "title": "Items",
     "searchHint": "Search name, code, phone",
     "searchShort": "Search items",
@@ -224,7 +225,7 @@
     "rusakChange": "{change} Rusak",
     "receiptVoided": "Receipt on {source} voided",
     "sold": "Sold, {sale}",
-    "unsold": "Sale {sale} cancelled"
+    "unsold": "Back from sale {sale}"
   },
   "stepper": {
     "decrease": "Fewer",

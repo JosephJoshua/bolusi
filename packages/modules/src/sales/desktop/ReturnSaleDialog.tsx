@@ -1,0 +1,113 @@
+// "Retur barang" on the PC, from a sale in Riwayat penjualan: how many of each item came back and
+// whether it is damaged, why, and what goes back to the customer. The rules live in
+// `useSaleReturn`; this only draws them.
+import { formatMoney, t } from '@bolusi/i18n';
+import { Banner, Button, Dialog, Switch, TextField } from '@bolusi/ui-web';
+
+import { QtyField } from '../../inventory/desktop/fields.js';
+import { ActionError } from '../../screen-kit/desktop/index.js';
+import { tsales } from '../i18n.js';
+import type { SaleReturn } from '../sale-return.js';
+import { ReturnStatus } from './CancelStatus.js';
+
+export function ReturnSaleDialog({
+  sale,
+  onClose,
+  testId,
+}: {
+  readonly sale: SaleReturn;
+  readonly onClose: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  const waiting = sale.status === 'waiting';
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tsales('sales.return.title')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      banner={<ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />}
+      footer={
+        <>
+          {/* The amount stays in view however long the list of items is. */}
+          <span className="mr-auto flex items-baseline gap-2" data-testid={`${testId}.amount`}>
+            <span className="text-body text-text-muted">{tsales('sales.return.amount')}</span>
+            <span className="tabular text-heading font-semibold text-text">
+              {formatMoney(sale.amount)}
+            </span>
+          </span>
+          <Button
+            label={t('core.action.close')}
+            variant="secondary"
+            onClick={onClose}
+            data-testid={`${testId}.close`}
+          />
+          {waiting ? null : (
+            <Button
+              label={
+                sale.status === 'own' ? tsales('sales.return.action') : tsales('sales.return.ask')
+              }
+              variant="primary"
+              disabled={!sale.ready}
+              busy={sale.runner.busy}
+              onClick={() => sale.run(onClose)}
+              data-testid={`${testId}.primary`}
+            />
+          )}
+        </>
+      }
+      testId={testId}
+    >
+      <div className="flex flex-col gap-3">
+        <ReturnStatus sale={sale} testId={`${testId}.status`} />
+        {sale.late ? (
+          <div data-testid={`${testId}.late`}>
+            <Banner tone="warning" message={tsales('sales.return.late')} />
+          </div>
+        ) : null}
+        <p className="text-body text-text-muted">{tsales('sales.return.hint')}</p>
+        <ul className="divide-y divide-border" data-testid={`${testId}.lines`}>
+          {sale.lines.map((line) => (
+            <li key={line.itemId} className="flex items-start gap-4 py-2">
+              <div className="min-w-0 flex-1">
+                <QtyField
+                  label={line.name}
+                  value={line.qty}
+                  onChange={(qty) => sale.setQty(line.itemId, qty)}
+                  min={0}
+                  max={line.left}
+                  hint={
+                    line.returnedBefore > 0
+                      ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
+                          'sales.return.returnedBefore',
+                          { count: line.returnedBefore },
+                        )}`
+                      : tsales('sales.return.sold', { count: line.sold })
+                  }
+                  testId={`${testId}.line.${line.itemId}.qty`}
+                />
+              </div>
+              <div className="w-32 shrink-0 pt-[34px]">
+                <Switch
+                  label={tsales('sales.return.damaged')}
+                  checked={line.damaged}
+                  onChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
+                  disabled={line.qty === 0 || waiting}
+                  testId={`${testId}.line.${line.itemId}.damaged`}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <TextField
+          label={tsales('sales.return.reason')}
+          value={sale.reason}
+          onChange={(event) => sale.setReason(event.target.value)}
+          disabled={waiting}
+          data-testid={`${testId}.reason`}
+        />
+      </div>
+    </Dialog>
+  );
+}

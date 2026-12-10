@@ -312,11 +312,25 @@ export function useFillFromLow(): {
   };
 }
 
+/** What this store asked other stores for and still waits on, by part (`requestedParts`). */
+export async function requestedParts(
+  runtime: Pick<InventoryRuntime, 'query'>,
+): Promise<ReadonlyMap<string, number>> {
+  return new Map(
+    (await runtime.query('requestedParts', {})).rows.map((row) => [row.itemId, row.qty]),
+  );
+}
+
+/** Beside a part on Hampir habis: "2 sudah diminta". */
+export function requestedFact(qty: number): string {
+  return ti('inventory.list.requested', { count: qty });
+}
+
 /**
  * What this store should get in, but the parts in `skip`: first the parts its servisan wait for
  * (enough for each waiting servisan and the minimum after them), then every part below its
- * minimum, each less what is already on its way from another store. Shared by "Minta barang" and
- * Belanja's "Pesan dari Hampir habis".
+ * minimum, each less what is already on its way from another store and what this store asked for
+ * and still waits on. Shared by "Minta barang" and Belanja's "Pesan dari Hampir habis".
  */
 export async function lowStockLines(
   runtime: Pick<InventoryRuntime, 'query' | 'now'>,
@@ -328,12 +342,18 @@ export async function lowStockLines(
     (await runtime.query('itemMinimum', { itemId, usedSince })).rows[0];
   const lines: SendLine[] = [];
   const taken = new Set(skip);
+  const requested = await requestedParts(runtime);
   const waited = (await runtime.query('waitedItems', {})).rows;
   for (const item of waited) {
     if (lines.length >= room || taken.has(item.id)) continue;
     taken.add(item.id);
     const minimum = (await minimumOf(item.id))?.minimum ?? 0;
-    const short = item.tickets.length + minimum - Math.max(0, item.onHand) - item.onTheWay;
+    const short =
+      item.tickets.length +
+      minimum -
+      Math.max(0, item.onHand) -
+      item.onTheWay -
+      (requested.get(item.id) ?? 0);
     if (short > 0) {
       lines.push({
         itemId: item.id,
@@ -350,7 +370,8 @@ export async function lowStockLines(
   for (const item of low.slice(0, Math.max(0, room - lines.length))) {
     const minimum = await minimumOf(item.id);
     if (minimum === undefined) continue;
-    const short = minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay;
+    const short =
+      minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay - (requested.get(item.id) ?? 0);
     if (short > 0)
       lines.push({ itemId: item.id, name: item.name, onHand: item.onHand, qty: short });
   }

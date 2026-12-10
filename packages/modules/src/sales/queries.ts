@@ -394,6 +394,24 @@ export interface SaleLineRow {
   readonly name: string;
   readonly qty: number;
   readonly unitPrice: number;
+  /** Pieces already brought back ("Retur barang"). */
+  readonly returned: number;
+}
+
+/** One "Retur barang" of a sale: what came back, why, and what came off the sale. */
+export interface SaleReturnRow {
+  readonly id: string;
+  readonly at: number;
+  /** Null when this device does not know them. */
+  readonly byName: string | null;
+  readonly reason: string;
+  readonly amount: number;
+  readonly lines: readonly {
+    readonly itemId: string;
+    readonly name: string;
+    readonly qty: number;
+    readonly damaged: boolean;
+  }[];
 }
 
 export interface SaleRow {
@@ -423,6 +441,10 @@ export interface SaleRow {
     readonly reason: string;
   } | null;
   readonly lines: readonly SaleLineRow[];
+  /** Its returns, oldest first. */
+  readonly returns: readonly SaleReturnRow[];
+  /** What the returns took off its total. */
+  readonly returnedAmount: number;
 }
 
 export const saleInput = z.object({ saleId: zUuid }).strict();
@@ -456,10 +478,30 @@ async function saleHandler(
           .where('id', '=', sale.customerId)
           .where('tenantId', '=', qctx.tenantId)
           .executeTakeFirst();
+  const returns = await qctx.db
+    .selectFrom('salesReturns')
+    .select(['id', 'amount', 'reason', 'returnedBy', 'returnedAt'])
+    .where('saleId', '=', input.saleId)
+    .where('tenantId', '=', qctx.tenantId)
+    .orderBy('returnedAt')
+    .orderBy('id')
+    .execute();
+  const returnLines = await qctx.db
+    .selectFrom('salesReturnLines')
+    .select(['returnId', 'itemId', 'qty', 'damaged'])
+    .where('saleId', '=', input.saleId)
+    .where('tenantId', '=', qctx.tenantId)
+    .execute();
   const names = await userNames(qctx.db, [
     sale.soldBy,
     ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
+    ...returns.map((one) => one.returnedBy),
   ]);
+  const lineName = new Map(lines.map((line) => [line.itemId, line.name]));
+  const returnedOf = new Map<string, number>();
+  for (const line of returnLines) {
+    returnedOf.set(line.itemId, (returnedOf.get(line.itemId) ?? 0) + Number(line.qty));
+  }
   return {
     rows: [
       {
@@ -491,7 +533,24 @@ async function saleHandler(
           name: line.name,
           qty: Number(line.qty),
           unitPrice: Number(line.unitPrice),
+          returned: returnedOf.get(line.itemId) ?? 0,
         })),
+        returns: returns.map((one) => ({
+          id: one.id,
+          at: Number(one.returnedAt),
+          byName: names.get(one.returnedBy) ?? null,
+          reason: one.reason,
+          amount: Number(one.amount),
+          lines: returnLines
+            .filter((line) => line.returnId === one.id)
+            .map((line) => ({
+              itemId: line.itemId,
+              name: lineName.get(line.itemId) ?? '',
+              qty: Number(line.qty),
+              damaged: Number(line.damaged) === 1,
+            })),
+        })),
+        returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
       },
     ],
     nextCursor: null,
@@ -518,6 +577,8 @@ export interface DaySaleRow {
   readonly itemNames: readonly string[];
   /** Taken back with "Batalkan penjualan": listed, never counted in the day's takings. */
   readonly cancelled: boolean;
+  /** What its returns took off, whenever they were: the day's takings count the rest. */
+  readonly returned: number;
 }
 
 /** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
@@ -532,7 +593,16 @@ async function daySalesHandler(
 ): Promise<QueryPage<DaySaleRow>> {
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select(['id', 'saleNumber', 'soldAt', 'customerId', 'soldBy', 'total', 'pieces', 'cancelledAt'])
+    .select([
+      'id',
+      'saleNumber',
+      'soldAt',
+      'customerId',
+      'soldBy',
+      'total',
+      'pieces',
+      'cancelledAt',
+    ])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('soldAt', '>=', input.from)
@@ -547,7 +617,7 @@ async function daySalesHandler(
   const customerIds = [
     ...new Set(shown.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId]))),
   ];
-  const [lines, customers, names] = await Promise.all([
+  const [lines, customers, names, returns] = await Promise.all([
     qctx.db
       .selectFrom('salesSaleLines')
       .select(['saleId', 'name'])
@@ -567,7 +637,15 @@ async function daySalesHandler(
       qctx.db,
       shown.map((sale) => sale.soldBy),
     ),
+    qctx.db
+      .selectFrom('salesReturns')
+      .select((eb) => ['saleId', eb.fn.sum<number | string>('amount').as('amount')])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('saleId', 'in', ids)
+      .groupBy('saleId')
+      .execute(),
   ]);
+  const returnedOf = new Map(returns.map((row) => [row.saleId, Number(row.amount)]));
   const itemNames = new Map<string, string[]>();
   for (const line of lines) {
     const list = itemNames.get(line.saleId) ?? [];
@@ -586,6 +664,7 @@ async function daySalesHandler(
       pieces: Number(sale.pieces),
       itemNames: itemNames.get(sale.id) ?? [],
       cancelled: sale.cancelledAt !== null,
+      returned: returnedOf.get(sale.id) ?? 0,
     })),
     nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
   };

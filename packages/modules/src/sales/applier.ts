@@ -8,6 +8,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 import {
   SALES_CUSTOMER_ENTITY,
   SALES_SALE_ENTITY,
+  SALES_RETURN_ENTITY,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
@@ -17,6 +18,7 @@ import type {
   PricesSetPayload,
   CheckoutOpenedPayload,
   SaleRecordedPayload,
+  SaleReturnedPayload,
   StorePricesSetPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
@@ -174,6 +176,39 @@ export const salesSaleLinesTable: ProjectionTableManifest = {
   primaryKey: ['sale_id', 'item_id'],
   entityType: SALES_SALE_ENTITY,
   entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesReturnsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    sale_id: 'text',
+    amount: 'integer',
+    reason: 'text',
+    returned_by: 'text',
+    returned_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_RETURN_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const salesReturnLinesTable: ProjectionTableManifest = {
+  columns: {
+    return_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    sale_id: 'text',
+    item_id: 'text',
+    qty: 'integer',
+    damaged: 'integer',
+  },
+  primaryKey: ['return_id', 'item_id'],
+  entityType: SALES_RETURN_ENTITY,
+  entityIdColumn: 'return_id',
   projectionVersion: 1,
 };
 
@@ -463,6 +498,38 @@ export const saleSettledApplier: Applier = async (db, op) => {
 };
 
 /** "Batalkan penjualan": who took the sale back, when and why. */
+export const saleReturnedApplier: Applier = async (db, op) => {
+  const payload = op.payload as unknown as SaleReturnedPayload;
+  const store = storeOf(op);
+  await db
+    .insertInto('salesReturns')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: store,
+      saleId: payload.saleId,
+      amount: payload.amount,
+      reason: payload.reason,
+      returnedBy: op.userId,
+      returnedAt: op.timestamp,
+    })
+    .execute();
+  await db
+    .insertInto('salesReturnLines')
+    .values(
+      payload.lines.map((line) => ({
+        returnId: op.entityId,
+        tenantId: op.tenantId,
+        storeId: store,
+        saleId: payload.saleId,
+        itemId: line.itemId,
+        qty: line.qty,
+        damaged: line.damaged ? 1 : 0,
+      })),
+    )
+    .execute();
+};
+
 export const saleCancelledApplier: Applier = async (db, op) => {
   const { reason } = op.payload as { reason: string };
   await db
