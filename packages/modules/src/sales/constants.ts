@@ -21,11 +21,17 @@ export const SALES_STORE_PRICES_ENTITY = 'sales_store_prices' as const;
 export const SALES_SALE_ENTITY = 'sales_sale' as const;
 /** Goods brought back from one sale ("Retur barang"). Id = the return id. */
 export const SALES_RETURN_ENTITY = 'sales_return' as const;
+/** A faulty piece swapped for the same item under warranty ("Klaim garansi"). Id = the claim id. */
+export const SALES_WARRANTY_CLAIM_ENTITY = 'sales_warranty_claim' as const;
+/** How long one item category's warranty lasts. Id = the category (inventory_categories) id. */
+export const SALES_WARRANTY_ENTITY = 'sales_warranty' as const;
 
 /** The document kind money records name a sale by (money/documents.ts). */
 export const SALES_DOCUMENT_KIND = 'sales.sale' as const;
 /** What stock movements name a sale by (inventory's outside sinks). */
 export const SALE_SINK_KIND = 'sale' as const;
+/** What a warranty swap's two stock moves name its claim by. */
+export const WARRANTY_SINK_KIND = 'warranty' as const;
 /** What comes before the device code in a sale's number: `J-K7Q-0042`. */
 export const SALE_NUMBER_PREFIX = 'J-' as const;
 /**
@@ -47,6 +53,8 @@ export const SALES_TABLE = {
   checkouts: 'sales_checkouts',
   returns: 'sales_returns',
   returnLines: 'sales_return_lines',
+  warranties: 'sales_warranties',
+  warrantyClaims: 'sales_warranty_claims',
 } as const;
 
 export const SALES_OP = {
@@ -79,6 +87,13 @@ export const SALES_OP = {
    * back to stock, or to Rusak when it is damaged, and its share of the sale comes off.
    */
   saleReturned: 'sales.sale_returned',
+  /** "Garansi": how many days an item category's warranty lasts, or none. The main owner's. */
+  warrantySet: 'sales.warranty_set',
+  /**
+   * "Klaim garansi": a faulty piece of a sale swapped for the same item within its warranty. The
+   * new piece leaves stock, the faulty one goes to Rusak, and no money moves.
+   */
+  warrantyClaimed: 'sales.warranty_claimed',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -120,6 +135,8 @@ export const SALES_APPROVAL_KIND = {
 
 /** Goods come back within this many days of the sale; later only by an owner. */
 export const RETURN_DAYS = 7;
+/** The longest warranty a category may carry: two years. */
+export const MAX_WARRANTY_DAYS = 730;
 
 /** Umum plus at most this many: "2 to 3 categories" with room for one more. */
 export const MAX_PRICE_CATEGORIES = 5;

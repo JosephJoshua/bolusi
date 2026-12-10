@@ -3,7 +3,7 @@
 // it says (Rusak when damaged) and its share off. A modified app that sends a cancel alone, a cancel
 // with its charge still on or only some pieces back, pieces back with no return, or a return's
 // piece put in stock when it said damaged, has the whole of it refused. Real Postgres, the
-// production modules.
+// production modules. A warranty claim stands only with its piece swapped into Rusak.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { formatTicketNumber } from '@bolusi/modules/repair';
@@ -94,12 +94,36 @@ async function store(seed: number) {
 
 const accepted = expect.objectContaining({ status: 'accepted' });
 
-/** Three screens on the shelf at Rp 400.000, and two sold for cash. */
-function soldTwo(world: ChainWorld): OpSpec[] {
+const GOODS = id(0x12);
+
+/**
+ * Three screens on the shelf at Rp 400.000, and two sold for cash. With `warranty`, filed under a
+ * category whose month of warranty was set before the sale.
+ */
+function soldTwo(world: ChainWorld, { warranty = false }: { warranty?: boolean } = {}): OpSpec[] {
   const label = `J-${formatTicketNumber(world.deviceId, 1)}`;
   const document = { kind: 'sales.sale', id: SALE, label };
   const at = T0 + 10;
+  const covered: OpSpec[] = [
+    {
+      type: 'inventory.category_added',
+      entityType: 'inventory_category',
+      entityId: GOODS,
+      storeId: null,
+      timestamp: T0,
+      payload: { name: 'LCD', isPart: false, fields: [], nameFormat: 'LCD' },
+    },
+    {
+      type: 'sales.warranty_set',
+      entityType: 'sales_warranty',
+      entityId: GOODS,
+      storeId: null,
+      timestamp: T0,
+      payload: { days: 30 },
+    },
+  ];
   return [
+    ...(warranty ? covered : []),
     {
       type: 'inventory.item_added',
       entityType: 'inventory_item',
@@ -111,7 +135,7 @@ function soldTwo(world: ChainWorld): OpSpec[] {
         nameAuto: false,
         code: null,
         barcode: null,
-        categoryId: null,
+        categoryId: warranty ? GOODS : null,
         values: {},
         tags: [],
         fits: [],
@@ -350,4 +374,79 @@ test('a piece back with no return, or put in stock when the return says damaged,
   expect(stocked[0]).toMatchObject({ status: 'rejected' });
   expect(JSON.stringify(stocked[0])).toContain('notTakenBack');
   expect(await onHand()).toBe(1);
+});
+
+const CLAIM = id(0x50);
+
+/** One of the two fails under warranty, as the app sends it: the claim, then the piece swapped. */
+function claimedOne(
+  world: ChainWorld,
+  { swapped = 1 }: { swapped?: number | null } = {},
+): OpSpec[] {
+  const label = `J-${formatTicketNumber(world.deviceId, 1)}`;
+  const at = T0 + 30;
+  return [
+    {
+      type: 'sales.warranty_claimed',
+      entityType: 'sales_warranty_claim',
+      entityId: CLAIM,
+      timestamp: at,
+      payload: { saleId: SALE, itemId: SCREEN, qty: 1, reason: 'Layar bergaris' },
+    },
+    ...(swapped === null
+      ? []
+      : [
+          {
+            type: 'inventory.item_warranty_swapped',
+            entityType: 'inventory_movement',
+            entityId: id(0x51),
+            timestamp: at,
+            payload: {
+              itemId: SCREEN,
+              qty: swapped,
+              sink: { kind: 'warranty', id: CLAIM, label },
+            },
+          },
+        ]),
+  ];
+}
+
+test('a warranty claim stands only with its piece swapped into Rusak', async () => {
+  const s = await store(7706);
+  expect(await s.push(soldTwo(s.pc, { warranty: true }))).toEqual(Array(10).fill(accepted));
+  // The claim alone moves nothing.
+  const [alone] = await s.push(claimedOne(s.pc, { swapped: null }));
+  expect(alone).toMatchObject({ status: 'rejected' });
+  expect(JSON.stringify(alone)).toContain(UNIT_INCOMPLETE_REASON);
+  expect(await swaps()).toEqual([]);
+  expect(await s.push(claimedOne(s.pc))).toEqual([accepted, accepted]);
+  expect(await swaps()).toEqual([{ place: 'rusak', fromPlace: 'stock', qty: 1 }]);
+});
+
+async function swaps() {
+  const rows = await db
+    .selectFrom('inventoryMovements')
+    .select(['place', 'fromPlace', 'qty'])
+    .where('useId', '=', CLAIM)
+    .execute();
+  return rows.map((row) => ({ ...row, qty: Number(row.qty) }));
+}
+
+test('a sale keeps the warranty in force when it was made, whatever is set later', async () => {
+  const s = await store(7707);
+  await s.push(soldTwo(s.pc, { warranty: true }));
+  // The owner drops the category's warranty after the sale: this sale stays covered.
+  expect(
+    await s.push([
+      {
+        type: 'sales.warranty_set',
+        entityType: 'sales_warranty',
+        entityId: GOODS,
+        storeId: null,
+        timestamp: T0 + 20,
+        payload: { days: null },
+      },
+    ]),
+  ).toEqual([accepted]);
+  expect(await s.push(claimedOne(s.pc))).toEqual([accepted, accepted]);
 });

@@ -15,6 +15,8 @@ import {
   salesPriceCategoriesTable,
   salesPricesTable,
   salesStorePricesTable,
+  salesWarrantiesTable,
+  salesWarrantyClaimsTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
@@ -40,6 +42,10 @@ import {
   setPricesInput,
   setStorePricesHandler,
   setStorePricesInput,
+  setWarrantiesHandler,
+  setWarrantiesInput,
+  claimWarrantyHandler,
+  claimWarrantyInput,
 } from './commands.js';
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
@@ -54,6 +60,8 @@ import {
   saleItemsQuery,
   saleQuery,
   daySalesQuery,
+  saleByNumberQuery,
+  warrantiesQuery,
 } from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
 import type { SalesDatabase } from './schema.js';
@@ -141,6 +149,8 @@ export const salesModuleManifest = {
       [SALES_TABLE.checkouts]: salesCheckoutsTable,
       [SALES_TABLE.returns]: salesReturnsTable,
       [SALES_TABLE.returnLines]: salesReturnLinesTable,
+      [SALES_TABLE.warranties]: salesWarrantiesTable,
+      [SALES_TABLE.warrantyClaims]: salesWarrantyClaimsTable,
     },
   },
 
@@ -199,6 +209,16 @@ export const salesModuleManifest = {
       input: returnSaleInput,
       handler: returnSaleHandler,
     },
+    setWarranties: {
+      permission: P.setPrices,
+      input: setWarrantiesInput,
+      handler: setWarrantiesHandler,
+    },
+    claimWarranty: {
+      permission: P.sell,
+      input: claimWarrantyInput,
+      handler: claimWarrantyHandler,
+    },
   },
 
   queries: {
@@ -215,6 +235,8 @@ export const salesModuleManifest = {
     customers: customersQuery,
     customer: customerQuery,
     customerSales: customerSalesQuery,
+    warranties: warrantiesQuery,
+    saleByNumber: saleByNumberQuery,
   },
 } as const satisfies ModuleManifest<SalesDatabase>;
 

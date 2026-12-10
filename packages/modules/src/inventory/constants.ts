@@ -191,6 +191,11 @@ export const INVENTORY_OP = {
   itemSold: 'inventory.item_sold',
   /** Pieces of a cancelled sale back into stock, one item per op; the sale says how many. */
   itemSaleReversed: 'inventory.item_sale_reversed',
+  /**
+   * A warranty swap (sales' "Klaim garansi"), one item per op: the same number of pieces out of
+   * stock to the customer and their faulty ones into Rusak, which is one move from stock to Rusak.
+   */
+  itemWarrantySwapped: 'inventory.item_warranty_swapped',
 } as const;
 
 /**
@@ -358,8 +363,11 @@ export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
   'return_refused',
 ];
 
-/** Where parts leave to outside the business, checked by the module that owns it (purchasing). */
-export const OUTSIDE_STOCK_SINK_KINDS = ['supplier_return', 'sale'] as const;
+/**
+ * Where parts leave to outside the business, checked by the module that owns it: a return to a
+ * supplier (purchasing), a sale and a warranty swap (sales).
+ */
+export const OUTSIDE_STOCK_SINK_KINDS = ['supplier_return', 'sale', 'warranty'] as const;
 export type OutsideStockSinkKind = (typeof OUTSIDE_STOCK_SINK_KINDS)[number];
 /** The outside sinks `inventory.stock_returned` names: a return to a supplier. A sale is sold. */
 export const RETURN_SINK_KINDS = ['supplier_return'] as const;

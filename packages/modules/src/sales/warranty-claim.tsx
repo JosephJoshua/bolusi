@@ -1,0 +1,124 @@
+// "Klaim garansi" on a sale in Riwayat, the same on the phone and the PC: pick the faulty item, how
+// many and what is wrong; the same item is swapped at once, the faulty piece goes to Rusak, and no
+// money moves. Whoever sells may do it; the server judges the warranty days and the pieces the
+// customer still holds (rules.ts, `warrantyClaimedRule`), and every swap shows in Perlu dicek.
+import { formatDate } from '@bolusi/i18n';
+import { useState } from 'react';
+
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+
+import { MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
+import { tsales } from './i18n.js';
+import type { SaleClaimRow, SaleRow } from './queries.js';
+import { warrantyEnds, withinReturnDays } from './returns.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/** One item of the sale as the claim sees it. */
+export interface ClaimLine {
+  readonly itemId: string;
+  readonly name: string;
+  /** Pieces the customer still holds: sold, less returned. */
+  readonly held: number;
+  readonly warrantyDays: number;
+  /** When its warranty ends; null when it has none. */
+  readonly ends: number | null;
+  /** Still under warranty, with pieces to swap. */
+  readonly open: boolean;
+}
+
+export interface WarrantyClaim {
+  /** Whether "Klaim garansi" shows: someone who sells, on a sale with an item still covered. */
+  readonly available: boolean;
+  readonly lines: readonly ClaimLine[];
+  readonly itemId: string | null;
+  readonly pick: (itemId: string) => void;
+  readonly qty: number;
+  readonly setQty: (qty: number) => void;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly ready: boolean;
+  readonly runner: ActionRunner;
+  readonly run: (onDone?: () => void) => void;
+  /** The swaps already made, oldest first. */
+  readonly done: readonly SaleClaimRow[];
+}
+
+export function claimLines(
+  sale: Pick<SaleRow, 'soldAt' | 'lines'>,
+  now: number,
+): readonly ClaimLine[] {
+  return sale.lines.map((line) => {
+    const held = Math.max(0, line.qty - line.returned);
+    return {
+      itemId: line.itemId,
+      name: line.name,
+      held,
+      warrantyDays: line.warrantyDays,
+      ends: line.warrantyDays === 0 ? null : warrantyEnds(sale.soldAt, line.warrantyDays),
+      open:
+        line.warrantyDays > 0 && held > 0 && withinReturnDays(sale.soldAt, now, line.warrantyDays),
+    };
+  });
+}
+
+/** A line's warranty as the claim shows it: until when, ended, or none. */
+export function claimTerm(line: ClaimLine): string {
+  if (line.ends === null) return tsales('sales.claim.noWarranty');
+  return tsales(line.open ? 'sales.claim.until' : 'sales.claim.ended', {
+    date: formatDate(line.ends),
+  });
+}
+
+export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
+  const sales = useSalesRuntime();
+  const runner = useActionRunner();
+  const [picked, setPicked] = useState<string | null>(null);
+  const [qty, setQty] = useState(1);
+  const [reason, setReason] = useState('');
+  const read = useSalesQuery(
+    async (rt) => (await rt.query('sale', { saleId })).rows[0] ?? null,
+    `saleToClaim:${saleId}`,
+  );
+  const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
+  const lines = sale === null ? [] : claimLines(sale, now);
+  const open = lines.filter((line) => line.open);
+  const available =
+    sale !== null &&
+    sale.settled &&
+    sale.cancelled === null &&
+    open.length > 0 &&
+    sales.hasPermission(SALES_PERMISSION.sell);
+  const chosen = open.find((line) => line.itemId === picked) ?? open[0] ?? null;
+  const pieces = chosen === null ? 0 : Math.min(Math.max(1, qty), chosen.held);
+  const ready = chosen !== null && pieces > 0 && reason.trim() !== '';
+  return {
+    available,
+    lines,
+    itemId: chosen?.itemId ?? null,
+    pick: (itemId) => {
+      setPicked(itemId);
+      setQty(1);
+    },
+    qty: pieces,
+    setQty: (next) => setQty(Math.max(1, Math.floor(next))),
+    reason,
+    setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
+    ready,
+    runner,
+    done: sale?.claims ?? [],
+    run: (onDone) => {
+      if (sale === null || chosen === null || !ready) return;
+      void runner.run(async () => {
+        await sales.run('claimWarranty', {
+          saleId: sale.id,
+          itemId: chosen.itemId,
+          qty: pieces,
+          reason: reason.trim(),
+        });
+        setReason('');
+        setQty(1);
+        onDone?.();
+      });
+    },
+  };
+}

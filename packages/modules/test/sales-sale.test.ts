@@ -1267,3 +1267,104 @@ describe('Retur barang', () => {
     expect(await onHand(h, softcase)).toBe(5);
   });
 });
+
+describe('Klaim garansi', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const rusakOf = async (h: RepairHarness, itemId: string) =>
+    ((await h.queryInventory('getItem', { itemId }, h.cashierId)).rows[0] as { rusak: number })
+      .rusak;
+  /** A charger filed under a "Charger" category whose warranty the owner sets. */
+  async function chargerShop(h: RepairHarness, days: number | null) {
+    const { categoryId } = (await h.runInventory(
+      'addCategory',
+      { name: 'Charger', isPart: false, fields: [], nameFormat: 'Charger' },
+      h.ownerId,
+    )) as { categoryId: string };
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'Charger Oppo 33W', code: null, fits: [], categoryId },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 4 }] }, h.storeOwnerId);
+    await h.sales(
+      'setPrices',
+      { itemId, prices: [{ categoryId: h.tenantId, price: 90_000 }] },
+      h.ownerId,
+    );
+    if (days !== null) {
+      await h.sales('setWarranties', { warranties: [{ categoryId, days }] }, h.ownerId);
+    }
+    return { categoryId, charger: itemId };
+  }
+  const claim = (h: RepairHarness, saleId: string, itemId: string, qty: number, userId: string) =>
+    h.sales('claimWarranty', { saleId, itemId, qty, reason: 'Tidak mengisi' }, userId);
+
+  test('the counter swaps a faulty piece for the same item: stock out, Rusak in, no money', async () => {
+    const h = await harness(95);
+    const { charger } = await chargerShop(h, 30);
+    const sale = await sell(h, {
+      lines: [{ itemId: charger, qty: 2 }],
+      payments: [{ account: 'cash', amount: 180_000 }],
+    });
+    expect(await onHand(h, charger)).toBe(2);
+    h.advance(10 * DAY);
+    await claim(h, sale.saleId, charger, 1, h.cashierId);
+    expect(await onHand(h, charger)).toBe(1);
+    expect(await rusakOf(h, charger)).toBe(1);
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
+      lines: { warrantyDays: number }[];
+      claims: { qty: number; reason: string }[];
+      returnedAmount: number;
+    };
+    expect(row.lines[0]!.warrantyDays).toBe(30);
+    expect(row.claims.map((one) => [one.qty, one.reason])).toEqual([[1, 'Tidak mengisi']]);
+    expect(row.returnedAmount).toBe(0);
+    // No more pieces than the customer holds.
+    await expectRefused(claim(h, sale.saleId, charger, 3, h.cashierId), 'VALIDATION_FAILED');
+    // Past the warranty: refused.
+    h.advance(25 * DAY);
+    await expectRefused(
+      claim(h, sale.saleId, charger, 1, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.pastWarranty',
+    );
+  });
+
+  test('an item whose category has no warranty is refused, and only the main owner sets one', async () => {
+    const h = await harness(96);
+    const { categoryId, charger } = await chargerShop(h, null);
+    const sale = await sell(h, {
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'cash', amount: 90_000 }],
+    });
+    await expectRefused(
+      claim(h, sale.saleId, charger, 1, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.noWarranty',
+    );
+    await expectRefused(
+      h.sales('setWarranties', { warranties: [{ categoryId, days: 7 }] }, h.storeOwnerId),
+      'PERMISSION_DENIED',
+    );
+    const rows = (await h.salesQuery('warranties', {}, h.cashierId)).rows as {
+      categoryId: string;
+      days: number;
+    }[];
+    expect(rows.find((one) => one.categoryId === categoryId)?.days).toBe(0);
+  });
+
+  test('a swap’s stock moves stand only under their claim, once', async () => {
+    const h = await harness(97);
+    const { charger } = await chargerShop(h, 7);
+    const sale = await sell(h, {
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'cash', amount: 90_000 }],
+    });
+    await claim(h, sale.saleId, charger, 1, h.cashierId);
+    // A cancel afterwards takes back the one piece the customer holds, into stock.
+    await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId);
+    expect(await onHand(h, charger)).toBe(3);
+    expect(await rusakOf(h, charger)).toBe(1);
+    await expectRefused(claim(h, sale.saleId, charger, 1, h.cashierId), 'VALIDATION_FAILED');
+  });
+});

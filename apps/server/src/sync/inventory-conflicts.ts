@@ -29,7 +29,12 @@ export const INVENTORY_STOCK_LOWERED: InvariantCheck = {
  */
 export const INVENTORY_INTO_RUSAK: InvariantCheck = {
   name: 'inventory:into_rusak',
-  appliesTo: [INVENTORY_OP.movedToRusak, INVENTORY_OP.itemPutBack, INVENTORY_OP.itemSaleReversed],
+  appliesTo: [
+    INVENTORY_OP.movedToRusak,
+    INVENTORY_OP.itemPutBack,
+    INVENTORY_OP.itemSaleReversed,
+    INVENTORY_OP.itemWarrantySwapped,
+  ],
   conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,
   severity: 'significant',
   fires: (_db, op) => Promise.resolve(movesIntoRusak(op)),

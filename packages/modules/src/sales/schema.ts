@@ -5,7 +5,7 @@
 // A customer's category and bon limit are kept as history, one row per change, so who moved a
 // customer to Grosir and when stays on record.
 
-import type { InventoryItemsTable } from '../inventory/schema.js';
+import type { InventoryCategoriesTable, InventoryItemsTable } from '../inventory/schema.js';
 import type { RepairCustomersTable, RepairTicketsTable } from '../repair/schema.js';
 
 /** One price category as the list was last saved. Umum's id is the tenant id. */
@@ -171,6 +171,37 @@ export interface SalesReturnLinesTable {
 }
 
 /**
+ * How long one item category's warranty lasts, business-wide ("Garansi"): every setting, keyed by
+ * its op, so a sale reads the days in force when it was made. None yet: no warranty.
+ */
+export interface SalesWarrantiesTable {
+  id: string;
+  tenantId: string;
+  /** `inventory_categories.id`. */
+  categoryId: string;
+  /** 0: none from then on. */
+  days: number;
+  setBy: string;
+  setAt: number;
+}
+
+/**
+ * A faulty piece of a sale swapped for the same item under warranty ("Klaim garansi"). Its two
+ * stock moves are filed under the claim: the new piece out, the faulty one into Rusak.
+ */
+export interface SalesWarrantyClaimsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  saleId: string;
+  itemId: string;
+  qty: number;
+  reason: string;
+  claimedBy: string;
+  claimedAt: number;
+}
+
+/**
  * A cart being paid by QR before it is rung up (`sales.checkout_opened`): the server takes a QR
  * payment for it up to its total. Its id becomes the sale's id, and its number the sale's number.
  */
@@ -198,6 +229,10 @@ export interface SalesDatabase {
   salesCheckouts: SalesCheckoutsTable;
   salesReturns: SalesReturnsTable;
   salesReturnLines: SalesReturnLinesTable;
+  salesWarranties: SalesWarrantiesTable;
+  salesWarrantyClaims: SalesWarrantyClaimsTable;
+  /** Read only: a warranty is set per item category (inventory owns the list). */
+  inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */
   inventoryItems: InventoryItemsTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */

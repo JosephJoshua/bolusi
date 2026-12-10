@@ -10,6 +10,7 @@ import {
   Banner,
   color,
   EmptyState,
+  ListRow,
   QuantityStepper,
   Rows,
   space,
@@ -40,6 +41,7 @@ import {
   saleRowDetail,
   saleWhoLine,
   useSalesDay,
+  useSaleByNumber,
   useSearchedSales,
 } from '../history.js';
 import { tsales } from '../i18n.js';
@@ -47,7 +49,8 @@ import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
 import { useSaleReturn, type SaleReturn } from '../sale-return.js';
-import type { SaleReturnRow } from '../queries.js';
+import type { SaleClaimRow, SaleReturnRow } from '../queries.js';
+import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
 export interface SalesHistorySurfaceProps {
@@ -89,6 +92,7 @@ export function SalesHistorySurface({
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const rows = useSearchedSales(history.all, text);
+  const elsewhere = useSaleByNumber(text, history.all);
 
   useEffect(() => {
     onRegisterStep?.(
@@ -151,7 +155,19 @@ export function SalesHistorySurface({
         testID={testID}
       >
         {({ more }) =>
-          history.all.length === 0 ? (
+          rows.length === 0 && elsewhere !== null ? (
+            // A receipt number from another day: opened straight from the search.
+            <View style={styles.bleed}>
+              <Rows>
+                <ListRow
+                  primaryText={tsales('sales.history.byNumber', { number: elsewhere.saleNumber })}
+                  secondaryText={formatDateTime(elsewhere.soldAt)}
+                  onPress={() => setOpened(elsewhere.id)}
+                  testID={`${testID}.byNumber`}
+                />
+              </Rows>
+            </View>
+          ) : history.all.length === 0 ? (
             <EmptyState title={history.emptyTitle} testID={`${testID}.empty`} />
           ) : rows.length === 0 ? (
             <EmptyState title={tsales('sales.history.noMatches')} testID={`${testID}.noMatches`} />
@@ -197,7 +213,7 @@ export function SalesHistorySurface({
   );
 }
 
-export type SaleStep = 'cancel' | 'return';
+export type SaleStep = 'cancel' | 'return' | 'claim';
 
 /** One sale as it was rung up: its lines, its payments, and the receipt again. */
 export function SaleDetailStep({
@@ -226,6 +242,7 @@ export function SaleDetailStep({
   const receipt = useSaleReceipt(saleId, printer);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
+  const claim = useWarrantyClaim(saleId, now());
   const sale = receipt.sale;
   const change = sale === null ? 0 : receiptChange(sale);
   if (over === 'cancel' && sale !== null && cancel.status !== 'cancelled') {
@@ -235,6 +252,16 @@ export function SaleDetailStep({
         cancel={cancel}
         onBack={() => onOver(null)}
         testID={`${testID}.cancel`}
+      />
+    );
+  }
+  if (over === 'claim' && sale !== null && claim.available) {
+    return (
+      <ClaimStep
+        chrome={chrome}
+        claim={claim}
+        onBack={() => onOver(null)}
+        testID={`${testID}.claim`}
       />
     );
   }
@@ -388,8 +415,16 @@ export function SaleDetailStep({
             </Rows>
           </Section>
           <SaleReturns returns={giveBackGoods.done} testID={testID} />
+          <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
           <View style={styles.saleActions}>
+            {claim.available ? (
+              <TextButton
+                label={tsales('sales.claim.action')}
+                onPress={() => onOver('claim')}
+                testID={`${testID}.claimOpen`}
+              />
+            ) : null}
             {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
               <TextButton
                 label={tsales('sales.return.action')}
@@ -611,6 +646,113 @@ function SaleReturns({
   );
 }
 
+/**
+ * "Klaim garansi": the faulty item, how many and what is wrong; the same item is swapped at once
+ * and the faulty piece goes to Rusak.
+ */
+function ClaimStep({
+  chrome,
+  claim,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly claim: WarrantyClaim;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const chosen = claim.lines.find((line) => line.itemId === claim.itemId) ?? null;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.claim.title')}
+      onBack={onBack}
+      primaryLabel={tsales('sales.claim.primary')}
+      onPrimary={() => claim.run(onBack)}
+      primaryDisabled={!claim.ready}
+      primaryHint={tsales('sales.claim.reasonHint')}
+      busy={claim.runner.busy}
+      errorCode={claim.runner.errorCode}
+      onClearError={claim.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.facts}>{tsales('sales.claim.hint')}</Text>
+      <View style={[styles.returnLines, styles.bleed]}>
+        <Rows>
+          {claim.lines.map((line) => (
+            <ListRow
+              key={line.itemId}
+              primaryText={line.name}
+              secondaryText={claimTerm(line)}
+              selected={line.itemId === claim.itemId}
+              onPress={line.open ? () => claim.pick(line.itemId) : undefined}
+              testID={`${testID}.line.${line.itemId}`}
+            />
+          ))}
+        </Rows>
+      </View>
+      {chosen !== null && chosen.held > 1 ? (
+        <View style={styles.reason}>
+          <QuantityStepper
+            label={tsales('sales.claim.qty')}
+            value={claim.qty}
+            onChange={claim.setQty}
+            min={1}
+            max={chosen.held}
+            decreaseLabel={ti('inventory.stepper.decrease')}
+            increaseLabel={ti('inventory.stepper.increase')}
+            caption={tsales('sales.claim.held', { count: chosen.held })}
+            testID={`${testID}.qty`}
+          />
+        </View>
+      ) : null}
+      <View style={styles.reason}>
+        <TextInput
+          label={tsales('sales.claim.reason')}
+          value={claim.reason}
+          onChangeText={claim.setReason}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** The warranty swaps made on a sale: who, when, what was wrong and which pieces. */
+function SaleClaims({
+  claims,
+  testID,
+}: {
+  readonly claims: readonly SaleClaimRow[];
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (claims.length === 0) return null;
+  return (
+    <Section title={tsales('sales.claim.section')} testID={`${testID}.claims`}>
+      <View style={styles.bleed}>
+        <Rows>
+          {claims.map((row) => (
+            <ListRow
+              key={row.id}
+              primaryText={tsales('sales.claim.line', { qty: row.qty, name: row.name })}
+              secondaryText={[
+                [
+                  row.byName === null
+                    ? tsales('sales.claim.byLineUnknown')
+                    : tsales('sales.claim.byLine', { name: row.byName }),
+                  formatDateTime(row.at),
+                ].join(' · '),
+                tsales('sales.claim.reasonLine', { reason: row.reason }),
+              ].join('\n')}
+              testID={`${testID}.claim.${row.id}`}
+            />
+          ))}
+        </Rows>
+      </View>
+    </Section>
+  );
+}
+
 /** An ask still waiting, or turned down, as a banner over the step or the sale. */
 function AskStatus({
   status,
@@ -704,6 +846,8 @@ const styles = StyleSheet.create({
     columnGap: space.lg,
   },
   returnLines: { marginTop: space.md },
+  // Rows run edge to edge, their text in line with the screen's.
+  bleed: { marginHorizontal: -space.lg },
   returnLine: { paddingVertical: space.sm, gap: space.xs },
   returnTotal: {
     borderTopWidth: StyleSheet.hairlineWidth,
