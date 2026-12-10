@@ -11,6 +11,7 @@ import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { InventoryDatabase } from '../schema.js';
 import type { StockSourceTarget, SystemCostInput } from '../stock-source.js';
 import { costedItems } from '../use-costs.js';
+import { markupsAt } from './markups-at.js';
 import { loadTransferState } from './state.js';
 
 const { refuse } = INVENTORY_REFUSALS;
@@ -147,7 +148,7 @@ async function arrivalCost({
   if (arrival === undefined) return null;
   const sent = await (db as Db)
     .selectFrom('inventoryMovements')
-    .select('id')
+    .select(['id', 'at'])
     .where('tenantId', '=', tenantId)
     .where('storeId', '=', arrival.fromStoreId)
     .where('kind', '=', 'sent')
@@ -162,19 +163,31 @@ async function arrivalCost({
   const average = sender.get(itemId)?.fold.at.get(sent.id) ?? null;
   return harga(
     db as Db,
-    { tenantId, storeId: arrival.fromStoreId, transferId: arrival.transferId, itemId },
+    {
+      tenantId,
+      storeId: arrival.fromStoreId,
+      transferId: arrival.transferId,
+      itemId,
+      sentAt: Number(sent.at),
+    },
     average,
   );
 }
 
 /**
  * Harga kirim (shipping-price.ts): the owner's price for the part on this Kiriman, else the sender's
- * average when it sent the part plus its category's markup. Only a Gudang has either (the server
+ * average when it sent the part plus its category's markup as it stood then. Only a Gudang has either (the server
  * refuses them written elsewhere), so a shop's Kiriman come in at its average.
  */
 async function harga(
   db: Db,
-  line: { tenantId: string; storeId: string; transferId: string; itemId: string },
+  line: {
+    tenantId: string;
+    storeId: string;
+    transferId: string;
+    itemId: string;
+    sentAt: number;
+  },
   average: number | null,
 ): Promise<number | null> {
   const set = await db
@@ -186,16 +199,13 @@ async function harga(
     .executeTakeFirst();
   if (set !== undefined) return Number(set.unitPrice);
   if (average === null) return null;
-  const markup = await db
-    .selectFrom('inventoryItems as i')
-    .innerJoin('inventoryMarkups as m', (join) =>
-      join.onRef('m.categoryId', '=', 'i.categoryId').on('m.storeId', '=', line.storeId),
-    )
-    .select('m.percent')
-    .where('i.id', '=', line.itemId)
-    .where('i.tenantId', '=', line.tenantId)
-    .executeTakeFirst();
-  return shippingPrice(average, markup === undefined ? 0 : Number(markup.percent));
+  const markups = await markupsAt(db, {
+    tenantId: line.tenantId,
+    storeId: line.storeId,
+    itemIds: [line.itemId],
+    at: line.sentAt,
+  });
+  return shippingPrice(average, markups.get(line.itemId) ?? 0);
 }
 
 /** Arrivals of one part not voided, on the transfers `where` picks, that have no price yet. */

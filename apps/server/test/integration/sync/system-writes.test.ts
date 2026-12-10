@@ -500,6 +500,32 @@ test('a Kiriman from a Gudang comes in at harga kirim: the average plus its cate
   );
 });
 
+test('a Kiriman keeps the markup it was sent at, though the Gudang changes it before it arrives', async () => {
+  const { costs } = await kiriman(7509, {
+    gudang: true,
+    markup: 15,
+    before: () => [
+      {
+        type: 'inventory.markup_set',
+        entityType: 'inventory_markup',
+        entityId: CATEGORY,
+        timestamp: T0 + 500,
+        payload: { percent: 40 },
+      },
+    ],
+  });
+  // 120.000 plus the 15% in force at the send, not the 40% set while it was on the way.
+  expect(costs).toEqual([
+    { movementId: id(0x64), unitCost: '138000', userId: SYSTEM_USER, storeId: id(0xb0) },
+  ]);
+  const markup = await db
+    .selectFrom('inventoryMarkups')
+    .select('percent')
+    .where('categoryId', '=', CATEGORY)
+    .executeTakeFirstOrThrow();
+  expect(markup.percent).toBe(40);
+});
+
 test('an owner’s price on a Gudang Kiriman line stands over the markup, until it arrives', async () => {
   const priced =
     (unitPrice: number | null) =>

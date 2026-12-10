@@ -142,6 +142,16 @@ export interface InventoryItems {
   updatedBy: string;
 }
 
+export interface InventoryMarkupHistory {
+  categoryId: string;
+  id: string;
+  percent: number | null;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryMarkups {
   categoryId: string;
   percent: number;
@@ -1338,6 +1348,7 @@ export interface DB {
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
+  inventoryMarkupHistory: InventoryMarkupHistory;
   inventoryMarkups: InventoryMarkups;
   inventoryMinimums: InventoryMinimums;
   inventoryMovements: InventoryMovements;
