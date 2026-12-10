@@ -447,6 +447,7 @@ async function cashMove(
   amount: number,
   subKind: 'expense' | 'income',
   category: string | null,
+  drawer: string | null = null,
 ) {
   await h.idb.db
     .insertInto('moneyEntries')
@@ -457,6 +458,7 @@ async function cashMove(
       kind: 'cash_moved',
       subKind,
       category,
+      drawer,
       amount: String(amount),
       createdAt: String(at),
       createdBy: by,
@@ -512,6 +514,48 @@ test('store costs and other income add up by category, named as Kas names them',
     by: 'total',
   });
   expect(payments.body.total).toBe(0);
+});
+
+test('a cost or income through a bank account counts only for those who may record one', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  await cashMove(p.tenantId, storeA, cashier, NOV30, 20_000, 'expense', 'transport', 'cash');
+  await cashMove(
+    p.tenantId,
+    storeA,
+    p.ownerUserId,
+    NOV30 + HOUR,
+    70_000,
+    'expense',
+    null,
+    'account:bank-bca',
+  );
+  await cashMove(
+    p.tenantId,
+    storeA,
+    p.ownerUserId,
+    NOV30 + 2 * HOUR,
+    9_000,
+    'income',
+    null,
+    'account:bank-bca',
+  );
+  const body = { from: '2026-11-30', to: '2026-11-30', by: 'total' } as const;
+
+  const managerCosts = await measure(device.token, manager, { measure: 'money.costs', ...body });
+  expect(managerCosts.body.total).toBe(20_000);
+  const managerIncome = await measure(device.token, manager, { measure: 'money.income', ...body });
+  expect(managerIncome.body.total).toBe(0);
+
+  const ownerCosts = await measure(device.token, p.ownerUserId, {
+    measure: 'money.costs',
+    ...body,
+  });
+  expect(ownerCosts.body.total).toBe(90_000);
+  const ownerIncome = await measure(device.token, p.ownerUserId, {
+    measure: 'money.income',
+    ...body,
+  });
+  expect(ownerIncome.body.total).toBe(9_000);
 });
 
 test('parts used count what was taken less what came back, by part', async () => {

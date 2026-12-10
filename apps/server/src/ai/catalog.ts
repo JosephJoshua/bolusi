@@ -215,6 +215,9 @@ function ticketCount(
  * Money entries of one kind added up, voided ones left out; a `subKind` picks a store cost or
  * other income among cash moves.
  */
+/** The prefix of a configured account's ref in records (`paymentAccountRef`). */
+const PAYMENT_ACCOUNT_REF_PREFIX = paymentAccountRef('');
+
 function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKind?: CategoryKind) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
     const key = keyOf(args.by, {
@@ -231,6 +234,23 @@ function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKi
       .where('e.createdAt', '>=', String(args.fromMs))
       .where('e.createdAt', '<', String(args.beforeMs));
     if (subKind !== undefined) query = query.where('e.subKind', '=', subKind);
+    if (kind === 'cash_moved') {
+      // A cost or other income through a bank, QRIS or EDC account is the owners' own business, as
+      // Kas keeps it: where the person may not record one, only the drawers' moves count.
+      const owners = await args.readable(MONEY_PERMISSION.recordAccountMoney);
+      const drawers = db
+        .selectFrom('moneyAccounts')
+        .select(sql<string>`${PAYMENT_ACCOUNT_REF_PREFIX} || id`.as('ref'))
+        .where('kind', '=', DRAWER_KIND);
+      query = query.where((eb) =>
+        eb.or([
+          ...(owners.length > 0 ? [eb('e.storeId', 'in', [...owners])] : []),
+          eb('e.drawer', 'is', null),
+          eb('e.drawer', '=', CASH_ACCOUNT),
+          eb('e.drawer', 'in', drawers),
+        ]),
+      );
+    }
     const rows = await query.groupBy(sql`1`).execute();
     return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
   };
