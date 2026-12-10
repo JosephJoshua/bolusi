@@ -34,7 +34,7 @@
     "belowPaid": "The total is below what was already paid by QRIS.",
     "discountOverLimit": "This discount is above your limit. Ask for approval first.",
     "bonNeedsCustomer": "Bon is only for a named customer with a phone number.",
-    "bonOverLimit": "This bon is above the customer's bon limit."
+    "bonOverLimit": "This bon is above the customer’s bon limit."
   },
   "category": {
     "umum": "Umum"
@@ -142,7 +142,7 @@
   "hint": {
     "bonEmpty": "Enter the bon amount.",
     "bonTooLarge": "Bon cannot be more than what is still due.",
-    "bonOverRoom": "Bon is above what is left of the customer's bon limit.",
+    "bonOverRoom": "Bon is above what is left of the customer’s bon limit.",
     "empty": "The cart is empty.",
     "loading": "Loading prices…",
     "noPrice": "An item has no price yet.",
@@ -283,7 +283,7 @@
     "room": "Left {amount}",
     "owed": "Unpaid {amount}",
     "limit": "Bon limit {amount}",
-    "raise": "An owner can raise the bon limit on the customer's page.",
+    "raise": "An owner can raise the bon limit on the customer’s page.",
     "paidNow": "Paid now {amount}"
   },
   "history": {
