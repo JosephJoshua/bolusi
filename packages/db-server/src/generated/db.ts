@@ -1425,6 +1425,18 @@ export interface RepairTickets {
   updatedAt: Int8;
 }
 
+export interface ReportMonthCloses {
+  closedAt: Int8;
+  closedBy: string;
+  figures: Json;
+  id: string;
+  month: string;
+  reopenedAt: Int8 | null;
+  reopenedBy: string | null;
+  reopenReason: string | null;
+  tenantId: string;
+}
+
 export interface RoleLimits {
   amount: Int8;
   kind: string;
@@ -1774,6 +1786,7 @@ export interface DB {
   repairTicketEvents: RepairTicketEvents;
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
+  reportMonthCloses: ReportMonthCloses;
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;

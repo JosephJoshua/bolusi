@@ -127,6 +127,8 @@ export const REPORT_TERMS = [
   'line.cash',
   'line.depreciation',
   'line.interest',
+  /** What changed in closed months after they were closed (Tutup bulan), in the first open one. */
+  'line.correction',
   'netProfit',
   'asset.money',
   'asset.receivable',
@@ -156,6 +158,8 @@ export const REPORT_TERMS = [
   'flow.cash',
   'flow.started',
   'flow.other',
+  /** The same for money: what closed months hold now beyond what they closed with. */
+  'flow.correction',
   'flow.closing',
   'acct.cash',
   'acct.capital',
@@ -251,6 +255,22 @@ export function drillList(table: ReportTableId, column: ReportColumnId): string 
 /** The most records one figure lists, newest first. */
 export const REPORT_MAX_RECORDS = 200;
 
+/** A calendar month, "2026-11". */
+export const zMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+export const MONTH_ACTIONS = ['close', 'reopen'] as const;
+export type MonthAction = (typeof MONTH_ACTIONS)[number];
+
+/**
+ * Why a month cannot be closed or opened now: before the 5th of the month after, an earlier month
+ * still open, a later month already closed, or not every store's books the person's to close.
+ */
+export const MONTH_REFUSALS = ['tooEarly', 'earlierOpen', 'laterClosed', 'notOwner'] as const;
+export type MonthRefusal = (typeof MONTH_REFUSALS)[number];
+
+/** The day of the month after from which a month may be closed. */
+export const MONTH_CLOSE_DAY = 5;
+
 export const ReportReq = z
   .object({
     report: z.enum(REPORTS),
@@ -328,5 +348,31 @@ export const ReportRes = z.object({
   tables: z.array(ReportTable),
   /** Records asked (`open`): more than `REPORT_MAX_RECORDS`, the oldest left out. */
   cut: z.boolean().optional(),
+  /** A calendar month's books (Tutup bulan), for a period that is one whole month. */
+  month: z
+    .object({
+      month: zMonth,
+      /** When and by whom it was closed; absent while open. */
+      closed: z.object({ at: z.number().int(), by: z.string() }).optional(),
+      /** What the person may do with it now, or why not. */
+      can: z.enum(MONTH_ACTIONS).optional(),
+      cannot: z.enum(MONTH_REFUSALS).optional(),
+    })
+    .optional(),
 });
 export type ReportRes = z.infer<typeof ReportRes>;
+
+/**
+ * Closing a month (its figures stay as they are), or opening it again; on a shared device both
+ * need the approval PIN (a decision session), as money through an account does.
+ */
+export const MonthCloseReq = z
+  .object({
+    month: zMonth,
+    action: z.enum(MONTH_ACTIONS),
+    /** Why it is opened again: kept with the record of it. */
+    reason: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict()
+  .refine((req) => req.action === 'close' || req.reason !== undefined, { path: ['reason'] });
+export type MonthCloseReq = z.infer<typeof MonthCloseReq>;

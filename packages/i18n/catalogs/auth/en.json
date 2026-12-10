@@ -1121,7 +1121,8 @@
         "closing": "Money at the end",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
-        "started": "Starting bank balances entered"
+        "started": "Starting bank balances entered",
+        "correction": "Correction to closed months"
       },
       "asset": {
         "money": "Money in drawers and accounts",
@@ -1155,7 +1156,8 @@
         "stock": "Stock differences and losses",
         "cash": "Cash differences",
         "depreciation": "Equipment depreciation",
-        "interest": "Loan interest"
+        "interest": "Loan interest",
+        "correction": "Correction to closed months"
       },
       "method": {
         "cash": "Cash",

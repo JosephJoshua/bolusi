@@ -1121,7 +1121,8 @@
         "closing": "Uang di akhir",
         "equipment": "Beli peralatan",
         "loans": "Pinjaman dan bunga",
-        "started": "Saldo awal rekening dicatat"
+        "started": "Saldo awal rekening dicatat",
+        "correction": "Koreksi bulan lalu"
       },
       "asset": {
         "money": "Uang di laci dan rekening",
@@ -1155,7 +1156,8 @@
         "stock": "Selisih stok dan barang hilang",
         "cash": "Selisih kas",
         "depreciation": "Penyusutan peralatan",
-        "interest": "Bunga pinjaman"
+        "interest": "Bunga pinjaman",
+        "correction": "Koreksi bulan lalu"
       },
       "method": {
         "cash": "Tunai",
