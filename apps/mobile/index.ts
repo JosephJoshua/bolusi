@@ -81,6 +81,7 @@ import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
 import { appStatePort } from './src/ports/app-state.js';
 import { startAppUpdates, updateNow } from './src/bootstrap/app-updates.js';
 import { expoUpdatesPort } from './src/ports/updates.js';
+import { blePrinterPort } from './src/ports/bluetooth.js';
 import { expoPrintPlatform } from './src/ports/print.js';
 import { expoBackgroundTaskPlatform } from './src/ports/background-task.js';
 import { systemClock } from '@bolusi/device/ports/clock';
@@ -548,7 +549,8 @@ function createRepair(
       galleryPickerFor(media, identity, expoGallery),
       expoSaveFile,
     ),
-    print: expoPrintPlatform,
+    // Receipts go straight to a Bluetooth printer once one is picked in Settings.
+    print: { ...expoPrintPlatform, bluetooth: blePrinterPort },
     pickSpreadsheet,
     scanCode,
     // QRIS through Xendit: online-only server calls as the signed-in person, on the device bearer.

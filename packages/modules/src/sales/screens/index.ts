@@ -15,3 +15,4 @@ export { SALES_MODULE_ID } from '../constants.js';
 export { CustomersSurface, type CustomersSurfaceProps } from './Customers.js';
 export { receiptPrinter } from '../receipt-printer.js';
 export { SalesHistorySurface, type SalesHistorySurfaceProps } from './SalesHistory.js';
+export { ReceiptPrinterScreen, type ReceiptPrinterScreenProps } from './ReceiptPrinter.js';

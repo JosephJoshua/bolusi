@@ -673,7 +673,8 @@
       "noPrinter": "Pilih printer terlebih dahulu.",
       "printerMissing": "Printer tidak ditemukan. Periksa kabel dan dayanya, atau pilih printer lain.",
       "failed": "Belum dapat mencetak. Periksa printer, lalu coba lagi.",
-      "stuck": "Nota belum dapat disiapkan. Coba lagi."
+      "stuck": "Nota belum dapat disiapkan. Coba lagi.",
+      "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan Bolusi memakainya."
     },
     "paperCustom": "Ukuran lain",
     "paperSize": "{width} × {height} mm",

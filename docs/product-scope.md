@@ -1104,11 +1104,14 @@ checked by the server, and the whole sale works offline.
   and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
   permission and limit; the counter asks. Past 7 days only an owner takes it.
   An exchange is a return and then a new sale. A cancel after a
-  return takes back only what is left. Still to come: Bluetooth printing from a phone.
+  return takes back only what is left.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
-  (Bluetooth), plus a WhatsApp receipt link. No PPN.
+  (Bluetooth), plus a WhatsApp receipt link. No PPN. A phone's printer is picked once
+  in Pengaturan > Printer struk from the Bluetooth Low Energy printers nearby (BLE, so
+  iPhones work too: buy "dual mode" printers); until one is picked, receipts go
+  through the print dialog.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner
