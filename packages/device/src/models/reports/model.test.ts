@@ -2,8 +2,11 @@
 import { comparedPeriod } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { demoReport } from './demo.js';
+import { demoRecords, demoReport } from './demo.js';
 import {
+  openableFigures,
+  reportFigureTitle,
+  reportOpenOf,
   reportModel,
   reportMonths,
   reportPeriodKey,
@@ -139,4 +142,46 @@ test('a repair type built into the app is named by it; a part with no price leav
     'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
+});
+
+test('a row opens each list once, those with something first; records read when and where', () => {
+  const range = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const sales = reportModel(demoReport('sales', range, null, '2026-11-30'));
+  const items = sales.tables[0]!;
+  const row = items.rows[0]!;
+  // Terjual and Pendapatan are counted from the same sale lines: one list.
+  expect(openableFigures(items, row).map((column) => column.id)).toStrictEqual(['sold']);
+  // "Barang lainnya" groups many parts: it opens nothing.
+  const others = items.rows.find((one) => !one.opens);
+  expect(others === undefined ? [] : openableFigures(items, others)).toStrictEqual([]);
+  const figure = { table: items, column: items.columns[0]!, row, total: false };
+  expect(reportOpenOf(figure)).toStrictEqual({ table: 'items', column: 'sold', row: row.key });
+  expect(reportFigureTitle(figure)).toBe(`Terjual · ${row.label}`);
+
+  const staff = reportModel(demoReport('staff', range, null, '2026-11-30')).tables[0]!;
+  const person = staff.rows.find((one) => one.key === 't1')!;
+  // Yohanis: discounts, cancels and Rusak first; the figures that are nothing after.
+  expect(openableFigures(staff, person).map((column) => column.id)).toStrictEqual([
+    'discounts',
+    'cancelled',
+    'damaged',
+    'cashDifference',
+    'voided',
+    'countedShort',
+  ]);
+
+  const records = reportModel(
+    demoRecords(
+      'staff',
+      range,
+      null,
+      { table: 'staff', column: 'discounts', row: 't1' },
+      '2026-11-30',
+    ),
+  );
+  const listed = records.tables[0]!;
+  expect(listed.columns.map((column) => column.unit)).toStrictEqual(['time', 'rupiah']);
+  expect(listed.detailHeader).toBe('Keterangan');
+  expect(listed.rows[0]!.detail).toBe('Toko Abepura');
+  expect(listed.rows[0]!.cells[0]!.text).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}\.\d{2}$/);
 });

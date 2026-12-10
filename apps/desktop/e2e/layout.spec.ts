@@ -397,6 +397,12 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Kontrol karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
+    // A figure opens the records it counts.
+    await page.getByTestId('desktop.reports.open.staff.t1.discounts').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('K-01290');
+    await check(`reports-records-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
