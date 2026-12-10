@@ -65,16 +65,12 @@ export function monthDuesLine(board: PayBoard): string | null {
   return tpay('pay.board.dues', { parts: parts.join(', ') });
 }
 
-/** Whether this statement carries commission on sales: the servisan list is then named apart. */
-export function earnsOnSales(statement: PayStatement): boolean {
-  return statement.salesPercent !== null || statement.sales.length > 0;
-}
-
-/** The servisan list is left out when it is empty and sales carry the commission instead. */
+/**
+ * The servisan list shows only with something in it: an empty one repeats the commission of nothing
+ * already in the breakdown.
+ */
 export function showsServisan(statement: PayStatement): boolean {
-  if (statement.servisan.length > 0 || statement.adjustments.length > 0) return true;
-  if (statement.percent === null) return false;
-  return statement.sales.length === 0;
+  return statement.servisan.length > 0 || statement.adjustments.length > 0;
 }
 
 /**

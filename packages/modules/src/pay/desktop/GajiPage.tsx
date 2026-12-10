@@ -77,7 +77,6 @@ import {
   payoutParts,
   taxYearLines,
   taxYearSettled,
-  earnsOnSales,
   rateText,
   showsServisan,
   repaymentLabel,
@@ -1029,7 +1028,8 @@ function KasbonHistory({
                     label={repaymentLabel(line.row, accountName)}
                     who={by(line.row.createdBy)}
                     at={line.row.createdAt}
-                    amount={line.row.amount}
+                    // Paid back lowers what is owed: signed, so it never reads as more given.
+                    amount={-line.row.amount}
                     voided={line.row.voidReason}
                     testId={`${testId}.repayment.${line.row.id}`}
                   />
@@ -1054,56 +1054,51 @@ function Sales({
   readonly testId: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
-  if (statement.salesPercent === null && statement.sales.length === 0) return null;
+  // An empty list repeats the commission of nothing already in the breakdown.
+  if (statement.sales.length === 0) return null;
   const newest = [...statement.sales].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
     <Section title={tpay('pay.person.sales')} testId={testId}>
-      {statement.sales.length === 0 ? (
-        <p className="text-body text-text-muted">{tpay('pay.person.salesEmpty')}</p>
-      ) : (
-        <ul data-testid={`${testId}.lines`}>
-          {shown.map((row) => (
-            <li
-              key={row.saleId}
-              className="border-b border-border py-2 last:border-b-0"
-              data-testid={`${testId}.${row.saleId}`}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-baseline justify-between gap-4">
-                  <span className="min-w-0 text-body font-semibold text-text">
-                    {keepCodeWhole(row.saleNumber)}
+      <ul data-testid={`${testId}.lines`}>
+        {shown.map((row) => (
+          <li
+            key={row.saleId}
+            className="border-b border-border py-2 last:border-b-0"
+            data-testid={`${testId}.${row.saleId}`}
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-baseline justify-between gap-4">
+                <span className="min-w-0 text-body font-semibold text-text">
+                  {keepCodeWhole(row.saleNumber)}
+                </span>
+                {row.commission === null ? (
+                  <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
+                ) : (
+                  <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
+                    {formatMoney(row.commission)}
                   </span>
-                  {row.commission === null ? (
-                    <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
-                  ) : (
-                    <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
-                      {formatMoney(row.commission)}
+                )}
+              </span>
+              <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
+                <span className="flex min-w-0 flex-wrap gap-x-3">
+                  <span className="whitespace-nowrap">
+                    {tpay('pay.person.sold', { amount: formatMoney(row.revenue) })}
+                  </span>
+                  {row.goodsCost === null ? null : (
+                    <span className="whitespace-nowrap">
+                      {tpay('pay.person.profit', {
+                        amount: formatMoney(row.revenue - row.goodsCost),
+                      })}
                     </span>
                   )}
                 </span>
-                <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
-                  <span className="flex min-w-0 flex-wrap gap-x-3">
-                    <span className="whitespace-nowrap">
-                      {tpay('pay.person.sold', { amount: formatMoney(row.revenue) })}
-                    </span>
-                    {row.goodsCost === null ? null : (
-                      <span className="whitespace-nowrap">
-                        {tpay('pay.person.profit', {
-                          amount: formatMoney(row.revenue - row.goodsCost),
-                        })}
-                      </span>
-                    )}
-                  </span>
-                  <span className="tabular shrink-0 whitespace-nowrap">
-                    {dayText(row.earnedAt)}
-                  </span>
-                </span>
+                <span className="tabular shrink-0 whitespace-nowrap">{dayText(row.earnedAt)}</span>
               </span>
-            </li>
-          ))}
-        </ul>
-      )}
+            </span>
+          </li>
+        ))}
+      </ul>
       {all || newest.length <= SERVISAN_SHOWN ? null : (
         <div>
           <Button
@@ -1131,10 +1126,7 @@ function Servisan({
   const newest = [...statement.servisan].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
-    <Section
-      title={tpay(earnsOnSales(statement) ? 'pay.person.servisanSplit' : 'pay.person.servisan')}
-      testId={testId}
-    >
+    <Section title={tpay('pay.person.servisan')} testId={testId}>
       {statement.servisan.length === 0 ? (
         <p className="text-body text-text-muted">{tpay('pay.person.servisanEmpty')}</p>
       ) : (
