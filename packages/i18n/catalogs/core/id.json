@@ -257,7 +257,7 @@
   "stores": {
     "switch": "Ganti toko",
     "pick": "Pilih toko",
-    "here": "Toko perangkat ini",
+    "here": "Perangkat ini",
     "visitHint": "Di toko lain Anda hanya dapat menyetujui dan memeriksa.",
     "visiting": "Anda melihat {store}.",
     "back": "Ke toko saya",

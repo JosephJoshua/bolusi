@@ -266,7 +266,7 @@ const source = {
       stores: {
         switch: 'Ganti toko',
         pick: 'Pilih toko',
-        here: 'Toko perangkat ini',
+        here: 'Perangkat ini',
         visitHint: 'Di toko lain Anda hanya dapat menyetujui dan memeriksa.',
         visiting: 'Anda melihat {store}.',
         back: 'Ke toko saya',
@@ -1946,7 +1946,7 @@ export const resources = {
         stores: {
           switch: 'Switch store',
           pick: 'Choose a store',
-          here: 'This device’s store',
+          here: 'This device',
           visitHint: 'Other stores: approvals and checks only.',
           visiting: 'You are viewing {store}.',
           back: 'My store',
