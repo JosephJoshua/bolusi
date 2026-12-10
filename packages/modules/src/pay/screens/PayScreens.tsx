@@ -51,6 +51,8 @@ import {
   monthText,
   nameWhole,
   payoutParts,
+  taxYearLines,
+  taxYearSettled,
   earnsOnSales,
   rateText,
   showsServisan,
@@ -288,6 +290,9 @@ export function PersonPay({
               />
             )}
             {statement === null ? null : (
+              <TaxYearSection statement={statement} testID={`${testID}.taxYear`} />
+            )}
+            {statement === null ? null : (
               <PayoutsSection statement={statement} testID={`${testID}.payouts`} />
             )}
           </>
@@ -369,6 +374,13 @@ function MonthSummary({
                 detail={tpay('pay.person.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
                 value={-figures.bpjs}
                 testID={`${testID}.bpjs`}
+              />
+            )}
+            {figures.pph21 === 0 ? null : (
+              <AmountRow
+                label={tpay(figures.pph21 < 0 ? 'pay.person.pph21Refund' : 'pay.person.pph21')}
+                value={-figures.pph21}
+                testID={`${testID}.pph21`}
               />
             )}
             {figures.deduction === 0 ? null : (
@@ -690,6 +702,39 @@ function AdjustmentRows({
   );
 }
 
+/** The year's PPh 21 so far, as the A1 slip reports it; nothing while no month was taxed. */
+function TaxYearSection({
+  statement,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (statement.taxYear === null) return null;
+  const settled = taxYearSettled(statement);
+  return (
+    <Section
+      title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
+      testID={testID}
+    >
+      <Text style={styles.sectionHint}>
+        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
+      </Text>
+      <Rows testID={`${testID}.lines`}>
+        {taxYearLines(statement.taxYear, statement.ptkp).map((line) => (
+          <AmountRow
+            key={line.key}
+            label={line.label}
+            value={line.amount}
+            strong={line.key === 'result'}
+            testID={`${testID}.${line.key}`}
+          />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 function PayoutsSection({
   statement,
   testID,
@@ -784,6 +829,7 @@ export function OwnPay({
               testID={`${testID}.kasbon`}
             />
           )}
+          <TaxYearSection statement={pay.data} testID={`${testID}.taxYear`} />
           <PayoutsSection statement={pay.data} testID={`${testID}.payouts`} />
         </>
       ) : (
@@ -828,4 +874,5 @@ const styles = StyleSheet.create({
   partValue: { ...type.caption, color: color.text },
   subsection: { marginTop: space.lg },
   subTitle: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  sectionHint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
 });

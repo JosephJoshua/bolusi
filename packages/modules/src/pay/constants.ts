@@ -30,6 +30,8 @@ export const PAY_TABLE = {
   storeSalesRates: 'pay_store_sales_rates',
   bpjsSettings: 'pay_bpjs_settings',
   bpjsTerms: 'pay_bpjs_terms',
+  taxSettings: 'pay_tax_settings',
+  taxTerms: 'pay_tax_terms',
   advances: 'pay_advances',
   repayments: 'pay_repayments',
   payouts: 'pay_payouts',
@@ -47,6 +49,10 @@ export const PAY_OP = {
   bpjsSet: 'pay.bpjs_set',
   /** An owner sets which BPJS programmes someone is in, and the wage reported for them. */
   bpjsTermsSet: 'pay.bpjs_terms_set',
+  /** The main owner turns PPh 21 on for the business, or off. */
+  taxSet: 'pay.tax_set',
+  /** An owner sets someone's PTKP status. */
+  taxTermsSet: 'pay.tax_terms_set',
   advanceGranted: 'pay.advance_granted',
   /** Kasbon back into Kas, off a payout (`salary`), or written off by an owner. */
   advanceSettled: 'pay.advance_settled',

@@ -28,7 +28,8 @@ import type { BpjsSettingRow, PayStatement } from '../queries.js';
 import { BPJS_PROGRAMMES } from '../bpjs.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 import { usePayRuntime } from '../runtime.js';
-import { monthText, nameWhole, undoCopy } from '../statement-view.js';
+import { monthText, nameWhole, taxHowLine, undoCopy } from '../statement-view.js';
+import { PTKP_STATUSES } from '../pph21.js';
 
 interface TaskProps {
   readonly onClose: () => void;
@@ -331,6 +332,26 @@ export function PayMonthDialog({
           value={formatMoney(figures.commission)}
           testId={`${testId}.commission`}
         />
+        {figures.bpjs > 0 ? (
+          <AmountLine
+            label={tpay('pay.payout.bpjs')}
+            value={formatMoney(-figures.bpjs)}
+            testId={`${testId}.bpjs`}
+          />
+        ) : null}
+        {figures.pph21 === 0 && !(statement.taxOn && figures.taxMethod === 'year') ? null : (
+          <AmountLine
+            label={tpay(
+              figures.pph21 < 0
+                ? 'pay.payout.pph21Refund'
+                : figures.taxMethod === 'year'
+                  ? 'pay.payout.pph21Settled'
+                  : 'pay.payout.pph21',
+            )}
+            value={formatMoney(-figures.pph21)}
+            testId={`${testId}.pph21`}
+          />
+        )}
         {form.kasbon.balance > 0 ? (
           <AmountLine
             label={tpay('pay.payout.deduction')}
@@ -347,6 +368,12 @@ export function PayMonthDialog({
           />
         </div>
       </div>
+      {figures.bpjsStore > 0 ? (
+        <Hint>{tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}</Hint>
+      ) : null}
+      {taxHowLine(statement, figures) === null ? null : (
+        <Hint>{taxHowLine(statement, figures)!}</Hint>
+      )}
       {carried < 0 ? (
         <Hint>{tpay('pay.payout.carry', { amount: formatMoney(-carried) })}</Hint>
       ) : null}
@@ -406,6 +433,7 @@ export function TermsDialog({
     userId,
     statement.terms,
     { on: statement.bpjsOn, terms: statement.bpjsTerms },
+    { on: statement.taxOn, ptkp: statement.ptkp },
     onDone,
   );
   const testId = 'pay.desk.terms';
@@ -490,6 +518,23 @@ export function TermsDialog({
               <Hint>{tpay('pay.terms.bpjsWageHint')}</Hint>
             </div>
           )}
+        </div>
+      )}
+      {form.tax === null ? null : (
+        <div className="flex flex-col gap-2 border-t border-border pt-5">
+          <span className="text-small font-semibold text-text">{tpay('pay.terms.ptkp')}</span>
+          <Segmented
+            options={PTKP_STATUSES.map((status) => ({ value: status, label: status }))}
+            value={form.tax.ptkp}
+            onChange={form.tax.setPtkp}
+            label={tpay('pay.terms.ptkp')}
+            testId={`${testId}.ptkp`}
+          />
+          <Hint>
+            {statement.ptkp === null
+              ? `${tpay('pay.terms.ptkpUnset')} ${tpay('pay.terms.ptkpHint')}`
+              : tpay('pay.terms.ptkpHint')}
+          </Hint>
         </div>
       )}
     </PayDialog>
@@ -603,6 +648,15 @@ export function BpjsDialog({
           ))}
         </div>
       ) : null}
+      <div className="border-t border-border pt-5">
+        <Switch
+          label={tpay('pay.bpjs.taxOn')}
+          caption={tpay('pay.bpjs.taxOnHint')}
+          checked={form.taxOn}
+          onChange={form.setTaxOn}
+          testId={`${testId}.taxOn`}
+        />
+      </div>
     </PayDialog>
   );
 }

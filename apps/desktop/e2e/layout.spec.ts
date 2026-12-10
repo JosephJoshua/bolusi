@@ -707,6 +707,7 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.setBpjs').click();
     await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
     await page.getByTestId('pay.desk.bpjs.on').click();
+    await page.getByTestId('pay.desk.bpjs.taxOn').click();
     await check(`gaji-bpjs-${size}`);
     await page.getByTestId('pay.desk.bpjs.submit').click();
     await expect(page.getByTestId('pay.desk.bpjs')).toHaveCount(0);
@@ -716,6 +717,21 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.person.setTerms').click();
     await expect(page.getByTestId('pay.desk.terms.bpjs')).toBeVisible();
     await check(`gaji-terms-bpjs-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
+    // PPh 21 in December: the year is settled, so Maria (Rp 6.500.000, no status set: TK/0) owes
+    // nothing under her PTKP, and her year for the A1 slip shows once she is paid.
+    await page.getByTestId('pay.desk.table').getByText('Maria Kogoya').first().click();
+    await page.getByTestId('pay.desk.person.pay').click();
+    await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
+    await check(`gaji-payout-tax-${size}`);
+    await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
+    await page.getByTestId('pay.desk.person.taxYear').scrollIntoViewIfNeeded();
+    await check(`gaji-tax-year-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await page.getByTestId('pay.desk.terms.ptkp').scrollIntoViewIfNeeded();
+    await check(`gaji-terms-ptkp-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
     // Someone who left: marked beside their name in the table and the open pane, terms not set.

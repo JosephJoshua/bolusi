@@ -102,6 +102,36 @@ export const payBpjsTermsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const payTaxSettingsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    enabled: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_BUSINESS_ENTITY,
+  entityIdColumn: 'tenant_id',
+  projectionVersion: 1,
+};
+
+export const payTaxTermsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    ptkp: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_EMPLOYEE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
 export const payAdvancesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -161,11 +191,14 @@ export const payPayoutsTable: ProjectionTableManifest = {
     ...VOID_COLUMNS,
     bpjs: 'integer',
     bpjs_store: 'integer',
+    pph21: 'integer',
+    tax_gross: 'integer',
+    tax_pension: 'integer',
   },
   primaryKey: ['id'],
   entityType: PAY_PAYOUT_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 2,
+  projectionVersion: 3,
 };
 
 export const payAdjustmentsTable: ProjectionTableManifest = {
@@ -277,6 +310,36 @@ export const bpjsTermsSetApplier: Applier = async (db, op) => {
     .execute();
 };
 
+export const taxSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ on: boolean }>(op);
+  await db
+    .insertInto('payTaxSettings')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      enabled: payload.on ? 1 : 0,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const taxTermsSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ ptkp: string }>(op);
+  await db
+    .insertInto('payTaxTerms')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      ptkp: payload.ptkp,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
 export const advanceGrantedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{
     userId: string;
@@ -342,6 +405,9 @@ export const paidApplier: Applier = async (db, op) => {
     note: string | null;
     bpjs?: number;
     bpjsStore?: number;
+    pph21?: number;
+    taxGross?: number;
+    taxPension?: number;
   }>(op);
   await db
     .insertInto('payPayouts')
@@ -364,6 +430,10 @@ export const paidApplier: Applier = async (db, op) => {
       // Version 1 came before BPJS: nothing was held back.
       bpjs: payload.bpjs ?? 0,
       bpjsStore: payload.bpjsStore ?? 0,
+      // Versions 1 and 2 came before PPh 21.
+      pph21: payload.pph21 ?? 0,
+      taxGross: payload.taxGross ?? 0,
+      taxPension: payload.taxPension ?? 0,
     })
     .execute();
 };

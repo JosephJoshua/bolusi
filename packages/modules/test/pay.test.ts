@@ -13,7 +13,12 @@ import {
   bpjsFigures,
   commissionOn,
   NO_BPJS,
+  NO_TAX_CONTEXT,
+  pasal17,
   payableMonth,
+  ptkpAmount,
+  taxYear,
+  terRate,
   payoutFigures,
   monthOf,
 } from '../src/pay/index.js';
@@ -140,12 +145,17 @@ describe('commission figures', () => {
         deduction: 300_000,
         kasbon: 1_000_000,
         bpjs: NO_BPJS,
+        tax: NO_TAX_CONTEXT,
       }),
     ).toEqual({
       salary: 3_000_000,
       commission: 180_000,
       bpjs: 0,
       bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
       deduction: 300_000,
       paid: 2_880_000,
     });
@@ -157,22 +167,38 @@ describe('commission figures', () => {
         deduction: 500_000,
         kasbon: 1_000_000,
         bpjs: NO_BPJS,
+        tax: NO_TAX_CONTEXT,
       }),
     ).toEqual({
       salary: 200_000,
       commission: 0,
       bpjs: 0,
       bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
       deduction: 200_000,
       paid: 0,
     });
     expect(
-      payoutFigures({ salary: 0, owed: -50_000, deduction: 0, kasbon: 0, bpjs: NO_BPJS }),
+      payoutFigures({
+        salary: 0,
+        owed: -50_000,
+        deduction: 0,
+        kasbon: 0,
+        bpjs: NO_BPJS,
+        tax: NO_TAX_CONTEXT,
+      }),
     ).toEqual({
       salary: 0,
       commission: -0,
       bpjs: 0,
       bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
       deduction: 0,
       paid: 0,
     });
@@ -565,6 +591,120 @@ describe('BPJS', () => {
       ),
       'PERMISSION_DENIED',
     );
+  });
+});
+
+describe('PPh 21', () => {
+  test('TER by status each month; Pasal 17 on the year', () => {
+    // Category A (TK/0, TK/1, K/0), B (TK/2, TK/3, K/1, K/2), C (K/3); bounds are inclusive.
+    expect(terRate('TK/0', 5_400_000)).toBe(0);
+    expect(terRate('TK/0', 5_400_001)).toBe(25);
+    expect(terRate('K/0', 10_000_000)).toBe(200);
+    expect(terRate('K/1', 10_000_000)).toBe(150);
+    expect(terRate('K/3', 10_000_000)).toBe(150);
+    expect(terRate('TK/2', 6_200_000)).toBe(0);
+    expect(terRate('K/3', 9_800_000)).toBe(125);
+    expect(terRate('TK/0', 2_000_000_000)).toBe(3_400);
+    expect(ptkpAmount('TK/0')).toBe(54_000_000);
+    expect(ptkpAmount('K/3')).toBe(72_000_000);
+    expect(pasal17(60_000_000)).toBe(3_000_000);
+    expect(pasal17(100_000_000)).toBe(3_000_000 + 6_000_000);
+    // Rp 10.000.000 a month, K/0: 120 juta gross, jabatan capped at 6 juta, JHT+JP 3,6 juta.
+    expect(
+      taxYear('K/0', { months: 12, gross: 120_000_000, pension: 3_600_000, withheld: 0 }),
+    ).toEqual({
+      gross: 120_000_000,
+      jabatan: 6_000_000,
+      pension: 3_600_000,
+      ptkp: 58_500_000,
+      taxable: 51_900_000,
+      tax: 2_595_000,
+      withheld: 0,
+    });
+  });
+
+  test('held back each month at TER, and December settles the year', async () => {
+    const h = await harness(9171);
+    // On 5 December 2025: October, November and December may be paid.
+    h.advance(Date.UTC(2025, 11, 5) - h.now());
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 10_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    await h.pay('setTaxTerms', { userId: h.technicianId, ptkp: 'K/0' }, h.storeOwnerId);
+    await expectRefused(h.pay('setTax', { on: true }, h.storeOwnerId), 'PERMISSION_DENIED');
+    await h.pay('setTax', { on: true }, h.ownerId);
+    const at = h.now();
+    const pay = (month: string) =>
+      h.pay(
+        'payMonth',
+        {
+          userId: h.technicianId,
+          month,
+          salary: 10_000_000,
+          deduction: 0,
+          account: 'cash',
+          note: null,
+          at,
+        },
+        h.storeOwnerId,
+      );
+    // TER category A at Rp 10.000.000 is 2%.
+    expect(await pay('2025-10')).toMatchObject({
+      pph21: 200_000,
+      taxGross: 10_000_000,
+      taxMethod: 'ter',
+      paid: 9_800_000,
+    });
+    await pay('2025-11');
+    // December: the year so far is three months, Rp 30 juta less jabatan Rp 1,5 juta and PTKP
+    // Rp 58,5 juta: nothing taxable, so the Rp 400.000 held is paid back.
+    expect(await pay('2025-12')).toMatchObject({
+      pph21: -400_000,
+      taxMethod: 'year',
+      paid: 10_400_000,
+    });
+    const s = (await h.payQuery('payPerson', { userId: h.technicianId, at }, h.storeOwnerId))
+      .rows[0] as { taxYear: unknown; ptkp: string };
+    expect(s.ptkp).toBe('K/0');
+    expect(s.taxYear).toMatchObject({
+      gross: 30_000_000,
+      jabatan: 1_500_000,
+      ptkp: 58_500_000,
+      taxable: 0,
+      tax: 0,
+      withheld: 0,
+    });
+
+    // The server holds the tax to the setting: none held, or the year settled early, is refused.
+    const op = await lastOp(h, 'pay.salary_paid');
+    const november = (await h.ownOps()).filter((o) => o.type === 'pay.salary_paid')[1]!;
+    await h.pay(
+      'voidPayout',
+      { payoutId: op.entityId, repaymentId: null, paid: 10_400_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    const refusal = async (base: SignedOperation, payload: Record<string, unknown>, id: string) =>
+      h.checkRule(forged(base, payload, id)).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    expect(await refusal(op, {}, '0191e000-0000-7000-8000-0000000c9001')).toBeNull();
+    expect(
+      await refusal(op, { pph21: 0, paid: 10_000_000 }, '0191e000-0000-7000-8000-0000000c9002'),
+    ).toBe('pay.refusal.taxNotAsSet');
+    expect(await refusal(op, { taxMethod: 'ter' }, '0191e000-0000-7000-8000-0000000c9003')).toBe(
+      'pay.refusal.taxNotAsSet',
+    );
+    await h.pay(
+      'voidPayout',
+      { payoutId: november.entityId, repaymentId: null, paid: 9_800_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    expect(
+      await refusal(november, { taxMethod: 'year' }, '0191e000-0000-7000-8000-0000000c9004'),
+    ).toBe('pay.refusal.yearNotSettled');
   });
 });
 
@@ -1192,7 +1332,7 @@ describe('someone who left is still paid what they are owed', () => {
       type: 'pay.salary_paid',
       entityType: 'pay_payout',
       entityId: id,
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: {
         userId,
         month: monthOf(h.now()),
@@ -1205,6 +1345,10 @@ describe('someone who left is still paid what they are owed', () => {
         note: null,
         bpjs: 0,
         bpjsStore: 0,
+        pph21: 0,
+        taxGross: 0,
+        taxPension: 0,
+        taxMethod: 'ter',
       },
     } as unknown as SignedOperation;
   }
