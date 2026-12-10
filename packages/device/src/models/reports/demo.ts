@@ -2,12 +2,14 @@
 // scaled to the period asked, so every column, comparison and empty case can be seen. NODE-SAFE.
 import {
   comparedPeriod,
+  REPORT_MAX_RECORDS,
   monthAfter,
   paysFinal,
   PPH_FINAL_PERMILLE,
   PPH_FREE_OMZET,
   type TaxSettings,
   monthRule,
+  monthEnd,
   monthStart,
   wholeMonth,
   type ReportOpen,
@@ -22,6 +24,7 @@ const STORES = [
   { id: '01920000-0000-7000-8000-00000000d002', name: 'Toko Abepura' },
   { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sorong Kota' },
 ] as const;
+type DemoStore = (typeof STORES)[number];
 
 function daysIn(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
@@ -37,35 +40,255 @@ function row(
   return { key, label, ...(term === undefined ? {} : { term }), values, before };
 }
 
-function storesTable(stores: readonly (typeof STORES)[number][], scale: number): ReportTable {
-  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
-  const figures: Record<string, { now: number[]; before: number[] }> = {
-    [STORES[0].id]: {
-      now: [r(48_350_000), r(51_200_000), r(14_870_000), 0, Math.round(212 * scale), -r(35_000)],
-      before: [r(44_100_000), r(46_800_000), r(15_420_000), 0, Math.round(198 * scale), 0],
+/** Rounds to the thousand, as the demo's figures are. */
+const k = (n: number) => Math.round(n / 1000) * 1000;
+
+/** Splits a whole by weights, the last part taking what rounding left, so the parts add up. */
+function split(whole: number, weights: readonly number[], round = k): number[] {
+  const sum = weights.reduce((all, one) => all + one, 0);
+  const parts = weights.map((weight) => round((whole * weight) / sum));
+  parts[parts.length - 1] = whole - parts.slice(0, -1).reduce((all, one) => all + one, 0);
+  return parts;
+}
+
+/** The Laba rugi lines the demo stores keep (salaries is Gaji's). */
+const LINES = [
+  'revenue',
+  'sales',
+  'otherIncome',
+  'parts',
+  'goods',
+  'costs',
+  'salaries',
+  'stock',
+  'cash',
+] as const;
+type DemoLine = (typeof LINES)[number];
+
+/**
+ * One store's books for 30 days, and the standing at the end: every tab is counted from these, so
+ * the tabs agree as the server's do. `before` is the 30 days before.
+ */
+interface StoreBook {
+  readonly lines: Record<DemoLine, number>;
+  readonly payments: number;
+  readonly returned: number;
+  readonly cancelled: number;
+  readonly ownerIn: number;
+  readonly ownerOut: number;
+  readonly advancesPaid: number;
+  readonly suppliersPaid: number;
+}
+interface StoreStanding {
+  readonly money: number;
+  readonly receivable: number;
+  readonly advances: number;
+  readonly stockBefore: number;
+  readonly suppliers: number;
+  readonly deposits: number;
+}
+const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: StoreStanding }> = {
+  [STORES[0].id]: {
+    now: {
+      lines: {
+        revenue: 38_100_000,
+        sales: 11_700_000,
+        otherIncome: 1_200_000,
+        parts: -15_400_000,
+        goods: -7_000_000,
+        costs: -5_990_000,
+        salaries: -9_400_000,
+        stock: -125_000,
+        cash: -35_000,
+      },
+      payments: 49_800_000,
+      returned: 131,
+      cancelled: 2,
+      ownerIn: 1_500_000,
+      ownerOut: -9_000_000,
+      advancesPaid: 150_000,
+      suppliersPaid: -27_000_000,
     },
-    [STORES[1].id]: {
-      now: [r(29_640_000), r(31_050_000), r(6_210_000), 0, Math.round(131 * scale), r(12_000)],
-      before: [r(31_900_000), r(33_300_000), r(8_950_000), 0, Math.round(140 * scale), -r(20_000)],
+    before: {
+      lines: {
+        revenue: 36_900_000,
+        sales: 11_400_000,
+        otherIncome: 1_200_000,
+        parts: -14_800_000,
+        goods: -6_800_000,
+        costs: -3_420_000,
+        salaries: -9_400_000,
+        stock: -240_000,
+        cash: 0,
+      },
+      payments: 47_100_000,
+      returned: 122,
+      cancelled: 1,
+      ownerIn: 1_000_000,
+      ownerOut: -10_000_000,
+      advancesPaid: -200_000,
+      suppliersPaid: -26_500_000,
     },
+    standing: {
+      money: 11_200_000,
+      receivable: 2_200_000,
+      advances: 800_000,
+      stockBefore: 60_900_000,
+      suppliers: 12_400_000,
+      deposits: 1_300_000,
+    },
+  },
+  [STORES[1].id]: {
+    now: {
+      lines: {
+        revenue: 23_350_000,
+        sales: 7_200_000,
+        otherIncome: 700_000,
+        parts: -9_400_000,
+        goods: -4_300_000,
+        costs: -3_672_000,
+        salaries: -5_800_000,
+        stock: -60_000,
+        cash: 12_000,
+      },
+      payments: 30_200_000,
+      returned: 81,
+      cancelled: 1,
+      ownerIn: 500_000,
+      ownerOut: -5_000_000,
+      advancesPaid: 100_000,
+      suppliersPaid: -16_400_000,
+    },
+    before: {
+      lines: {
+        revenue: 22_900_000,
+        sales: 7_000_000,
+        otherIncome: 700_000,
+        parts: -9_100_000,
+        goods: -4_200_000,
+        costs: -2_100_000,
+        salaries: -5_800_000,
+        stock: 15_000,
+        cash: -20_000,
+      },
+      payments: 29_000_000,
+      returned: 77,
+      cancelled: 1,
+      ownerIn: 0,
+      ownerOut: -6_000_000,
+      advancesPaid: -100_000,
+      suppliersPaid: -16_000_000,
+    },
+    standing: {
+      money: 7_250_000,
+      receivable: 1_400_000,
+      advances: 450_000,
+      stockBefore: 30_900_000,
+      suppliers: 4_730_000,
+      deposits: 850_000,
+    },
+  },
+};
+
+/** The Arus kas lines a store's book moves money by, for `scale` of 30 days. */
+function flowsOf(book: StoreBook, scale: number): [ReportTerm, number][] {
+  return [
+    ['flow.customers', k(book.payments * scale)],
+    ['flow.otherIncome', k(book.lines.otherIncome * scale)],
+    ['flow.ownerIn', k(book.ownerIn * scale)],
+    ['flow.ownerOut', k(book.ownerOut * scale)],
+    ['flow.costs', k(book.lines.costs * scale)],
+    ['flow.salaries', k(book.lines.salaries * scale)],
+    ['flow.advances', k(book.advancesPaid * scale)],
+    ['flow.suppliers', k(book.suppliersPaid * scale)],
+    ['flow.cash', k(book.lines.cash * scale)],
+  ];
+}
+
+/** What the stores asked count for a period of `scale` × 30 days, and the 30 days × scale before. */
+interface Counted {
+  readonly stores: readonly DemoStore[];
+  readonly scale: number;
+}
+
+const sumOver = (stores: readonly DemoStore[], pick: (store: DemoStore) => number) =>
+  stores.reduce((all, store) => all + pick(store), 0);
+
+function lineOf(store: DemoStore, line: DemoLine, scale: number, when: 'now' | 'before'): number {
+  return k(BOOKS[store.id]![when].lines[line] * scale);
+}
+
+function profitOf(store: DemoStore, scale: number, when: 'now' | 'before'): number {
+  return LINES.reduce((all, line) => all + lineOf(store, line, scale, when), 0);
+}
+
+/**
+ * A store's standing at the end of the period and at its start. Money, debts and what customers
+ * owe stand as given; the stock is what makes the books meet: the owner's money in the business
+ * changes by the profit and what the owner put in or took out.
+ */
+function standingOf(store: DemoStore, scale: number) {
+  const { now, standing } = BOOKS[store.id]!;
+  const flows = flowsOf(now, scale).reduce((all, [, value]) => all + value, 0);
+  const at = {
+    money: standing.money,
+    receivable: standing.receivable,
+    advances: standing.advances,
+    suppliers: standing.suppliers,
+    deposits: standing.deposits,
   };
-  const margin = (cells: number[]) =>
-    cells[1] === 0 ? 0 : Math.round(((cells[2] ?? 0) * 1000) / (cells[1] ?? 1));
-  for (const one of Object.values(figures)) {
-    one.now[3] = margin(one.now);
-    one.before[3] = margin(one.before);
-  }
-  const rows = stores.map((store) =>
-    row(store.id, store.name, figures[store.id]!.now, figures[store.id]!.before),
-  );
-  const sum = (pick: 'values' | 'before') =>
-    rows[0]![pick].map((_, i) =>
-      i === 3 ? 0 : rows.reduce((total, one) => total + (one[pick][i] ?? 0), 0),
+  const start = {
+    money: standing.money - flows,
+    receivable: standing.receivable - k(300_000 * scale),
+    advances: standing.advances - k(now.advancesPaid * scale),
+    suppliers: standing.suppliers - k(1_200_000 * scale),
+    deposits: standing.deposits - k(150_000 * scale),
+  };
+  const ownerMoved = k(now.ownerIn * scale) + k(now.ownerOut * scale);
+  const stockAt =
+    standing.stockBefore +
+    profitOf(store, scale, 'now') +
+    ownerMoved -
+    (at.money - start.money) -
+    (at.receivable - start.receivable) -
+    (at.advances - start.advances) +
+    (at.suppliers - start.suppliers) +
+    (at.deposits - start.deposits);
+  return {
+    at: { ...at, stock: stockAt },
+    start: { ...start, stock: standing.stockBefore },
+  };
+}
+
+function storesTable({ stores, scale }: Counted): ReportTable {
+  const margin = (profit: number, income: number) =>
+    income === 0 ? 0 : Math.round((profit * 1000) / income);
+  const figures = (store: DemoStore, when: 'now' | 'before') => {
+    const book = BOOKS[store.id]![when];
+    const income = (['revenue', 'sales', 'otherIncome'] as const).reduce(
+      (all, line) => all + lineOf(store, line, scale, when),
+      0,
     );
-  const total = sum('values');
-  const totalBefore = sum('before');
-  total[3] = margin(total);
-  totalBefore[3] = margin(totalBefore);
+    const profit = profitOf(store, scale, when);
+    return [
+      k(book.payments * scale),
+      income,
+      profit,
+      margin(profit, income),
+      Math.round(book.returned * scale),
+      lineOf(store, 'cash', scale, when),
+    ];
+  };
+  const rows = stores.map((store) =>
+    row(store.id, store.name, figures(store, 'now'), figures(store, 'before')),
+  );
+  const sum = (pick: 'values' | 'before') => {
+    const total = rows[0]![pick].map((_, i) =>
+      rows.reduce((all, one) => all + (one[pick][i] ?? 0), 0),
+    );
+    total[3] = margin(total[2]!, total[1]!);
+    return total;
+  };
   return {
     id: 'stores',
     columns: [
@@ -78,26 +301,20 @@ function storesTable(stores: readonly (typeof STORES)[number][], scale: number):
       { id: 'cashDifference', unit: 'rupiah', compares: true },
     ],
     rows,
-    total: rows.length > 1 ? row('', 'Total', total, totalBefore, 'total') : null,
+    total: rows.length > 1 ? row('', 'Total', sum('values'), sum('before'), 'total') : null,
     snapshot: false,
   };
 }
 
-function profitTables(scale: number): ReportTable[] {
-  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
-  const lines = [
-    ['revenue', 61_450_000, 59_800_000],
-    ['sales', 18_900_000, 18_400_000],
-    ['otherIncome', 1_900_000, 1_900_000],
-    ['parts', -24_800_000, -23_900_000],
-    ['goods', -11_300_000, -11_000_000],
-    ['costs', -9_662_000, -5_520_000],
-    ['salaries', -15_200_000, -15_200_000],
-    ['stock', -185_000, -90_000],
-    ['cash', -23_000, -20_000],
-  ] as const;
-  const rows = lines.map(([line, now, before]) =>
-    row(line, '', [r(now)], [r(before)], `line.${line}`),
+function profitTables({ stores, scale }: Counted): ReportTable[] {
+  const rows = LINES.map((line) =>
+    row(
+      line,
+      '',
+      [sumOver(stores, (store) => lineOf(store, line, scale, 'now'))],
+      [sumOver(stores, (store) => lineOf(store, line, scale, 'before'))],
+      `line.${line}`,
+    ),
   );
   const sum = (pick: 'values' | 'before') =>
     rows.reduce((total, one) => total + (one[pick][0] ?? 0), 0);
@@ -125,14 +342,19 @@ function profitTables(scale: number): ReportTable[] {
   ];
 }
 
-function balanceTables(share: number): ReportTable[] {
-  const r = (n: number) => Math.round((n * share) / 1000) * 1000;
+function balanceTables({ stores, scale }: Counted): ReportTable[] {
+  const standings = stores.map((store) => standingOf(store, scale));
+  const at = (pick: (one: ReturnType<typeof standingOf>['at']) => number) =>
+    [
+      standings.reduce((all, one) => all + pick(one.at), 0),
+      standings.reduce((all, one) => all + pick(one.start), 0),
+    ] as const;
   const section = (
     id: 'assets' | 'debts',
     total: 'assetsTotal' | 'debtsTotal',
-    lines: readonly (readonly [ReportTerm, number, number])[],
+    lines: readonly (readonly [ReportTerm, readonly [number, number]])[],
   ): ReportTable => {
-    const rows = lines.map(([term, now, before]) => row(term, '', [r(now)], [r(before)], term));
+    const rows = lines.map(([term, [now, before]]) => row(term, '', [now], [before], term));
     const sum = (pick: 'values' | 'before') =>
       rows.reduce((all, one) => all + (one[pick][0] ?? 0), 0);
     return {
@@ -147,14 +369,14 @@ function balanceTables(share: number): ReportTable[] {
     };
   };
   const assets = section('assets', 'assetsTotal', [
-    ['asset.money', 18_450_000, 16_200_000],
-    ['asset.receivable', 3_600_000, 2_950_000],
-    ['asset.advances', 1_250_000, 1_500_000],
-    ['asset.stock', 96_400_000, 91_800_000],
+    ['asset.money', at((one) => one.money)],
+    ['asset.receivable', at((one) => one.receivable)],
+    ['asset.advances', at((one) => one.advances)],
+    ['asset.stock', at((one) => one.stock)],
   ]);
   const debts = section('debts', 'debtsTotal', [
-    ['debt.suppliers', 17_130_000, 15_600_000],
-    ['debt.deposits', 2_150_000, 1_900_000],
+    ['debt.suppliers', at((one) => one.suppliers)],
+    ['debt.deposits', at((one) => one.deposits)],
   ]);
   const owner = (pick: 'values' | 'before') =>
     (assets.total![pick][0] ?? 0) - (debts.total![pick][0] ?? 0);
@@ -180,21 +402,26 @@ function balanceTables(share: number): ReportTable[] {
   ];
 }
 
-function cashflowTables(scale: number, share: number): ReportTable[] {
-  const r = (n: number) => Math.round(n / 1000) * 1000;
-  const lines: readonly (readonly [ReportTerm, number, number])[] = [
-    ['flow.opening', 16_200_000 * share, 14_900_000 * share],
-    ['flow.customers', 76_600_000 * scale, 74_100_000 * scale],
-    ['flow.otherIncome', 1_900_000 * scale, 1_900_000 * scale],
-    ['flow.ownerIn', 2_000_000 * scale, 1_000_000 * scale],
-    ['flow.ownerOut', -14_000_000 * scale, -16_000_000 * scale],
-    ['flow.costs', -9_662_000 * scale, -5_520_000 * scale],
-    ['flow.salaries', -15_200_000 * scale, -15_200_000 * scale],
-    ['flow.advances', 250_000 * scale, -300_000 * scale],
-    ['flow.suppliers', -39_615_000 * scale, -38_960_000 * scale],
-    ['flow.cash', -23_000 * scale, -20_000 * scale],
+function cashflowTables({ stores, scale }: Counted): ReportTable[] {
+  const flows = (when: 'now' | 'before') =>
+    stores.map((store) => flowsOf(BOOKS[store.id]![when], scale));
+  const opening = sumOver(stores, (store) => standingOf(store, scale).start.money);
+  const now = flows('now');
+  const before = flows('before');
+  const openingBefore =
+    opening - before.reduce((all, one) => all + one.reduce((sum, [, v]) => sum + v, 0), 0);
+  const rows = [
+    row('flow.opening', '', [opening], [openingBefore], 'flow.opening'),
+    ...now[0]!.map(([term], i) =>
+      row(
+        term,
+        '',
+        [now.reduce((all, one) => all + one[i]![1], 0)],
+        [before.reduce((all, one) => all + one[i]![1], 0)],
+        term,
+      ),
+    ),
   ];
-  const rows = lines.map(([term, now, before]) => row(term, '', [r(now)], [r(before)], term));
   const sum = (pick: 'values' | 'before') =>
     rows.reduce((all, one) => all + (one[pick][0] ?? 0), 0);
   return [
@@ -211,32 +438,40 @@ function cashflowTables(scale: number, share: number): ReportTable[] {
   ];
 }
 
-function accountantTables(scale: number, share: number): ReportTable[] {
-  const r = (n: number) => Math.round(n / 1000) * 1000;
+function accountantTables(counted: Counted): ReportTable[] {
+  const { stores, scale } = counted;
+  const standings = stores.map((store) => standingOf(store, scale).at);
+  const held = (pick: (one: (typeof standings)[number]) => number) =>
+    standings.reduce((all, one) => all + pick(one), 0);
+  const money = held((one) => one.money);
+  const drawer = k(money * 0.65);
   // Debit positive, credit negative: balances at the end, income and costs of the days.
   const lines: (readonly [string, string, ReportTerm | undefined, number])[] = [
-    ['cash', '', 'acct.cash', r(12_450_000 * share)],
-    ['account:bca', 'BCA Toko', undefined, r(6_000_000 * share)],
-    ['receivable', '', 'acct.receivable', r(3_600_000 * share)],
-    ['advances', '', 'acct.advances', r(1_250_000 * share)],
-    ['stock', '', 'acct.stock', r(96_400_000 * share)],
-    ['suppliers', '', 'acct.suppliers', -r(17_130_000 * share)],
-    ['deposits', '', 'acct.deposits', -r(2_150_000 * share)],
-    ['draw', '', 'acct.draw', r(12_000_000 * scale)],
-    ['revenue', '', 'line.revenue', -r(61_450_000 * scale)],
-    ['sales', '', 'line.sales', -r(18_900_000 * scale)],
-    ['otherIncome', '', 'line.otherIncome', -r(1_900_000 * scale)],
-    ['parts', '', 'line.parts', r(24_800_000 * scale)],
-    ['goods', '', 'line.goods', r(11_300_000 * scale)],
-    ['costs', '', 'line.costs', r(9_662_000 * scale)],
-    ['salaries', '', 'line.salaries', r(15_200_000 * scale)],
-    ['stock-loss', '', 'line.stock', r(185_000 * scale)],
-    ['cash-diff', '', 'line.cash', r(23_000 * scale)],
+    ['cash', '', 'acct.cash', drawer],
+    ['account:bca', 'BCA Toko', undefined, money - drawer],
+    ['receivable', '', 'acct.receivable', held((one) => one.receivable)],
+    ['advances', '', 'acct.advances', held((one) => one.advances)],
+    ['stock', '', 'acct.stock', held((one) => one.stock)],
+    ['suppliers', '', 'acct.suppliers', -held((one) => one.suppliers)],
+    ['deposits', '', 'acct.deposits', -held((one) => one.deposits)],
+    ['capital', '', 'acct.capital', -sumOver(stores, (s) => k(BOOKS[s.id]!.now.ownerIn * scale))],
+    ['draw', '', 'acct.draw', -sumOver(stores, (s) => k(BOOKS[s.id]!.now.ownerOut * scale))],
+    ...LINES.map(
+      (line) =>
+        [
+          `line.${line}`,
+          '',
+          `line.${line}` as ReportTerm,
+          -sumOver(stores, (store) => lineOf(store, line, scale, 'now')),
+        ] as const,
+    ),
   ];
   lines.push(['opening', '', 'acct.opening', -lines.reduce((sum, line) => sum + line[3], 0)]);
-  const rows = lines.map(([key, label, term, balance]) =>
-    row(key, label, [Math.max(balance, 0), Math.max(-balance, 0)], [null, null], term),
-  );
+  const rows = lines
+    .filter((line) => line[3] !== 0)
+    .map(([key, label, term, balance]) =>
+      row(key, label, [Math.max(balance, 0), Math.max(-balance, 0)], [null, null], term),
+    );
   const debit = rows.reduce((sum, one) => sum + (one.values[0] ?? 0), 0);
   return [
     {
@@ -253,18 +488,59 @@ function accountantTables(scale: number, share: number): ReportTable[] {
   ];
 }
 
-function moneyTables(scale: number): ReportTable[] {
-  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
-  const methods = [
-    ['cash', r(41_200_000), r(43_900_000)],
-    ['qris', r(27_450_000), r(22_800_000)],
-    ['transfer', r(5_240_000), r(4_000_000)],
-    ['edc', r(4_100_000), r(5_300_000)],
-  ] as const; // largest first, as the server lists them
-  const total = methods.reduce((sum, [, now]) => sum + now, 0);
-  const totalBefore = methods.reduce((sum, [, , before]) => sum + before, 0);
+/** Each store's customers still owing, by age: rupiah and servisan. */
+const OWED: Record<string, readonly (readonly [number, number])[]> = {
+  [STORES[0].id]: [
+    [1_450_000, 4],
+    [500_000, 1],
+    [0, 0],
+    [250_000, 1],
+  ],
+  [STORES[1].id]: [
+    [900_000, 2],
+    [350_000, 1],
+    [0, 0],
+    [150_000, 1],
+  ],
+};
+/** Each store's suppliers: owed, not due, late up to 30, 60, more. */
+const SUPPLIERS: Record<string, readonly (readonly [string, string, readonly number[]])[]> = {
+  [STORES[0].id]: [
+    ['s1', 'CV Sinar Jaya Sparepart Jayapura', [12_400_000, 8_100_000, 4_300_000, 0, 0]],
+  ],
+  [STORES[1].id]: [
+    ['s2', 'Mega Cell Makassar', [3_750_000, 0, 1_250_000, 2_500_000, 0]],
+    ['s3', 'Toko Bintang Aksesoris', [980_000, 980_000, 0, 0, 0]],
+  ],
+};
+const METHOD_WEIGHTS = [
+  ['cash', 53, 58],
+  ['qris', 35, 30],
+  ['transfer', 7, 5],
+  ['edc', 5, 7],
+] as const;
+
+function moneyTables({ stores, scale }: Counted): ReportTable[] {
+  const paid = (when: 'now' | 'before') =>
+    sumOver(stores, (store) => k(BOOKS[store.id]![when].payments * scale));
+  const total = paid('now');
+  const totalBefore = paid('before');
+  const now = split(
+    total,
+    METHOD_WEIGHTS.map(([, weight]) => weight),
+  );
+  const before = split(
+    totalBefore,
+    METHOD_WEIGHTS.map(([, , weight]) => weight),
+  );
   const share = (part: number, whole: number) =>
     whole === 0 ? 0 : Math.round((part * 1000) / whole);
+  const ages = ['age.upTo30', 'age.upTo60', 'age.upTo90', 'age.over90'] as const;
+  const owed = ages.map((age, i) => [
+    sumOver(stores, (store) => OWED[store.id]![i]![0]),
+    sumOver(stores, (store) => OWED[store.id]![i]![1]),
+  ]);
+  const suppliers = stores.flatMap((store) => SUPPLIERS[store.id]!);
   return [
     {
       id: 'methods',
@@ -273,12 +549,12 @@ function moneyTables(scale: number): ReportTable[] {
         { id: 'amount', unit: 'rupiah', compares: true },
         { id: 'share', unit: 'permille', compares: true },
       ],
-      rows: methods.map(([method, now, before]) =>
+      rows: METHOD_WEIGHTS.map(([method], i) =>
         row(
           method,
           method,
-          [now, share(now, total)],
-          [before, share(before, totalBefore)],
+          [now[i]!, share(now[i]!, total)],
+          [before[i]!, share(before[i]!, totalBefore)],
           `method.${method}`,
         ),
       ),
@@ -292,13 +568,14 @@ function moneyTables(scale: number): ReportTable[] {
         { id: 'unpaid', unit: 'rupiah', compares: false },
         { id: 'records', unit: 'count', compares: false },
       ],
-      rows: [
-        row('age.upTo30', 'age.upTo30', [2_350_000, 6], [null, null], 'age.upTo30'),
-        row('age.upTo60', 'age.upTo60', [850_000, 2], [null, null], 'age.upTo60'),
-        row('age.upTo90', 'age.upTo90', [0, 0], [null, null], 'age.upTo90'),
-        row('age.over90', 'age.over90', [400_000, 1], [null, null], 'age.over90'),
-      ],
-      total: row('', 'Total', [3_600_000, 9], [null, null], 'total'),
+      rows: ages.map((age, i) => row(age, age, owed[i]!, [null, null], age)),
+      total: row(
+        '',
+        'Total',
+        [owed.reduce((all, one) => all + one[0]!, 0), owed.reduce((all, one) => all + one[1]!, 0)],
+        [null, null],
+        'total',
+      ),
       snapshot: true,
     },
     {
@@ -311,15 +588,18 @@ function moneyTables(scale: number): ReportTable[] {
         { id: 'late60', unit: 'rupiah', compares: false },
         { id: 'lateMore', unit: 'rupiah', compares: false },
       ],
-      rows: [
-        row('s1', 'CV Sinar Jaya Sparepart Jayapura', [12_400_000, 8_100_000, 4_300_000, 0, 0], []),
-        row('s2', 'Mega Cell Makassar', [3_750_000, 0, 1_250_000, 2_500_000, 0], []),
-        row('s3', 'Toko Bintang Aksesoris', [980_000, 980_000, 0, 0, 0], []),
-      ].map((one) => ({ ...one, before: one.values.map(() => null) })),
+      rows: suppliers.map(([key, name, values]) =>
+        row(
+          key,
+          name,
+          [...values],
+          values.map(() => null),
+        ),
+      ),
       total: row(
         '',
         'Total',
-        [17_130_000, 9_080_000, 5_550_000, 2_500_000, 0],
+        [0, 1, 2, 3, 4].map((i) => suppliers.reduce((all, one) => all + one[2][i]!, 0)),
         [null, null, null, null, null],
         'total',
       ),
@@ -331,43 +611,28 @@ function moneyTables(scale: number): ReportTable[] {
 /** Rows of sold pieces, money taken and cost: profit and margin follow, and a total of them all. */
 function soldTable(
   id: 'items' | 'categories' | 'technicians',
-  label: 'item' | 'category' | 'technician',
-  scale: number,
   lines: readonly (readonly [
-    string,
-    string,
-    number,
-    number,
-    number | null,
-    number,
-    number,
-    number | null,
-    ReportTerm?,
+    key: string,
+    name: string,
+    now: readonly [number, number, number | null],
+    before: readonly [number, number, number | null],
+    term?: ReportTerm | undefined,
   ])[],
-  extra?: 'cancelled',
+  extra?: readonly (readonly [number, number])[],
 ): ReportTable {
-  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
-  const c = (n: number) => Math.round(n * scale);
-  const figures = (count: number, income: number, cost: number | null) => {
+  const figures = ([count, income, cost]: readonly [number, number, number | null]) => {
     const profit = cost === null ? null : income - cost;
     const margin = profit === null || income === 0 ? null : Math.round((profit * 1000) / income);
     return [count, income, cost, profit, margin];
   };
-  const rows = lines.map(
-    ([key, name, count, income, cost, beforeCount, beforeIncome, beforeCost, term]) =>
-      row(
-        key,
-        name,
-        [
-          ...figures(c(count), r(income), cost === null ? null : r(cost)),
-          ...(extra ? [count % 3] : []),
-        ],
-        [
-          ...figures(c(beforeCount), r(beforeIncome), beforeCost === null ? null : r(beforeCost)),
-          ...(extra ? [beforeCount % 4] : []),
-        ],
-        term,
-      ),
+  const rows = lines.map(([key, name, now, before, term], i) =>
+    row(
+      key,
+      name,
+      [...figures(now), ...(extra ? [extra[i]![0]] : [])],
+      [...figures(before), ...(extra ? [extra[i]![1]] : [])],
+      term,
+    ),
   );
   const sum = (pick: 'values' | 'before') => {
     // A part with no price yet leaves the total's cost and profit unknown, as the server does.
@@ -384,6 +649,7 @@ function soldTable(
       ...(extra ? [add(5)] : []),
     ];
   };
+  const label = id === 'items' ? 'item' : id === 'categories' ? 'category' : 'technician';
   return {
     id,
     columns: [
@@ -393,7 +659,7 @@ function soldTable(
       { id: 'cost', unit: 'rupiah', compares: true },
       { id: 'profit', unit: 'rupiah', compares: true },
       { id: 'margin', unit: 'permille', compares: true },
-      ...(extra ? [{ id: extra, unit: 'count' as const, compares: true }] : []),
+      ...(extra ? [{ id: 'cancelled' as const, unit: 'count' as const, compares: true }] : []),
     ],
     rows,
     total: row('', 'Total', sum('values'), sum('before'), 'total'),
@@ -401,57 +667,128 @@ function soldTable(
   };
 }
 
-function salesTables(scale: number): ReportTable[] {
-  return [
-    soldTable('items', 'item', scale, [
-      ['i1', 'Tempered glass 9D Samsung A15', 148, 5_180_000, 1_480_000, 131, 4_585_000, 1_310_000],
+/** Parts sold: name, category, pieces, and weights of money taken and cost, now and before. */
+const ITEMS = [
+  ['i1', 'Tempered glass 9D Samsung A15', 'c1', 148, 131, 518, 148],
+  ['i2', 'Charger Vivo 33W Flash Charge Original', 'c2', 37, 41, 444, 296],
+  ['i3', 'Case silikon iPhone 13 bening', 'c3', 64, 52, 320, 128],
+  ['i4', 'Kabel data Type-C 1 m', 'c2', 58, 66, 232, 87],
+  ['i5', 'Earphone Oppo MH151', 'c4', 21, 19, 147, 84],
+  ['others', 'others', 'none', 96, 88, 385, 192],
+] as const;
+const CATEGORIES = [
+  ['c1', 'Pelindung layar'],
+  ['c2', 'Charger dan kabel'],
+  ['c3', 'Case'],
+  ['c4', 'Audio'],
+  ['none', 'none'],
+] as const;
+
+function salesTables({ stores, scale }: Counted): ReportTable[] {
+  const of = (when: 'now' | 'before') => {
+    const income = sumOver(stores, (store) => lineOf(store, 'sales', scale, when));
+    const cost = -sumOver(stores, (store) => lineOf(store, 'goods', scale, when));
+    const share = stores.length / STORES.length;
+    return {
+      sold: ITEMS.map((item) =>
+        Math.max(1, Math.round((when === 'now' ? item[3] : item[4]) * scale * share)),
+      ),
+      income: split(
+        income,
+        ITEMS.map((item) => item[5]),
+      ),
+      cost: split(
+        cost,
+        ITEMS.map((item) => item[6]),
+      ),
+    };
+  };
+  const now = of('now');
+  const before = of('before');
+  const items = ITEMS.map(
+    ([key, name], i) =>
       [
-        'i2',
-        'Charger Vivo 33W Flash Charge Original',
-        37,
-        4_440_000,
-        2_960_000,
-        41,
-        4_920_000,
-        3_280_000,
-      ],
-      ['i3', 'Case silikon iPhone 13 bening', 64, 3_200_000, 1_280_000, 52, 2_600_000, 1_040_000],
-      ['i4', 'Kabel data Type-C 1 m', 58, 2_320_000, 870_000, 66, 2_640_000, 990_000],
-      ['i5', 'Earphone Oppo MH151', 21, 1_470_000, 840_000, 19, 1_330_000, 760_000],
-      ['others', 'others', 96, 3_850_000, 1_920_000, 88, 3_520_000, 1_760_000, 'others'],
-    ]),
-    soldTable('categories', 'category', scale, [
-      ['c1', 'Pelindung layar', 148, 5_180_000, 1_480_000, 131, 4_585_000, 1_310_000],
-      ['c2', 'Charger dan kabel', 95, 6_760_000, 3_830_000, 107, 7_560_000, 4_270_000],
-      ['c3', 'Case', 64, 3_200_000, 1_280_000, 52, 2_600_000, 1_040_000],
-      ['c4', 'Audio', 21, 1_470_000, 840_000, 19, 1_330_000, 760_000],
-      ['none', 'none', 96, 3_850_000, 1_920_000, 88, 3_520_000, 1_760_000, 'noCategory'],
-    ]),
-  ];
+        key,
+        name,
+        [now.sold[i]!, now.income[i]!, now.cost[i]!],
+        [before.sold[i]!, before.income[i]!, before.cost[i]!],
+        key === 'others' ? ('others' as const) : undefined,
+      ] as const,
+  );
+  const categories = CATEGORIES.map(([key, name]) => {
+    const inside = ITEMS.flatMap((item, i) => (item[2] === key ? [i] : []));
+    const add = (pick: typeof now, field: 'sold' | 'income' | 'cost') =>
+      inside.reduce((all, i) => all + pick[field][i]!, 0);
+    return [
+      key,
+      name,
+      [add(now, 'sold'), add(now, 'income'), add(now, 'cost')],
+      [add(before, 'sold'), add(before, 'income'), add(before, 'cost')],
+      key === 'none' ? ('noCategory' as const) : undefined,
+    ] as const;
+  });
+  return [soldTable('items', items), soldTable('categories', categories)];
 }
 
-function repairTables(scale: number): ReportTable[] {
-  const c = (n: number) => Math.round(n * scale);
+/** Each store's technicians, with their weight of its servisan. */
+const TECHNICIANS: Record<string, readonly (readonly [string, string, number])[]> = {
+  [STORES[0].id]: [['t2', 'Ferdinand Rumbiak', 100]],
+  [STORES[1].id]: [
+    ['t3', 'Agustina Mansawan', 45],
+    ['t1', 'Yohanis Wenda', 55],
+  ],
+};
+
+function repairTables({ stores, scale }: Counted): ReportTable[] {
+  const people = stores.flatMap((store) => {
+    const techs = TECHNICIANS[store.id]!;
+    const weights = techs.map(([, , weight]) => weight);
+    const parts = (when: 'now' | 'before') => {
+      const book = BOOKS[store.id]![when];
+      return {
+        returned: split(Math.round(book.returned * scale), weights, Math.round),
+        income: split(lineOf(store, 'revenue', scale, when), weights),
+        cost: split(-lineOf(store, 'parts', scale, when), weights),
+        cancelled: split(Math.round(book.cancelled * Math.max(scale, 1)), weights, Math.floor),
+      };
+    };
+    const now = parts('now');
+    const before = parts('before');
+    return techs.map(([key, name], i) => ({
+      line: [
+        key,
+        name,
+        [now.returned[i]!, now.income[i]!, now.cost[i]!],
+        [before.returned[i]!, before.income[i]!, before.cost[i]!],
+      ] as const,
+      cancelled: [now.cancelled[i]!, before.cancelled[i]!] as const,
+    }));
+  });
+  const returned = people.reduce((all, one) => all + one.line[2][0], 0);
   const types = [
-    ['lcd', 'Ganti LCD', 96, 88],
-    ['battery', 'Ganti baterai', 61, 70],
-    ['port', 'Ganti konektor cas', 38, 35],
-    ['software', 'Instal ulang', 33, 29],
-    ['water', 'Servis kena air', 12, 9],
+    ['lcd', 'Ganti LCD', 40, 37],
+    ['battery', 'Ganti baterai', 26, 30],
+    ['port', 'Ganti konektor cas', 16, 15],
+    ['software', 'Instal ulang', 14, 13],
+    ['water', 'Servis kena air', 4, 5],
   ] as const;
-  const returned = 212;
-  const share = (n: number) => Math.round((n * 1000) / returned);
+  const returnedBefore = people.reduce((all, one) => all + one.line[3][0], 0);
+  const now = split(
+    returned,
+    types.map((type) => type[2]),
+    Math.round,
+  );
+  const before = split(
+    returnedBefore,
+    types.map((type) => type[3]),
+    Math.round,
+  );
+  const share = (n: number, whole: number) => (whole === 0 ? 0 : Math.round((n * 1000) / whole));
   return [
     soldTable(
       'technicians',
-      'technician',
-      scale,
-      [
-        ['t1', 'Yohanis Wenda', 88, 21_340_000, 7_920_000, 81, 19_200_000, 7_350_000],
-        ['t2', 'Ferdinand Rumbiak', 74, 17_050_000, 6_110_000, 70, 16_400_000, 6_020_000],
-        ['t3', 'Agustina Mansawan', 50, 10_820_000, 3_870_000, 47, 11_200_000, 4_100_000],
-      ],
-      'cancelled',
+      people.map((one) => one.line),
+      people.map((one) => one.cancelled),
     ),
     {
       id: 'repairTypes',
@@ -460,8 +797,13 @@ function repairTables(scale: number): ReportTable[] {
         { id: 'returned', unit: 'count', compares: true },
         { id: 'share', unit: 'permille', compares: true },
       ],
-      rows: types.map(([key, name, now, before]) =>
-        row(key, name, [c(now), share(now)], [c(before), share(before)]),
+      rows: types.map(([key, name], i) =>
+        row(
+          key,
+          name,
+          [now[i]!, share(now[i]!, returned)],
+          [before[i]!, share(before[i]!, returnedBefore)],
+        ),
       ),
       total: null,
       snapshot: false,
@@ -476,22 +818,41 @@ function totalOf(rows: readonly ReportRow[]): ReportRow {
   return row('', 'Total', add('values'), add('before'), 'total');
 }
 
-function staffTables(scale: number): ReportTable[] {
-  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
-  // Selisih kas, Potongan harga, Kas dibatalkan, Batal, Ke Rusak, Kurang saat dihitung, Ditolak.
-  const people = [
-    [
-      's1',
-      'Maria Kaisiepo',
-      [-r(85_000), r(150_000), 3, 0, 0, 2, 1],
-      [-r(20_000), r(100_000), 1, 0, 0, 0, 0],
-    ],
-    ['t2', 'Ferdinand Rumbiak', [0, r(250_000), 0, 2, 3, 0, 0], [0, r(300_000), 0, 1, 1, 0, 2]],
-    ['t1', 'Yohanis Wenda', [0, r(50_000), 0, 1, 2, 0, 0], [0, 0, 0, 0, 1, 0, 0]],
-    ['s2', 'Agustina Mansawan', [r(12_000), 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 1]],
-  ] as const;
-  // Counts stay as they are: a few slips a month read the same for any period shown.
-  const rows = people.map(([key, name, now, before]) => row(key, name, [...now], [...before]));
+/** Each store's people: who counts its drawer, and the slips owners check, now and before. */
+const PEOPLE: Record<
+  string,
+  readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
+> = {
+  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak.
+  [STORES[0].id]: [
+    ['s1', 'Maria Kaisiepo', true, [150_000, 3, 0, 2, 1], [100_000, 1, 0, 0, 0]],
+    ['t2', 'Ferdinand Rumbiak', false, [250_000, 0, 3, 0, 0], [300_000, 0, 1, 0, 2]],
+  ],
+  [STORES[1].id]: [
+    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0], [0, 0, 0, 0, 1]],
+    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0], [0, 0, 1, 0, 0]],
+  ],
+};
+
+function staffTables(counted: Counted): ReportTable[] {
+  const { stores, scale } = counted;
+  const technicians = repairTables(counted)[0]!;
+  const cancelledOf = (key: string, pick: 'values' | 'before') =>
+    technicians.rows.find((one) => one.key === key)?.[pick][5] ?? 0;
+  const rows = stores.flatMap((store) =>
+    PEOPLE[store.id]!.map(([key, name, counts, now, before]) => {
+      const figures = (pick: 'values' | 'before', slips: readonly number[]) => [
+        counts ? lineOf(store, 'cash', scale, pick === 'values' ? 'now' : 'before') : 0,
+        k(slips[0]! * scale),
+        slips[1]!,
+        cancelledOf(key, pick),
+        slips[2]!,
+        slips[3]!,
+        slips[4]!,
+      ];
+      return row(key, name, figures('values', now), figures('before', before));
+    }),
+  );
   return [
     {
       id: 'staff',
@@ -512,25 +873,32 @@ function staffTables(scale: number): ReportTable[] {
   ];
 }
 
-function stockTables(stores: readonly (typeof STORES)[number][], scale: number): ReportTable[] {
-  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
-  const held: Record<string, { now: number[]; before: number[]; loss: [number, number] }> = {
-    [STORES[0].id]: {
-      now: [1_284, 96_450_000, 7],
-      before: [1_236, 91_800_000, 4],
-      loss: [-r(185_000), -r(240_000)],
-    },
-    [STORES[1].id]: {
-      now: [742, 51_120_000, 2],
-      before: [781, 54_300_000, 3],
-      loss: [-r(60_000), r(15_000)],
-    },
-  };
-  const storeRows = stores.map((store) =>
-    row(store.id, store.name, held[store.id]!.now, held[store.id]!.before),
-  );
+const HELD: Record<
+  string,
+  { pieces: readonly [number, number]; rusak: readonly [number, number] }
+> = {
+  [STORES[0].id]: { pieces: [1_284, 1_236], rusak: [7, 4] },
+  [STORES[1].id]: { pieces: [742, 781], rusak: [2, 3] },
+};
+
+function stockTables({ stores, scale }: Counted): ReportTable[] {
+  const storeRows = stores.map((store) => {
+    const { at, start } = standingOf(store, scale);
+    const held = HELD[store.id]!;
+    return row(
+      store.id,
+      store.name,
+      [held.pieces[0], at.stock, held.rusak[0]],
+      [held.pieces[1], start.stock, held.rusak[1]],
+    );
+  });
   const lossRows = stores.map((store) =>
-    row(store.id, store.name, [held[store.id]!.loss[0]], [held[store.id]!.loss[1]]),
+    row(
+      store.id,
+      store.name,
+      [lineOf(store, 'stock', scale, 'now')],
+      [lineOf(store, 'stock', scale, 'before')],
+    ),
   );
   const slow = [
     ['k1', 'LCD Samsung A10 OLED', 6, 2_700_000, 214],
@@ -638,11 +1006,21 @@ export function demoReport(
   return withMonth(countedReport(report, range, storeId, today), closed, scaleOf(range, storeId));
 }
 
-/** Both stores' omzet each month of the year, as the server would count Pajak. */
-const DEMO_OMZET = [
-  71_400_000, 68_900_000, 74_200_000, 79_800_000, 83_100_000, 80_600_000, 86_300_000, 88_900_000,
-  84_700_000, 82_350_000, 79_480_000, 92_000_000,
-];
+/** A year back the stores took a little less: periods of an earlier year count 85%. */
+function yearFactor(to: string, today: string): number {
+  return to.slice(0, 4) < today.slice(0, 4) ? 0.85 : 1;
+}
+
+/** The business's omzet over some days, as Laba rugi counts its income lines. */
+function omzetOf(from: string, to: string, today: string): number {
+  const scale = (daysIn(from, to) / 30) * yearFactor(to, today);
+  return sumOver(STORES, (store) =>
+    (['revenue', 'sales', 'otherIncome'] as const).reduce(
+      (all, line) => all + lineOf(store, line, scale, 'now'),
+      0,
+    ),
+  );
+}
 
 function taxReport(
   range: { readonly from: string; readonly to: string },
@@ -666,10 +1044,10 @@ function taxReport(
   const free = settings.form === 'person' ? PPH_FREE_OMZET : 0;
   let before = 0;
   const totals = [0, 0, 0];
-  // A year back the stores took a little less each month.
-  const scale = year < Number(today.slice(0, 4)) ? 0.85 : 1;
-  const rows = DEMO_OMZET.slice(0, Number(range.to.slice(5, 7))).map((full, index) => {
-    const omzet = Math.round((full * scale) / 10_000) * 10_000;
+  const rows = Array.from({ length: Number(range.to.slice(5, 7)) }, (_, index) => {
+    const month = `${String(year)}-${String(index + 1).padStart(2, '0')}`;
+    const end = monthEnd(month) < range.to ? monthEnd(month) : range.to;
+    const omzet = omzetOf(monthStart(month), end, today);
     const after = before + omzet;
     const taxable = Math.max(0, after - free) - Math.max(0, before - free);
     before = after;
@@ -677,7 +1055,6 @@ function taxReport(
     totals[0]! += omzet;
     totals[1]! += taxable;
     totals[2]! += pph;
-    const month = `${String(year)}-${String(index + 1).padStart(2, '0')}`;
     return row(
       month,
       '',
@@ -722,40 +1099,33 @@ function countedReport(
   storeId: string | null,
   today: string,
 ): ReportRes {
-  const days = daysIn(range.from, range.to);
   const compared = comparedPeriod(range.from, range.to);
   const stores = STORES.filter((store) => storeId === null || store.id === storeId);
-  const scale = (days / 30) * (stores.length / STORES.length);
+  const counted: Counted = {
+    stores,
+    scale: (daysIn(range.from, range.to) / 30) * yearFactor(range.to, today),
+  };
+  const tables: Record<Exclude<ReportId, 'tax'>, (counted: Counted) => ReportTable[]> = {
+    stores: (one) => [storesTable(one)],
+    profit: profitTables,
+    balance: balanceTables,
+    cashflow: cashflowTables,
+    accountant: accountantTables,
+    sales: salesTables,
+    repairs: repairTables,
+    staff: staffTables,
+    stock: stockTables,
+    money: moneyTables,
+  };
   return {
     report,
     from: range.from,
     to: range.to,
     beforeFrom: compared.from,
     beforeTo: compared.to,
-    stores: [...STORES]
-      .filter((store) => stores.includes(store))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+    stores: [...stores].sort((a, b) => a.name.localeCompare(b.name)),
     today,
-    tables:
-      report === 'stores'
-        ? [storesTable(stores, days / 30)]
-        : report === 'profit'
-          ? profitTables(scale)
-          : report === 'balance'
-            ? balanceTables(stores.length / STORES.length)
-            : report === 'cashflow'
-              ? cashflowTables(scale, stores.length / STORES.length)
-              : report === 'accountant'
-                ? accountantTables(scale, stores.length / STORES.length)
-                : report === 'sales'
-                  ? salesTables(scale)
-                  : report === 'repairs'
-                    ? repairTables(scale)
-                    : report === 'staff'
-                      ? staffTables(scale)
-                      : report === 'stock'
-                        ? stockTables(stores, scale)
-                        : moneyTables(scale),
+    tables: report === 'tax' ? [] : tables[report](counted),
   };
 }
 
@@ -808,94 +1178,134 @@ export function demoRecords(
     { id: 'when', unit: 'time', compares: false },
   ];
   const phones = ['Samsung A15', 'Oppo A3s', 'iPhone 11', 'Vivo Y12', 'Redmi Note 10'];
+  // The figure opened, from the report it is in: the records add up to it, or count it.
+  const source = base.tables.find((table) => table.id === open.table);
+  const figureAt = (column: string) =>
+    (source?.columns.findIndex((one) => one.id === column) ?? 0) - 1;
+  const opened = open.row === '' ? source?.total : source?.rows.find((one) => one.key === open.row);
+  const valueOf = (column: string) => opened?.values[figureAt(column)] ?? 0;
+  const cell = valueOf(open.column);
+  /** Records newest first; a figure counting more than the server lists is cut short. */
+  const MOST = REPORT_MAX_RECORDS;
+  let cut = false;
+  const counted = (count: number) => {
+    cut = count > MOST;
+    return Math.min(count, MOST);
+  };
+  const ticket = (i: number) => `K-${String(1290 - i * 3).padStart(5, '0')}`;
   let rows: ReportRow[];
   switch (open.column) {
     case 'returned':
     case 'cancelled':
-      rows = Array.from({ length: 8 }, (_, i) =>
-        record(i, `K-${String(1287 - i * 3).padStart(5, '0')}`, [], phones[i % phones.length]!),
+      rows = Array.from({ length: counted(cell) }, (_, i) =>
+        record(i, ticket(i), [], phones[i % phones.length]!),
+      );
+      break;
+    case 'voided':
+      columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+      rows = Array.from({ length: counted(cell) }, (_, i) =>
+        record(i, ticket(i), [k(150_000 + ((i * 97_000) % 400_000))]),
       );
       break;
     case 'unpaid':
-    case 'records':
+    case 'records': {
       columns.push({ id: 'unpaid', unit: 'rupiah', compares: false });
-      rows = [450_000, 125_000, 300_000].map((value, i) =>
-        record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null),
-      );
+      const many = valueOf('records');
+      rows = split(
+        valueOf('unpaid'),
+        Array.from({ length: many }, (_, i) => 3 + (i % 2)),
+      ).map((value, i) => record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null));
       break;
+    }
     case 'owed':
     case 'notDue':
     case 'late30':
     case 'late60':
-    case 'lateMore':
+    case 'lateMore': {
       columns.push({ id: open.column, unit: 'rupiah', compares: false });
-      rows = [2_400_000, 850_000].map((value, i) =>
-        record(i, `INV-${String(5531 - i * 40)}`, [value], open.row === '' ? 'Jaya Cell' : null),
+      const at = figureAt(open.column);
+      const bills = (source?.rows ?? [])
+        .filter((one) => open.row === '' || one.key === open.row)
+        .flatMap((one) => {
+          const value = one.values[at] ?? 0;
+          if (value === 0) return [];
+          return split(value, value >= 1_000_000 ? [2, 1] : [1]).map((part) => ({
+            part,
+            name: one.label,
+          }));
+        });
+      rows = bills.map(({ part, name }, i) =>
+        record(i, `INV-${String(5531 - i * 40)}`, [part], open.row === '' ? name : null),
       );
       break;
+    }
     case 'sold':
-    case 'income':
+    case 'income': {
       if (open.table === 'technicians') {
         columns.push({ id: 'income', unit: 'rupiah', compares: false });
-        rows = [350_000, 850_000, 150_000].map((value, i) =>
-          record(i, `K-${String(1290 - i * 2).padStart(5, '0')}`, [value], phones[i]!),
-        );
+        rows = split(cell, [3, 5, 2]).map((value, i) => record(i, ticket(i), [value], phones[i]!));
         break;
       }
       columns.push(
         { id: 'sold', unit: 'count', compares: false },
         { id: 'income', unit: 'rupiah', compares: false },
       );
-      rows = Array.from({ length: 6 }, (_, i) =>
+      const sold = valueOf('sold');
+      const many = Math.min(sold, 6);
+      const pieces = split(
+        sold,
+        Array.from({ length: many }, () => 1),
+        Math.round,
+      );
+      const income = split(valueOf('income'), pieces);
+      const name = open.row === '' ? 'Tempered glass 9D Samsung A15' : (opened?.label ?? '');
+      rows = pieces.map((piece, i) =>
         record(
           i,
           `J-${String(4410 - i * 7)}`,
-          [1 + (i % 2), (1 + (i % 2)) * 35_000],
-          open.table === 'items' && open.row !== '' ? null : 'Tempered glass 9D Samsung A15',
+          [piece, income[i]!],
+          open.table === 'items' && open.row !== '' ? null : name,
         ),
       );
       break;
+    }
     case 'cashDifference':
       columns.push({ id: 'cashDifference', unit: 'rupiah', compares: false });
-      rows = [-25_000, 12_000, -60_000].map((value, i) =>
+      rows = split(cell, Math.abs(cell) >= 20_000 ? [3, 2] : [1]).map((value, i) =>
         record(i, '', [value], null, 'record.cashCount'),
       );
       break;
     case 'damaged':
     case 'countedShort':
       columns.push({ id: open.column, unit: 'count', compares: false });
-      rows = ['LCD Samsung A10 OLED', 'Flexible on/off Oppo A3s'].map((name, i) =>
-        record(i, name, [1 + i]),
+      rows = split(cell, cell > 1 ? [1, 1] : [1], Math.round).map((value, i) =>
+        record(i, ['LCD Samsung A10 OLED', 'Flexible on/off Oppo A3s'][i]!, [value]),
       );
       break;
     case 'stockLoss':
       columns.push({ id: 'stockLoss', unit: 'rupiah', compares: false });
-      rows = (
-        [
-          [-185_000, 'LCD Samsung A10 OLED', 'record.count'],
-          [45_000, 'Flexible on/off Oppo A3s', 'record.count'],
-          [-120_000, 'Baterai iPhone 11', 'record.lost'],
-          [-30_000, 'RTR-0042', 'record.credit'],
-        ] as const
-      ).map(([value, what, term], i) => record(i, '', [value], what, term));
+      rows = split(cell, [4, 1, 2, 1]).map((value, i) =>
+        record(
+          i,
+          '',
+          [value],
+          ['LCD Samsung A10 OLED', 'Flexible on/off Oppo A3s', 'Baterai iPhone 11', 'RTR-0042'][i]!,
+          (['record.count', 'record.count', 'record.lost', 'record.credit'] as const)[i],
+        ),
+      );
       break;
     default:
       if (open.table === 'profit') {
         // The records add up to the line they open, as the server's do.
         columns.push({ id: 'amount', unit: 'rupiah', compares: false });
-        const line = base.tables
-          .find((table) => table.id === 'profit')
-          ?.rows.find((one) => one.key === open.row)?.values[0];
-        const whole = line ?? -405_000;
-        const first = Math.round((whole * 0.45) / 1000) * 1000;
-        const second = Math.round((whole * 0.3) / 1000) * 1000;
-        rows = (
-          [
-            ['K-01290', first, 'LCD Samsung A10 OLED'],
-            ['K-01288', second, 'Baterai iPhone 11'],
-            ['K-01286', whole - first - second, 'Flexible on/off Oppo A3s'],
-          ] as const
-        ).map(([label, value, what], i) => record(i, label, [value], what));
+        rows = split(cell, [45, 30, 25]).map((value, i) =>
+          record(
+            i,
+            ticket(i),
+            [value],
+            ['LCD Samsung A10 OLED', 'Baterai iPhone 11', 'Flexible on/off Oppo A3s'][i]!,
+          ),
+        );
         break;
       }
       columns.push({
@@ -903,8 +1313,8 @@ export function demoRecords(
         unit: 'rupiah',
         compares: false,
       });
-      rows = [350_000, 1_250_000, 150_000, 475_000, 90_000, 2_100_000, 600_000].map((value, i) =>
-        record(i, `K-${String(1290 - i * 2).padStart(5, '0')}`, [value]),
+      rows = split(cell, [35, 125, 15, 47, 9, 210, 60]).map((value, i) =>
+        record(i, ticket(i), [value]),
       );
   }
   return {
@@ -915,7 +1325,7 @@ export function demoRecords(
         columns,
         rows,
         total:
-          columns.length > 2 && rows.length > 1
+          !cut && columns.length > 2 && rows.length > 1
             ? row(
                 '',
                 'Total',
@@ -932,6 +1342,6 @@ export function demoRecords(
         snapshot: false,
       },
     ],
-    cut: false,
+    cut,
   };
 }
