@@ -1064,13 +1064,15 @@
       "pickStore": "Pilih toko",
       "fillLow": "Isi dari Hampir habis",
       "noneLow": "Tidak ada sparepart yang hampir habis.",
-      "filled": "{count} sparepart yang hampir habis ditambahkan.",
+      "filled": "{count} sparepart ditambahkan.",
       "onHand": "Stok di sini {count}",
       "send": "Kirim permintaan",
       "pickStoreFirst": "Pilih toko terlebih dahulu.",
       "addPartFirst": "Tambah sparepart terlebih dahulu.",
       "nothingMoves": "Stok berpindah setelah {store} mengirimnya.",
-      "onlyHere": "Stok di sini hanya {count}"
+      "onlyHere": "Stok di sini hanya {count}",
+      "waiting": "Ditunggu {tickets}",
+      "waitingMany": "Ditunggu {count} servisan"
     },
     "detail": {
       "lines": "Sparepart",

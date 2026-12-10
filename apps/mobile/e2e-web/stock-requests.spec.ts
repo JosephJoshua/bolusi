@@ -91,8 +91,11 @@ test('a request is filled from Hampir habis and sent to another store', async ({
   await tap(page, 'inventory.ask.store.store-jayapura');
   await expect(page.getByText('Tambah sparepart terlebih dahulu.')).toBeVisible();
   await tap(page, 'inventory.ask.fillLow');
-  await expect(toast(page)).toContainText('hampir habis ditambahkan');
-  await expect(page.locator('[data-testid^="inventory.ask.line."]').first()).toBeVisible();
+  await expect(toast(page)).toContainText('sparepart ditambahkan');
+  // A part a waiting servisan named comes first, saying which servisan waits.
+  await expect(page.locator('[data-testid^="inventory.ask.line."]').first()).toContainText(
+    /Ditunggu\sK7Q-\u2060?0010/,
+  );
   await shoot(page, 'phone-04-ask');
   await page.getByText('Kirim permintaan', { exact: true }).last().click();
   await expect(toast(page)).toContainText('Permintaan dikirim.');

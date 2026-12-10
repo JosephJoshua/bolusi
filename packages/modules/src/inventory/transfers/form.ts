@@ -77,6 +77,8 @@ export interface SendLine {
   readonly qty: number;
   /** How many the store asked for, when the send answers its Permintaan barang. */
   readonly asked?: number | undefined;
+  /** The servisan here waiting for this part, by number, when it was filled in for them. */
+  readonly waiting?: readonly string[] | undefined;
 }
 
 export interface SendDraft {
