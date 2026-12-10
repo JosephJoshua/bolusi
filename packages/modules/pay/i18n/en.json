@@ -9,7 +9,9 @@
     "salaryPaid": "Pay given",
     "payoutVoided": "Pay cancelled",
     "commissionAdjusted": "Commission corrected",
-    "storeSalesCommissionSet": "Sales commission set"
+    "storeSalesCommissionSet": "Sales commission set",
+    "bpjsSet": "BPJS set",
+    "bpjsTermsSet": "Employee BPJS programmes set"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -36,7 +38,9 @@
     "otherStore": "This setting belongs to another store.",
     "overLimit": "This person’s kasbon would go above your limit. Ask a store owner to approve it.",
     "bankOwners": "Only an owner can record a repayment into a bank account.",
-    "moneyNotRecorded": "This record is saved only together with its money in Kas."
+    "moneyNotRecorded": "This record is saved only together with its money in Kas.",
+    "otherBusiness": "BPJS can only be set for this business.",
+    "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Bayar gaji again."
   },
   "place": {
     "title": "Pay"
@@ -66,7 +70,7 @@
     "salary": "Salary {amount}",
     "noTerms": "Salary not set",
     "commission": "Commission {amount}",
-    "deduction": "Deduction {amount}",
+    "deduction": "Kasbon {amount}",
     "kasbon": "Kasbon left {amount}",
     "paid": "Paid",
     "empty": "No employees yet",
@@ -76,7 +80,10 @@
     "noKasbon": "No kasbon",
     "asked": "Waiting for the owner: kasbon {amount}",
     "askedChip": "Waiting for the owner",
-    "former": "Inactive"
+    "former": "Inactive",
+    "bpjsMonth": "BPJS to pay this month {amount}",
+    "bpjsOff": "BPJS off",
+    "bpjs": "BPJS {amount}"
   },
   "person": {
     "salary": "Monthly salary",
@@ -123,7 +130,9 @@
     "askedYou": "Your kasbon request of {amount} is waiting for the owner.",
     "cancelAdvance": "Cancel kasbon {amount} ({date})",
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
-    "cancelPayout": "Cancel the {month} payout"
+    "cancelPayout": "Cancel the {month} payout",
+    "bpjs": "BPJS held back",
+    "bpjsStore": "The store bears {amount}"
   },
   "kasbon": {
     "title": "Give kasbon",
@@ -182,7 +191,9 @@
     "deductionTooHigh": "More than the kasbon left or the pay.",
     "missingNote": "Say why the installment changed.",
     "done": "{month} paid.",
-    "doneFor": "{month} pay for {name} is paid."
+    "doneFor": "{month} pay for {name} is paid.",
+    "bpjs": "BPJS held back",
+    "bpjsStore": "The store bears {amount}, paid to BPJS yourself."
   },
   "terms": {
     "title": "Salary and commission",
@@ -197,7 +208,10 @@
     "missingSalary": "Enter the monthly salary.",
     "missingPercent": "Enter a percent from 0 to 100.",
     "done": "{name}’s salary saved.",
-    "ownHint": "Applies to servisan finished after saving."
+    "ownHint": "Applies to servisan finished after saving.",
+    "bpjs": "BPJS programmes",
+    "bpjsWage": "Wage reported to BPJS",
+    "bpjsWageHint": "Leave empty when it is the salary."
   },
   "storeCommission": {
     "title": "Store commission",
@@ -263,12 +277,42 @@
       "commission": "Commission",
       "deduction": "Deduction",
       "kasbon": "Kasbon left",
-      "toPay": "Take-home pay"
+      "toPay": "Take-home pay",
+      "bpjs": "BPJS"
     },
     "close": "Close"
   },
   "sheet": {
     "paid": "Paid",
     "yes": "Yes"
+  },
+  "bpjs": {
+    "set": "Set up BPJS",
+    "title": "BPJS",
+    "on": "Count BPJS in pay",
+    "onHint": "Applies to every store. You still pay BPJS yourself.",
+    "ratesHint": "The official 2026 rates are filled in; change them if the rules change.",
+    "programme": {
+      "kesehatan": "BPJS Kesehatan",
+      "jht": "Old-age savings (JHT)",
+      "jp": "Pension (JP)",
+      "jkk": "Work accident (JKK)",
+      "jkm": "Death benefit (JKM)"
+    },
+    "short": {
+      "kesehatan": "Kesehatan",
+      "jht": "JHT",
+      "jp": "JP",
+      "jkk": "JKK",
+      "jkm": "JKM"
+    },
+    "worker": "Employee",
+    "store": "Store",
+    "cap": "Wage cap",
+    "save": "Save",
+    "done": "BPJS saved.",
+    "missingRate": "Type each rate as a number, such as 0.24.",
+    "missingCap": "Type the wage cap.",
+    "programmeHeader": "Programme"
   }
 }

@@ -363,6 +363,14 @@ function MonthSummary({
                 testID={`${testID}.owed`}
               />
             )}
+            {figures.bpjs === 0 && figures.bpjsStore === 0 ? null : (
+              <AmountRow
+                label={tpay('pay.person.bpjs')}
+                detail={tpay('pay.person.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
+                value={-figures.bpjs}
+                testID={`${testID}.bpjs`}
+              />
+            )}
             {figures.deduction === 0 ? null : (
               <AmountRow
                 label={tpay('pay.person.deduction')}
@@ -379,7 +387,7 @@ function MonthSummary({
 
 /**
  * Small facts side by side (who, from where), each kept whole: a narrow line wraps between them,
- * never inside a name or amount. Each " ·" stays on the piece before it, so no line starts with one.
+ * never inside a name or amount, with a gap between pieces rather than a dot that could end a line.
  */
 function Pieces({ parts }: { readonly parts: readonly string[] }): React.JSX.Element {
   return (
@@ -724,7 +732,13 @@ function PayoutsSection({
 
 /** Shown beside the list on a wide screen before anyone is picked. */
 /** What "Gaji saya" lets its reader do: read, nothing else. */
-const READ_ONLY: PayAbilities = { view: true, kasbon: false, pay: false, manage: false };
+const READ_ONLY: PayAbilities = {
+  view: true,
+  kasbon: false,
+  pay: false,
+  manage: false,
+  bpjs: false,
+};
 
 export interface OwnPayProps {
   readonly chrome: ScreenChrome;

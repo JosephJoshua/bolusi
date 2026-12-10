@@ -30,6 +30,7 @@ import {
   HandCoins,
   LoaderCircle,
   Percent,
+  ShieldCheck,
   Plus,
   Users,
   UserX,
@@ -62,7 +63,7 @@ import {
 } from '../forms.js';
 import { tpay } from '../i18n.js';
 import { paySheet } from '../sheets.js';
-import type { KasbonStatement, PayStatement } from '../queries.js';
+import type { BpjsSettingRow, KasbonStatement, PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
 import {
   correctionsOf,
@@ -78,6 +79,7 @@ import {
   rateText,
   showsServisan,
   repaymentLabel,
+  bpjsMonthLine,
   storeCommissionLine,
   rowFigures,
   takeHome,
@@ -93,6 +95,7 @@ import {
   PayMonthDialog,
   RepayDialog,
   StoreCommissionDialog,
+  BpjsDialog,
   TermsDialog,
   UndoDialog,
   kasbonDone,
@@ -107,7 +110,8 @@ export interface GajiPageProps {
 type Task =
   | { readonly kind: 'none' }
   | { readonly kind: 'kasbon'; readonly userId: string | null }
-  | { readonly kind: 'storeCommission'; readonly current: StoreRates };
+  | { readonly kind: 'storeCommission'; readonly current: StoreRates }
+  | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow };
 
 export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
   const { board, can } = usePayBoard(now);
@@ -142,7 +146,8 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [selectedId, can.kasbon]);
 
-  const columns = useMemo(() => payColumns(can), [can]);
+  const bpjsOn = ready?.bpjs?.on === true;
+  const columns = useMemo(() => payColumns(can, bpjsOn), [can, bpjsOn]);
   const [view, setView] = useTableView('pay.people', () => tableView(NO_FACETS));
   const rows = useMemo(
     () => sortRows(ready?.rows ?? [], columns, view.sort),
@@ -168,6 +173,14 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                   })
                 }
                 data-testid={`${testId}.setCommission`}
+              />
+            ) : null}
+            {can.bpjs && ready?.bpjs != null ? (
+              <Button
+                label={tpay('pay.bpjs.set')}
+                icon={ShieldCheck}
+                onClick={() => setTask({ kind: 'bpjs', current: ready.bpjs! })}
+                data-testid={`${testId}.setBpjs`}
               />
             ) : null}
             {/* With a person open, their kasbon is given from their own pane (or F2). */}
@@ -197,6 +210,26 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                 />
               </div>
             )}
+            {ready !== null && can.view ? (
+              <div className="flex flex-col gap-1 px-6 pt-1">
+                <h2
+                  className="text-heading font-semibold text-text"
+                  data-testid={`${testId}.month`}
+                >
+                  {tpay('pay.board.heading', { month: monthText(ready.month) })}
+                </h2>
+                <p className="flex flex-wrap gap-x-4 text-body text-text-muted">
+                  <span className="whitespace-nowrap" data-testid={`${testId}.rate`}>
+                    {storeCommissionLine(ready)}
+                  </span>
+                  {bpjsMonthLine(ready) === null ? null : (
+                    <span className="whitespace-nowrap" data-testid={`${testId}.bpjsMonth`}>
+                      {bpjsMonthLine(ready)}
+                    </span>
+                  )}
+                </p>
+              </div>
+            ) : null}
             <TableFrame
               view={view}
               onViewChange={setView}
@@ -204,24 +237,6 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               total={rows.length}
               // A store's staff fit on one page.
               paged={false}
-              lead={
-                ready !== null && can.view ? (
-                  <p className="flex flex-wrap items-baseline gap-x-4">
-                    <span
-                      className="whitespace-nowrap text-heading font-semibold text-text"
-                      data-testid={`${testId}.month`}
-                    >
-                      {tpay('pay.board.heading', { month: monthText(ready.month) })}
-                    </span>
-                    <span
-                      className="whitespace-nowrap text-body text-text-muted"
-                      data-testid={`${testId}.rate`}
-                    >
-                      {storeCommissionLine(ready)}
-                    </span>
-                  </p>
-                ) : undefined
-              }
               loading={board.status === 'loading'}
               columns={columns}
               lockedColumns={['person', 'toPay']}
@@ -294,6 +309,16 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
           }}
         />
       ) : null}
+      {task.kind === 'bpjs' ? (
+        <BpjsDialog
+          current={task.current}
+          onClose={() => setTask({ kind: 'none' })}
+          onDone={() => {
+            setTask({ kind: 'none' });
+            setNotice(tpay('pay.bpjs.done'));
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -323,7 +348,7 @@ function sortRows(
   return keyed.map((entry) => entry.row);
 }
 
-function payColumns(can: PayAbilities): Column[] {
+function payColumns(can: PayAbilities, bpjsOn: boolean): Column[] {
   const money = (amount: number | null): React.JSX.Element => (
     <span className="tabular whitespace-nowrap text-body text-text">
       {amount === null ? '–' : formatMoney(amount)}
@@ -392,6 +417,21 @@ function payColumns(can: PayAbilities): Column[] {
               return money(commission === 0 ? null : commission);
             },
           },
+          // Only while BPJS is on; off, the column would be dashes all down.
+          ...(bpjsOn
+            ? ([
+                {
+                  id: 'bpjs',
+                  accessorFn: (row) => rowFigures(row)?.bpjs ?? -1,
+                  header: tpay('pay.desk.col.bpjs'),
+                  meta: { track: 'minmax(120px, 1fr)', align: 'end', fold: 2 },
+                  cell: ({ row: { original: row } }) => {
+                    const bpjs = rowFigures(row)?.bpjs ?? 0;
+                    return money(bpjs === 0 ? null : -bpjs);
+                  },
+                },
+              ] satisfies Column[])
+            : []),
           {
             id: 'deduction',
             accessorFn: (row) => rowFigures(row)?.deduction ?? -1,
@@ -779,6 +819,22 @@ function Summary({
                   data-testid={`${testId}.owed`}
                 >
                   {formatMoney(figures.commission)}
+                </span>
+              </div>
+            )}
+            {figures.bpjs === 0 && figures.bpjsStore === 0 ? null : (
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-body text-text-muted">{tpay('pay.person.bpjs')}</span>
+                  <span className="text-small text-text-muted">
+                    {tpay('pay.person.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
+                  </span>
+                </span>
+                <span
+                  className="tabular whitespace-nowrap text-body text-text"
+                  data-testid={`${testId}.bpjs`}
+                >
+                  {formatMoney(-figures.bpjs)}
                 </span>
               </div>
             )}
@@ -1197,7 +1253,13 @@ function Payouts({
 }
 
 /** What "Gaji saya" lets its reader do: read, nothing else. */
-const READ_ONLY: PayAbilities = { view: true, kasbon: false, pay: false, manage: false };
+const READ_ONLY: PayAbilities = {
+  view: true,
+  kasbon: false,
+  pay: false,
+  manage: false,
+  bpjs: false,
+};
 
 /**
  * "Gaji saya" on the PC, from the person menu: what the month pays the signed-in person, the

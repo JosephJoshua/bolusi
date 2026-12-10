@@ -9,7 +9,9 @@
     "salaryPaid": "Gaji dibayar",
     "payoutVoided": "Pembayaran gaji dibatalkan",
     "commissionAdjusted": "Komisi dikoreksi",
-    "storeSalesCommissionSet": "Komisi penjualan diatur"
+    "storeSalesCommissionSet": "Komisi penjualan diatur",
+    "bpjsSet": "BPJS diatur",
+    "bpjsTermsSet": "Program BPJS karyawan diatur"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -36,7 +38,9 @@
     "otherStore": "Pengaturan ini milik toko lain.",
     "overLimit": "Kasbon orang ini akan melebihi batas Anda. Minta persetujuan pemilik toko.",
     "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
-    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas."
+    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas.",
+    "otherBusiness": "BPJS hanya dapat diatur untuk usaha ini.",
+    "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji."
   },
   "place": {
     "title": "Gaji"
@@ -66,7 +70,7 @@
     "salary": "Gaji {amount}",
     "noTerms": "Gaji belum diatur",
     "commission": "Komisi {amount}",
-    "deduction": "Potongan {amount}",
+    "deduction": "Kasbon {amount}",
     "kasbon": "Sisa kasbon {amount}",
     "paid": "Sudah dibayar",
     "empty": "Belum ada karyawan",
@@ -76,7 +80,10 @@
     "noKasbon": "Tidak ada kasbon",
     "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
     "askedChip": "Menunggu pemilik",
-    "former": "Nonaktif"
+    "former": "Nonaktif",
+    "bpjsMonth": "Setor BPJS bulan ini {amount}",
+    "bpjsOff": "BPJS tidak aktif",
+    "bpjs": "BPJS {amount}"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -123,7 +130,9 @@
     "askedYou": "Kasbon {amount} yang Anda minta menunggu persetujuan pemilik.",
     "cancelAdvance": "Batalkan kasbon {amount} ({date})",
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
-    "cancelPayout": "Batalkan pembayaran gaji {month}"
+    "cancelPayout": "Batalkan pembayaran gaji {month}",
+    "bpjs": "Potongan BPJS",
+    "bpjsStore": "Ditanggung toko {amount}"
   },
   "kasbon": {
     "title": "Beri kasbon",
@@ -182,7 +191,9 @@
     "deductionTooHigh": "Potongan melebihi sisa kasbon atau gaji.",
     "missingNote": "Tulis alasan potongan diubah.",
     "done": "Gaji {month} dibayar.",
-    "doneFor": "Gaji {month} untuk {name} sudah dibayar."
+    "doneFor": "Gaji {month} untuk {name} sudah dibayar.",
+    "bpjs": "Potongan BPJS",
+    "bpjsStore": "Ditanggung toko {amount}, disetor sendiri ke BPJS."
   },
   "terms": {
     "title": "Gaji dan komisi",
@@ -197,7 +208,10 @@
     "missingSalary": "Isi gaji per bulan.",
     "missingPercent": "Isi persen dari 0 sampai 100.",
     "done": "Gaji {name} disimpan.",
-    "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan."
+    "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan.",
+    "bpjs": "Program BPJS",
+    "bpjsWage": "Upah yang dilaporkan ke BPJS",
+    "bpjsWageHint": "Kosongkan jika sama dengan gaji."
   },
   "storeCommission": {
     "title": "Komisi toko",
@@ -263,12 +277,42 @@
       "commission": "Komisi",
       "deduction": "Potongan",
       "kasbon": "Sisa kasbon",
-      "toPay": "Gaji bersih"
+      "toPay": "Gaji bersih",
+      "bpjs": "BPJS"
     },
     "close": "Tutup"
   },
   "sheet": {
     "paid": "Sudah dibayar",
     "yes": "Ya"
+  },
+  "bpjs": {
+    "set": "Atur BPJS",
+    "title": "BPJS",
+    "on": "Hitung BPJS di gaji",
+    "onHint": "Berlaku di semua toko. Iuran tetap disetor sendiri ke BPJS.",
+    "ratesHint": "Tarif resmi 2026 sudah terisi; ubah jika aturan berubah.",
+    "programme": {
+      "kesehatan": "BPJS Kesehatan",
+      "jht": "Jaminan Hari Tua (JHT)",
+      "jp": "Jaminan Pensiun (JP)",
+      "jkk": "Jaminan Kecelakaan Kerja (JKK)",
+      "jkm": "Jaminan Kematian (JKM)"
+    },
+    "short": {
+      "kesehatan": "Kesehatan",
+      "jht": "JHT",
+      "jp": "JP",
+      "jkk": "JKK",
+      "jkm": "JKM"
+    },
+    "worker": "Karyawan",
+    "store": "Toko",
+    "cap": "Batas upah",
+    "save": "Simpan",
+    "done": "BPJS disimpan.",
+    "missingRate": "Isi tarif dengan angka, misalnya 0,24.",
+    "missingCap": "Isi batas upah.",
+    "programmeHeader": "Program"
   }
 }
