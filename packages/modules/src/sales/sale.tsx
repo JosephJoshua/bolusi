@@ -28,7 +28,12 @@ import { useActionRunner, type ActionRunner, type QueryState } from '../screen-k
 
 import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
 import { categoryName } from './category-settings.js';
-import { MAX_SALE_LINES, MAX_SALE_QTY, SALES_DOCUMENT_KIND } from './constants.js';
+import {
+  MAX_SALE_LINES,
+  MAX_SALE_QTY,
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+} from './constants.js';
 import { tsales, type SalesKey } from './i18n.js';
 import type {
   CategoryPrice,
@@ -52,8 +57,11 @@ export interface CartLine {
   /** The product's name, with the option (the colour) after it. */
   readonly name: string;
   readonly qty: number;
-  /** The stock here when it was picked: selling more than that warns, never stops. */
-  readonly onHand: number;
+  /**
+   * The stock here when it was picked: selling more than that warns, never stops. Null for Jasa,
+   * which keeps no stock.
+   */
+  readonly onHand: number | null;
 }
 
 /** A cart line with what it sells for. */
@@ -320,6 +328,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     termsNow,
     customer !== null && (customer.phone ?? '').trim() !== '',
     total === null ? null : Math.max(0, total - paidByQr),
+    runtime.hasPermission(SALES_PERMISSION.setCustomerCategory),
   );
   const bonReady =
     bonNow.status === 'unavailable' ||

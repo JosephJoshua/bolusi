@@ -35,6 +35,7 @@ import {
   useToastScope,
 } from '@bolusi/modules/screen-kit';
 import { SalesRuntimeProvider, type SalesRuntime } from '@bolusi/modules/sales/screens';
+import type { StockAsk } from '@bolusi/modules/inventory/screens';
 import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -210,6 +211,12 @@ export function ItemsHome({
         : null,
     [open],
   );
+  // "Minta" on a part's Stok di toko lain: Kiriman opens Minta barang filled for that store.
+  const [askStock, setAskStock] = useState<PlaceOpen<StockAsk> | null>(null);
+  const askFromPart = useCallback((ask: StockAsk) => {
+    setPicked('transfers');
+    setAskStock((last) => ({ nonce: (last?.nonce ?? 0) + 1, target: ask }));
+  }, []);
   const showNewOrder = useMemo(
     () =>
       open !== null && open.target.section === 'orders' && open.target.newOrder !== undefined
@@ -283,6 +290,7 @@ export function ItemsHome({
             onRegisterDiscardGuard={registerStockGuard}
             showStock={showStock}
             openRecord={openRecord}
+            onAskStock={moves ? askFromPart : undefined}
           />
         </SalesRuntimeProvider>
       </View>
@@ -315,6 +323,7 @@ export function ItemsHome({
           <TransfersSurface
             chrome={chrome}
             showTransfer={showTransfer}
+            askStock={askStock}
             place={place}
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}

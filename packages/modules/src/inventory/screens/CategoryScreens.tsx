@@ -54,6 +54,7 @@ import { useInventoryQuery } from '../runtime.js';
 function categorySummary(category: CategoryRow): string {
   return [
     category.isPart ? ti('inventory.category.isPart') : '',
+    category.service ? ti('inventory.category.service') : '',
     ti('inventory.category.fieldCount', { count: category.fields.length }),
   ]
     .filter((s) => s !== '')
@@ -251,13 +252,28 @@ export function CategoryForm({
             testID={`${testID}.name`}
           />
         </RevealWhen>
-        <SwitchRow
-          label={ti('inventory.category.isPart')}
-          caption={ti('inventory.category.isPartCaption')}
-          value={draft.isPart}
-          onValueChange={(isPart) => form.set({ isPart })}
-          testID={`${testID}.isPart`}
-        />
+        {form.serviceOpen ? (
+          <SwitchRow
+            label={ti('inventory.category.serviceSwitch')}
+            caption={ti('inventory.category.serviceCaption')}
+            value={draft.service}
+            onValueChange={(service) => form.set({ service })}
+            testID={`${testID}.service`}
+          />
+        ) : draft.service ? (
+          <Text style={styles.hint} testID={`${testID}.service`}>
+            {ti('inventory.category.serviceFixedCaption')}
+          </Text>
+        ) : null}
+        {draft.service ? null : (
+          <SwitchRow
+            label={ti('inventory.category.isPart')}
+            caption={ti('inventory.category.isPartCaption')}
+            value={draft.isPart}
+            onValueChange={(isPart) => form.set({ isPart })}
+            testID={`${testID}.isPart`}
+          />
+        )}
         <RevealWhen token={jumpTo('list')}>
           <Text style={styles.groupTitle}>{ti('inventory.category.fields')}</Text>
           <Text style={styles.hint}>{ti('inventory.category.fieldsHint')}</Text>

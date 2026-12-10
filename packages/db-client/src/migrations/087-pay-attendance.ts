@@ -1,9 +1,9 @@
 // Client migration 86 — attendance ("Absen"): each clock with its photo and place, and each store's
-// start time and spot (`pay`). Mirrors server migration 0118.
+// start time and spot (`pay`). Mirrors server migration 0119.
 import type { ClientMigration } from './types.js';
 
 export const payAttendanceMigration: ClientMigration = {
-  version: 86,
+  version: 87,
   name: 'pay_attendance',
   statements: [
     `CREATE TABLE pay_attendance (

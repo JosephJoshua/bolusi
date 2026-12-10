@@ -45,6 +45,9 @@
     "alreadyRecorded": "This was already recorded.",
     "itemNotFound": "This item isn’t on the list.",
     "itemArchived": "This item has been archived.",
+    "serviceNoStock": "Jasa has no stock.",
+    "serviceKindFixed": "An item cannot move between Jasa and stocked goods.",
+    "servicePart": "A Jasa category cannot hold spareparts.",
     "rusakNeedsProof": "A damaged part needs a note or a photo.",
     "moreThanTaken": "That is more than this repair took.",
     "wrongUse": "The repair details don’t match. Try again.",
@@ -194,6 +197,7 @@
   },
   "detail": {
     "stockHere": "Stock in this store",
+    "serviceNoStock": "Sold with no stock.",
     "code": "Code",
     "fits": "Fits",
     "history": "History",
@@ -310,6 +314,10 @@
     "nameRequired": "Write the category’s name first.",
     "isPart": "Sparepart",
     "isPartCaption": "Can be taken for a servisan.",
+    "service": "Jasa",
+    "serviceSwitch": "Service category",
+    "serviceCaption": "Sold with no stock, such as Pasang tempered glass or Ongkir. Cannot be changed once saved.",
+    "serviceFixedCaption": "A Jasa category: sold with no stock. Cannot be changed.",
     "fields": "Fields",
     "fieldsHint": "What every item in this category fills in.",
     "addField": "Add field",
@@ -364,6 +372,7 @@
     "shown": {
       "part": "Parts",
       "other": "Not parts",
+      "service": "Jasa",
       "archived": "Archived"
     },
     "stocked": "Stock per option",
@@ -1157,5 +1166,15 @@
   "everywhere": {
     "items": "Items",
     "stock": "Stock {count}"
+  },
+  "elsewhere": {
+    "title": "Stock at other stores",
+    "loading": "Checking other stores…",
+    "offline": "Other stores can’t be checked without internet.",
+    "unavailable": "Other stores can’t be checked right now.",
+    "none": "No other store has this item.",
+    "warehouse": "{store} (warehouse)",
+    "ask": "Ask",
+    "retry": "Try again"
   }
 }

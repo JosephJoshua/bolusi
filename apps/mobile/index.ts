@@ -45,6 +45,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchNotaReader,
   createFetchOrderReader,
@@ -574,6 +575,12 @@ function createRepair(
     }),
     // And a filled opname count sheet, from a photo uploaded through the media queue.
     readCountSheet: createFetchCountSheetReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // Stok di toko lain, read live as the person.
+    stockElsewhere: createFetchStockElsewhere({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

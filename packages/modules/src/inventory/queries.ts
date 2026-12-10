@@ -61,6 +61,8 @@ export interface ItemRow {
   readonly onHand: number;
   /** Damaged pieces the store keeps apart ("Rusak"): never usable stock. */
   readonly rusak: number;
+  /** Jasa ("Pasang tempered glass", "Ongkir"): sold with no stock, so `onHand` means nothing. */
+  readonly service: boolean;
 }
 
 export interface MovementRow {
@@ -102,6 +104,8 @@ export interface CategoryRow {
   readonly id: string;
   readonly name: string;
   readonly isPart: boolean;
+  /** Jasa: its items are sold with no stock. Fixed once the category is made. */
+  readonly service: boolean;
   readonly fields: readonly CategoryField[];
   readonly nameFormat: string;
   readonly archived: boolean;
@@ -207,6 +211,14 @@ function stockByPart(qctx: Qctx, place: StockPlace, partIds?: readonly string[])
 }
 
 /** Parts with this store's stock and its Rusak; `partIds` narrows the sums to those parts. */
+/** 1 when item `p` is in a Jasa category, else 0. */
+function serviceOf(qctx: Qctx) {
+  return sql<number>`coalesce((${qctx.db
+    .selectFrom('inventoryCategories as sc')
+    .select('sc.service')
+    .where('sc.id', '=', sql.ref<string>('p.categoryId'))}), 0)`;
+}
+
 function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
   let query = qctx.db
     .selectFrom('inventoryItems as p')
@@ -222,6 +234,7 @@ function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
       'p.productId',
       's.onHand',
       'r.onHand as rusak',
+      serviceOf(qctx).as('service'),
     ])
     .where('p.tenantId', '=', qctx.tenantId);
 
@@ -242,6 +255,7 @@ function toPart(row: RawPart): ItemRow {
     productId: row.productId,
     onHand: Number(row.onHand ?? 0),
     rusak: Number(row.rusak ?? 0),
+    service: Number(row.service) === 1,
   };
 }
 
@@ -330,6 +344,7 @@ function toCategory(row: InventoryDatabase['inventoryCategories']): CategoryRow 
     id: row.id,
     name: row.name,
     isPart: Number(row.isPart) === 1,
+    service: Number(row.service) === 1,
     fields: parseFields(row.fields),
     nameFormat: row.nameFormat,
     archived: Number(row.archived) === 1,
@@ -374,6 +389,8 @@ const itemsNarrowing = z
     values: z.record(z.string().min(1).max(40), zFacetValues).default({}),
     /** Only spareparts: items in a sparepart category, or in none (the take step). */
     partsOnly: z.boolean().default(false),
+    /** Only items that keep stock, leaving Jasa out (Kiriman, Belanja, labels). */
+    stockOnly: z.boolean().default(false),
     /** The start of the last `MINIMUM_USE_DAYS`, which the suggested minimums count use from. */
     usedSince: z.number().int().nonnegative().nullable().default(null),
   })
@@ -497,6 +514,15 @@ function filtered(
   if (input.categoryId === NO_CATEGORY) query = query.where('p.categoryId', 'is', null);
   else if (input.categoryId !== null) query = query.where('p.categoryId', '=', input.categoryId);
   if (input.partsOnly) query = onlyParts(query);
+  // Jasa never runs low, out or below zero: it keeps no stock.
+  if (
+    input.stockOnly ||
+    input.filter === 'low' ||
+    input.filter === 'outOfStock' ||
+    input.filter === 'belowZero'
+  ) {
+    query = query.where(serviceOf(qctx), '=', 0);
+  }
   for (const tag of input.tags) query = withFacet(query, qctx, TAG_FACET, [tag]);
   for (const [fieldId, values] of Object.entries(input.values)) {
     query = withFacet(query, qctx, fieldId, values);

@@ -35,6 +35,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
+import type { StockAsk } from '../elsewhere-view.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
@@ -43,6 +44,7 @@ import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { MinimumSheet } from './MinimumSheet.js';
 import { PartCost } from './PartCost.js';
+import { StockElsewhereSection } from './StockElsewhere.js';
 import { ProductOptions } from './ProductOptions.js';
 import { lowLabel, minimumLines, runsLow, useItemMinimum } from '../minimum.js';
 import { SALES_PERMISSION } from '../../sales/constants.js';
@@ -70,6 +72,8 @@ export interface PartDetailProps {
   readonly onAddOption?: ((part: ItemDetailRow) => void) | undefined;
   /** Opens the servisan or sale a movement was for; other movements stay plain. */
   readonly openRecord?: RecordOpener | undefined;
+  /** Opens Minta barang asking another store for this part; absent where it cannot open. */
+  readonly onAskStock?: ((ask: StockAsk) => void) | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -90,6 +94,7 @@ export function PartDetail({
   onOpenPart,
   onAddOption,
   openRecord,
+  onAskStock,
   notice,
   onClearNotice,
   hideBack = false,
@@ -159,7 +164,7 @@ export function PartDetail({
         ) : undefined
       }
       bottomAction={
-        canCount && part !== undefined && !part.archived ? (
+        canCount && part !== undefined && !part.archived && !part.service ? (
           <Button
             label={ti('inventory.action.count')}
             onPress={() => onCount(part)}
@@ -236,61 +241,82 @@ export function PartDetail({
           testID={`${testID}.columns`}
           start={
             <>
-              <Card testID={`${testID}.summary`}>
-                <Text style={styles.stockLabel}>{ti('inventory.detail.stockHere')}</Text>
-                <InlineAction action={rusakAction(row, 'toRusak')}>
-                  <Text
-                    style={[styles.stock, below ? styles.below : null]}
-                    testID={`${testID}.stock`}
-                  >
-                    {stockText(row.onHand)}
+              {row.service ? (
+                // Jasa keeps no stock: nothing to count, set aside or run low.
+                <Card testID={`${testID}.summary`}>
+                  <Text style={styles.serviceTitle} testID={`${testID}.service`}>
+                    {ti('inventory.category.service')}
                   </Text>
-                </InlineAction>
-                {row.rusak !== 0 ? (
-                  <InlineAction action={rusakAction(row, 'fromRusak')}>
-                    <Text style={styles.rusak} testID={`${testID}.rusak`}>
-                      {ti('inventory.detail.rusak', { count: row.rusak })}
+                  <Text style={styles.stockLabel}>{ti('inventory.detail.serviceNoStock')}</Text>
+                </Card>
+              ) : (
+                <Card testID={`${testID}.summary`}>
+                  <Text style={styles.stockLabel}>{ti('inventory.detail.stockHere')}</Text>
+                  <InlineAction action={rusakAction(row, 'toRusak')}>
+                    <Text
+                      style={[styles.stock, below ? styles.below : null]}
+                      testID={`${testID}.stock`}
+                    >
+                      {stockText(row.onHand)}
                     </Text>
                   </InlineAction>
-                ) : null}
-                {minimum === null ? null : (
-                  <InlineAction
-                    action={
-                      canManage && !row.archived ? (
-                        <TextButton
-                          label={ti('inventory.minimum.edit')}
-                          onPress={() => setEditingMinimum(true)}
-                          disabled={runner.busy}
-                          testID={`${testID}.minimum.edit`}
+                  {row.rusak !== 0 ? (
+                    <InlineAction action={rusakAction(row, 'fromRusak')}>
+                      <Text style={styles.rusak} testID={`${testID}.rusak`}>
+                        {ti('inventory.detail.rusak', { count: row.rusak })}
+                      </Text>
+                    </InlineAction>
+                  ) : null}
+                  {minimum === null ? null : (
+                    <InlineAction
+                      action={
+                        canManage && !row.archived ? (
+                          <TextButton
+                            label={ti('inventory.minimum.edit')}
+                            onPress={() => setEditingMinimum(true)}
+                            disabled={runner.busy}
+                            testID={`${testID}.minimum.edit`}
+                          />
+                        ) : null
+                      }
+                    >
+                      <View testID={`${testID}.minimum`}>
+                        <Text style={styles.minimum}>{minimumLines(minimum).value}</Text>
+                        <Text style={styles.minimumSource}>{minimumLines(minimum).source}</Text>
+                      </View>
+                    </InlineAction>
+                  )}
+                  {below || low || row.archived ? (
+                    <View style={styles.chips}>
+                      {below ? (
+                        <Chip
+                          label={ti('inventory.list.belowZero')}
+                          icon="warning"
+                          tone="warning"
                         />
-                      ) : null
-                    }
-                  >
-                    <View testID={`${testID}.minimum`}>
-                      <Text style={styles.minimum}>{minimumLines(minimum).value}</Text>
-                      <Text style={styles.minimumSource}>{minimumLines(minimum).source}</Text>
+                      ) : low ? (
+                        <Chip
+                          label={lowLabel(row, minimum) ?? ''}
+                          icon="warning"
+                          tone="warning"
+                          testID={`${testID}.low`}
+                        />
+                      ) : null}
+                      {row.archived ? (
+                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
+                      ) : null}
                     </View>
-                  </InlineAction>
-                )}
-                {below || low || row.archived ? (
-                  <View style={styles.chips}>
-                    {below ? (
-                      <Chip label={ti('inventory.list.belowZero')} icon="warning" tone="warning" />
-                    ) : low ? (
-                      <Chip
-                        label={lowLabel(row, minimum) ?? ''}
-                        icon="warning"
-                        tone="warning"
-                        testID={`${testID}.low`}
-                      />
-                    ) : null}
-                    {row.archived ? (
-                      <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
-                    ) : null}
-                  </View>
-                ) : null}
-              </Card>
+                  ) : null}
+                </Card>
+              )}
 
+              {row.archived ? null : (
+                <StockElsewhereSection
+                  part={row}
+                  onAsk={onAskStock}
+                  testID={`${testID}.elsewhere`}
+                />
+              )}
               {onOpenPart === undefined || onAddOption === undefined ? null : (
                 <ProductOptions
                   part={row}
@@ -310,7 +336,7 @@ export function PartDetail({
                   testID={testID}
                 />
               ) : null}
-              {seesCosts ? (
+              {seesCosts && !row.service ? (
                 <PartCost
                   itemId={row.id}
                   onBack={onBack}
@@ -354,26 +380,28 @@ export function PartDetail({
             </>
           }
           end={
-            <Section title={ti('inventory.detail.history')} testID={`${testID}.history`}>
-              {row.movements.length === 0 ? (
-                <Text style={styles.muted}>{ti('inventory.detail.noHistory')}</Text>
-              ) : (
-                <Timeline
-                  entries={row.movements.map((movement) => ({
-                    key: movement.id,
-                    title: movementLine(movement),
-                    meta: joinFactsWhole(
-                      [formatDateTime(movement.at), movement.userName].filter(
-                        (part) => part !== null,
+            row.service ? null : (
+              <Section title={ti('inventory.detail.history')} testID={`${testID}.history`}>
+                {row.movements.length === 0 ? (
+                  <Text style={styles.muted}>{ti('inventory.detail.noHistory')}</Text>
+                ) : (
+                  <Timeline
+                    entries={row.movements.map((movement) => ({
+                      key: movement.id,
+                      title: movementLine(movement),
+                      meta: joinFactsWhole(
+                        [formatDateTime(movement.at), movement.userName].filter(
+                          (part) => part !== null,
+                        ),
                       ),
-                    ),
-                    ...(movement.note === null ? {} : { detail: movement.note }),
-                    onPress: recordPress(movementRecord(movement), movement.at, openRecord),
-                  }))}
-                  testID={`${testID}.timeline`}
-                />
-              )}
-            </Section>
+                      ...(movement.note === null ? {} : { detail: movement.note }),
+                      onPress: recordPress(movementRecord(movement), movement.at, openRecord),
+                    }))}
+                    testID={`${testID}.timeline`}
+                  />
+                )}
+              </Section>
+            )
           }
         />
 
@@ -404,6 +432,7 @@ export function PartDetail({
 
 const styles = StyleSheet.create({
   stockLabel: { ...type.caption, color: color.textMuted },
+  serviceTitle: { ...type.heading, color: color.text },
   stock: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
   below: { color: color.danger },
   rusak: { ...type.bodySm, color: color.textMuted, ...numeric, marginTop: space.xs },

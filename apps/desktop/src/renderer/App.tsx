@@ -857,6 +857,20 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   const [person, setPerson] = useState<DemoPerson>(DEMO_PEOPLE[0]!);
   // One intake for the whole PC, as the core keeps it: whoever is here may carry on with it.
   const [draft, setDraft] = useState<IntakeDraft | null>(null);
+  // The carts at Jual, kept for the PC as the core keeps them, so leaving Jual keeps them too.
+  const [salesDraft, setSalesDraft] = useState<unknown>(null);
+  const salesKept = useRef<unknown>(null);
+  const salesKeeping = useMemo<SaleDraftKeeping>(
+    () => ({
+      restored: parseSalesDraft(salesDraft),
+      onChange: (next) => {
+        if (JSON.stringify(salesKept.current) === JSON.stringify(next)) return;
+        salesKept.current = next;
+        setSalesDraft(next);
+      },
+    }),
+    [salesDraft],
+  );
   const approval = useMemo(() => demoApprovalPinFor(person), [person]);
   const decision = useDecisionPrompt({
     person: { userId: person.userId, name: person.name },
@@ -894,7 +908,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
       visiting: visit?.store ?? null,
       others: () => Promise.resolve(DEMO_OTHER_STORES),
       visit: (store) => {
-        setVisit({ store, runtime: demoRuntimeFor(person, capture) });
+        setVisit({ store, runtime: demoRuntimeFor(person, capture, true) });
         return Promise.resolve('opened');
       },
       leave: () => {
@@ -950,6 +964,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         }))}
         restoredDraft={draft}
         onDraftChange={setDraft}
+        salesKeeping={salesKeeping}
         settings={settings}
         assistant={
           person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF

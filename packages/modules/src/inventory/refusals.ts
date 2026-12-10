@@ -10,6 +10,10 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'optionTaken',
   'itemNotFound',
   'itemArchived',
+  // Jasa (rules.ts requireStocked, requireSoundService): sold with no stock, fixed once made.
+  'serviceNoStock',
+  'serviceKindFixed',
+  'servicePart',
   // The shop's barcode (barcode-assign.ts): only the one worked out from the part's id, on a part with none.
   'barcodeNotShops',
   'hasBarcode',

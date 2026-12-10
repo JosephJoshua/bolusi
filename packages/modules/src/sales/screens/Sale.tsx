@@ -28,7 +28,7 @@ import {
   type,
   ValueText,
 } from '@bolusi/ui';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
@@ -36,7 +36,15 @@ import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { QrisStep } from '../../money/screens/QrisStep.js';
-import { useSettledValue, type PlaceStep, type ReceiptPrinter } from '../../screen-kit/index.js';
+import {
+  useSettledValue,
+  type DiscardGuard,
+  type PlaceStep,
+  type ReceiptPrinter,
+} from '../../screen-kit/index.js';
+import { PartForm } from '../../inventory/screens/PartForm.js';
+import { useNewItem } from '../new-item.js';
+import { PriceStep } from './ItemPrices.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptActions } from './ReceiptActions.js';
 import { BonSection } from './BonSection.js';
@@ -51,6 +59,7 @@ import {
 import { MAX_SALE_LINES } from '../constants.js';
 import { useOrderFill } from '../order-fill.js';
 import { OrderFillStep } from './OrderFill.js';
+import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import { heldLines, heldWhen } from '../held.js';
 import {
@@ -79,7 +88,15 @@ export interface SaleSurfaceProps {
   readonly testID?: string | undefined;
 }
 
-type SaleStep = 'list' | 'customer' | 'checkout' | 'held' | 'order';
+type SaleStep =
+  | 'list'
+  | 'customer'
+  | 'checkout'
+  | 'held'
+  | 'order'
+  /** An item not in Barang yet, added by whoever may: its form, then its price. */
+  | 'newItem'
+  | 'newPrice';
 
 export function SaleSurface({
   chrome,
@@ -92,7 +109,17 @@ export function SaleSurface({
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping, now);
   const fill = useOrderFill(sale);
+  const newItem = useNewItem(sale);
   const [view, setView] = useState<SaleStep>('list');
+  // The name searched for, then the item saved from it, while it is added.
+  const [adding, setAdding] = useState<{ name: string; itemId: string | null }>({
+    name: '',
+    itemId: null,
+  });
+  const guardRef = useRef<DiscardGuard | null>(null);
+  const registerGuard = (guard: DiscardGuard | null): void => {
+    guardRef.current = guard;
+  };
   // The customer pick goes back where it was opened: the list or the checkout.
   const [pickFrom, setPickFrom] = useState<SaleStep>('list');
   const shown: SaleStep = sale.done !== null ? 'checkout' : view;
@@ -105,12 +132,58 @@ export function SaleSurface({
     }
     const qr = sale.payment.qris;
     onRegisterStep?.({
-      back: () =>
-        sale.done !== null ? sale.startNew() : qr.open !== null ? qr.close() : setView('list'),
+      back: () => {
+        if (sale.done !== null) sale.startNew();
+        else if (qr.open !== null) qr.close();
+        else if (guardRef.current !== null) guardRef.current(() => setView('list'));
+        else setView('list');
+      },
       listBeside: false,
     });
   }, [shown, onRegisterStep, sale.done, sale.startNew, sale.payment.qris]);
 
+  if (shown === 'newItem') {
+    return (
+      <PartForm
+        chrome={chrome}
+        name={adding.name}
+        onDone={(itemId, name) => {
+          guardRef.current = null;
+          if (newItem.priceList === null) {
+            newItem.addToCart(itemId, name);
+            toList();
+            return;
+          }
+          setAdding({ name, itemId });
+          setView('newPrice');
+        }}
+        onCancel={toList}
+        onRegisterDiscardGuard={registerGuard}
+        testID={`${testID}.newItem`}
+      />
+    );
+  }
+  if (shown === 'newPrice' && adding.itemId !== null && newItem.priceList !== null) {
+    const itemId = adding.itemId;
+    // Saved or left without a price, the item is in Barang now and goes into the cart.
+    const done = (): void => {
+      guardRef.current = null;
+      newItem.addToCart(itemId, adding.name);
+      toList();
+    };
+    return (
+      <PriceStep
+        chrome={chrome}
+        itemId={itemId}
+        itemName={adding.name}
+        list={newItem.priceList}
+        cost={null}
+        onDone={done}
+        onCancel={done}
+        onRegisterDiscardGuard={registerGuard}
+      />
+    );
+  }
   if (shown === 'order') {
     return <OrderFillStep chrome={chrome} fill={fill} onDone={toList} testID={`${testID}.order`} />;
   }
@@ -183,6 +256,14 @@ export function SaleSurface({
       }}
       onOpenHeld={() => setView('held')}
       onOpenOrder={fill.available ? () => setView('order') : null}
+      onAddNew={
+        newItem.available
+          ? (name) => {
+              setAdding({ name, itemId: null });
+              setView('newItem');
+            }
+          : null
+      }
       onPay={() => setView('checkout')}
       testID={testID}
     />
@@ -196,6 +277,7 @@ function SaleList({
   onPickCustomer,
   onOpenHeld,
   onOpenOrder,
+  onAddNew,
   onPay,
   testID,
 }: {
@@ -206,6 +288,8 @@ function SaleList({
   readonly onOpenHeld: () => void;
   /** "Isi dari pesan"; null where this person or device cannot read an order. */
   readonly onOpenOrder: (() => void) | null;
+  /** Adds what was searched for to Barang, then to the cart; null for who may not add items. */
+  readonly onAddNew: ((name: string) => void) | null;
   readonly onPay: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -246,6 +330,19 @@ function SaleList({
         };
       case 'ready':
         if (query.data.length === 0) {
+          // Not in Barang: whoever may add items is offered to add it, right here.
+          if (searchText !== '' && onAddNew !== null && !sale.full) {
+            return {
+              kind: 'empty',
+              empty: {
+                title: tsales('sales.sell.notInBarang', { name: searchText }),
+                createLabel: ti('inventory.pick.addNew', { name: searchText }),
+                onCreate: () => onAddNew(searchText),
+                ctaVariant: 'secondary',
+                testID: `${testID}.addNew`,
+              },
+            };
+          }
           return {
             kind: 'empty',
             empty: {
@@ -255,7 +352,7 @@ function SaleList({
         }
         return { kind: 'ready', items: query.data };
     }
-  }, [check.query, searchText, place.onOpenSyncStatus]);
+  }, [check.query, searchText, place.onOpenSyncStatus, onAddNew, sale.full, testID]);
 
   return (
     <AppShell
@@ -301,6 +398,21 @@ function SaleList({
           narrowed={false}
           testID={testID}
         />
+        {onAddNew === null ||
+        typed === '' ||
+        sale.full ||
+        check.query.status !== 'ready' ||
+        check.query.data.length === 0 ? null : (
+          <View style={styles.addNew}>
+            <TextButton
+              label={ti('inventory.pick.addNew', { name: typed })}
+              icon="add"
+              onPress={() => onAddNew(typed)}
+              edge="start"
+              testID={`${testID}.addNew`}
+            />
+          </View>
+        )}
         {sale.full ? (
           <Text style={styles.warning} testID={`${testID}.full`}>
             {tsales('sales.sell.full', { max: MAX_SALE_LINES })}
@@ -449,14 +561,16 @@ const ProductRow = memo(function ProductRow({
             <Text
               style={[
                 styles.stock,
-                product.onHand < 0
-                  ? styles.stockBelow
-                  : product.onHand === 0
-                    ? styles.stockOut
-                    : null,
+                product.onHand === null
+                  ? styles.stockOut
+                  : product.onHand < 0
+                    ? styles.stockBelow
+                    : product.onHand === 0
+                      ? styles.stockOut
+                      : null,
               ]}
             >
-              {tsales('sales.sell.stock', { stock: stockText(product.onHand) })}
+              {pickStock(product.onHand)}
             </Text>
           ) : null}
         </View>
@@ -803,7 +917,9 @@ function CheckoutStep({
                   </ValueText>
                   {line.unitPrice === null ? null : (
                     <Text style={[styles.details, styles.each]}>
-                      {tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                      {line.onHand === null
+                        ? formatMoney(line.unitPrice)
+                        : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
                     </Text>
                   )}
                 </View>
@@ -836,7 +952,7 @@ function CheckoutStep({
                   {tsales('sales.checkout.noPrice', { category: sale.categoryName })}
                 </Text>
               ) : null}
-              {line.qty > Math.max(line.onHand, 0) ? (
+              {line.onHand !== null && overStock(line) ? (
                 <Text style={styles.warning} testID={`${testID}.line.${line.itemId}.overStock`}>
                   {tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })}
                 </Text>
@@ -959,6 +1075,7 @@ function DoneStep({
 const styles = StyleSheet.create({
   tools: { marginBottom: space.sm, gap: space.sm },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },
+  addNew: { alignItems: 'flex-start' },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   customer: {
     flexDirection: 'row',

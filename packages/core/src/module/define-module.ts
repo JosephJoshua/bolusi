@@ -314,6 +314,11 @@ export interface ModuleManifest<DB> {
    * store-scoped op of this module written in any other kind of store; every kind when absent.
    */
   readonly places?: readonly StoreKind[];
+  /**
+   * Permissions a store visit still offers though their own ops are the store's (the decisions an
+   * approval makes on another's behalf): a visiting owner answers those requests in place.
+   */
+  readonly decides?: readonly string[];
 }
 
 /**

@@ -65,7 +65,7 @@ export interface OrderFill {
 const ofRow = (row: ItemRow): FoundItem => ({
   itemId: row.id,
   name: row.name,
-  onHand: row.onHand,
+  onHand: row.service ? null : row.onHand,
   productId: row.productId,
 });
 
@@ -265,10 +265,10 @@ export function useOrderItemSearch(): (typed: string) => Promise<readonly CartPi
         'listItems',
         listInput(NO_FILTER, typed, { offset: 0, limit: ORDER_SEARCH_LIMIT }, now),
       );
-      return (page.rows as readonly ItemRow[]).map(({ id, name, onHand }) => ({
+      return (page.rows as readonly ItemRow[]).map(({ id, name, onHand, service }) => ({
         itemId: id,
         name,
-        onHand,
+        onHand: service ? null : onHand,
       }));
     },
     [inventory],

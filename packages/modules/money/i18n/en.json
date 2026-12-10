@@ -185,6 +185,7 @@
     "check": "Check count",
     "recount": "Count again",
     "recountHint": "It is off. Count once more if unsure, or save.",
+    "cartsLeft": "{count} carts are still open at Jual on this device. Finish or delete them before closing the drawer.",
     "save": "Save count",
     "hint": "Count the drawer, then enter the amount.",
     "reason": "Reason",

@@ -7,9 +7,9 @@ import { Image, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
-import { stockText } from '../../inventory/labels.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import { MAX_SALE_QTY } from '../constants.js';
+import { pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
@@ -196,7 +196,7 @@ function OrderLine({
           <span className="text-small text-text-muted">
             {line.pick === null
               ? orderSaidText(line)
-              : `${orderSaidText(line)} · ${tsales('sales.sell.stock', { stock: stockText(line.pick.onHand) })}`}
+              : `${orderSaidText(line)} · ${pickStock(line.pick.onHand)}`}
           </span>
           {learned ? (
             <span className="text-small text-success" data-testid={`${testId}.learned`}>
@@ -282,7 +282,7 @@ function LinePicker({
             >
               <span className="min-w-0 flex-1 text-body text-text">{pick.name}</span>
               <span className="shrink-0 text-small tabular-nums text-text-muted">
-                {tsales('sales.sell.stock', { stock: stockText(pick.onHand) })}
+                {pickStock(pick.onHand)}
               </span>
             </button>
           </li>

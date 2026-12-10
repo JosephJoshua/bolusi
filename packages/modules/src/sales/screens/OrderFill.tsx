@@ -23,9 +23,9 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
-import { stockText } from '../../inventory/labels.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
@@ -208,9 +208,7 @@ function OrderLineRow({
             {orderSaidText(line)}
           </ValueText>
           {line.pick === null ? null : (
-            <Text style={styles.details}>
-              {tsales('sales.sell.stock', { stock: stockText(line.pick.onHand) })}
-            </Text>
+            <Text style={styles.details}>{pickStock(line.pick.onHand)}</Text>
           )}
           {learned ? (
             <Text style={styles.learned} testID={`${testID}.learned`}>
@@ -302,7 +300,7 @@ function PickItemStep({
           <ListRow
             key={pick.itemId}
             primaryText={pick.name}
-            secondaryText={tsales('sales.sell.stock', { stock: stockText(pick.onHand) })}
+            secondaryText={pickStock(pick.onHand)}
             selected={line.pick?.itemId === pick.itemId}
             onPress={() => onPick(pick)}
             testID={`${testID}.item.${pick.itemId}`}

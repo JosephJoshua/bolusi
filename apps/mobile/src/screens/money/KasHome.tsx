@@ -71,6 +71,8 @@ type KasView =
 export interface KasHomeProps {
   readonly runtime: MoneyRuntime;
   readonly now: () => number;
+  /** Carts still at Jual on this phone, named at Tutup kas. */
+  readonly cartsLeft?: number | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
@@ -98,6 +100,7 @@ type Section = 'kas' | 'pay' | 'attendance';
 export function KasHome({
   runtime,
   now,
+  cartsLeft = 0,
   syncChip,
   avatar,
   onRegisterSurfaceNav,
@@ -290,6 +293,7 @@ export function KasHome({
           <CountCashStep
             chrome={stepChrome}
             now={now}
+            cartsLeft={cartsLeft}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}

@@ -60,7 +60,14 @@ export function PickPartStep({
   const searchText = typed === '' ? '' : settled;
   const query = useInventoryQuery(
     async (rt) =>
-      (await rt.query('listItems', { text: searchText, filter: 'active', limit: PICK_LIMIT })).rows,
+      (
+        await rt.query('listItems', {
+          text: searchText,
+          filter: 'active',
+          stockOnly: true,
+          limit: PICK_LIMIT,
+        })
+      ).rows,
     `pick:${searchText}:${String(reloadNonce)}`,
   );
 

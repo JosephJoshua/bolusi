@@ -409,7 +409,9 @@ const PartListRow = memo(
       row.name,
       details,
       asked ?? '',
-      ti('inventory.list.stockCount', { count: stockText(row.onHand) }),
+      row.service
+        ? ti('inventory.category.service')
+        : ti('inventory.list.stockCount', { count: stockText(row.onHand) }),
       below ? ti('inventory.list.belowZero') : '',
       row.archived ? ti('inventory.list.archived') : '',
     ]
@@ -454,12 +456,24 @@ const PartListRow = memo(
             </Text>
           )}
         </View>
-        <View style={styles.stock}>
-          <Text style={[styles.count, below ? styles.countBelow : null]} testID={`${testID}.stock`}>
-            {stockText(row.onHand)}
-          </Text>
-          <Text style={styles.stockLabel}>{ti('inventory.list.stock')}</Text>
-        </View>
+        {row.service ? (
+          // Jasa keeps no stock to show.
+          <View style={styles.stock}>
+            <Text style={styles.stockLabel} testID={`${testID}.stock`}>
+              {ti('inventory.category.service')}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.stock}>
+            <Text
+              style={[styles.count, below ? styles.countBelow : null]}
+              testID={`${testID}.stock`}
+            >
+              {stockText(row.onHand)}
+            </Text>
+            <Text style={styles.stockLabel}>{ti('inventory.list.stock')}</Text>
+          </View>
+        )}
       </Pressable>
     );
   },

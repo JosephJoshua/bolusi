@@ -89,13 +89,15 @@ export function ReturnSaleDialog({
                 />
               </div>
               <div className="w-32 shrink-0 pt-[34px]">
-                <Switch
-                  label={tsales('sales.return.damaged')}
-                  checked={line.damaged}
-                  onChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
-                  disabled={line.qty === 0 || waiting}
-                  testId={`${testId}.line.${line.itemId}.damaged`}
-                />
+                {line.service ? null : (
+                  <Switch
+                    label={tsales('sales.return.damaged')}
+                    checked={line.damaged}
+                    onChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
+                    disabled={line.qty === 0 || waiting}
+                    testId={`${testId}.line.${line.itemId}.damaged`}
+                  />
+                )}
               </div>
             </li>
           ))}

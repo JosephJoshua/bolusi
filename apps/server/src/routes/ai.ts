@@ -7,6 +7,7 @@
 // at the store, spends the business's AI budget, and is kept, so the same photo read again costs
 // nothing.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -38,6 +39,7 @@ import {
   MonthCloseReq,
   TaxSettingsReq,
   ReportReq,
+  StockElsewhereReq,
   type OverviewRes,
   type MeasureRes,
   ReadOrderReq,
@@ -111,6 +113,7 @@ import { appendAudit } from '../identity/audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zJson, zQuery } from '../middleware/validator-hook.js';
+import { stockElsewhere } from '../stock/elsewhere.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -553,6 +556,16 @@ export function createAiRouter(deps: ServerDeps) {
                 storeDay(now),
               ),
             );
+          }),
+        ),
+      )
+      // Stok di toko lain (stock/elsewhere.ts): whoever reads Barang at a store sees how many of a
+      // part every store holds, so they know whom to ask; pieces only, never a cost.
+      .post('/stock/elsewhere', zJson(StockElsewhereReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            await scopeOf(c, db, INVENTORY_PERMISSION.read);
+            return c.json(await stockElsewhere(db, c.req.valid('json').itemIds));
           }),
         ),
       )

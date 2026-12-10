@@ -265,6 +265,7 @@ export const MONEY_KEYS = [
   'money.count.note',
   'money.count.save',
   'money.count.recountHint',
+  'money.count.cartsLeft',
   'money.count.recount',
   'money.count.check',
   'money.count.hint',

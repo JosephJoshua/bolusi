@@ -112,6 +112,8 @@ export const SALES_KEYS = [
   'sales.sell.toPay',
   'sales.sell.full',
   'sales.sell.noPriceShort',
+  'sales.sell.notInBarang',
+  'sales.sell.newItemAdded',
   'sales.checkout.title',
   'sales.checkout.items',
   'sales.checkout.addMore',
@@ -234,6 +236,7 @@ export const SALES_KEYS = [
   'sales.opType.warrantySet',
   'sales.opType.warrantyClaimed',
   'sales.opType.orderWordLearned',
+  'sales.opType.serviceTakenBack',
   'sales.order.open',
   'sales.order.title',
   'sales.order.message',
@@ -395,6 +398,7 @@ export const SALES_KEYS = [
   'sales.discard.saleKeep',
   'sales.checkout.clear',
   'sales.sell.stock',
+  'sales.sell.service',
   'sales.sell.addShort',
   'sales.sell.price',
   'sales.checkout.qtyOf',
@@ -472,6 +476,7 @@ export const SALES_KEYS = [
   'sales.categories.bonDaysUnit',
   'sales.categories.bonDays',
   'sales.bon.overdue',
+  'sales.bon.overdueAllowed',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

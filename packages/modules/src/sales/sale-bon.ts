@@ -45,6 +45,8 @@ export function bonState(
   hasPhone: boolean,
   /** The total less what a QR already took; null while prices load. */
   due: number | null,
+  /** An owner or Manajer may still give bon past its due date, warned (Perlu dicek lists it). */
+  overdueAllowed = false,
 ): BonState {
   const room =
     terms === null || !hasPhone || terms.bonLimit <= 0
@@ -53,7 +55,9 @@ export function bonState(
   const amount = draft.amount ?? Math.min(due ?? 0, room ?? 0);
   const none = { applied: 0, room, amount };
   if (room === null) return { status: 'unavailable', ...none };
-  if (terms !== null && terms.bonOverdue > 0) return { status: 'overdue', ...none };
+  if (terms !== null && terms.bonOverdue > 0 && !overdueAllowed) {
+    return { status: 'overdue', ...none };
+  }
   if (!draft.on) return { status: 'off', ...none };
   if (amount <= 0) return { status: 'empty', ...none };
   if (due !== null && amount > due) return { status: 'tooLarge', ...none };

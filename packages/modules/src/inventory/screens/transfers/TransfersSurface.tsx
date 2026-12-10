@@ -73,6 +73,8 @@ export interface TransfersSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** Another place asks for one Kiriman (an item's stock history). */
   readonly showTransfer?: PlaceOpen<string> | null | undefined;
+  /** A part's page asks another store for it: Minta barang opens filled with that store and part. */
+  readonly askStock?: PlaceOpen<SendDraft> | null | undefined;
 }
 
 /** The transfer or request a view is about, which its toasts stay with. */
@@ -94,6 +96,7 @@ export function TransfersSurface({
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   showTransfer,
+  askStock,
 }: TransfersSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   // Asked for one Kiriman: a form being filled in stays open, as nothing typed is thrown away unasked.
@@ -108,6 +111,13 @@ export function TransfersSurface({
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
   const [askDraft, setAskDraft] = useState<SendDraft>(EMPTY_SEND);
+  // Asked from a part's page: a form being filled in stays, as nothing typed is thrown away unasked.
+  usePlaceOpen(askStock, (ask) => {
+    if (view.kind === 'list' || view.kind === 'transfer' || view.kind === 'request') {
+      setAskDraft(ask);
+      setView({ kind: 'ask' });
+    }
+  });
   const stores = useStores();
   const shippingAccess = useShippingPriceAccess();
   const guardRef = useRef<DiscardGuard | null>(null);

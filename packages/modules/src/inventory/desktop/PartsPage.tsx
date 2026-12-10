@@ -697,20 +697,29 @@ function partColumns(
       accessorFn: (row) => row.onHand,
       header: ti('inventory.desk.col.stock'),
       meta: { track: '96px', align: 'end' },
-      cell: ({ row: { original: row } }) => (
-        <span
-          className={
-            row.onHand < 0
-              ? 'tabular text-body font-semibold text-danger'
-              : row.onHand === 0
-                ? 'tabular text-body text-text-muted'
-                : 'tabular text-body text-text'
-          }
-          data-testid={`inventory.desk.table.stock.${row.id}`}
-        >
-          {stockText(row.onHand)}
-        </span>
-      ),
+      cell: ({ row: { original: row } }) =>
+        row.service ? (
+          // Jasa keeps no stock to show.
+          <span
+            className="text-body text-text-muted"
+            data-testid={`inventory.desk.table.stock.${row.id}`}
+          >
+            {ti('inventory.category.service')}
+          </span>
+        ) : (
+          <span
+            className={
+              row.onHand < 0
+                ? 'tabular text-body font-semibold text-danger'
+                : row.onHand === 0
+                  ? 'tabular text-body text-text-muted'
+                  : 'tabular text-body text-text'
+            }
+            data-testid={`inventory.desk.table.stock.${row.id}`}
+          >
+            {stockText(row.onHand)}
+          </span>
+        ),
     },
   ];
 }
