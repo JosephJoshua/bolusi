@@ -37,7 +37,8 @@
     "stockRequestDeclined": "Request declined",
     "stockRequestWithdrawn": "Request withdrawn",
     "itemSold": "Item sold",
-    "itemSaleReversed": "Sale cancelled, item back",
+    "itemSaleReversed": "Goods back from a sale",
+    "itemWarrantySwapped": "Warranty swap",
     "barcodeAssigned": "Shop barcode given"
   },
   "refusal": {
@@ -225,7 +226,8 @@
     "rusakChange": "{change} Rusak",
     "receiptVoided": "Receipt on {source} voided",
     "sold": "Sold, {sale}",
-    "unsold": "Back from sale {sale}"
+    "unsold": "Back from sale {sale}",
+    "warrantySwap": "Warranty swap {sale}"
   },
   "stepper": {
     "decrease": "Fewer",

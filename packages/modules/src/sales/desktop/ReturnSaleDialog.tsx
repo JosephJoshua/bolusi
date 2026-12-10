@@ -38,7 +38,7 @@ export function ReturnSaleDialog({
             </span>
           </span>
           <Button
-            label={t('core.action.close')}
+            label={t('core.action.back')}
             variant="secondary"
             onClick={onClose}
             data-testid={`${testId}.close`}

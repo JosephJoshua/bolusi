@@ -27,12 +27,16 @@ import {
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
+  SALES_WARRANTY_CLAIM_ENTITY,
+  SALES_WARRANTY_ENTITY,
+  WARRANTY_SINK_KIND,
 } from './constants.js';
 import {
   pricesSetPayload,
   storePricesSetPayload,
   zBonLimit,
   zCategoryName,
+  warrantySetPayload,
   zSaleDiscount,
   type SaleDiscount,
 } from './operations.js';
@@ -559,5 +563,80 @@ export async function returnSaleHandler(
       ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
     ],
     result: { returnId, amount },
+  };
+}
+
+export const setWarrantiesInput = z
+  .object({
+    warranties: z
+      .array(z.object({ categoryId: zUuid, days: warrantySetPayload.shape.days }).strict())
+      .min(1)
+      .max(200),
+  })
+  .strict();
+export type SetWarrantiesInput = z.input<typeof setWarrantiesInput>;
+
+/** "Garansi": the categories whose days changed, one op each. */
+export function setWarrantiesHandler(
+  input: z.output<typeof setWarrantiesInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<null>> {
+  return Promise.resolve({
+    ops: input.warranties.map((one) =>
+      ctx.op({
+        type: SALES_OP.warrantySet,
+        entityType: SALES_WARRANTY_ENTITY,
+        entityId: one.categoryId,
+        payload: { days: one.days },
+      }),
+    ),
+    result: null,
+  });
+}
+
+export const claimWarrantyInput = z
+  .object({
+    saleId: zUuid,
+    itemId: zUuid,
+    qty: z.number().int().min(1).max(MAX_SALE_QTY),
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+  })
+  .strict();
+export type ClaimWarrantyInput = z.input<typeof claimWarrantyInput>;
+
+/**
+ * "Klaim garansi": faulty pieces of a sale swapped for the same item. The new pieces leave stock and
+ * the faulty ones go to Rusak, one move filed under the claim; no money moves. The rules judge the
+ * warranty days and how many pieces the customer still holds.
+ */
+export async function claimWarrantyHandler(
+  input: z.output<typeof claimWarrantyInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ claimId: string }>> {
+  requireStore(ctx, 'saleId');
+  const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
+  if (sale === undefined) throw invalid('saleId', 'not found');
+  const line = sale.lines.find((one) => one.itemId === input.itemId);
+  if (line === undefined || input.qty > line.qty - line.returned) {
+    throw invalid('qty', 'more than the customer holds');
+  }
+  const claimId = ctx.newId();
+  const sink = { kind: WARRANTY_SINK_KIND, id: claimId, label: sale.saleNumber };
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.warrantyClaimed,
+        entityType: SALES_WARRANTY_CLAIM_ENTITY,
+        entityId: claimId,
+        payload: input,
+      }),
+      ctx.op({
+        type: INVENTORY_OP.itemWarrantySwapped,
+        entityType: INVENTORY_MOVEMENT_ENTITY,
+        entityId: ctx.newId(),
+        payload: { itemId: input.itemId, qty: input.qty, sink },
+      }),
+    ],
+    result: { claimId },
   };
 }

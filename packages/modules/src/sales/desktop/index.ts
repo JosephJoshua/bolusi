@@ -2,6 +2,8 @@
 export { registerSalesCatalog, tsales } from '../i18n.js';
 export { SalesRuntimeProvider, useSalesRuntime, type SalesRuntime } from '../runtime.js';
 export { managesPriceCategories } from '../category-settings.js';
+export { managesWarranties } from '../warranty-settings.js';
+export { WarrantiesSettings, type WarrantiesSettingsProps } from './Warranties.js';
 export { PriceCategoriesSettings, type PriceCategoriesSettingsProps } from './PriceCategories.js';
 export { SALES_PERMISSION } from '../constants.js';
 export { SalePage, type SalePageProps } from './SalePage.js';

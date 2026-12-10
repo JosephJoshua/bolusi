@@ -2848,6 +2848,9 @@ export function demoRepairRuntime(
           return [...byCustomer.values()];
         },
         itemName: inventory.demoItemName,
+        categoryOf: inventory.demoCategoryOf,
+        categories: inventory.demoCategories,
+        swap: inventory.swapDemoStock,
         sellerName: () => actor.name,
         now: () => HARNESS_NOW,
         cancel: (sale) => {

@@ -20,6 +20,7 @@ import {
   stockSentApplier,
   itemSoldApplier,
   itemSaleReversedApplier,
+  itemWarrantySwappedApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
   minimumSetApplier,
@@ -63,6 +64,7 @@ import {
   stockSentRule,
   itemSoldRule,
   itemSaleReversedRule,
+  itemWarrantySwappedRule,
   stockMovedRule,
   movedFromRusakRule,
   minimumSetRule,
@@ -78,7 +80,12 @@ import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
-import { SALE_PLACES, SALE_SINK_KIND, SALES_PERMISSION } from '../sales/constants.js';
+import {
+  SALE_PLACES,
+  SALE_SINK_KIND,
+  SALES_PERMISSION,
+  WARRANTY_SINK_KIND,
+} from '../sales/constants.js';
 
 /** The receipt a reversal takes parts out of: its unit closes with that receipt's void. */
 const receiptOfReversal: OperationUnit['key'] = (op) => {
@@ -232,11 +239,15 @@ export const stockReturnedPayload = z
   .strict();
 
 /** Pieces sold at the counter, and the sale (its number) that sold them. */
+const zSaleSink = z
+  .object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel })
+  .strict();
+
 export const itemSoldPayload = z
   .object({
     itemId: zUuidV7,
     qty: zQty,
-    sink: z.object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel }).strict(),
+    sink: zSaleSink,
   })
   .strict();
 
@@ -244,11 +255,22 @@ export const itemSoldPayload = z
  * Pieces of a cancelled or returned sale back, filed under the sale: into stock, or into Rusak when
  * they came back damaged (a cancel's never are).
  */
+/** A warranty swap's pieces, filed under its claim (sales checks it). */
+export const itemWarrantySwappedPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    sink: z
+      .object({ kind: z.literal(WARRANTY_SINK_KIND), id: zUuidV7, label: zSinkLabel })
+      .strict(),
+  })
+  .strict();
+
 export const itemSaleReversedPayload = z
   .object({
     itemId: zUuidV7,
     qty: zQty,
-    sink: z.object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel }).strict(),
+    sink: zSaleSink,
     damaged: z.boolean().optional(),
   })
   .strict();
@@ -413,6 +435,18 @@ export function inventoryOperations(
       rule: itemSaleReversedRule(sinks),
       // With "Batalkan penjualan" or "Retur barang", which give the sale's money back.
       permission: MONEY_PERMISSION.refund,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+      places: SALE_PLACES,
+    },
+    [INVENTORY_OP.itemWarrantySwapped]: {
+      schemaVersion: 1,
+      payload: itemWarrantySwappedPayload,
+      reversal: 'Not reversible: the customer has the new piece. An owner moves Rusak back.',
+      apply: itemWarrantySwappedApplier,
+      rule: itemWarrantySwappedRule(sinks),
+      // No money moves; the faulty piece shows in Perlu dicek as Masuk Rusak.
+      permission: SALES_PERMISSION.sell,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
       places: SALE_PLACES,

@@ -396,6 +396,20 @@ export interface SaleLineRow {
   readonly unitPrice: number;
   /** Pieces already brought back ("Retur barang"). */
   readonly returned: number;
+  /** Its category's warranty in days as it stands now; 0 for none. */
+  readonly warrantyDays: number;
+}
+
+/** One "Klaim garansi" of a sale: faulty pieces swapped for the same item. */
+export interface SaleClaimRow {
+  readonly id: string;
+  readonly at: number;
+  /** Null when this device does not know them. */
+  readonly byName: string | null;
+  readonly reason: string;
+  readonly itemId: string;
+  readonly name: string;
+  readonly qty: number;
 }
 
 /** One "Retur barang" of a sale: what came back, why, and what came off the sale. */
@@ -445,6 +459,8 @@ export interface SaleRow {
   readonly returns: readonly SaleReturnRow[];
   /** What the returns took off its total. */
   readonly returnedAmount: number;
+  /** Its warranty swaps, oldest first. */
+  readonly claims: readonly SaleClaimRow[];
 }
 
 export const saleInput = z.object({ saleId: zUuid }).strict();
@@ -492,10 +508,38 @@ async function saleHandler(
     .where('saleId', '=', input.saleId)
     .where('tenantId', '=', qctx.tenantId)
     .execute();
+  const claims = await qctx.db
+    .selectFrom('salesWarrantyClaims')
+    .select(['id', 'itemId', 'qty', 'reason', 'claimedBy', 'claimedAt'])
+    .where('saleId', '=', input.saleId)
+    .where('tenantId', '=', qctx.tenantId)
+    .orderBy('claimedAt')
+    .orderBy('id')
+    .execute();
+  const warranties =
+    lines.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('inventoryItems')
+          .innerJoin('salesWarranties', (join) =>
+            join
+              .onRef('salesWarranties.categoryId', '=', 'inventoryItems.categoryId')
+              .onRef('salesWarranties.tenantId', '=', 'inventoryItems.tenantId'),
+          )
+          .select(['inventoryItems.id', 'salesWarranties.days'])
+          .where('inventoryItems.tenantId', '=', qctx.tenantId)
+          .where(
+            'inventoryItems.id',
+            'in',
+            lines.map((line) => line.itemId),
+          )
+          .execute();
+  const daysOf = new Map(warranties.map((row) => [row.id, Number(row.days)]));
   const names = await userNames(qctx.db, [
     sale.soldBy,
     ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
     ...returns.map((one) => one.returnedBy),
+    ...claims.map((one) => one.claimedBy),
   ]);
   const lineName = new Map(lines.map((line) => [line.itemId, line.name]));
   const returnedOf = new Map<string, number>();
@@ -534,6 +578,7 @@ async function saleHandler(
           qty: Number(line.qty),
           unitPrice: Number(line.unitPrice),
           returned: returnedOf.get(line.itemId) ?? 0,
+          warrantyDays: daysOf.get(line.itemId) ?? 0,
         })),
         returns: returns.map((one) => ({
           id: one.id,
@@ -551,6 +596,15 @@ async function saleHandler(
             })),
         })),
         returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
+        claims: claims.map((one) => ({
+          id: one.id,
+          at: Number(one.claimedAt),
+          byName: names.get(one.claimedBy) ?? null,
+          reason: one.reason,
+          itemId: one.itemId,
+          name: lineName.get(one.itemId) ?? '',
+          qty: Number(one.qty),
+        })),
       },
     ],
     nextCursor: null,
@@ -593,7 +647,16 @@ async function daySalesHandler(
 ): Promise<QueryPage<DaySaleRow>> {
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select(['id', 'saleNumber', 'soldAt', 'customerId', 'soldBy', 'total', 'pieces', 'cancelledAt'])
+    .select([
+      'id',
+      'saleNumber',
+      'soldAt',
+      'customerId',
+      'soldBy',
+      'total',
+      'pieces',
+      'cancelledAt',
+    ])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('soldAt', '>=', input.from)
@@ -721,4 +784,80 @@ export const saleCustomersQuery = {
   permission: SALES_PERMISSION.sell,
   input: saleCustomersInput,
   handler: saleCustomersHandler,
+} as const;
+
+/** One item category and its warranty ("Garansi"). */
+export interface WarrantyRow {
+  readonly categoryId: string;
+  readonly name: string;
+  /** 0 for none. */
+  readonly days: number;
+}
+
+export const warrantiesInput = z.object({}).strict();
+
+/** The business's item categories still in use, by name, each with its warranty. */
+async function warrantiesHandler(
+  _input: z.output<typeof warrantiesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<WarrantyRow>> {
+  const rows = await qctx.db
+    .selectFrom('inventoryCategories')
+    .leftJoin('salesWarranties', (join) =>
+      join
+        .onRef('salesWarranties.categoryId', '=', 'inventoryCategories.id')
+        .onRef('salesWarranties.tenantId', '=', 'inventoryCategories.tenantId'),
+    )
+    .select(['inventoryCategories.id', 'inventoryCategories.name', 'salesWarranties.days'])
+    .where('inventoryCategories.tenantId', '=', qctx.tenantId)
+    .where('inventoryCategories.archived', '=', 0)
+    .orderBy('inventoryCategories.name')
+    .execute();
+  return {
+    rows: rows.map((row) => ({
+      categoryId: row.id,
+      name: row.name,
+      days: row.days === null ? 0 : Number(row.days),
+    })),
+    nextCursor: null,
+  };
+}
+
+export const warrantiesQuery = {
+  name: 'warranties',
+  permission: SALES_PERMISSION.read,
+  input: warrantiesInput,
+  handler: warrantiesHandler,
+} as const;
+
+export const saleByNumberInput = z
+  .object({ saleNumber: z.string().trim().min(1).max(30) })
+  .strict();
+
+/**
+ * A sale of this store by its receipt number, whatever day it was: how a customer with no name on
+ * the sale is found for a warranty or a return.
+ */
+async function saleByNumberHandler(
+  input: z.output<typeof saleByNumberInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly id: string; readonly soldAt: number }>> {
+  const row = await qctx.db
+    .selectFrom('salesSales')
+    .select(['id', 'soldAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('saleNumber', '=', input.saleNumber.toUpperCase())
+    .executeTakeFirst();
+  return {
+    rows: row === undefined ? [] : [{ id: row.id, soldAt: Number(row.soldAt) }],
+    nextCursor: null,
+  };
+}
+
+export const saleByNumberQuery = {
+  name: 'saleByNumber',
+  permission: SALES_PERMISSION.read,
+  input: saleByNumberInput,
+  handler: saleByNumberHandler,
 } as const;

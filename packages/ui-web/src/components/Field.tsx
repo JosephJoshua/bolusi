@@ -143,6 +143,12 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         suffix !== undefined && 'pr-9',
         inputClassName,
       )}
+      // A word after the value ("hari") needs room for itself, past what a sign ("%") takes.
+      style={
+        suffix !== undefined && suffix.length > 2
+          ? { paddingRight: `calc(${String(suffix.length)}ch + 1.25rem)` }
+          : undefined
+      }
       {...rest}
       {...(selectOnFocus ? select : {})}
     />

@@ -27,7 +27,7 @@ import {
   useTableView,
   viewRows,
 } from '../../screen-kit/table-view.js';
-import { SALE_ROWS, saleWhoLine, useSalesDay } from '../history.js';
+import { SALE_ROWS, saleWhoLine, useSaleByNumber, useSalesDay } from '../history.js';
 import { tsales } from '../i18n.js';
 import type { DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
@@ -37,6 +37,8 @@ import { useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
 import { CancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
+import { ClaimDialog } from './ClaimDialog.js';
+import { useWarrantyClaim } from '../warranty-claim.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 
 const testId = 'sales.desk.history';
@@ -72,6 +74,7 @@ export function SalesHistoryPage({
     setView(changeView(view, {}));
     setChosen(next);
   });
+  const elsewhere = useSaleByNumber(view.text, history.all);
   const shown = useMemo(
     () => viewRows(history.all, view, SALE_ROWS, synonyms),
     [history.all, view, synonyms],
@@ -186,6 +189,24 @@ export function SalesHistoryPage({
             testId={`${testId}.search`}
           />
         </PageHeader>
+        {elsewhere === null ? null : (
+          // A receipt number from another day: opened straight from the search.
+          <div
+            className="mx-6 mb-2 flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-2"
+            data-testid={`${testId}.byNumber`}
+          >
+            <span className="min-w-0 flex-1 text-body text-text">
+              {tsales('sales.history.byNumber', { number: elsewhere.saleNumber })}
+              <span className="text-text-muted">{` · ${formatDateTime(elsewhere.soldAt)}`}</span>
+            </span>
+            <Button
+              label={tsales('sales.history.openSale')}
+              size="sm"
+              onClick={() => setSelected(elsewhere.id)}
+              data-testid={`${testId}.byNumber.open`}
+            />
+          </div>
+        )}
         {loaded?.more === true ? (
           <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
             {tsales('sales.history.more')}
@@ -303,7 +324,8 @@ function SalePane({
   const receipt = useSaleReceipt(saleId, printer);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
-  const [over, setOver] = useState<'cancel' | 'return' | null>(null);
+  const claim = useWarrantyClaim(saleId, now());
+  const [over, setOver] = useState<'cancel' | 'return' | 'claim' | null>(null);
   const sale = receipt.sale;
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
@@ -489,8 +511,40 @@ function SalePane({
               </ul>
             </section>
           )}
+          {claim.done.length === 0 ? null : (
+            <section>
+              <h3 className="pb-1 text-heading font-semibold text-text">
+                {tsales('sales.claim.section')}
+              </h3>
+              <ul className="divide-y divide-border" data-testid={`${pane}.claims`}>
+                {claim.done.map((row) => (
+                  <li key={row.id} className="flex flex-col py-2">
+                    <span className="text-body text-text">
+                      {tsales('sales.claim.line', { qty: row.qty, name: row.name })}
+                    </span>
+                    <span className="text-small text-text-muted">
+                      {row.byName === null
+                        ? tsales('sales.claim.byLineUnknown')
+                        : tsales('sales.claim.byLine', { name: row.byName })}
+                      {` · ${formatDateTime(row.at)}`}
+                      <br />
+                      {tsales('sales.claim.reasonLine', { reason: row.reason })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {/* Apart from the receipt and its money: each opens its own dialog. */}
           <div className="flex flex-wrap gap-2">
+            {claim.available ? (
+              <Button
+                label={tsales('sales.claim.action')}
+                variant="secondary"
+                onClick={() => setOver('claim')}
+                data-testid={`${pane}.claimOpen`}
+              />
+            ) : null}
             {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
               <Button
                 label={tsales('sales.return.action')}
@@ -525,6 +579,9 @@ function SalePane({
       ) : null}
       {over === 'cancel' && sale !== null && cancellable ? (
         <CancelSaleDialog cancel={cancel} onClose={() => setOver(null)} testId={`${pane}.cancel`} />
+      ) : null}
+      {over === 'claim' && sale !== null && claim.available ? (
+        <ClaimDialog claim={claim} onClose={() => setOver(null)} testId={`${pane}.claim`} />
       ) : null}
       {over === 'return' && sale !== null && giveBackGoods.status !== 'unavailable' ? (
         <ReturnSaleDialog

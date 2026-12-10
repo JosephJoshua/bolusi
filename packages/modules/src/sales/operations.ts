@@ -14,6 +14,8 @@ import {
   saleSettledApplier,
   saleCancelledApplier,
   saleReturnedApplier,
+  warrantyClaimedApplier,
+  warrantySetApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
   priceCategoriesSetApplier,
@@ -39,6 +41,9 @@ import {
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
+  SALES_WARRANTY_CLAIM_ENTITY,
+  SALES_WARRANTY_ENTITY,
+  MAX_WARRANTY_DAYS,
 } from './constants.js';
 import {
   checkoutOpenedRule,
@@ -46,6 +51,8 @@ import {
   saleSettledRule,
   saleCancelledRule,
   saleReturnedRule,
+  warrantyClaimedRule,
+  warrantySetRule,
   customerBonLimitSetRule,
   customerCategorySetRule,
   priceCategoriesSetRule,
@@ -203,6 +210,26 @@ export const saleReturnedPayload = z
   .strict();
 export type SaleReturnedPayload = z.infer<typeof saleReturnedPayload>;
 
+/** One item category's warranty, in days from the sale; null for none. Id = the category id. */
+export const warrantySetPayload = z
+  .object({ days: z.number().int().min(1).max(MAX_WARRANTY_DAYS).nullable() })
+  .strict();
+export type WarrantySetPayload = z.infer<typeof warrantySetPayload>;
+
+/**
+ * Faulty pieces of one item on a sale swapped for the same item. The claim's two stock moves name
+ * it: the new pieces out of stock, the faulty ones into Rusak.
+ */
+export const warrantyClaimedPayload = z
+  .object({
+    saleId: zUuid,
+    itemId: zUuid,
+    qty: z.number().int().min(1).max(MAX_SALE_QTY),
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+  })
+  .strict();
+export type WarrantyClaimedPayload = z.infer<typeof warrantyClaimedPayload>;
+
 /**
  * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
  * the QR may take for it. Opened again, with the same number, when the cart's total changes.
@@ -325,6 +352,31 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: MONEY_PERMISSION.refund,
     read: P.read,
     entityType: SALES_RETURN_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.warrantySet]: {
+    schemaVersion: 1,
+    payload: warrantySetPayload,
+    scope: 'tenant',
+    reversal: 'Reversed by setting the earlier days again, or none.',
+    apply: warrantySetApplier,
+    rule: warrantySetRule,
+    // Warranty terms are part of the business's price list: the main owner's.
+    permission: P.setPrices,
+    read: P.read,
+    entityType: SALES_WARRANTY_ENTITY,
+  },
+  [SALES_OP.warrantyClaimed]: {
+    schemaVersion: 1,
+    payload: warrantyClaimedPayload,
+    reversal:
+      'Not reversible: the pieces were swapped. A wrong swap is set right with stock moves.',
+    apply: warrantyClaimedApplier,
+    rule: warrantyClaimedRule,
+    // No money moves, and the faulty piece shows in Perlu dicek as Masuk Rusak: the counter swaps.
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_WARRANTY_CLAIM_ENTITY,
     places: SALE_PLACES,
   },
 };

@@ -37,7 +37,17 @@ export function returnAmount(
   return worth(sale.lines, sale.total, after) - worth(sale.lines, sale.total, before);
 }
 
-/** Whether a sale made at `soldAt` may still come back at `at` without an owner. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether `at` is within `days` of a sale made at `soldAt`: the return days without an owner, or an
+ * item's warranty.
+ */
 export function withinReturnDays(soldAt: number, at: number, days: number): boolean {
-  return at - soldAt <= days * 24 * 60 * 60 * 1000;
+  return at - soldAt <= days * DAY_MS;
+}
+
+/** The last moment of a warranty of `days` on a sale made at `soldAt`. */
+export function warrantyEnds(soldAt: number, days: number): number {
+  return soldAt + days * DAY_MS;
 }

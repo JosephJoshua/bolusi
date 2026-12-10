@@ -1597,6 +1597,26 @@ export interface SalesStorePrices {
   tenantId: string;
 }
 
+export interface SalesWarranties {
+  categoryId: string;
+  days: number;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesWarrantyClaims {
+  claimedAt: Int8;
+  claimedBy: string;
+  id: string;
+  itemId: string;
+  qty: number;
+  reason: string;
+  saleId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SearchWords {
   groupsJson: string;
   tenantId: string;
@@ -1835,6 +1855,8 @@ export interface DB {
   salesSales: SalesSales;
   salesStorePriceHistory: SalesStorePriceHistory;
   salesStorePrices: SalesStorePrices;
+  salesWarranties: SalesWarranties;
+  salesWarrantyClaims: SalesWarrantyClaims;
   searchWords: SearchWords;
   staffDepartures: StaffDepartures;
   stores: Stores;

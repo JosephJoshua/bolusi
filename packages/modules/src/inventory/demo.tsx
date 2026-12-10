@@ -365,6 +365,16 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   ) => void;
   /** An item's name, for a sale's line. */
   readonly demoItemName: (itemId: string) => string;
+  /** An item's category, for its warranty; null when it has none. */
+  readonly demoCategoryOf: (itemId: string) => string | null;
+  /** The categories in use, for Garansi. */
+  readonly demoCategories: () => readonly { readonly id: string; readonly name: string }[];
+  /** A warranty swap: new pieces out of stock, the faulty ones into Rusak, under the claim. */
+  readonly swapDemoStock: (
+    itemId: string,
+    qty: number,
+    claim: { id: string; label: string },
+  ) => void;
 };
 
 export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInventoryRuntime {
@@ -1307,6 +1317,20 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       record(itemId, 'sold', -qty, { useKind: 'sale', useId: sale.id, useLabel: sale.label });
     },
     demoItemName: (itemId: string) => find(itemId).name,
+    demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
+    demoCategories: () =>
+      categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })),
+    swapDemoStock: (itemId: string, qty: number, claim: { id: string; label: string }) => {
+      intoRusak.push(
+        record(itemId, 'sold', qty, {
+          useKind: 'warranty',
+          useId: claim.id,
+          useLabel: claim.label,
+          place: 'rusak',
+          fromPlace: 'stock',
+        }),
+      );
+    },
   };
   return runtime as unknown as DemoInventoryRuntime;
 }

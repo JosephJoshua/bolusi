@@ -12,6 +12,8 @@ import {
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
+  SALES_WARRANTY_CLAIM_ENTITY,
+  SALES_WARRANTY_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -20,6 +22,8 @@ import type {
   SaleRecordedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
+  WarrantyClaimedPayload,
+  WarrantySetPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -209,6 +213,38 @@ export const salesReturnLinesTable: ProjectionTableManifest = {
   primaryKey: ['return_id', 'item_id'],
   entityType: SALES_RETURN_ENTITY,
   entityIdColumn: 'return_id',
+  projectionVersion: 1,
+};
+
+export const salesWarrantiesTable: ProjectionTableManifest = {
+  columns: {
+    tenant_id: 'text',
+    category_id: 'text',
+    days: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['tenant_id', 'category_id'],
+  entityType: SALES_WARRANTY_ENTITY,
+  entityIdColumn: 'category_id',
+  projectionVersion: 1,
+};
+
+export const salesWarrantyClaimsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    sale_id: 'text',
+    item_id: 'text',
+    qty: 'integer',
+    reason: 'text',
+    claimed_by: 'text',
+    claimed_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_WARRANTY_CLAIM_ENTITY,
+  entityIdColumn: 'id',
   projectionVersion: 1,
 };
 
@@ -497,7 +533,7 @@ export const saleSettledApplier: Applier = async (db, op) => {
     .execute();
 };
 
-/** "Batalkan penjualan": who took the sale back, when and why. */
+/** "Retur barang": who took which pieces back, when, why and for how much. */
 export const saleReturnedApplier: Applier = async (db, op) => {
   const payload = op.payload as unknown as SaleReturnedPayload;
   const store = storeOf(op);
@@ -537,5 +573,54 @@ export const saleCancelledApplier: Applier = async (db, op) => {
     .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+/**
+ * A category's warranty days, the latest set winning however late an op folds in: 0 is none, kept
+ * as a row so an older op folded after it cannot bring an earlier warranty back.
+ */
+export const warrantySetApplier: Applier = async (db, op) => {
+  const { days } = payloadOf<WarrantySetPayload>(op);
+  const was = await db
+    .selectFrom('salesWarranties')
+    .select('setAt')
+    .where('tenantId', '=', op.tenantId)
+    .where('categoryId', '=', op.entityId)
+    .executeTakeFirst();
+  if (was !== undefined && Number(was.setAt) > op.timestamp) return;
+  await db
+    .deleteFrom('salesWarranties')
+    .where('tenantId', '=', op.tenantId)
+    .where('categoryId', '=', op.entityId)
+    .execute();
+  await db
+    .insertInto('salesWarranties')
+    .values({
+      tenantId: op.tenantId,
+      categoryId: op.entityId,
+      days: days ?? 0,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+/** "Klaim garansi": which piece of which sale was swapped, by whom and why. */
+export const warrantyClaimedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<WarrantyClaimedPayload>(op);
+  await db
+    .insertInto('salesWarrantyClaims')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      saleId: payload.saleId,
+      itemId: payload.itemId,
+      qty: payload.qty,
+      reason: payload.reason,
+      claimedBy: op.userId,
+      claimedAt: op.timestamp,
+    })
     .execute();
 };

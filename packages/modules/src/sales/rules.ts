@@ -40,6 +40,7 @@ import {
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
+  SALES_WARRANTY_CLAIM_ENTITY,
 } from './constants.js';
 import { returnAmount, withinReturnDays } from './returns.js';
 import { loadPrices, sellPrice } from './pricing.js';
@@ -51,6 +52,7 @@ import type {
   SaleRecordedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
+  WarrantyClaimedPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -94,6 +96,12 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'pastReturnDays',
   'wrongReturnAmount',
   'returnOverLimit',
+  'itemCategoryNotFound',
+  'claimRecordedTwice',
+  'notClaimable',
+  'noWarranty',
+  'pastWarranty',
+  'notThisClaim',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -785,7 +793,11 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
       .where('saleId', '=', payload.saleId)
       .where('tenantId', '=', op.tenantId)
       .execute()
-  ).map((line) => ({ itemId: line.itemId, qty: Number(line.qty), unitPrice: Number(line.unitPrice) }));
+  ).map((line) => ({
+    itemId: line.itemId,
+    qty: Number(line.qty),
+    unitPrice: Number(line.unitPrice),
+  }));
   const before = await returnedFrom(db, op, payload.saleId);
   const seen = new Set<string>();
   for (const line of payload.lines) {
@@ -895,5 +907,150 @@ export const saleStockSink: StockSourceTarget = {
       });
     }
     return { label: sale.saleNumber };
+  },
+};
+
+/** A warranty is set on an item category of this business. */
+export const warrantySetRule: Rule = async (op, ctx) => {
+  const category = await ctx.db
+    .selectFrom('inventoryCategories')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (category === undefined) {
+    throw refuse('itemCategoryNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { field: 'categoryId', entityId: op.entityId },
+    });
+  }
+};
+
+/** Pieces of one item a sale's customer still holds: sold, less what came back. */
+async function heldPieces(db: Db, op: SignedOperation, saleId: string, itemId: string) {
+  const line = await db
+    .selectFrom('salesSaleLines')
+    .select('qty')
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', op.tenantId)
+    .where('itemId', '=', itemId)
+    .executeTakeFirst();
+  if (line === undefined) return 0;
+  const returned = (await returnedFrom(db, op, saleId)).pieces.get(itemId) ?? 0;
+  return Number(line.qty) - returned;
+}
+
+/**
+ * The warranty days of the item's category, as they stand now: 0 when it has none (no category,
+ * or none set).
+ */
+export async function warrantyDaysOf(db: Db, tenantId: string, itemId: string): Promise<number> {
+  const row = await db
+    .selectFrom('inventoryItems')
+    .innerJoin('salesWarranties', (join) =>
+      join
+        .onRef('salesWarranties.categoryId', '=', 'inventoryItems.categoryId')
+        .onRef('salesWarranties.tenantId', '=', 'inventoryItems.tenantId'),
+    )
+    .select('salesWarranties.days')
+    .where('inventoryItems.id', '=', itemId)
+    .where('inventoryItems.tenantId', '=', tenantId)
+    .executeTakeFirst();
+  return row === undefined ? 0 : Number(row.days);
+}
+
+/**
+ * "Klaim garansi": a settled sale, not cancelled, of this store; no more pieces than the customer
+ * still holds; and within the warranty of the item's category, counted from the sale.
+ */
+export const warrantyClaimedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<WarrantyClaimedPayload>(op);
+  const twice = await db
+    .selectFrom('salesWarrantyClaims')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (twice !== undefined) {
+    throw refuse('claimRecordedTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_WARRANTY_CLAIM_ENTITY, entityId: op.entityId },
+    });
+  }
+  const sale = await requireSale(db, op, payload.saleId);
+  if (sale.settledAt === null) {
+    throw refuse('notSettled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
+    });
+  }
+  if (sale.cancelledAt !== null) {
+    throw refuse('alreadyCancelled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
+    });
+  }
+  if (payload.qty > (await heldPieces(db, op, payload.saleId, payload.itemId))) {
+    throw refuse('notClaimable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'qty', entityId: payload.itemId },
+    });
+  }
+  const days = await warrantyDaysOf(db, op.tenantId, payload.itemId);
+  if (days === 0) {
+    throw refuse('noWarranty', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'itemId', entityId: payload.itemId },
+    });
+  }
+  if (!withinReturnDays(sale.soldAt, op.timestamp, days)) {
+    throw refuse('pastWarranty', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'itemId', issue: `${days} days` },
+    });
+  }
+};
+
+/**
+ * A warranty swap's stock move, filed under its claim (stock to Rusak), for exactly what the claim
+ * says, by whoever made it. Wired into inventory's outside sinks at the composition root.
+ */
+async function claimLabel(input: Parameters<StockSourceTarget['check']>[0]): Promise<string> {
+  const db = input.db as Kysely<SalesDatabase>;
+  const claim = await db
+    .selectFrom('salesWarrantyClaims')
+    .innerJoin('salesSales', (join) =>
+      join
+        .onRef('salesSales.id', '=', 'salesWarrantyClaims.saleId')
+        .onRef('salesSales.tenantId', '=', 'salesWarrantyClaims.tenantId'),
+    )
+    .select([
+      'salesWarrantyClaims.itemId',
+      'salesWarrantyClaims.qty',
+      'salesWarrantyClaims.claimedBy',
+      'salesSales.saleNumber',
+    ])
+    .where('salesWarrantyClaims.id', '=', input.sourceId)
+    .where('salesWarrantyClaims.tenantId', '=', input.op.tenantId)
+    .where('salesWarrantyClaims.storeId', '=', input.op.storeId ?? '')
+    .executeTakeFirst();
+  if (
+    claim === undefined ||
+    claim.itemId !== input.itemId ||
+    Number(claim.qty) !== input.qty ||
+    claim.claimedBy !== input.op.userId
+  ) {
+    throw refuse('notThisClaim', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_WARRANTY_CLAIM_ENTITY, entityId: input.sourceId },
+    });
+  }
+  return claim.saleNumber;
+}
+
+export const warrantyStockSink: StockSourceTarget = {
+  async check(input) {
+    return { label: await claimLabel(input) };
   },
 };

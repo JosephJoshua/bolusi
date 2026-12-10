@@ -114,7 +114,9 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
-      saleId === '' ? [] : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
+      saleId === ''
+        ? []
+        : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
     `saleCancelAsks:${saleId}`,
   );
   const request =
@@ -191,4 +193,3 @@ function useReason(): [string, (reason: string) => void] {
   const [reason, setReason] = useState('');
   return [reason, (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON))];
 }
-

@@ -9,7 +9,9 @@
     "saleSettled": "Sale paid in full",
     "saleCancelled": "Sale cancelled",
     "checkoutOpened": "Cart opened for QRIS",
-    "saleReturned": "Goods returned"
+    "saleReturned": "Goods returned",
+    "warrantySet": "Warranty set",
+    "warrantyClaimed": "Warranty claim"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -46,7 +48,13 @@
     "notReturnable": "More is being returned than was sold.",
     "pastReturnDays": "The 7 return days are over. Only an owner can take this return.",
     "wrongReturnAmount": "The return amount does not match. Open the sale again.",
-    "returnOverLimit": "This return is above your limit. Ask an owner to approve."
+    "returnOverLimit": "This return is above your limit. Ask an owner to approve.",
+    "itemCategoryNotFound": "The item category was not found.",
+    "claimRecordedTwice": "This claim is already recorded.",
+    "notClaimable": "That is more than the customer holds.",
+    "noWarranty": "This item has no warranty.",
+    "pastWarranty": "This item’s warranty is over.",
+    "notThisClaim": "The stock move does not match the warranty claim."
   },
   "category": {
     "umum": "Umum"
@@ -339,7 +347,9 @@
       "payments": "Payments"
     },
     "andMore": "{name} and {count} more",
-    "summary": "{count} sales · {amount}"
+    "summary": "{count} sales · {amount}",
+    "byNumber": "Sale {number}",
+    "openSale": "Open the sale"
   },
   "discount": {
     "open": "Add discount",
@@ -401,5 +411,37 @@
     "badge": "Returned {amount}",
     "refundReason": "Goods returned",
     "none": "Everything on this sale has been returned."
+  },
+  "warranty": {
+    "title": "Warranty",
+    "summary": "How long each item category’s warranty lasts",
+    "hint": "Counted from the day of the sale. Leave empty for a category without warranty.",
+    "days": "{name} warranty (days)",
+    "none": "No warranty",
+    "daysValue": "{days} days",
+    "save": "Save",
+    "saved": "Warranty saved.",
+    "empty": "No item categories yet.",
+    "tooLong": "At most {max} days.",
+    "dayUnit": "days"
+  },
+  "claim": {
+    "action": "Warranty claim",
+    "title": "Warranty claim",
+    "hint": "The faulty item goes to Rusak. No money is given back.",
+    "until": "Warranty until {date}",
+    "ended": "Warranty ended {date}",
+    "noWarranty": "No warranty",
+    "held": "Customer holds {count}",
+    "reason": "Fault",
+    "reasonHint": "Pick the item and describe the fault.",
+    "primary": "Swap item",
+    "done": "The item was swapped.",
+    "byLine": "Swapped by {name}",
+    "byLineUnknown": "Swapped",
+    "line": "{qty} × {name}",
+    "qty": "Quantity",
+    "section": "Warranty claims",
+    "reasonLine": "Fault: {reason}"
   }
 }

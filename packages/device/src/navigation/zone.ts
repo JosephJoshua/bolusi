@@ -51,6 +51,8 @@ export const SHELL_ROUTES = [
   'moneyBooks',
   // "Kategori harga": the business's price categories and their bon limits, from Settings.
   'priceCategories',
+  // "Garansi": each item category's warranty days, from Settings.
+  'warranties',
   'searchWords',
   'renameDevice',
   'devices',
@@ -211,6 +213,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'moneyCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'moneyBooks') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'warranties') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'searchWords') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'renameDevice') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
