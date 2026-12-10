@@ -2934,6 +2934,8 @@ export function demoRepairRuntime(
               account: payment.account,
               amount: payment.amount,
               tendered: payment.tendered ?? null,
+              // Paid at the sale: stamped with it, as the core stamps a sale's unit.
+              at: HARNESS_NOW,
             });
           });
         },
