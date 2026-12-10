@@ -411,6 +411,12 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Kontrol karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
+    // A figure opens the records it counts.
+    await page.getByTestId('desktop.reports.open.staff.t1.discounts').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('K-01290');
+    await check(`reports-records-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
@@ -1432,7 +1438,7 @@ for (const [width, height] of [
     await expect(answer.getByRole('heading', { name: 'Ambil uang dari laci' })).toBeVisible();
     await expect(answer).toContainText('Dari laci kas');
     await expect(answer).toContainText('800.000');
-    // Asked 90 minutes before the demo's clock, which is the real one: past midnight that is yesterday.
+    // Seeded 90 minutes before the clock, so just after midnight it is yesterday's.
     await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.
     expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);

@@ -20,6 +20,7 @@ import { sql } from 'kysely';
 import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
 import { staffReport } from './staff.js';
@@ -394,6 +395,8 @@ export async function runReport(
     beforeTo: before.to,
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
     today,
-    tables: await REPORTS[req.report](db, scope),
+    ...(req.open === undefined
+      ? { tables: await REPORTS[req.report](db, scope) }
+      : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
   };
 }

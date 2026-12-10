@@ -220,7 +220,9 @@ export function BerandaPage({
               ))}
             </div>
           )}
-          {assistant === undefined ? null : (
+          {/* No heading over nothing: when the charts could not be read, the banner says why. */}
+          {assistant === undefined ||
+          (charts.state.kind !== 'loading' && !('charts' in charts.state)) ? null : (
             <h2 className="mt-2 text-heading font-semibold text-text">
               {t('auth.overview.savedCharts')}
             </h2>
