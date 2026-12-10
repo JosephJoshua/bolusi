@@ -15,6 +15,7 @@ import { useBottomInset } from '../platform-insets.js';
 import { useDismissKeyboard } from '../use-dismiss-keyboard.js';
 import { color, overlayOpacity, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
+import { useViewport } from '../viewport.js';
 
 export interface SheetProps {
   /** Already-localized. */
@@ -62,9 +63,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.border,
     marginTop: space.sm,
   },
+  // The close button sits level with the title, not centred on a title and its subtitle.
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingLeft: space.lg,
     paddingRight: space.xs,
     minHeight: size.header,
@@ -73,7 +75,12 @@ const styles = StyleSheet.create({
   titles: { flex: 1, paddingVertical: space.sm },
   title: { ...type.heading, color: color.text },
   subtitle: { ...type.bodySm, color: color.textMuted },
-  close: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  close: {
+    width: touch.min,
+    height: touch.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   footer: {
     paddingHorizontal: space.lg,
@@ -94,6 +101,7 @@ export function Sheet({
   testID = 'ui.sheet',
 }: SheetProps): React.JSX.Element {
   const bottomInset = useBottomInset();
+  const { textScale } = useViewport();
   // Like ConfirmSheet, it never opens under the keyboard.
   useDismissKeyboard();
   const entrance = useSheetEntrance();
@@ -129,7 +137,11 @@ export function Sheet({
             accessibilityRole="button"
             accessibilityLabel={closeLabel}
             onPress={onClose}
-            style={styles.close}
+            // Centred on the title's first line, which grows with the system font.
+            style={[
+              styles.close,
+              { marginTop: space.sm + (type.heading.lineHeight * textScale) / 2 - touch.min / 2 },
+            ]}
           >
             <Icon name="close" size={size.iconInline} color={color.textMuted} />
           </Pressable>
