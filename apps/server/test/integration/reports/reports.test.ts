@@ -1450,6 +1450,13 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
     month: '2026-11',
     cannot: 'tooEarly',
   });
+  // September is before the business: nothing to close, and no earlier month to close first.
+  const september = { from: '2026-09-01', to: '2026-09-30', storeId: storeA } as const;
+  expect((await report(p.ownerUserId, { report: 'profit', ...september })).body.month).toEqual({
+    month: '2026-09',
+    cannot: 'beforeStart',
+  });
+  expect(await month({ month: '2026-09', action: 'close' })).toBe(422);
   // Only someone who keeps every store's books closes a month.
   expect((await report(manager, { report: 'profit', ...october })).body.month).toEqual({
     month: '2026-10',

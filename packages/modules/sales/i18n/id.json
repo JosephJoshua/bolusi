@@ -46,7 +46,8 @@
     "notReturnable": "Jumlah retur melebihi barang yang terjual.",
     "pastReturnDays": "Batas retur 7 hari sudah lewat. Hanya pemilik yang dapat menerima retur ini.",
     "wrongReturnAmount": "Nilai retur tidak sesuai. Buka penjualan ini lagi.",
-    "returnOverLimit": "Nilai retur melebihi batas Anda. Minta persetujuan pemilik."
+    "returnOverLimit": "Nilai retur melebihi batas Anda. Minta persetujuan pemilik.",
+    "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya."
   },
   "category": {
     "umum": "Umum"
@@ -363,7 +364,7 @@
     "rejected": "Ditolak: {note}",
     "rejectedNoNote": "Ditolak.",
     "asked": "Permintaan diskon terkirim.",
-    "approvalTitle": "Belanja {total}",
+    "approvalTitle": "Penjualan {total}",
     "approvalAfter": "Pelanggan membayar {amount}.",
     "cancelTitle": "Penjualan {total} dibatalkan"
   },

@@ -241,6 +241,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       firstCounted: 170_000,
       createdAt: now - 14 * HOUR,
     }),
+    // A screen replaced in cash this morning: the drawer holds enough for a day's pay and kasbon.
+    entry({
+      kind: 'payment_received',
+      account: CASH_ACCOUNT,
+      amount: 3_250_000,
+      createdAt: today(3.5),
+      ...document('t-demo-f', 'K7Q-0100'),
+    }),
     entry({
       kind: 'payment_received',
       account: CASH_ACCOUNT,

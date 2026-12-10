@@ -14,10 +14,11 @@ import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
 import { DEMO_OVER_RECEIPT_ID } from '../src/purchasing/demo.js';
-import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../src/money/constants.js';
+import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from '../src/money/constants.js';
 import { tm } from '../src/money/i18n.js';
 import { answersInPlace } from '../src/repair/approval-copy.js';
 import {
+  attentionCount,
   attentionGroups,
   attentionTime,
   describeAttentionRequest,
@@ -25,6 +26,10 @@ import {
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
+import salesEnCatalog from '../sales/i18n/en.json' with { type: 'json' };
+import salesIdCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
+import { registerSalesCatalog } from '../src/sales/i18n.js';
 
 const COUNT = APPROVALS_VIEW_MAX * 2 + 5;
 
@@ -39,6 +44,7 @@ function runtime(): { readonly rt: RepairRuntime; readonly pages: number[] } {
   const rt = {
     userId: 'u-owner',
     hasPermission: () => false,
+    money: { hasPermission: () => false },
     approvals: {
       hasPermission: (id: string) => id === APPROVAL_PERMISSION.use,
       query: async () => ({ rows: requests }),
@@ -359,5 +365,72 @@ describe('a cancel charging less than its record shows', () => {
     const rt = flagged(false);
     const [low] = (await readCancelFeesLow(rt, rt.conflicts))!;
     expect(low).toMatchObject({ fee: 50_000, base: 100_000, finished: false, at: 4 });
+  });
+});
+
+describe('a request with no servisan', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    registerSalesCatalog({ id: salesIdCatalog, en: salesEnCatalog });
+  });
+
+  test('a sale discount names the sale, not a missing servisan', () => {
+    const attention = {
+      requests: [
+        {
+          request: {
+            id: 'req-1',
+            kind: SALES_APPROVAL_KIND.discount,
+            targetId: 'cart-1',
+            targetName: null,
+            input: { total: 35_000 },
+            amount: 10_000,
+            reason: 'Pelanggan langganan',
+            requestedByName: 'Maria Kambu',
+            requestedAt: DEMO_NOW,
+            canDecide: true,
+          },
+          ticket: null,
+          places: null,
+        },
+      ],
+      flagged: [],
+      margins: [],
+    } as unknown as Parameters<typeof attentionGroups>[0];
+    const row = attentionGroups(attention, DEMO_NOW)[0]!.items[0]!;
+    expect(row.line.on?.replace(/ /g, ' ')).toBe('Penjualan Rp 35.000');
+  });
+});
+
+describe('cash differences to settle', () => {
+  function withDrawers(settles: boolean, counts: Record<string, readonly unknown[]>) {
+    const { rt } = runtime();
+    const money = {
+      hasPermission: (id: string) => settles && id === MONEY_PERMISSION.adjustCash,
+      query: async (name: string, input: { drawer?: string }) => {
+        if (name === 'drawers') {
+          return { rows: Object.keys(counts).map((ref) => ({ ref, active: true })) };
+        }
+        expect(name).toBe('cashDrawer');
+        return { rows: [{ expected: 0, counts: counts[input.drawer!] ?? [] }] };
+      },
+    };
+    return { ...rt, money } as unknown as RepairRuntime;
+  }
+  const off = { id: 'c-1', difference: -10_000, settled: 0 };
+  const settled = { id: 'c-2', difference: 15_000, settled: 15_000 };
+  const exact = { id: 'c-3', difference: 0, settled: 0 };
+
+  test('counts each drawer whose last count is off and not settled, for whoever settles it', async () => {
+    const rt = withDrawers(true, { cash: [off], 'drawer:2': [settled], 'drawer:3': [exact] });
+    const attention = await readAttention(rt, 0);
+    expect(attention.kasDifference).toBe(1);
+    expect(attentionCount('kasDifference', attention, 0)).toBe(1);
+  });
+
+  test('is not asked of someone who cannot settle a difference', async () => {
+    const attention = await readAttention(withDrawers(false, { cash: [off] }), 0);
+    expect(attention.kasDifference).toBeNull();
   });
 });

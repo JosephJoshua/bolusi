@@ -94,6 +94,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'pastReturnDays',
   'wrongReturnAmount',
   'returnOverLimit',
+  'notTakenBack',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -657,6 +658,101 @@ export const saleSettledRule: Rule = async (op, { db }) => {
     });
   }
 };
+
+/**
+ * A cancel's or a return's unit stands whole only when the sale's goods and charge agree with what
+ * it says came back: each piece returned is back (in Rusak when damaged), a cancel brings back the
+ * rest into stock, and their share is off the charge (a cancel's whole charge). So no goods come
+ * back without a return or cancel saying so, and none is cancelled with its goods still out.
+ */
+async function goodsBackWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+  saleId: string,
+): Promise<void> {
+  const sales = db as Kysely<SalesDatabase>;
+  const sale = await requireSale(sales as unknown as Db, op, saleId);
+  const sold = await sales
+    .selectFrom('salesSaleLines')
+    .select(['itemId', 'qty'])
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+  const returned = await sales
+    .selectFrom('salesReturnLines')
+    .select((eb) => ['itemId', 'damaged', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', op.tenantId)
+    .groupBy(['itemId', 'damaged'])
+    .execute();
+  const expected = new Map<string, number>();
+  const add = (key: string, qty: number) => expected.set(key, (expected.get(key) ?? 0) + qty);
+  for (const line of returned) {
+    add(`${line.itemId}:${Number(line.damaged) === 1 ? 'rusak' : 'stock'}`, Number(line.qty));
+  }
+  if (sale.cancelledAt !== null) {
+    for (const line of sold) {
+      const back = returned
+        .filter((one) => one.itemId === line.itemId)
+        .reduce((sum, one) => sum + Number(one.qty), 0);
+      add(`${line.itemId}:stock`, Number(line.qty) - back);
+    }
+  }
+  const moved = await (db as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select((eb) => ['itemId', 'place', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('tenantId', '=', op.tenantId)
+    .where('useId', '=', saleId)
+    .where('kind', '=', 'sold')
+    .where('qty', '>', 0)
+    .groupBy(['itemId', 'place'])
+    .execute();
+  const actual = new Map(moved.map((row) => [`${row.itemId}:${row.place}`, Number(row.qty)]));
+  const off = [...new Set([...expected.keys(), ...actual.keys()])].find(
+    (key) => (expected.get(key) ?? 0) !== (actual.get(key) ?? 0),
+  );
+  const money = db as Parameters<typeof documentTotal>[0];
+  const document = { kind: SALES_DOCUMENT_KIND, id: saleId };
+  const store = op.storeId ?? '';
+  const charged = await documentTotal(money, store, document, 'charge_recorded');
+  const reduced = await documentTotal(money, store, document, 'charge_reduced');
+  const owedOff =
+    sale.cancelledAt !== null
+      ? charged
+      : (await returnedFrom(sales as unknown as Db, op, saleId)).amount;
+  if (off !== undefined || reduced < owedOff) {
+    throw refuse('notTakenBack', {
+      code: 'VALIDATION_FAILED',
+      details: {
+        entityType: SALES_SALE_ENTITY,
+        entityId: saleId,
+        issue:
+          off !== undefined
+            ? `${off}: ${String(actual.get(off) ?? 0)} back of ${String(expected.get(off) ?? 0)}`
+            : `Rp ${String(owedOff - reduced)} still charged`,
+      },
+    });
+  }
+}
+
+/** The cancel's unit: its sale taken back whole. */
+export function saleCancelWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  return goodsBackWhole(op, db, op.entityId);
+}
+
+/** A return's unit: its pieces back where it says, and their share off the sale. */
+export function saleReturnWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  return goodsBackWhole(op, db, (op.payload as { readonly saleId: string }).saleId);
+}
 
 /**
  * "Batalkan penjualan": a settled sale, not cancelled yet, taken back before any drawer it was paid

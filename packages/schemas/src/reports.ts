@@ -268,10 +268,17 @@ export const MONTH_ACTIONS = ['close', 'reopen'] as const;
 export type MonthAction = (typeof MONTH_ACTIONS)[number];
 
 /**
- * Why a month cannot be closed or opened now: before the 5th of the month after, an earlier month
- * still open, a later month already closed, or not every store's books the person's to close.
+ * Why a month cannot be closed or opened now: before the business's first month, before the 5th of
+ * the month after, an earlier month still open, a later month already closed, or not every store's
+ * books the person's to close.
  */
-export const MONTH_REFUSALS = ['tooEarly', 'earlierOpen', 'laterClosed', 'notOwner'] as const;
+export const MONTH_REFUSALS = [
+  'beforeStart',
+  'tooEarly',
+  'earlierOpen',
+  'laterClosed',
+  'notOwner',
+] as const;
 export type MonthRefusal = (typeof MONTH_REFUSALS)[number];
 
 /** The day of the month after from which a month may be closed. */
@@ -317,6 +324,8 @@ export function monthRule(
   if (closed.includes(month)) {
     return closed.at(-1) === month ? { can: 'reopen' } : { cannot: 'laterClosed' };
   }
+  // Months are closed in order from the first, so an open month before it is before the business.
+  if (month < firstOpen) return { cannot: 'beforeStart' };
   if (today < `${monthAfter(month)}-${String(MONTH_CLOSE_DAY).padStart(2, '0')}`) {
     return { cannot: 'tooEarly' };
   }
