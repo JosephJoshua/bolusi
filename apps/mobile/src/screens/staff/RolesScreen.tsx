@@ -482,7 +482,7 @@ function RoleEditor({
               setAsk(null);
               run(onDelete);
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setAsk(null)}
             tone="destructive"
             testID="roles-delete-confirm"

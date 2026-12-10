@@ -502,7 +502,7 @@ export function PartPane({
             title={ti('inventory.archive.title')}
             message={ti('inventory.archive.message')}
             confirmLabel={ti('inventory.action.archive')}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             closeLabel={t('core.action.close')}
             destructive
             onConfirm={() => setArchived(row, true)}

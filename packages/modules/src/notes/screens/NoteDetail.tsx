@@ -132,7 +132,7 @@ export function NoteDetail({
             message={tn('notes.confirm.archive')}
             confirmLabel={tn('notes.action.archive')}
             onConfirm={archive}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setConfirmArchive(false)}
             testID={`${testID}.archiveConfirm`}
           />

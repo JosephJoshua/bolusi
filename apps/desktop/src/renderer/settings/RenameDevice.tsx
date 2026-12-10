@@ -66,7 +66,7 @@ export function RenameDeviceDialog({
       }
       footer={
         <>
-          <Button label={t('core.action.cancel')} onClick={onClose} disabled={busy} />
+          <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
           <Button
             label={t('core.action.save')}
             variant="primary"

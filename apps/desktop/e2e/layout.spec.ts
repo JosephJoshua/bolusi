@@ -878,7 +878,10 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('sales.desk.categories.edit.remove')).toBeVisible();
     await check(`price-category-edit-${size}`);
-    await page.getByRole('button', { name: 'Batal', exact: true }).click();
+    await page
+      .getByTestId('sales.desk.categories.edit')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
@@ -1459,7 +1462,7 @@ for (const [width, height] of [
     const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
     await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
     await expect(withdrawConfirm).toContainText(
-      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
+      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();

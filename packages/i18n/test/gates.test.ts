@@ -421,6 +421,15 @@ describe('glossary gate (design guide §8)', () => {
     ]);
   });
 
+  it('refuses "Batal" as a button but not inside a sentence', () => {
+    expect(
+      checkGlossary([
+        source('core', 'id', { action: { cancel: 'Batal' } }),
+        source('repair', 'id', { status: { cancelled: 'Batal diambil' }, undo: 'Batalkan' }),
+      ]),
+    ).toEqual([expect.stringContaining('key \'core.action.cancel\' says "Batal"; use Kembali')]);
+  });
+
   it('matches whole words only and ignores placeholders and English catalogs', () => {
     expect(
       checkGlossary([

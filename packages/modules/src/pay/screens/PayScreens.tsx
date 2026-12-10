@@ -224,7 +224,7 @@ export function PersonPay({
             message={withdraw.copy.message}
             confirmLabel={withdraw.copy.confirm}
             onConfirm={withdraw.confirm}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={withdraw.cancel}
             testID={`${testID}.withdrawConfirm`}
           />

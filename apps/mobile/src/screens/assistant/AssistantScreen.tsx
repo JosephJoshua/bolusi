@@ -262,7 +262,7 @@ export function AssistantScreen({
               if (removing.id === chat.conversationId) chat.reset();
               setRemoving(null);
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setRemoving(null)}
             testID="assistant-confirm-delete"
           />

@@ -165,7 +165,7 @@ function ApprovalPinAskDialog({
       footer={
         phase.kind === 'notSet' ? (
           <>
-            <Button label={t('core.action.cancel')} onClick={() => onDone(false)} />
+            <Button label={t('core.action.back')} onClick={() => onDone(false)} />
             <Button
               label={t('auth.approval.ask.create')}
               variant="primary"

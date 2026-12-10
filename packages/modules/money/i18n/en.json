@@ -384,7 +384,6 @@
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
-    "cancel": "Cancel",
     "unresolved": "The {amount} QR is not paid yet. Cancel it first to take another method.",
     "cancelQr": "Cancel QR",
     "cancelling": "Cancelling the QR…",
@@ -557,6 +556,7 @@
       "confirmKasbon": "Make {amount} a kasbon for {name}?",
       "confirmLoss": "Record {amount} as a loss?",
       "confirmMessage": "This deposit is settled and leaves Check statement.",
+      "keep": "Check again",
       "doneKasbon": "Deposit made a kasbon for {name}.",
       "doneLoss": "Deposit recorded as a loss."
     }

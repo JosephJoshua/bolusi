@@ -5,7 +5,6 @@
  * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the
  * foot of the list, so a slip seen later can still be put right.
  */
-import { t } from '@bolusi/i18n';
 import {
   Amount,
   Button,
@@ -313,7 +312,7 @@ function SettleDepositStep({
             message={form.confirm.message}
             confirmLabel={form.confirm.label}
             onConfirm={form.save}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={tm('money.checks.settle.keep')}
             onCancel={form.cancelAsk}
             testID={`${testID}.confirm`}
           />

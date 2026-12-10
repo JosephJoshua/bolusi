@@ -2,6 +2,7 @@
  * The Xendit part of a QRIS method's dialog on the PC, the phone's QrisConnectSection over the same
  * `useQrisConnection`: connect it with the Xendit secret key, or disconnect it after asking.
  */
+import { t } from '@bolusi/i18n';
 import { Button, Chip, ConfirmDialog, SecretField } from '@bolusi/ui-web';
 import { CircleCheck } from 'lucide-react';
 import { useState } from 'react';
@@ -101,7 +102,7 @@ export function QrisConnectSection({
         title={tm('money.qris.disconnectTitle')}
         message={tm('money.qris.disconnectMessage')}
         confirmLabel={tm('money.qris.disconnect')}
-        cancelLabel={tm('money.qris.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={tm('money.qris.close')}
         destructive
         onConfirm={() => {

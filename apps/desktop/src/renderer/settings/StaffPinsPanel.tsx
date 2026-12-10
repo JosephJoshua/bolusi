@@ -265,7 +265,7 @@ export function StaffPinsPanel({
         }
         message={t('auth.pin.unlock.confirm')}
         confirmLabel={t('auth.pin.staff.unlock')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         onConfirm={() => dispatchUnlock({ kind: 'confirm' })}
         onCancel={() => dispatchUnlock({ kind: 'cancel' })}
@@ -423,7 +423,7 @@ export function ResetPinDialog({
       footer={
         phase.kind === 'handOver' || phase.kind === 'list' ? (
           <>
-            <Button label={t('core.action.cancel')} onClick={close} />
+            <Button label={t('core.action.back')} onClick={close} />
             <Button
               label={t('auth.pin.staff.handedOver')}
               variant="primary"

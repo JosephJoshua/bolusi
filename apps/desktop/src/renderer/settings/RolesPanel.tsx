@@ -313,7 +313,7 @@ function AddRoleDialog({
       }
       footer={
         <>
-          <Button label={t('core.action.cancel')} onClick={onClose} disabled={busy} />
+          <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
           <Button
             label={t('auth.roles.create')}
             variant="primary"
@@ -564,7 +564,7 @@ function RoleEditor({
         title={t('auth.roles.deleteTitle', { role: roleName(role) })}
         message={t('auth.roles.deleteMessage')}
         confirmLabel={t('auth.roles.delete')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

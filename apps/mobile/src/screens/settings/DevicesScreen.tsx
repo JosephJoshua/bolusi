@@ -182,7 +182,7 @@ export function DevicesScreen({
             message={blockConsequence(confirming)}
             confirmLabel={t('auth.devices.blockConfirm')}
             onConfirm={() => block(confirming)}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setConfirming(null)}
             tone="destructive"
             testID="devices-confirm"

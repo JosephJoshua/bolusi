@@ -174,7 +174,7 @@ function CategoryDialog({
                 />
               </span>
             ) : null}
-            <Button label={t('core.action.cancel')} onClick={onClose} disabled={busy} />
+            <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
             <Button
               label={tsales('sales.categories.save')}
               variant="primary"
@@ -223,7 +223,7 @@ function CategoryDialog({
         title={tsales('sales.categories.removeTitle', { name })}
         message={tsales('sales.categories.removeMessage')}
         confirmLabel={tsales('sales.categories.removeConfirm')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {
