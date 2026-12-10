@@ -275,6 +275,7 @@ export const SALES_KEYS = [
   'sales.history.detail.title',
   'sales.history.detail.items',
   'sales.history.detail.payments',
+  'sales.history.detail.customer',
   'sales.hint.empty',
   'sales.hint.loading',
   'sales.hint.noPrice',

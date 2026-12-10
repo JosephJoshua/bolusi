@@ -472,6 +472,15 @@ for (const [width, height] of [
     await check(`pelanggan-pay-${size}`);
     await page.getByTestId('money.desk.receive.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owed')).toHaveCount(0);
+    // A purchase opens its sale in Riwayat penjualan, and the sale opens its buyer again.
+    await page
+      .getByTestId(/^sales\.desk\.customers\.pane\.sales\.row\./)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.history.sale.facts')).toContainText('Pelanggan');
+    await check(`pelanggan-sale-${size}`);
+    await page.getByTestId('sales.desk.history.sale.customer').click();
+    await expect(page.getByTestId('sales.desk.customers.pane')).toBeVisible();
     // Laporan beside Beranda: each store beside the period before, then money by method and age.
     await page.getByTestId('nav.reports').click();
     await page.getByTestId('desktop.reports.table.stores').waitFor();

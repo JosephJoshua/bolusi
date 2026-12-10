@@ -341,7 +341,8 @@
     "detail": {
       "title": "Penjualan {number}",
       "items": "Barang",
-      "payments": "Pembayaran"
+      "payments": "Pembayaran",
+      "customer": "Lihat pelanggan"
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}"

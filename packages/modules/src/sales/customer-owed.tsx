@@ -78,6 +78,8 @@ export interface OwedLine {
   readonly detail: string;
   /** The servisan it opens; null for a sale. */
   readonly ticketId: string | null;
+  /** The sale a bon row opens. */
+  readonly saleId: string | null;
 }
 
 export function owedLine(debt: NamedBalance): OwedLine {
@@ -88,6 +90,7 @@ export function owedLine(debt: NamedBalance): OwedLine {
     }),
     detail: tsales('sales.customerList.since', { date: formatDate(debt.since) }),
     ticketId: repair ? debt.documentId : null,
+    saleId: repair ? null : debt.documentId,
   };
 }
 

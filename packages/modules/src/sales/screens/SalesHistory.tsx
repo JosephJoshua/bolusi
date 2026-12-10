@@ -56,6 +56,8 @@ export interface SalesHistorySurfaceProps {
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** Published while a sale is open, so hardware back closes it; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  /** Opens a sale's buyer in Pelanggan. */
+  readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -65,6 +67,7 @@ export function SalesHistorySurface({
   now,
   receiptPrinter = null,
   onRegisterStep,
+  onOpenCustomer,
   testID = 'sales.history',
 }: SalesHistorySurfaceProps): React.JSX.Element {
   const [day, setDay] = useState<number | null>(null);
@@ -96,6 +99,7 @@ export function SalesHistorySurface({
         over={over}
         onOver={setOver}
         onBack={() => setOpened(null)}
+        onOpenCustomer={onOpenCustomer}
         testID={`${testID}.sale`}
       />
     );
@@ -181,10 +185,10 @@ export function SalesHistorySurface({
   );
 }
 
-type SaleStep = 'cancel' | 'return';
+export type SaleStep = 'cancel' | 'return';
 
 /** One sale as it was rung up: its lines, its payments, and the receipt again. */
-function SaleDetailStep({
+export function SaleDetailStep({
   chrome,
   saleId,
   printer,
@@ -192,6 +196,7 @@ function SaleDetailStep({
   over,
   onOver,
   onBack,
+  onOpenCustomer,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -202,6 +207,8 @@ function SaleDetailStep({
   readonly over: SaleStep | null;
   readonly onOver: (step: SaleStep | null) => void;
   readonly onBack: () => void;
+  /** Opens the buyer's page in Pelanggan; left out where that page is what opened the sale. */
+  readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer);
@@ -253,6 +260,15 @@ function SaleDetailStep({
           <Text style={styles.facts} testID={`${testID}.facts`}>
             {`${formatDateTime(sale.soldAt)}\n${saleWhoLine(sale)}`}
           </Text>
+          {receipt.customerId === null || onOpenCustomer === undefined ? null : (
+            <View style={styles.customer}>
+              <TextButton
+                label={tsales('sales.history.detail.customer')}
+                onPress={() => onOpenCustomer(receipt.customerId!)}
+                testID={`${testID}.customer`}
+              />
+            </View>
+          )}
           {cancel.cancelled === null ? null : (
             <View style={styles.cancelled} testID={`${testID}.cancelled`}>
               <Text style={styles.cancelledTitle}>
@@ -645,6 +661,7 @@ const styles = StyleSheet.create({
   tools: { marginBottom: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   facts: { ...type.bodySm, color: color.textMuted },
+  customer: { alignItems: 'flex-start', marginTop: space.xs },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   banner: { marginBottom: space.md },

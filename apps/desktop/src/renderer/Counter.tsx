@@ -146,8 +146,12 @@ type Page =
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
   | { readonly kind: 'sell' }
-  | { readonly kind: 'salesHistory' }
-  | { readonly kind: 'customers' }
+  | {
+      readonly kind: 'salesHistory';
+      /** A sale opened from a customer's page, shown on its day. */
+      readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
+    }
+  | { readonly kind: 'customers'; readonly customerId?: string | undefined }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -969,16 +973,22 @@ function CounterPages({
       ) : page.kind === 'salesHistory' && showsSale && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage
+            key={page.open?.saleId ?? 'day'}
             place={{ title: tsales('sales.history.title'), trail: sellTrail }}
             now={Date.now}
             receiptPrinter={saleReceipts}
             onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            open={page.open}
+            onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
           />
         </SalesRuntimeProvider>
       ) : page.kind === 'customers' && showsSale && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <CustomersPage
+            key={page.customerId ?? 'list'}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
+            openCustomerId={page.customerId}
+            onOpenSale={(saleId, soldAt) => go({ kind: 'salesHistory', open: { saleId, soldAt } })}
             onOpenTicket={(ticketId) => {
               setSelectedTicketId(ticketId);
               go({ kind: 'board' });

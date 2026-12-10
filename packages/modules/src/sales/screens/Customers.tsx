@@ -70,6 +70,8 @@ import {
 } from '../customer-owed.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
+import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow } from '../queries.js';
@@ -79,6 +81,14 @@ export interface CustomersSurfaceProps {
   readonly place: PlaceHeader;
   /** Opens one of the customer's servisan in Servisan. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  /** The clock and receipt printer a purchase opened here uses, as Riwayat penjualan does. */
+  readonly now: () => number;
+  readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** A customer to open from another section (a sale's buyer); back from their page calls `onBack`. */
+  readonly open?:
+    | { readonly nonce: number; readonly customerId: string; readonly onBack: () => void }
+    | null
+    | undefined;
   /** Published while a customer or one of its steps is open; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly testID?: string | undefined;
@@ -90,7 +100,13 @@ type Shown =
   | { readonly kind: 'customer'; readonly id: string }
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
-  | { readonly kind: 'edit'; readonly id: string };
+  | { readonly kind: 'edit'; readonly id: string }
+  | {
+      readonly kind: 'sale';
+      readonly id: string;
+      readonly saleId: string;
+      readonly over: SaleStep | null;
+    };
 
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 
@@ -98,10 +114,28 @@ export function CustomersSurface({
   chrome,
   place,
   onOpenTicket,
+  now,
+  receiptPrinter = null,
+  open = null,
   onRegisterStep,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
+  // Where back from the customer's page goes when another section opened it.
+  const [returnTo, setReturnTo] = useState<(() => void) | null>(null);
+  const [openedNonce, setOpenedNonce] = useState<number | null>(null);
+  if (open !== null && open.nonce !== openedNonce) {
+    setOpenedNonce(open.nonce);
+    setShown({ kind: 'customer', id: open.customerId });
+    setReturnTo(() => open.onBack);
+  }
+  const leavePage = useCallback((): void => {
+    setShown({ kind: 'list' });
+    if (returnTo !== null) {
+      setReturnTo(null);
+      returnTo();
+    }
+  }, [returnTo]);
   const categories = usePriceCategories();
   const categoryRows = categories.status === 'ready' ? categories.data : NO_CATEGORIES;
 
@@ -112,10 +146,16 @@ export function CustomersSurface({
     }
     onRegisterStep?.({
       back: () =>
-        setShown(shown.kind === 'customer' ? { kind: 'list' } : { kind: 'customer', id: shown.id }),
+        shown.kind === 'customer'
+          ? leavePage()
+          : setShown(
+              shown.kind === 'sale' && shown.over !== null
+                ? { ...shown, over: null }
+                : { kind: 'customer', id: shown.id },
+            ),
       listBeside: false,
     });
-  }, [shown, onRegisterStep]);
+  }, [shown, onRegisterStep, leavePage]);
   useEffect(() => () => onRegisterStep?.(null), [onRegisterStep]);
 
   switch (shown.kind) {
@@ -135,13 +175,27 @@ export function CustomersSurface({
           chrome={chrome}
           customerId={shown.id}
           categories={categoryRows}
-          onBack={() => setShown({ kind: 'list' })}
+          onBack={leavePage}
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
           onOpenTicket={onOpenTicket}
+          onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
           testID={`${testID}.page`}
+        />
+      );
+    case 'sale':
+      return (
+        <SaleDetailStep
+          chrome={chrome}
+          saleId={shown.saleId}
+          printer={receiptPrinter}
+          now={now}
+          over={shown.over}
+          onOver={(over) => setShown({ ...shown, over })}
+          onBack={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.sale`}
         />
       );
     case 'pay':
@@ -332,6 +386,7 @@ function CustomerPage({
   onEdit,
   onPay,
   onOpenTicket,
+  onOpenSale,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -343,6 +398,7 @@ function CustomerPage({
   readonly onEdit: () => void;
   readonly onPay: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  readonly onOpenSale: (saleId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
@@ -384,6 +440,7 @@ function CustomerPage({
               onEdit={canEdit ? onEdit : undefined}
               onPay={onPay}
               onOpenTicket={onOpenTicket}
+              onOpenSale={onOpenSale}
               testID={testID}
             />
           )
@@ -403,6 +460,7 @@ function CustomerBody({
   onEdit,
   onPay,
   onOpenTicket,
+  onOpenSale,
   testID,
 }: {
   readonly row: CustomerRow;
@@ -415,6 +473,7 @@ function CustomerBody({
   readonly onEdit?: (() => void) | undefined;
   readonly onPay: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  readonly onOpenSale: (saleId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
@@ -502,9 +561,11 @@ function CustomerBody({
                   detail={line.detail}
                   value={debt.balance}
                   onPress={
-                    line.ticketId === null || onOpenTicket === undefined
-                      ? undefined
-                      : () => onOpenTicket(line.ticketId!)
+                    line.saleId !== null
+                      ? () => onOpenSale(line.saleId!)
+                      : line.ticketId === null || onOpenTicket === undefined
+                        ? undefined
+                        : () => onOpenTicket(line.ticketId!)
                   }
                   testID={`${testID}.owed.row.${debt.documentId}`}
                 />
@@ -540,6 +601,7 @@ function CustomerBody({
                   label={line.label}
                   detail={line.detail}
                   value={line.amount}
+                  onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}
                 />
               );

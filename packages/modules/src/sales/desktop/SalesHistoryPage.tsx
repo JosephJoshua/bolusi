@@ -28,6 +28,7 @@ import {
   viewRows,
 } from '../../screen-kit/table-view.js';
 import { SALE_ROWS, saleWhoLine, useSalesDay } from '../history.js';
+import { dayStart } from '../../money/kas.js';
 import { tsales } from '../i18n.js';
 import type { DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
@@ -51,6 +52,10 @@ export interface SalesHistoryPageProps {
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
   readonly onOpenPrinterSettings?: (() => void) | undefined;
+  /** A sale to show as the page opens (from a customer's page), on its own day. */
+  readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
+  /** Opens a sale's buyer in Pelanggan. */
+  readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
 }
 
 export function SalesHistoryPage({
@@ -58,10 +63,14 @@ export function SalesHistoryPage({
   now,
   receiptPrinter = null,
   onOpenPrinterSettings,
+  open,
+  onOpenCustomer,
 }: SalesHistoryPageProps): React.JSX.Element {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(open?.saleId ?? null);
   // The day shown; null for today, so a page left open overnight moves on with the clock.
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(
+    open === undefined ? null : dayStart(open.soldAt),
+  );
   const [view, setView] = useTableView('sales.history', () => tableView({}), {
     sortable: SORTABLE,
   });
@@ -279,6 +288,7 @@ export function SalesHistoryPage({
           printer={receiptPrinter}
           now={now}
           onOpenSettings={onOpenPrinterSettings}
+          onOpenCustomer={onOpenCustomer}
           onClose={() => setSelected(null)}
         />
       )}
@@ -292,12 +302,14 @@ function SalePane({
   printer,
   now,
   onOpenSettings,
+  onOpenCustomer,
   onClose,
 }: {
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
   readonly now: () => number;
   readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenCustomer: ((customerId: string) => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer);
@@ -324,7 +336,25 @@ function SalePane({
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
               {formatDateTime(sale.soldAt)}
               <br />
-              {saleWhoLine(sale)}
+              {receipt.customerId === null || onOpenCustomer === undefined ? (
+                saleWhoLine(sale)
+              ) : (
+                <>
+                  {sale.sellerName === null
+                    ? null
+                    : `${tsales('sales.receipt.seller')}: ${sale.sellerName} · `}
+                  {`${tsales('sales.receipt.customer')}: `}
+                  {/* The buyer's name opens their page in Pelanggan. */}
+                  <button
+                    type="button"
+                    onClick={() => onOpenCustomer(receipt.customerId!)}
+                    className="-my-0.5 cursor-pointer py-0.5 text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+                    data-testid={`${pane}.customer`}
+                  >
+                    {sale.customerName}
+                  </button>
+                </>
+              )}
             </p>
           )}
         </div>

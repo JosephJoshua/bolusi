@@ -191,6 +191,35 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         soldAt: Math.max(openedAt, row.createdAt + 86_400_000),
       };
       sold.push({ ...bon, pieces: 10, items: ['Tempered glass 9H'] });
+      recorded.set(bon.id, {
+        id: bon.id,
+        saleNumber: bon.saleNumber,
+        customerId: row.id,
+        customerName: row.name,
+        customerPhone: row.phone,
+        categoryId: 'c-reseller',
+        total: bon.total,
+        discount: 0,
+        discountReason: null,
+        bon: bon.total,
+        pieces: 10,
+        soldBy: 'u-siti',
+        sellerName: 'Siti',
+        soldAt: bon.soldAt,
+        settled: true,
+        cancelled: null,
+        lines: [
+          {
+            itemId: 'demo-tempered-9h',
+            name: 'Tempered glass 9H',
+            qty: 10,
+            unitPrice: 35_000,
+            returned: 0,
+          },
+        ],
+        returns: [],
+        returnedAmount: 0,
+      });
       deps.openBon?.(bon);
     });
   return {
@@ -258,7 +287,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             (sum, sale) =>
               sum +
               (deps.owedOn === undefined
-                ? (recorded.get(sale.id)?.bon ?? (sale.id.startsWith('s-bon-') ? sale.total : 0))
+                ? (recorded.get(sale.id)?.bon ?? 0)
                 : Math.max(0, deps.owedOn(sale.id))),
             0,
           );

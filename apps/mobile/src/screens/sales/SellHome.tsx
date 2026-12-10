@@ -61,6 +61,20 @@ export function SellHome({
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
   const [section, setSection] = useState<Section>('sale');
+  // A sale's buyer opened from Riwayat: Pelanggan shows them, back returning to the sale.
+  const [customerOpen, setCustomerOpen] = useState<{
+    readonly nonce: number;
+    readonly customerId: string;
+    readonly onBack: () => void;
+  } | null>(null);
+  const openCustomer = useCallback((customerId: string) => {
+    setCustomerOpen((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      customerId,
+      onBack: () => setSection('history'),
+    }));
+    setSection('customers');
+  }, []);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) => setSteps((current) => ({ ...current, sale: step })),
@@ -132,6 +146,7 @@ export function SellHome({
               now={now}
               receiptPrinter={receiptPrinter}
               onRegisterStep={registerHistoryStep}
+              onOpenCustomer={openCustomer}
             />
           </View>
           <View style={section === 'customers' ? styles.fill : styles.hidden}>
@@ -140,6 +155,9 @@ export function SellHome({
                 chrome={chrome}
                 place={place}
                 onOpenTicket={onOpenTicket}
+                now={now}
+                receiptPrinter={receiptPrinter}
+                open={customerOpen}
                 onRegisterStep={registerCustomersStep}
               />
             </RepairRuntimeProvider>

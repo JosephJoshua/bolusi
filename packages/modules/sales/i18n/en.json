@@ -341,7 +341,8 @@
     "detail": {
       "title": "Sale {number}",
       "items": "Items",
-      "payments": "Payments"
+      "payments": "Payments",
+      "customer": "View customer"
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}"
