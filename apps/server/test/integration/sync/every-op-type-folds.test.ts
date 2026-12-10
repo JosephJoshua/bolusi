@@ -1954,12 +1954,55 @@ function journey(world: ChainWorld): OpSpec[] {
       tendered: 800_000,
     }),
     { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x950), payload: {} },
-    // Then taken back the same day (Batalkan penjualan): the pieces return and the charge comes off,
-    // leaving the cash as money to give back.
+    // A second sale of one more, then taken back the same day (Batalkan penjualan): the piece
+    // returns and the charge comes off sales revenue, leaving the cash as money to give back.
+    {
+      type: 'sales.sale_recorded',
+      entityType: 'sales_sale',
+      entityId: id(0x956),
+      payload: {
+        saleNumber: `J-${formatTicketNumber(world.deviceId, 2)}`,
+        customerId: customer,
+        categoryId: id(0x900),
+        lines: [{ itemId: part, name: 'LCD Samsung A14', qty: 1, unitPrice: 400_000 }],
+        total: 400_000,
+      },
+    },
+    {
+      type: 'inventory.item_sold',
+      entityType: 'inventory_movement',
+      entityId: id(0x957),
+      payload: {
+        itemId: part,
+        qty: 1,
+        sink: { kind: 'sale', id: id(0x956), label: `J-${formatTicketNumber(world.deviceId, 2)}` },
+      },
+    },
+    money('money.charge_recorded', 0x958, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x956),
+        label: `J-${formatTicketNumber(world.deviceId, 2)}`,
+      },
+      amount: 400_000,
+      account: 'sales_revenue',
+    }),
+    money('money.payment_received', 0x959, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x956),
+        label: `J-${formatTicketNumber(world.deviceId, 2)}`,
+      },
+      account: 'cash',
+      amount: 400_000,
+      reference: null,
+      tendered: 400_000,
+    }),
+    { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x956), payload: {} },
     {
       type: 'sales.sale_cancelled',
       entityType: 'sales_sale',
-      entityId: id(0x950),
+      entityId: id(0x956),
       payload: { reason: 'Salah barang' },
     },
     {
@@ -1968,17 +2011,17 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x954),
       payload: {
         itemId: part,
-        qty: 2,
-        sink: { kind: 'sale', id: id(0x950), label: `J-${formatTicketNumber(world.deviceId, 1)}` },
+        qty: 1,
+        sink: { kind: 'sale', id: id(0x956), label: `J-${formatTicketNumber(world.deviceId, 2)}` },
       },
     },
     money('money.charge_reduced', 0x955, {
       document: {
         kind: 'sales.sale',
-        id: id(0x950),
-        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+        id: id(0x956),
+        label: `J-${formatTicketNumber(world.deviceId, 2)}`,
       },
-      amount: 800_000,
+      amount: 400_000,
       reason: 'Salah barang',
     }),
     // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
