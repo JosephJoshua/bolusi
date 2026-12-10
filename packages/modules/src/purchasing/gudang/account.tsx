@@ -7,7 +7,7 @@ import { opensBills } from '../constants.js';
 import { tp } from '../i18n.js';
 import { sourceLabel } from '../payments/pay-form.js';
 import { usePurchasingQuery, usePurchasingRuntime, type GudangChoice } from '../runtime.js';
-import type { GudangAccountRow, GudangPaymentRow } from './queries.js';
+import type { GudangAccountRow, GudangArrivalRow, GudangPaymentRow } from './queries.js';
 
 /** The business's Gudangs, as the device last heard; empty until read or where there are none. */
 export function useGudangs(): readonly GudangChoice[] {
@@ -54,7 +54,10 @@ export function useGudangAccounts(): readonly GudangStanding[] {
     .filter(
       ({ gudang, account }) =>
         gudang !== undefined &&
-        (account.received !== 0 || account.paid !== 0 || account.unpriced !== 0),
+        (account.received !== 0 ||
+          account.returned !== 0 ||
+          account.paid !== 0 ||
+          account.unpriced !== 0),
     );
 }
 
@@ -75,7 +78,13 @@ export function gudangStandingText(account: Pick<GudangAccountRow, 'owed'>): str
   return tp('purchasing.gudang.settled');
 }
 
-/** A received Kiriman's line: its number and the day it came in. */
+/** When a Kiriman on the account moved: "Diterima 28/11/2026", or "Dikirim balik 28/11/2026". */
+export function gudangKirimanWhen(arrival: GudangArrivalRow): string {
+  return arrival.sentBack === true
+    ? tp('purchasing.gudang.sentBackLine', { date: formatDate(arrival.at) })
+    : tp('purchasing.gudang.arrivedLine', { date: formatDate(arrival.at) });
+}
+
 /** "28/11/2026 · BCA Toko": when a payment was made and from where. */
 export function gudangPaymentWhen(payment: GudangPaymentRow): string {
   const source = sourceLabel(

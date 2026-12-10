@@ -100,6 +100,8 @@ export interface InventoryCosts {
   at: number;
   itemId: string;
   movementId: string | null;
+  replacedBy: string | null;
+  replacedCost: number | null;
   storeId: string;
   tenantId: string;
   totalCost: number | null;

@@ -170,11 +170,12 @@ step stay with whoever buys.
   line of the delivery is in stock (`inStockUnit`, `notInStock`). A Kiriman
   arrival and a cancelled Kiriman stand only with their stock the same way.
 - **Price of a delivery:** a buyer types it, a bill save writes its landed
-  cost, or the server records the bill's price itself for a delivery still
-  unpriced, whichever of delivery and bill reaches it last
+  cost, or the server records the bill's price itself, over a typed price that
+  differs, whichever of delivery, price and bill reaches it last
   (`packages/modules/src/system-writes.ts` `stockPricingFollowUp`, signed by the
-  system device; `stockCostedRule` accepts the system author only at that price,
-  and only where none is set).
+  system device; `stockCostedRule` accepts the system author only at that price;
+  the source's `systemCostWins` lets it replace a set price). A replaced price is
+  kept on the cost row and flagged `purchasing.bill_repriced`.
 - **Modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
   refused once the part has any cost there.

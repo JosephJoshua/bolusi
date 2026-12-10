@@ -86,7 +86,14 @@ export const PURCHASING_OP = {
  * A delivery that brought some part of an order in above what was ordered. The server flags it for
  * the owner to look at in Perlu dicek, who may send the extra back (server sync/purchasing-conflicts.ts).
  */
-export const PURCHASING_CONFLICT_KEY = { orderOver: 'purchasing.order_over' } as const;
+export const PURCHASING_CONFLICT_KEY = {
+  orderOver: 'purchasing.order_over',
+  /**
+   * "Harga tagihan beda": a delivery priced at receiving that the server repriced to its bill, the
+   * bill being what the store owes (owner decision 2026-12-10). Flagged for the owner to look at.
+   */
+  billRepriced: 'purchasing.bill_repriced',
+} as const;
 
 export const PURCHASING_PERMISSION = {
   /**

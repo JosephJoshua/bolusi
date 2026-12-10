@@ -25,7 +25,12 @@ import { StyleSheet, View } from 'react-native';
 import { QueryView, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { gudangPaymentWhen, gudangStandingText, useGudangAccount } from '../gudang/account.js';
+import {
+  gudangKirimanWhen,
+  gudangPaymentWhen,
+  gudangStandingText,
+  useGudangAccount,
+} from '../gudang/account.js';
 import type {
   GudangAccountDetailRow,
   GudangAccountRow,
@@ -134,9 +139,17 @@ export function GudangAccount({
               tone="muted"
               testID={`${testID}.received`}
             />
+            {row.returned === 0 ? null : (
+              <AmountRow
+                label={tp('purchasing.gudang.returned')}
+                value={-row.returned}
+                tone="muted"
+                testID={`${testID}.returned`}
+              />
+            )}
             <AmountRow
               label={tp('purchasing.gudang.paid')}
-              value={row.paid}
+              value={-row.paid}
               tone="muted"
               testID={`${testID}.paid`}
             />
@@ -201,7 +214,7 @@ export function GudangAccount({
                 >
                   <View style={styles.rowText}>
                     <Text style={styles.rowName}>{keepCodeWhole(arrival.transferNumber)}</Text>
-                    <Text style={styles.rowMeta}>{formatDate(arrival.at)}</Text>
+                    <Text style={styles.rowMeta}>{gudangKirimanWhen(arrival)}</Text>
                     {arrival.unpriced === 0 ? null : (
                       <Text style={styles.rowWarn}>
                         {tp('purchasing.gudang.unpricedLine', { count: arrival.unpriced })}

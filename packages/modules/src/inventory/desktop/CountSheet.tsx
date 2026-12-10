@@ -271,6 +271,7 @@ function CountRow({
         editable={editable}
         failed={states.get(countBoxKey(line.itemId)) === 'failed'}
         label={ti('inventory.opname.sheet.count', { name: line.name })}
+        again={line.recount}
         onSave={(counted) => onSave(counted, false)}
         onNext={onNext}
         testId={`${testId}.count`}
@@ -299,6 +300,7 @@ function CountBox({
   failed,
   label,
   rusak = false,
+  again = false,
   onSave,
   onNext,
   testId,
@@ -309,6 +311,8 @@ function CountBox({
   readonly failed: boolean;
   readonly label: string;
   readonly rusak?: boolean;
+  /** Its part is to be counted again: the same number, typed and entered, is the new count. */
+  readonly again?: boolean;
   readonly onSave: (counted: number) => Promise<boolean>;
   readonly onNext: () => void;
   readonly testId: string;
@@ -326,9 +330,10 @@ function CountBox({
   }, [saved]);
 
   const commit = (): void => {
+    const typedNow = editing.current;
     editing.current = false;
     const counted = parseCount(typed);
-    if (counted === null || String(counted) === saved) {
+    if (counted === null || (String(counted) === saved && !(again && typedNow))) {
       setTyped(saved);
       return;
     }
@@ -371,6 +376,8 @@ function CountBox({
         }}
         onBlur={commit}
         onKeyDown={(event) => {
+          // A number typed over the same number changes nothing on screen, yet it is a count.
+          if (/^\d$/.test(event.key)) editing.current = true;
           if (event.key === 'Enter') {
             event.preventDefault();
             commit();

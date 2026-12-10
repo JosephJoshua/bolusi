@@ -49,6 +49,8 @@ export interface GudangArrivalRow {
    * the Gudang's owner sets their harga kirim, or the Gudang's part gets a cost.
    */
   readonly unpriced: number;
+  /** A Kiriman this store sent back to the Gudang: its amount is below zero. */
+  readonly sentBack?: true;
 }
 
 export interface GudangAccountRow {
@@ -59,6 +61,8 @@ export interface GudangAccountRow {
   /** Still owed; below zero when the store paid ahead. */
   readonly owed: number;
   readonly unpriced: number;
+  /** What this store sent back to it (Kiriman to the Gudang), at the cost frozen as they left. */
+  readonly returned: number;
 }
 
 /** This store's arrivals from `gudangIds`, each with what its parts came to. */
@@ -105,6 +109,51 @@ async function arrivals(qctx: Qctx, gudangIds: readonly string[]) {
     at: Number(row.at),
     amount: Number(row.amount),
     unpriced: Number(row.unpriced ?? 0),
+  }));
+}
+
+/**
+ * This store's Kiriman to `gudangIds` that were not cancelled, each at the cost frozen as its parts
+ * left (inventory/cost.ts): parts sent back lower what the store owes that Gudang (owner decision
+ * 2026-12-10). A part with no frozen cost yet adds nothing.
+ */
+async function sentBack(qctx: Qctx, gudangIds: readonly string[]) {
+  if (gudangIds.length === 0) return [];
+  const db = qctx.db as unknown as Db;
+  const rows = await db
+    .selectFrom('inventoryTransfers as t')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 't.id')
+        .onRef('m.storeId', '=', 't.storeId')
+        .on('m.kind', '=', 'sent')
+        .on('m.useKind', '=', 'transfer'),
+    )
+    .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
+    .select((eb) => [
+      't.id as transferId',
+      't.toStoreId as gudangId',
+      't.transferNumber',
+      't.sentAt',
+      eb.fn
+        .sum<number | string>(eb(eb.neg(eb.ref('m.qty')), '*', eb.ref('c.unitCost')))
+        .as('amount'),
+    ])
+    .where('t.tenantId', '=', qctx.tenantId)
+    .where('t.storeId', '=', qctx.storeId)
+    .where('t.cancelledAt', 'is', null)
+    .where('t.toStoreId', 'in', [...gudangIds])
+    .groupBy(['t.id', 't.toStoreId', 't.transferNumber', 't.sentAt'])
+    .execute();
+  return rows.map((row) => ({
+    arrivalId: row.transferId,
+    transferId: row.transferId,
+    transferNumber: row.transferNumber,
+    gudangId: row.gudangId,
+    at: Number(row.sentAt),
+    amount: -Number(row.amount),
+    unpriced: 0,
+    sentBack: true as const,
   }));
 }
 
@@ -158,20 +207,29 @@ async function paymentRows(
 
 function accountOf(
   gudangId: string,
-  came: readonly { gudangId: string; amount: number; unpriced: number }[],
+  came: readonly {
+    gudangId: string;
+    amount: number;
+    unpriced: number;
+    sentBack?: true;
+  }[],
   paid: readonly GudangPaymentRow[],
 ): GudangAccountRow {
   const received = came
-    .filter((row) => row.gudangId === gudangId)
+    .filter((row) => row.gudangId === gudangId && row.sentBack !== true)
     .reduce((sum, row) => sum + row.amount, 0);
+  const returned = came
+    .filter((row) => row.gudangId === gudangId && row.sentBack === true)
+    .reduce((sum, row) => sum - row.amount, 0);
   const paidSum = paid
     .filter((row) => row.gudangId === gudangId && row.voidedAt === null)
     .reduce((sum, row) => sum + row.amount, 0);
   return {
     gudangId,
     received,
+    returned,
     paid: paidSum,
-    owed: received - paidSum,
+    owed: received - returned - paidSum,
     unpriced: came
       .filter((row) => row.gudangId === gudangId)
       .reduce((sum, row) => sum + row.unpriced, 0),
@@ -193,11 +251,13 @@ export const gudangAccountsQuery = {
     input: z.output<typeof gudangAccountsInput>,
     qctx: Qctx,
   ): Promise<QueryPage<GudangAccountRow>> => {
-    const [came, paid] = await Promise.all([
+    const [came, back, paid] = await Promise.all([
       arrivals(qctx, input.gudangIds),
+      sentBack(qctx, input.gudangIds),
       paymentRows(qctx, { gudangIds: input.gudangIds }),
     ]);
-    return { rows: input.gudangIds.map((id) => accountOf(id, came, paid)), nextCursor: null };
+    const moved = [...came, ...back];
+    return { rows: input.gudangIds.map((id) => accountOf(id, moved, paid)), nextCursor: null };
   },
 } as const;
 
@@ -221,10 +281,12 @@ export const gudangAccountQuery = {
     input: z.output<typeof gudangAccountInput>,
     qctx: Qctx,
   ): Promise<QueryPage<GudangAccountDetailRow>> => {
-    const [came, paid] = await Promise.all([
+    const [arrived, back, paid] = await Promise.all([
       arrivals(qctx, [input.gudangId]),
+      sentBack(qctx, [input.gudangId]),
       paymentRows(qctx, { gudangIds: [input.gudangId] }),
     ]);
+    const came = [...arrived, ...back];
     return {
       rows: [
         {
@@ -237,6 +299,7 @@ export const gudangAccountQuery = {
               at: row.at,
               amount: row.amount,
               unpriced: row.unpriced,
+              ...('sentBack' in row ? { sentBack: true as const } : {}),
             }))
             .sort((a, b) => b.at - a.at || b.arrivalId.localeCompare(a.arrivalId)),
           payments: [...paid].reverse(),

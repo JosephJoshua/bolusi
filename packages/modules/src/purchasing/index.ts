@@ -7,7 +7,7 @@ export {
 } from './manifest.js';
 export * from './constants.js';
 export type * from './schema.js';
-export { PURCHASING_REFUSALS, receiptMakesOrderOver } from './rules.js';
+export { PURCHASING_REFUSALS, deliveryRepricedToBill, receiptMakesOrderOver } from './rules.js';
 export { purchaseReceiptSource } from './stock-source.js';
 export { landedCosts } from './bills/landed.js';
 export { orderMessage, orderMessageUrl } from './order-message.js';

@@ -195,11 +195,18 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
 test('a store pays what it owes its Gudang from the Tagihan list', async ({ page }) => {
   await openBills(page);
   const gudang = page.locator('[data-testid^="purchasing.orders.gudang."]').first();
-  await expect(gudang).toContainText('Rp\u00a02.170.000');
+  // What came in, less the two LCDs sent back and what was paid.
+  await expect(gudang).toContainText('Rp\u00a01.530.000');
   await shoot(page, '20-gudang-line');
   await gudang.click();
   await expect(page.getByTestId('purchasing.gudang.summary')).toBeVisible();
+  await expect(page.getByTestId('purchasing.gudang.returned')).toContainText('Rp\u00a0640.000');
   await shoot(page, '21-gudang-account');
+  const back = page.getByTestId('purchasing.gudang.arrival.gt-back-1');
+  await back.scrollIntoViewIfNeeded();
+  await expect(back).toContainText('Dikirim balik');
+  await shoot(page, '21a-gudang-sent-back');
+  await page.mouse.wheel(0, -4000);
   await tap(page, 'purchasing.gudang.pay');
   const amount = page.getByTestId('purchasing.gudangPay.amount.field').first();
   await amount.fill('100000');

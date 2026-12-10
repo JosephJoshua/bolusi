@@ -48,7 +48,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { SystemSigner } from '../oplog/system-op.js';
 import { INVENTORY_INTO_RUSAK, INVENTORY_STOCK_LOWERED } from './inventory-conflicts.js';
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
-import { PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
+import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import {
   REPAIR_ACCESSORY_REMOVED,
   REPAIR_BELOW_LIST,
@@ -184,6 +184,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_NO_REPAIR_TYPE,
       REPAIR_CANCEL_FEE_LOW,
       PURCHASING_ORDER_OVER,
+      PURCHASING_BILL_REPRICED,
     ],
     systemIdentity,
   };

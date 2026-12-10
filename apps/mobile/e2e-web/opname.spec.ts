@@ -38,6 +38,28 @@ async function openCurrent(page: Page): Promise<void> {
 
 const countRows = (page: Page) => page.locator('[data-testid^="inventory.opname.count.line."]');
 
+/**
+ * The part typed in from the paper sheet sold between its printing and its typing in: it is counted
+ * again on the phone before the counting can end. Leaves the opname's detail open.
+ */
+async function recountChanged(page: Page, shot?: string): Promise<void> {
+  await tap(page, 'inventory.opname.detail.count');
+  await tap(page, 'inventory.opname.count.filter.recount');
+  const changed = countRows(page).first();
+  await expect(changed).toBeVisible();
+  if (shot !== undefined) await shoot(page, shot);
+  const changedId = (await changed.getAttribute('data-testid'))!;
+  await changed.click();
+  await page.getByTestId('inventory.opname.countPart.qty.input').fill('1');
+  const goOn = page.getByTestId('inventory.opname.countPart.goOn');
+  if (await goOn.isVisible()) await goOn.click();
+  await tap(page, 'inventory.opname.countPart.primary');
+  await expect(page.getByTestId('inventory.opname.count')).toBeVisible();
+  await expect(page.getByTestId(changedId)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toBeVisible();
+}
+
 for (const [size, viewport] of Object.entries(SIZES)) {
   test(`the opnames and the open one read at a glance (${size})`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -185,6 +207,7 @@ test('a count is sent back, then the counting ends and the owner approves', asyn
   );
 
   // Someone else recounts it; here the owner ends the counting and approves the rest.
+  await recountChanged(page);
   await tap(page, 'inventory.opname.detail.submit');
   // The sheet has finished sliding up.
   await expect(page.getByText('Kembali', { exact: true }).last()).toBeInViewport({ ratio: 1 });
@@ -202,9 +225,38 @@ test('a count is sent back, then the counting ends and the owner approves', asyn
   await shoot(page, 'phone-13-approve-waiting');
 });
 
+test('a paper line that changed is counted again before the counting ends', async ({ page }) => {
+  await openOpnames(page);
+  await openCurrent(page);
+  await tap(page, 'inventory.opname.detail.submit');
+  await page.getByText('Selesai hitung', { exact: true }).last().click();
+  await expect(
+    page
+      .getByText('Stok beberapa barang berubah setelah lembar dicetak.', { exact: false })
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByTestId('inventory.opname.detail.count')).toContainText(
+    '1 barang perlu dihitung ulang',
+  );
+  await shoot(page, 'phone-11a-submit-refused');
+  await page.keyboard.press('Escape');
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.opname');
+  await openCurrent(page);
+  await recountChanged(page, 'phone-11b-recount-changed');
+  await tap(page, 'inventory.opname.detail.submit');
+  await page.getByText('Selesai hitung', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
+    'Menunggu persetujuan',
+  );
+});
+
 test('the owner approves, and the next opname starts', async ({ page }) => {
   await openOpnames(page);
   await openCurrent(page);
+  await recountChanged(page);
   await tap(page, 'inventory.opname.detail.submit');
   await page.getByText('Selesai hitung', { exact: true }).last().click();
   await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(

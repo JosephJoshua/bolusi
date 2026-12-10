@@ -106,6 +106,7 @@ import {
   orderCostsQuery,
   orderItemsQuery,
   receiptOrdersQuery,
+  repricedDeliveriesQuery,
 } from './queries.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
@@ -234,6 +235,7 @@ export const purchasingModuleManifest = {
     orderItems: orderItemsQuery,
     restockParts: restockPartsQuery,
     receiptOrders: receiptOrdersQuery,
+    repricedDeliveries: repricedDeliveriesQuery,
     nextOrderNumber: nextOrderNumberQuery,
     listBills: listBillsQuery,
     getBill: getBillQuery,
