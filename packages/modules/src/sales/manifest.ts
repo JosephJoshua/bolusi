@@ -94,6 +94,13 @@ export const SALES_PERMISSIONS = {
     isDangerous: false,
     description: "Can sell goods at the counter, at the customer's category prices.",
   },
+  [SALES_PERMISSION.discount]: {
+    scope: 'store',
+    isDangerous: true,
+    decision: true,
+    description: 'Can take an amount off a sale with a reason, within their price drop limit.',
+    limit: 'priceDrop',
+  },
 } as const;
 
 const P = SALES_PERMISSION;

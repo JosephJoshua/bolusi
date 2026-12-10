@@ -22,6 +22,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import type { ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
+import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
@@ -375,6 +376,7 @@ function CartPane({
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
+  const [discounting, setDiscounting] = useState(false);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.done !== null) {
     return (
@@ -490,7 +492,15 @@ function CartPane({
                 </li>
               ))}
             </ul>
-            <div className="flex items-baseline justify-between py-3" data-testid={`${pane}.total`}>
+            <DiscountRows sale={sale} testId={pane} />
+            <div
+              className={
+                sale.discount.applied > 0
+                  ? 'flex items-baseline justify-between border-t border-border py-3'
+                  : 'flex items-baseline justify-between py-3'
+              }
+              data-testid={`${pane}.total`}
+            >
               <span className="text-body font-semibold text-text">
                 {tsales('sales.checkout.total')}
               </span>
@@ -498,6 +508,13 @@ function CartPane({
                 {sale.total === null ? '…' : formatMoney(sale.total)}
               </span>
             </div>
+            <DiscountPanel
+              sale={sale}
+              opened={discounting}
+              onOpen={() => setDiscounting(true)}
+              onClose={() => setDiscounting(false)}
+              testId={`${pane}.discount`}
+            />
             {sale.total !== null && sale.total > 0 ? (
               <div className="pb-3">
                 <p className="mb-2 text-small font-semibold text-text">
@@ -519,15 +536,20 @@ function CartPane({
       </div>
       <div className="flex flex-col gap-2 border-t border-border p-4">
         <ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />
+        <ActionError
+          errorCode={sale.discount.runner.errorCode}
+          onDismiss={sale.discount.runner.clearError}
+        />
         <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>
           {tsales(saleHintKey(sale))}
         </p>
         <Button
-          label={tsales('sales.checkout.save')}
+          // A discount still to be asked for is the cart's next step: asking takes the save's place.
+          label={tsales(sale.discount.needsAsk ? 'sales.discount.ask' : 'sales.checkout.save')}
           variant="primary"
-          onClick={sale.submit}
-          disabled={!sale.ready}
-          busy={sale.runner.busy}
+          onClick={sale.discount.needsAsk ? sale.discount.ask : sale.submit}
+          disabled={!sale.discount.needsAsk && !sale.ready}
+          busy={sale.runner.busy || sale.discount.runner.busy}
           className="w-full"
           data-testid={`${pane}.save`}
         />

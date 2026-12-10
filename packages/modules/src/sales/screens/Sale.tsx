@@ -39,6 +39,7 @@ import { QrisStep } from '../../money/screens/QrisStep.js';
 import { useSettledValue, type PlaceStep, type ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptActions } from './ReceiptActions.js';
+import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   FlowScreen,
@@ -671,18 +672,23 @@ function CheckoutStep({
   readonly testID: string;
 }): React.JSX.Element {
   const [clearing, setClearing] = useState(false);
+  const [discounting, setDiscounting] = useState(false);
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.checkout.title')}
       onBack={onBack}
-      primaryLabel={tsales('sales.checkout.save')}
-      onPrimary={sale.submit}
-      primaryDisabled={!sale.ready}
+      // A discount still to be asked for is the cart's next step: asking takes the save's place.
+      primaryLabel={tsales(sale.discount.needsAsk ? 'sales.discount.ask' : 'sales.checkout.save')}
+      onPrimary={sale.discount.needsAsk ? sale.discount.ask : sale.submit}
+      primaryDisabled={!sale.discount.needsAsk && !sale.ready}
       primaryHint={tsales(saleHintKey(sale))}
-      busy={sale.runner.busy}
-      errorCode={sale.runner.errorCode}
-      onClearError={sale.runner.clearError}
+      busy={sale.runner.busy || sale.discount.runner.busy}
+      errorCode={sale.runner.errorCode ?? sale.discount.runner.errorCode}
+      onClearError={() => {
+        sale.runner.clearError();
+        sale.discount.runner.clearError();
+      }}
       overlay={
         <>
           <ChangeCheckSheet check={sale.changeCheck} testID={testID} />
@@ -784,13 +790,26 @@ function CheckoutStep({
             </View>
           ))}
         </Rows>
+        <DiscountRows sale={sale} testID={testID} />
         <View style={styles.totalRow} testID={`${testID}.total`}>
           <Text style={styles.totalLabel}>{tsales('sales.checkout.total')}</Text>
           <Text style={styles.totalAmount}>
             {sale.total === null ? '…' : formatMoney(sale.total)}
           </Text>
         </View>
+        <DiscountOpener
+          sale={sale}
+          opened={discounting}
+          onOpen={() => setDiscounting(true)}
+          testID={`${testID}.discount`}
+        />
       </Section>
+      <DiscountSection
+        sale={sale}
+        opened={discounting}
+        onClose={() => setDiscounting(false)}
+        testID={`${testID}.discount`}
+      />
       {sale.total !== null && sale.total > 0 ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines

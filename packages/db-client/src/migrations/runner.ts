@@ -67,6 +67,7 @@ import { salesPriceHistoryMigration } from './071-sales-price-history.js';
 import { salesCommissionMigration } from './072-sales-commission.js';
 import { bpjsMigration } from './073-bpjs.js';
 import { pph21Migration } from './074-pph21.js';
+import { salesDiscountMigration } from './075-sales-discount.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -138,6 +139,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesCommissionMigration,
   bpjsMigration,
   pph21Migration,
+  salesDiscountMigration,
 ];
 
 export interface RunMigrationsOptions {

@@ -1080,8 +1080,14 @@ checked by the server, and the whole sale works offline.
   dialog. Riwayat penjualan (a "Riwayat" section in Jual on the phone, a page under Jual on
   the PC) lists the store's sales one store day at a time with the day's count and takings,
   searched by number, item, customer or cashier, and downloads for owners; a sale opens to its
-  lines and payments with its receipt to print again or send. Still to come: Bluetooth printing
-  from a phone, discounts, bon, Batalkan penjualan and returns.
+  lines and payments with its receipt to print again or send. "Beri diskon" takes one amount
+  off the whole sale with a reason: an owner has no limit, a Manajer is held to the store's
+  price drop limit, and the Kasir (or a Manajer above the limit) asks with "Minta persetujuan".
+  The request is a permit on the cart's own id, so it waits through a hold or a restart and the
+  sale rung up under that id may take up to the approved amount; the server checks the same.
+  The cart, the receipt, the WhatsApp text and Riwayat show Subtotal and Diskon, and a sale's
+  total is what the customer paid after it. Still to come: Bluetooth printing from a phone,
+  bon, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1184,7 +1190,8 @@ server from what the stores already record, never kept on a device.
   Reports need internet.
 - One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
   modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim
-  margin.
+  margin: parts one store sent another count at the sender's average until used or sold. Laba rugi
+  is a tab of Laporan for whoever reads buy prices; each line opens its records.
 - What the stores do not record is entered through guided forms, never debit or credit: opening
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca

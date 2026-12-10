@@ -470,6 +470,8 @@
       "salesViewHint": "Sell prices, price categories, and each customer’s category",
       "salesSell": "Sell goods",
       "salesSellHint": "Sell at the counter at the customer’s category price",
+      "salesDiscount": "Give sale discounts",
+      "salesDiscountHint": "Take an amount off a sale with a reason, up to the store limit",
       "salesCustomerCategory": "Change customer details",
       "salesCustomerCategoryHint": "A customer’s price category, name and phone number",
       "payKasbon": "Kasbon",
@@ -968,6 +970,7 @@
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "tab": {
+      "profit": "Profit",
       "stores": "Stores",
       "money": "Money",
       "sales": "Sales",
@@ -977,6 +980,7 @@
     },
     "summary": "Summary",
     "report": {
+      "profit": "Profit and loss",
       "stores": "Store comparison",
       "money": "Money",
       "sales": "Sales",
@@ -1036,7 +1040,8 @@
       "stockLoss": "Difference value",
       "lastMoved": "Not out for",
       "record": "Record",
-      "when": "Time"
+      "when": "Time",
+      "line": "Line"
     },
     "table": {
       "stores": "By store",
@@ -1051,10 +1056,25 @@
       "stockStores": "Stock per store",
       "stockLosses": "Stock differences",
       "slowItems": "Slow parts",
+      "profit": "Profit and loss",
+      "unpriced": "No buy price yet",
       "records": "Records"
     },
     "row": {
       "total": "Total",
+      "netProfit": "Net profit",
+      "line": {
+        "revenue": "Repair income",
+        "sales": "Goods sold",
+        "otherIncome": "Other income",
+        "shipped": "Shipping price margin",
+        "parts": "Parts cost",
+        "goods": "Cost of goods sold",
+        "costs": "Store costs",
+        "salaries": "Pay and commission",
+        "stock": "Stock differences",
+        "cash": "Cash differences"
+      },
       "method": {
         "cash": "Cash",
         "qris": "QRIS",
