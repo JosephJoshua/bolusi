@@ -17,6 +17,7 @@ import {
   storePricesSetApplier,
 } from './applier.js';
 import {
+  MAX_DISCOUNT_REASON,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
   MAX_SALE_QTY,
@@ -107,6 +108,15 @@ export const storePricesSetPayload = z
   .strict();
 export type StorePricesSetPayload = z.infer<typeof storePricesSetPayload>;
 
+/** An amount off a whole sale, and why. */
+export const zSaleDiscount = z
+  .object({
+    amount: z.number().int().min(1).max(MAX_SELL_PRICE),
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+  })
+  .strict();
+export type SaleDiscount = z.infer<typeof zSaleDiscount>;
+
 /** One item on a sale: how many, at the price its customer's category pays here. */
 export const zSaleLine = z
   .object({
@@ -134,9 +144,23 @@ export const saleRecordedPayload = z
       .refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length, {
         message: 'an item is listed twice',
       }),
+    /**
+     * Taken off the lines, with why: the total is the lines less it. Within the seller's price drop
+     * limit, or an approved request for this sale. Null when sold at the list.
+     */
+    discount: zSaleDiscount.nullable().default(null),
     total: z.number().int().min(1),
+    /**
+     * Left owing on bon by a named customer: the sale is settled with this much still on its money
+     * document, paid back from Kas later. 0 when paid in full.
+     */
+    bon: z.number().int().min(0).default(0),
   })
-  .strict();
+  .strict()
+  .refine((payload) => payload.bon <= payload.total, {
+    message: 'more on bon than the sale',
+    path: ['bon'],
+  });
 export type SaleRecordedPayload = z.infer<typeof saleRecordedPayload>;
 
 export const saleSettledPayload = z.object({}).strict();

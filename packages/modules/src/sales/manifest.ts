@@ -37,6 +37,7 @@ import {
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
 import { SALES_OPERATIONS } from './operations.js';
 import {
+  bonOverLimitQuery,
   customerTermsQuery,
   itemPricesQuery,
   nextSaleNumberQuery,
@@ -93,6 +94,13 @@ export const SALES_PERMISSIONS = {
     scope: 'store',
     isDangerous: false,
     description: "Can sell goods at the counter, at the customer's category prices.",
+  },
+  [SALES_PERMISSION.discount]: {
+    scope: 'store',
+    isDangerous: true,
+    decision: true,
+    description: 'Can take an amount off a sale with a reason, within their price drop limit.',
+    limit: 'priceDrop',
   },
 } as const;
 
@@ -168,6 +176,7 @@ export const salesModuleManifest = {
 
   queries: {
     priceCategories: priceCategoriesQuery,
+    bonOverLimit: bonOverLimitQuery,
     customerTerms: customerTermsQuery,
     itemPrices: itemPricesQuery,
     nextSaleNumber: nextSaleNumberQuery,

@@ -2,8 +2,11 @@
 import { comparedPeriod } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { demoReport } from './demo.js';
+import { demoRecords, demoReport } from './demo.js';
 import {
+  openableFigures,
+  reportFigureTitle,
+  reportOpenOf,
   reportModel,
   reportMonths,
   reportPeriodKey,
@@ -87,7 +90,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(table!.title).toBe('Per toko');
   expect(table!.label.header).toBe('Toko');
   expect(table!.columns.map((column) => column.header)).toStrictEqual([
-    'Uang masuk',
+    'Pembayaran masuk',
     'Pendapatan',
     'Laba',
     'Margin',
@@ -108,9 +111,15 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   const [methods, owed] = money.tables;
   expect(methods!.rows.map((row) => row.label)).toStrictEqual(['Tunai', 'QRIS', 'EDC', 'Transfer']);
   // What is still owed stood at the end of the period, and is not compared.
-  expect(owed!.asOf).toBe('Per 30 November 2026');
-  expect(owed!.rows[0]).toMatchObject({ label: '0–30 hari' });
+  expect(owed!.asOf).toBe('Posisi 30 November 2026');
+  expect(owed!.rows[0]).toMatchObject({ label: '0\u2060–\u206030\u00a0hari' });
   expect(owed!.rows[0]!.cells.every((cell) => cell.change === null)).toBe(true);
+
+  // 2.026 pieces against 2.017 is under half a percent: unchanged, never "▲ 0%".
+  const stock = reportModel(
+    demoReport('stock', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  expect(stock.tables[0]!.total!.cells[0]).toMatchObject({ text: '2.026', change: null });
 });
 
 test('a repair type built into the app is named by it; a part with no price leaves the total open', () => {
@@ -133,4 +142,46 @@ test('a repair type built into the app is named by it; a part with no price leav
     'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
+});
+
+test('a row opens each list once, those with something first; records read when and where', () => {
+  const range = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const sales = reportModel(demoReport('sales', range, null, '2026-11-30'));
+  const items = sales.tables[0]!;
+  const row = items.rows[0]!;
+  // Terjual and Pendapatan are counted from the same sale lines: one list.
+  expect(openableFigures(items, row).map((column) => column.id)).toStrictEqual(['sold']);
+  // "Barang lainnya" groups many parts: it opens nothing.
+  const others = items.rows.find((one) => !one.opens);
+  expect(others === undefined ? [] : openableFigures(items, others)).toStrictEqual([]);
+  const figure = { table: items, column: items.columns[0]!, row, total: false };
+  expect(reportOpenOf(figure)).toStrictEqual({ table: 'items', column: 'sold', row: row.key });
+  expect(reportFigureTitle(figure)).toBe(`Terjual · ${row.label}`);
+
+  const staff = reportModel(demoReport('staff', range, null, '2026-11-30')).tables[0]!;
+  const person = staff.rows.find((one) => one.key === 't1')!;
+  // Yohanis: discounts, cancels and Rusak first; the figures that are nothing after.
+  expect(openableFigures(staff, person).map((column) => column.id)).toStrictEqual([
+    'discounts',
+    'cancelled',
+    'damaged',
+    'cashDifference',
+    'voided',
+    'countedShort',
+  ]);
+
+  const records = reportModel(
+    demoRecords(
+      'staff',
+      range,
+      null,
+      { table: 'staff', column: 'discounts', row: 't1' },
+      '2026-11-30',
+    ),
+  );
+  const listed = records.tables[0]!;
+  expect(listed.columns.map((column) => column.unit)).toStrictEqual(['time', 'rupiah']);
+  expect(listed.detailHeader).toBe('Keterangan');
+  expect(listed.rows[0]!.detail).toBe('Toko Abepura');
+  expect(listed.rows[0]!.cells[0]!.text).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}\.\d{2}$/);
 });

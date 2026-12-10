@@ -216,3 +216,116 @@ test('a held cart, its customer picked from the list, is still there after switc
   await tap(page, 'sales.sell.heldOpen');
   await expect(page.getByTestId(/^sales\.sell\.held\.held-[^.]+$/)).toHaveCount(1);
 });
+
+test('the counter asks for a discount it may not give, and waits for the approval', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await rows.first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.discount.open');
+  await fill(page, 'sales.sell.checkout.discount.amount', '10000');
+  await fill(page, 'sales.sell.checkout.discount.reason', 'Pelanggan tetap');
+  // The counter gives no discount of its own: it is asked of an owner or a Manajer first.
+  // Asking takes the save's place under the cart.
+  await expect(page.getByTestId('sales.sell.checkout.discount.status').first()).toContainText(
+    'perlu disetujui',
+  );
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
+    'Minta persetujuan',
+  );
+  await page.getByTestId('sales.sell.checkout.discount').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'discount-ask');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.checkout.primaryHint').first()).toHaveText(
+    'Menunggu persetujuan diskon.',
+  );
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
+    'Simpan penjualan',
+  );
+  await shoot(page, 'discount-waiting');
+});
+
+test('an owner takes a discount off a sale, and the receipt and Riwayat show it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await rows.first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  const total = page.getByTestId('sales.sell.checkout.total').first();
+  const before = (await total.textContent()) ?? '';
+  await tap(page, 'sales.sell.checkout.discount.open');
+  await fill(page, 'sales.sell.checkout.discount.amount', '5000');
+  await expect(page.getByTestId('sales.sell.checkout.primaryHint').first()).toContainText(
+    'Isi jumlah dan alasan diskon.',
+  );
+  await fill(page, 'sales.sell.checkout.discount.reason', 'Pelanggan tetap');
+  // An owner has no limit: it comes off at once, under the subtotal.
+  await expect(page.getByTestId('sales.sell.checkout.discount').first()).toContainText('−Rp 5.000');
+  await expect(total).not.toHaveText(before);
+  await page.getByTestId('sales.sell.checkout.items').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'discount-own');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.discount').first()).toContainText(
+    'Pelanggan tetap',
+  );
+  await shoot(page, 'history-discount');
+});
+
+test('a Reseller takes goods on bon: part paid now, the rest owed and shown on the receipt', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await rows.first().click();
+  await rows.first().click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  // The bon starts at what is left to pay, within the customer's room.
+  await expect(page.getByTestId('sales.sell.checkout.bon.amount.field').first()).not.toHaveValue('');
+  await fill(page, 'sales.sell.checkout.bon.amount', '20000');
+  await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await page.getByTestId('sales.sell.checkout.pay').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-pay');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'bon-done');
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
+  await shoot(page, 'history-bon');
+});

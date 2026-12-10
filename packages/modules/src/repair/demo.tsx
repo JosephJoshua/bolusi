@@ -80,7 +80,12 @@ import {
 } from '../purchasing/constants.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
 import { demoPayRuntime } from '../pay/demo.js';
-import { SALES_DOCUMENT_KIND, SALES_PERMISSION } from '../sales/constants.js';
+import {
+  SALES_APPROVAL_KIND,
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+  SALES_SALE_ENTITY,
+} from '../sales/constants.js';
 import { demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
@@ -124,6 +129,13 @@ import { demoSearchWords, demoSynonyms, setDemoSearchWords } from '../shared/dem
 
 /** The phone harness's fixed clock, so its screenshots never change. */
 export const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
+
+/** The start of the local day `at` falls in. */
+function localMidnight(at: number): number {
+  const day = new Date(at);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
 
 /** "Now" for the runtime being built; a live demo passes the real clock. */
 let HARNESS_NOW = DEMO_NOW;
@@ -223,10 +235,12 @@ export const DEMO_REPAIR_ROLES = {
       SALES_PERMISSION.read,
       SALES_PERMISSION.setCustomerCategory,
       SALES_PERMISSION.sell,
+      SALES_PERMISSION.discount,
     ],
     /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
       [P.discount]: 50_000,
+      [SALES_PERMISSION.discount]: 50_000,
       [P.cancel]: 50_000,
       [P.correctDownPayment]: 50_000,
       [M.refund]: 30_000,
@@ -258,7 +272,8 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(M).filter(
         (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
       ),
-      ...Object.values(PAY_PERMISSION),
+      // BPJS for the business is the business owner's alone.
+      ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
@@ -2438,6 +2453,16 @@ export function demoRepairRuntime(
   };
   const approvals = demoApprovals({
     kinds: {
+      // A sale's discount beyond the seller's own: a permit the cart's sale uses once approved.
+      [SALES_APPROVAL_KIND.discount]: {
+        permission: SALES_PERMISSION.discount,
+        commandPermission: SALES_PERMISSION.sell,
+        amount: (input) => Number(input['discount'] ?? 0),
+        targetId: (input) => String(input['saleId']),
+        targetType: SALES_SALE_ENTITY,
+        apply: () => undefined,
+        permit: true,
+      },
       // A kasbon above the Manajer's limit, asked of an owner.
       [PAY_APPROVAL_KIND.advance]: {
         permission: PAY_PERMISSION.advances,
@@ -2915,7 +2940,8 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
     },
     reason: 'Ganti kaca etalase',
     by: DEMO_REPAIR_ROLES.counter,
-    at: HARNESS_NOW - 90 * 60_000,
+    // Asked earlier today: 90 minutes back, or halfway back to midnight just after it.
+    at: Math.max(HARNESS_NOW - 90 * 60_000, (HARNESS_NOW + localMidnight(HARNESS_NOW)) / 2),
   };
   return [...discounts, cashOut];
 }

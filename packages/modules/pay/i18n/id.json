@@ -9,7 +9,11 @@
     "salaryPaid": "Gaji dibayar",
     "payoutVoided": "Pembayaran gaji dibatalkan",
     "commissionAdjusted": "Komisi dikoreksi",
-    "storeSalesCommissionSet": "Komisi penjualan diatur"
+    "storeSalesCommissionSet": "Komisi penjualan diatur",
+    "bpjsSet": "BPJS diatur",
+    "bpjsTermsSet": "Program BPJS karyawan diatur",
+    "taxSet": "PPh 21 diatur",
+    "taxTermsSet": "Status PTKP karyawan diatur"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -27,16 +31,20 @@
     "drawerSettled": "Kas sudah ditutup dan dicocokkan setelah ini, jadi tidak dapat dibatalkan lagi.",
     "monthPaid": "Gaji bulan ini sudah dibayar.",
     "monthOutOfRange": "Gaji hanya dapat dibayar untuk bulan ini atau dua bulan sebelumnya.",
-    "salaryAboveTerms": "Gaji melebihi gaji yang diatur untuk orang ini.",
+    "salaryAboveTerms": "Melebihi gaji yang diatur untuk karyawan ini.",
     "salaryBelowTermsNote": "Tulis alasan jika gaji lebih kecil dari gaji yang diatur.",
     "commissionAboveOwed": "Komisi tidak sesuai. Buka lagi pembayaran gaji untuk melihat angka terbaru.",
     "paidNotTotal": "Jumlah dibayar harus gaji ditambah komisi dikurangi cicilan.",
     "zeroAdjustment": "Masukkan jumlah selain nol.",
     "writeOffOwners": "Hanya pemilik yang dapat menghapus kasbon.",
     "otherStore": "Pengaturan ini milik toko lain.",
-    "overLimit": "Kasbon orang ini akan melebihi batas Anda. Minta persetujuan pemilik toko.",
+    "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik toko.",
     "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
-    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas."
+    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas.",
+    "otherBusiness": "BPJS hanya dapat diatur untuk usaha ini.",
+    "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji.",
+    "taxNotAsSet": "PPh 21 harus sesuai pengaturan saat ini. Buka lagi Bayar gaji.",
+    "yearNotSettled": "PPh 21 setahun dihitung di bulan Desember atau saat karyawan berhenti."
   },
   "place": {
     "title": "Gaji"
@@ -66,7 +74,7 @@
     "salary": "Gaji {amount}",
     "noTerms": "Gaji belum diatur",
     "commission": "Komisi {amount}",
-    "deduction": "Potongan {amount}",
+    "deduction": "Kasbon {amount}",
     "kasbon": "Sisa kasbon {amount}",
     "paid": "Sudah dibayar",
     "empty": "Belum ada karyawan",
@@ -76,7 +84,13 @@
     "noKasbon": "Tidak ada kasbon",
     "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
     "askedChip": "Menunggu pemilik",
-    "former": "Nonaktif"
+    "former": "Nonaktif",
+    "bpjs": "BPJS {amount}",
+    "pph21": "PPh 21 {amount}",
+    "dues": "Untuk disetor bulan ini: {parts}",
+    "duesBpjs": "BPJS {amount} (termasuk bagian toko)",
+    "duesTax": "PPh 21 {amount}",
+    "duesOff": "BPJS dan PPh 21 tidak aktif"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -93,14 +107,12 @@
     "writeOff": "Hapus sisa kasbon",
     "adjust": "Koreksi komisi",
     "more": "Lainnya",
-    "servisan": "Komisi belum dibayar",
-    "servisanSplit": "Komisi servisan belum dibayar",
+    "servisan": "Komisi servisan belum dibayar",
     "waitingCost": "Menunggu modal barang",
     "rateSales": "Penjualan {percent}% dari laba",
     "rateBoth": "Servisan {servisan}%, penjualan {sales}% dari laba",
     "servisanEmpty": "Belum ada servisan berkomisi sejak gaji terakhir.",
     "sales": "Komisi penjualan belum dibayar",
-    "salesEmpty": "Belum ada penjualan berkomisi sejak gaji terakhir.",
     "sold": "Terjual {amount}",
     "profit": "Laba {amount}",
     "waitingPrice": "Menunggu harga sparepart",
@@ -123,7 +135,11 @@
     "askedYou": "Kasbon {amount} yang Anda minta menunggu persetujuan pemilik.",
     "cancelAdvance": "Batalkan kasbon {amount} ({date})",
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
-    "cancelPayout": "Batalkan pembayaran gaji {month}"
+    "cancelPayout": "Batalkan pembayaran gaji {month}",
+    "bpjs": "Potongan BPJS",
+    "bpjsStore": "Bagian toko {amount}",
+    "pph21": "Potongan PPh 21",
+    "pph21Refund": "Kelebihan PPh 21"
   },
   "kasbon": {
     "title": "Beri kasbon",
@@ -133,12 +149,12 @@
     "amount": "Jumlah kasbon",
     "installment": "Cicilan per bulan",
     "installmentHint": "Dipotong dari gaji setiap bulan. Lunas dalam {months} bulan.",
-    "from": "Diambil dari",
+    "from": "Dibayar dari",
     "reason": "Keperluan",
     "save": "Beri kasbon {amount}",
     "saveEmpty": "Beri kasbon",
     "ask": "Minta persetujuan",
-    "overLimit": "Total kasbon orang ini akan melebihi batas Anda ({limit}). Perlu persetujuan pemilik.",
+    "overLimit": "Melebihi batas Anda ({limit}). Perlu persetujuan pemilik.",
     "limit": "Batas kasbon Anda {limit}.",
     "missingPerson": "Pilih karyawan.",
     "missingAmount": "Isi jumlah kasbon.",
@@ -146,7 +162,7 @@
     "installmentTooHigh": "Cicilan tidak boleh lebih dari kasbonnya.",
     "missingReason": "Tulis keperluannya.",
     "done": "Kasbon dicatat.",
-    "doneFor": "Kasbon {amount} untuk {name} dicatat.",
+    "doneFor": "Kasbon {name} dicatat.",
     "askedFor": "Permintaan kasbon dikirim ke pemilik.",
     "installmentHintEmpty": "Dipotong dari gaji setiap bulan sampai lunas.",
     "current": "Sisa kasbon sekarang {amount}."
@@ -162,7 +178,7 @@
     "missingAmount": "Isi jumlah yang dibayar.",
     "aboveBalance": "Melebihi sisa kasbon.",
     "done": "Pembayaran kasbon dicatat.",
-    "doneFor": "Pembayaran kasbon {amount} dari {name} dicatat."
+    "doneFor": "Cicilan kasbon {name} dicatat."
   },
   "payout": {
     "title": "Bayar gaji {name}",
@@ -170,19 +186,26 @@
     "commission": "Komisi",
     "deduction": "Potongan kasbon",
     "paid": "Gaji bulan ini sudah dibayar.",
-    "total": "Total dibayar",
+    "total": "Total",
     "deductionField": "Potongan kasbon bulan ini",
-    "deductionHint": "Sisa kasbon {balance}, cicilan biasa {usual}.",
+    "deductionHint": "Sisa\u00a0kasbon\u00a0{balance} · cicilan\u00a0{usual}/bulan",
     "carry": "Komisi minus {amount} dipotong dari gaji berikutnya.",
     "pending": "Komisi {count} servisan menunggu harga sparepart dan masuk gaji bulan depan.",
     "note": "Alasan potongan diubah",
     "from": "Dibayar dari",
     "save": "Bayar {amount}",
-    "missingTerms": "Gaji orang ini belum diatur.",
+    "missingTerms": "Gaji karyawan ini belum diatur.",
     "deductionTooHigh": "Potongan melebihi sisa kasbon atau gaji.",
     "missingNote": "Tulis alasan potongan diubah.",
     "done": "Gaji {month} dibayar.",
-    "doneFor": "Gaji {month} untuk {name} sudah dibayar."
+    "doneFor": "Gaji {name} dibayar.",
+    "bpjs": "Potongan BPJS",
+    "bpjsStore": "Bagian toko {amount}, disetor terpisah ke BPJS.",
+    "pph21": "Potongan PPh 21",
+    "pph21Refund": "Kelebihan PPh 21 dikembalikan",
+    "pph21Ter": "Tarif efektif {rate}% dari {amount}.",
+    "pph21Year": "Dihitung untuk setahun, dikurangi yang sudah dipotong.",
+    "pph21Settled": "PPh 21 (hitung setahun)"
   },
   "terms": {
     "title": "Gaji dan komisi",
@@ -197,17 +220,23 @@
     "missingSalary": "Isi gaji per bulan.",
     "missingPercent": "Isi persen dari 0 sampai 100.",
     "done": "Gaji {name} disimpan.",
-    "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan."
+    "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan.",
+    "bpjs": "Program BPJS",
+    "bpjsWage": "Upah yang dilaporkan ke BPJS",
+    "bpjsWageHint": "Kosongkan jika sama dengan gaji.",
+    "ptkp": "Status PTKP",
+    "ptkpHint": "TK = tidak kawin, K = kawin, angka = jumlah tanggungan (maks. 3).",
+    "ptkpUnset": "Belum diatur: dihitung TK/0."
   },
   "storeCommission": {
     "title": "Komisi toko",
     "on": "Komisi teknisi dari laba servisan",
-    "hint": "Laba adalah harga servisan dikurangi modal sparepart. Komisi dihitung saat HP diserahkan dan lunas.",
+    "hint": "Laba: harga servisan dikurangi modal sparepart. Dihitung setelah HP diserahkan dan lunas.",
     "percent": "Persen dari laba",
     "save": "Simpan",
     "done": "Komisi toko disimpan.",
     "salesOn": "Komisi penjual dari laba penjualan",
-    "salesHint": "Laba adalah harga jual dikurangi modal barang. Komisi dihitung saat penjualan lunas."
+    "salesHint": "Laba: harga jual dikurangi modal barang. Dihitung setelah penjualan lunas."
   },
   "adjust": {
     "title": "Koreksi komisi",
@@ -261,14 +290,63 @@
       "person": "Karyawan",
       "salary": "Gaji per bulan",
       "commission": "Komisi",
-      "deduction": "Potongan",
+      "deduction": "Kasbon",
       "kasbon": "Sisa kasbon",
-      "toPay": "Gaji bersih"
+      "toPay": "Gaji bersih",
+      "bpjs": "BPJS",
+      "pph21": "PPh 21"
     },
     "close": "Tutup"
   },
   "sheet": {
     "paid": "Sudah dibayar",
     "yes": "Ya"
+  },
+  "bpjs": {
+    "set": "BPJS dan PPh 21",
+    "title": "BPJS dan PPh 21",
+    "on": "Hitung BPJS di gaji",
+    "onHint": "Berlaku di semua toko. Bolusi tidak menyetor iuran ke BPJS.",
+    "ratesHint": "Tarif resmi 2026 sudah terisi.",
+    "programme": {
+      "kesehatan": "BPJS Kesehatan",
+      "jht": "Jaminan Hari Tua (JHT)",
+      "jp": "Jaminan Pensiun (JP)",
+      "jkk": "Jaminan Kecelakaan Kerja (JKK)",
+      "jkm": "Jaminan Kematian (JKM)"
+    },
+    "short": {
+      "kesehatan": "Kesehatan",
+      "jht": "JHT",
+      "jp": "JP",
+      "jkk": "JKK",
+      "jkm": "JKM"
+    },
+    "worker": "Karyawan",
+    "store": "Toko",
+    "cap": "Batas upah",
+    "save": "Simpan",
+    "done": "Pengaturan disimpan.",
+    "missingRate": "Isi tarif dengan angka, misalnya 0,24.",
+    "missingCap": "Isi batas upah.",
+    "programmeHeader": "Program",
+    "taxOn": "Hitung PPh 21 di gaji",
+    "taxOnHint": "Berlaku di semua toko. Dipotong dari gaji tiap bulan dan dihitung ulang setahun di gaji Desember. Setor dan lapor ke kantor pajak tetap Anda lakukan sendiri.",
+    "setLink": "Atur BPJS dan PPh 21"
+  },
+  "taxYear": {
+    "title": "PPh 21 tahun {year}",
+    "hint": "Sementara; final setelah gaji Desember.",
+    "gross": "Penghasilan bruto",
+    "jabatan": "Biaya jabatan",
+    "pension": "Iuran JHT dan JP",
+    "ptkp": "PTKP ({status})",
+    "taxable": "Penghasilan kena pajak",
+    "tax": "PPh 21 setahun",
+    "withheld": "Sudah dipotong",
+    "final": "Final untuk bukti potong A1.",
+    "short": "Kurang dipotong",
+    "over": "Lebih dipotong",
+    "even": "Selisih"
   }
 }

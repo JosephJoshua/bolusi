@@ -18,7 +18,7 @@ import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.j
 
 import { type PayUndo, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
-import type { PayStatement } from '../queries.js';
+import type { BpjsSettingRow, PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText, nameWhole } from '../statement-view.js';
 
@@ -30,6 +30,7 @@ import {
   PayMonthStep,
   RepayStep,
   StoreCommissionStep,
+  BpjsStep,
   TermsStep,
   UndoStep,
 } from './PaySteps.js';
@@ -47,6 +48,7 @@ type View =
     }
   | { readonly kind: 'terms'; readonly userId: string; readonly statement: PayStatement }
   | { readonly kind: 'storeCommission'; readonly current: StoreRates }
+  | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow }
   | { readonly kind: 'adjust'; readonly userId: string }
   | { readonly kind: 'undo'; readonly userId: string; readonly undo: PayUndo };
 
@@ -60,7 +62,9 @@ export interface PaySurfaceProps {
 
 /** The person a view is about, which its toasts stay with. */
 function shownPerson(view: View): string | null {
-  return view.kind === 'list' || view.kind === 'storeCommission' ? null : view.userId;
+  return view.kind === 'list' || view.kind === 'storeCommission' || view.kind === 'bpjs'
+    ? null
+    : view.userId;
 }
 
 export function PaySurface({
@@ -92,7 +96,9 @@ export function PaySurface({
     return userId === null ? { kind: 'list' } : { kind: 'person', userId };
   }, []);
   const stepUser = (v: View): string | null =>
-    v.kind === 'list' || v.kind === 'storeCommission' || v.kind === 'person' ? null : v.userId;
+    v.kind === 'list' || v.kind === 'storeCommission' || v.kind === 'bpjs' || v.kind === 'person'
+      ? null
+      : v.userId;
 
   useEffect(() => {
     if (view.kind === 'list') {
@@ -100,7 +106,7 @@ export function PaySurface({
       return;
     }
     const back = (): void => {
-      if (view.kind === 'person' || view.kind === 'storeCommission') {
+      if (view.kind === 'person' || view.kind === 'storeCommission' || view.kind === 'bpjs') {
         setView({ kind: 'list' });
         return;
       }
@@ -133,6 +139,7 @@ export function PaySurface({
       }}
       onGiveKasbon={() => setView({ kind: 'kasbon', userId: null })}
       onSetCommission={(current) => setView({ kind: 'storeCommission', current })}
+      onSetBpjs={(current) => setView({ kind: 'bpjs', current })}
       notice={view.kind === 'list' || split ? notice : null}
       onClearNotice={() => setNotice(null)}
       selectedId={split ? openId : null}
@@ -243,6 +250,8 @@ export function PaySurface({
             name={name(view.userId)}
             terms={view.statement.terms}
             storePercent={view.statement.storePercent}
+            bpjs={{ on: view.statement.bpjsOn, terms: view.statement.bpjsTerms }}
+            tax={{ on: view.statement.taxOn, ptkp: view.statement.ptkp }}
             onDone={() =>
               done(home(view.userId), tpay('pay.terms.done', { name: name(view.userId) }))
             }
@@ -256,6 +265,16 @@ export function PaySurface({
             chrome={chrome}
             current={view.current}
             onDone={() => done({ kind: 'list' }, tpay('pay.storeCommission.done'))}
+            onCancel={() => setView({ kind: 'list' })}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'bpjs':
+        return (
+          <BpjsStep
+            chrome={chrome}
+            current={view.current}
+            onDone={() => done({ kind: 'list' }, tpay('pay.bpjs.done'))}
             onCancel={() => setView({ kind: 'list' })}
             onRegisterDiscardGuard={registerGuard}
           />

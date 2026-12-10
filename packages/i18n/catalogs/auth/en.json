@@ -181,8 +181,8 @@
     "deactivate": "Deactivate",
     "deactivateTitle": "Deactivate {name}?",
     "deactivateBody": "They can no longer sign in. Their own phone is blocked too and its data erased. Their work history stays.",
-    "deactivateUnsynced": "Device {devices} has not synced since {time}. Changes by {name} not yet synced there will go to Perlu dicek for you to accept or decline.",
-    "deactivateUnsyncedNever": "Device {devices} has never synced. Changes by {name} there will go to Perlu dicek for you to accept or decline.",
+    "deactivateUnsynced": "{devices} has not synced since {time}. Changes by {name} there will go to Perlu dicek.",
+    "deactivateUnsyncedNever": "{devices} has never synced. Changes by {name} there will go to Perlu dicek.",
     "deviceList": "{first} and {last}",
     "deactivateConfirm": "Deactivate",
     "inactiveBody": "They can’t sign in until reactivated.",
@@ -470,6 +470,8 @@
       "salesViewHint": "Sell prices, price categories, and each customer’s category",
       "salesSell": "Sell goods",
       "salesSellHint": "Sell at the counter at the customer’s category price",
+      "salesDiscount": "Give sale discounts",
+      "salesDiscountHint": "Take an amount off a sale with a reason, up to the store limit",
       "salesCustomerCategory": "Change customer details",
       "salesCustomerCategoryHint": "A customer’s price category, name and phone number",
       "payKasbon": "Kasbon",
@@ -496,8 +498,8 @@
     "settingsSummary": "Add a store or Gudang, and rename them",
     "lead": "To use a new store, sign in as an owner on a new device, then pick that store.",
     "here": "This device",
-    "add": "Add store",
-    "addTitle": "Add store",
+    "add": "Add",
+    "addTitle": "Add a store or warehouse",
     "name": "Name",
     "kind": {
       "store": "Store",
@@ -507,7 +509,7 @@
     "kindFixed": "The type cannot be changed once the store is made.",
     "create": "Add",
     "created": "{store} created.",
-    "renameTitle": "Rename store",
+    "renameTitle": "Rename",
     "save": "Save",
     "saved": "Store renamed to {store}.",
     "kindTitle": "Type",
@@ -897,7 +899,7 @@
   },
   "overview": {
     "card": {
-      "payments": "Money in",
+      "payments": "Payments received",
       "open": "Repairs in the store",
       "received": "Repairs taken in",
       "cash": "Cash in drawers",
@@ -931,8 +933,7 @@
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what runs low",
-      "bills": "Open supplier bills",
-      "price": "Enter the buy price of {part}"
+      "bills": "Open supplier bills"
     },
     "servisan": "{count} repairs",
     "overdue": "{amount} past due",
@@ -961,13 +962,24 @@
       "lastGain": "{month}: profit {amount}",
       "lastLoss": "{month}: loss {amount}",
       "lastNone": "{month}: {amount}",
-      "unpriced": "Profit not complete: {count} parts have no buy price yet"
+      "unpriced": "Profit not complete: {count} parts have no buy price yet",
+      "priceThese": "Enter the buy price:",
+      "price": "Enter price",
+      "priceOf": "Enter the buy price of {part}",
+      "more": "{count} more",
+      "pick": "Choose {store} to enter the buy price of {parts}.",
+      "named": "Parts: {parts}.",
+      "and": "{first} and {last}"
     }
   },
   "reports": {
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "tab": {
+      "accountant": "For the accountant",
+      "cashflow": "Cash flow",
+      "balance": "Balance",
+      "profit": "Profit",
       "stores": "Stores",
       "money": "Money",
       "sales": "Sales",
@@ -977,6 +989,10 @@
     },
     "summary": "Summary",
     "report": {
+      "accountant": "For the accountant",
+      "cashflow": "Cash flow",
+      "balance": "Balance sheet",
+      "profit": "Profit and loss",
       "stores": "Store comparison",
       "money": "Money",
       "sales": "Sales",
@@ -998,8 +1014,11 @@
     "points": "{points}\u00a0pts",
     "new": "New",
     "column": {
+      "account": "Account",
+      "debit": "Debit",
+      "credit": "Credit",
       "store": "Store",
-      "payments": "Money in",
+      "payments": "Payments received",
       "income": "Income",
       "profit": "Profit",
       "margin": "Margin",
@@ -1034,9 +1053,13 @@
       "stockValue": "Stock value",
       "rusakPieces": "Damaged stock",
       "stockLoss": "Difference value",
-      "lastMoved": "Not out for"
+      "lastMoved": "Not out for",
+      "record": "Record",
+      "when": "Time",
+      "line": "Line"
     },
     "table": {
+      "trial": "Trial balance",
       "stores": "By store",
       "methods": "How customers paid",
       "owed": "Unpaid pay-later",
@@ -1048,10 +1071,74 @@
       "staff": "Per staff",
       "stockStores": "Stock per store",
       "stockLosses": "Stock differences",
-      "slowItems": "Slow parts"
+      "slowItems": "Slow parts",
+      "profit": "Profit and loss",
+      "unpriced": "No buy price yet",
+      "assets": "Assets",
+      "debts": "Liabilities",
+      "equity": "Equity",
+      "cashflow": "Money in and out",
+      "records": "Records"
     },
     "row": {
       "total": "Total",
+      "acct": {
+        "cash": "Cash",
+        "capital": "Owner capital",
+        "draw": "Owner drawings",
+        "opening": "Opening equity and earlier profit",
+        "receivable": "Accounts receivable",
+        "advances": "Staff advances",
+        "stock": "Inventory",
+        "gudangOwed": "Owed by stores",
+        "suppliers": "Accounts payable",
+        "deposits": "Customer deposits",
+        "gudang": "Owed to the Gudang"
+      },
+      "flow": {
+        "opening": "Money at the start",
+        "customers": "From customers",
+        "otherIncome": "Other money in",
+        "owner": "Owner money in and out",
+        "costs": "Store costs",
+        "salaries": "Pay and commission",
+        "advances": "Staff advances",
+        "suppliers": "To suppliers",
+        "gudang": "To the Gudang",
+        "cash": "Cash differences",
+        "other": "Other",
+        "closing": "Money at the end"
+      },
+      "asset": {
+        "money": "Money in drawers and accounts",
+        "receivable": "Pay later still owed",
+        "advances": "Staff advances",
+        "stock": "Stock value",
+        "gudang": "Owed by stores"
+      },
+      "debt": {
+        "suppliers": "Owed to suppliers",
+        "deposits": "Customer down payments not yet used",
+        "gudang": "Owed to the Gudang"
+      },
+      "equity": {
+        "owner": "Assets less liabilities"
+      },
+      "assetsTotal": "Total assets",
+      "debtsTotal": "Total liabilities",
+      "netProfit": "Net profit",
+      "line": {
+        "revenue": "Repair income",
+        "sales": "Goods sold",
+        "otherIncome": "Other income",
+        "shipped": "Shipping price margin",
+        "parts": "Parts cost",
+        "goods": "Cost of goods sold",
+        "costs": "Store costs",
+        "salaries": "Pay and commission",
+        "stock": "Stock differences",
+        "cash": "Cash differences"
+      },
       "method": {
         "cash": "Cash",
         "qris": "QRIS",
@@ -1066,7 +1153,16 @@
       },
       "others": "Other items",
       "noTechnician": "No technician yet",
-      "noCategory": "No category"
+      "noCategory": "No category",
+      "record": {
+        "payment": "Payment",
+        "cashCount": "Cash count",
+        "kas": "Kas record",
+        "count": "Stock count",
+        "lost": "Lost in transfer",
+        "found": "Found again",
+        "credit": "Supplier credit"
+      }
     },
     "empty": "There are no figures you can see in this report yet.",
     "emptyTable": "None.",
@@ -1075,6 +1171,11 @@
       "denied": "You cannot open Reports.",
       "unavailable": "The report cannot be opened yet. Try again."
     },
-    "noFigure": "Not visible to you"
+    "noFigure": "Not visible to you",
+    "detail": "Details",
+    "recordsCount": "{count} records",
+    "recordsCut": "Only the latest {count} records are shown.",
+    "recordsEmpty": "No records.",
+    "openRecords": "See records"
   }
 }

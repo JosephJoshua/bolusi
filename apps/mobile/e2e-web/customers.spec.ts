@@ -45,7 +45,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await shoot(page, 'bon');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.bon').first()).toContainText(
-    'Rp\u00a0750.000 · khusus',
+    'Rp\u00a0750.000 (batas khusus)',
   );
   await shoot(page, 'page-changed');
 
@@ -53,9 +53,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await tap(page, 'sales.customers.page.edit');
   await page.getByTestId('sales.customers.edit.name.field').first().fill('Yohanis Wenda Kogoya');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('');
-  await expect(
-    page.getByText('Nomor HP dapat diganti, tetapi tidak dapat dikosongkan.'),
-  ).toBeVisible();
+  await expect(page.getByText('Nomor HP wajib diisi.')).toBeVisible();
   await shoot(page, 'edit');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');
   await tap(page, 'sales.customers.edit.primary');

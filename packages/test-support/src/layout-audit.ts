@@ -137,7 +137,10 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       .map((node) => node.textContent ?? '')
       .join('');
     if (ownText.trim() === '' || iconOnly(ownText)) continue;
-    if (el.closest('script, style, noscript, [data-qa-ignore]') !== null || !shown(el)) continue;
+    // `.sr-only` text is read aloud and never drawn, so it has no layout to check.
+    if (el.closest('script, style, noscript, .sr-only, [data-qa-ignore]') !== null || !shown(el)) {
+      continue;
+    }
     texts.push(el);
   }
 

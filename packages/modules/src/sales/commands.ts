@@ -2,7 +2,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
 import { chargeOp, paymentOp, zPaymentInput } from '../money/commands.js';
@@ -26,7 +26,14 @@ import {
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
 } from './constants.js';
-import { pricesSetPayload, storePricesSetPayload, zBonLimit, zCategoryName } from './operations.js';
+import {
+  pricesSetPayload,
+  storePricesSetPayload,
+  zBonLimit,
+  zCategoryName,
+  zSaleDiscount,
+  type SaleDiscount,
+} from './operations.js';
 import {
   customerTermsQuery,
   saleCheckoutQuery,
@@ -196,10 +203,19 @@ export const recordSaleInput = z
      */
     checkoutId: zUuid.nullable().default(null),
     /**
+     * The cart's own id, minted on the device when a discount was asked for it, which the sale
+     * takes; null otherwise. With a QR checkout, the same id.
+     */
+    saleId: zUuidV7.nullable().default(null),
+    /** An amount off the whole sale, and why; null when sold at the list. */
+    discount: zSaleDiscount.nullable().default(null),
+    /**
      * How the rest is paid: with what the QR already took, exactly its total. None when the QR took
      * more than the total (paid twice).
      */
     payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
+    /** Left owing on bon by the named customer; the payments cover the rest. */
+    bon: z.number().int().min(0).default(0),
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -216,12 +232,17 @@ interface PricedSale {
     readonly qty: number;
     readonly unitPrice: number;
   }[];
+  /** What it comes to, the discount taken off. */
   readonly total: number;
 }
 
 /** The cart at the customer's category price here, one line per item. */
 async function priceSale(
-  input: { readonly customerId: string | null; readonly lines: z.output<typeof zSaleLines> },
+  input: {
+    readonly customerId: string | null;
+    readonly lines: z.output<typeof zSaleLines>;
+    readonly discount: SaleDiscount | null;
+  },
   ctx: CommandContext,
 ): Promise<PricedSale> {
   // One line per item: the same item picked twice is one line of both.
@@ -252,8 +273,10 @@ async function priceSale(
     if (qty > MAX_SALE_QTY) throw invalid('lines', `at most ${String(MAX_SALE_QTY)} a line`);
     return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
   });
-  const total = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  return { categoryId, lines, total };
+  const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const off = input.discount?.amount ?? 0;
+  if (off >= gross) throw invalid('discount', 'the discount is the whole sale');
+  return { categoryId, lines, total: gross - off };
 }
 
 /** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
@@ -270,6 +293,7 @@ export const openCheckoutInput = z
     checkoutId: zUuid,
     customerId: zUuid.nullable(),
     lines: zSaleLines,
+    discount: zSaleDiscount.nullable().default(null),
   })
   .strict();
 export type OpenCheckoutInput = z.input<typeof openCheckoutInput>;
@@ -322,20 +346,24 @@ export async function recordSaleHandler(
   if (input.checkoutId !== null && checkout === undefined) {
     throw invalid('checkoutId', 'not opened');
   }
+  if (input.checkoutId !== null && input.saleId !== null && input.checkoutId !== input.saleId) {
+    throw invalid('saleId', 'not the checkout');
+  }
   const before = checkout === undefined ? 0 : await paidOnCheckout(ctx, checkout.id);
   const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
   if (before > total) {
     // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
     if (given > 0) throw invalid('payments', 'already paid in full');
     if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
-  } else if (before + given !== total) {
-    throw invalid('payments', `expected ${String(total - before)}`);
+  } else if (before + given + input.bon !== total) {
+    throw invalid('payments', `expected ${String(total - before - input.bon)}`);
   }
+  if (input.bon > 0 && input.customerId === null) throw invalid('bon', 'needs a customer');
 
   const saleNumber =
     checkout?.saleNumber ??
     (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId })).rows[0]!.saleNumber;
-  const saleId = checkout?.id ?? ctx.newId();
+  const saleId = checkout?.id ?? input.saleId ?? ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: saleId, label: saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId, label: saleNumber };
   const saleOp = (type: string, payload: Record<string, unknown>) =>
@@ -347,7 +375,9 @@ export async function recordSaleHandler(
         customerId: input.customerId,
         categoryId,
         lines,
+        discount: input.discount,
         total,
+        bon: input.bon,
       }),
       ...lines.map((line) =>
         ctx.op({

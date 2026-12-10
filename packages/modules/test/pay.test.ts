@@ -4,11 +4,26 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORY_LISTS, drawerMoves } from '../src/money/kas.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
-import { commissionOn, payableMonth, payoutFigures, monthOf } from '../src/pay/index.js';
+import {
+  BPJS_DEFAULT_RATES,
+  bpjsFigures,
+  commissionOn,
+  NO_BPJS,
+  NO_TAX_CONTEXT,
+  pasal17,
+  payableMonth,
+  ptkpAmount,
+  taxYear,
+  terRate,
+  payoutFigures,
+  monthOf,
+} from '../src/pay/index.js';
+import { taxYearLines } from '../src/pay/statement-view.js';
 import {
   intake,
   openRepairHarness,
@@ -93,8 +108,16 @@ async function statement(h: RepairHarness, userId: string) {
     servisan: { ticketId: string; commission: number | null; partCost: number | null }[];
     sales: { saleId: string; commission: number | null; goodsCost: number | null }[];
     salesPercent: number | null;
+    bpjs: { worker: number; store: number };
     kasbon?: { balance: number; installment: number };
-    payouts: { id: string; paid: number; commission: number; deduction: number }[];
+    payouts: {
+      id: string;
+      paid: number;
+      commission: number;
+      deduction: number;
+      bpjs: number;
+      bpjsStore: number;
+    }[];
     paidThisMonth: boolean;
   };
 }
@@ -118,15 +141,66 @@ describe('commission figures', () => {
 
   test('a payout pays all that is owed; a take-back goes no lower than no pay', () => {
     expect(
-      payoutFigures({ salary: 3_000_000, owed: 180_000, deduction: 300_000, kasbon: 1_000_000 }),
-    ).toEqual({ salary: 3_000_000, commission: 180_000, deduction: 300_000, paid: 2_880_000 });
+      payoutFigures({
+        salary: 3_000_000,
+        owed: 180_000,
+        deduction: 300_000,
+        kasbon: 1_000_000,
+        bpjs: NO_BPJS,
+        tax: NO_TAX_CONTEXT,
+      }),
+    ).toEqual({
+      salary: 3_000_000,
+      commission: 180_000,
+      bpjs: 0,
+      bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
+      deduction: 300_000,
+      paid: 2_880_000,
+    });
     // The installment never takes more than is left on the kasbon, or more than the pay.
     expect(
-      payoutFigures({ salary: 200_000, owed: 0, deduction: 500_000, kasbon: 1_000_000 }),
-    ).toEqual({ salary: 200_000, commission: 0, deduction: 200_000, paid: 0 });
-    expect(payoutFigures({ salary: 0, owed: -50_000, deduction: 0, kasbon: 0 })).toEqual({
+      payoutFigures({
+        salary: 200_000,
+        owed: 0,
+        deduction: 500_000,
+        kasbon: 1_000_000,
+        bpjs: NO_BPJS,
+        tax: NO_TAX_CONTEXT,
+      }),
+    ).toEqual({
+      salary: 200_000,
+      commission: 0,
+      bpjs: 0,
+      bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
+      deduction: 200_000,
+      paid: 0,
+    });
+    expect(
+      payoutFigures({
+        salary: 0,
+        owed: -50_000,
+        deduction: 0,
+        kasbon: 0,
+        bpjs: NO_BPJS,
+        tax: NO_TAX_CONTEXT,
+      }),
+    ).toEqual({
       salary: 0,
       commission: -0,
+      bpjs: 0,
+      bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
       deduction: 0,
       paid: 0,
     });
@@ -410,6 +484,241 @@ describe('commission on sales', () => {
       h.pay('setStoreSalesCommission', { commissionPercent: 10 }, h.cashierId),
       'PERMISSION_DENIED',
     );
+  });
+});
+
+describe('BPJS', () => {
+  const ALL = ['kesehatan', 'jht', 'jp', 'jkk', 'jkm'] as const;
+
+  test('each share on the wage, up to each programme’s cap', () => {
+    const on = { on: true, rates: BPJS_DEFAULT_RATES } as const;
+    const figures = bpjsFigures(on, { programmes: [...ALL], wage: null }, 3_000_000);
+    expect(figures.lines.map((line) => [line.programme, line.worker, line.store])).toEqual([
+      ['kesehatan', 30_000, 120_000],
+      ['jht', 60_000, 111_000],
+      ['jp', 30_000, 60_000],
+      ['jkk', 0, 7_200],
+      ['jkm', 0, 9_000],
+    ]);
+    expect(figures).toMatchObject({ worker: 120_000, store: 307_200 });
+    // Above the caps, Kesehatan counts Rp 12.000.000 and JP Rp 11.086.300.
+    const high = bpjsFigures(on, { programmes: ['kesehatan', 'jp'], wage: null }, 15_000_000);
+    expect(high).toMatchObject({ worker: 120_000 + 110_863, store: 480_000 + 221_726 });
+    // A reported wage counts instead of the salary; nothing while BPJS is off or for nobody in it.
+    expect(bpjsFigures(on, { programmes: ['jht'], wage: 2_000_000 }, 5_000_000).worker).toBe(
+      40_000,
+    );
+    expect(bpjsFigures({ on: false }, { programmes: [...ALL], wage: null }, 3_000_000)).toBe(
+      NO_BPJS,
+    );
+    expect(bpjsFigures(on, { programmes: [], wage: null }, 3_000_000)).toBe(NO_BPJS);
+  });
+
+  test('held back from Bayar gaji once the main owner turns it on, the store’s share recorded', async () => {
+    const h = await harness(9161);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 3_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    await h.pay(
+      'setBpjsTerms',
+      { userId: h.technicianId, programmes: [...ALL], wage: null },
+      h.storeOwnerId,
+    );
+    // Off for the business: the programmes ticked change nothing yet.
+    expect((await statement(h, h.technicianId)).bpjs).toEqual(NO_BPJS);
+    await expectRefused(
+      h.pay('setBpjs', { on: true, rates: BPJS_DEFAULT_RATES }, h.storeOwnerId),
+      'PERMISSION_DENIED',
+    );
+    await h.pay('setBpjs', { on: true, rates: BPJS_DEFAULT_RATES }, h.ownerId);
+    expect((await statement(h, h.technicianId)).bpjs).toMatchObject({
+      worker: 120_000,
+      store: 307_200,
+    });
+    const result = await h.pay(
+      'payMonth',
+      {
+        userId: h.technicianId,
+        month: monthOf(h.now()),
+        salary: 3_000_000,
+        deduction: 0,
+        account: 'cash',
+        note: null,
+        at: h.now(),
+      },
+      h.storeOwnerId,
+    );
+    expect(result).toMatchObject({ bpjs: 120_000, bpjsStore: 307_200, paid: 2_880_000 });
+    const s = await statement(h, h.technicianId);
+    expect(s.payouts[0]).toMatchObject({ bpjs: 120_000, bpjsStore: 307_200, paid: 2_880_000 });
+    expect(s.bpjs).toMatchObject({ worker: 120_000, store: 307_200 });
+
+    // The server holds the shares to the setting: none held back, or a smaller store share, is refused.
+    const op = await lastOp(h, 'pay.salary_paid');
+    await h.pay(
+      'voidPayout',
+      { payoutId: op.entityId, repaymentId: null, paid: 2_880_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    const fresh = '0191e000-0000-7000-8000-0000000b9001';
+    const refusal = async (payload: Record<string, unknown>) =>
+      h.checkRule(forged(op, payload, fresh)).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    expect(await refusal({})).toBeNull();
+    expect(await refusal({ bpjs: 0, paid: 3_000_000 })).toBe('pay.refusal.bpjsNotAsSet');
+    expect(await refusal({ bpjsStore: 0 })).toBe('pay.refusal.bpjsNotAsSet');
+    expect(await refusal({ paid: 3_000_000 })).toBe('pay.refusal.paidNotTotal');
+  });
+
+  test('an owner sets someone’s programmes, never their own', async () => {
+    const h = await harness(9162);
+    await expectRefused(
+      h.pay(
+        'setBpjsTerms',
+        { userId: h.storeOwnerId, programmes: ['kesehatan'], wage: null },
+        h.storeOwnerId,
+      ),
+      'PERMISSION_DENIED',
+      'pay.refusal.self',
+    );
+    await expectRefused(
+      h.pay(
+        'setBpjsTerms',
+        { userId: h.technicianId, programmes: ['kesehatan'], wage: null },
+        h.cashierId,
+      ),
+      'PERMISSION_DENIED',
+    );
+  });
+});
+
+describe('PPh 21', () => {
+  test('before December the year shows only pay and tax held, never a refund or a shortfall', () => {
+    initI18n({ locale: 'id' });
+    // Rp 6.500.000 a month, TK/0, six months in: against a whole year's PTKP the year's tax looks
+    // smaller than what TER held, yet over twelve months she owes more.
+    const half = taxYear('TK/0', { months: 6, gross: 39_000_000, pension: 0, withheld: 300_000 });
+    expect(taxYearLines(half, null, false).map((line) => line.key)).toStrictEqual([
+      'gross',
+      'withheld',
+    ]);
+    const lines = taxYearLines(half, null, true);
+    expect(lines.at(-1)?.key).toBe('result');
+  });
+  test('TER by status each month; Pasal 17 on the year', () => {
+    // Category A (TK/0, TK/1, K/0), B (TK/2, TK/3, K/1, K/2), C (K/3); bounds are inclusive.
+    expect(terRate('TK/0', 5_400_000)).toBe(0);
+    expect(terRate('TK/0', 5_400_001)).toBe(25);
+    expect(terRate('K/0', 10_000_000)).toBe(200);
+    expect(terRate('K/1', 10_000_000)).toBe(150);
+    expect(terRate('K/3', 10_000_000)).toBe(150);
+    expect(terRate('TK/2', 6_200_000)).toBe(0);
+    expect(terRate('K/3', 9_800_000)).toBe(125);
+    expect(terRate('TK/0', 2_000_000_000)).toBe(3_400);
+    expect(ptkpAmount('TK/0')).toBe(54_000_000);
+    expect(ptkpAmount('K/3')).toBe(72_000_000);
+    expect(pasal17(60_000_000)).toBe(3_000_000);
+    expect(pasal17(100_000_000)).toBe(3_000_000 + 6_000_000);
+    // Rp 10.000.000 a month, K/0: 120 juta gross, jabatan capped at 6 juta, JHT+JP 3,6 juta.
+    expect(
+      taxYear('K/0', { months: 12, gross: 120_000_000, pension: 3_600_000, withheld: 0 }),
+    ).toEqual({
+      gross: 120_000_000,
+      jabatan: 6_000_000,
+      pension: 3_600_000,
+      ptkp: 58_500_000,
+      taxable: 51_900_000,
+      tax: 2_595_000,
+      withheld: 0,
+    });
+  });
+
+  test('held back each month at TER, and December settles the year', async () => {
+    const h = await harness(9171);
+    // On 5 December 2025: October, November and December may be paid.
+    h.advance(Date.UTC(2025, 11, 5) - h.now());
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 10_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    await h.pay('setTaxTerms', { userId: h.technicianId, ptkp: 'K/0' }, h.storeOwnerId);
+    await expectRefused(h.pay('setTax', { on: true }, h.storeOwnerId), 'PERMISSION_DENIED');
+    await h.pay('setTax', { on: true }, h.ownerId);
+    const at = h.now();
+    const pay = (month: string) =>
+      h.pay(
+        'payMonth',
+        {
+          userId: h.technicianId,
+          month,
+          salary: 10_000_000,
+          deduction: 0,
+          account: 'cash',
+          note: null,
+          at,
+        },
+        h.storeOwnerId,
+      );
+    // TER category A at Rp 10.000.000 is 2%.
+    expect(await pay('2025-10')).toMatchObject({
+      pph21: 200_000,
+      taxGross: 10_000_000,
+      taxMethod: 'ter',
+      paid: 9_800_000,
+    });
+    await pay('2025-11');
+    // December: the year so far is three months, Rp 30 juta less jabatan Rp 1,5 juta and PTKP
+    // Rp 58,5 juta: nothing taxable, so the Rp 400.000 held is paid back.
+    expect(await pay('2025-12')).toMatchObject({
+      pph21: -400_000,
+      taxMethod: 'year',
+      paid: 10_400_000,
+    });
+    const s = (await h.payQuery('payPerson', { userId: h.technicianId, at }, h.storeOwnerId))
+      .rows[0] as { taxYear: unknown; ptkp: string };
+    expect(s.ptkp).toBe('K/0');
+    expect(s.taxYear).toMatchObject({
+      gross: 30_000_000,
+      jabatan: 1_500_000,
+      ptkp: 58_500_000,
+      taxable: 0,
+      tax: 0,
+      withheld: 0,
+    });
+
+    // The server holds the tax to the setting: none held, or the year settled early, is refused.
+    const op = await lastOp(h, 'pay.salary_paid');
+    const november = (await h.ownOps()).filter((o) => o.type === 'pay.salary_paid')[1]!;
+    await h.pay(
+      'voidPayout',
+      { payoutId: op.entityId, repaymentId: null, paid: 10_400_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    const refusal = async (base: SignedOperation, payload: Record<string, unknown>, id: string) =>
+      h.checkRule(forged(base, payload, id)).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    expect(await refusal(op, {}, '0191e000-0000-7000-8000-0000000c9001')).toBeNull();
+    expect(
+      await refusal(op, { pph21: 0, paid: 10_000_000 }, '0191e000-0000-7000-8000-0000000c9002'),
+    ).toBe('pay.refusal.taxNotAsSet');
+    expect(await refusal(op, { taxMethod: 'ter' }, '0191e000-0000-7000-8000-0000000c9003')).toBe(
+      'pay.refusal.taxNotAsSet',
+    );
+    await h.pay(
+      'voidPayout',
+      { payoutId: november.entityId, repaymentId: null, paid: 9_800_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    expect(
+      await refusal(november, { taxMethod: 'year' }, '0191e000-0000-7000-8000-0000000c9004'),
+    ).toBe('pay.refusal.yearNotSettled');
   });
 });
 
@@ -1037,7 +1346,7 @@ describe('someone who left is still paid what they are owed', () => {
       type: 'pay.salary_paid',
       entityType: 'pay_payout',
       entityId: id,
-      schemaVersion: 1,
+      schemaVersion: 3,
       payload: {
         userId,
         month: monthOf(h.now()),
@@ -1048,6 +1357,12 @@ describe('someone who left is still paid what they are owed', () => {
         paid: salary,
         account: 'cash',
         note: null,
+        bpjs: 0,
+        bpjsStore: 0,
+        pph21: 0,
+        taxGross: 0,
+        taxPension: 0,
+        taxMethod: 'ter',
       },
     } as unknown as SignedOperation;
   }

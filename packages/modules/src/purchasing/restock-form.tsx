@@ -141,36 +141,7 @@ export function useMakeRestockDrafts(onDone: (done: string) => void): {
     runner,
     make: (groups) => {
       void runner
-        .run(async () => {
-          let added = false;
-          for (const group of groups) {
-            const lines = group.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
-            const draft =
-              group.draft === null
-                ? undefined
-                : (await runtime.query('getOrder', { orderId: group.draft.orderId })).rows[0];
-            if (draft === undefined || draft.status !== 'draft') {
-              await runtime.run('draftOrder', {
-                supplierId: group.supplierId,
-                note: null,
-                lines,
-                place: false,
-              });
-              continue;
-            }
-            await runtime.run('editOrder', {
-              orderId: draft.id,
-              supplierId: draft.supplierId,
-              note: draft.note,
-              lines: mergeLines(draft.lines, lines),
-              place: false,
-            });
-            added = true;
-          }
-          return tp(added ? 'purchasing.restock.doneInto' : 'purchasing.restock.done', {
-            count: groups.length,
-          });
-        })
+        .run(() => saveRestock(runtime, groups))
         .then((done) => {
           if (done !== undefined) onDone(done);
         });
@@ -178,16 +149,91 @@ export function useMakeRestockDrafts(onDone: (done: string) => void): {
   };
 }
 
-/** A draft's lines with the restock's added: more of a part it has, the rest after, within its limit. */
+/**
+ * Saves the groups as `useMakeRestockDrafts` says, returning the done note. Everything is read
+ * first, so a draft that cannot take the parts is known before anything is saved: a part archived
+ * since it went on a draft is taken off it (it cannot be ordered again), and the parts a full draft
+ * has no room for go on a new one.
+ */
+export async function saveRestock(
+  runtime: Pick<PurchasingRuntime, 'run' | 'query'>,
+  groups: readonly RestockGroup[],
+): Promise<string> {
+  const drafts = await Promise.all(
+    groups.map(async (group) => {
+      if (group.draft === null) return undefined;
+      const draft = (await runtime.query('getOrder', { orderId: group.draft.orderId })).rows[0];
+      return draft?.status === 'draft' ? draft : undefined;
+    }),
+  );
+  const held = drafts.flatMap((draft) => draft?.lines.map((line) => line.itemId) ?? []);
+  const archived = new Set(
+    held.length === 0
+      ? []
+      : (await runtime.query('orderItems', { itemIds: held })).rows
+          .filter((item) => item.archived)
+          .map((item) => item.id),
+  );
+  let made = 0;
+  let into = 0;
+  let removed = 0;
+  for (const [index, group] of groups.entries()) {
+    const lines = group.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+    const draft = drafts[index];
+    const merged =
+      draft === undefined
+        ? { lines: [], rest: lines, removed: 0 }
+        : mergeLines(draft.lines, lines, archived);
+    if (draft !== undefined) {
+      await runtime.run('editOrder', {
+        orderId: draft.id,
+        supplierId: draft.supplierId,
+        note: draft.note,
+        lines: merged.lines,
+        place: false,
+      });
+      into += 1;
+      removed += merged.removed;
+    }
+    if (merged.rest.length > 0) {
+      await runtime.run('draftOrder', {
+        supplierId: group.supplierId,
+        note: null,
+        lines: merged.rest,
+        place: false,
+      });
+      made += 1;
+    }
+  }
+  const done = tp(into > 0 ? 'purchasing.restock.doneInto' : 'purchasing.restock.done', {
+    count: made + into,
+  });
+  return removed === 0
+    ? done
+    : `${done} ${tp('purchasing.restock.archivedRemoved', { count: removed })}`;
+}
+
+/**
+ * A draft's lines with the restock's added: more of a part it has, the rest after, within its limit.
+ * A part in `archived` is taken off (counted in `removed`); what finds no room is left in `rest`.
+ */
 export function mergeLines(
   had: readonly { readonly itemId: string; readonly qty: number }[],
   more: readonly { readonly itemId: string; readonly qty: number }[],
-): { itemId: string; qty: number }[] {
-  const lines = had.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+  archived: ReadonlySet<string> = new Set(),
+): {
+  lines: { itemId: string; qty: number }[];
+  rest: { itemId: string; qty: number }[];
+  removed: number;
+} {
+  const kept = had.filter((line) => !archived.has(line.itemId));
+  const lines = kept.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+  const rest: { itemId: string; qty: number }[] = [];
   for (const line of more) {
     const same = lines.find((one) => one.itemId === line.itemId);
     if (same !== undefined) same.qty += line.qty;
     else if (lines.length < MAX_ORDER_LINES) lines.push({ ...line });
+    else rest.push({ ...line });
   }
-  return lines;
+  return { lines, rest, removed: had.length - kept.length };
 }

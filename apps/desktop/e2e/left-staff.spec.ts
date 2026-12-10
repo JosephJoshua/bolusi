@@ -1,6 +1,6 @@
 // Staff who leave, on the counter PC over the seeded demo: deactivating someone names the store
 // device that has not synced since, and a former cashier's changes wait in the owner's Perlu dicek
-// as "Catatan dari staf nonaktif", taken in or turned down. The server's side has its own
+// as "Catatan karyawan nonaktif", taken in or turned down. The server's side has its own
 // integration tests (held-work, unsynced-devices).
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -48,8 +48,8 @@ test('deactivating someone names the store device that has not synced since', as
   await page.getByTestId('desktop.settings.staff.open.u-maria').click();
   await page.getByTestId('desktop.staff.deactivate').click();
   const confirm = page.getByTestId('desktop.staff.deactivateConfirm');
-  await expect(confirm).toContainText('Perangkat Komputer Kasir belum disinkronkan sejak');
-  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi.');
+  await expect(confirm).toContainText('Komputer Kasir belum disinkronkan sejak');
+  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi');
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(ARTIFACTS, 'deactivate-unsynced.png') });
 });
@@ -59,7 +59,7 @@ test('the owner reads a former cashier’s changes and takes them in', async () 
   const row = page.getByTestId(HELD_ROW);
   await expect(row).toContainText('Selfina Ayomi');
   await expect(row).toContainText('4 catatan');
-  await expect(row).toContainText('2 servisan · 1 uang · 1 stok');
+  await expect(row).toContainText('2 servisan · 1 kas · 1 stok');
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held.png') });
 
   await row.click();

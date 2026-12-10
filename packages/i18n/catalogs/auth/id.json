@@ -180,9 +180,9 @@
     "makePin": "Buat PIN",
     "deactivate": "Nonaktifkan karyawan",
     "deactivateTitle": "Nonaktifkan {name}?",
-    "deactivateBody": "Karyawan ini tidak dapat masuk lagi. HP pribadinya diblokir dan datanya dihapus; riwayat kerja tetap ada.",
-    "deactivateUnsynced": "Perangkat {devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek untuk Anda terima atau tolak.",
-    "deactivateUnsyncedNever": "Perangkat {devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek untuk Anda terima atau tolak.",
+    "deactivateBody": "Karyawan ini tidak dapat masuk lagi dan data di HP pribadinya dihapus.",
+    "deactivateUnsynced": "{devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek.",
+    "deactivateUnsyncedNever": "{devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek.",
     "deviceList": "{first} dan {last}",
     "deactivateConfirm": "Nonaktifkan",
     "inactiveBody": "Tidak dapat masuk sampai diaktifkan kembali.",
@@ -470,6 +470,8 @@
       "salesViewHint": "Harga jual, kategori harga, dan kategori tiap pelanggan",
       "salesSell": "Jual barang",
       "salesSellHint": "Menjual barang di kasir dengan harga kategori pelanggan",
+      "salesDiscount": "Beri diskon penjualan",
+      "salesDiscountHint": "Memotong harga penjualan dengan alasan, sampai batas toko",
       "salesCustomerCategory": "Ubah data pelanggan",
       "salesCustomerCategoryHint": "Kategori harga, nama, dan nomor HP pelanggan",
       "payKasbon": "Kasbon",
@@ -496,8 +498,8 @@
     "settingsSummary": "Tambah toko atau Gudang, dan ubah namanya",
     "lead": "Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.",
     "here": "Perangkat ini",
-    "add": "Tambah toko",
-    "addTitle": "Tambah toko",
+    "add": "Tambah",
+    "addTitle": "Tambah toko atau gudang",
     "name": "Nama",
     "kind": {
       "store": "Toko",
@@ -506,8 +508,8 @@
     },
     "kindFixed": "Jenis tidak dapat diubah setelah toko dibuat.",
     "create": "Tambah",
-    "created": "{store} dibuat.",
-    "renameTitle": "Ubah nama toko",
+    "created": "{store} ditambahkan.",
+    "renameTitle": "Ubah nama",
     "save": "Simpan",
     "saved": "Nama toko diubah menjadi {store}.",
     "kindTitle": "Jenis",
@@ -522,7 +524,7 @@
       "taken": "Nama ini sudah digunakan toko lain."
     },
     "failure": {
-      "offline": "Perlu internet untuk menyimpan. Hubungkan perangkat, lalu coba lagi.",
+      "offline": "Belum terhubung ke internet. Simpan lagi setelah terhubung.",
       "denied": "Hanya pemilik utama yang dapat menambah atau mengubah toko.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
       "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
@@ -897,7 +899,7 @@
   },
   "overview": {
     "card": {
-      "payments": "Uang masuk",
+      "payments": "Pembayaran masuk",
       "open": "Servisan di toko",
       "received": "Servisan masuk",
       "cash": "Uang tunai di laci",
@@ -931,8 +933,7 @@
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
       "low": "Lihat yang hampir habis",
-      "bills": "Buka Tagihan supplier",
-      "price": "Isi harga beli {part}"
+      "bills": "Buka Tagihan supplier"
     },
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",
@@ -961,45 +962,63 @@
       "lastGain": "{month}: laba {amount}",
       "lastLoss": "{month}: rugi {amount}",
       "lastNone": "{month}: {amount}",
-      "unpriced": "Laba belum lengkap: {count} sparepart belum ada harga beli"
+      "unpriced": "Laba belum lengkap: {count} sparepart belum ada harga beli",
+      "priceThese": "Isi harga beli:",
+      "price": "Isi harga",
+      "priceOf": "Isi harga beli {part}",
+      "more": "{count} lagi",
+      "pick": "Pilih {store} untuk mengisi harga beli {parts}.",
+      "named": "Sparepart: {parts}.",
+      "and": "{first} dan {last}"
     }
   },
   "reports": {
     "title": "Laporan",
     "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
     "tab": {
+      "accountant": "Untuk akuntan",
+      "cashflow": "Arus kas",
+      "balance": "Neraca",
+      "profit": "Laba rugi",
       "stores": "Toko",
       "money": "Uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
-      "staff": "Staf",
+      "staff": "Karyawan",
       "stock": "Stok"
     },
     "summary": "Ringkasan",
     "report": {
+      "accountant": "Untuk akuntan",
+      "cashflow": "Arus kas",
+      "balance": "Neraca",
+      "profit": "Laba rugi",
       "stores": "Perbandingan toko",
       "money": "Uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
-      "staff": "Kontrol staf",
+      "staff": "Kontrol karyawan",
       "stock": "Stok"
     },
     "period": {
       "thisMonth": "Bulan ini",
       "lastMonth": "Bulan lalu",
-      "last7": "7 hari",
+      "last7": "7 hari terakhir",
       "thisYear": "Tahun ini",
       "pickMonth": "Bulan lain",
       "monthsTitle": "Pilih bulan"
     },
     "compared": "Dibandingkan dengan {range}",
-    "asOf": "Per {day}",
+    "asOf": "Posisi {day}",
     "days": "{count} hari",
     "points": "{points}\u00a0poin",
-    "new": "Baru",
+    "new": "Dari 0",
     "column": {
+      "account": "Akun",
+      "debit": "Debit",
+      "credit": "Kredit",
       "store": "Toko",
-      "payments": "Uang masuk",
+      "payments": "Pembayaran masuk",
       "income": "Pendapatan",
       "profit": "Laba",
       "margin": "Margin",
@@ -1014,29 +1033,33 @@
       "records": "Nota",
       "supplier": "Supplier",
       "notDue": "Belum jatuh tempo",
-      "late30": "Telat 1–30 hari",
-      "late60": "Telat 31–60 hari",
-      "lateMore": "Telat > 60 hari",
+      "late30": "Terlambat 1\u2060–\u206030\u00a0hari",
+      "late60": "Terlambat 31\u2060–\u206060\u00a0hari",
+      "lateMore": "Terlambat lebih dari 60 hari",
       "item": "Barang",
       "category": "Kategori",
       "sold": "Terjual",
       "cost": "Modal",
       "technician": "Teknisi",
       "repairType": "Jenis servis",
-      "cancelled": "Batal",
-      "person": "Staf",
+      "cancelled": "Servisan batal",
+      "person": "Karyawan",
       "discounts": "Potongan harga",
       "voided": "Kas dibatalkan",
-      "damaged": "Ke Rusak",
+      "damaged": "Barang rusak",
       "countedShort": "Kurang saat dihitung",
       "refused": "Perubahan ditolak",
       "pieces": "Stok",
       "stockValue": "Nilai stok",
       "rusakPieces": "Stok rusak",
       "stockLoss": "Nilai selisih",
-      "lastMoved": "Lama tidak keluar"
+      "lastMoved": "Tidak keluar",
+      "record": "Catatan",
+      "when": "Waktu",
+      "line": "Pos"
     },
     "table": {
+      "trial": "Neraca saldo",
       "stores": "Per toko",
       "methods": "Cara pelanggan membayar",
       "owed": "Bayar nanti yang belum lunas",
@@ -1045,13 +1068,77 @@
       "categories": "Per kategori",
       "technicians": "Per teknisi",
       "repairTypes": "Per jenis servis",
-      "staff": "Per staf",
+      "staff": "Per karyawan",
       "stockStores": "Stok per toko",
       "stockLosses": "Selisih stok",
-      "slowItems": "Barang lama tidak keluar"
+      "slowItems": "Barang lama tidak keluar",
+      "profit": "Laba rugi",
+      "unpriced": "Belum ada harga beli",
+      "assets": "Harta",
+      "debts": "Utang",
+      "equity": "Modal",
+      "cashflow": "Uang masuk dan keluar",
+      "records": "Catatan"
     },
     "row": {
       "total": "Total",
+      "acct": {
+        "cash": "Kas",
+        "capital": "Modal disetor",
+        "draw": "Prive (ambilan pemilik)",
+        "opening": "Modal awal dan laba sebelumnya",
+        "receivable": "Piutang pelanggan",
+        "advances": "Piutang karyawan (kasbon)",
+        "stock": "Persediaan barang",
+        "gudangOwed": "Piutang ke toko",
+        "suppliers": "Utang usaha (supplier)",
+        "deposits": "DP pelanggan",
+        "gudang": "Utang ke Gudang"
+      },
+      "flow": {
+        "opening": "Uang di awal",
+        "customers": "Dari pelanggan",
+        "otherIncome": "Masuk lainnya",
+        "owner": "Setoran dan ambilan pemilik",
+        "costs": "Biaya toko",
+        "salaries": "Gaji dan komisi",
+        "advances": "Kasbon karyawan",
+        "suppliers": "Ke supplier",
+        "gudang": "Ke Gudang",
+        "cash": "Selisih kas",
+        "other": "Lainnya",
+        "closing": "Uang di akhir"
+      },
+      "asset": {
+        "money": "Uang di laci dan rekening",
+        "receivable": "Bayar nanti belum lunas",
+        "advances": "Kasbon karyawan",
+        "stock": "Nilai stok",
+        "gudang": "Piutang dari toko"
+      },
+      "debt": {
+        "suppliers": "Utang ke supplier",
+        "deposits": "DP pelanggan belum terpakai",
+        "gudang": "Utang ke Gudang"
+      },
+      "equity": {
+        "owner": "Harta dikurangi utang"
+      },
+      "assetsTotal": "Total harta",
+      "debtsTotal": "Total utang",
+      "netProfit": "Laba bersih",
+      "line": {
+        "revenue": "Pendapatan servis",
+        "sales": "Penjualan barang",
+        "otherIncome": "Pendapatan lain",
+        "shipped": "Selisih harga kirim",
+        "parts": "Modal sparepart",
+        "goods": "Modal barang terjual",
+        "costs": "Biaya toko",
+        "salaries": "Gaji dan komisi",
+        "stock": "Selisih stok",
+        "cash": "Selisih kas"
+      },
       "method": {
         "cash": "Tunai",
         "qris": "QRIS",
@@ -1059,22 +1146,36 @@
         "transfer": "Transfer"
       },
       "age": {
-        "upTo30": "0–30 hari",
-        "upTo60": "31–60 hari",
-        "upTo90": "61–90 hari",
-        "over90": "> 90 hari"
+        "upTo30": "0\u2060–\u206030\u00a0hari",
+        "upTo60": "31\u2060–\u206060\u00a0hari",
+        "upTo90": "61\u2060–\u206090\u00a0hari",
+        "over90": "Lebih dari 90 hari"
       },
       "others": "Barang lainnya",
       "noTechnician": "Belum ada teknisi",
-      "noCategory": "Tanpa kategori"
+      "noCategory": "Tanpa kategori",
+      "record": {
+        "payment": "Pembayaran",
+        "cashCount": "Hitung kas",
+        "kas": "Catatan Kas",
+        "count": "Hitung stok",
+        "lost": "Hilang di Kiriman",
+        "found": "Ditemukan lagi",
+        "credit": "Kredit supplier"
+      }
     },
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
     "failure": {
-      "offline": "Laporan perlu koneksi internet.",
+      "offline": "Perlu internet untuk membuka Laporan.",
       "denied": "Anda tidak dapat membuka Laporan.",
       "unavailable": "Laporan belum dapat dibuka. Coba lagi."
     },
-    "noFigure": "Tidak dapat Anda lihat"
+    "noFigure": "Tidak dapat Anda lihat",
+    "detail": "Keterangan",
+    "recordsCount": "{count} catatan",
+    "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
+    "recordsEmpty": "Tidak ada catatan.",
+    "openRecords": "Lihat catatan"
   }
 }

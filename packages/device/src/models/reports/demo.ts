@@ -2,6 +2,7 @@
 // scaled to the period asked, so every column, comparison and empty case can be seen. NODE-SAFE.
 import {
   comparedPeriod,
+  type ReportOpen,
   type ReportId,
   type ReportRes,
   type ReportRow,
@@ -11,7 +12,7 @@ import {
 
 const STORES = [
   { id: '01920000-0000-7000-8000-00000000d002', name: 'Toko Abepura' },
-  { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sentani' },
+  { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sorong Kota' },
 ] as const;
 
 function daysIn(from: string, to: string): number {
@@ -72,6 +73,175 @@ function storesTable(stores: readonly (typeof STORES)[number][], scale: number):
     total: rows.length > 1 ? row('', 'Total', total, totalBefore, 'total') : null,
     snapshot: false,
   };
+}
+
+function profitTables(scale: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
+  const lines = [
+    ['revenue', 61_450_000, 59_800_000],
+    ['sales', 18_900_000, 18_400_000],
+    ['otherIncome', 1_900_000, 1_900_000],
+    ['parts', -24_800_000, -23_900_000],
+    ['goods', -11_300_000, -11_000_000],
+    ['costs', -9_662_000, -5_520_000],
+    ['salaries', -15_200_000, -15_200_000],
+    ['stock', -185_000, -90_000],
+    ['cash', -23_000, -20_000],
+  ] as const;
+  const rows = lines.map(([line, now, before]) =>
+    row(line, '', [r(now)], [r(before)], `line.${line}`),
+  );
+  const sum = (pick: 'values' | 'before') =>
+    rows.reduce((total, one) => total + (one[pick][0] ?? 0), 0);
+  return [
+    {
+      id: 'profit',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], 'netProfit'),
+      snapshot: false,
+    },
+    {
+      id: 'unpriced',
+      columns: [
+        { id: 'item', unit: 'text', compares: false },
+        { id: 'pieces', unit: 'count', compares: false },
+      ],
+      rows: [row('u1', 'Baterai Vivo Y12', [3], [null])],
+      total: null,
+      snapshot: false,
+    },
+  ];
+}
+
+function balanceTables(share: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * share) / 1000) * 1000;
+  const section = (
+    id: 'assets' | 'debts',
+    total: 'assetsTotal' | 'debtsTotal',
+    lines: readonly (readonly [ReportTerm, number, number])[],
+  ): ReportTable => {
+    const rows = lines.map(([term, now, before]) => row(term, '', [r(now)], [r(before)], term));
+    const sum = (pick: 'values' | 'before') =>
+      rows.reduce((all, one) => all + (one[pick][0] ?? 0), 0);
+    return {
+      id,
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], total),
+      snapshot: true,
+    };
+  };
+  const assets = section('assets', 'assetsTotal', [
+    ['asset.money', 18_450_000, 16_200_000],
+    ['asset.receivable', 3_600_000, 2_950_000],
+    ['asset.advances', 1_250_000, 1_500_000],
+    ['asset.stock', 96_400_000, 91_800_000],
+  ]);
+  const debts = section('debts', 'debtsTotal', [
+    ['debt.suppliers', 17_130_000, 15_600_000],
+    ['debt.deposits', 2_150_000, 1_900_000],
+  ]);
+  const owner = (pick: 'values' | 'before') =>
+    (assets.total![pick][0] ?? 0) - (debts.total![pick][0] ?? 0);
+  return [
+    assets,
+    debts,
+    {
+      id: 'equity',
+      columns: assets.columns,
+      rows: [
+        row('assetsTotal', '', assets.total!.values, assets.total!.before, 'assetsTotal'),
+        row(
+          'debtsTotal',
+          '',
+          [-(debts.total!.values[0] ?? 0)],
+          [-(debts.total!.before[0] ?? 0)],
+          'debtsTotal',
+        ),
+      ],
+      total: row('', 'Total', [owner('values')], [owner('before')], 'equity.owner'),
+      snapshot: true,
+    },
+  ];
+}
+
+function cashflowTables(scale: number, share: number): ReportTable[] {
+  const r = (n: number) => Math.round(n / 1000) * 1000;
+  const lines: readonly (readonly [ReportTerm, number, number])[] = [
+    ['flow.opening', 16_200_000 * share, 14_900_000 * share],
+    ['flow.customers', 76_600_000 * scale, 74_100_000 * scale],
+    ['flow.otherIncome', 1_900_000 * scale, 1_900_000 * scale],
+    ['flow.owner', -12_000_000 * scale, -15_000_000 * scale],
+    ['flow.costs', -9_662_000 * scale, -5_520_000 * scale],
+    ['flow.salaries', -15_200_000 * scale, -15_200_000 * scale],
+    ['flow.advances', 250_000 * scale, -300_000 * scale],
+    ['flow.suppliers', -39_615_000 * scale, -38_960_000 * scale],
+    ['flow.cash', -23_000 * scale, -20_000 * scale],
+  ];
+  const rows = lines.map(([term, now, before]) => row(term, '', [r(now)], [r(before)], term));
+  const sum = (pick: 'values' | 'before') =>
+    rows.reduce((all, one) => all + (one[pick][0] ?? 0), 0);
+  return [
+    {
+      id: 'cashflow',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], 'flow.closing'),
+      snapshot: false,
+    },
+  ];
+}
+
+function accountantTables(scale: number, share: number): ReportTable[] {
+  const r = (n: number) => Math.round(n / 1000) * 1000;
+  // Debit positive, credit negative: balances at the end, income and costs of the days.
+  const lines: (readonly [string, string, ReportTerm | undefined, number])[] = [
+    ['cash', '', 'acct.cash', r(12_450_000 * share)],
+    ['account:bca', 'BCA Toko', undefined, r(6_000_000 * share)],
+    ['receivable', '', 'acct.receivable', r(3_600_000 * share)],
+    ['advances', '', 'acct.advances', r(1_250_000 * share)],
+    ['stock', '', 'acct.stock', r(96_400_000 * share)],
+    ['suppliers', '', 'acct.suppliers', -r(17_130_000 * share)],
+    ['deposits', '', 'acct.deposits', -r(2_150_000 * share)],
+    ['draw', '', 'acct.draw', r(12_000_000 * scale)],
+    ['revenue', '', 'line.revenue', -r(61_450_000 * scale)],
+    ['sales', '', 'line.sales', -r(18_900_000 * scale)],
+    ['otherIncome', '', 'line.otherIncome', -r(1_900_000 * scale)],
+    ['parts', '', 'line.parts', r(24_800_000 * scale)],
+    ['goods', '', 'line.goods', r(11_300_000 * scale)],
+    ['costs', '', 'line.costs', r(9_662_000 * scale)],
+    ['salaries', '', 'line.salaries', r(15_200_000 * scale)],
+    ['stock-loss', '', 'line.stock', r(185_000 * scale)],
+    ['cash-diff', '', 'line.cash', r(23_000 * scale)],
+  ];
+  lines.push(['opening', '', 'acct.opening', -lines.reduce((sum, line) => sum + line[3], 0)]);
+  const rows = lines.map(([key, label, term, balance]) =>
+    row(key, label, [Math.max(balance, 0), Math.max(-balance, 0)], [null, null], term),
+  );
+  const debit = rows.reduce((sum, one) => sum + (one.values[0] ?? 0), 0);
+  return [
+    {
+      id: 'trial',
+      columns: [
+        { id: 'account', unit: 'text', compares: false },
+        { id: 'debit', unit: 'rupiah', compares: false },
+        { id: 'credit', unit: 'rupiah', compares: false },
+      ],
+      rows,
+      total: row('', 'Total', [debit, debit], [null, null], 'total'),
+      snapshot: true,
+    },
+  ];
 }
 
 function moneyTables(scale: number): ReportTable[] {
@@ -423,14 +593,189 @@ export function demoReport(
     tables:
       report === 'stores'
         ? [storesTable(stores, days / 30)]
-        : report === 'sales'
-          ? salesTables(scale)
-          : report === 'repairs'
-            ? repairTables(scale)
-            : report === 'staff'
-              ? staffTables(scale)
-              : report === 'stock'
-                ? stockTables(stores, scale)
-                : moneyTables(scale),
+        : report === 'profit'
+          ? profitTables(scale)
+          : report === 'balance'
+            ? balanceTables(stores.length / STORES.length)
+            : report === 'cashflow'
+              ? cashflowTables(scale, stores.length / STORES.length)
+              : report === 'accountant'
+                ? accountantTables(scale, stores.length / STORES.length)
+                : report === 'sales'
+                  ? salesTables(scale)
+                  : report === 'repairs'
+                    ? repairTables(scale)
+                    : report === 'staff'
+                      ? staffTables(scale)
+                      : report === 'stock'
+                        ? stockTables(stores, scale)
+                        : moneyTables(scale),
+  };
+}
+
+/** The records behind one demo figure, as the server would list them: a few, newest first. */
+export function demoRecords(
+  report: ReportId,
+  range: { readonly from: string; readonly to: string },
+  storeId: string | null,
+  open: ReportOpen,
+  today: string,
+): ReportRes {
+  const base = demoReport(report, range, storeId, today);
+  const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
+  const several =
+    storeId === null &&
+    !((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
+  // Debts name no person; a person's own list does not repeat them.
+  const onePerson =
+    ((open.table === 'staff' || open.table === 'technicians') && open.row !== '') ||
+    open.table === 'owed' ||
+    open.table === 'suppliers' ||
+    open.table === 'stockLosses';
+  const people = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
+  const at = (index: number) => end - index * 5 * 3_600_000 - (index % 3) * 1_140_000;
+  const where = (index: number, what: string | null) =>
+    [what, several ? STORES[index % 2]!.name : null, onePerson ? null : people[index % 3]!]
+      .filter((part): part is string => part !== null)
+      .join(' · ');
+  const record = (
+    index: number,
+    label: string,
+    values: number[],
+    what: string | null = null,
+    term?: ReportTerm,
+  ): ReportRow => ({
+    ...row(
+      `r${String(index)}`,
+      label,
+      [at(index), ...values],
+      [null, ...values.map(() => null)],
+      term,
+    ),
+    detail: where(index, what),
+  });
+  const columns: ReportTable['columns'] = [
+    { id: 'record', unit: 'text', compares: false },
+    { id: 'when', unit: 'time', compares: false },
+  ];
+  const phones = ['Samsung A15', 'Oppo A3s', 'iPhone 11', 'Vivo Y12', 'Redmi Note 10'];
+  let rows: ReportRow[];
+  switch (open.column) {
+    case 'returned':
+    case 'cancelled':
+      rows = Array.from({ length: 8 }, (_, i) =>
+        record(i, `K-${String(1287 - i * 3).padStart(5, '0')}`, [], phones[i % phones.length]!),
+      );
+      break;
+    case 'unpaid':
+    case 'records':
+      columns.push({ id: 'unpaid', unit: 'rupiah', compares: false });
+      rows = [450_000, 125_000, 300_000].map((value, i) =>
+        record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null),
+      );
+      break;
+    case 'owed':
+    case 'notDue':
+    case 'late30':
+    case 'late60':
+    case 'lateMore':
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      rows = [2_400_000, 850_000].map((value, i) =>
+        record(i, `INV-${String(5531 - i * 40)}`, [value], open.row === '' ? 'Jaya Cell' : null),
+      );
+      break;
+    case 'sold':
+    case 'income':
+      if (open.table === 'technicians') {
+        columns.push({ id: 'income', unit: 'rupiah', compares: false });
+        rows = [350_000, 850_000, 150_000].map((value, i) =>
+          record(i, `K-${String(1290 - i * 2).padStart(5, '0')}`, [value], phones[i]!),
+        );
+        break;
+      }
+      columns.push(
+        { id: 'sold', unit: 'count', compares: false },
+        { id: 'income', unit: 'rupiah', compares: false },
+      );
+      rows = Array.from({ length: 6 }, (_, i) =>
+        record(
+          i,
+          `J-${String(4410 - i * 7)}`,
+          [1 + (i % 2), (1 + (i % 2)) * 35_000],
+          open.table === 'items' && open.row !== '' ? null : 'Tempered glass 9D Samsung A15',
+        ),
+      );
+      break;
+    case 'cashDifference':
+      columns.push({ id: 'cashDifference', unit: 'rupiah', compares: false });
+      rows = [-25_000, 12_000, -60_000].map((value, i) =>
+        record(i, '', [value], null, 'record.cashCount'),
+      );
+      break;
+    case 'damaged':
+    case 'countedShort':
+      columns.push({ id: open.column, unit: 'count', compares: false });
+      rows = ['LCD Samsung A10 OLED', 'Flexible on/off Oppo A3s'].map((name, i) =>
+        record(i, name, [1 + i]),
+      );
+      break;
+    case 'stockLoss':
+      columns.push({ id: 'stockLoss', unit: 'rupiah', compares: false });
+      rows = (
+        [
+          [-185_000, 'LCD Samsung A10 OLED', 'record.count'],
+          [45_000, 'Flexible on/off Oppo A3s', 'record.count'],
+          [-120_000, 'Baterai iPhone 11', 'record.lost'],
+          [-30_000, 'RTR-0042', 'record.credit'],
+        ] as const
+      ).map(([value, what, term], i) => record(i, '', [value], what, term));
+      break;
+    default:
+      if (open.table === 'profit') {
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        rows = (
+          [
+            ['K-01290', -185_000, 'LCD Samsung A10 OLED', undefined],
+            ['K-01288', -120_000, 'Baterai iPhone 11', undefined],
+            ['', -100_000, 'Flexible on/off Oppo A3s', 'line.parts'],
+          ] as const
+        ).map(([label, value, what, term], i) => record(i, label, [value], what, term));
+        break;
+      }
+      columns.push({
+        id: open.column === 'discounts' || open.column === 'payments' ? open.column : 'amount',
+        unit: 'rupiah',
+        compares: false,
+      });
+      rows = [350_000, 1_250_000, 150_000, 475_000, 90_000, 2_100_000, 600_000].map((value, i) =>
+        record(i, `K-${String(1290 - i * 2).padStart(5, '0')}`, [value]),
+      );
+  }
+  return {
+    ...base,
+    tables: [
+      {
+        id: 'records',
+        columns,
+        rows,
+        total:
+          columns.length > 2 && rows.length > 1
+            ? row(
+                '',
+                'Total',
+                [
+                  null,
+                  ...columns
+                    .slice(2)
+                    .map((_, i) => rows.reduce((sum, one) => sum + (one.values[i + 1] ?? 0), 0)),
+                ],
+                columns.slice(1).map(() => null),
+                'total',
+              )
+            : null,
+        snapshot: false,
+      },
+    ],
+    cut: false,
   };
 }

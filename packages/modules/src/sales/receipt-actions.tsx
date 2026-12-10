@@ -81,6 +81,9 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
           customerName: read.customerName,
           lines: read.lines,
           total: read.total,
+          discount: read.discount,
+          discountReason: read.discountReason,
+          bon: read.bon,
           payments: paid.entries
             .filter((entry) => entry.kind === 'payment_received' && entry.voidedAt === null)
             .map((entry) => ({

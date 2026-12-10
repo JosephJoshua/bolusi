@@ -1080,8 +1080,20 @@ checked by the server, and the whole sale works offline.
   dialog. Riwayat penjualan (a "Riwayat" section in Jual on the phone, a page under Jual on
   the PC) lists the store's sales one store day at a time with the day's count and takings,
   searched by number, item, customer or cashier, and downloads for owners; a sale opens to its
-  lines and payments with its receipt to print again or send. Still to come: Bluetooth printing
-  from a phone, discounts, bon, Batalkan penjualan and returns.
+  lines and payments with its receipt to print again or send. "Beri diskon" takes one amount
+  off the whole sale with a reason: an owner has no limit, a Manajer is held to the store's
+  price drop limit, and the Kasir (or a Manajer above the limit) asks with "Minta persetujuan".
+  The request is a permit on the cart's own id, so it waits through a hold or a restart and the
+  sale rung up under that id may take up to the approved amount; the server checks the same.
+  The cart, the receipt, the WhatsApp text and Riwayat show Subtotal and Diskon, and a sale's
+  total is what the customer paid after it. "Sisanya jadi bon" leaves part of a sale owing
+  under a named customer with a phone number, at most their room (their limit less what they
+  still owe at this store); the rest is paid as usual. The server refuses bon for an anonymous
+  sale, one without a phone, or one bon above the limit; several offline sales that add up past
+  it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
+  Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
+  name. The receipt, WhatsApp text and Riwayat show the Bon line. Still to come: Bluetooth
+  printing from a phone, Batalkan penjualan and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones
@@ -1159,9 +1171,17 @@ Agreed with the owner on 2026-12-09.
 - **BPJS and PPh 21** are optional per business, off unless the owner turns them on.
   BPJS: per employee programmes, the worker's share held back in Bayar gaji, the
   store's share a cost, official rates filled in and editable, and the month's total
-  to pay shown (Bolusi does not pay it). PPh 21: each person's PTKP status, the
+  to pay shown (Bolusi does not pay it). Built: the main owner turns it on for the
+  business ("Atur BPJS" in Gaji, its own permission); each person's programmes and an
+  optional reported wage sit in "Atur gaji"; the payout records the worker's share
+  held and the store's share; the owner records the actual BPJS payment in Kas as a
+  cost. PPh 21: each person's PTKP status, the
   monthly withholding from the TER table, the yearly total for the A1 slip; no
-  e-Bupot filing.
+  e-Bupot filing. Built: turned on beside BPJS ("BPJS dan PPh 21"); the status is set
+  in "Atur gaji" (none set counts as TK/0); each month the TER rate (PP 58/2023) on
+  pay plus the store's Kesehatan, JKK and JKM shares; December, or a leaver's last
+  payout, settles the year by Pasal 17 after biaya jabatan, JHT/JP and PTKP, paying
+  back any overpayment; the person's page shows the year's A1 figures.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1176,7 +1196,12 @@ server from what the stores already record, never kept on a device.
   Reports need internet.
 - One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
   modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim
-  margin.
+  margin: parts one store sent another count at the sender's average until used or sold. Laba rugi
+  is a tab of Laporan for whoever reads buy prices; each line opens its records.
+  Neraca is the next tab: money in drawers and accounts, Bayar nanti owed, kasbon and stock value
+  against supplier bills and DP; until opening balances are entered, what is left is the owner's.
+  Arus kas follows (money at the start, each flow by purpose, money at the end), then Untuk akuntan:
+  a neraca saldo whose last line, until opening balances exist, is opening equity and earlier profit.
 - What the stores do not record is entered through guided forms, never debit or credit: opening
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca

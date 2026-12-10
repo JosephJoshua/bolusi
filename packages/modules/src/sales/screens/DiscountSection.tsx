@@ -1,0 +1,162 @@
+/**
+ * The cart's discount on the phone: "Beri diskon" opens an amount and a reason; within the seller's
+ * own limit it comes off at once, beyond it "Minta persetujuan" asks an owner or a Manajer. The
+ * rules live in `useSaleDiscount`; this only draws them.
+ */
+import { formatMoney, formatNumber } from '@bolusi/i18n';
+import { border, color, numeric, space, Text, TextButton, TextInput, type } from '@bolusi/ui';
+import { StyleSheet, View } from 'react-native';
+
+import { Section } from '../../screen-kit/screens/views.js';
+import { acceptsRupiahText, parseRupiah } from '../../shared/rupiah.js';
+import { MAX_SELL_PRICE } from '../constants.js';
+import { tsales } from '../i18n.js';
+import { discountStatusLine } from '../sale-discount.js';
+import type { Sale } from '../sale.js';
+
+/** "Beri diskon" under the cart's total, while no discount is open. */
+export function DiscountOpener({
+  sale,
+  opened,
+  onOpen,
+  testID,
+}: {
+  readonly sale: Sale;
+  readonly opened: boolean;
+  readonly onOpen: () => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  // A cart whose QR is open is rung up as it was opened: its discount stays as it is.
+  if (sale.lines.length === 0 || sale.heldByQr) return null;
+  if (opened || sale.discount.status !== 'none') return null;
+  return (
+    <View style={styles.open}>
+      <TextButton
+        label={tsales('sales.discount.open')}
+        icon="markup"
+        onPress={onOpen}
+        edge="start"
+        testID={`${testID}.open`}
+      />
+    </View>
+  );
+}
+
+export function DiscountSection({
+  sale,
+  opened,
+  onClose,
+  testID,
+}: {
+  readonly sale: Sale;
+  readonly opened: boolean;
+  readonly onClose: () => void;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const { discount } = sale;
+  if (sale.lines.length === 0) return null;
+  if (discount.status === 'none' && !opened) return null;
+  const locked = sale.heldByQr;
+  // Asked or approved, the discount stands as it is; "Hapus diskon" starts again.
+  const fixed = locked || discount.settled;
+  // The phone's bar shows no hint beside an enabled button: why asking is next is said here.
+  const line =
+    discount.status === 'ask'
+      ? {
+          text: tsales(discount.holds ? 'sales.discount.askOverLimit' : 'sales.hint.discountAsk'),
+          tone: 'muted' as const,
+        }
+      : discountStatusLine(discount);
+  return (
+    <Section
+      title={tsales('sales.discount.title')}
+      action={
+        locked ? undefined : (
+          <TextButton
+            label={tsales('sales.discount.remove')}
+            onPress={() => {
+              discount.clear();
+              onClose();
+            }}
+            testID={`${testID}.remove`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      <TextInput
+        label={tsales('sales.discount.amount')}
+        prefix={tsales('sales.amount.currency')}
+        placeholder="0"
+        value={discount.draft.amount === null ? '' : formatNumber(discount.draft.amount)}
+        onChangeText={(text) => {
+          if (acceptsRupiahText(text, MAX_SELL_PRICE)) {
+            discount.setAmount(parseRupiah(text, MAX_SELL_PRICE));
+          }
+        }}
+        keyboardType="number-pad"
+        selectTextOnFocus
+        readOnly={fixed}
+        autoFocus={opened && discount.draft.amount === null}
+        testID={`${testID}.amount`}
+      />
+      <View style={styles.gap}>
+        <TextInput
+          label={tsales('sales.discount.reason')}
+          placeholder={tsales('sales.discount.reasonPlaceholder')}
+          value={discount.draft.reason}
+          onChangeText={discount.setReason}
+          readOnly={fixed}
+          testID={`${testID}.reason`}
+        />
+      </View>
+      {line === null ? null : (
+        <Text
+          style={[styles.line, line.tone === 'warning' ? styles.warning : null]}
+          testID={`${testID}.status`}
+        >
+          {line.text}
+        </Text>
+      )}
+    </Section>
+  );
+}
+
+/** "Subtotal" and "Diskon" rows above the total, once a discount comes off. */
+export function DiscountRows({
+  sale,
+  testID,
+}: {
+  readonly sale: Pick<Sale, 'gross' | 'discount'>;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (sale.discount.applied === 0 || sale.gross === null) return null;
+  return (
+    <View style={styles.rows}>
+      <View style={styles.row} testID={`${testID}.subtotal`}>
+        <Text style={styles.rowLabel}>{tsales('sales.receipt.subtotal')}</Text>
+        <Text style={styles.rowAmount}>{formatMoney(sale.gross)}</Text>
+      </View>
+      <View style={styles.row} testID={`${testID}.discount`}>
+        <Text style={styles.rowLabel}>{tsales('sales.receipt.discount')}</Text>
+        <Text style={styles.rowAmount}>{`−${formatMoney(sale.discount.applied)}`}</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  open: { marginTop: space.sm, alignItems: 'flex-start' },
+  rows: {
+    paddingVertical: space.md,
+    gap: space.sm,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+  },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  rowLabel: { ...type.body, color: color.textMuted },
+  rowAmount: { ...type.body, color: color.text, ...numeric },
+  gap: { marginTop: space.md },
+  line: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  warning: { color: color.warning, fontWeight: '600' },
+});

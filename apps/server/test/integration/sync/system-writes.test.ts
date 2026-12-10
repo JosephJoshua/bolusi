@@ -305,10 +305,13 @@ async function kiriman(
   seed: number,
   {
     gudang = false,
+    cost = 120_000,
     markup,
     before = () => [],
   }: {
     gudang?: boolean;
+    /** What the sender paid a piece; null: it has no cost for it. */
+    cost?: number | null;
     markup?: number;
     before?: (transfer: string) => OpSpec[];
   } = {},
@@ -362,13 +365,17 @@ async function kiriman(
       timestamp: T0 + 1,
       payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
     },
-    {
-      type: 'inventory.opening_cost_set',
-      entityType: 'inventory_cost',
-      entityId: count,
-      timestamp: T0 + 2,
-      payload: { itemId: SCREEN, unitCost: 120_000 },
-    },
+    ...(cost === null
+      ? []
+      : [
+          {
+            type: 'inventory.opening_cost_set',
+            entityType: 'inventory_cost',
+            entityId: count,
+            timestamp: T0 + 2,
+            payload: { itemId: SCREEN, unitCost: cost },
+          },
+        ]),
     ...(markup === undefined
       ? []
       : [
@@ -523,6 +530,42 @@ test('an owner’s price on a Gudang Kiriman line stands over the markup, until 
       reason: 'inventory.refusal.priceAfterArrival',
     }),
   ]);
+});
+
+test('a Gudang Kiriman that came in with no price waits for its harga kirim, not the store’s', async () => {
+  const { s, transfer, costs, pushB } = await kiriman(7509, { gudang: true, cost: null });
+  expect(costs).toEqual([]);
+  // The receiving store's owner cannot price it first, which would shut the Gudang's price out.
+  const typed = await pushB({
+    type: 'inventory.stock_costed',
+    entityType: 'inventory_cost',
+    entityId: id(0x64),
+    timestamp: T0 + 2_000,
+    payload: { itemId: SCREEN, unitCost: 1 },
+  });
+  expect(typed).toEqual(
+    expect.objectContaining({
+      status: 'rejected',
+      reason: 'inventory.refusal.costFromSender',
+    }),
+  );
+  const priced = await s.tryPc([
+    {
+      type: 'inventory.transfer_priced',
+      entityType: 'inventory_transfer_price',
+      entityId: transfer,
+      timestamp: T0 + 3_000,
+      payload: { itemId: SCREEN, unitPrice: 125_000 },
+    },
+  ]);
+  expect(priced).toEqual([expect.objectContaining({ status: 'accepted' })]);
+  expect(
+    await db
+      .selectFrom('inventoryCosts')
+      .select(['movementId', 'unitCost', 'userId'])
+      .where('storeId', '=', id(0xb0))
+      .execute(),
+  ).toEqual([{ movementId: id(0x64), unitCost: '125000', userId: SYSTEM_USER }]);
 });
 
 test('the sender notes how a Kiriman travels; the receiving store sees it but cannot change it', async () => {

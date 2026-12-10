@@ -7,7 +7,18 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
-export const REPORTS = ['stores', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
+export const REPORTS = [
+  'stores',
+  'profit',
+  'balance',
+  'cashflow',
+  'accountant',
+  'sales',
+  'repairs',
+  'staff',
+  'stock',
+  'money',
+] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
@@ -49,6 +60,12 @@ export const REPORT_COLUMNS = [
   'rusakPieces',
   'stockLoss',
   'lastMoved',
+  'record',
+  'when',
+  'line',
+  'account',
+  'debit',
+  'credit',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -66,6 +83,14 @@ export const REPORT_TABLES = [
   'stockStores',
   'stockLosses',
   'slowItems',
+  'profit',
+  'unpriced',
+  'assets',
+  'debts',
+  'equity',
+  'cashflow',
+  'trial',
+  'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
 
@@ -83,6 +108,58 @@ export const REPORT_TERMS = [
   'others',
   'noTechnician',
   'noCategory',
+  'record.payment',
+  'record.cashCount',
+  'record.kas',
+  'record.count',
+  'record.lost',
+  'record.found',
+  'record.credit',
+  'line.revenue',
+  'line.sales',
+  'line.otherIncome',
+  'line.shipped',
+  'line.parts',
+  'line.goods',
+  'line.costs',
+  'line.salaries',
+  'line.stock',
+  'line.cash',
+  'netProfit',
+  'asset.money',
+  'asset.receivable',
+  'asset.advances',
+  'asset.stock',
+  'asset.gudang',
+  'debt.suppliers',
+  'debt.deposits',
+  'debt.gudang',
+  'equity.owner',
+  'assetsTotal',
+  'debtsTotal',
+  'flow.opening',
+  'flow.customers',
+  'flow.otherIncome',
+  'flow.owner',
+  'flow.costs',
+  'flow.salaries',
+  'flow.advances',
+  'flow.suppliers',
+  'flow.gudang',
+  'flow.cash',
+  'flow.other',
+  'flow.closing',
+  'acct.cash',
+  'acct.capital',
+  'acct.draw',
+  'acct.opening',
+  'acct.receivable',
+  'acct.advances',
+  'acct.stock',
+  'acct.gudangOwed',
+  'acct.suppliers',
+  'acct.deposits',
+  'acct.gudang',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
@@ -124,10 +201,45 @@ export function comparedPeriod(from: string, to: string): { from: string; to: st
 
 /**
  * What a column holds: text, a count of things, whole rupiah, a share in tenths of a percent
- * (`125` is 12,5%), or whole days.
+ * (`125` is 12,5%), whole days, or a moment (epoch ms).
  */
-export const REPORT_UNITS = ['text', 'count', 'rupiah', 'permille', 'days'] as const;
+export const REPORT_UNITS = ['text', 'count', 'rupiah', 'permille', 'days', 'time'] as const;
 export type ReportUnit = (typeof REPORT_UNITS)[number];
+
+/**
+ * The figures that open their records, by table: a row's cell lists what it counts, the total's
+ * lists every row's. Rows the app names itself as a group of others ("Barang lainnya") do not open.
+ */
+export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly ReportColumnId[]>>> = {
+  stores: ['payments', 'returned', 'cashDifference'],
+  methods: ['amount'],
+  items: ['sold', 'income'],
+  categories: ['sold', 'income'],
+  technicians: ['returned', 'income', 'cancelled'],
+  repairTypes: ['returned'],
+  staff: ['cashDifference', 'discounts', 'voided', 'cancelled', 'damaged', 'countedShort'],
+  owed: ['unpaid', 'records'],
+  suppliers: ['owed', 'notDue', 'late30', 'late60', 'lateMore'],
+  stockLosses: ['stockLoss'],
+  profit: ['amount'],
+};
+
+/** Whether a table's figure opens its records. */
+export function drillable(table: ReportTableId, column: ReportColumnId): boolean {
+  return REPORT_DRILLS[table]?.includes(column) === true;
+}
+
+/**
+ * The list a figure opens: figures counted from the same records (a part's pieces sold and money
+ * taken) open the same list.
+ */
+export function drillList(table: ReportTableId, column: ReportColumnId): string {
+  if (table === 'items' || table === 'categories') return 'sales';
+  return column === 'records' ? 'unpaid' : column;
+}
+
+/** The most records one figure lists, newest first. */
+export const REPORT_MAX_RECORDS = 200;
 
 export const ReportReq = z
   .object({
@@ -137,9 +249,23 @@ export const ReportReq = z
     to: zStoreDay,
     /** Only this store; absent, every store the person may read. */
     storeId: z.string().uuid().optional(),
+    /**
+     * The records behind one figure (`REPORT_DRILLS`) instead of the report: its table, its
+     * column, and its row's key, '' for the total. The answer is one table, `records`.
+     */
+    open: z
+      .object({
+        table: z.enum(REPORT_TABLES),
+        column: z.enum(REPORT_COLUMNS),
+        row: z.string().max(64),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ReportReq = z.infer<typeof ReportReq>;
+/** The figure whose records are asked: its table, column and row (`''` the total). */
+export type ReportOpen = NonNullable<ReportReq['open']>;
 
 const zCell = z.number().int().nullable();
 
@@ -159,6 +285,8 @@ export const ReportRow = z.object({
   term: z.enum(REPORT_TERMS).optional(),
   /** One per column after the first (the label's); null where it cannot be read or has no value. */
   values: z.array(zCell),
+  /** A record's where and who ("Toko Abepura · Maria"); absent on a report's rows. */
+  detail: z.string().optional(),
   /** The period before, one per column; null where the column does not compare. */
   before: z.array(zCell),
 });
@@ -188,5 +316,7 @@ export const ReportRes = z.object({
   /** Today as a store day, so a period still running says "sampai hari ini". */
   today: zStoreDay,
   tables: z.array(ReportTable),
+  /** Records asked (`open`): more than `REPORT_MAX_RECORDS`, the oldest left out. */
+  cut: z.boolean().optional(),
 });
 export type ReportRes = z.infer<typeof ReportRes>;

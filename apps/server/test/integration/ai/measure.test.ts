@@ -7,6 +7,7 @@ import {
   type ConversationRes,
   type MeasureRes,
   type OverviewRes,
+  type ReportRes,
   type SummaryRes,
 } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -1790,14 +1791,14 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
         .execute();
     }
   };
-  const pay = (amount: number, at: number, voided = false) =>
+  const pay = (amount: number, at: number, voided = false, gudangId = storeB) =>
     h.idb.db
       .insertInto('purchasingGudangPayments')
       .values({
         id: uuidv7(at + (n += 1)),
         tenantId: p.tenantId,
         storeId: storeA,
-        gudangId: storeB,
+        gudangId,
         amount: String(amount),
         source: 'owner',
         createdBy: owner,
@@ -1863,6 +1864,23 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
     by: 'store',
   });
   expect(shopSide.body).toMatchObject({ rows: [], total: 0 });
+  // Paid ahead to another Gudang: that credit is the other Gudang's, it does not lessen this debt.
+  const other = uuidv7(NOV30 + 7);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: other,
+      tenantId: p.tenantId,
+      name: 'Gudang Jayapura',
+      kind: 'warehouse_only',
+      createdAt: String(NOV30),
+    })
+    .execute();
+  await pay(500_000, NOV30 - 24 * HOUR, false, other);
+  expect((await ask('store')).body.rows).toStrictEqual([
+    { key: storeA, label: 'Sorong Kota', value: 350_000 },
+  ]);
+  expect((await overview()).cards.find((one) => one.id === 'gudang')?.current.total).toBe(350_000);
 });
 
 test('Beranda counts every card it may in one call, with the same weekday last week beside today', async () => {
@@ -2267,6 +2285,51 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     by: 'total',
   });
   expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+
+  // Laba rugi: Sentani used the battery Sorong Kota sent it at 60.000. As one business it cost what
+  // Sorong Kota paid, and the 10.000 margin is no profit; Sentani alone counts the 60.000.
+  await move(storeB, battery, NOV30 - DAY + 2 * HOUR, 'taken', -1, {
+    kind: 'repair_ticket',
+    id: id(NOV30 + 2 * HOUR),
+  });
+  const report = async (body: Record<string, unknown>) => {
+    const reply = await h.app.request('http://srv.test/v1/ai/reports', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerDevice.token}`,
+        ...(await asPerson(h, ownerDevice.token, owner)),
+      },
+      body: JSON.stringify({ report: 'profit', from: '2026-11-01', to: '2026-11-30', ...body }),
+    });
+    expect(reply.status).toBe(200);
+    return ((await reply.json()) as ReportRes).tables;
+  };
+  const [business, waiting] = await report({});
+  expect(business!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([
+    ['revenue', 950_000],
+    ['sales', 70_000],
+    ['parts', -150_000],
+    ['goods', -40_000],
+    ['costs', -100_000],
+    ['salaries', -300_000],
+    ['stock', -160_000],
+    ['cash', -10_000],
+  ]);
+  expect(business!.total).toMatchObject({ term: 'netProfit', values: [260_000] });
+  expect(waiting!.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['Konektor cas Type-C', [1]],
+  ]);
+  const [sentani] = await report({ storeId: storeB });
+  expect(sentani!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([['parts', -60_000]]);
+  // A line opens what it counts: each part used, at the business's cost.
+  const [parts] = await report({ open: { table: 'profit', column: 'amount', row: 'parts' } });
+  expect(parts!.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['X-1', [NOV30, -100_000]],
+    ['X-1', [NOV30 - DAY + 2 * HOUR, -50_000]],
+  ]);
+  const [all] = await report({ open: { table: 'profit', column: 'amount', row: '' } });
+  expect(all!.total!.values).toStrictEqual([null, 260_000]);
 });
 
 test('the nightly look keeps findings that cite what was counted, shown only to who may read them', async () => {

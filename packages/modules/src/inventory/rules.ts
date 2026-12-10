@@ -528,7 +528,7 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
     const payload = payloadOf<{ readonly itemId: string }>(op);
     const movement = await ctx.db
       .selectFrom('inventoryMovements')
-      .select(['kind', 'itemId', 'userId', 'useKind'])
+      .select(['kind', 'itemId', 'userId', 'useKind', 'useId'])
       .where('id', '=', op.entityId)
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
@@ -572,8 +572,25 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
     }
     // A Kiriman arrival the server priced from its sender (the sender's average, or a Gudang's harga
     // kirim, which is what the store owes the Gudang) keeps that price: only a price this person
-    // gave it themselves, on an arrival the sender had no cost for, may be fixed.
+    // gave it themselves, on an arrival the sender had no cost for, may be fixed. A Gudang's arrival
+    // is never the receiving store's to price: its harga kirim is what the store owes it.
     if (movement.useKind === 'transfer_arrival') {
+      const sender = await ctx.db
+        .selectFrom('inventoryTransferArrivals as a')
+        .innerJoin('inventoryTransfers as t', (join) =>
+          join.onRef('t.id', '=', 'a.transferId').onRef('t.tenantId', '=', 'a.tenantId'),
+        )
+        .select('t.storeId')
+        .where('a.id', '=', movement.useId ?? '')
+        .where('a.tenantId', '=', op.tenantId)
+        .executeTakeFirst();
+      const senderKind = sender === undefined ? null : await ctx.storeKind(sender.storeId);
+      if (senderKind !== null && senderKind !== 'store') {
+        throw refuse('costFromSender', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'unitCost', issue: 'priced by the sending Gudang' },
+        });
+      }
       const given = await ctx.db
         .selectFrom('inventoryCosts')
         .select('userId')

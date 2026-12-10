@@ -482,6 +482,8 @@ async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly 
 
 /** A supplier bill still owed at a moment: what is left of it after payments and credit notes. */
 export interface StandingBill {
+  readonly id: string;
+  readonly billNumber: string;
   readonly storeId: string;
   readonly supplierId: string;
   /** Epoch ms. */
@@ -578,6 +580,8 @@ export async function standingBills(
       const owed = bill.total - (settled.get(bill.id) ?? 0);
       if (owed <= 0) continue;
       standing.push({
+        id: bill.id,
+        billNumber: bill.billNumber,
         storeId,
         supplierId: bill.supplierId,
         billedOn: bill.billedOn,
@@ -638,8 +642,12 @@ async function gudangIdsOf(db: TenantDb): Promise<readonly string[]> {
  * What each store owes Gudangs before `beforeMs`: the Kiriman from them it received, at the harga
  * kirim it took them in at (never the Gudang's own cost), less what it paid them back (Bayar ke
  * Gudang). Voided arrivals and cancelled payments count nothing; a part that came in with no price
- * yet adds nothing until the server prices it; a store that paid ahead reads below zero. Only the stores in `debtors` when given, only
- * what is owed to `gudangs`; a store that owes nothing is left out.
+ * yet adds nothing until the server prices it. Each Gudang's account stands alone (as Bayar ke
+ * Gudang shows it): `owed` counts only the accounts a store owes on, since a Gudang paid ahead owes
+ * the store goods, not less debt to another; `ahead` counts only what stores paid ahead, as a
+ * positive figure; `net` nets them, so a store that paid ahead reads below zero. Only
+ * the stores in `debtors` when given, only what is owed to `gudangs`; a store that owes nothing is
+ * left out.
  */
 async function owedByStore(
   db: TenantDb,
@@ -647,6 +655,7 @@ async function owedByStore(
     readonly debtors: readonly string[] | null;
     readonly gudangs: readonly string[];
     readonly beforeMs: number;
+    readonly side: 'owed' | 'ahead' | 'net';
   },
 ): Promise<ReadonlyMap<string, number>> {
   if (args.gudangs.length === 0 || args.debtors?.length === 0) return new Map();
@@ -661,30 +670,58 @@ async function owedByStore(
         .on('m.useKind', '=', 'transfer_arrival'),
     )
     .innerJoin('inventoryCosts as c', 'c.movementId', 'm.id')
-    .select(['a.storeId', sql<string>`COALESCE(SUM(m.qty * c.unit_cost), 0)`.as('amount')])
+    .select([
+      'a.storeId',
+      't.storeId as gudangId',
+      sql<string>`COALESCE(SUM(m.qty * c.unit_cost), 0)`.as('amount'),
+    ])
     .where('a.voidedAt', 'is', null)
     .where('a.at', '<', String(args.beforeMs))
     .where('t.storeId', 'in', [...args.gudangs])
-    .groupBy('a.storeId');
+    .groupBy(['a.storeId', 't.storeId']);
   let paid = db
     .selectFrom('purchasingGudangPayments')
-    .select(['storeId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
+    .select(['storeId', 'gudangId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
     .where('gudangId', 'in', [...args.gudangs])
     .where('voidedAt', 'is', null)
     .where('createdAt', '<', String(args.beforeMs))
-    .groupBy('storeId');
+    .groupBy(['storeId', 'gudangId']);
   if (args.debtors !== null) {
     came = came.where('a.storeId', 'in', [...args.debtors]);
     paid = paid.where('storeId', 'in', [...args.debtors]);
   }
+  const accounts = new Map<string, { storeId: string; owed: number }>();
+  const add = (storeId: string, gudangId: string, value: number) => {
+    const key = `${storeId} ${gudangId}`;
+    const account = accounts.get(key) ?? { storeId, owed: 0 };
+    account.owed += value;
+    accounts.set(key, account);
+  };
+  for (const row of await came.execute()) add(row.storeId, row.gudangId, Number(row.amount));
+  for (const row of await paid.execute()) add(row.storeId, row.gudangId, -Number(row.amount));
   const owed = new Map<string, number>();
-  for (const row of await came.execute()) {
-    owed.set(row.storeId, (owed.get(row.storeId) ?? 0) + Number(row.amount));
-  }
-  for (const row of await paid.execute()) {
-    owed.set(row.storeId, (owed.get(row.storeId) ?? 0) - Number(row.amount));
+  for (const { storeId, owed: value } of accounts.values()) {
+    if (args.side === 'owed' && value <= 0) continue;
+    if (args.side === 'ahead' && value >= 0) continue;
+    const counted = args.side === 'ahead' ? -value : value;
+    owed.set(storeId, (owed.get(storeId) ?? 0) + counted);
   }
   return new Map([...owed].filter(([, value]) => value !== 0));
+}
+
+/** What the stores in `storeIds` paid Gudangs ahead of the Kiriman they took: goods owed to them. */
+export async function paidAheadToGudangs(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<number> {
+  const ahead = await owedByStore(db, {
+    debtors: storeIds,
+    gudangs: await gudangIdsOf(db),
+    beforeMs,
+    side: 'ahead',
+  });
+  return [...ahead.values()].reduce((sum, value) => sum + value, 0);
 }
 
 /** What the stores the person reads owe the business's Gudangs, by store or in one figure. */
@@ -693,6 +730,7 @@ async function owedToGudangs(db: TenantDb, args: MeasureArgs): Promise<readonly 
     debtors: args.storeIds,
     gudangs: await gudangIdsOf(db),
     beforeMs: args.beforeMs,
+    side: 'owed',
   });
   const sums = new Map<string, number>();
   for (const [storeId, value] of owed) {
@@ -710,7 +748,12 @@ async function owedToGudangs(db: TenantDb, args: MeasureArgs): Promise<readonly 
 async function owedToTheGudang(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const all = await gudangIdsOf(db);
   const gudangs = args.storeIds.filter((id) => all.includes(id));
-  const owed = await owedByStore(db, { debtors: null, gudangs, beforeMs: args.beforeMs });
+  const owed = await owedByStore(db, {
+    debtors: null,
+    gudangs,
+    beforeMs: args.beforeMs,
+    side: 'net',
+  });
   if (args.by !== 'store') {
     const total = [...owed.values()].reduce((sum, value) => sum + value, 0);
     return total === 0 ? [] : [{ key: '', value: total }];

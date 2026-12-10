@@ -21,6 +21,18 @@ import {
   type EarnedServisan,
   type PayScope,
 } from './commission.js';
+import { BPJS_DEFAULT_RATES, type BpjsFigures, type BpjsRates, type BpjsTerms } from './bpjs.js';
+import { bpjsMonthAt, bpjsSettingAt, bpjsTermsAt } from './bpjs-records.js';
+import {
+  DEFAULT_PTKP,
+  NO_TAX_CONTEXT,
+  taxMethodOf,
+  taxYear,
+  type PtkpStatus,
+  type TaxContext,
+  type TaxYear,
+} from './pph21.js';
+import { ptkpAt, taxContextAt, taxOnAt, taxYearSoFar } from './pph21-records.js';
 import { PAY_PERMISSION } from './constants.js';
 import { lastPayRecord } from './leavers.js';
 import type { PayDatabase } from './schema.js';
@@ -91,6 +103,11 @@ export async function storeCommission(qctx: Qctx): Promise<number | null> {
     : Number(row.commissionPercent);
 }
 
+/** A paid month's BPJS as its payout recorded it: the totals, without each programme's line. */
+function paidBpjs(paid: Pick<PayoutFigures, 'bpjs' | 'bpjsStore'> | undefined): BpjsFigures | null {
+  return paid === undefined ? null : { lines: [], worker: paid.bpjs, store: paid.bpjsStore };
+}
+
 // ── payPeople ──────────────────────────────────────────────────────────────────────────────────
 
 /** `at`: the moment the figures are for (the screen's clock): handlers have none of their own. */
@@ -113,6 +130,10 @@ export interface PayPersonRow {
   readonly paidThisMonth: boolean;
   /** What that payout paid, when there is one. */
   readonly paid: PayoutFigures | null;
+  /** The month's BPJS: as paid once paid, else as set now (nothing while BPJS is off). */
+  readonly bpjs: BpjsFigures;
+  /** The month's PPh 21 context; `NO_TAX_CONTEXT` while it is off. */
+  readonly tax: TaxContext;
   /** Their latest pay record at this store (`lastPayRecord`); null when they have none. */
   readonly lastPayRecord: number | null;
 }
@@ -121,6 +142,10 @@ export interface PayPeople {
   readonly storeCommission: number | null;
   /** The store's rate on sales now; null while commission on sales is off (the default). */
   readonly salesCommission: number | null;
+  /** Whether the business holds BPJS back from pay now. */
+  readonly bpjsOn: boolean;
+  /** Whether the business holds PPh 21 back from pay now. */
+  readonly taxOn: boolean;
   readonly month: string;
   readonly people: readonly PayPersonRow[];
 }
@@ -148,7 +173,19 @@ async function payPeopleHandler(
       : (
           await qctx.db
             .selectFrom('payPayouts')
-            .select(['userId', 'salary', 'commission', 'deduction', 'paid'])
+            .select([
+              'userId',
+              'month',
+              'salary',
+              'commission',
+              'deduction',
+              'paid',
+              'bpjs',
+              'bpjsStore',
+              'pph21',
+              'taxGross',
+              'taxPension',
+            ])
             .where('tenantId', '=', qctx.tenantId)
             .where('storeId', '=', qctx.storeId ?? '')
             .where('month', '=', month)
@@ -160,11 +197,20 @@ async function payPeopleHandler(
           {
             salary: Number(row.salary),
             commission: Number(row.commission),
+            bpjs: Number(row.bpjs),
+            bpjsStore: Number(row.bpjsStore),
+            pph21: Number(row.pph21),
+            taxGross: Number(row.taxGross),
+            taxPension: Number(row.taxPension),
+            taxMethod: taxMethodOf(row.month, false),
             deduction: Number(row.deduction),
             paid: Number(row.paid),
           },
         ]),
   );
+  const bpjsOn = (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on;
+  const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
+  const method = taxMethodOf(month, false);
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
     const own = terms.get(userId) ?? null;
@@ -178,11 +224,17 @@ async function payPeopleHandler(
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
+      bpjs: paidBpjs(paid.get(userId)) ?? (await bpjsMonthAt(qctx.db, scopeOf(qctx), userId, at)),
+      tax: taxOn
+        ? await taxContextAt(qctx.db, scopeOf(qctx), userId, at, month, method)
+        : NO_TAX_CONTEXT,
       lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold),
     });
   }
   return {
-    rows: [{ storeCommission: percent, salesCommission: salesPercent, month, people }],
+    rows: [
+      { storeCommission: percent, salesCommission: salesPercent, bpjsOn, taxOn, month, people },
+    ],
     nextCursor: null,
   };
 }
@@ -203,6 +255,9 @@ export interface PayoutRow {
   readonly month: string;
   readonly salary: number;
   readonly commission: number;
+  readonly bpjs: number;
+  readonly bpjsStore: number;
+  readonly pph21: number;
   readonly deduction: number;
   readonly paid: number;
   readonly account: string;
@@ -244,6 +299,19 @@ export interface PayStatement {
   readonly payouts: readonly PayoutRow[];
   /** Absent for a reader who does not keep kasbon. */
   readonly kasbon?: KasbonStatement;
+  /** Whether the business holds BPJS back from pay now. */
+  readonly bpjsOn: boolean;
+  /** Their BPJS programmes here; null while an owner has set none. */
+  readonly bpjsTerms: BpjsTerms | null;
+  /** The month's BPJS: as paid once paid, else as set now. */
+  readonly bpjs: BpjsFigures;
+  /** Whether the business holds PPh 21 back now, and their PTKP status here (null: none set). */
+  readonly taxOn: boolean;
+  readonly ptkp: PtkpStatus | null;
+  /** The month's PPh 21 context; `NO_TAX_CONTEXT` while it is off. */
+  readonly tax: TaxContext;
+  /** The year of `month` so far as the A1 slip reports it; null when nothing was taxed in it. */
+  readonly taxYear: TaxYear | null;
   /** The month `at` falls in, and whether it is paid. */
   readonly month: string;
   readonly paidThisMonth: boolean;
@@ -276,6 +344,9 @@ async function payPersonHandler(
     month: row.month,
     salary: Number(row.salary),
     commission: Number(row.commission),
+    bpjs: Number(row.bpjs),
+    bpjsStore: Number(row.bpjsStore),
+    pph21: Number(row.pph21),
     deduction: Number(row.deduction),
     paid: Number(row.paid),
     account: row.account,
@@ -286,6 +357,7 @@ async function payPersonHandler(
     voidReason: row.voidReason,
   }));
   const lastPaidAt = payouts.find((row) => row.voidedAt === null)?.createdAt ?? 0;
+  const thisMonth = payouts.find((row) => row.month === month && row.voidedAt === null);
   const adjustments = (
     await qctx.db
       .selectFrom('payAdjustments')
@@ -303,6 +375,9 @@ async function payPersonHandler(
     createdBy: row.createdBy,
     createdAt: Number(row.createdAt),
   }));
+  const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
+  const ptkp = await ptkpAt(qctx.db, scope, input.userId, at);
+  const yearSoFar = await taxYearSoFar(qctx.db, scope, input.userId, month.slice(0, 4), null);
   const statement: PayStatement = {
     userId: input.userId,
     terms,
@@ -319,8 +394,17 @@ async function payPersonHandler(
     ...(qctx.hasPermission(PAY_PERMISSION.advances)
       ? { kasbon: await kasbonOf(qctx, input.userId) }
       : {}),
+    bpjsOn: (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on,
+    bpjsTerms: await bpjsTermsAt(qctx.db, scope, input.userId, at),
+    bpjs: paidBpjs(thisMonth) ?? (await bpjsMonthAt(qctx.db, scope, input.userId, at)),
+    taxOn,
+    ptkp,
+    tax: taxOn
+      ? await taxContextAt(qctx.db, scope, input.userId, at, month, taxMethodOf(month, false))
+      : NO_TAX_CONTEXT,
+    taxYear: yearSoFar.months === 0 ? null : taxYear(ptkp ?? DEFAULT_PTKP, yearSoFar),
     month,
-    paidThisMonth: payouts.some((row) => row.month === month && row.voidedAt === null),
+    paidThisMonth: thisMonth !== undefined,
   };
   return { rows: [statement], nextCursor: null };
 }
@@ -356,6 +440,42 @@ export const payPersonQuery = {
   permission: PAY_PERMISSION.read,
   input: payPersonInput,
   handler: payPersonHandler,
+} as const;
+
+// ── bpjsSetting ────────────────────────────────────────────────────────────────────────────────
+
+export const bpjsSettingInput = z.object({ at: z.number().int() }).strict();
+
+/** The business's BPJS now; the official rates while the owner has never set any. */
+export interface BpjsSettingRow {
+  readonly on: boolean;
+  readonly rates: BpjsRates;
+  /** Whether PPh 21 is on too: both are set on the same screen. */
+  readonly taxOn: boolean;
+}
+
+async function bpjsSettingHandler(
+  input: z.output<typeof bpjsSettingInput>,
+  qctx: Qctx,
+): Promise<QueryPage<BpjsSettingRow>> {
+  const setting = await bpjsSettingAt(qctx.db, qctx.tenantId, input.at);
+  return {
+    rows: [
+      {
+        on: setting.on,
+        rates: setting.rates ?? BPJS_DEFAULT_RATES,
+        taxOn: await taxOnAt(qctx.db, qctx.tenantId, input.at),
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
+export const bpjsSettingQuery = {
+  name: 'bpjsSetting',
+  permission: PAY_PERMISSION.read,
+  input: bpjsSettingInput,
+  handler: bpjsSettingHandler,
 } as const;
 
 // ── kasbon ─────────────────────────────────────────────────────────────────────────────────────

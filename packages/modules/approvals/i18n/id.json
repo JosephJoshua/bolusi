@@ -31,7 +31,8 @@
     "moneyRefund": "Kembalikan uang",
     "moneyReduceCharge": "Kurangi tagihan",
     "moneyCashOut": "Ambil uang dari laci",
-    "payAdvance": "Kasbon"
+    "payAdvance": "Kasbon",
+    "salesDiscount": "Diskon penjualan"
   },
   "status": {
     "waiting": "Menunggu",

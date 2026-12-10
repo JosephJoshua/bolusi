@@ -20,7 +20,12 @@ export { stockCostedOp, stockReceivedOp } from './commands.js';
 export { foldCost, heldBefore, type CostFold, type CostMovement } from './cost.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';
-export { NO_STOCK_PROFIT, stockProfitOfItem, type StockProfit } from './stock-profit.js';
+export {
+  NO_STOCK_PROFIT,
+  stockProfitOfItem,
+  type StockProfit,
+  type StockProfitEach,
+} from './stock-profit.js';
 export { countLowersStock, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
 export { itemSearchSource } from './search.js';
 export {

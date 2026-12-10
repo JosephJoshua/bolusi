@@ -44,14 +44,15 @@ import type { KasbonStatement, PayStatement } from '../queries.js';
 import {
   correctionsOf,
   dayText,
-  deviceWhole,
+  deviceText,
   kasbonLines,
   monthFigures,
   monthPayout,
   monthText,
   nameWhole,
   payoutParts,
-  earnsOnSales,
+  taxYearLines,
+  taxYearSettled,
   rateText,
   showsServisan,
   repaymentLabel,
@@ -288,6 +289,9 @@ export function PersonPay({
               />
             )}
             {statement === null ? null : (
+              <TaxYearSection statement={statement} testID={`${testID}.taxYear`} />
+            )}
+            {statement === null ? null : (
               <PayoutsSection statement={statement} testID={`${testID}.payouts`} />
             )}
           </>
@@ -363,6 +367,21 @@ function MonthSummary({
                 testID={`${testID}.owed`}
               />
             )}
+            {figures.bpjs === 0 && figures.bpjsStore === 0 ? null : (
+              <AmountRow
+                label={tpay('pay.person.bpjs')}
+                detail={tpay('pay.person.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
+                value={-figures.bpjs}
+                testID={`${testID}.bpjs`}
+              />
+            )}
+            {figures.pph21 === 0 ? null : (
+              <AmountRow
+                label={tpay(figures.pph21 < 0 ? 'pay.person.pph21Refund' : 'pay.person.pph21')}
+                value={-figures.pph21}
+                testID={`${testID}.pph21`}
+              />
+            )}
             {figures.deduction === 0 ? null : (
               <AmountRow
                 label={tpay('pay.person.deduction')}
@@ -379,7 +398,7 @@ function MonthSummary({
 
 /**
  * Small facts side by side (who, from where), each kept whole: a narrow line wraps between them,
- * never inside a name or amount. Each " ·" stays on the piece before it, so no line starts with one.
+ * never inside a name or amount, with a gap between pieces rather than a dot that could end a line.
  */
 function Pieces({ parts }: { readonly parts: readonly string[] }): React.JSX.Element {
   return (
@@ -507,7 +526,8 @@ function KasbonSection({
                     label={repaymentLabel(line.row, accountName)}
                     who={[by(line.row.createdBy)]}
                     at={line.row.createdAt}
-                    amount={line.row.amount}
+                    // Paid back lowers what is owed: signed, so it never reads as more given.
+                    amount={-line.row.amount}
                     voided={line.row.voidReason}
                     testID={`${testID}.repayment.${line.row.id}`}
                   />
@@ -537,7 +557,7 @@ function ServisanSection({
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
     <Section
-      title={tpay(earnsOnSales(statement) ? 'pay.person.servisanSplit' : 'pay.person.servisan')}
+      title={tpay('pay.person.servisan')}
       // The rest of the list opens from the header, so it costs no row under the last servisan.
       action={
         all || newest.length <= SERVISAN_SHOWN ? undefined : (
@@ -557,7 +577,7 @@ function ServisanSection({
           {shown.map((row) => (
             <View key={row.ticketId} style={styles.historyRow} testID={`${testID}.${row.ticketId}`}>
               <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>{deviceWhole(row.device)}</Text>
+                <Text style={styles.historyLabel}>{deviceText(row.device)}</Text>
                 {row.commission === null ? null : <Amount value={row.commission} />}
               </View>
               {row.commission === null ? (
@@ -598,7 +618,8 @@ function SalesSection({
   readonly testID: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
-  if (statement.salesPercent === null && statement.sales.length === 0) return null;
+  // An empty list repeats the commission of nothing already in the breakdown.
+  if (statement.sales.length === 0) return null;
   const newest = [...statement.sales].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
@@ -615,41 +636,37 @@ function SalesSection({
       }
       testID={testID}
     >
-      {statement.sales.length === 0 ? (
-        <Text style={styles.body}>{tpay('pay.person.salesEmpty')}</Text>
-      ) : (
-        <Rows testID={`${testID}.lines`}>
-          {shown.map((row) => (
-            <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
-              <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
-                {row.commission === null ? null : <Amount value={row.commission} />}
-              </View>
-              {/* On its own row: beside the number it runs off a phone at a large font. */}
-              {row.commission === null ? (
-                <View style={styles.chipRow}>
-                  <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
-                </View>
-              ) : null}
-              <View style={styles.historyTop}>
-                <Pieces
-                  parts={
-                    row.goodsCost === null
-                      ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
-                      : [
-                          tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
-                          tpay('pay.person.profit', {
-                            amount: formatMoney(row.revenue - row.goodsCost),
-                          }),
-                        ]
-                  }
-                />
-                <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
-              </View>
+      <Rows testID={`${testID}.lines`}>
+        {shown.map((row) => (
+          <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
+            <View style={styles.historyTop}>
+              <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
+              {row.commission === null ? null : <Amount value={row.commission} />}
             </View>
-          ))}
-        </Rows>
-      )}
+            {/* On its own row: beside the number it runs off a phone at a large font. */}
+            {row.commission === null ? (
+              <View style={styles.chipRow}>
+                <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
+              </View>
+            ) : null}
+            <View style={styles.historyTop}>
+              <Pieces
+                parts={
+                  row.goodsCost === null
+                    ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
+                    : [
+                        tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
+                        tpay('pay.person.profit', {
+                          amount: formatMoney(row.revenue - row.goodsCost),
+                        }),
+                      ]
+                }
+              />
+              <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+            </View>
+          </View>
+        ))}
+      </Rows>
     </Section>
   );
 }
@@ -679,6 +696,39 @@ function AdjustmentRows({
         ))}
       </Rows>
     </View>
+  );
+}
+
+/** The year's PPh 21 so far, as the A1 slip reports it; nothing while no month was taxed. */
+function TaxYearSection({
+  statement,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (statement.taxYear === null) return null;
+  const settled = taxYearSettled(statement);
+  return (
+    <Section
+      title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
+      testID={testID}
+    >
+      <Text style={styles.sectionHint}>
+        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
+      </Text>
+      <Rows testID={`${testID}.lines`}>
+        {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
+          <AmountRow
+            key={line.key}
+            label={line.label}
+            value={line.amount}
+            strong={line.key === 'result'}
+            testID={`${testID}.${line.key}`}
+          />
+        ))}
+      </Rows>
+    </Section>
   );
 }
 
@@ -724,7 +774,13 @@ function PayoutsSection({
 
 /** Shown beside the list on a wide screen before anyone is picked. */
 /** What "Gaji saya" lets its reader do: read, nothing else. */
-const READ_ONLY: PayAbilities = { view: true, kasbon: false, pay: false, manage: false };
+const READ_ONLY: PayAbilities = {
+  view: true,
+  kasbon: false,
+  pay: false,
+  manage: false,
+  bpjs: false,
+};
 
 export interface OwnPayProps {
   readonly chrome: ScreenChrome;
@@ -770,6 +826,7 @@ export function OwnPay({
               testID={`${testID}.kasbon`}
             />
           )}
+          <TaxYearSection statement={pay.data} testID={`${testID}.taxYear`} />
           <PayoutsSection statement={pay.data} testID={`${testID}.payouts`} />
         </>
       ) : (
@@ -814,4 +871,5 @@ const styles = StyleSheet.create({
   partValue: { ...type.caption, color: color.text },
   subsection: { marginTop: space.lg },
   subTitle: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
+  sectionHint: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
 });

@@ -272,7 +272,11 @@ export function PaymentLines({
           {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
         </Text>
       ) : null}
-      {methods.length > 1 && lines.length < 10 && !anyUnpicked ? (
+      {methods.length > 1 &&
+      lines.length < 10 &&
+      !anyUnpicked &&
+      // Nothing left to pay (a QR took it all): there is nothing to split.
+      (entry.paid > 0 || entry.remaining > 0) ? (
         <View style={styles.add}>
           <TextButton
             label={tm('money.pay.addMethod')}

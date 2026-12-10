@@ -30,6 +30,7 @@ import {
   HandCoins,
   LoaderCircle,
   Percent,
+  ShieldCheck,
   Plus,
   Users,
   UserX,
@@ -62,7 +63,7 @@ import {
 } from '../forms.js';
 import { tpay } from '../i18n.js';
 import { paySheet } from '../sheets.js';
-import type { KasbonStatement, PayStatement } from '../queries.js';
+import type { BpjsSettingRow, KasbonStatement, PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
 import {
   correctionsOf,
@@ -74,10 +75,12 @@ import {
   monthText,
   nameWhole,
   payoutParts,
-  earnsOnSales,
+  taxYearLines,
+  taxYearSettled,
   rateText,
   showsServisan,
   repaymentLabel,
+  monthDuesLine,
   storeCommissionLine,
   rowFigures,
   takeHome,
@@ -93,6 +96,7 @@ import {
   PayMonthDialog,
   RepayDialog,
   StoreCommissionDialog,
+  BpjsDialog,
   TermsDialog,
   UndoDialog,
   kasbonDone,
@@ -107,7 +111,8 @@ export interface GajiPageProps {
 type Task =
   | { readonly kind: 'none' }
   | { readonly kind: 'kasbon'; readonly userId: string | null }
-  | { readonly kind: 'storeCommission'; readonly current: StoreRates };
+  | { readonly kind: 'storeCommission'; readonly current: StoreRates }
+  | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow };
 
 export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
   const { board, can } = usePayBoard(now);
@@ -142,7 +147,9 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [selectedId, can.kasbon]);
 
-  const columns = useMemo(() => payColumns(can), [can]);
+  const bpjsOn = ready?.bpjs?.on === true;
+  const taxOn = ready?.taxOn === true;
+  const columns = useMemo(() => payColumns(can, bpjsOn, taxOn), [can, bpjsOn, taxOn]);
   const [view, setView] = useTableView('pay.people', () => tableView(NO_FACETS));
   const rows = useMemo(
     () => sortRows(ready?.rows ?? [], columns, view.sort),
@@ -168,6 +175,14 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                   })
                 }
                 data-testid={`${testId}.setCommission`}
+              />
+            ) : null}
+            {can.bpjs && ready?.bpjs != null ? (
+              <Button
+                label={tpay('pay.bpjs.set')}
+                icon={ShieldCheck}
+                onClick={() => setTask({ kind: 'bpjs', current: ready.bpjs! })}
+                data-testid={`${testId}.setBpjs`}
               />
             ) : null}
             {/* With a person open, their kasbon is given from their own pane (or F2). */}
@@ -197,6 +212,26 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                 />
               </div>
             )}
+            {ready !== null && can.view ? (
+              <div className="flex flex-col gap-1 px-6 pt-1">
+                <h2
+                  className="text-heading font-semibold text-text"
+                  data-testid={`${testId}.month`}
+                >
+                  {tpay('pay.board.heading', { month: monthText(ready.month) })}
+                </h2>
+                <p className="flex flex-wrap gap-x-4 text-body text-text-muted">
+                  <span className="whitespace-nowrap" data-testid={`${testId}.rate`}>
+                    {storeCommissionLine(ready)}
+                  </span>
+                  {monthDuesLine(ready) === null ? null : (
+                    <span className="whitespace-nowrap" data-testid={`${testId}.dues`}>
+                      {monthDuesLine(ready)}
+                    </span>
+                  )}
+                </p>
+              </div>
+            ) : null}
             <TableFrame
               view={view}
               onViewChange={setView}
@@ -204,24 +239,6 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               total={rows.length}
               // A store's staff fit on one page.
               paged={false}
-              lead={
-                ready !== null && can.view ? (
-                  <p className="flex flex-wrap items-baseline gap-x-4">
-                    <span
-                      className="whitespace-nowrap text-heading font-semibold text-text"
-                      data-testid={`${testId}.month`}
-                    >
-                      {tpay('pay.board.heading', { month: monthText(ready.month) })}
-                    </span>
-                    <span
-                      className="whitespace-nowrap text-body text-text-muted"
-                      data-testid={`${testId}.rate`}
-                    >
-                      {storeCommissionLine(ready)}
-                    </span>
-                  </p>
-                ) : undefined
-              }
               loading={board.status === 'loading'}
               columns={columns}
               lockedColumns={['person', 'toPay']}
@@ -294,6 +311,16 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
           }}
         />
       ) : null}
+      {task.kind === 'bpjs' ? (
+        <BpjsDialog
+          current={task.current}
+          onClose={() => setTask({ kind: 'none' })}
+          onDone={() => {
+            setTask({ kind: 'none' });
+            setNotice(tpay('pay.bpjs.done'));
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -323,7 +350,7 @@ function sortRows(
   return keyed.map((entry) => entry.row);
 }
 
-function payColumns(can: PayAbilities): Column[] {
+function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[] {
   const money = (amount: number | null): React.JSX.Element => (
     <span className="tabular whitespace-nowrap text-body text-text">
       {amount === null ? '–' : formatMoney(amount)}
@@ -392,6 +419,35 @@ function payColumns(can: PayAbilities): Column[] {
               return money(commission === 0 ? null : commission);
             },
           },
+          // Only while BPJS is on; off, the column would be dashes all down.
+          ...(bpjsOn
+            ? ([
+                {
+                  id: 'bpjs',
+                  accessorFn: (row) => rowFigures(row)?.bpjs ?? -1,
+                  header: tpay('pay.desk.col.bpjs'),
+                  meta: { track: 'minmax(120px, 1fr)', align: 'end', fold: 2 },
+                  cell: ({ row: { original: row } }) => {
+                    const bpjs = rowFigures(row)?.bpjs ?? 0;
+                    return money(bpjs === 0 ? null : -bpjs);
+                  },
+                },
+              ] satisfies Column[])
+            : []),
+          ...(taxOn
+            ? ([
+                {
+                  id: 'pph21',
+                  accessorFn: (row) => rowFigures(row)?.pph21 ?? 0,
+                  header: tpay('pay.desk.col.pph21'),
+                  meta: { track: 'minmax(110px, 1fr)', align: 'end', fold: 2 },
+                  cell: ({ row: { original: row } }) => {
+                    const pph21 = rowFigures(row)?.pph21 ?? 0;
+                    return money(pph21 === 0 ? null : -pph21);
+                  },
+                },
+              ] satisfies Column[])
+            : []),
           {
             id: 'deduction',
             accessorFn: (row) => rowFigures(row)?.deduction ?? -1,
@@ -637,6 +693,9 @@ function PersonPane({
                   />
                 )}
                 {statement === null ? null : (
+                  <TaxYear statement={statement} testId={`${testId}.taxYear`} />
+                )}
+                {statement === null ? null : (
                   <Payouts statement={statement} testId={`${testId}.payouts`} />
                 )}
               </>
@@ -781,6 +840,29 @@ function Summary({
                   {formatMoney(figures.commission)}
                 </span>
               </div>
+            )}
+            {figures.bpjs === 0 && figures.bpjsStore === 0 ? null : (
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-body text-text-muted">{tpay('pay.person.bpjs')}</span>
+                  <span className="text-small text-text-muted">
+                    {tpay('pay.person.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
+                  </span>
+                </span>
+                <span
+                  className="tabular whitespace-nowrap text-body text-text"
+                  data-testid={`${testId}.bpjs`}
+                >
+                  {formatMoney(-figures.bpjs)}
+                </span>
+              </div>
+            )}
+            {figures.pph21 === 0 ? null : (
+              <AmountLine
+                label={tpay(figures.pph21 < 0 ? 'pay.person.pph21Refund' : 'pay.person.pph21')}
+                value={formatMoney(-figures.pph21)}
+                testId={`${testId}.pph21`}
+              />
             )}
             {figures.deduction === 0 ? null : (
               <AmountLine
@@ -946,7 +1028,8 @@ function KasbonHistory({
                     label={repaymentLabel(line.row, accountName)}
                     who={by(line.row.createdBy)}
                     at={line.row.createdAt}
-                    amount={line.row.amount}
+                    // Paid back lowers what is owed: signed, so it never reads as more given.
+                    amount={-line.row.amount}
                     voided={line.row.voidReason}
                     testId={`${testId}.repayment.${line.row.id}`}
                   />
@@ -971,56 +1054,51 @@ function Sales({
   readonly testId: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
-  if (statement.salesPercent === null && statement.sales.length === 0) return null;
+  // An empty list repeats the commission of nothing already in the breakdown.
+  if (statement.sales.length === 0) return null;
   const newest = [...statement.sales].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
     <Section title={tpay('pay.person.sales')} testId={testId}>
-      {statement.sales.length === 0 ? (
-        <p className="text-body text-text-muted">{tpay('pay.person.salesEmpty')}</p>
-      ) : (
-        <ul data-testid={`${testId}.lines`}>
-          {shown.map((row) => (
-            <li
-              key={row.saleId}
-              className="border-b border-border py-2 last:border-b-0"
-              data-testid={`${testId}.${row.saleId}`}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-baseline justify-between gap-4">
-                  <span className="min-w-0 text-body font-semibold text-text">
-                    {keepCodeWhole(row.saleNumber)}
+      <ul data-testid={`${testId}.lines`}>
+        {shown.map((row) => (
+          <li
+            key={row.saleId}
+            className="border-b border-border py-2 last:border-b-0"
+            data-testid={`${testId}.${row.saleId}`}
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-baseline justify-between gap-4">
+                <span className="min-w-0 text-body font-semibold text-text">
+                  {keepCodeWhole(row.saleNumber)}
+                </span>
+                {row.commission === null ? (
+                  <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
+                ) : (
+                  <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
+                    {formatMoney(row.commission)}
                   </span>
-                  {row.commission === null ? (
-                    <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
-                  ) : (
-                    <span className="tabular shrink-0 whitespace-nowrap text-body text-text">
-                      {formatMoney(row.commission)}
+                )}
+              </span>
+              <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
+                <span className="flex min-w-0 flex-wrap gap-x-3">
+                  <span className="whitespace-nowrap">
+                    {tpay('pay.person.sold', { amount: formatMoney(row.revenue) })}
+                  </span>
+                  {row.goodsCost === null ? null : (
+                    <span className="whitespace-nowrap">
+                      {tpay('pay.person.profit', {
+                        amount: formatMoney(row.revenue - row.goodsCost),
+                      })}
                     </span>
                   )}
                 </span>
-                <span className="flex items-baseline justify-between gap-4 text-small text-text-muted">
-                  <span className="flex min-w-0 flex-wrap gap-x-3">
-                    <span className="whitespace-nowrap">
-                      {tpay('pay.person.sold', { amount: formatMoney(row.revenue) })}
-                    </span>
-                    {row.goodsCost === null ? null : (
-                      <span className="whitespace-nowrap">
-                        {tpay('pay.person.profit', {
-                          amount: formatMoney(row.revenue - row.goodsCost),
-                        })}
-                      </span>
-                    )}
-                  </span>
-                  <span className="tabular shrink-0 whitespace-nowrap">
-                    {dayText(row.earnedAt)}
-                  </span>
-                </span>
+                <span className="tabular shrink-0 whitespace-nowrap">{dayText(row.earnedAt)}</span>
               </span>
-            </li>
-          ))}
-        </ul>
-      )}
+            </span>
+          </li>
+        ))}
+      </ul>
       {all || newest.length <= SERVISAN_SHOWN ? null : (
         <div>
           <Button
@@ -1048,10 +1126,7 @@ function Servisan({
   const newest = [...statement.servisan].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
-    <Section
-      title={tpay(earnsOnSales(statement) ? 'pay.person.servisanSplit' : 'pay.person.servisan')}
-      testId={testId}
-    >
+    <Section title={tpay('pay.person.servisan')} testId={testId}>
       {statement.servisan.length === 0 ? (
         <p className="text-body text-text-muted">{tpay('pay.person.servisanEmpty')}</p>
       ) : (
@@ -1154,6 +1229,39 @@ function Adjustments({
   );
 }
 
+/** The year's PPh 21 so far, as the A1 slip reports it; nothing while no month was taxed. */
+function TaxYear({
+  statement,
+  testId,
+}: {
+  readonly statement: PayStatement;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (statement.taxYear === null) return null;
+  const settled = taxYearSettled(statement);
+  return (
+    <Section
+      title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
+      testId={testId}
+    >
+      <p className="mb-2 text-small text-text-muted">
+        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
+      </p>
+      <div className="flex flex-col gap-2" data-testid={`${testId}.lines`}>
+        {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
+          <AmountLine
+            key={line.key}
+            label={line.label}
+            value={formatMoney(line.amount)}
+            strong={line.key === 'result'}
+            testId={`${testId}.${line.key}`}
+          />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 function Payouts({
   statement,
   testId,
@@ -1197,7 +1305,13 @@ function Payouts({
 }
 
 /** What "Gaji saya" lets its reader do: read, nothing else. */
-const READ_ONLY: PayAbilities = { view: true, kasbon: false, pay: false, manage: false };
+const READ_ONLY: PayAbilities = {
+  view: true,
+  kasbon: false,
+  pay: false,
+  manage: false,
+  bpjs: false,
+};
 
 /**
  * "Gaji saya" on the PC, from the person menu: what the month pays the signed-in person, the
@@ -1234,6 +1348,7 @@ export function OwnPayDialog({
           {pay.data.kasbon === undefined ? null : (
             <KasbonHistory kasbon={pay.data.kasbon} hideEmpty testId={`${testId}.kasbon`} />
           )}
+          <TaxYear statement={pay.data} testId={`${testId}.taxYear`} />
           <Payouts statement={pay.data} testId={`${testId}.payouts`} />
         </div>
       ) : (

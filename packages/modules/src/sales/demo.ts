@@ -240,6 +240,29 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         rows.sort((a, b) => b.lastAt - a.lastAt);
         return Promise.resolve({ rows, nextCursor: null });
       }
+      // Bon left on this preview's sales; paying it back in Kas is not followed here.
+      const bonOwedOf = (customerId: string): number =>
+        [...recorded.values()]
+          .filter((sale) => sale.customerId === customerId)
+          .reduce((sum, sale) => sum + sale.bon, 0);
+      if (name === 'customerTerms') {
+        const ids = input['customerIds'] as readonly string[];
+        return Promise.resolve({
+          rows: ids.map((customerId) => ({ ...termsOf(customerId), bonOwed: bonOwedOf(customerId) })),
+          nextCursor: null,
+        });
+      }
+      if (name === 'bonOverLimit') {
+        const owing = new Set(
+          [...recorded.values()].flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId])),
+        );
+        return Promise.resolve({
+          rows: [...owing]
+            .map((customerId) => ({ customerId, bonOwed: bonOwedOf(customerId), bonLimit: termsOf(customerId).bonLimit }))
+            .filter((row) => row.bonOwed > row.bonLimit),
+          nextCursor: null,
+        });
+      }
       if (name === 'customer') {
         const row = everyone().find((one) => one.id === input['customerId']);
         return Promise.resolve({
@@ -301,7 +324,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ customerId: customer.id });
       }
-      const totalOf = (): number => {
+      const grossOf = (): number => {
         const customerId = input['customerId'] as string | null;
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
@@ -313,6 +336,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           0,
         );
       };
+      const discountOf = (): { amount: number; reason: string } | null =>
+        (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
+      const totalOf = (): number => grossOf() - (discountOf()?.amount ?? 0);
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -336,7 +362,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId);
         if (opened === undefined) sales += 1;
         const sale = {
-          id: checkoutId ?? `sale-${String(sales)}`,
+          id:
+            checkoutId ?? (input['saleId'] as string | null | undefined) ?? `sale-${String(sales)}`,
           saleNumber: opened ?? `J-DEMO-${String(sales)}`,
           total,
           lines,
@@ -356,6 +383,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           customerPhone: customer?.phone ?? null,
           categoryId,
           total,
+          discount: discountOf()?.amount ?? 0,
+          discountReason: discountOf()?.reason ?? null,
+          bon: Number(input['bon'] ?? 0),
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',
           sellerName: deps.sellerName?.() ?? null,

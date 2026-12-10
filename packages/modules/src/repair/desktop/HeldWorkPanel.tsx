@@ -1,4 +1,4 @@
-// "Catatan dari staf nonaktif" on the counter PC: above Perlu dicek's table, one row per person and
+// "Catatan karyawan nonaktif" on the counter PC: above Perlu dicek's table, one row per person and
 // device whose changes wait for the owner. A row opens its changes in a dialog with the one
 // question and its two answers; "Tolak" asks again, as it cannot be taken back.
 import { t } from '@bolusi/i18n';

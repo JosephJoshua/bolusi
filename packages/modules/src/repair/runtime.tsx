@@ -14,6 +14,7 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
+import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
@@ -501,6 +502,26 @@ export async function servisanCustomers(
 const SERVISAN_PAGE = 100;
 
 /**
+ * The customers of the sales among `documents`: a sale left on bon is owed in Kas under their name.
+ * Few sales are ever open at once, so each is read on its own.
+ */
+async function saleCustomers(
+  port: SalesPort | undefined,
+  documents: readonly { readonly kind: string; readonly id: string }[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [
+    ...new Set(documents.filter((d) => d.kind === SALES_DOCUMENT_KIND).map((d) => d.id)),
+  ];
+  const names = new Map<string, string>();
+  if (port === undefined) return names;
+  for (const saleId of ids) {
+    const row = (await port.query('sale', { saleId }).catch(() => null))?.rows[0];
+    if (row?.customerName != null) names.set(saleId, row.customerName);
+  }
+  return names;
+}
+
+/**
  * The ledger as the Kas screens read it, from a repair runtime: its money port, live on the same
  * change feed, naming each servisan's customer. `nameOf` names a colleague ("counted by").
  */
@@ -515,7 +536,11 @@ export function moneyRuntimeOf(
     capturePhoto: repair.capturePhoto,
     loadThumbnail: repair.loadThumbnail,
     nameOf,
-    customersOf: (documents) => servisanCustomers(repair, documents),
+    customersOf: async (documents) =>
+      new Map([
+        ...(await servisanCustomers(repair, documents)),
+        ...(await saleCustomers(repair.sales, documents)),
+      ]),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
   };
 }

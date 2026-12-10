@@ -92,8 +92,11 @@ export interface RepairHarness {
   readonly checkRule: (
     op: SignedOperation,
     withinLimit?: (userId: string, permissionId: string, amount: number) => Promise<boolean>,
-    /** Who holds what instead, and the server's clock (none: judged as a device does). */
-    extra?: Partial<Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt' | 'bySystem'>>,
+    /** Who holds what instead, the server's clock (none: judged as a device does), and what kind
+     *  of store each is (none: the device knows no other store). */
+    extra?: Partial<
+      Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind'>
+    >,
   ) => Promise<void>;
   readonly tenantId: string;
   readonly storeId: string;
@@ -360,7 +363,8 @@ export async function openRepairHarness(
                   (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
                 ),
                 ...Object.values(B),
-                ...Object.values(W),
+                // BPJS for the business is the business owner's alone.
+                ...Object.values(W).filter((id) => id !== W.managePayroll),
                 // The category list and the list prices are the business owner's alone.
                 ...Object.values(S).filter((id) => id !== S.manageCategories && id !== S.setPrices),
               ]),
@@ -397,6 +401,7 @@ export async function openRepairHarness(
                   S.sell,
                   S.setCustomerCategory,
                   P.editCustomer,
+                  S.discount,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),
               },

@@ -25,7 +25,14 @@ export interface ReceiptSale {
     readonly qty: number;
     readonly unitPrice: number;
   }[];
+  /** What the customer paid: the lines less the discount. */
   readonly total: number;
+  /** Taken off the whole sale; 0 when none. */
+  readonly discount: number;
+  /** Why, for the store's own record; the customer's receipt leaves it off. */
+  readonly discountReason: string | null;
+  /** Left owing on bon; 0 when paid in full. */
+  readonly bon: number;
   readonly payments: readonly ReceiptPayment[];
 }
 
@@ -40,6 +47,15 @@ export function receiptChange(sale: Pick<ReceiptSale, 'payments'>): number {
 
 function lineDetail(line: ReceiptSale['lines'][number]): string {
   return tsales('sales.receipt.lineDetail', { qty: line.qty, price: formatMoney(line.unitPrice) });
+}
+
+/** "Subtotal" and "Diskon" before the total, on a discounted sale; the minus is plain ASCII. */
+function discountRows(sale: ReceiptSale): { label: string; amount: string }[] {
+  if (sale.discount === 0) return [];
+  return [
+    { label: tsales('sales.receipt.subtotal'), amount: formatMoney(sale.total + sale.discount) },
+    { label: tsales('sales.receipt.discount'), amount: `-${formatMoney(sale.discount)}` },
+  ];
 }
 
 export function receiptDocument(sale: ReceiptSale, header: PrintHeader): ReceiptDocument {
@@ -63,6 +79,7 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       amount: formatMoney(line.qty * line.unitPrice),
     })),
     totals: [
+      ...discountRows(sale),
       { label: tsales('sales.receipt.total'), amount: formatMoney(sale.total), strong: true },
       ...sale.payments.map((payment) => ({
         label: payment.method,
@@ -70,6 +87,9 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       })),
       ...(change > 0
         ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }]
+        : []),
+      ...(sale.bon > 0
+        ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }]
         : []),
     ],
     footer: [tsales('sales.receipt.thanks')],
@@ -94,11 +114,13 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
       }),
     ),
     '',
+    ...discountRows(sale).map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.receipt.total')}: ${formatMoney(sale.total)}`,
     ...sale.payments.map(
       (payment) => `${payment.method}: ${formatMoney(payment.tendered ?? payment.amount)}`,
     ),
     ...(change > 0 ? [`${tsales('sales.receipt.change')}: ${formatMoney(change)}`] : []),
+    ...(sale.bon > 0 ? [`${tsales('sales.receipt.bon')}: ${formatMoney(sale.bon)}`] : []),
     '',
     tsales('sales.receipt.thanks'),
   ].join('\n');

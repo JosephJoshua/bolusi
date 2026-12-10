@@ -186,6 +186,22 @@ function SaleDetailStep({
                   testID={`${testID}.line.${String(index)}`}
                 />
               ))}
+              {sale.discount === 0 ? null : (
+                <>
+                  <AmountRow
+                    label={tsales('sales.receipt.subtotal')}
+                    value={sale.total + sale.discount}
+                    testID={`${testID}.subtotal`}
+                  />
+                  <AmountRow
+                    label={tsales('sales.receipt.discount')}
+                    detail={sale.discountReason ?? undefined}
+                    value={-sale.discount}
+                    signed
+                    testID={`${testID}.discount`}
+                  />
+                </>
+              )}
               <AmountRow
                 label={tsales('sales.receipt.total')}
                 value={sale.total}
@@ -210,6 +226,13 @@ function SaleDetailStep({
                   label={tsales('sales.receipt.change')}
                   value={change}
                   testID={`${testID}.change`}
+                />
+              ) : null}
+              {sale.bon > 0 ? (
+                <AmountRow
+                  label={tsales('sales.receipt.bon')}
+                  value={sale.bon}
+                  testID={`${testID}.bon`}
                 />
               ) : null}
             </Rows>

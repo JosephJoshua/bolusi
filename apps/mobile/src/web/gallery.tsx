@@ -1056,6 +1056,10 @@ export const ENTRIES: readonly HarnessEntry[] = [
   ...(
     [
       ['stores', {}],
+      ['profit', { report: 'profit' }],
+      ['balance', { report: 'balance' }],
+      ['cashflow', { report: 'cashflow' }],
+      ['accountant', { report: 'accountant' }],
       ['money', { report: 'money' }],
       ['sales', { report: 'sales' }],
       ['repairs', { report: 'repairs' }],

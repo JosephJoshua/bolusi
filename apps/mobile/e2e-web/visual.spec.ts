@@ -90,7 +90,7 @@ const MATRIX: readonly Row[] = [
   },
   // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
   { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
-  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sentani' },
+  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sorong Kota' },
   {
     screen: 'ai-limits',
     state: 'offline',
@@ -138,11 +138,20 @@ const MATRIX: readonly Row[] = [
   },
   { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
   { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
+  { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Laba bersih' },
+  {
+    screen: 'reports',
+    state: 'balance',
+    testId: 'reports-table-equity',
+    text: 'Harta dikurangi utang',
+  },
+  { screen: 'reports', state: 'cashflow', testId: 'reports-table-cashflow', text: 'Uang di akhir' },
+  { screen: 'reports', state: 'accountant', testId: 'reports-table-trial', text: 'Neraca saldo' },
   {
     screen: 'reports',
     state: 'offline',
     testId: 'reports-screen',
-    text: 'Laporan perlu koneksi internet.',
+    text: 'Perlu internet untuk membuka Laporan.',
   },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
@@ -473,7 +482,7 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   await expect(page.getByTestId('assistant-writing')).toBeVisible();
   await check(page, 'screens', 'assistant-writing');
   const answer = () => page.getByTestId('assistant-answer').last();
-  await expect(answer()).toContainText('Rp\u00A018.450.000');
+  await expect(answer()).toContainText('Rp\u00A05.185.000');
   await check(page, 'screens', 'assistant-answered');
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
@@ -648,6 +657,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   );
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Rugi Rp\u00a0500.000');
   await expect(page.getByTestId('assistant-aside-profit')).toContainText('belum ada harga beli');
+  await expect(page.getByTestId('beranda-unpriced')).toContainText('Pilih Toko Sorong Kota');
   await check(page, 'screens', 'beranda-profit');
   // The month draws money in day by day, with last month in grey.
   await page.getByTestId('beranda-period').getByText('Bulan ini').click();
@@ -655,7 +665,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await page.getByTestId('assistant-figure-payments').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-month');
   // One store's cards only.
-  await page.getByTestId('beranda-store').getByText('Toko Sentani').click();
+  await page.getByTestId('beranda-store').getByText('Toko Sorong Kota').click();
   await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
   // This device's own store: each card opens the list it counts.
   await check(page, 'screens', 'beranda-store');
@@ -663,9 +673,11 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Modal sparepart');
   await check(page, 'screens', 'beranda-profit-store');
-  // Its warning names the part to price first, and opens it in Barang.
-  await expect(page.getByTestId('beranda-open-profit')).toHaveText('Isi harga beli LCD iPhone 11');
-  await page.getByTestId('beranda-open-profit').scrollIntoViewIfNeeded();
+  // Its warning names every part to price, each opening in Barang.
+  await expect(page.getByTestId('beranda-unpriced-part')).toHaveCount(2);
+  await expect(page.getByTestId('beranda-unpriced')).toContainText('LCD iPhone 11');
+  await expect(page.getByTestId('beranda-unpriced')).toContainText('Konektor cas Type-C');
+  await page.getByTestId('beranda-unpriced').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-price');
   await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
   await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
@@ -678,7 +690,9 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // The lower card's rows and its footer, scrolled into view.
   await page.getByText('Lainnya', { exact: true }).scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-lower');
-  await page.locator('[data-testid^="beranda-remove-"]').first().click();
+  const remove = page.locator('[data-testid^="beranda-remove-"]').first();
+  const removing = await remove.getAttribute('data-testid');
+  await remove.click();
   await expect(page.getByTestId('beranda-remove-confirm')).toBeVisible();
   // The sheet slides up; shoot it once its last button has settled inside the screen.
   const cancel = page.getByTestId('beranda-remove-confirm.cancel');
@@ -691,7 +705,8 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
     .toBe(true);
   await check(page, 'screens', 'beranda-remove');
   await page.getByTestId('beranda-remove-confirm.confirm').click();
-  await expect(page.getByText('Pembayaran masuk')).toHaveCount(0);
+  // The saved chart goes; Beranda's own card of the same name stays.
+  await expect(page.getByTestId(removing ?? '')).toHaveCount(0);
 });
 
 test('Laporan: a report for a period and a store, each figure beside the period before', async ({
@@ -721,26 +736,81 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-table-methods')).toContainText('Tunai');
   await check(page, 'screens', 'reports-money');
   await page.getByTestId('reports-table-suppliers').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('reports-table-suppliers')).toContainText('Telat 1–30 hari');
+  await expect(page.getByTestId('reports-table-suppliers')).toContainText(
+    /Terlambat 1\u2060?–\u2060?30\u00a0hari/,
+  );
   await check(page, 'screens', 'reports-suppliers');
+  // What is still owed opens the bills behind it.
+  await page.getByTestId('reports-table-suppliers-total').click();
+  await expect(page.getByTestId('reports-records')).toContainText('INV-5531');
+  await check(page, 'screens', 'reports-records-bills');
+  await page.getByTestId('reports-records.close').click();
 
   // Many parts read one line each under their total.
   await page.getByTestId('beranda-sections').getByText('Penjualan').click();
   await page.getByTestId('reports-table-items-i1').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-items-i1')).toContainText('Terjual');
   await check(page, 'screens', 'reports-sales-rows');
+  // A part's line opens the sales behind it, newest first.
+  await page.getByTestId('reports-table-items-i1').click();
+  await expect(page.getByTestId('reports-records')).toContainText('J-4410');
+  await check(page, 'screens', 'reports-records');
+  await page.getByTestId('reports-records.close').click();
+  await expect(page.getByTestId('reports-records')).toHaveCount(0);
 
-  // Kontrol staf: each person on one line, only what they did.
-  await page.getByTestId('beranda-sections').getByText('Staf').click();
+  // Kontrol karyawan: each person on one line, only what they did.
+  await page.getByTestId('beranda-sections').getByText('Karyawan').click();
   await page.getByTestId('reports-table-staff-t1').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('reports-table-staff-t1')).toContainText('Ke Rusak');
+  await expect(page.getByTestId('reports-table-staff-t1')).toContainText('Barang rusak');
   await check(page, 'screens', 'reports-staff-rows');
+  // A person's line opens what they did, one figure at a time.
+  await page.getByTestId('reports-table-staff-t1').click();
+  await expect(page.getByTestId('reports-records-figures')).toBeVisible();
+  await expect(page.getByTestId('reports-records')).toContainText('K-01290');
+  await check(page, 'screens', 'reports-records-staff');
+  await page.getByTestId('reports-records.close').click();
+
+  // Laba rugi: each line beside the period before, then the profit; a line opens its records.
+  await page.getByTestId('beranda-sections').getByText('Laba rugi').click();
+  await expect(page.getByTestId('reports-table-profit')).toContainText('Laba bersih');
+  await check(page, 'screens', 'reports-profit');
+  await page.getByTestId('reports-table-profit-parts').click();
+  await expect(page.getByTestId('reports-records')).toContainText('LCD Samsung A10 OLED');
+  await check(page, 'screens', 'reports-records-profit');
+  await page.getByTestId('reports-records.close').click();
+
+  // Neraca: what the business holds and owes at the end of the month, and what is the owner's.
+  await page.getByTestId('beranda-sections').getByText('Neraca').click();
+  await expect(page.getByTestId('reports-table-assets')).toContainText('Total harta');
+  await check(page, 'screens', 'reports-balance');
+  await page.getByTestId('reports-table-equity').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-balance-equity');
+
+  // Arus kas: the money there was, what came in and went out, and what was left.
+  await page.getByTestId('beranda-sections').getByText('Arus kas').click();
+  await expect(page.getByTestId('reports-table-cashflow')).toContainText('Uang di akhir');
+  await check(page, 'screens', 'reports-cashflow');
+
+  // Untuk akuntan: every account with its debit or credit, both adding up the same.
+  await page.getByTestId('beranda-sections').getByText('Untuk akuntan').click();
+  await expect(page.getByTestId('reports-table-trial')).toContainText('Modal awal');
+  await check(page, 'screens', 'reports-accountant');
 
   // Stok: the parts that sat longest, with how long.
   await page.getByTestId('beranda-sections').getByText('Stok').click();
   await page.getByTestId('reports-table-slowItems').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-slowItems')).toContainText('214 hari');
   await check(page, 'screens', 'reports-slow');
+  // What went missing opens each count, lost Kiriman part and supplier credit.
+  const loss = page
+    .locator('[data-testid^="reports-table-stockLosses-"]:not([data-testid$="-download"])')
+    .first();
+  await loss.scrollIntoViewIfNeeded();
+  await loss.click();
+  await expect(page.getByTestId('reports-records')).toContainText('Hitung stok');
+  await expect(page.getByTestId('reports-records')).toContainText('Hilang di Kiriman');
+  await check(page, 'screens', 'reports-records-stock');
+  await page.getByTestId('reports-records.close').click();
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

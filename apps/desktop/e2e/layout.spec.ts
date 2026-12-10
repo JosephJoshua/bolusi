@@ -251,6 +251,20 @@ for (const [width, height] of [
     await check(`jual-customer-new-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yakobus');
+    // A discount with its reason: the counter gives none of its own, so it asks first. Not
+    // approved yet, the discount is taken off again and the sale goes on at its prices.
+    await page.getByTestId('sales.desk.sell.cart.discount.open').click();
+    await page.getByTestId('sales.desk.sell.cart.discount.amount').fill('20000');
+    await page.getByTestId('sales.desk.sell.cart.discount.reason').fill('Pelanggan tetap');
+    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText('perlu disetujui');
+    await check(`jual-discount-ask-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toHaveText(
+      'Menunggu persetujuan diskon.',
+    );
+    await check(`jual-discount-waiting-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.discount.remove').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.discount')).toHaveCount(0);
     // QRIS through Xendit is connected, so the payment starts on its QR; the customer pays cash
     // instead, so the QR is cancelled first.
     await page.getByTestId('sales.desk.sell.cart.pay.line0.showQr').click();
@@ -299,6 +313,25 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
+    // A Reseller takes goods on bon: part paid in cash, the rest owed under their name.
+    await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
+    await expect(heldGlass).toContainText('Tempered glass');
+    await heldGlass.click();
+    await heldGlass.click();
+    await page.getByTestId('sales.desk.sell.cart.customer').click();
+    await page
+      .getByTestId('sales.desk.sell.customers')
+      .getByText('Reseller', { exact: true })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.sell.cart.bon.toggle').click();
+    await page.getByTestId('sales.desk.sell.cart.bon.amount').fill('20000');
+    await page.getByTestId('sales.desk.sell.cart.pay').getByText('Tunai', { exact: true }).click();
+    await check(`jual-bon-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.bon')).toContainText('Rp 20.000');
+    await check(`jual-bon-done-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.new').click();
     // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
     await page
       .getByRole('navigation')
@@ -394,9 +427,32 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Kontrol staf' }).click();
+    await page.getByRole('tab', { name: 'Kontrol karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
+    // A figure opens the records it counts.
+    await page.getByTestId('desktop.reports.open.staff.t1.discounts').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('K-01290');
+    await check(`reports-records-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
+    // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
+    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await page.getByTestId('desktop.reports.table.profit').waitFor();
+    await check(`reports-profit-${size}`);
+    await page.getByTestId('desktop.reports.open.profit.parts.amount').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
+    await check(`reports-profit-records-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await page.getByTestId('desktop.reports.table.equity').waitFor();
+    await check(`reports-balance-${size}`);
+    await page.getByRole('tab', { name: 'Arus kas' }).click();
+    await page.getByTestId('desktop.reports.table.cashflow').waitFor();
+    await check(`reports-cashflow-${size}`);
+    await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
+    await page.getByTestId('desktop.reports.table.trial').waitFor();
+    await check(`reports-accountant-${size}`);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
@@ -437,8 +493,8 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
-    // Masuk Rusak: each part put into Rusak, with what was wrong, for the owner to check.
-    await page.getByRole('tab', { name: /Masuk Rusak/ }).click();
+    // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
+    await page.getByRole('tab', { name: /Masuk rusak/ }).click();
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
     await check(`perlu-dicek-rusak-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();
@@ -703,6 +759,37 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
     await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
     await check(`gaji-sales-${size}`);
+    // BPJS: the main owner turns it on for the business, then Siti's month holds her share back.
+    await page.getByTestId('pay.desk.setBpjs').click();
+    await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
+    await page.getByTestId('pay.desk.bpjs.on').click();
+    await page.getByTestId('pay.desk.bpjs.taxOn').click();
+    await check(`gaji-bpjs-${size}`);
+    await page.getByTestId('pay.desk.bpjs.submit').click();
+    await expect(page.getByTestId('pay.desk.bpjs')).toHaveCount(0);
+    await expect(page.getByTestId('pay.desk.person.bpjs')).toBeVisible();
+    await page.getByTestId('pay.desk.person.bpjs').scrollIntoViewIfNeeded();
+    await check(`gaji-person-bpjs-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await expect(page.getByTestId('pay.desk.terms.bpjs')).toBeVisible();
+    await check(`gaji-terms-bpjs-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
+    // PPh 21 in December: the year is settled, so Maria (Rp 6.500.000, no status set: TK/0) owes
+    // nothing under her PTKP, and her year for the A1 slip shows once she is paid.
+    await page.getByTestId('pay.desk.table').getByText('Maria Kogoya').first().click();
+    await page.getByTestId('pay.desk.person.pay').click();
+    await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
+    await check(`gaji-payout-tax-${size}`);
+    await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
+    await page.getByTestId('pay.desk.person.taxYear').scrollIntoViewIfNeeded();
+    await check(`gaji-tax-year-${size}`);
+    await page.getByTestId('pay.desk.person.setTerms').click();
+    await page.getByTestId('pay.desk.terms.ptkp').scrollIntoViewIfNeeded();
+    await check(`gaji-terms-ptkp-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
     // Someone who left: marked beside their name in the table and the open pane, terms not set.
     await expect(page.getByTestId('pay.desk.table.former.u-yohan')).toBeVisible();
     await page.getByTestId('pay.desk.table').getByText('Yohan Tabuni').first().click();
@@ -785,7 +872,7 @@ for (const [width, height] of [
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
-      'Rp\u00A018.450.000',
+      'Rp\u00A05.185.000',
     );
     await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
     await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
@@ -976,8 +1063,12 @@ for (const [width, height] of [
     // Laba rugi: each store's month, beside the whole of last month.
     await page.getByTestId('desktop.beranda.card.profit').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('desktop.beranda.card.profit')).toContainText('Rugi Rp');
+    // Every store shown: the parts are named, with the store to choose to price them.
+    await expect(page.getByTestId('desktop.beranda.unpriced')).toContainText(
+      'Pilih Toko Sorong Kota',
+    );
     await check(`beranda-profit-${size}`);
-    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
     await expect(page.getByTestId('desktop.beranda.card.cash')).not.toContainText('Abepura');
     await check(`beranda-store-${size}`);
     // One store's month line by line.
@@ -1005,11 +1096,15 @@ for (const [width, height] of [
       .getByRole('button', { name: 'Beranda', exact: true })
       .first()
       .click();
-    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
-    await expect(page.getByTestId('desktop.beranda.card.profit.open')).toHaveText(
-      'Isi harga beli LCD iPhone 11',
-    );
-    await page.getByTestId('desktop.beranda.card.profit.open').click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
+    // Every part without a buy price is named under the warning, each opening on its own.
+    await expect(page.getByTestId('desktop.beranda.unpriced.part')).toHaveText([
+      'LCD iPhone 11',
+      'Konektor cas Type-C',
+    ]);
+    await page.getByTestId('desktop.beranda.unpriced').scrollIntoViewIfNeeded();
+    await check(`beranda-price-${size}`);
+    await page.getByTestId('desktop.beranda.unpriced.part').first().click();
     // The demo's figures name parts this PC's demo stock does not hold, so the pane says so.
     await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
     // Another store's Kas card opens that store's Kas as a visit; its other lists stay closed.
@@ -1403,7 +1498,8 @@ for (const [width, height] of [
     await expect(answer.getByRole('heading', { name: 'Ambil uang dari laci' })).toBeVisible();
     await expect(answer).toContainText('Dari laci kas');
     await expect(answer).toContainText('800.000');
-    await expect(answer).toContainText('Hari ini');
+    // Seeded 90 minutes before the clock, so just after midnight it is yesterday's.
+    await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.
     expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
     await check(`perlu-dicek-cashout-${size}`);

@@ -12,14 +12,19 @@ import { CASH_MOVE_LABEL } from '../money/kas.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
+import { describeSalesApproval, isSalesApproval } from '../sales/approval-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 
 /**
  * A request with no servisan to open, answered where it is listed (Perlu dicek): a kasbon is about a
- * person, a cash-out about a drawer's money.
+ * person, a cash-out about a drawer's money, a sale's discount about a cart at the counter.
  */
 export function answersInPlace(row: Pick<ApprovalRow, 'kind'>): boolean {
-  return row.kind === PAY_APPROVAL_KIND.advance || row.kind === MONEY_APPROVAL_KIND.cashOut;
+  return (
+    row.kind === PAY_APPROVAL_KIND.advance ||
+    row.kind === MONEY_APPROVAL_KIND.cashOut ||
+    isSalesApproval(row)
+  );
 }
 
 /** Where a cash-out's money comes from and goes, by the names the store gave them. */
@@ -36,6 +41,7 @@ export function describeRepairApproval(
 ): ApprovalDescription {
   // A kasbon asked of an owner waits in Perlu dicek beside the servisan's requests.
   if (isPayApproval(row)) return describePayApproval(row);
+  if (isSalesApproval(row)) return describeSalesApproval(row);
   const input = row.input;
   if (row.kind === REPAIR_APPROVAL_KIND.discount) {
     return {

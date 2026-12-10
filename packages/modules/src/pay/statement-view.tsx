@@ -9,7 +9,15 @@ import { accountLabel, drawerSourceLabel } from '../money/kas.js';
 
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
-import { monthLabel, type PayAbilities, type PayRow, type PayUndo } from './forms.js';
+import { bpjsRateText } from './bpjs.js';
+import {
+  monthLabel,
+  type PayAbilities,
+  type PayBoard,
+  type PayRow,
+  type PayUndo,
+} from './forms.js';
+import { DEFAULT_PTKP, terRate, type PtkpStatus, type TaxYear } from './pph21.js';
 import { tpay } from './i18n.js';
 import type {
   AdvanceRow,
@@ -38,16 +46,31 @@ export function storeCommissionLine(rates: {
       });
 }
 
-/** Whether this statement carries commission on sales: the servisan list is then named apart. */
-export function earnsOnSales(statement: PayStatement): boolean {
-  return statement.salesPercent !== null || statement.sales.length > 0;
+/**
+ * "Setor bulan ini: BPJS Rp 466.800, PPh 21 Rp 120.000": what the store pays over for the month,
+ * the workers' and the store's BPJS shares and the PPh 21 held back. Null while both are off.
+ */
+export function monthDuesLine(board: PayBoard): string | null {
+  const bpjsOn = board.bpjs?.on === true;
+  if (!bpjsOn && !board.taxOn) return null;
+  const parts: string[] = [];
+  if (bpjsOn) {
+    const bpjs = board.rows.reduce((sum, row) => sum + row.bpjs.worker + row.bpjs.store, 0);
+    parts.push(tpay('pay.board.duesBpjs', { amount: formatMoney(bpjs) }));
+  }
+  if (board.taxOn) {
+    const tax = board.rows.reduce((sum, row) => sum + Math.max(0, rowFigures(row)?.pph21 ?? 0), 0);
+    parts.push(tpay('pay.board.duesTax', { amount: formatMoney(tax) }));
+  }
+  return tpay('pay.board.dues', { parts: parts.join(', ') });
 }
 
-/** The servisan list is left out when it is empty and sales carry the commission instead. */
+/**
+ * The servisan list shows only with something in it: an empty one repeats the commission of nothing
+ * already in the breakdown.
+ */
 export function showsServisan(statement: PayStatement): boolean {
-  if (statement.servisan.length > 0 || statement.adjustments.length > 0) return true;
-  if (statement.percent === null) return false;
-  return statement.sales.length === 0;
+  return statement.servisan.length > 0 || statement.adjustments.length > 0;
 }
 
 /**
@@ -64,6 +87,8 @@ export function payParts(row: PayRow): string[] {
     figures.commission === 0
       ? null
       : tpay('pay.board.commission', { amount: formatMoney(figures.commission) }),
+    figures.bpjs === 0 ? null : tpay('pay.board.bpjs', { amount: formatMoney(-figures.bpjs) }),
+    figures.pph21 === 0 ? null : tpay('pay.board.pph21', { amount: formatMoney(-figures.pph21) }),
     figures.deduction === 0
       ? null
       : tpay('pay.board.deduction', { amount: formatMoney(-figures.deduction) }),
@@ -96,6 +121,8 @@ export function rowFigures(row: PayRow): PayoutFigures | null {
     owed: row.commissionOwed,
     deduction: row.kasbon?.installment ?? 0,
     kasbon: row.kasbon?.balance ?? 0,
+    bpjs: row.bpjs,
+    tax: row.tax,
   });
 }
 
@@ -116,6 +143,12 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     return {
       salary: paid.salary,
       commission: paid.commission,
+      bpjs: paid.bpjs,
+      bpjsStore: paid.bpjsStore,
+      pph21: paid.pph21,
+      taxGross: 0,
+      taxPension: 0,
+      taxMethod: 'ter',
       deduction: paid.deduction,
       paid: paid.paid,
     };
@@ -126,6 +159,8 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     owed: statement.commission.owed,
     deduction: statement.kasbon?.installment ?? 0,
     kasbon: statement.kasbon?.balance ?? 0,
+    bpjs: statement.bpjs,
+    tax: statement.tax,
   });
 }
 
@@ -257,11 +292,17 @@ export function payoutUndo(
 
 /** What a payout was made of, a label and amount each; nothing shown for a part that was zero. */
 export function payoutParts(
-  row: Pick<PayoutRow, 'salary' | 'commission' | 'deduction'>,
+  row: Pick<PayoutRow, 'salary' | 'commission' | 'bpjs' | 'pph21' | 'deduction'>,
 ): { readonly key: string; readonly label: string; readonly amount: number }[] {
   return [
     { key: 'salary', label: tpay('pay.payout.salary'), amount: row.salary },
     { key: 'commission', label: tpay('pay.payout.commission'), amount: row.commission },
+    { key: 'bpjs', label: tpay('pay.payout.bpjs'), amount: -row.bpjs },
+    {
+      key: 'pph21',
+      label: tpay(row.pph21 < 0 ? 'pay.payout.pph21Refund' : 'pay.payout.pph21'),
+      amount: -row.pph21,
+    },
     { key: 'deduction', label: tpay('pay.payout.deduction'), amount: -row.deduction },
   ].filter((part) => part.amount !== 0);
 }
@@ -333,4 +374,63 @@ export function undoCopy(undo: PayUndo): {
     message: tpay(message),
     confirm: tpay(confirm),
   };
+}
+
+/** Whether the year of `statement.month` is settled: its December payout stands. */
+export function taxYearSettled(statement: PayStatement): boolean {
+  const december = `${statement.month.slice(0, 4)}-12`;
+  return statement.payouts.some((row) => row.month === december && row.voidedAt === null);
+}
+
+/**
+ * The year's PPh 21 as the A1 slip reports it, a label and amount each, ending with what is left
+ * between the year's tax and what was held back. Before the year is settled only the pay and the
+ * tax held so far: the year's tax counts a whole year's PTKP, so set against part of a year it would
+ * call tax still owed "Lebih dipotong".
+ */
+export function taxYearLines(
+  year: TaxYear,
+  ptkp: PtkpStatus | null,
+  settled: boolean,
+): { readonly key: string; readonly label: string; readonly amount: number }[] {
+  if (!settled) {
+    return [
+      { key: 'gross', label: tpay('pay.taxYear.gross'), amount: year.gross },
+      { key: 'withheld', label: tpay('pay.taxYear.withheld'), amount: year.withheld },
+    ];
+  }
+  const left = year.tax - year.withheld;
+  return [
+    { key: 'gross', label: tpay('pay.taxYear.gross'), amount: year.gross },
+    { key: 'jabatan', label: tpay('pay.taxYear.jabatan'), amount: -year.jabatan },
+    // No JHT or JP held back: the line would only say nothing.
+    ...(year.pension === 0
+      ? []
+      : [{ key: 'pension', label: tpay('pay.taxYear.pension'), amount: -year.pension }]),
+    {
+      key: 'ptkp',
+      label: tpay('pay.taxYear.ptkp', { status: ptkp ?? DEFAULT_PTKP }),
+      amount: -year.ptkp,
+    },
+    { key: 'taxable', label: tpay('pay.taxYear.taxable'), amount: year.taxable },
+    { key: 'tax', label: tpay('pay.taxYear.tax'), amount: year.tax },
+    { key: 'withheld', label: tpay('pay.taxYear.withheld'), amount: year.withheld },
+    {
+      key: 'result',
+      label: tpay(
+        left > 0 ? 'pay.taxYear.short' : left < 0 ? 'pay.taxYear.over' : 'pay.taxYear.even',
+      ),
+      amount: Math.abs(left),
+    },
+  ];
+}
+
+/** How a month's PPh 21 was counted, for the payout: "TER 1,5% dari Rp 5.000.000" or the year. */
+export function taxHowLine(statement: PayStatement, figures: PayoutFigures): string | null {
+  if (!statement.taxOn || figures.taxGross === 0) return null;
+  if (figures.taxMethod === 'year') return tpay('pay.payout.pph21Year');
+  return tpay('pay.payout.pph21Ter', {
+    rate: bpjsRateText(terRate(statement.ptkp ?? DEFAULT_PTKP, figures.taxGross)),
+    amount: formatMoney(figures.taxGross),
+  });
 }

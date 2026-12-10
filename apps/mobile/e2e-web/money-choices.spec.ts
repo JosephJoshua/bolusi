@@ -58,7 +58,7 @@ test('the owner sees each part put into Rusak in Perlu dicek and marks it checke
   await expect(page.getByTestId('attention')).toBeVisible();
   const section = page.getByTestId('attention.intoRusaks');
   await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Masuk Rusak');
+  await expect(section).toContainText('Masuk rusak');
   const row = section.locator('[data-testid^="attention.intoRusak."]').first();
   await expect(row).toContainText('1 rusak');
   await expect(row).toContainText('Disisihkan dari stok');

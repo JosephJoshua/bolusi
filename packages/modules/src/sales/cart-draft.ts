@@ -5,7 +5,7 @@
 // sales module's id; only this file knows its shape.
 import { z } from 'zod';
 
-import { MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
+import { MAX_DISCOUNT_REASON, MAX_SALE_LINES, MAX_SALE_QTY } from './constants.js';
 
 /** How many carts a device may hold aside at once. */
 export const MAX_HELD_CARTS = 20;
@@ -43,6 +43,26 @@ const zCart = z
       })
       .strict()
       .nullable(),
+    /**
+     * The cart's own id once a discount was asked for it (or a QR opened it): its sale takes it, so
+     * an approval given for this cart still counts after a hold or a restart.
+     */
+    saleId: z.string().min(1).max(64).nullable().default(null),
+    /** The discount typed on it, approved or not; null when there is none. */
+    discount: z
+      .object({
+        amount: z.number().int().min(0).nullable(),
+        reason: z.string().max(MAX_DISCOUNT_REASON),
+      })
+      .strict()
+      .nullable()
+      .default(null),
+    /** Bon set on it for its named customer; null when off. */
+    bon: z
+      .object({ on: z.boolean(), amount: z.number().int().min(0).nullable() })
+      .strict()
+      .nullable()
+      .default(null),
     /** Its total when it was set aside, so the list tells carts apart; null while prices load. */
     total: z.number().int().nullable().default(null),
     /** When it was set aside; null for the cart being rung up. */

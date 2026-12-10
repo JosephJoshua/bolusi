@@ -493,6 +493,10 @@ function CounterPages({
       case 'opnameUnapplied':
         go({ kind: 'opname', unapplied: true });
         return;
+      case 'bonOverLimit':
+        // Kas lists what each customer still owes and takes it back.
+        go({ kind: 'kas' });
+        return;
       case 'refused':
         onOpenSyncStatus?.();
         return;
