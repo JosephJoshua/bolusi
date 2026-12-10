@@ -31,8 +31,12 @@ async function expectRefused(p: Promise<unknown>, code: string, refusal?: string
   if (refusal !== undefined) expect(refusalKeyOf(err)).toBe(refusal);
 }
 
-async function refusalOf(h: RepairHarness, op: SignedOperation): Promise<string | null> {
-  return h.checkRule(op).then(
+async function refusalOf(
+  h: RepairHarness,
+  op: SignedOperation,
+  withinLimit?: (userId: string) => Promise<boolean>,
+): Promise<string | null> {
+  return h.checkRule(op, withinLimit).then(
     () => null,
     (e: unknown) => refusalKeyOf(e) ?? String(e),
   );
@@ -685,6 +689,7 @@ describe('a cart paid by QR before it is rung up', () => {
         unpriced: [],
         ready: true,
         payment: { paidByQr },
+        discount: { status: 'none' },
       }) as unknown as Parameters<typeof saleHintKey>[0];
     expect(saleHintKey(sale(140_000))).toBe('sales.hint.paidTwice');
     expect(saleHintKey(sale(70_000))).toBe('sales.hint.ready');
@@ -714,5 +719,156 @@ describe('a cart paid by QR before it is rung up', () => {
       'sales.refusal.saleRecordedTwice',
     );
     expect(saleOp!.entityId).toBe(checkoutId);
+  });
+});
+
+describe('a discount on a sale', () => {
+  const ids = createUuidV7Generator({
+    now: () => 1_726_000_000_000,
+    randomBytes: (n) => new Uint8Array(n).map((_, i) => (i * 53 + 7) % 256),
+  });
+  const shops = new WeakMap<RepairHarness, Promise<Shop>>();
+  function shopOnce(h: RepairHarness): Promise<Shop> {
+    let found = shops.get(h);
+    if (found === undefined) {
+      found = shop(h);
+      shops.set(h, found);
+    }
+    return found;
+  }
+  const discounted = async (
+    h: RepairHarness,
+    userId: string,
+    discount: { amount: number; reason: string } | null,
+    saleId: string | null = null,
+  ) => {
+    const { charger } = await shopOnce(h);
+    const total = 120_000 - (discount?.amount ?? 0);
+    return (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId: charger, qty: 1 }],
+        saleId,
+        discount,
+        payments: [{ account: 'cash', amount: total }],
+      },
+      userId,
+    )) as { saleId: string; total: number };
+  };
+
+  test('an owner or a Manajer within the limit takes an amount off, kept with its reason', async () => {
+    const h = await harness(61);
+    const sale = await discounted(h, h.managerId, { amount: 20_000, reason: 'Pelanggan tetap' });
+    expect(sale.total).toBe(100_000);
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0];
+    expect(row).toMatchObject({
+      total: 100_000,
+      discount: 20_000,
+      discountReason: 'Pelanggan tetap',
+      settled: true,
+    });
+    const money = (
+      await h.moneyQuery('documentMoney', { kind: 'sales.sale', id: sale.saleId }, h.cashierId)
+    ).rows[0] as { charged: number; paid: number };
+    expect(money).toMatchObject({ charged: 100_000, paid: 100_000 });
+    // An owner has no limit.
+    const owner = await discounted(h, h.storeOwnerId, { amount: 90_000, reason: 'Rusak kemasan' });
+    expect(owner.total).toBe(30_000);
+  });
+
+  test('the counter, or a Manajer past the limit, is refused without an approval', async () => {
+    const h = await harness(62);
+    await expectRefused(
+      discounted(h, h.cashierId, { amount: 5_000, reason: 'Minta' }),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    await expectRefused(
+      discounted(h, h.managerId, { amount: 60_000, reason: 'Minta' }),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    // A discount is never the whole sale, and never without a reason.
+    await expectRefused(
+      discounted(h, h.storeOwnerId, { amount: 120_000, reason: 'Gratis' }),
+      'VALIDATION_FAILED',
+    );
+    await expectRefused(
+      discounted(h, h.storeOwnerId, { amount: 10_000, reason: ' ' }),
+      'VALIDATION_FAILED',
+    );
+  });
+
+  test('an approved request lets the counter give that discount on that cart only', async () => {
+    const h = await harness(63);
+    await shopOnce(h);
+    const cartId = ids();
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.discount',
+        input: { saleId: cartId, total: 120_000, discount: 60_000 },
+        reason: 'Beli banyak minggu lalu',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    // Waiting: not yet.
+    await expectRefused(
+      discounted(h, h.cashierId, { amount: 60_000, reason: 'Disetujui' }, cartId),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    // Past a Manajer's own limit (Rp 50.000), so they cannot approve it; the store owner can.
+    await expectRefused(
+      h.approvals('approveRequest', { requestId }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.approvals('approveRequest', { requestId, note: 'Oke' }, h.storeOwnerId);
+    // More than approved, or on another cart, is still refused.
+    await expectRefused(
+      discounted(h, h.cashierId, { amount: 70_000, reason: 'Disetujui' }, cartId),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    await expectRefused(
+      discounted(h, h.cashierId, { amount: 60_000, reason: 'Disetujui' }, ids()),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    const sale = await discounted(h, h.cashierId, { amount: 60_000, reason: 'Disetujui' }, cartId);
+    expect(sale).toMatchObject({ saleId: cartId, total: 60_000 });
+    // Rung up, the request has nothing left to approve.
+    const asked = (await h.approvalsQuery('approvalRequest', { requestId }, h.cashierId)).rows[0];
+    expect(asked).toMatchObject({ status: 'approved', openPermit: false });
+  });
+
+  test('the server checks a discount op again: the total must be the lines less it', async () => {
+    const h = await harness(64);
+    await discounted(h, h.managerId, { amount: 20_000, reason: 'Pelanggan tetap' });
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    // Judged as a new sale: another id and the next number.
+    const fresh = (patch: Record<string, unknown>, userId = recorded!.userId) =>
+      withPayload(
+        {
+          ...recorded!,
+          userId,
+          entityId: '0191e000-0000-7000-8000-0000000000ab',
+        } as SignedOperation,
+        {
+          saleNumber: (recorded!.payload as { saleNumber: string }).saleNumber.replace(
+            /0001$/,
+            '0009',
+          ),
+          ...patch,
+        },
+      );
+    expect(await refusalOf(h, fresh({}))).toBeNull();
+    expect(await refusalOf(h, fresh({ total: 120_000 }))).toBe('sales.refusal.wrongTotal');
+    // The same op signed by the counter, who holds no limit, is beyond them.
+    const counterHasNone = (userId: string) => Promise.resolve(userId !== h.cashierId);
+    expect(await refusalOf(h, fresh({}, h.cashierId), counterHasNone)).toBe(
+      'sales.refusal.discountOverLimit',
+    );
   });
 });

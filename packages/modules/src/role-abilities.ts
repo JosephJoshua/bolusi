@@ -124,6 +124,12 @@ export const ROLE_ABILITY_GROUPS = [
         permissionIds: [SALES_PERMISSION.sell],
         requires: ['salesView', 'moneyReceive', 'stockView'],
       },
+      // "Beri diskon": an amount off a sale with a reason, within the store's price drop limit.
+      {
+        id: 'salesDiscount',
+        permissionIds: [SALES_PERMISSION.discount],
+        requires: ['salesSell'],
+      },
       // Reseller or Grosir is a standing discount, so moving a customer is a decision (owners and
       // Manajer, Joseph 2026-12-01); so is fixing their name or number on Pelanggan (2026-12-09).
       {
@@ -221,6 +227,7 @@ export const PRESET_ROLE_ABILITIES = {
     'payKasbon',
     'salesView',
     'salesSell',
+    'salesDiscount',
     'salesCustomerCategory',
     'aiScan',
     'aiAsk',
@@ -236,6 +243,7 @@ export const PRESET_ROLE_ABILITIES = {
 export const LIMITED_ABILITIES = [
   'repairCancel',
   'repairDiscount',
+  'salesDiscount',
   'repairDownPayment',
   'moneyRefund',
   'moneyVoid',
@@ -405,6 +413,7 @@ export const RISKY_ABILITIES: ReadonlySet<string> = new Set<RoleAbilityId>([
   'stockOpnameApprove',
   'payKasbon',
   'payPay',
+  'salesDiscount',
   'salesCustomerCategory',
 ]);
 

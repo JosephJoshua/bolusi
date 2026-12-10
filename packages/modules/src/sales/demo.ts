@@ -301,7 +301,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ customerId: customer.id });
       }
-      const totalOf = (): number => {
+      const grossOf = (): number => {
         const customerId = input['customerId'] as string | null;
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
@@ -313,6 +313,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           0,
         );
       };
+      const discountOf = (): { amount: number; reason: string } | null =>
+        (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
+      const totalOf = (): number => grossOf() - (discountOf()?.amount ?? 0);
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -336,7 +339,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId);
         if (opened === undefined) sales += 1;
         const sale = {
-          id: checkoutId ?? `sale-${String(sales)}`,
+          id:
+            checkoutId ?? (input['saleId'] as string | null | undefined) ?? `sale-${String(sales)}`,
           saleNumber: opened ?? `J-DEMO-${String(sales)}`,
           total,
           lines,
@@ -356,6 +360,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           customerPhone: customer?.phone ?? null,
           categoryId,
           total,
+          discount: discountOf()?.amount ?? 0,
+          discountReason: discountOf()?.reason ?? null,
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',
           sellerName: deps.sellerName?.() ?? null,

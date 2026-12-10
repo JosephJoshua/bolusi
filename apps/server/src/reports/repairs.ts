@@ -18,7 +18,7 @@ import { permille, tableOf, type Counted, type Period, type ReportScope } from '
 const NONE = 'none';
 
 /** The ledger accounts Laba rugi counts as servisan income. */
-const REPAIR_INCOME_ACCOUNTS = [...PROFIT_ACCOUNTS]
+export const REPAIR_INCOME_ACCOUNTS = [...PROFIT_ACCOUNTS]
   .filter(([, line]) => line === 'revenue')
   .map(([account]) => account);
 

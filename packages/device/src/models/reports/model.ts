@@ -314,7 +314,9 @@ export function openableFigures(
   // Figures counted from the same records open one list, offered once.
   return ordered.filter(
     (column, index) =>
-      ordered.findIndex((other) => drillList(other.id) === drillList(column.id)) === index,
+      ordered.findIndex(
+        (other) => drillList(table.id, other.id) === drillList(table.id, column.id),
+      ) === index,
   );
 }
 
@@ -333,5 +335,7 @@ export function reportOpenOf(figure: ReportFigure): {
 
 /** "Uang masuk · Toko Abepura"; the total's is the figure's name alone. */
 export function reportFigureTitle(figure: ReportFigure): string {
+  // Laba rugi's lines name their figure themselves ("Modal sparepart").
+  if (figure.table.id === 'profit') return figure.row.label;
   return figure.total ? figure.column.header : `${figure.column.header} · ${figure.row.label}`;
 }

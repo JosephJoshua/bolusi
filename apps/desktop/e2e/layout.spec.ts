@@ -251,6 +251,20 @@ for (const [width, height] of [
     await check(`jual-customer-new-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yakobus');
+    // A discount with its reason: the counter gives none of its own, so it asks first. Not
+    // approved yet, the discount is taken off again and the sale goes on at its prices.
+    await page.getByTestId('sales.desk.sell.cart.discount.open').click();
+    await page.getByTestId('sales.desk.sell.cart.discount.amount').fill('20000');
+    await page.getByTestId('sales.desk.sell.cart.discount.reason').fill('Pelanggan tetap');
+    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText('perlu disetujui');
+    await check(`jual-discount-ask-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toHaveText(
+      'Menunggu persetujuan diskon.',
+    );
+    await check(`jual-discount-waiting-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.discount.remove').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.discount')).toHaveCount(0);
     // QRIS through Xendit is connected, so the payment starts on its QR; the customer pays cash
     // instead, so the QR is cancelled first.
     await page.getByTestId('sales.desk.sell.cart.pay.line0.showQr').click();
@@ -403,6 +417,14 @@ for (const [width, height] of [
     await check(`reports-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
+    // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
+    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await page.getByTestId('desktop.reports.table.profit').waitFor();
+    await check(`reports-profit-${size}`);
+    await page.getByTestId('desktop.reports.open.profit.parts.amount').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
+    await check(`reports-profit-records-${size}`);
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);

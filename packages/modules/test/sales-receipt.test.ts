@@ -29,6 +29,8 @@ const sale: ReceiptSale = {
     { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000 },
   ],
   total: 910_000,
+  discount: 0,
+  discountReason: null,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
     { method: 'Tunai', amount: 500_000, tendered: 600_000 },
@@ -67,6 +69,24 @@ describe('receiptDocument', () => {
     expect(doc.meta.map((field) => field.value)).toContain('Yohanis');
     expect(doc.totals.map((row) => row.label)).toEqual(['Total', 'Tunai']);
   });
+});
+
+test('a discounted sale shows the subtotal and the discount before the total', () => {
+  const discounted = {
+    ...sale,
+    total: 860_000,
+    discount: 50_000,
+    payments: [{ method: 'Tunai', amount: 860_000, tendered: 860_000 }],
+  };
+  expect(receiptDocument(discounted, header).totals.map((row) => [row.label, row.amount])).toEqual([
+    ['Subtotal', 'Rp\u00a0910.000'],
+    ['Diskon', '-Rp\u00a050.000'],
+    ['Total', 'Rp\u00a0860.000'],
+    ['Tunai', 'Rp\u00a0860.000'],
+  ]);
+  expect(receiptMessage(discounted, 'Toko Sorong Kota')).toContain(
+    'Subtotal: Rp\u00a0910.000\nDiskon: -Rp\u00a050.000\nTotal: Rp\u00a0860.000',
+  );
 });
 
 test('receiptChange adds up what each cash line gave back', () => {

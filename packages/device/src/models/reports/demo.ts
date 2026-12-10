@@ -75,6 +75,48 @@ function storesTable(stores: readonly (typeof STORES)[number][], scale: number):
   };
 }
 
+function profitTables(scale: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
+  const lines = [
+    ['revenue', 61_450_000, 59_800_000],
+    ['sales', 18_900_000, 18_400_000],
+    ['otherIncome', 1_900_000, 1_900_000],
+    ['parts', -24_800_000, -23_900_000],
+    ['goods', -11_300_000, -11_000_000],
+    ['costs', -9_662_000, -5_520_000],
+    ['salaries', -15_200_000, -15_200_000],
+    ['stock', -185_000, -90_000],
+    ['cash', -23_000, -20_000],
+  ] as const;
+  const rows = lines.map(([line, now, before]) =>
+    row(line, '', [r(now)], [r(before)], `line.${line}`),
+  );
+  const sum = (pick: 'values' | 'before') =>
+    rows.reduce((total, one) => total + (one[pick][0] ?? 0), 0);
+  return [
+    {
+      id: 'profit',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], 'netProfit'),
+      snapshot: false,
+    },
+    {
+      id: 'unpriced',
+      columns: [
+        { id: 'item', unit: 'text', compares: false },
+        { id: 'pieces', unit: 'count', compares: false },
+      ],
+      rows: [row('u1', 'Baterai Vivo Y12', [3], [null])],
+      total: null,
+      snapshot: false,
+    },
+  ];
+}
+
 function moneyTables(scale: number): ReportTable[] {
   const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
   const methods = [
@@ -424,15 +466,17 @@ export function demoReport(
     tables:
       report === 'stores'
         ? [storesTable(stores, days / 30)]
-        : report === 'sales'
-          ? salesTables(scale)
-          : report === 'repairs'
-            ? repairTables(scale)
-            : report === 'staff'
-              ? staffTables(scale)
-              : report === 'stock'
-                ? stockTables(stores, scale)
-                : moneyTables(scale),
+        : report === 'profit'
+          ? profitTables(scale)
+          : report === 'sales'
+            ? salesTables(scale)
+            : report === 'repairs'
+              ? repairTables(scale)
+              : report === 'staff'
+                ? staffTables(scale)
+                : report === 'stock'
+                  ? stockTables(stores, scale)
+                  : moneyTables(scale),
   };
 }
 
@@ -446,8 +490,15 @@ export function demoRecords(
 ): ReportRes {
   const base = demoReport(report, range, storeId, today);
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
-  const several = storeId === null && !(open.table === 'stores' && open.row !== '');
-  const onePerson = (open.table === 'staff' || open.table === 'technicians') && open.row !== '';
+  const several =
+    storeId === null &&
+    !((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
+  // Debts name no person; a person's own list does not repeat them.
+  const onePerson =
+    ((open.table === 'staff' || open.table === 'technicians') && open.row !== '') ||
+    open.table === 'owed' ||
+    open.table === 'suppliers' ||
+    open.table === 'stockLosses';
   const people = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
   const at = (index: number) => end - index * 5 * 3_600_000 - (index % 3) * 1_140_000;
   const where = (index: number, what: string | null) =>
@@ -483,8 +534,32 @@ export function demoRecords(
         record(i, `K-${String(1287 - i * 3).padStart(5, '0')}`, [], phones[i % phones.length]!),
       );
       break;
+    case 'unpaid':
+    case 'records':
+      columns.push({ id: 'unpaid', unit: 'rupiah', compares: false });
+      rows = [450_000, 125_000, 300_000].map((value, i) =>
+        record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null),
+      );
+      break;
+    case 'owed':
+    case 'notDue':
+    case 'late30':
+    case 'late60':
+    case 'lateMore':
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      rows = [2_400_000, 850_000].map((value, i) =>
+        record(i, `INV-${String(5531 - i * 40)}`, [value], open.row === '' ? 'Jaya Cell' : null),
+      );
+      break;
     case 'sold':
     case 'income':
+      if (open.table === 'technicians') {
+        columns.push({ id: 'income', unit: 'rupiah', compares: false });
+        rows = [350_000, 850_000, 150_000].map((value, i) =>
+          record(i, `K-${String(1290 - i * 2).padStart(5, '0')}`, [value], phones[i]!),
+        );
+        break;
+      }
       columns.push(
         { id: 'sold', unit: 'count', compares: false },
         { id: 'income', unit: 'rupiah', compares: false },
@@ -511,7 +586,29 @@ export function demoRecords(
         record(i, name, [1 + i]),
       );
       break;
+    case 'stockLoss':
+      columns.push({ id: 'stockLoss', unit: 'rupiah', compares: false });
+      rows = (
+        [
+          [-185_000, 'LCD Samsung A10 OLED', 'record.count'],
+          [45_000, 'Flexible on/off Oppo A3s', 'record.count'],
+          [-120_000, 'Baterai iPhone 11', 'record.lost'],
+          [-30_000, 'RTR-0042', 'record.credit'],
+        ] as const
+      ).map(([value, what, term], i) => record(i, '', [value], what, term));
+      break;
     default:
+      if (open.table === 'profit') {
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        rows = (
+          [
+            ['K-01290', -185_000, 'LCD Samsung A10 OLED', undefined],
+            ['K-01288', -120_000, 'Baterai iPhone 11', undefined],
+            ['', -100_000, 'Flexible on/off Oppo A3s', 'line.parts'],
+          ] as const
+        ).map(([label, value, what, term], i) => record(i, label, [value], what, term));
+        break;
+      }
       columns.push({
         id: open.column === 'discounts' || open.column === 'payments' ? open.column : 'amount',
         unit: 'rupiah',
