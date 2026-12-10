@@ -923,6 +923,25 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
     before: [1_000_000],
   });
 
+  // Untuk akuntan: the same, account by account, income of the month, balanced by what came before.
+  const trial = await report(p.ownerUserId, {
+    report: 'accountant',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [accounts] = trial.body.tables;
+  expect(accounts!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
+    ['acct.cash', [250_000, 0]],
+    ['asset.receivable', [300_000, 0]],
+    ['asset.advances', [50_000, 0]],
+    ['asset.stock', [1_000_000, 0]],
+    ['debt.deposits', [0, 100_000]],
+    ['line.revenue', [0, 500_000]],
+    ['acct.opening', [0, 1_000_000]],
+  ]);
+  expect(accounts!.total!.values).toStrictEqual([1_600_000, 1_600_000]);
+
   // Worth needs the buy prices: a Manajer reads no Neraca.
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables).toStrictEqual([]);

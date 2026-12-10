@@ -970,6 +970,7 @@
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "tab": {
+      "accountant": "For the accountant",
       "cashflow": "Cash flow",
       "balance": "Balance",
       "profit": "Profit",
@@ -982,6 +983,7 @@
     },
     "summary": "Summary",
     "report": {
+      "accountant": "For the accountant",
       "cashflow": "Cash flow",
       "balance": "Balance sheet",
       "profit": "Profit and loss",
@@ -1006,6 +1008,9 @@
     "points": "{points}\u00a0pts",
     "new": "New",
     "column": {
+      "account": "Account",
+      "debit": "Debit",
+      "credit": "Credit",
       "store": "Store",
       "payments": "Money in",
       "income": "Income",
@@ -1048,6 +1053,7 @@
       "line": "Line"
     },
     "table": {
+      "trial": "Trial balance",
       "stores": "By store",
       "methods": "How customers paid",
       "owed": "Unpaid pay-later",
@@ -1070,6 +1076,12 @@
     },
     "row": {
       "total": "Total",
+      "acct": {
+        "cash": "Cash",
+        "capital": "Owner capital",
+        "draw": "Owner drawings",
+        "opening": "Opening equity and earlier profit"
+      },
       "flow": {
         "opening": "Money at the start",
         "customers": "From customers",

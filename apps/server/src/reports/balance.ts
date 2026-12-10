@@ -14,7 +14,7 @@ import { heldParts } from '../ai/profit.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
 
-interface Standing {
+export interface Standing {
   readonly assets: Map<ReportTerm, number>;
   readonly debts: Map<ReportTerm, number>;
 }
@@ -63,7 +63,7 @@ async function receivablesAt(db: TenantDb, ids: readonly string[], at: number) {
   return { owed: Number(row?.owed ?? 0), ahead: Number(row?.ahead ?? 0) };
 }
 
-async function standingAt(
+export async function standingAt(
   db: TenantDb,
   scope: ReportScope,
   ids: readonly string[],
