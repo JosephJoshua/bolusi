@@ -98,6 +98,7 @@
     "notInStock": "Belum semua sparepart masuk ke stok."
   },
   "list": {
+    "requested": "{count} sudah diminta",
     "title": "Barang",
     "searchHint": "Cari nama, kode, HP",
     "searchShort": "Cari barang",
