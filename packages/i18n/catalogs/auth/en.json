@@ -570,7 +570,7 @@
     "ask": {
       "title": "Approval PIN",
       "prompt": "Enter your approval PIN",
-      "body": "You won’t be asked again for 10 minutes on this phone, or until you leave.",
+      "body": "You won’t be asked again for 10 minutes on this device, or until you leave.",
       "wrong": "Wrong approval PIN.",
       "locked": "Too many wrong tries. Try again in 15 minutes.",
       "offline": "Checking the approval PIN needs internet.",

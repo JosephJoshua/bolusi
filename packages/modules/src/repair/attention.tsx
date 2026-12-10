@@ -19,6 +19,7 @@ import {
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
 import { describeRepairApproval, type CashOutPlaces } from './approval-copy.js';
+import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import { drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
@@ -1083,13 +1084,18 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
   return {
     what: ta(approvalKindKey(request.kind)),
     value: description.amount,
-    // A cash-out is on a drawer: what it is and where it leaves from.
+    // A cash-out is on a drawer: what it is and where it leaves from. A servisan request whose
+    // servisan this device does not hold says so; any other request (a sale's discount) says what
+    // it is about.
     on:
       places !== null
         ? [description.title, ...description.notes].join(' · ')
-        : ticket === null
-          ? (request.targetName ?? t('core.errors.NOT_ON_DEVICE'))
-          : ticketLine(ticket),
+        : ticket !== null
+          ? ticketLine(ticket)
+          : (request.targetName ??
+            (request.kind in repairApprovalKinds
+              ? t('core.errors.NOT_ON_DEVICE')
+              : description.title)),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
     meta: metaLine(request.requestedByName, request.requestedAt, readAt),

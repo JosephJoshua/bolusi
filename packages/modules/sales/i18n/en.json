@@ -351,7 +351,7 @@
     "rejected": "Turned down: {note}",
     "rejectedNoNote": "Turned down.",
     "asked": "Discount request sent.",
-    "approvalTitle": "Purchase of {total}",
+    "approvalTitle": "Sale of {total}",
     "approvalAfter": "The customer pays {amount}.",
     "cancelTitle": "Cancel a sale of {total}"
   },

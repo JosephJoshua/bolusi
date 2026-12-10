@@ -306,6 +306,8 @@ export const REPAIR_KEYS = [
   'repair.hint.cancelFee',
   'repair.hint.discountOwner',
   'repair.hint.handover',
+  'repair.hint.handoverPhoto',
+  'repair.hint.handoverSignature',
   'repair.hint.photo',
   'repair.hint.priceLine',
   'repair.hint.priceDescription',

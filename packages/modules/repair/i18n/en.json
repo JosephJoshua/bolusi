@@ -446,6 +446,8 @@
   },
   "hint": {
     "handover": "Take the photo and signature first.",
+    "handoverPhoto": "Take the handover photo first.",
+    "handoverSignature": "Get the customer’s signature first.",
     "photo": "Take at least one photo first.",
     "reason": "Write the reason first.",
     "priceLine": "Fill in the description, amount and reason.",

@@ -855,7 +855,7 @@ const source = {
         ask: {
           title: 'PIN persetujuan',
           prompt: 'Masukkan PIN',
-          body: 'PIN tidak diminta lagi selama 10 menit di HP ini, atau sampai Anda keluar.',
+          body: 'PIN tidak diminta lagi selama 10 menit di perangkat ini, atau sampai Anda keluar.',
           wrong: 'PIN salah. Coba lagi.',
           locked: 'Terlalu sering salah. Coba lagi dalam 15 menit.',
           offline: 'Perlu internet untuk mengecek PIN persetujuan.',
@@ -2618,7 +2618,7 @@ export const resources = {
           ask: {
             title: 'Approval PIN',
             prompt: 'Enter your approval PIN',
-            body: 'You won’t be asked again for 10 minutes on this phone, or until you leave.',
+            body: 'You won’t be asked again for 10 minutes on this device, or until you leave.',
             wrong: 'Wrong approval PIN.',
             locked: 'Too many wrong tries. Try again in 15 minutes.',
             offline: 'Checking the approval PIN needs internet.',

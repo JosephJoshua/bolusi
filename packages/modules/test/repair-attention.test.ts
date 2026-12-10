@@ -25,6 +25,10 @@ import {
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
+import salesEnCatalog from '../sales/i18n/en.json' with { type: 'json' };
+import salesIdCatalog from '../sales/i18n/id.json' with { type: 'json' };
+import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
+import { registerSalesCatalog } from '../src/sales/i18n.js';
 
 const COUNT = APPROVALS_VIEW_MAX * 2 + 5;
 
@@ -359,5 +363,40 @@ describe('a cancel charging less than its record shows', () => {
     const rt = flagged(false);
     const [low] = (await readCancelFeesLow(rt, rt.conflicts))!;
     expect(low).toMatchObject({ fee: 50_000, base: 100_000, finished: false, at: 4 });
+  });
+});
+
+describe('a request with no servisan', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    registerSalesCatalog({ id: salesIdCatalog, en: salesEnCatalog });
+  });
+
+  test('a sale discount names the sale, not a missing servisan', () => {
+    const attention = {
+      requests: [
+        {
+          request: {
+            id: 'req-1',
+            kind: SALES_APPROVAL_KIND.discount,
+            targetId: 'cart-1',
+            targetName: null,
+            input: { total: 35_000 },
+            amount: 10_000,
+            reason: 'Pelanggan langganan',
+            requestedByName: 'Maria Kambu',
+            requestedAt: DEMO_NOW,
+            canDecide: true,
+          },
+          ticket: null,
+          places: null,
+        },
+      ],
+      flagged: [],
+      margins: [],
+    } as unknown as Parameters<typeof attentionGroups>[0];
+    const row = attentionGroups(attention, DEMO_NOW)[0]!.items[0]!;
+    expect(row.line.on?.replace(/ /g, ' ')).toBe('Penjualan Rp 35.000');
   });
 });
