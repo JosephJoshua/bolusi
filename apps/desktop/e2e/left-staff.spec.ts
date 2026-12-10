@@ -58,14 +58,17 @@ test('the owner reads a former cashier’s changes and takes them in', async () 
   await page.getByTestId('nav.attention').click();
   const row = page.getByTestId(HELD_ROW);
   await expect(row).toContainText('Selfina Ayomi');
-  await expect(row).toContainText('4 catatan');
-  await expect(row).toContainText('2 servisan · 1 kas · 1 stok');
+  await expect(row).toContainText('5 catatan');
+  await expect(row).toContainText('2 servisan · 2 kas · 1 stok');
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held.png') });
 
   await row.click();
   const changes = page.getByTestId('repair.desk.attention.heldWork.open.changes');
   await expect(changes).toContainText('Servisan diterima');
   await expect(changes).toContainText('Pembayaran');
+  await expect(changes).toContainText('K7Q-0031');
+  await expect(changes).toContainText('LCD Samsung A14\u00A0×\u00A01');
+  await expect(changes).toContainText('150.000');
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held-open.png') });
 

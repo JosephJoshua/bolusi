@@ -88,15 +88,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     items: string[];
   }[] = [];
   /** Every third customer with a number buys at Reseller, as a shop's regular resellers would. */
-  const categoryOf = (customerId: string): string => {
-    const set = categorySet.get(customerId);
-    if (set !== undefined) return set;
+  const demoCategoryOf = (customerId: string): string => {
     const known = deps.customers?.().find((one) => one.id === customerId);
     if (known !== undefined && known.phone === null) return deps.tenantId;
     let hash = 0;
     for (const char of customerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
     return hash % 3 === 0 ? 'c-reseller' : deps.tenantId;
   };
+  const categoryOf = (customerId: string): string =>
+    categorySet.get(customerId) ?? demoCategoryOf(customerId);
   // Sell prices by `item:category`: the business's list, and this store's own.
   const list = new Map<string, number>();
   const store = new Map<string, number>();
@@ -215,13 +215,29 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
+      // Bon left on this preview's sales, over Rp 350.000 each demo reseller already owed before
+      // the preview (moving someone to Reseller here adds no debt); paying it back in Kas is not
+      // followed here.
+      const bonOwedOf = (customerId: string): number =>
+        (!added.some((row) => row.id === customerId) && demoCategoryOf(customerId) === 'c-reseller'
+          ? 350_000
+          : 0) +
+        [...recorded.values()]
+          .filter((sale) => sale.customerId === customerId)
+          .reduce((sum, sale) => sum + sale.bon, 0);
       const termsOf = (customerId: string) => {
         const categoryId = added.some((row) => row.id === customerId)
           ? (categorySet.get(customerId) ?? deps.tenantId)
           : categoryOf(customerId);
         const ownBonLimit = bonSet.get(customerId) ?? null;
         const category = categories.find((row) => row.id === categoryId) ?? categories[0]!;
-        return { customerId, categoryId, ownBonLimit, bonLimit: ownBonLimit ?? category.bonLimit };
+        return {
+          customerId,
+          categoryId,
+          ownBonLimit,
+          bonLimit: ownBonLimit ?? category.bonLimit,
+          bonOwed: bonOwedOf(customerId),
+        };
       };
       if (name === 'customers') {
         const rows = everyone().map((row) => {
@@ -231,6 +247,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             name: row.name,
             phone: row.phone,
             categoryId: termsOf(row.id).categoryId,
+            bonOwed: termsOf(row.id).bonOwed,
+            bonLimit: termsOf(row.id).bonLimit,
             repairs: row.repairs ?? 0,
             purchases: bought.length,
             lastAt: Math.max(
@@ -243,25 +261,26 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         rows.sort((a, b) => b.lastAt - a.lastAt);
         return Promise.resolve({ rows, nextCursor: null });
       }
-      // Bon left on this preview's sales; paying it back in Kas is not followed here.
-      const bonOwedOf = (customerId: string): number =>
-        [...recorded.values()]
-          .filter((sale) => sale.customerId === customerId)
-          .reduce((sum, sale) => sum + sale.bon, 0);
       if (name === 'customerTerms') {
         const ids = input['customerIds'] as readonly string[];
         return Promise.resolve({
-          rows: ids.map((customerId) => ({ ...termsOf(customerId), bonOwed: bonOwedOf(customerId) })),
+          rows: ids.map((customerId) => termsOf(customerId)),
           nextCursor: null,
         });
       }
       if (name === 'bonOverLimit') {
         const owing = new Set(
-          [...recorded.values()].flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId])),
+          [...recorded.values()].flatMap((sale) =>
+            sale.customerId === null ? [] : [sale.customerId],
+          ),
         );
         return Promise.resolve({
           rows: [...owing]
-            .map((customerId) => ({ customerId, bonOwed: bonOwedOf(customerId), bonLimit: termsOf(customerId).bonLimit }))
+            .map((customerId) => ({
+              customerId,
+              bonOwed: bonOwedOf(customerId),
+              bonLimit: termsOf(customerId).bonLimit,
+            }))
             .filter((row) => row.bonOwed > row.bonLimit),
           nextCursor: null,
         });

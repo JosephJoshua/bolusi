@@ -33,6 +33,10 @@ export interface CustomerListRow {
   readonly purchases: number;
   /** Their last servisan or purchase here, else when they were added. */
   readonly lastAt: number;
+  /** What they still owe on bon here. */
+  readonly bonOwed: number;
+  /** The bon limit in force for them, to say when they owe past it. */
+  readonly bonLimit: number;
 }
 
 async function termsOf(qctx: Qctx, ids: readonly string[]): Promise<Map<string, CustomerTermsRow>> {
@@ -105,6 +109,8 @@ async function customersHandler(
       repairs: repair?.n ?? 0,
       purchases: sale?.n ?? 0,
       lastAt: Math.max(Number(row.createdAt), repair?.last ?? 0, sale?.last ?? 0),
+      bonOwed: terms.get(row.id)?.bonOwed ?? 0,
+      bonLimit: terms.get(row.id)?.bonLimit ?? 0,
     };
   });
   // The ones seen last come first.

@@ -42,6 +42,8 @@ export const REPAIR_KEYS = [
   'repair.attention.heldWork.title',
   'repair.attention.heldWork.count',
   'repair.attention.heldWork.unnamedDevice',
+  'repair.attention.heldWork.part',
+  'repair.attention.heldWork.otherChanges',
   'repair.attention.heldWork.left',
   'repair.attention.heldWork.kind.repair',
   'repair.attention.heldWork.kind.money',

@@ -1,4 +1,4 @@
-// The staff demos of the visual harnesses (PC demo, phone web gallery): "Catatan dari staf
+// The staff demos of the visual harnesses (PC demo, phone web gallery): "Catatan karyawan
 // nonaktif", one former cashier's changes from a store device, held in memory until the owner
 // answers; and "Toko & Gudang", the business's stores, added and renamed in memory. NODE-SAFE.
 import { StaffAdminError, type StoreName } from '@bolusi/core';
@@ -23,10 +23,24 @@ export function createDemoHeldWork(
       storeId: '00000000-0000-4000-8000-0000000000c1',
       leftAt,
       changes: [
-        change(1, 'repair.ticket_opened', 'repair_ticket', leftAt - 190 * MINUTE),
-        change(2, 'inventory.item_taken', 'inventory_item', leftAt - 150 * MINUTE),
-        change(3, 'repair.work_started', 'repair_ticket', leftAt - 140 * MINUTE),
-        change(4, 'money.payment_received', 'money_payment', leftAt - 35 * MINUTE),
+        change(1, 'repair.ticket_opened', 'repair_ticket', leftAt - 190 * MINUTE, {
+          subject: 'K7Q-0031',
+        }),
+        change(2, 'inventory.item_taken', 'inventory_item', leftAt - 150 * MINUTE, {
+          subject: 'K7Q-0031',
+          part: { name: 'LCD Samsung A14', qty: 1 },
+        }),
+        change(3, 'repair.work_started', 'repair_ticket', leftAt - 140 * MINUTE, {
+          subject: 'K7Q-0031',
+        }),
+        change(4, 'money.payment_received', 'money_payment', leftAt - 35 * MINUTE, {
+          subject: 'K7Q-0031',
+          amount: 150_000,
+        }),
+        change(5, 'money.cash_moved', 'money_move', leftAt - 20 * MINUTE, {
+          kind: 'expense',
+          amount: 25_000,
+        }),
       ],
     },
   ];
@@ -52,9 +66,10 @@ function change(
   type: string,
   entityType: string,
   at: number,
+  details: Pick<HeldWorkGroup['changes'][number], 'subject' | 'part' | 'amount' | 'kind'> = {},
 ): HeldWorkGroup['changes'][number] {
   const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-  return { id, type, entityType, entityId: id, at };
+  return { id, type, entityType, entityId: id, at, ...details };
 }
 
 /** The demo business's stores around `home`; changes last until the page reloads. */
