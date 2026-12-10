@@ -970,6 +970,7 @@
     "title": "Laporan",
     "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
     "tab": {
+      "cashflow": "Arus kas",
       "balance": "Neraca",
       "profit": "Laba rugi",
       "stores": "Toko",
@@ -981,6 +982,7 @@
     },
     "summary": "Ringkasan",
     "report": {
+      "cashflow": "Arus kas",
       "balance": "Neraca",
       "profit": "Laba rugi",
       "stores": "Perbandingan toko",
@@ -1063,10 +1065,25 @@
       "assets": "Harta",
       "debts": "Utang",
       "equity": "Modal",
+      "cashflow": "Uang masuk dan keluar",
       "records": "Catatan"
     },
     "row": {
       "total": "Total",
+      "flow": {
+        "opening": "Uang di awal",
+        "customers": "Dari pelanggan",
+        "otherIncome": "Masuk lainnya",
+        "owner": "Setoran dan ambilan pemilik",
+        "costs": "Biaya toko",
+        "salaries": "Gaji dan komisi",
+        "advances": "Kasbon karyawan",
+        "suppliers": "Ke supplier",
+        "gudang": "Ke Gudang",
+        "cash": "Selisih kas",
+        "other": "Lainnya",
+        "closing": "Uang di akhir"
+      },
       "asset": {
         "money": "Uang di laci dan rekening",
         "receivable": "Bayar nanti belum lunas",

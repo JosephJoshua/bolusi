@@ -1250,6 +1250,7 @@ const source = {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
         tab: {
+          cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
           stores: 'Toko',
@@ -1261,6 +1262,7 @@ const source = {
         },
         summary: 'Ringkasan',
         report: {
+          cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
           stores: 'Perbandingan toko',
@@ -1343,10 +1345,25 @@ const source = {
           assets: 'Harta',
           debts: 'Utang',
           equity: 'Modal',
+          cashflow: 'Uang masuk dan keluar',
           records: 'Catatan',
         },
         row: {
           total: 'Total',
+          flow: {
+            opening: 'Uang di awal',
+            customers: 'Dari pelanggan',
+            otherIncome: 'Masuk lainnya',
+            owner: 'Setoran dan ambilan pemilik',
+            costs: 'Biaya toko',
+            salaries: 'Gaji dan komisi',
+            advances: 'Kasbon karyawan',
+            suppliers: 'Ke supplier',
+            gudang: 'Ke Gudang',
+            cash: 'Selisih kas',
+            other: 'Lainnya',
+            closing: 'Uang di akhir',
+          },
           asset: {
             money: 'Uang di laci dan rekening',
             receivable: 'Bayar nanti belum lunas',
@@ -2884,6 +2901,7 @@ export const resources = {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
           tab: {
+            cashflow: 'Cash flow',
             balance: 'Balance',
             profit: 'Profit',
             stores: 'Stores',
@@ -2895,6 +2913,7 @@ export const resources = {
           },
           summary: 'Summary',
           report: {
+            cashflow: 'Cash flow',
             balance: 'Balance sheet',
             profit: 'Profit and loss',
             stores: 'Store comparison',
@@ -2977,10 +2996,25 @@ export const resources = {
             assets: 'Assets',
             debts: 'Liabilities',
             equity: 'Equity',
+            cashflow: 'Money in and out',
             records: 'Records',
           },
           row: {
             total: 'Total',
+            flow: {
+              opening: 'Money at the start',
+              customers: 'From customers',
+              otherIncome: 'Other money in',
+              owner: 'Owner money in and out',
+              costs: 'Store costs',
+              salaries: 'Pay and commission',
+              advances: 'Staff advances',
+              suppliers: 'To suppliers',
+              gudang: 'To the Gudang',
+              cash: 'Cash differences',
+              other: 'Other',
+              closing: 'Money at the end',
+            },
             asset: {
               money: 'Money in drawers and accounts',
               receivable: 'Pay later still owed',
