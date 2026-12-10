@@ -446,8 +446,8 @@
   },
   "hint": {
     "handover": "Ambil foto dan tanda tangan terlebih dahulu.",
-    "handoverPhoto": "Ambil foto serah terima terlebih dahulu.",
-    "handoverSignature": "Minta tanda tangan pelanggan terlebih dahulu.",
+    "handoverPhoto": "Foto serah terima belum ada.",
+    "handoverSignature": "Tanda tangan pelanggan belum ada.",
     "photo": "Ambil minimal satu foto terlebih dahulu.",
     "reason": "Tulis alasan terlebih dahulu.",
     "priceLine": "Isi keterangan, harga, dan alasan.",
