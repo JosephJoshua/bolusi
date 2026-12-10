@@ -465,6 +465,10 @@ export async function cancelSaleHandler(
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
   if (sale.cancelled !== null) throw invalid('saleId', 'already cancelled');
+  // Everything already came back by returns: nothing is left to cancel.
+  if (sale.lines.every((line) => line.returned >= line.qty)) {
+    throw invalid('saleId', 'all returned');
+  }
   const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
   return {
@@ -475,6 +479,10 @@ export async function cancelSaleHandler(
         entityId: sale.id,
         payload: { reason: input.reason },
       }),
+      // Between the cancel and its pieces, so the cancel's unit finds the charge off.
+      ...(sale.total > sale.returnedAmount
+        ? [reduceChargeOp(ctx, document, sale.total - sale.returnedAmount, input.reason)]
+        : []),
       // What its returns already brought back stays back; the rest comes now.
       ...sale.lines
         .filter((line) => line.qty > line.returned)
@@ -486,9 +494,6 @@ export async function cancelSaleHandler(
             payload: { itemId: line.itemId, qty: line.qty - line.returned, sink },
           }),
         ),
-      ...(sale.total > sale.returnedAmount
-        ? [reduceChargeOp(ctx, document, sale.total - sale.returnedAmount, input.reason)]
-        : []),
     ],
     result: { saleId: sale.id },
   };
@@ -547,6 +552,8 @@ export async function returnSaleHandler(
         entityId: returnId,
         payload: { saleId: sale.id, reason: input.reason, lines: input.lines, amount },
       }),
+      // Between the return and its pieces, so the return's unit finds its share off.
+      ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
       ...input.lines.map((line) =>
         ctx.op({
           type: INVENTORY_OP.itemSaleReversed,
@@ -560,7 +567,6 @@ export async function returnSaleHandler(
           },
         }),
       ),
-      ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
     ],
     result: { returnId, amount },
   };

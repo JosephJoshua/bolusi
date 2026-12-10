@@ -8,6 +8,7 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { useWithdrawRequest } from '../approvals/decide.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
 import { digitsOf, rupiah } from '../money/payment-entry.js';
+import { seesExpected } from '../money/kas.js';
 import type { DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useActionRunner, type QueryState } from '../screen-kit/index.js';
 
@@ -149,6 +150,30 @@ function usePayAccounts(direction: 'out' | 'in') {
   return accounts.status === 'ready'
     ? payAccountChoices(accounts.data.drawers, accounts.data.methods, banks)
     : payAccountChoices([], [], false);
+}
+
+/**
+ * What the chosen drawer's book says is in it, for whoever may see that figure; null for a bank,
+ * for someone who counts blind, and while it loads. Money paid out of a drawer is never more than
+ * this, as the rules check again.
+ */
+function useDrawerHolds(account: string): number | null {
+  const runtime = usePayRuntime();
+  const sees =
+    !account.startsWith('account:') &&
+    seesExpected(
+      (permission) => runtime.hasPermission(permission),
+      (permission) => runtime.limitOf(permission),
+    );
+  const read = usePayQuery(
+    async (rt) =>
+      sees
+        ? ((await rt.money.query('cashDrawer', { drawer: account, counts: 0 })).rows[0]?.expected ??
+          null)
+        : null,
+    `payDrawer:${account}:${String(sees)}`,
+  );
+  return read.status === 'ready' ? read.data : null;
 }
 
 // ── the people ─────────────────────────────────────────────────────────────────────────────────
@@ -448,6 +473,7 @@ export function useKasbonForm(
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
   const [reason, setReason] = useState('');
   const amount = payAmount(digits);
+  const holds = useDrawerHolds(account);
   const installment = payAmount(installmentDigits);
   const limit = runtime.limitOf(PAY_PERMISSION.advances);
   // What the person already owes, so the giver sees it before adding to it.
@@ -477,7 +503,9 @@ export function useKasbonForm(
             ? 'pay.kasbon.installmentTooHigh'
             : reason.trim() === ''
               ? 'pay.kasbon.missingReason'
-              : null;
+              : holds !== null && amount > holds
+                ? 'pay.kasbon.aboveDrawer'
+                : null;
   const submit = (): void => {
     if (missing !== null || userId === null || amount === null || installment === null) return;
     const input = { userId, amount, installment, account, reason: reason.trim() };
@@ -616,6 +644,7 @@ export function usePayMonthForm(
     tax,
   });
   const changed = figures.deduction !== usual.deduction;
+  const holds = useDrawerHolds(account);
   const missing: MissingKey | null =
     statement.terms === null
       ? 'pay.payout.missingTerms'
@@ -625,7 +654,9 @@ export function usePayMonthForm(
           ? 'pay.payout.deductionTooHigh'
           : changed && note.trim() === ''
             ? 'pay.payout.missingNote'
-            : null;
+            : holds !== null && figures.paid > holds
+              ? 'pay.payout.aboveDrawer'
+              : null;
   const submit = (): void => {
     // Whether they left decides how PPh 21 is counted, so nothing is paid before that is read.
     if (missing !== null || left.status !== 'ready') return;

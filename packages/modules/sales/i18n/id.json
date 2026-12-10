@@ -54,7 +54,8 @@
     "notClaimable": "Jumlahnya melebihi barang yang dipegang pelanggan.",
     "noWarranty": "Barang ini tidak bergaransi.",
     "pastWarranty": "Masa garansi barang ini sudah lewat.",
-    "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi."
+    "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi.",
+    "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya."
   },
   "category": {
     "umum": "Umum"
@@ -367,7 +368,7 @@
     "rejected": "Ditolak: {note}",
     "rejectedNoNote": "Ditolak.",
     "asked": "Permintaan diskon terkirim.",
-    "approvalTitle": "Belanja {total}",
+    "approvalTitle": "Penjualan {total}",
     "approvalAfter": "Pelanggan membayar {amount}.",
     "cancelTitle": "Penjualan {total} dibatalkan"
   },

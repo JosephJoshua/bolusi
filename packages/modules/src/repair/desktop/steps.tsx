@@ -27,7 +27,7 @@ import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
-import { payLaterHintKey, payLaterLines } from '../handover-payment.js';
+import { payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
   useCapture,
@@ -1537,9 +1537,7 @@ export function HandoverDialog({
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const [note, setNote] = useState('');
   const handover = useHandoverForm(ticketId, ticket, { photo, signature, note }, onDone);
-  const { runner, accounts, balance, due, qris, payment, checks, ownerNeeded, changeCheck } =
-    handover;
-  const { settled } = payment;
+  const { runner, accounts, balance, due, qris, payment, checks, changeCheck } = handover;
   const cancelled = ticket.outcome === 'cancelled';
   const { downPayment, reduced } = ticket;
   /** The price, or a cancelled servisan's fee, before any reduction (shown beneath it). */
@@ -1578,19 +1576,7 @@ export function HandoverDialog({
         footer={
           <>
             {complete ? null : (
-              <p className="mr-auto text-small text-text-muted">
-                {tn(
-                  ownerNeeded
-                    ? 'repair.hint.handoverFree'
-                    : payment.qris.pending > 0
-                      ? 'repair.hint.handoverQris'
-                      : !settled
-                        ? payLaterHintKey(payment)
-                        : checks.loaded && !checks.ready(note)
-                          ? 'repair.hint.handoverChecks'
-                          : 'repair.hint.handover',
-                )}
-              </p>
+              <p className="mr-auto text-small text-text-muted">{tn(handover.hint)}</p>
             )}
             <CancelButton onClick={leave.requestClose} />
             <Button

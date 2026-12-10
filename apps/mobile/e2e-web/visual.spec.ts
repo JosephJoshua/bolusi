@@ -744,6 +744,11 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await page.getByTestId('reports-period').click();
   await page.getByTestId('reports-period-month:2026-11').click();
   await expect(page.getByTestId('reports-month')).toContainText('Dapat ditutup mulai 5');
+  // July is before the business began: nothing to close there, and no earlier month to close first.
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-month:2026-07').click();
+  await expect(page.getByTestId('reports-table-profit')).toBeVisible();
+  await expect(page.getByTestId('reports-month')).toHaveCount(0);
   await page.getByTestId('reports-period').click();
   await page.getByTestId('reports-period-month:2026-10').click();
   // October, the first open month, carries the closed months' late change on a line of its own.

@@ -446,6 +446,8 @@
   },
   "hint": {
     "handover": "Ambil foto dan tanda tangan terlebih dahulu.",
+    "handoverPhoto": "Foto serah terima belum ada.",
+    "handoverSignature": "Tanda tangan pelanggan belum ada.",
     "photo": "Ambil minimal satu foto terlebih dahulu.",
     "reason": "Tulis alasan terlebih dahulu.",
     "priceLine": "Isi keterangan, harga, dan alasan.",
@@ -1209,6 +1211,7 @@
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
     "bonOverLimit": "Pelanggan lewat batas bon",
+    "kasDifference": "Selisih kas belum diselesaikan",
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",

@@ -54,7 +54,8 @@
     "notClaimable": "That is more than the customer holds.",
     "noWarranty": "This item has no warranty.",
     "pastWarranty": "This item’s warranty is over.",
-    "notThisClaim": "The stock move does not match the warranty claim."
+    "notThisClaim": "The stock move does not match the warranty claim.",
+    "notTakenBack": "A return or cancel must bring its items back and take their charge off."
   },
   "category": {
     "umum": "Umum"
@@ -367,7 +368,7 @@
     "rejected": "Turned down: {note}",
     "rejectedNoNote": "Turned down.",
     "asked": "Discount request sent.",
-    "approvalTitle": "Purchase of {total}",
+    "approvalTitle": "Sale of {total}",
     "approvalAfter": "The customer pays {amount}.",
     "cancelTitle": "Cancel a sale of {total}"
   },

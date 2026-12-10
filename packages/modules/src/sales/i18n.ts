@@ -278,6 +278,7 @@ export const SALES_KEYS = [
   'sales.return.badge',
   'sales.return.refundReason',
   'sales.return.none',
+  'sales.refusal.notTakenBack',
   'sales.hint.bonEmpty',
   'sales.hint.bonTooLarge',
   'sales.hint.bonOverRoom',

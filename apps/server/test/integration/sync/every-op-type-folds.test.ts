@@ -1975,6 +1975,15 @@ function journey(world: ChainWorld): OpSpec[] {
         amount: 400_000,
       },
     },
+    money('money.charge_reduced', 0x95c, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x950),
+        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+      },
+      amount: 400_000,
+      reason: 'Salah tipe',
+    }),
     {
       type: 'inventory.item_sale_reversed',
       entityType: 'inventory_movement',
@@ -1985,15 +1994,6 @@ function journey(world: ChainWorld): OpSpec[] {
         sink: { kind: 'sale', id: id(0x950), label: `J-${formatTicketNumber(world.deviceId, 1)}` },
       },
     },
-    money('money.charge_reduced', 0x95c, {
-      document: {
-        kind: 'sales.sale',
-        id: id(0x950),
-        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
-      },
-      amount: 400_000,
-      reason: 'Salah tipe',
-    }),
     // The other piece fails within its category's month of warranty (Klaim garansi): the same
     // part swapped, the faulty one into Rusak, no money.
     {
@@ -2074,6 +2074,15 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x956),
       payload: { reason: 'Salah barang' },
     },
+    money('money.charge_reduced', 0x955, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x956),
+        label: `J-${formatTicketNumber(world.deviceId, 2)}`,
+      },
+      amount: 400_000,
+      reason: 'Salah barang',
+    }),
     {
       type: 'inventory.item_sale_reversed',
       entityType: 'inventory_movement',
@@ -2084,15 +2093,6 @@ function journey(world: ChainWorld): OpSpec[] {
         sink: { kind: 'sale', id: id(0x956), label: `J-${formatTicketNumber(world.deviceId, 2)}` },
       },
     },
-    money('money.charge_reduced', 0x955, {
-      document: {
-        kind: 'sales.sale',
-        id: id(0x956),
-        label: `J-${formatTicketNumber(world.deviceId, 2)}`,
-      },
-      amount: 400_000,
-      reason: 'Salah barang',
-    }),
     // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
     // on the LCD category, and an owner's price on the settled transfer's line.
     {

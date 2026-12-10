@@ -8,6 +8,8 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { salesModule } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
+import { saleCancelStatus } from '../src/sales/sale-cancel.js';
+import type { SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -1176,6 +1178,25 @@ describe('Retur barang', () => {
     await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId);
     expect(await onHand(h, softcase)).toBe(4);
     expect(await balanceOf(h, sale.saleId)).toBe(-105_000);
+  });
+
+  test('a sale whose every piece came back by returns has nothing left to cancel', async () => {
+    const h = await harness(95);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 1 }],
+      payments: [{ account: 'cash', amount: 35_000 }],
+    });
+    await giveBack(h, sale.saleId, [{ itemId: softcase, qty: 1, damaged: false }], h.storeOwnerId);
+    await expectRefused(
+      h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId),
+      'VALIDATION_FAILED',
+    );
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId))
+      .rows[0] as SaleRow;
+    expect(saleCancelStatus(row, { holds: true, limit: null, sells: true }, null)).toBe(
+      'unavailable',
+    );
   });
 
   test('a discounted sale gives back each piece less its share, and all of it adds up to the total', async () => {
