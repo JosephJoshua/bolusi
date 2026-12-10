@@ -871,6 +871,8 @@ export const INVENTORY_KEYS = [
   'inventory.request.form.noneLow',
   'inventory.request.form.filled',
   'inventory.request.form.onHand',
+  'inventory.request.form.waiting',
+  'inventory.request.form.waitingMany',
   'inventory.request.form.send',
   'inventory.request.form.nothingMoves',
   'inventory.request.form.pickStoreFirst',

@@ -9,7 +9,7 @@ import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
-import type { DemoInventoryRuntime } from '../inventory/demo.js';
+import { DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate } from './payments/balances.js';
 import { demoReturns } from './returns/demo.js';
@@ -872,7 +872,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   // Seeds: a delivery half in, one placed this morning, a draft, and one done last week.
   const seeded = (async () => {
-    const parts = (await inventory.query('listItems', { limit: 50 })).rows;
+    // The part a waiting servisan named stays off these orders, so Belanja offers to order it.
+    const parts = (await inventory.query('listItems', { limit: 50 })).rows.filter(
+      (row) => row.id !== DEMO_WAITED_PART,
+    );
     const pick = (i: number) => parts[i % Math.max(1, parts.length)]!;
     if (parts.length === 0) return;
     const make = async (

@@ -3,9 +3,17 @@
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { type QueryContext, type QueryPage, searchIndexFor, shopSynonyms } from '@bolusi/core';
+import {
+  type QueryContext,
+  type QueryPage,
+  type ReadonlyProjectionDb,
+  searchIndexFor,
+  shopSynonyms,
+} from '@bolusi/core';
 import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
+import { ticketsWaitingForParts } from '../repair/awaited-part.js';
+import type { RepairDatabase } from '../repair/schema.js';
 import { compactModel } from '../shared/model-key.js';
 import {
   MAX_FIELD_LABEL,
@@ -855,6 +863,58 @@ export const itemMinimumQuery = {
   permission: INVENTORY_PERMISSION.read,
   input: itemMinimumInput,
   handler: itemMinimumHandler,
+} as const;
+
+// ── waitedItems (parts a servisan here waits for) ───────────────────────────────────────────
+
+export const waitedItemsInput = z.object({}).strict();
+
+/** A part that servisan still in this store wait for, oldest servisan first. */
+export interface WaitedItemRow extends ItemRow {
+  readonly tickets: readonly { readonly ticketId: string; readonly ticketNumber: string }[];
+  /** On its way here on Kiriman still in transit. */
+  readonly onTheWay: number;
+}
+
+/**
+ * The parts this store's servisan wait for ("Tunggu sparepart" naming a part), each with the
+ * servisan waiting: Belanja's order list and Minta barang take them first, since a customer waits.
+ */
+export async function waitedItemsHandler(
+  _input: z.output<typeof waitedItemsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<WaitedItemRow>> {
+  const waiting = await ticketsWaitingForParts(
+    qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>,
+    { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+  );
+  if (waiting.length === 0) return { rows: [], nextCursor: null };
+  const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
+  for (const ticket of waiting) {
+    const list = byItem.get(ticket.itemId) ?? [];
+    list.push({ ticketId: ticket.ticketId, ticketNumber: ticket.ticketNumber });
+    byItem.set(ticket.itemId, list);
+  }
+  const parts = new Map(
+    (await partsWithStock(qctx, [...byItem.keys()]).execute()).map((row) => [row.id, toPart(row)]),
+  );
+  const coming = await onTheWay(qctx);
+  return {
+    rows: [...byItem.entries()].flatMap(([itemId, tickets]) => {
+      const part = parts.get(itemId);
+      return part === undefined || part.archived
+        ? []
+        : [{ ...part, tickets, onTheWay: coming.get(itemId) ?? 0 }];
+    }),
+    nextCursor: null,
+  };
+}
+
+export const waitedItemsQuery = {
+  name: 'waitedItems',
+  permission: INVENTORY_PERMISSION.read,
+  input: waitedItemsInput,
+  handler: waitedItemsHandler,
 } as const;
 
 // ── movementsById (Perlu dicek's read of the counts it flags) ─────────────────────────────────

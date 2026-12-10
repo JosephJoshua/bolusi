@@ -72,6 +72,12 @@ export interface DemoInventoryOptions {
   readonly searchModels?: InventoryRuntime['searchModels'];
   /** The preview's camera: a photo taken is read as the open opname's filled sheet. */
   readonly capturePhoto?: InventoryRuntime['capturePhoto'];
+  /** The demo's servisan waiting for a part they named, oldest first (repair's `waitedItems`). */
+  readonly waited?: () => readonly {
+    readonly ticketId: string;
+    readonly ticketNumber: string;
+    readonly itemId: string;
+  }[];
 }
 
 const DEMO_SCANNED_CODE = '6941059648208';
@@ -203,6 +209,8 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
 ];
 
 interface Seed {
+  /** A fixed id, for a part other demo records name. */
+  readonly id?: string;
   readonly category: string | null;
   readonly values?: Record<string, string[]>;
   readonly phones?: string;
@@ -224,6 +232,9 @@ const OPENING_COST: Readonly<Record<string, number>> = {
 };
 
 /** A store's shelf: screens, batteries, small parts and goods, a couple below zero to sort out. */
+/** The part a demo servisan waits for: out of stock, on no order yet. */
+export const DEMO_WAITED_PART = 'item-demo-ic-power';
+
 const SEED: readonly Seed[] = [
   {
     category: 'cat-lcd',
@@ -331,6 +342,14 @@ const SEED: readonly Seed[] = [
     productId: 'prod-case-a14',
     stock: [4, 3][i]!,
   })),
+  // A servisan waits for it (repair demo t-3), and none is on the shelf.
+  {
+    id: DEMO_WAITED_PART,
+    category: null,
+    name: 'IC power Redmi Note 12',
+    phones: 'Xiaomi Redmi Note 12',
+    stock: 0,
+  },
 ];
 
 /** The demo shelf, and the way a demo receipt from a supplier puts parts on it. */
@@ -425,7 +444,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     item.categoryId === null || categoryOf(item.categoryId)?.isPart === true;
 
   for (const seed of SEED) {
-    const id = newId('item');
+    const id = seed.id ?? newId('item');
     const category = categoryOf(seed.category);
     const values = category === null ? {} : cleanValues(category.fields, seed.values ?? {});
     const models = phones(seed.phones ?? '');
@@ -707,6 +726,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           .sort((a, b) => a.name.localeCompare(b.name)),
       ),
     itemMinimum: (input) => page([minimumOf(String(input['itemId']), Number(input['usedSince']))]),
+    waitedItems: () => {
+      const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
+      for (const ticket of options.waited?.() ?? []) {
+        const list = byItem.get(ticket.itemId) ?? [];
+        list.push({ ticketId: ticket.ticketId, ticketNumber: ticket.ticketNumber });
+        byItem.set(ticket.itemId, list);
+      }
+      return page(
+        [...byItem.entries()].flatMap(([itemId, tickets]) => {
+          const item = items.find((p) => p.id === itemId);
+          return item === undefined || item.archived
+            ? []
+            : [{ ...row(item), tickets, onTheWay: 0 }];
+        }),
+      );
+    },
     getItem: (input) => {
       const item = items.find((p) => p.id === input['itemId']);
       if (item === undefined) return page([]);
