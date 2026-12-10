@@ -467,6 +467,7 @@ describe('module registration (04 §1/§3/§4; 02 §3.2 "startup failure, not a 
       'notes.read',
       'pay.advances',
       'pay.manage',
+      'pay.manage_payroll',
       'pay.own',
       'pay.pay',
       'pay.read',

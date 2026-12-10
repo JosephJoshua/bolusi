@@ -5,6 +5,15 @@
  */
 import { DomainError } from '@bolusi/core';
 
+import {
+  BPJS_DEFAULT_RATES,
+  BPJS_PROGRAMMES,
+  bpjsFigures,
+  type BpjsFigures,
+  type BpjsProgramme,
+  type BpjsRates,
+  type BpjsTerms,
+} from './bpjs.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import { commissionOn, type EarnedSale, type EarnedServisan } from './commission.js';
 import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
@@ -62,6 +71,18 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   let storeRate: number | null = 10;
   /** Commission on sales: off, as every store starts. */
   let salesRate: number | null = null;
+  /** BPJS: off, as every business starts, with two people already in programmes for when it is on. */
+  let bpjs: { on: boolean; rates: BpjsRates } = { on: false, rates: BPJS_DEFAULT_RATES };
+  const bpjsTerms = new Map<string, BpjsTerms>([
+    ['u-siti', { programmes: [...BPJS_PROGRAMMES], wage: null }],
+    ['u-budi', { programmes: ['kesehatan', 'jkk', 'jkm'], wage: null }],
+  ]);
+  const bpjsOf = (id: string): BpjsFigures =>
+    bpjsFigures(
+      bpjs.on ? { on: true, rates: bpjs.rates } : { on: false },
+      bpjsTerms.get(id) ?? null,
+      terms.get(id)?.salary ?? 0,
+    );
   const terms = new Map<string, PayTerms>([
     ['u-siti', { salary: 2_500_000, commissionPercent: null }],
     ['u-budi', { salary: 2_000_000, commissionPercent: 15 }],
@@ -119,6 +140,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       month: lastMonth,
       salary: 2_500_000,
       commission: 0,
+      bpjs: 0,
+      bpjsStore: 0,
       deduction: 500_000,
       paid: 2_000_000,
       account: 'cash',
@@ -134,6 +157,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       month: lastMonth,
       salary: 2_000_000,
       commission: 180_000,
+      bpjs: 0,
+      bpjsStore: 0,
       deduction: 0,
       paid: 2_180_000,
       account: 'cash',
@@ -289,9 +314,16 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         .sort((a, b) => b.createdAt - a.createdAt),
       payouts: mine,
       ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
+      bpjsOn: bpjs.on,
+      bpjsTerms: bpjsTerms.get(id) ?? null,
+      bpjs: paidBpjs(id, at) ?? bpjsOf(id),
       month,
       paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
     };
+  };
+  const paidBpjs = (id: string, at: number): BpjsFigures | null => {
+    const paid = paidFigures(id, at);
+    return paid === null ? null : { lines: [], worker: paid.bpjs, store: paid.bpjsStore };
   };
   const paidFigures = (id: string, at: number): PayoutFigures | null => {
     const row = payouts.find(
@@ -302,6 +334,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       : {
           salary: row.salary,
           commission: row.commission,
+          bpjs: row.bpjs,
+          bpjsStore: row.bpjsStore,
           deduction: row.deduction,
           paid: row.paid,
         };
@@ -345,12 +379,14 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
             : {}),
           paidThisMonth: statement(id, at).paidThisMonth,
           paid: paidFigures(id, at),
+          bpjs: paidBpjs(id, at) ?? bpjsOf(id),
           lastPayRecord: lastRecord(id),
         };
       });
       const board: PayPeople = {
         storeCommission: storeRate,
         salesCommission: salesRate,
+        bpjsOn: bpjs.on,
         month: monthOf(at),
         people,
       };
@@ -363,6 +399,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     kasbon: (input) => {
       require(PAY_PERMISSION.advances);
       return [kasbon(userId(input))];
+    },
+    bpjsSetting: () => {
+      require(PAY_PERMISSION.read);
+      return [{ on: bpjs.on, rates: bpjs.rates }];
     },
     kasbonBalances: (input) => {
       require(PAY_PERMISSION.advances);
@@ -395,6 +435,20 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     setStoreSalesCommission: (input) => {
       require(PAY_PERMISSION.manage);
       salesRate = input['commissionPercent'] === null ? null : Number(input['commissionPercent']);
+      return done(null);
+    },
+    setBpjs: (input) => {
+      require(PAY_PERMISSION.managePayroll);
+      bpjs = { on: Boolean(input['on']), rates: input['rates'] as BpjsRates };
+      return done(null);
+    },
+    setBpjsTerms: (input) => {
+      require(PAY_PERMISSION.manage);
+      requireStaff(userId(input));
+      bpjsTerms.set(userId(input), {
+        programmes: input['programmes'] as BpjsProgramme[],
+        wage: input['wage'] === null ? null : Number(input['wage']),
+      });
       return done(null);
     },
     giveAdvance: (input) => {
@@ -511,6 +565,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         owed: now.commission.owed,
         deduction: Number(input['deduction']),
         kasbon: kasbon(id).balance,
+        bpjs: bpjsOf(id),
       });
       const payoutId = newId('po');
       const createdAt = clock();

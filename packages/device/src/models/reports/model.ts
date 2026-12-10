@@ -119,7 +119,7 @@ export interface ReportColumnModel {
 export interface ReportTableModel {
   readonly id: ReportTableId;
   readonly title: string;
-  /** "Per 30 November 2026" for what stood at the end; else null. */
+  /** "Posisi 30 November 2026" for what stood at the end; else null. */
   readonly asOf: string | null;
   /** The label column, then the figures. */
   readonly label: ReportColumnModel;
@@ -191,6 +191,8 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
   }
   if (before === 0) return t('auth.reports.new');
   const ratio = Math.round((Math.abs(now - before) * 100) / Math.abs(before));
+  // A move too small to show as a whole percent reads as unchanged, never "▲ 0%".
+  if (ratio === 0) return null;
   return `${arrow}\u00a0${formatNumber(ratio)}%`;
 }
 

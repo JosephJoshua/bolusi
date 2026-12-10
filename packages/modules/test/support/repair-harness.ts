@@ -360,7 +360,8 @@ export async function openRepairHarness(
                   (id) => id !== M.manageCentralAccounts && id !== M.manageCategories,
                 ),
                 ...Object.values(B),
-                ...Object.values(W),
+                // BPJS for the business is the business owner's alone.
+                ...Object.values(W).filter((id) => id !== W.managePayroll),
                 // The category list and the list prices are the business owner's alone.
                 ...Object.values(S).filter((id) => id !== S.manageCategories && id !== S.setPrices),
               ]),

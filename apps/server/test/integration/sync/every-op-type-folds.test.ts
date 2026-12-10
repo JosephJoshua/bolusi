@@ -1471,6 +1471,29 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: ASKER,
       payload: { salary: 2_000_000, commissionPercent: null },
     },
+    // BPJS on for the business, the colleague in JKK alone: the store's share only.
+    {
+      type: 'pay.bpjs_set',
+      entityType: 'pay_business',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: {
+        on: true,
+        rates: {
+          kesehatan: { worker: 100, store: 400, cap: 12_000_000 },
+          jht: { worker: 200, store: 370, cap: null },
+          jp: { worker: 100, store: 200, cap: 11_086_300 },
+          jkk: { worker: 0, store: 24, cap: null },
+          jkm: { worker: 0, store: 30, cap: null },
+        },
+      },
+    },
+    {
+      type: 'pay.bpjs_terms_set',
+      entityType: 'pay_employee',
+      entityId: ASKER,
+      payload: { programmes: ['jkk'], wage: null },
+    },
     {
       type: 'money.kasbon_granted',
       entityType: 'money_entry',
@@ -1557,6 +1580,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'pay.salary_paid',
       entityType: 'pay_payout',
       entityId: id(0x802),
+      schemaVersion: 2,
       payload: {
         userId: ASKER,
         month: '2024-09',
@@ -1567,6 +1591,8 @@ function journey(world: ChainWorld): OpSpec[] {
         paid: 1_900_000,
         account: 'cash',
         note: null,
+        bpjs: 0,
+        bpjsStore: 4_800,
       },
     },
     {

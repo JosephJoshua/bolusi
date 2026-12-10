@@ -6,6 +6,7 @@
 import { formatMoney } from '@bolusi/i18n';
 import {
   Banner,
+  CheckGrid,
   color,
   SegmentedControl,
   space,
@@ -40,7 +41,9 @@ import {
 import { usePayRuntime } from '../runtime.js';
 import { monthText, nameWhole, undoCopy } from '../statement-view.js';
 import { tpay } from '../i18n.js';
-import type { PayStatement, PayTerms } from '../queries.js';
+import type { BpjsSettingRow, PayStatement, PayTerms } from '../queries.js';
+import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
+import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 
 interface StepProps {
   readonly chrome: ScreenChrome;
@@ -397,6 +400,13 @@ export function PayMonthStep({
           value={formatMoney(figures.commission)}
           testID={`${testID}.commission`}
         />
+        {figures.bpjs > 0 ? (
+          <Line
+            label={tpay('pay.payout.bpjs')}
+            value={formatMoney(-figures.bpjs)}
+            testID={`${testID}.bpjs`}
+          />
+        ) : null}
         {kasbon.balance > 0 ? (
           <Line
             label={tpay('pay.payout.deduction')}
@@ -412,6 +422,11 @@ export function PayMonthStep({
           testID={`${testID}.paid`}
         />
       </View>
+      {figures.bpjsStore > 0 ? (
+        <Text style={styles.hint}>
+          {tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
+        </Text>
+      ) : null}
       {carried < 0 ? (
         <Text style={styles.hint}>
           {tpay('pay.payout.carry', { amount: formatMoney(-carried) })}
@@ -466,6 +481,7 @@ export function TermsStep({
   name,
   terms,
   storePercent,
+  bpjs,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -476,9 +492,11 @@ export function TermsStep({
   readonly terms: PayTerms | null;
   /** The store's rate now; null while commission is off. */
   readonly storePercent: number | null;
+  /** Whether the business holds BPJS back, and this person's programmes. */
+  readonly bpjs: { readonly on: boolean; readonly terms: BpjsTerms | null };
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useTermsForm(userId, terms, onDone);
+  const form = useTermsForm(userId, terms, bpjs, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, missing } = form;
 
@@ -535,6 +553,135 @@ export function TermsStep({
           />
           <Text style={styles.hint}>{tpay('pay.terms.ownHint')}</Text>
         </View>
+      ) : null}
+      {form.bpjs === null ? null : (
+        <View style={styles.apart}>
+          <Text style={styles.fieldLabel}>{tpay('pay.terms.bpjs')}</Text>
+          <CheckGrid
+            options={BPJS_PROGRAMMES.map((programme) => ({
+              value: programme,
+              label: tpay(`pay.bpjs.short.${programme}`),
+            }))}
+            selected={form.bpjs.programmes}
+            onToggle={form.bpjs.toggle}
+            testID={`${testID}.bpjs`}
+          />
+          {form.bpjs.programmes.length === 0 ? null : (
+            <View style={styles.gap}>
+              <AmountField
+                label={tpay('pay.terms.bpjsWage')}
+                digits={form.bpjs.wageDigits}
+                onChange={form.bpjs.setWageDigits}
+                testID={`${testID}.bpjsWage`}
+              />
+              <Text style={styles.hint}>{tpay('pay.terms.bpjsWageHint')}</Text>
+            </View>
+          )}
+        </View>
+      )}
+    </FlowScreen>
+  );
+}
+
+/** A rate typed with up to two decimals ("0,24"), as a percent. */
+function RateField({
+  label,
+  text,
+  onChange,
+  testID,
+}: {
+  readonly label: string;
+  readonly text: string;
+  readonly onChange: (text: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.rate}>
+      <TextInput
+        label={label}
+        value={text}
+        onChangeText={(typed) => onChange(typed.replace(/[^\d,.]/g, '').slice(0, 5))}
+        keyboardType="decimal-pad"
+        selectTextOnFocus
+        suffix="%"
+        testID={testID}
+      />
+    </View>
+  );
+}
+
+/** BPJS for the whole business: on or off, and each programme's shares and cap. */
+export function BpjsStep({
+  chrome,
+  current,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.bpjs',
+}: StepProps & {
+  readonly current: BpjsSettingRow;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useBpjsForm(current, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.bpjs.title')}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.bpjs.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <SwitchRow
+        label={tpay('pay.bpjs.on')}
+        caption={tpay('pay.bpjs.onHint')}
+        value={form.on}
+        onValueChange={form.setOn}
+        testID={`${testID}.on`}
+      />
+      {form.on ? (
+        <>
+          <Text style={styles.hintGap}>{tpay('pay.bpjs.ratesHint')}</Text>
+          {BPJS_PROGRAMMES.map((programme) => (
+            <View key={programme} style={styles.apart} testID={`${testID}.${programme}`}>
+              <Text style={styles.subheading}>{tpay(`pay.bpjs.programme.${programme}`)}</Text>
+              <View style={styles.rates}>
+                {WORKER_PROGRAMMES.includes(programme) ? (
+                  <RateField
+                    label={tpay('pay.bpjs.worker')}
+                    text={form.fields[programme].worker}
+                    onChange={(text) => form.set(programme, 'worker', text)}
+                    testID={`${testID}.${programme}.worker`}
+                  />
+                ) : null}
+                <RateField
+                  label={tpay('pay.bpjs.store')}
+                  text={form.fields[programme].store}
+                  onChange={(text) => form.set(programme, 'store', text)}
+                  testID={`${testID}.${programme}.store`}
+                />
+              </View>
+              {CAPPED_PROGRAMMES.includes(programme) ? (
+                <View style={styles.gap}>
+                  <AmountField
+                    label={tpay('pay.bpjs.cap')}
+                    digits={form.fields[programme].cap}
+                    onChange={(digits) => form.set(programme, 'cap', digits)}
+                    testID={`${testID}.${programme}.cap`}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </>
       ) : null}
     </FlowScreen>
   );
@@ -740,5 +887,8 @@ const styles = StyleSheet.create({
   hintGap: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   warn: { marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
+  subheading: { ...type.bodyBold, color: color.text, marginBottom: space.sm },
+  rates: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  rate: { flexGrow: 1, flexBasis: 120 },
   body: { ...type.body, color: color.text },
 });

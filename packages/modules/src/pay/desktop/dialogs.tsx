@@ -3,7 +3,7 @@
 // by hand, and cancelling a mistake. The rules and the form state are the phone's (../forms.tsx);
 // only the layout differs.
 import { formatMoney } from '@bolusi/i18n';
-import { Banner, Segmented, Switch, TextField } from '@bolusi/ui-web';
+import { Banner, ChipGrid, Segmented, Switch, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
@@ -24,7 +24,9 @@ import {
   type StoreRates,
 } from '../forms.js';
 import { tpay } from '../i18n.js';
-import type { PayStatement } from '../queries.js';
+import type { BpjsSettingRow, PayStatement } from '../queries.js';
+import { BPJS_PROGRAMMES } from '../bpjs.js';
+import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText, nameWhole, undoCopy } from '../statement-view.js';
 
@@ -400,7 +402,12 @@ export function TermsDialog({
   readonly statement: PayStatement;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useTermsForm(userId, statement.terms, onDone);
+  const form = useTermsForm(
+    userId,
+    statement.terms,
+    { on: statement.bpjsOn, terms: statement.bpjsTerms },
+    onDone,
+  );
   const testId = 'pay.desk.terms';
   return (
     <PayDialog
@@ -454,6 +461,146 @@ export function TermsDialog({
             testId={`${testId}.percent`}
           />
           <Hint>{tpay('pay.terms.ownHint')}</Hint>
+        </div>
+      ) : null}
+      {form.bpjs === null ? null : (
+        <div className="flex flex-col gap-5 border-t border-border pt-5">
+          <div className="flex flex-col gap-2">
+            <span className="text-small font-semibold text-text">{tpay('pay.terms.bpjs')}</span>
+            <ChipGrid
+              label={tpay('pay.terms.bpjs')}
+              options={BPJS_PROGRAMMES.map((programme) => ({
+                value: programme,
+                label: tpay(`pay.bpjs.short.${programme}`),
+              }))}
+              isSelected={(programme) => form.bpjs!.programmes.includes(programme)}
+              onToggle={(programme) => form.bpjs!.toggle(programme)}
+              testId={`${testId}.bpjs`}
+              testIdOf={(programme) => `${testId}.bpjs.${programme}`}
+            />
+          </div>
+          {form.bpjs.programmes.length === 0 ? null : (
+            <div className="flex flex-col gap-1">
+              <AmountField
+                label={tpay('pay.terms.bpjsWage')}
+                digits={form.bpjs.wageDigits}
+                onChange={form.bpjs.setWageDigits}
+                testId={`${testId}.bpjsWage`}
+              />
+              <Hint>{tpay('pay.terms.bpjsWageHint')}</Hint>
+            </div>
+          )}
+        </div>
+      )}
+    </PayDialog>
+  );
+}
+
+/** A rate typed with up to two decimals ("0,24"), as a percent. */
+function RateField({
+  label,
+  text,
+  onChange,
+  testId,
+}: {
+  readonly label: string;
+  readonly text: string;
+  readonly onChange: (text: string) => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <TextField
+      label={label}
+      labelHidden
+      inputMode="decimal"
+      selectOnFocus
+      inputClassName="tabular text-right"
+      suffix="%"
+      value={text}
+      onChange={(event) => onChange(event.target.value.replace(/[^\d,.]/g, '').slice(0, 5))}
+      data-testid={testId}
+    />
+  );
+}
+
+/** BPJS for the whole business: on or off, and each programme's shares and cap, one row each. */
+export function BpjsDialog({
+  current,
+  onDone,
+  onClose,
+}: TaskProps & {
+  readonly current: BpjsSettingRow;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useBpjsForm(current, onDone);
+  const testId = 'pay.desk.bpjs';
+  return (
+    <PayDialog
+      title={tpay('pay.bpjs.title')}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={tpay('pay.bpjs.save')}
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      size="lg"
+      testId={testId}
+    >
+      <Switch
+        label={tpay('pay.bpjs.on')}
+        caption={tpay('pay.bpjs.onHint')}
+        checked={form.on}
+        onChange={form.setOn}
+        testId={`${testId}.on`}
+      />
+      {form.on ? (
+        <div className="flex flex-col gap-3 border-t border-border pt-5">
+          <Hint>{tpay('pay.bpjs.ratesHint')}</Hint>
+          <div className="grid grid-cols-[minmax(0,1fr)_96px_96px_168px] gap-3 text-small font-semibold text-text-muted">
+            <span>{tpay('pay.bpjs.programmeHeader')}</span>
+            <span>{tpay('pay.bpjs.worker')}</span>
+            <span>{tpay('pay.bpjs.store')}</span>
+            <span>{tpay('pay.bpjs.cap')}</span>
+          </div>
+          {BPJS_PROGRAMMES.map((programme) => (
+            <div
+              key={programme}
+              className="grid grid-cols-[minmax(0,1fr)_96px_96px_168px] items-center gap-3"
+              data-testid={`${testId}.${programme}`}
+            >
+              <span className="text-body font-semibold text-text">
+                {tpay(`pay.bpjs.programme.${programme}`)}
+              </span>
+              {WORKER_PROGRAMMES.includes(programme) ? (
+                <RateField
+                  label={tpay('pay.bpjs.worker')}
+                  text={form.fields[programme].worker}
+                  onChange={(text) => form.set(programme, 'worker', text)}
+                  testId={`${testId}.${programme}.worker`}
+                />
+              ) : (
+                <span />
+              )}
+              <RateField
+                label={tpay('pay.bpjs.store')}
+                text={form.fields[programme].store}
+                onChange={(text) => form.set(programme, 'store', text)}
+                testId={`${testId}.${programme}.store`}
+              />
+              {CAPPED_PROGRAMMES.includes(programme) ? (
+                <AmountField
+                  label={tpay('pay.bpjs.cap')}
+                  digits={form.fields[programme].cap}
+                  onChange={(digits) => form.set(programme, 'cap', digits)}
+                  labelHidden
+                  testId={`${testId}.${programme}.cap`}
+                />
+              ) : (
+                <span />
+              )}
+            </div>
+          ))}
         </div>
       ) : null}
     </PayDialog>

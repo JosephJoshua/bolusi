@@ -531,8 +531,30 @@ export interface PayAdvances {
   voidReason: string | null;
 }
 
+export interface PayBpjsSettings {
+  enabled: number;
+  id: string | null;
+  ratesJson: string;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface PayBpjsTerms {
+  id: string | null;
+  programmesJson: string;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  wage: number | null;
+}
+
 export interface PayPayouts {
   account: string;
+  bpjs: Generated<number>;
+  bpjsStore: Generated<number>;
   commission: number;
   createdAt: number;
   createdBy: string;
@@ -1319,6 +1341,8 @@ export interface DB {
   operations: Operations;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;
+  payBpjsSettings: PayBpjsSettings;
+  payBpjsTerms: PayBpjsTerms;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
   payStoreRates: PayStoreRates;

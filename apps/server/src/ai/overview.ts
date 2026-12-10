@@ -35,6 +35,11 @@ interface CardDef {
   readonly monthly?: true;
   /** A card left out while its figure is nothing: what stores owe a Gudang, in a business without one. */
   readonly onlyWhenSome?: true;
+  /**
+   * What the card counts for someone who reads nothing of its own measure: what the stores owe the
+   * Gudang, as its Manajer reads it from the Gudang's side.
+   */
+  readonly otherwise?: AiMeasure;
 }
 
 /** Money and work over days draw a line per day; today alone splits by store. */
@@ -79,6 +84,7 @@ const CARDS: readonly CardDef[] = [
     by: () => 'store',
     compares: false,
     onlyWhenSome: true,
+    otherwise: 'inventory.owedToGudang',
   },
   // Each store's month line by line once it is the only one, with the parts still unpriced.
   {
@@ -174,17 +180,19 @@ export async function overviewCards(
         (await readable(measurePermission(card.measure))).length === 1);
     const by = oneStore ? card.oneStoreBy! : card.by(input.period);
     const cardDays = card.monthly === true ? monthDays(input.today) : days;
-    const current = await count({
-      measure: card.measure,
-      by,
-      from: cardDays.from,
-      to: cardDays.to,
-      ...stores,
-    });
-    if (current === null) continue;
-    if (card.onlyWhenSome === true && current.rows.length === 0) continue;
+    const countFor = (measure: AiMeasure) =>
+      count({ measure, by, from: cardDays.from, to: cardDays.to, ...stores });
+    const empty = (result: MeasureRes | null) =>
+      result === null || (card.onlyWhenSome === true && result.rows.length === 0);
+    let measure = card.measure;
+    let current = await countFor(measure);
+    if (empty(current) && card.otherwise !== undefined) {
+      measure = card.otherwise;
+      current = await countFor(measure);
+    }
+    if (current === null || empty(current)) continue;
     const previous = card.compares
-      ? await count({ measure: card.measure, by, ...cardDays.before, ...stores })
+      ? await count({ measure, by, ...cardDays.before, ...stores })
       : null;
     const aside =
       card.aside === undefined

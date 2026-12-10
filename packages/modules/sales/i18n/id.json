@@ -214,10 +214,10 @@
     "notFound": "Pelanggan ini tidak ada di toko ini",
     "nothingYet": "Belum ada servisan atau pembelian",
     "bonOf": "Batas bon {amount}",
-    "bonOwn": "{amount} · khusus",
+    "bonOwn": "{amount} (batas khusus)",
     "bonNone": "Tidak boleh bon",
     "bonField": "Batas khusus untuk {name}",
-    "bonHint": "Kategori {category}: {amount}",
+    "bonHint": "Batas kategori {category}: {amount}",
     "saleMore": "{first} +{count} lainnya",
     "lastVisit": "Terakhir datang {date}",
     "discard": {
@@ -229,7 +229,7 @@
     "edit": "Ubah nama atau nomor",
     "editTitle": "Nama dan nomor HP",
     "editSaved": "Data pelanggan diubah.",
-    "phoneKept": "Nomor HP dapat diganti, tetapi tidak dapat dikosongkan."
+    "phoneKept": "Nomor HP wajib diisi."
   },
   "receipt": {
     "jobName": "Struk {number}",
