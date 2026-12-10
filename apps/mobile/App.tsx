@@ -195,6 +195,7 @@ import {
   type PayRuntime,
 } from '@bolusi/modules/pay/screens';
 import {
+  keepsBooks,
   managesCategories,
   managesPaymentMethods,
   opensKas,
@@ -1082,6 +1083,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
   const canManageAccounts = moneyRuntime !== null && managesPaymentMethods(moneyRuntime);
   const canManageCategories = moneyRuntime !== null && managesCategories(moneyRuntime);
+  const canKeepBooks = moneyRuntime !== null && keepsBooks(moneyRuntime);
   const salesRuntime = useMemo(
     () => (props.repair === undefined ? null : salesRuntimeOf(props.repair)),
     [props.repair],
@@ -1967,6 +1969,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
+                              ...(canKeepBooks
+                                ? [
+                                    {
+                                      icon: 'list' as const,
+                                      title: tm('money.book.title'),
+                                      summary: tm('money.book.summary'),
+                                      onOpen: () => setRoute('moneyBooks'),
+                                      testID: 'settings-money-books',
+                                    },
+                                  ]
+                                : []),
                             ],
                           },
                           {
@@ -2052,13 +2065,15 @@ export default function App(props: AppProps): React.JSX.Element {
                   }
                   if (
                     (shellZone.route === 'paymentMethods' ||
-                      shellZone.route === 'moneyCategories') &&
+                      shellZone.route === 'moneyCategories' ||
+                      shellZone.route === 'moneyBooks') &&
                     moneyRuntime !== null
                   ) {
                     return (
                       <PaymentMethodsRoute
                         page={shellZone.route}
                         runtime={moneyRuntime}
+                        now={props.clock ?? systemClock.now}
                         syncChip={routeSyncChip}
                         onClose={backToSettings}
                         onRegisterSurfaceNav={registerSurfaceNav}
@@ -2788,6 +2803,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'printPaper',
   'paymentMethods',
   'moneyCategories',
+  'moneyBooks',
   'priceCategories',
   'searchWords',
   'deviceSetup',

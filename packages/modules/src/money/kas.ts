@@ -1030,6 +1030,11 @@ export function recordsCosts(reader: { hasPermission(permissionId: string): bool
   return opensKas(reader) && reader.hasPermission(MONEY_PERMISSION.moveCash);
 }
 
+/** Who keeps the owners' book ("Peralatan dan pinjaman", book-forms.tsx): the owners. */
+export function keepsBooks(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return reader.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+}
+
 /** Who keeps the payment methods: the list reads them as the payment step does, so `receive` too. */
 export function managesPaymentMethods(reader: {
   hasPermission(permissionId: string): boolean;

@@ -1,10 +1,11 @@
 /**
- * Kas settings opened from Settings: the store's payment methods (`paymentMethods` route) and the
- * business's categories (`moneyCategories`). Like `PartsRoute` it binds the runtime provider and
+ * Kas settings opened from Settings: the store's payment methods (`paymentMethods` route), the
+ * business's categories (`moneyCategories`) and the owners' equipment and loans (`moneyBooks`). Like `PartsRoute` it binds the runtime provider and
  * publishes the surface's back/leave to the shell, so hardware back closes an open form first and a
  * half-filled one asks before it is dropped.
  */
 import {
+  BooksSurface,
   MoneyCategoriesSurface,
   MoneyRuntimeProvider,
   PaymentMethodsSurface,
@@ -16,8 +17,10 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
 
 export interface PaymentMethodsRouteProps {
-  readonly page: 'paymentMethods' | 'moneyCategories';
+  readonly page: 'paymentMethods' | 'moneyCategories' | 'moneyBooks';
   readonly runtime: MoneyRuntime;
+  /** The time worn-down equipment is read at (Peralatan dan pinjaman). */
+  readonly now?: (() => number) | undefined;
   readonly syncChip: ReactNode;
   readonly onClose: () => void;
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
@@ -26,6 +29,7 @@ export interface PaymentMethodsRouteProps {
 export function PaymentMethodsRoute({
   page,
   runtime,
+  now = Date.now,
   syncChip,
   onClose,
   onRegisterSurfaceNav,
@@ -35,15 +39,21 @@ export function PaymentMethodsRoute({
     onRegisterSurfaceNav,
   );
 
-  const Surface = page === 'paymentMethods' ? PaymentMethodsSurface : MoneyCategoriesSurface;
+  const surface = {
+    chrome: { syncChip, avatar: null },
+    onClose,
+    onRegisterStepBack: registerStepBack,
+    onRegisterDiscardGuard: registerDiscardGuard,
+  };
   return (
     <MoneyRuntimeProvider runtime={runtime}>
-      <Surface
-        chrome={{ syncChip, avatar: null }}
-        onClose={onClose}
-        onRegisterStepBack={registerStepBack}
-        onRegisterDiscardGuard={registerDiscardGuard}
-      />
+      {page === 'paymentMethods' ? (
+        <PaymentMethodsSurface {...surface} />
+      ) : page === 'moneyCategories' ? (
+        <MoneyCategoriesSurface {...surface} />
+      ) : (
+        <BooksSurface {...surface} now={now} />
+      )}
     </MoneyRuntimeProvider>
   );
 }

@@ -24,4 +24,5 @@ export { KasPositions, KasPositionsBody } from './KasPositions.js';
 export { PaymentChecksStep, type PaymentChecksStepProps } from './PaymentChecks.js';
 export { PaymentMethodForm, PaymentMethodList, PaymentMethodsSurface } from './PaymentMethods.js';
 export { MoneyCategoriesSurface } from './MoneyCategories.js';
+export { BooksSurface, type BooksSurfaceProps } from './Books.js';
 export type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';

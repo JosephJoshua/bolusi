@@ -596,6 +596,105 @@
       "loanReceived": "Loan received",
       "loanPaid": "Loan payment",
       "openingBalance": "Starting bank balance"
+    },
+    "title": "Equipment and loans",
+    "summary": "For the balance sheet: equipment, loans and starting bank balances",
+    "equipment": "Equipment",
+    "loans": "Loans",
+    "banks": "Bank accounts",
+    "add": {
+      "equipment": "Add equipment",
+      "loans": "Add loan",
+      "banks": "Record starting balance"
+    },
+    "empty": {
+      "equipment": "No equipment yet.",
+      "loans": "No loans yet.",
+      "banks": "No starting bank balances yet."
+    },
+    "source": {
+      "owner": "Owner’s own money",
+      "opening": "Owned before Bolusi",
+      "into": "Paid into",
+      "from": "Paid from"
+    },
+    "valueNow": "Value now",
+    "paidOff": "Paid off",
+    "owed": "Left to pay",
+    "startedWith": "Starting balance",
+    "equipmentFacts": "Bought {date} · {amount} · {months} months",
+    "loanFacts": "Borrowed {date} · {amount}",
+    "paymentSplit": "Principal {amount} · Interest {interest}",
+    "form": {
+      "equipment": "Add equipment",
+      "loan": "Add loan",
+      "payment": "Pay {name}",
+      "bank": "Starting bank balance"
+    },
+    "problem": {
+      "name": "Enter a name.",
+      "payment": "Enter the principal or the interest.",
+      "aboveOwed": "The principal can be at most {owed}.",
+      "amount": "Enter an amount.",
+      "months": "Enter 1 to {max} months.",
+      "source": "Choose where it came from.",
+      "reason": "Enter a reason."
+    },
+    "amount": {
+      "equipmentNow": "Value now (estimate)",
+      "equipment": "Price paid",
+      "loanOwed": "Left to pay now",
+      "loan": "Loan amount",
+      "principal": "Principal",
+      "interest": "Interest",
+      "bank": "Balance in the account"
+    },
+    "name": {
+      "equipment": "Equipment name",
+      "loan": "Loan name",
+      "equipmentExample": "For example: Soldering station",
+      "loanExample": "For example: KUR BRI"
+    },
+    "months": {
+      "left": "Months of use left",
+      "life": "Months of use"
+    },
+    "voided": "Entry cancelled.",
+    "pay": "Pay the loan",
+    "voidReason": "Reason",
+    "voidExplain": "It disappears from the balance sheet and the reports, and cannot be brought back.",
+    "payments": "Payments",
+    "noPayments": "No payments yet.",
+    "fact": {
+      "cost": "Price paid",
+      "months": "Months of use",
+      "monthsValue": "{months} months",
+      "worn": "Depreciated so far",
+      "loan": "Loan amount",
+      "date": "Date"
+    },
+    "noBank": "No bank account yet. Add one in Payment methods.",
+    "asOf": "As of {date}",
+    "wear": "Loses {amount} of value a month",
+    "paymentTotal": "Paid {total} · {owed} left",
+    "owedNow": "Still owed {owed}",
+    "save": {
+      "equipment": "Save equipment",
+      "loan": "Save loan",
+      "payment": "Record payment",
+      "bank": "Save starting balance"
+    },
+    "saved": {
+      "equipment": "Equipment saved.",
+      "loan": "Loan saved.",
+      "payment": "Payment recorded.",
+      "bank": "Starting balance saved."
+    },
+    "voidKind": {
+      "equipment": "Cancel equipment",
+      "loan": "Cancel loan",
+      "payment": "Cancel payment",
+      "bank": "Cancel starting balance"
     }
   }
 }
