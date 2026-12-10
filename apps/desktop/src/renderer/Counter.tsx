@@ -347,16 +347,6 @@ function CounterPages({
       : showsAttention
         ? { kind: 'attention' }
         : firstPlace;
-  const [chosen, setPage] = useState<Page>(() =>
-    setupPending ? { kind: 'setup' } : ownDraft && showsRepair ? { kind: 'intake' } : home,
-  );
-  // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
-  const page: Page =
-    visiting && chosen.kind !== 'attention' && chosen.kind !== 'kas'
-      ? home
-      : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
-        ? chosen
-        : firstPlace;
   // The intake belongs to the PC; it names who started it the first time it is kept.
   const { userId: personId, name: personName } = person;
   const keepDraft = useCallback(
@@ -428,6 +418,24 @@ function CounterPages({
   // Jual, for whoever may sell, wherever the store keeps a counter.
   const showsSale =
     places.counter && !visiting && sales !== null && inventory !== undefined && opensSale(sales);
+  // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
+  const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
+  const [chosen, setPage] = useState<Page>(() =>
+    setupPending
+      ? { kind: 'setup' }
+      : ownDraft && showsRepair
+        ? { kind: 'intake' }
+        : cartOpen
+          ? { kind: 'sell' }
+          : home,
+  );
+  // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
+  const page: Page =
+    visiting && chosen.kind !== 'attention' && chosen.kind !== 'kas'
+      ? home
+      : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
+        ? chosen
+        : firstPlace;
   // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
   const showsPay = pay !== null && opensPay(pay) && !visiting;

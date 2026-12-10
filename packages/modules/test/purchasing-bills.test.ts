@@ -15,9 +15,13 @@ import {
   type BillDetailRow,
   type BillRow,
 } from '../src/purchasing/bills/queries.js';
-import { billCheckKey, billDraftOf } from '../src/purchasing/bills/bill-form.js';
+import {
+  billCheckKey,
+  billDraftFromOrder,
+  billDraftOf,
+} from '../src/purchasing/bills/bill-form.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
-import type { ReceiptCostRow } from '../src/purchasing/queries.js';
+import type { OrderDetailRow, ReceiptCostRow } from '../src/purchasing/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -750,4 +754,39 @@ describe('the bill prices what arrived', () => {
       ]);
     },
   );
+});
+
+describe('a bill opened on an order', () => {
+  const order = {
+    id: 'o-1',
+    orderNumber: 'PO-1',
+    supplierId: 's-1',
+    lines: [
+      { itemId: 'lcd', name: 'LCD', qty: 3, received: 3 },
+      { itemId: 'battery', name: 'Baterai', qty: 2, received: 2 },
+      { itemId: 'camera', name: 'Kamera', qty: 1, received: 1 },
+      { itemId: 'button', name: 'Tombol', qty: 4, received: 0 },
+    ],
+  } as unknown as OrderDetailRow;
+
+  test('starts each part at the one price typed when it arrived', () => {
+    const draft = billDraftFromOrder(order, [
+      { itemId: 'lcd', unitCost: 850_000 },
+      { itemId: 'lcd', unitCost: 850_000 },
+      // Two deliveries at different prices: the bill's own price is not guessed.
+      { itemId: 'battery', unitCost: 50_000 },
+      { itemId: 'battery', unitCost: 55_000 },
+      { itemId: 'camera', unitCost: null },
+    ]);
+    expect(draft.lines.map((line) => [line.itemId, line.qty, line.price])).toEqual([
+      ['lcd', 3, '850.000'],
+      ['battery', 2, ''],
+      ['camera', 1, ''],
+      ['button', 4, ''],
+    ]);
+  });
+
+  test('without costs every price starts empty', () => {
+    expect(billDraftFromOrder(order).lines.every((line) => line.price === '')).toBe(true);
+  });
 });
