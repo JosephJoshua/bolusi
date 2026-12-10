@@ -54,12 +54,14 @@ export interface SaleCancel {
 }
 
 export function saleCancelStatus(
-  sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled' | 'returnedAmount'>,
+  sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled' | 'returnedAmount' | 'lines'>,
   own: { readonly holds: boolean; readonly limit: number | null; readonly sells: boolean },
   request: Pick<ApprovalRow, 'status'> | null,
 ): SaleCancelStatus {
   if (sale.cancelled !== null) return 'cancelled';
   if (!sale.settled) return 'unavailable';
+  // Every piece already came back by returns: nothing is left to cancel.
+  if (sale.lines.every((line) => line.returned >= line.qty)) return 'unavailable';
   // What its returns already took off is not taken again.
   if (own.holds && !asksApproval(own.holds, own.limit, sale.total - sale.returnedAmount)) {
     return 'own';
@@ -114,7 +116,9 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
-      saleId === '' ? [] : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
+      saleId === ''
+        ? []
+        : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
     `saleCancelAsks:${saleId}`,
   );
   const request =
@@ -191,4 +195,3 @@ function useReason(): [string, (reason: string) => void] {
   const [reason, setReason] = useState('');
   return [reason, (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON))];
 }
-
