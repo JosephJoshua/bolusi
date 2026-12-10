@@ -347,6 +347,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
     useKind: 'transfer_settlement',
     useId: over.id,
     useLabel: over.number,
+    transferId: over.id,
     at: now - 30 * hour,
   });
   over.arrivals.push({
@@ -584,6 +585,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useKind: 'transfer_arrival',
           useId: arrival.id,
           useLabel: t.number,
+          transferId: t.id,
         });
       }
       return { arrivalId: arrival.id };
@@ -609,6 +611,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useKind: 'transfer_arrival',
           useId: arrival.id,
           useLabel: t.number,
+          transferId: t.id,
         });
       }
       return { arrivalId: arrival.id };
@@ -636,7 +639,12 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const settlement = { id: newId('st'), at: Date.now(), by: who, reason, lines: settled };
       t.settlements.push(settlement);
       for (const line of settled) {
-        const extra = { useKind: 'transfer_settlement' as const, useId: t.id, useLabel: t.number };
+        const extra = {
+          useKind: 'transfer_settlement' as const,
+          useId: t.id,
+          useLabel: t.number,
+          transferId: t.id,
+        };
         if (line.outcome === 'back') record(line.itemId, 'received', line.qty, extra);
         if (line.outcome === 'arrived') record(line.itemId, 'sent', -line.qty, extra);
       }
