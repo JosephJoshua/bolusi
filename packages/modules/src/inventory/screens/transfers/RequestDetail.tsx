@@ -8,7 +8,6 @@ import { t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
-  BottomActions,
   Button,
   Card,
   Chip,
@@ -96,9 +95,7 @@ export function RequestDetail({
   return (
     <AppShell
       scrollable
-      title={
-        request === undefined ? ti('inventory.request.section') : requestTitle(request, stores)
-      }
+      title={ti('inventory.request.detail.title')}
       titleVariant="detail"
       onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
@@ -122,24 +119,11 @@ export function RequestDetail({
       }
       bottomAction={
         request === undefined || !moves.send ? undefined : (
-          <BottomActions
-            primary={
-              <Button
-                label={ti('inventory.request.action.send')}
-                onPress={() => onSend(request)}
-                disabled={runner.busy}
-                testID={`${testID}.send`}
-              />
-            }
-            more={
-              <Button
-                label={ti('inventory.request.action.decline')}
-                variant="secondary"
-                onPress={() => onDecline(request)}
-                disabled={runner.busy}
-                testID={`${testID}.decline`}
-              />
-            }
+          <Button
+            label={ti('inventory.request.action.send')}
+            onPress={() => onSend(request)}
+            disabled={runner.busy}
+            testID={`${testID}.send`}
           />
         )
       }
@@ -181,9 +165,11 @@ export function RequestDetail({
     return (
       <View testID={`${testID}.content`}>
         <Card testID={`${testID}.summary`}>
+          {/* The other store leads; where it stands and how much follow. */}
+          <Text style={styles.lead}>{requestTitle(row, stores)}</Text>
           <View style={styles.summaryTop}>
-            <Text style={styles.size}>{requestSize(row)}</Text>
             <Chip label={chip.label} icon={chip.icon} tone={chip.tone} testID={`${testID}.state`} />
+            <Text style={styles.size}>{requestSize(row)}</Text>
           </View>
           {requestLines(row).map((line) => (
             <Text key={line} style={styles.meta}>
@@ -218,16 +204,33 @@ export function RequestDetail({
                   style={styles.line}
                   testID={`${testID}.line.${line.itemId}`}
                 >
-                  <Text style={styles.lineName}>{line.name}</Text>
-                  <Text style={[styles.qty, shown.short && moves.send ? styles.short : null]}>
-                    {shown.text}
-                  </Text>
+                  <View style={styles.lineTop}>
+                    <Text style={styles.lineName}>{line.name}</Text>
+                    <Text style={styles.lineQty}>{shown.qty}</Text>
+                  </View>
+                  {shown.meta === null ? null : (
+                    <Text style={[styles.qty, shown.short && moves.send ? styles.short : null]}>
+                      {shown.meta}
+                    </Text>
+                  )}
                 </View>
               );
             })}
           </Rows>
         </Section>
 
+        {moves.decline ? (
+          // Turning it down is the rarer answer: apart at the end, never beside Kirim.
+          <View style={styles.withdraw}>
+            <TextButton
+              label={ti('inventory.request.decline.confirm')}
+              tone="danger"
+              onPress={() => onDecline(row)}
+              disabled={runner.busy}
+              testID={`${testID}.decline`}
+            />
+          </View>
+        ) : null}
         {moves.withdraw ? (
           <View style={styles.withdraw}>
             <TextButton
@@ -245,13 +248,22 @@ export function RequestDetail({
 }
 
 const styles = StyleSheet.create({
-  summaryTop: { alignItems: 'flex-start', gap: space.sm },
-  size: { ...type.heading, color: color.text, ...numeric },
+  lead: { ...type.bodyBold, color: color.text },
+  summaryTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.sm,
+  },
+  size: { ...type.bodySm, color: color.textMuted, ...numeric },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
   link: { marginTop: space.sm, alignItems: 'flex-start' },
   line: { gap: space.xs, paddingVertical: space.sm },
-  lineName: { ...type.body, color: color.text },
+  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  lineName: { ...type.body, color: color.text, flex: 1 },
+  lineQty: { ...type.body, fontWeight: '600', color: color.text, ...numeric },
   qty: { ...type.bodySm, color: color.textMuted, ...numeric },
   short: { color: color.warning },
   withdraw: { marginTop: space['2xl'], alignItems: 'center' },

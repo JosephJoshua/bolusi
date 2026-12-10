@@ -7,8 +7,8 @@ import { SYSTEM_ACCOUNT } from './constants.js';
 /**
  * The lines of a store's profit, in the order they are read: what came in (servisan charged, goods
  * sold at the counter, other money in, and what a Gudang earns on parts it sends at harga kirim),
- * then what it cost (parts used, goods sold, store costs, pay, stock written off or found, and cash
- * short or over at a count).
+ * then what it cost (parts used, goods sold, store costs, pay, stock written off or found, cash
+ * short or over at a count, equipment worn down over its months of use, and interest on loans).
  */
 export const PROFIT_LINES = [
   'revenue',
@@ -21,6 +21,8 @@ export const PROFIT_LINES = [
   'salaries',
   'stock',
   'cash',
+  'depreciation',
+  'interest',
 ] as const;
 export type ProfitLine = (typeof PROFIT_LINES)[number];
 
@@ -54,6 +56,11 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.payable]: null,
   [SYSTEM_ACCOUNT.gudangPayable]: null,
   [SYSTEM_ACCOUNT.purchaseReturns]: null,
+  // Equipment wears down by its months of use, read on its own (books.ts): never from the ledger.
+  [SYSTEM_ACCOUNT.equipment]: null,
+  [SYSTEM_ACCOUNT.loanPayable]: null,
+  [SYSTEM_ACCOUNT.interest]: 'interest',
+  [SYSTEM_ACCOUNT.openingBalance]: null,
 } as const satisfies Record<SystemAccount, ProfitLine | null>;
 
 /** The ledger accounts that are profit, each with its line. */

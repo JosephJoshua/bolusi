@@ -191,7 +191,7 @@ export function ApprovalStep({
               setConfirmWithdraw(false);
               act('withdrawRequest', 'approvals.done.withdrawn');
             }}
-            cancelLabel={t('core.action.cancel')}
+            cancelLabel={t('core.action.back')}
             onCancel={() => setConfirmWithdraw(false)}
             testID={`${testID}.withdrawConfirm`}
           />

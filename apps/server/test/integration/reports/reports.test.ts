@@ -1,6 +1,6 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
-import { REPORT_DRILLS, type ReportRes } from '@bolusi/schemas';
+import { REPORT_DRILLS, REPORTS, type ReportId, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -52,6 +52,7 @@ async function setup() {
     debit: number,
     credit = 0,
     documentId: string | null = null,
+    entryId?: string,
   ) =>
     h.idb.db
       .insertInto('moneyLines')
@@ -59,7 +60,7 @@ async function setup() {
         id: uuidv7(at + (n += 1)),
         tenantId: p.tenantId,
         storeId,
-        entryId: uuidv7(at + n),
+        entryId: entryId ?? uuidv7(at + n),
         account,
         at: String(at),
         debit: String(debit),
@@ -622,6 +623,64 @@ test('Penjualan names each part sold with its cost at the moving average; a Mana
   ]);
 });
 
+test('Penjualan takes a sale’s discount off its parts by their value, as Laba rugi does', async () => {
+  const { p, storeA, report } = await setup();
+  const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
+  const cable = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Kabel data');
+  const saleId = uuidv7(NOV15);
+  // 4 glasses at 25.000 and a cable at 50.000, with 20.000 off the sale: 130.000 taken.
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-0001',
+      customerId: null,
+      categoryId: uuidv7(NOV15 + 1),
+      total: '130000',
+      discount: '20000',
+      pieces: 5,
+      soldBy: p.ownerUserId,
+      soldAt: String(NOV15),
+    })
+    .execute();
+  for (const [position, itemId, qty, price] of [
+    [0, glass, 4, 25_000],
+    [1, cable, 1, 50_000],
+  ] as const) {
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        position,
+        itemId,
+        name: '',
+        qty,
+        unitPrice: String(price),
+      })
+      .execute();
+  }
+  const sales = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [items] = sales.body.tables;
+  const income = items!.columns.findIndex((column) => column.id === 'income') - 1;
+  // Two thirds of the discount on the glasses, one third on the cable, whole rupiah that add up.
+  expect(Object.fromEntries(items!.rows.map((row) => [row.key, row.values[income]]))).toStrictEqual(
+    {
+      [glass]: 86_667,
+      [cable]: 43_333,
+    },
+  );
+  expect(items!.total!.values[income]).toBe(130_000);
+});
+
 test("Servisan counts each technician's work, income and parts at cost, and each repair type", async () => {
   const { p, storeA, manager, line, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
@@ -960,7 +1019,14 @@ test('a figure opens the records it counts, newest first, as the person may read
     ['LCD Oppo A3s', [NOV15, 2]],
   ]);
 
-  // Every figure that opens reads, for the total and for a row.
+  // Every figure that opens reads, for the total and for a row, and its records add up to it: what
+  // the owner taps to check never says another number.
+  const shown = new Map<string, { report: ReportId; body: ReportRes }>();
+  for (const id of REPORTS) {
+    const read = await report(p.ownerUserId, { ...nov, report: id });
+    for (const table of read.body.tables) shown.set(table.id, { report: id, body: read.body });
+  }
+  let checked = 0;
   for (const [table, columns] of Object.entries(REPORT_DRILLS)) {
     for (const column of columns) {
       const named = {
@@ -971,12 +1037,33 @@ test('a figure opens the records it counts, newest first, as the person may read
         owed: 'age.upTo30',
         profit: 'parts',
       };
+      const where = shown.get(table);
       for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
-        const listed = await report(p.ownerUserId, { ...nov, open: { table, column, row } });
+        const listed = await report(p.ownerUserId, {
+          ...nov,
+          report: where?.report ?? 'stores',
+          open: { table, column, row },
+        });
         expect(listed.status, `${table}.${column} ${row}`).toBe(200);
+        const shownTable = where?.body.tables.find((one) => one.id === table);
+        if (shownTable === undefined || listed.body.cut) continue;
+        const index = shownTable.columns.findIndex((one) => one.id === column) - 1;
+        const figureRow =
+          row === '' ? shownTable.total : shownTable.rows.find((one) => one.key === row);
+        const figure = figureRow?.values[index];
+        if (figure === undefined || figure === null) continue;
+        const records = listed.body.tables[0]!;
+        const at = records.columns.findIndex((one) => one.id === column) - 1;
+        const sum =
+          at < 0
+            ? records.rows.length
+            : records.rows.reduce((total, one) => total + (one.values[at] ?? 0), 0);
+        expect(sum, `${table}.${column} ${row || 'total'}`).toBe(figure);
+        checked += 1;
       }
     }
   }
+  expect(checked).toBeGreaterThan(10);
 
   // A row that is no record's id is refused, as is a figure with no records (a margin), and a
   // store not the person's.
@@ -1113,9 +1200,153 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   ]);
   expect(accounts!.total!.values).toStrictEqual([1_600_000, 1_600_000]);
 
+  // The reports agree where they meet: Arus kas ends with the money Neraca holds, and Perbandingan
+  // toko's profit is Laba rugi's laba bersih.
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const flows = (await report(p.ownerUserId, { report: 'cashflow', ...november })).body.tables[0];
+  expect(flows!.total!.values[0]).toBe(250_000);
+  const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
+  const stores = (await report(p.ownerUserId, { report: 'stores', ...november })).body.tables[0]!;
+  const profitAt = stores.columns.findIndex((column) => column.id === 'profit') - 1;
+  expect(stores.rows[0]!.values[profitAt]).toBe(profit!.total!.values[0]);
+  expect(stores.total?.values[profitAt] ?? stores.rows[0]!.values[profitAt]).toBe(
+    profit!.total!.values[0],
+  );
+
   // Worth needs the buy prices: a Manajer reads no Neraca.
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables).toStrictEqual([]);
+});
+
+test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  let n = 0;
+  /** One guided entry in the owners' book, with its lines as the money module posts them. */
+  const book = async (
+    at: number,
+    kind: string,
+    fields: { account: string; amount: number; name?: string; lifeMonths?: number },
+    lines: readonly (readonly [string, number, number])[],
+    loanId: string | null = null,
+  ) => {
+    const id = uuidv7(at + 700 + (n += 1));
+    await h.idb.db
+      .insertInto('moneyOwnerEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind,
+        account: fields.account,
+        amount: String(fields.amount),
+        name: fields.name ?? null,
+        lifeMonths: fields.lifeMonths ?? null,
+        loanId,
+        createdBy: p.ownerUserId,
+        createdAt: String(at),
+      })
+      .execute();
+    for (const [account, debit, credit] of lines) {
+      await h.idb.db
+        .insertInto('moneyOwnerLines')
+        .values({
+          id: uuidv7(at + 900 + (n += 1)),
+          tenantId: p.tenantId,
+          storeId: storeA,
+          entryId: id,
+          account,
+          at: String(at),
+          debit: String(debit),
+          credit: String(credit),
+          documentId: account === 'loan_payable' ? (loanId ?? id) : null,
+          documentKind: account === 'loan_payable' ? 'loan' : null,
+        })
+        .execute();
+    }
+    return id;
+  };
+  const bank = 'account:b';
+  await book(OCT15 - DAY, 'opening_balance', { account: bank, amount: 10_000_000 }, [
+    [bank, 10_000_000, 0],
+    ['opening_balance', 0, 10_000_000],
+  ]);
+  const solder = { account: bank, amount: 3_600_000, name: 'Mesin solder', lifeMonths: 36 };
+  await book(OCT15, 'equipment_bought', solder, [
+    ['equipment', 3_600_000, 0],
+    [bank, 0, 3_600_000],
+  ]);
+  const loan = await book(
+    OCT15,
+    'loan_received',
+    { account: 'opening_balance', amount: 6_000_000, name: 'KUR BRI' },
+    [
+      ['opening_balance', 6_000_000, 0],
+      ['loan_payable', 0, 6_000_000],
+    ],
+  );
+  await book(
+    NOV15,
+    'loan_paid',
+    { account: bank, amount: 500_000 },
+    [
+      ['loan_payable', 500_000, 0],
+      ['interest', 50_000, 0],
+      [bank, 0, 550_000],
+    ],
+    loan,
+  );
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
+  /** 30 days of 36 average months, from a cost of 3.600.000. */
+  const month = 98_565;
+  const near = (value: number | null | undefined, expected: number) =>
+    expect(Math.abs((value ?? 0) - expected)).toBeLessThanOrEqual(1);
+
+  const profit = await report(p.ownerUserId, { report: 'profit', ...november });
+  const [lines] = profit.body.tables;
+  const lineOf = (term: string) => lines!.rows.find((row) => row.term === term)?.values[0];
+  near(lineOf('line.depreciation'), -month);
+  expect(lineOf('line.interest')).toBe(-50_000);
+  // Each figure opens what it counts: the equipment by name, the interest by its loan.
+  const drill = async (row: string) =>
+    (
+      await report(p.ownerUserId, {
+        report: 'profit',
+        ...november,
+        open: { table: 'profit', column: 'amount', row },
+      })
+    ).body.tables[0]!.rows.map((one) => one.label);
+  expect(await drill('depreciation')).toStrictEqual(['Mesin solder']);
+  expect(await drill('interest')).toStrictEqual(['KUR BRI']);
+
+  const balance = await report(p.ownerUserId, { report: 'balance', ...november });
+  const [assets, debts] = balance.body.tables;
+  const termOf = (table: typeof assets, term: string) =>
+    table!.rows.find((row) => row.term === term)?.values[0];
+  expect(termOf(assets, 'asset.money')).toBe(10_000_000 - 3_600_000 - 550_000);
+  // Bought 15 Oct: worn down until the end of November, about a month and a half.
+  const worn = Math.round(
+    (3_600_000 * (Date.UTC(2026, 10, 30, 15) - OCT15)) / (36 * 2_629_746_000),
+  );
+  near(termOf(assets, 'asset.equipment'), 3_600_000 - worn);
+  expect(termOf(debts, 'debt.loans')).toBe(5_500_000);
+
+  const cash = await report(p.ownerUserId, { report: 'cashflow', ...november });
+  const [flows] = cash.body.tables;
+  expect(flows!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['flow.opening', 6_400_000, 0],
+    ['flow.equipment', 0, -3_600_000],
+    ['flow.loans', -550_000, 0],
+    ['flow.started', 0, 10_000_000],
+  ]);
+
+  const trial = await report(p.ownerUserId, { report: 'accountant', ...november });
+  const [accounts] = trial.body.tables;
+  const [debit, credit] = accounts!.total!.values;
+  expect(debit).toBe(credit);
+  expect(accounts!.rows.map((row) => row.term ?? row.label)).toEqual(
+    expect.arrayContaining(['acct.equipment', 'acct.loans', 'line.depreciation', 'line.interest']),
+  );
 });
 
 test('Arus kas starts from the money there was, puts each record to its flow, and ends with what was left', async () => {
@@ -1177,4 +1408,180 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
     ['flow.suppliers', -70_000, 0],
   ]);
   expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [300_000] });
+});
+
+test('Tutup bulan keeps a month as it was closed, and the first open month shows what changed since', async () => {
+  // The business started in October.
+  h.clock.set(Date.UTC(2026, 9, 1, 1));
+  const { p, storeA, manager, line, report } = await setup();
+  const sold = async (at: number, amount: number) => {
+    const entryId = uuidv7(at + 7);
+    await line(storeA, 'cash', at, amount, 0, null, entryId);
+    await line(storeA, 'service_revenue', at, 0, amount, null, entryId);
+  };
+  await sold(OCT15, 300_000);
+  await sold(NOV15, 500_000);
+  const october = { from: '2026-10-01', to: '2026-10-31', storeId: storeA } as const;
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  /** Asked from the shared store device, proven with the approval PIN (a decision session). */
+  const month = async (body: Record<string, unknown>, decides = true) => {
+    const res = await h.app.request('http://srv.test/v1/ai/reports/month', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, p.ownerUserId, { decides })),
+      },
+      body: JSON.stringify(body),
+    });
+    return res.status;
+  };
+  const netProfit = async (body: Record<string, unknown>) =>
+    (await report(p.ownerUserId, { report: 'profit', ...body })).body.tables[0]!.total!.values[0];
+
+  // 3 December: October may close, November not before the 5th.
+  h.clock.set(Date.UTC(2026, 11, 3, 1));
+  expect((await report(p.ownerUserId, { report: 'profit', ...october })).body.month).toEqual({
+    month: '2026-10',
+    can: 'close',
+  });
+  expect((await report(p.ownerUserId, { report: 'profit', ...november })).body.month).toEqual({
+    month: '2026-11',
+    cannot: 'tooEarly',
+  });
+  // Only someone who keeps every store's books closes a month.
+  expect((await report(manager, { report: 'profit', ...october })).body.month).toEqual({
+    month: '2026-10',
+    cannot: 'notOwner',
+  });
+  // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
+  expect(await month({ month: '2026-10', action: 'close' }, false)).toBe(403);
+  expect(await month({ month: '2026-10', action: 'close' })).toBe(200);
+  // The reports a close does not keep say nothing of it.
+  expect(
+    (await report(p.ownerUserId, { report: 'stores', ...october })).body.month,
+  ).toBeUndefined();
+  const closed = (await report(p.ownerUserId, { report: 'profit', ...october })).body.month;
+  expect(closed).toMatchObject({ month: '2026-10', closed: { by: 'O' }, can: 'reopen' });
+
+  // A servisan paid in October reaches the server late: October stays as it was closed, and
+  // November, the first open month, carries it as Koreksi bulan lalu.
+  await sold(OCT15 + HOUR, 50_000);
+  expect(await netProfit(october)).toBe(300_000);
+  const nov = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0]!;
+  expect(nov.rows.find((row) => row.term === 'line.correction')!.values).toEqual([50_000]);
+  expect(nov.total!.values[0]).toBe(550_000);
+  // Arus kas starts November with the money October closed with, then the correction.
+  const flows = (await report(p.ownerUserId, { report: 'cashflow', ...november })).body.tables[0]!;
+  expect(flows.rows.slice(0, 2).map((row) => [row.term, row.values[0]])).toEqual([
+    ['flow.opening', 300_000],
+    ['flow.correction', 50_000],
+  ]);
+  expect(flows.total!.values[0]).toBe(850_000);
+  // Every store together is kept too.
+  expect(await netProfit({ from: '2026-10-01', to: '2026-10-31' })).toBe(300_000);
+
+  // 10 December: November closes with its correction; October can no longer open, November can.
+  h.clock.set(Date.UTC(2026, 11, 10, 1));
+  expect(await month({ month: '2026-11', action: 'close' })).toBe(200);
+  expect(await netProfit(november)).toBe(550_000);
+  // December has nothing new to correct: no Koreksi bulan lalu row.
+  const december = await report(p.ownerUserId, {
+    report: 'profit',
+    from: '2026-12-01',
+    to: '2026-12-10',
+    storeId: storeA,
+  });
+  expect(december.body.tables[0]!.rows.map((row) => row.term)).not.toContain('line.correction');
+  expect(await month({ month: '2026-10', action: 'reopen', reason: 'Salah' })).toBe(422);
+  expect(await month({ month: '2026-11', action: 'reopen' })).toBe(422);
+  expect(
+    await month({
+      month: '2026-11',
+      action: 'reopen',
+      reason: 'Nota telat',
+    }),
+  ).toBe(200);
+  expect((await report(p.ownerUserId, { report: 'profit', ...november })).body.month).toEqual({
+    month: '2026-11',
+    can: 'close',
+  });
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select(['action', 'after'])
+    .where('entityType', '=', 'report_month')
+    .orderBy('at')
+    .execute();
+  expect(audit.map((row) => row.action)).toEqual([
+    'month.closed',
+    'month.closed',
+    'month.reopened',
+  ]);
+});
+
+test('Pajak counts each month’s omzet and its PPh final once tax is on, for the whole business', async () => {
+  h.clock.set(Date.UTC(2026, 2, 3, 1));
+  const { p, storeA, storeB, manager, line, report } = await setup();
+  const sold = async (storeId: string, at: number, amount: number) => {
+    const entryId = uuidv7(at + 11);
+    await line(storeId, 'cash', at, amount, 0, null, entryId);
+    await line(storeId, 'service_revenue', at, 0, amount, null, entryId);
+  };
+  await sold(storeA, Date.UTC(2026, 0, 15, 2), 300_000_000);
+  await sold(storeB, Date.UTC(2026, 1, 10, 2), 250_000_000);
+  await sold(storeA, Date.UTC(2026, 1, 20, 2), 50_000_000);
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const set = async (userId: string, settings: unknown) =>
+    (
+      await h.app.request('http://srv.test/v1/ai/reports/tax', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${device.token}`,
+          ...(await asPerson(h, device.token, userId)),
+        },
+        body: JSON.stringify({ settings }),
+      })
+    ).status;
+  const year = { report: 'tax', from: '2026-01-01', to: '2026-02-28' } as const;
+
+  // Off by default: nothing counted, and the owner may turn it on.
+  const off = await report(p.ownerUserId, year);
+  expect(off.body.tables).toEqual([]);
+  expect(off.body.tax).toEqual({ settings: null, canChange: true });
+  // A Manajer does not keep every store's books.
+  expect(await set(manager, { form: 'person', pkp: false })).toBe(403);
+  expect((await report(manager, year)).body.tax?.canChange).toBe(false);
+
+  // An individual: the year's first Rp 500 juta is free, counted from January, every store together.
+  expect(await set(p.ownerUserId, { form: 'person', pkp: false })).toBe(200);
+  const person = await report(p.ownerUserId, { ...year, storeId: storeA });
+  const [table] = person.body.tables;
+  expect(table!.columns.map((column) => column.id)).toEqual(['month', 'omzet', 'taxable', 'pph']);
+  expect(table!.rows.map((row) => [row.key, ...row.values])).toEqual([
+    ['2026-01', 300_000_000, 0, 0],
+    ['2026-02', 300_000_000, 100_000_000, 500_000],
+  ]);
+  expect(table!.total!.values).toEqual([600_000_000, 100_000_000, 500_000]);
+
+  // A CV whose PPh final ended in 2025 pays the general rate: its omzet only.
+  expect(await set(p.ownerUserId, { form: 'cv', pkp: false, finalUntil: 2025 })).toBe(200);
+  const cv = (await report(p.ownerUserId, year)).body;
+  expect(cv.tables[0]!.columns.map((column) => column.id)).toEqual(['month', 'omzet']);
+  // A PT perorangan pays on all of it.
+  expect(await set(p.ownerUserId, { form: 'personalPt', pkp: true, finalUntil: 2030 })).toBe(200);
+  const pt = (await report(p.ownerUserId, year)).body;
+  expect(pt.tax?.settings).toEqual({ form: 'personalPt', pkp: true });
+  expect(pt.tables[0]!.total!.values).toEqual([600_000_000, 600_000_000, 3_000_000]);
+
+  // Off again: nothing counted; every change is in the audit.
+  expect(await set(p.ownerUserId, null)).toBe(200);
+  expect((await report(p.ownerUserId, year)).body.tables).toEqual([]);
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select('action')
+    .where('entityType', '=', 'tax_settings')
+    .execute();
+  expect(audit).toHaveLength(4);
 });

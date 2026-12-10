@@ -491,6 +491,44 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Oktober 2026' }).click();
     await expect(page.getByTestId('desktop.reports.range')).toContainText('Oktober');
     await check(`reports-month-${size}`);
+    // Tutup bulan: October, the first open month, closes as shown, and opens again with a reason.
+    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
+    await expect(page.getByTestId('desktop.reports.table.profit')).toContainText(
+      'Koreksi bulan lalu',
+    );
+    await check(`reports-month-open-${size}`);
+    await page.getByText('Koreksi bulan lalu').scrollIntoViewIfNeeded();
+    await check(`reports-month-correction-${size}`);
+    await page.getByTestId('desktop.reports.monthBar.close').click();
+    await page.getByTestId('desktop.reports.monthDialog').waitFor();
+    await check(`reports-month-close-${size}`);
+    await page.getByTestId('desktop.reports.monthDialog.submit').click();
+    await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+    await check(`reports-month-closed-${size}`);
+    await page.getByTestId('desktop.reports.monthBar.reopen').click();
+    await page.getByTestId('desktop.reports.monthDialog.reason').fill('Nota supplier datang telat');
+    await check(`reports-month-reopen-${size}`);
+    await page.getByTestId('desktop.reports.monthDialog.submit').click();
+    await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
+    // Pajak: off until the owner turns it on, then each month's omzet and PPh final for the year.
+    await page.getByRole('tab', { name: 'Pajak' }).click();
+    await page.getByTestId('desktop.reports.tax').waitFor();
+    await check(`reports-tax-off-${size}`);
+    await page.getByTestId('desktop.reports.tax.on').click();
+    await page.getByTestId('desktop.reports.tax.form.cv').click();
+    await page.getByTestId('desktop.reports.tax.finalUntil').waitFor();
+    await check(`reports-tax-form-${size}`);
+    await page.getByTestId('desktop.reports.tax.form.person').click();
+    await page.getByTestId('desktop.reports.tax.save').click();
+    await expect(page.getByTestId('desktop.reports.tax')).toContainText('Perorangan');
+    await expect(page.getByRole('table').first()).toContainText('PPh final');
+    await check(`reports-tax-${size}`);
+    await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
+    await check(`reports-tax-note-${size}`);
+    await page.locator('[data-testid^="desktop.reports.taxYear.month:"]').click();
+    await expect(page.getByRole('table').first()).toContainText('Desember');
+    await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();
@@ -849,6 +887,18 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Batas waktu', exact: true }).first().click();
     await expect(page.getByTestId('repair.desk.uncollected.lateDays')).toBeVisible();
     await check(`time-limits-${size}`);
+    // The owners' equipment, loans and bank balances, a loan's detail and a new piece of equipment.
+    await page.getByRole('button', { name: 'Peralatan dan pinjaman', exact: true }).first().click();
+    await expect(page.getByTestId('money.desk.books.equipment')).toBeVisible();
+    await check(`books-${size}`);
+    await page.getByTestId('money.desk.books.loans').getByText('KUR BRI').first().click();
+    await expect(page.getByTestId('money.desk.bookDetail.payments')).toBeVisible();
+    await check(`books-loan-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('money.desk.books.equipment.add').click();
+    await expect(page.getByTestId('money.desk.bookForm')).toBeVisible();
+    await check(`books-form-${size}`);
+    await page.keyboard.press('Escape');
     // This PC: the slip printer, then the receipt printer and its roll.
     await page.getByTestId('desktop.settings.nav.computer').click();
     await page.getByTestId('sales.desk.receiptPrinter').scrollIntoViewIfNeeded();
@@ -879,10 +929,25 @@ for (const [width, height] of [
     await check(`stores-${size}`);
     await page.getByTestId('desktop.settings.stores.add').click();
     await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
-    await page.getByText('Gudang saja', { exact: true }).click();
+    await page.getByText('Stok saja, tanpa penjualan dan kas.', { exact: true }).click();
     await check(`store-add-${size}`);
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
+
+    // Kategori harga: one row per category; a row opens its own edit, saved at once.
+    await page.getByRole('button', { name: 'Kategori harga', exact: true }).first().click();
+    await expect(page.getByTestId('sales.desk.categories.rows')).toContainText('Tidak boleh bon');
+    await check(`price-categories-${size}`);
+    await page
+      .getByTestId('sales.desk.categories.rows')
+      .getByText('Reseller', { exact: true })
+      .click();
+    await expect(page.getByTestId('sales.desk.categories.edit.remove')).toBeVisible();
+    await check(`price-category-edit-${size}`);
+    await page
+      .getByTestId('sales.desk.categories.edit')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
@@ -1463,7 +1528,7 @@ for (const [width, height] of [
     const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
     await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
     await expect(withdrawConfirm).toContainText(
-      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
+      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();

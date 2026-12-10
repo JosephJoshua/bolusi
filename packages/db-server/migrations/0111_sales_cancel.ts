@@ -1,6 +1,6 @@
 // Batalkan penjualan (product-scope.md, "POS: selling goods"): who cancelled a sale, when and why.
 // Its pieces go back to stock and what was paid waits in Kas to be given back. Mirrors client
-// migration 77.
+// migration 79.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

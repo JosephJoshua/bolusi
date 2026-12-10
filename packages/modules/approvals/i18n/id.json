@@ -73,8 +73,8 @@
     "titleKasbon": "Tarik permintaan kasbon {amount}?",
     "message": "Permintaan dibatalkan dan tidak perlu diputuskan pemilik.",
     "messageApproved": "Persetujuan pemilik batal dan tidak dapat digunakan lagi.",
-    "messageCashOutApproved": "Uang tidak jadi diambil dan persetujuan pemilik batal.",
-    "messageKasbonApproved": "Kasbon tidak jadi diberikan dan persetujuan pemilik batal."
+    "messageCashOutApproved": "Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.",
+    "messageKasbonApproved": "Kasbon tidak jadi diberikan dan persetujuan pemilik tidak berlaku lagi."
   },
   "done": {
     "asked": "Permintaan dibuat. Pemilik toko akan memutuskan.",

@@ -1,13 +1,16 @@
-// The business's price categories, the same on the phone and the PC: reading the list and the
-// main owner's form that saves it whole. Each app only draws it.
+// The business's price categories, the same on the phone and the PC: the list, and the main owner's
+// edit of one category at a time, saved at once (review 2026-12-10). Each app only draws it.
 //
 // Umum always leads and cannot be removed; it can be renamed (a business may call it "Eceran"). A
-// category taken off the list puts its customers back at Umum, so removing one asks first.
+// category taken off the list puts its customers back at Umum, so removing one asks first, and the
+// answer saves.
 import { useMemo, useState } from 'react';
 
 import { normalizeText } from '@bolusi/core';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
+import { formatMoney } from '@bolusi/i18n';
+
 import { parseRupiah } from '../shared/rupiah.js';
 
 import { MAX_BON_LIMIT, MAX_PRICE_CATEGORIES, SALES_PERMISSION } from './constants.js';
@@ -33,10 +36,18 @@ export function usePriceCategories(retry = 0): QueryState<readonly PriceCategory
   );
 }
 
-/** One row of the form. `id` null for a category added here and not saved yet. */
+/** A category's bon limit as the list shows it: 0 is no bon at all, never "Rp 0". */
+export function bonLimitText(bonLimit: number): string {
+  return bonLimit === 0 ? tsales('sales.categories.noBon') : formatMoney(bonLimit);
+}
+
+/** What a category changes, under its name: Umum is the base price, the others their own. */
+export function categoryEffect(row: Pick<PriceCategoryRow, 'isUmum'>): string {
+  return tsales(row.isUmum ? 'sales.categories.effectUmum' : 'sales.categories.effectOther');
+}
+
+/** The category being edited. `id` null for one being added. */
 export interface CategoryDraft {
-  /** Stable while the form is open, for keys and test ids. */
-  readonly key: string;
   readonly id: string | null;
   readonly isUmum: boolean;
   readonly name: string;
@@ -49,85 +60,72 @@ export interface CategoryProblems {
   readonly bon: string | null;
 }
 
-export interface PriceCategoriesForm {
+export interface PriceCategoryEdit {
   readonly runner: ActionRunner;
-  readonly rows: readonly CategoryDraft[];
-  /** What is wrong with each row once a save was tried, by key. */
-  readonly problems: ReadonlyMap<string, CategoryProblems>;
+  readonly draft: CategoryDraft;
+  /** What is wrong once a save was tried; null when nothing is. */
+  readonly problems: CategoryProblems | null;
   readonly dirty: boolean;
-  readonly canAdd: boolean;
-  readonly add: () => void;
-  readonly setName: (key: string, name: string) => void;
-  readonly setBon: (key: string, digits: string) => void;
-  /** Takes a row off the form; a saved one's customers go back to Umum once saved. */
-  readonly remove: (key: string) => void;
-  /** Whether the row was saved before, so removing it asks first. */
-  readonly isSaved: (key: string) => boolean;
-  /** Saves the whole list; `onDone` gets the notice. Nothing changed just calls `onUnchanged`. */
+  /** Umum stays; every other saved category can be removed. */
+  readonly canRemove: boolean;
+  readonly setName: (name: string) => void;
+  readonly setBon: (digits: string) => void;
+  /** Saves the list with this category changed or added; `onDone` gets the notice. */
   readonly save: (onDone: (notice: string) => void, onUnchanged?: () => void) => void;
-  readonly reset: () => void;
+  /** Saves the list without this category; its customers go back to Umum. */
+  readonly remove: (onDone: (notice: string) => void) => void;
 }
 
-function draftsOf(rows: readonly PriceCategoryRow[]): CategoryDraft[] {
-  return rows.map((row) => ({
-    key: row.id,
-    id: row.id,
-    isUmum: row.isUmum,
-    name: categoryName(row),
-    bonDigits: String(row.bonLimit),
-  }));
+/** Whether another category may be added. */
+export function canAddCategory(saved: readonly PriceCategoryRow[]): boolean {
+  return saved.length < MAX_PRICE_CATEGORIES;
 }
 
-const shapeOf = (rows: readonly CategoryDraft[]): string =>
-  JSON.stringify(rows.map((row) => [row.id, row.name.trim(), Number(row.bonDigits || '0')]));
+function draftOf(row: PriceCategoryRow | null): CategoryDraft {
+  return row === null
+    ? { id: null, isUmum: false, name: '', bonDigits: '' }
+    : { id: row.id, isUmum: row.isUmum, name: categoryName(row), bonDigits: String(row.bonLimit) };
+}
 
-/** The main owner's form for the whole list, starting from `saved`. */
-export function usePriceCategoriesForm(saved: readonly PriceCategoryRow[]): PriceCategoriesForm {
+/**
+ * The main owner's edit of one category from `saved` (null to add one). Saving sends the whole list
+ * with this one changed, as the command takes it, so every other category keeps its id and its
+ * customers.
+ */
+export function usePriceCategoryEdit(
+  saved: readonly PriceCategoryRow[],
+  editing: PriceCategoryRow | null,
+): PriceCategoryEdit {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
-  const start = useMemo(() => draftsOf(saved), [saved]);
-  const [rows, setRows] = useState<CategoryDraft[]>(start);
+  const start = useMemo(() => draftOf(editing), [editing]);
+  const [draft, setDraft] = useState<CategoryDraft>(start);
   const [tried, setTried] = useState(false);
-  const [added, setAdded] = useState(0);
 
-  const problems = useMemo(() => {
-    const out = new Map<string, CategoryProblems>();
-    const seen = new Map<string, number>();
-    for (const row of rows) {
-      const key = normalizeText(row.name).trim();
-      seen.set(key, (seen.get(key) ?? 0) + 1);
-    }
-    for (const row of rows) {
-      const typed = row.name.trim();
-      const name =
-        typed === ''
-          ? tsales('sales.categories.nameRequired')
-          : (seen.get(normalizeText(row.name).trim()) ?? 0) > 1
-            ? tsales('sales.categories.nameTaken')
-            : null;
-      const bon =
-        row.bonDigits !== '' && parseRupiah(row.bonDigits, MAX_BON_LIMIT) === null
-          ? tsales('sales.categories.bonTooHigh')
+  const problems = useMemo((): CategoryProblems | null => {
+    const typed = normalizeText(draft.name).trim();
+    const name =
+      typed === ''
+        ? tsales('sales.categories.nameRequired')
+        : saved.some(
+              (row) => row.id !== draft.id && normalizeText(categoryName(row)).trim() === typed,
+            )
+          ? tsales('sales.categories.nameTaken')
           : null;
-      if (name !== null || bon !== null) out.set(row.key, { name, bon });
-    }
-    return out;
-  }, [rows]);
+    const bon =
+      draft.bonDigits !== '' && parseRupiah(draft.bonDigits, MAX_BON_LIMIT) === null
+        ? tsales('sales.categories.bonTooHigh')
+        : null;
+    return name === null && bon === null ? null : { name, bon };
+  }, [draft, saved]);
 
-  const update = (key: string, change: Partial<CategoryDraft>): void =>
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  const dirty =
+    draft.name.trim() !== start.name.trim() ||
+    Number(draft.bonDigits || '0') !== Number(start.bonDigits || '0');
 
-  const dirty = shapeOf(rows) !== shapeOf(start);
-
-  const save = (onDone: (notice: string) => void, onUnchanged?: () => void): void => {
-    setTried(true);
-    if (problems.size > 0) return;
-    if (!dirty) {
-      onUnchanged?.();
-      return;
-    }
+  const send = (list: readonly CategoryDraft[], notice: string, onDone: (n: string) => void) => {
     const bonOf = (row: CategoryDraft): number => parseRupiah(row.bonDigits, MAX_BON_LIMIT) ?? 0;
-    const [umum, ...others] = rows;
+    const [umum, ...others] = list;
     void runner
       .run(() =>
         runtime.run('setPriceCategories', {
@@ -140,39 +138,40 @@ export function usePriceCategoriesForm(saved: readonly PriceCategoryRow[]): Pric
         }),
       )
       .then((result) => {
-        if (result === undefined) return;
-        // The rows added here now carry the ids they were saved under, so a second save keeps
-        // them (and their customers) instead of adding them again.
-        const ids = result.categoryIds;
-        setRows((current) =>
-          current.map((row, index) =>
-            row.isUmum ? row : { ...row, id: ids[index - 1]!, key: ids[index - 1]! },
-          ),
-        );
-        onDone(tsales('sales.categories.saved'));
+        if (result !== undefined) onDone(notice);
       });
   };
+  const others = saved.map(draftOf);
 
   return {
     runner,
-    rows,
-    problems: tried ? problems : new Map(),
+    draft,
+    problems: tried ? problems : null,
     dirty,
-    canAdd: rows.length < MAX_PRICE_CATEGORIES,
-    add: () => {
-      if (rows.length >= MAX_PRICE_CATEGORIES) return;
-      const key = `new-${added}`;
-      setAdded(added + 1);
-      setRows([...rows, { key, id: null, isUmum: false, name: '', bonDigits: '' }]);
+    canRemove: draft.id !== null && !draft.isUmum,
+    setName: (name) => setDraft((current) => ({ ...current, name })),
+    setBon: (digits) =>
+      setDraft((current) => ({ ...current, bonDigits: digits.replace(/\D/g, '') })),
+    save: (onDone, onUnchanged) => {
+      setTried(true);
+      if (problems !== null) return;
+      if (!dirty && draft.id !== null) {
+        onUnchanged?.();
+        return;
+      }
+      const list =
+        draft.id === null
+          ? [...others, draft]
+          : others.map((row) => (row.id === draft.id ? draft : row));
+      send(list, tsales('sales.categories.saved', { name: draft.name.trim() }), onDone);
     },
-    setName: (key, name) => update(key, { name }),
-    setBon: (key, digits) => update(key, { bonDigits: digits.replace(/\D/g, '') }),
-    remove: (key) => setRows((current) => current.filter((row) => row.key !== key || row.isUmum)),
-    isSaved: (key) => start.some((row) => row.key === key),
-    save,
-    reset: () => {
-      setRows(start);
-      setTried(false);
+    remove: (onDone) => {
+      if (draft.id === null || draft.isUmum) return;
+      send(
+        others.filter((row) => row.id !== draft.id),
+        tsales('sales.categories.removed', { name: start.name.trim() }),
+        onDone,
+      );
     },
   };
 }

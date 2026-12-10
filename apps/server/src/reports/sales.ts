@@ -5,7 +5,6 @@ import type { ReportColumn, ReportColumnId, ReportTable } from '@bolusi/schemas'
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
-import { sql } from 'kysely';
 
 import { costedMovements } from '../ai/profit.js';
 import { permille, tableOf, type Counted, type Period, type ReportScope } from './tables.js';
@@ -37,21 +36,24 @@ async function soldBy(
     const lines = await db
       .selectFrom('salesSaleLines as l')
       .innerJoin('salesSales as s', 's.id', 'l.saleId')
-      .select([
-        'l.itemId',
-        sql<string>`SUM(l.qty)`.as('pieces'),
-        sql<string>`SUM(l.qty * l.unit_price)`.as('revenue'),
-      ])
+      .select(['l.saleId', 'l.itemId', 'l.qty', 'l.unitPrice', 's.discount'])
       .where('s.storeId', 'in', [...moneyIds])
       .where('s.cancelledAt', 'is', null)
       .where('s.soldAt', '>=', String(period.fromMs))
       .where('s.soldAt', '<', String(period.beforeMs))
-      .groupBy('l.itemId')
+      .orderBy('l.saleId')
+      .orderBy('l.position')
       .execute();
-    for (const line of lines) {
-      const one = at(line.itemId);
-      one.pieces += Number(line.pieces);
-      one.revenue += Number(line.revenue);
+    const sales = new Map<string, typeof lines>();
+    for (const line of lines) sales.set(line.saleId, [...(sales.get(line.saleId) ?? []), line]);
+    for (const saleLines of sales.values()) {
+      const values = saleLines.map((line) => line.qty * Number(line.unitPrice));
+      const shares = discountShares(Number(saleLines[0]!.discount), values);
+      saleLines.forEach((line, index) => {
+        const one = at(line.itemId);
+        one.pieces += line.qty;
+        one.revenue += values[index]! - shares[index]!;
+      });
     }
   }
   for (const moved of await costedMovements(db, costIds, period, ['sold'], null)) {
@@ -59,6 +61,27 @@ async function soldBy(
     one.cost = one.cost === null || moved.value === null ? null : one.cost - moved.value;
   }
   return out;
+}
+
+/**
+ * A sale's discount spread over its lines by their value, in whole rupiah that add up to it exactly
+ * (largest remainders first), so the parts sold add up to what Laba rugi counts as sold.
+ */
+export function discountShares(discount: number, values: readonly number[]): number[] {
+  const whole = values.reduce((sum, value) => sum + value, 0);
+  if (discount === 0 || whole === 0) return values.map(() => 0);
+  const exact = values.map((value) => (discount * value) / whole);
+  const shares = exact.map(Math.floor);
+  let left = discount - shares.reduce((sum, share) => sum + share, 0);
+  const order = exact
+    .map((value, index) => ({ index, rest: value - Math.floor(value) }))
+    .sort((a, b) => b.rest - a.rest || a.index - b.index);
+  for (const { index } of order) {
+    if (left <= 0) break;
+    shares[index]! += 1;
+    left -= 1;
+  }
+  return shares;
 }
 
 /** Penjualan: the parts sold most by money taken, then every category. */

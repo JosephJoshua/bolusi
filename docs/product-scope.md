@@ -1212,13 +1212,28 @@ server from what the stores already record, never kept on a device.
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca
   saldo) with its Excel file; there are no free-form journal entries.
+  Built in the owners' book (store devices never hold it): equipment bought from a bank account,
+  the owner's own money or owned before Bolusi, worn down evenly over its months of use (an average
+  month, read on demand, never posted); a loan into a bank account or still owed from before
+  Bolusi, and payments split into what pays it down and interest; one starting balance per bank
+  account. Each is cancelled, not edited; a loan only once its payments are cancelled. Owner money
+  in and out already comes from Kas and the owner's own payments.
 - Tutup bulan: from the 5th of the next month the owner closes a month with the approval PIN and its
   figures stay fixed. A later record for a closed month lands in the next open month as "Koreksi
   bulan lalu". Reopening needs the PIN and is logged.
+  Built: only someone who keeps every store's books (cost and account money everywhere) closes;
+  months close in order from the business's first month, and only the last closed one reopens,
+  with a reason. Laba rugi, Neraca, Arus kas and Untuk akuntan are kept per store and for all
+  stores together. "The approval PIN" is the decision PIN: asked on shared devices, not on the
+  owner's own phone, as for money through an account.
 - Tax is optional and off by default. The owner sets the business form (perorangan, CV or PT) and
   whether it is PKP. Omzet dan PPh final gives the month's 0.5% (PP 20/2026 made it permanent for
   individuals) with an Excel file; PPN and e-Faktur only when PKP. Sales commission and BPJS stay
   optional as well.
+  Built: Laporan › Pajak, set by whoever keeps every store's books. Omzet is all stores' service,
+  sales and other income per month; a person's first Rp 500 juta a year is free (UU HPP). PT
+  perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
+  20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
 
 ## Blocking a lost device (2026-11-25)
 

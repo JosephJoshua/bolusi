@@ -2,12 +2,19 @@
 export { createMoneyModule, type MoneyModule } from './manifest.js';
 export * from './constants.js';
 export { categoryList, type MoneyCategory } from './categories.js';
-export { managesCategories, managesPaymentMethods, opensKas, recordsCosts } from './kas.js';
+export {
+  keepsBooks,
+  managesCategories,
+  managesPaymentMethods,
+  opensKas,
+  recordsCosts,
+} from './kas.js';
 export type * from './schema.js';
 export * from './documents.js';
 export type * from './payouts.js';
 export { postingsFor, reversalOf, type Posting } from './postings.js';
 export { PROFIT_ACCOUNTS, PROFIT_LINES, type ProfitLine } from './profit.js';
+export * from './books.js';
 export {
   MONEY_REFUSALS,
   accountVisibleTo,

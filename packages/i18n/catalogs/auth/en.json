@@ -503,10 +503,11 @@
     "name": "Name",
     "kind": {
       "store": "Store",
-      "warehouse": "Gudang",
-      "warehouseOnly": "Gudang only"
+      "warehouse": "Warehouse with sales",
+      "warehouseOnly": "Warehouse"
     },
-    "kindFixed": "The type cannot be changed once the store is made.",
+    "kindFixed": "Cannot be changed after saving.",
+    "kindLocked": "The kind cannot be changed.",
     "create": "Add",
     "created": "{store} created.",
     "renameTitle": "Rename",
@@ -515,8 +516,8 @@
     "kindTitle": "Type",
     "kindHint": {
       "store": "Repairs, sales, cash and stock.",
-      "warehouse": "Keeps and sends stock to stores. Can sell, no repairs.",
-      "warehouseOnly": "Only keeps and sends stock. No sales and no cash."
+      "warehouse": "Sales, cash and stock, no repairs.",
+      "warehouseOnly": "Stock only, no sales or cash."
     },
     "problem": {
       "missing": "Enter the store name.",
@@ -790,7 +791,7 @@
       "listening": "Listening… {time}",
       "writing": "Writing down the question…",
       "done": "Done",
-      "cancel": "Cancel",
+      "cancel": "Discard",
       "limit": "Up to 1 minute",
       "problem": {
         "micDenied": "Microphone access was denied. Allow the microphone in the device settings, then try again.",
@@ -985,7 +986,8 @@
       "sales": "Sales",
       "repairs": "Repairs",
       "staff": "Staff",
-      "stock": "Stock"
+      "stock": "Stock",
+      "tax": "Tax"
     },
     "summary": "Summary",
     "report": {
@@ -998,7 +1000,8 @@
       "sales": "Sales",
       "repairs": "Repairs",
       "staff": "Staff check",
-      "stock": "Stock"
+      "stock": "Stock",
+      "tax": "Tax"
     },
     "period": {
       "thisMonth": "This month",
@@ -1011,6 +1014,13 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
+    "up": "up {change}",
+    "down": "down {change}",
+    "explain": {
+      "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
+      "methods": "All money received from customers, DP included, before refunds.",
+      "cashflow": "Money from customers is after refunds."
+    },
     "points": "{points}\u00a0pts",
     "new": "New",
     "column": {
@@ -1056,7 +1066,11 @@
       "lastMoved": "Not out for",
       "record": "Record",
       "when": "Time",
-      "line": "Line"
+      "line": "Description",
+      "month": "Month",
+      "omzet": "Turnover",
+      "taxable": "Taxable",
+      "pph": "PPh final"
     },
     "table": {
       "trial": "Trial balance",
@@ -1076,9 +1090,10 @@
       "unpriced": "No buy price yet",
       "assets": "Assets",
       "debts": "Liabilities",
-      "equity": "Equity",
+      "equity": "Owner’s share",
       "cashflow": "Money in and out",
-      "records": "Records"
+      "records": "Records",
+      "tax": "PPh final by month"
     },
     "row": {
       "total": "Total",
@@ -1093,13 +1108,16 @@
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
         "deposits": "Customer deposits",
-        "gudang": "Owed to the Gudang"
+        "gudang": "Owed to the Gudang",
+        "equipment": "Equipment",
+        "loans": "Loans"
       },
       "flow": {
         "opening": "Money at the start",
         "customers": "From customers",
         "otherIncome": "Other money in",
-        "owner": "Owner money in and out",
+        "ownerIn": "Owner put in",
+        "ownerOut": "Owner took out",
         "costs": "Store costs",
         "salaries": "Pay and commission",
         "advances": "Staff advances",
@@ -1107,19 +1125,25 @@
         "gudang": "To the Gudang",
         "cash": "Cash differences",
         "other": "Other",
-        "closing": "Money at the end"
+        "closing": "Money at the end",
+        "equipment": "Equipment bought",
+        "loans": "Loans and interest",
+        "started": "Starting bank balances entered",
+        "correction": "Correction to closed months"
       },
       "asset": {
         "money": "Money in drawers and accounts",
         "receivable": "Pay later still owed",
         "advances": "Staff advances",
         "stock": "Stock value",
-        "gudang": "Owed by stores"
+        "gudang": "Owed by stores",
+        "equipment": "Equipment (after depreciation)"
       },
       "debt": {
         "suppliers": "Owed to suppliers",
         "deposits": "Customer down payments not yet used",
-        "gudang": "Owed to the Gudang"
+        "gudang": "Owed to the Gudang",
+        "loans": "Loans"
       },
       "equity": {
         "owner": "Assets less liabilities"
@@ -1136,8 +1160,11 @@
         "goods": "Cost of goods sold",
         "costs": "Store costs",
         "salaries": "Pay and commission",
-        "stock": "Stock differences",
-        "cash": "Cash differences"
+        "stock": "Stock differences and losses",
+        "cash": "Cash differences",
+        "depreciation": "Equipment depreciation",
+        "interest": "Loan interest",
+        "correction": "Correction to closed months"
       },
       "method": {
         "cash": "Cash",
@@ -1176,6 +1203,61 @@
     "recordsCount": "{count} records",
     "recordsCut": "Only the latest {count} records are shown.",
     "recordsEmpty": "No records.",
-    "openRecords": "See records"
+    "openRecords": "See records",
+    "month": {
+      "open": "Not closed yet",
+      "closed": "Closed {day} by {name}",
+      "closedOn": "Closed {day}",
+      "action": {
+        "close": "Close month",
+        "reopen": "Reopen"
+      },
+      "tooEarly": "Can be closed from {day}",
+      "earlierOpen": "Close the month before first",
+      "closeTitle": "Close {month}?",
+      "closeBody": "{month}’s figures stop changing. Records that arrive after this count in {next} as Correction to closed months.",
+      "reopenTitle": "Reopen {month}?",
+      "reopenBody": "Records that arrived after closing count in {month} again, so its figures may change.",
+      "reason": "Reason",
+      "reasonHint": "For example: a supplier bill came late",
+      "closedDone": "{month} closed",
+      "reopenedDone": "{month} reopened",
+      "refused": "This month can’t be changed now. The report was loaded again.",
+      "offline": "Closing or reopening a month needs internet.",
+      "unavailable": "That didn’t go through. Try again."
+    },
+    "tax": {
+      "off": "Tax isn’t counted yet. Turn it on to see each month’s turnover and 0.5% PPh final.",
+      "offReader": "The owner hasn’t turned on tax.",
+      "switch": "Count tax",
+      "form": "Business form",
+      "forms": {
+        "person": "Individual",
+        "personalPt": "Sole-owner PT",
+        "cv": "CV",
+        "pt": "PT",
+        "cooperative": "Cooperative"
+      },
+      "finalUntil": "Last year of 0.5% final income tax",
+      "finalUntilHint": "See the letter from the tax office. Leave empty if it no longer applies.",
+      "finalUntilExample": "For example: 2027",
+      "pkp": "VAT-registered (PKP)",
+      "pkpHint": "VAT isn’t counted here.",
+      "save": "Save",
+      "saved": "Tax settings saved",
+      "turnedOff": "Tax turned off",
+      "failed": "Tax settings weren’t saved. Try again.",
+      "offline": "Saving tax settings needs internet.",
+      "summary": "{form} · {pkp}",
+      "notPkp": "Not PKP",
+      "isPkp": "PKP",
+      "change": "Change",
+      "note": {
+        "person": "The first Rp\u00a0500 million of turnover each year is tax-free, counted from January.",
+        "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
+        "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
+        "omzet": "Turnover is repair income, goods sold and other income from every store."
+      }
+    }
   }
 }

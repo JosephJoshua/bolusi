@@ -1,6 +1,6 @@
 /**
  * Price categories on the phone: the business owner opens Kategori harga in Pengaturan, adds a
- * category with its bon limit, removes one after confirming, and saves the list.
+ * category with its bon limit and removes one after confirming; each is saved at once.
  */
 import type { Page } from '@playwright/test';
 
@@ -10,30 +10,31 @@ import { toServisan } from './shell';
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const shoot = (page: Page, name: string) => check(page, 'price-categories', name);
 
-test('an owner adds a price category, removes one and saves', async ({ page }) => {
+test('an owner adds a price category and removes one, each saved at once', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-price-categories');
-  await expect(page.getByTestId('sales.categories.row.c-reseller.name.field')).toHaveValue(
-    'Reseller',
-  );
+  await expect(page.getByTestId('sales.categories.row.c-reseller')).toContainText('Reseller');
   await shoot(page, 'categories');
 
   await tap(page, 'sales.categories.add');
-  const names = page.locator('[data-testid$=".name.field"]');
-  await names.last().fill('Teknisi luar');
-  const bons = page.locator('[data-testid$=".bon.field"]');
-  await bons.last().fill('500000');
+  await page.getByTestId('sales.categories.edit.name.field').fill('Teknisi luar');
+  await page.getByTestId('sales.categories.edit.bon.field').fill('500000');
   await shoot(page, 'added');
+  await tap(page, 'sales.categories.edit.primary');
+  await expect(page.getByText('Kategori Teknisi luar disimpan.')).toBeVisible();
+  await expect(page.getByTestId('sales.categories')).toContainText('Rp\u00a0500.000');
+  await shoot(page, 'saved');
 
-  await tap(page, 'sales.categories.row.c-grosir.remove');
-  await expect(page.getByTestId('sales.categories.removeConfirm')).toBeVisible();
+  await tap(page, 'sales.categories.row.c-grosir');
+  await shoot(page, 'edit');
+  await tap(page, 'sales.categories.edit.remove');
+  await expect(page.getByTestId('sales.categories.edit.removeConfirm')).toBeVisible();
   await shoot(page, 'remove-confirm');
   await page.getByRole('button', { name: 'Hapus' }).last().click();
-
-  await tap(page, 'sales.categories.primary');
-  await expect(page.getByText('Kategori harga disimpan.')).toBeVisible();
-  await shoot(page, 'saved');
+  await expect(page.getByText('Kategori Grosir dihapus.')).toBeVisible();
+  await expect(page.getByTestId('sales.categories.row.c-grosir')).toHaveCount(0);
+  await shoot(page, 'removed');
 });

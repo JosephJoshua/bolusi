@@ -218,7 +218,7 @@ export function CategoryForm({
         setConfirmArchive(false);
         run(true);
       }}
-      cancelLabel={t('core.action.cancel')}
+      cancelLabel={t('core.action.back')}
       onCancel={() => setConfirmArchive(false)}
       testID={`${testID}.archiveSheet`}
     />

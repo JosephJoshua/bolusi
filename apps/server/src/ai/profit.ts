@@ -4,7 +4,9 @@
 // month's figures.
 //
 // - From the ledger (money/profit.ts): servisan charged less what owners took off, other money in,
-//   store costs, pay when paid, and cash short or over at a count.
+//   store costs, pay when paid, cash short or over at a count, and interest on loans (the owners'
+//   book included).
+// - Equipment in the owners' book, worn down evenly over its months of use (money books.ts).
 // - From stock at the store's moving average (inventory/stock-profit.ts): parts used, and parts a
 //   count wrote off or found.
 // - Parts lost on their way to another store (an owner's settlement), at the sender's average when
@@ -20,9 +22,17 @@ import {
   stockProfitOfItem,
   type CostFold,
 } from '@bolusi/modules/inventory';
-import { PROFIT_ACCOUNTS, PROFIT_LINES, type ProfitLine } from '@bolusi/modules/money';
+import {
+  PROFIT_ACCOUNTS,
+  PROFIT_LINES,
+  wornDown,
+  type Equipment,
+  type ProfitLine,
+} from '@bolusi/modules/money';
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
+
+import { ledgerLines } from '../reports/ledger.js';
 
 export interface StoreProfit {
   /** Rupiah per line: income positive, costs negative. */
@@ -147,6 +157,38 @@ async function atSenderCost(
   }
 }
 
+export interface BookEquipment extends Equipment {
+  readonly id: string;
+  readonly storeId: string;
+  readonly name: string;
+}
+
+/** The equipment in these stores' owners' book bought before `before`, never cancelled. */
+export async function equipmentOf(
+  db: TenantDb,
+  storeIds: readonly string[],
+  before: number,
+): Promise<BookEquipment[]> {
+  if (storeIds.length === 0) return [];
+  const rows = await db
+    .selectFrom('moneyOwnerEntries')
+    .select(['id', 'storeId', 'name', 'amount', 'lifeMonths', 'createdAt'])
+    .where('storeId', 'in', [...storeIds])
+    .where('kind', '=', 'equipment_bought')
+    .where('voidedBy', 'is', null)
+    .where('createdAt', '<', String(before))
+    .orderBy('createdAt')
+    .execute();
+  return rows.map((row) => ({
+    id: row.id,
+    storeId: row.storeId,
+    name: row.name ?? '',
+    amount: Number(row.amount),
+    lifeMonths: Number(row.lifeMonths ?? 1),
+    at: Number(row.createdAt),
+  }));
+}
+
 /** Every store's profit over the range, for the stores asked; a store with nothing has all zeros. */
 export async function storeProfits(
   db: TenantDb,
@@ -185,7 +227,7 @@ export async function storeProfits(
   // The ledger: a void posts reversing lines, dated when voided for a payment and with the entry for
   // a cash move or payout (money/applier.ts), so a sum over the days nets them in their own month.
   const ledger = await db
-    .selectFrom('moneyLines')
+    .selectFrom(ledgerLines(db))
     .select([
       'storeId',
       'account',
@@ -198,6 +240,15 @@ export async function storeProfits(
     .groupBy(['storeId', 'account'])
     .execute();
   for (const row of ledger) add(row.storeId, PROFIT_ACCOUNTS.get(row.account)!, Number(row.amount));
+
+  // Equipment wears down evenly over its months of use (money books.ts).
+  for (const equipment of await equipmentOf(db, stores, range.beforeMs)) {
+    add(
+      equipment.storeId,
+      'depreciation',
+      wornDown(equipment, range.fromMs) - wornDown(equipment, range.beforeMs),
+    );
+  }
 
   const tenant = await db
     .selectFrom('stores')

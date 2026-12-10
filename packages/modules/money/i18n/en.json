@@ -30,7 +30,9 @@
     "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)",
     "ownerSupplierRefunded": "Money from supplier received (owner)",
     "depositLossRecorded": "Missing deposit recorded as a loss",
-    "depositKasbonRecorded": "Missing deposit made a kasbon"
+    "depositKasbonRecorded": "Missing deposit made a kasbon",
+    "bookRecorded": "Bookkeeping entry recorded",
+    "bookVoided": "Bookkeeping entry cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -85,7 +87,12 @@
     "depositSettled": "This deposit is already settled.",
     "depositMismatch": "The amount or account is not the deposit’s.",
     "depositOwnersOnly": "Only an owner settles a missing deposit.",
-    "notDepositor": "This kasbon must be for whoever made the deposit."
+    "notDepositor": "This kasbon must be for whoever made the deposit.",
+    "bookEntryNotFound": "This bookkeeping entry is not in this store.",
+    "loanNotFound": "This loan does not exist or was cancelled.",
+    "aboveLoan": "The principal paid is more than what is left on the loan.",
+    "openingRecorded": "This account’s starting balance is already recorded. Cancel the old one first.",
+    "loanHasPayments": "This loan already has payments. Cancel them first."
   },
   "method": {
     "cash": "Cash",
@@ -377,7 +384,6 @@
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
-    "cancel": "Cancel",
     "unresolved": "The {amount} QR is not paid yet. Cancel it first to take another method.",
     "cancelQr": "Cancel QR",
     "cancelling": "Cancelling the QR…",
@@ -510,6 +516,8 @@
     "outHeader": "Out",
     "period": "Money in and out",
     "accountsHint": "Bolusi can’t see account balances. Check them in the bank’s app.",
+    "still": "None",
+    "place": "Drawer or account",
     "openHint": "Drawers, QRIS, EDC and transfer"
   },
   "checks": {
@@ -548,6 +556,7 @@
       "confirmKasbon": "Make {amount} a kasbon for {name}?",
       "confirmLoss": "Record {amount} as a loss?",
       "confirmMessage": "This deposit is settled and leaves Check statement.",
+      "keep": "Check again",
       "doneKasbon": "Deposit made a kasbon for {name}.",
       "doneLoss": "Deposit recorded as a loss."
     }
@@ -577,6 +586,115 @@
     "costs": "Store costs",
     "salaries": "Pay and commission",
     "stock": "Stock difference",
-    "cash": "Cash difference"
+    "cash": "Cash difference",
+    "depreciation": "Equipment depreciation",
+    "interest": "Loan interest"
+  },
+  "book": {
+    "kind": {
+      "equipmentBought": "Equipment bought",
+      "loanReceived": "Loan received",
+      "loanPaid": "Loan payment",
+      "openingBalance": "Starting bank balance"
+    },
+    "title": "Equipment and loans",
+    "summary": "For the balance sheet: equipment, loans and starting bank balances",
+    "equipment": "Equipment",
+    "loans": "Loans",
+    "banks": "Bank accounts",
+    "add": {
+      "equipment": "Add equipment",
+      "loans": "Add loan",
+      "banks": "Record starting balance"
+    },
+    "empty": {
+      "equipment": "No equipment yet.",
+      "loans": "No loans yet.",
+      "banks": "No starting bank balances yet."
+    },
+    "source": {
+      "owner": "Owner’s own money",
+      "opening": "Owned before Bolusi",
+      "into": "Paid into",
+      "from": "Paid from"
+    },
+    "valueNow": "Value now",
+    "paidOff": "Paid off",
+    "owed": "Left to pay",
+    "startedWith": "Starting balance",
+    "equipmentFacts": "Bought {date} · {amount} · {months} months",
+    "loanFacts": "Borrowed {date} · {amount}",
+    "paymentSplit": "Principal {amount} · Interest {interest}",
+    "form": {
+      "equipment": "Add equipment",
+      "loan": "Add loan",
+      "payment": "Pay {name}",
+      "bank": "Starting bank balance"
+    },
+    "problem": {
+      "name": "Enter a name.",
+      "payment": "Enter the principal or the interest.",
+      "aboveOwed": "The principal can be at most {owed}.",
+      "amount": "Enter an amount.",
+      "months": "Enter 1 to {max} months.",
+      "source": "Choose where it came from.",
+      "reason": "Enter a reason."
+    },
+    "amount": {
+      "equipmentNow": "Value now (estimate)",
+      "equipment": "Price paid",
+      "loanOwed": "Left to pay now",
+      "loan": "Loan amount",
+      "principal": "Principal",
+      "interest": "Interest",
+      "bank": "Balance in the account"
+    },
+    "name": {
+      "equipment": "Equipment name",
+      "loan": "Loan name",
+      "equipmentExample": "For example: Soldering station",
+      "loanExample": "For example: KUR BRI"
+    },
+    "months": {
+      "left": "Months of use left",
+      "life": "Months of use"
+    },
+    "voided": "Entry cancelled.",
+    "pay": "Pay the loan",
+    "voidReason": "Reason",
+    "voidExplain": "It disappears from the balance sheet and the reports, and cannot be brought back.",
+    "payments": "Payments",
+    "noPayments": "No payments yet.",
+    "fact": {
+      "cost": "Price paid",
+      "months": "Months of use",
+      "monthsValue": "{months} months",
+      "worn": "Depreciated so far",
+      "loan": "Loan amount",
+      "date": "Date"
+    },
+    "noBank": "No bank account yet. Add one in Payment methods.",
+    "asOf": "As of {date}",
+    "wear": "Loses {amount} of value a month",
+    "paymentTotal": "Paid {total} · {owed} left",
+    "owedNow": "Still owed {owed}",
+    "save": {
+      "equipment": "Save equipment",
+      "loan": "Save loan",
+      "payment": "Record payment",
+      "bank": "Save starting balance"
+    },
+    "saved": {
+      "equipment": "Equipment saved.",
+      "loan": "Loan saved.",
+      "payment": "Payment recorded.",
+      "bank": "Starting balance saved."
+    },
+    "voidKind": {
+      "equipment": "Cancel equipment",
+      "loan": "Cancel loan",
+      "payment": "Cancel payment",
+      "bank": "Cancel starting balance"
+    }
   }
 }

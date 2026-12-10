@@ -17,8 +17,12 @@ import {
   reportOpenOf,
   reportPeriodKey,
   reportPeriodLabel,
+  taxYearOf,
+  taxYears,
   type ReportFigure,
   type ReportModel,
+  type ReportMonthModel,
+  type ReportTaxModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
@@ -26,26 +30,36 @@ import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
   useListDownload,
+  useMonthForm,
   useReport,
   useReportRecords,
+  useTaxForm,
+  type MonthForm,
+  type TaxForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
-import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
   AppShell,
   Banner,
+  Button,
   EmptyState,
+  Icon,
   ListRow,
   LoadingState,
   Rows,
   Sheet,
   Text,
   SegmentedControl,
+  SwitchRow,
   TextButton,
+  TextInput,
   color,
+  radius,
   space,
+  numeric,
   type,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -89,6 +103,8 @@ export function ReportsScreen({
     [load, report.report, report.period, report.storeId],
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  const monthForm = useMonthForm(controls.month, report.reload);
+  const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   return (
     <AppShell
       scrollable
@@ -107,7 +123,9 @@ export function ReportsScreen({
         )
       }
       overlay={
-        records.figure !== null && shown !== null ? (
+        monthForm.asking !== null ? (
+          <MonthSheet form={monthForm} />
+        ) : records.figure !== null && shown !== null ? (
           <RecordsSheet
             figure={records.figure}
             records={records}
@@ -167,7 +185,20 @@ export function ReportsScreen({
     >
       <View style={styles.page}>
         {sections}
-        {shown === null ? null : (
+        {shown === null ? null : report.report === 'tax' ? (
+          // Pajak counts a year: this one so far, or the whole of last year.
+          <SegmentedControl<string>
+            options={taxYears(storeDayOf(Date.now())).map((year) => ({
+              value: year.key,
+              label: year.label,
+            }))}
+            value={taxYearOf(report.period, storeDayOf(Date.now()))}
+            onChange={report.setPeriod}
+            layout="fill"
+            size="compact"
+            testID="reports-tax-year"
+          />
+        ) : (
           // Offline before any report came, a period alone would pick nothing to show.
           <View style={styles.filters} testID="reports-filters">
             <ActionChip
@@ -194,19 +225,46 @@ export function ReportsScreen({
         {shown === null ? null : (
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
-            <Text style={styles.compared}>{shown.compared}</Text>
-            {report.state.kind === 'listed' ? (
-              <Text style={styles.compared}>
-                {t('auth.overview.updated', { time: formatTime(report.state.at) })}
-              </Text>
-            ) : null}
+            <Text style={styles.compared}>
+              {[
+                shown.compared,
+                // "Diperbarui 04.54" never splits.
+                report.state.kind === 'listed'
+                  ? t('auth.overview.updated', { time: formatTime(report.state.at) }).replace(
+                      ' ',
+                      '\u00a0',
+                    )
+                  : '',
+              ]
+                .filter((part) => part !== '')
+                .join(' · ')}
+            </Text>
           </View>
         )}
+        {monthForm.notice === null ? null : (
+          <Banner
+            variant={monthForm.notice.done ? 'info' : 'warning'}
+            message={monthForm.notice.text}
+            testID="reports-month-notice"
+          />
+        )}
+        {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
+        {shown?.headline == null ? null : (
+          <View testID="reports-headline">
+            <Text style={styles.compared}>{shown.headline.label}</Text>
+            <Text style={styles.headline}>{shown.headline.cell.text}</Text>
+            {shown.headline.cell.change === null ? null : (
+              <Text style={styles.compared}>{shown.headline.cell.change}</Text>
+            )}
+          </View>
+        )}
+        {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
         {shown === null ? (
           report.state.kind === 'loading' ? (
             <LoadingState variant="skeleton" testID="reports-loading" />
           ) : null
-        ) : shown.tables.length === 0 ? (
+        ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
+            .length === 0 ? (
           <EmptyState title={t('auth.reports.empty')} testID="reports-empty" />
         ) : (
           <View style={[styles.tables, report.state.kind === 'loading' && styles.stale]}>
@@ -222,6 +280,187 @@ export function ReportsScreen({
         )}
       </View>
     </AppShell>
+  );
+}
+
+/** Pajak's settings: off until an owner turns it on; then a summary line to change. */
+function TaxCard({
+  tax,
+  form,
+}: {
+  readonly tax: ReportTaxModel;
+  readonly form: TaxForm;
+}): React.JSX.Element {
+  return (
+    <View style={styles.taxCard} testID="reports-tax">
+      {form.notice === null ? null : <Banner variant="info" message={form.notice} />}
+      {form.summarised ? (
+        <View style={styles.monthBar}>
+          <Text style={styles.monthText}>{tax.summary}</Text>
+          {tax.canChange ? (
+            <View style={styles.monthAction}>
+              <TextButton
+                label={t('auth.reports.tax.change')}
+                onPress={form.edit}
+                edge="end"
+                testID="reports-tax-change"
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : !tax.canChange ? (
+        <Text style={styles.compared}>{t('auth.reports.tax.offReader')}</Text>
+      ) : (
+        <>
+          <SwitchRow
+            label={t('auth.reports.tax.switch')}
+            caption={tax.settings === null && !form.on ? t('auth.reports.tax.off') : undefined}
+            value={form.on}
+            onValueChange={form.setOn}
+            testID="reports-tax-on"
+          />
+          {form.on ? (
+            <>
+              <View>
+                <Text style={styles.blockTitle}>{t('auth.reports.tax.form')}</Text>
+                <Rows>
+                  {TAX_FORMS.map((kind) => (
+                    <ListRow
+                      key={kind}
+                      primaryText={t(`auth.reports.tax.forms.${kind}`)}
+                      selected={form.form === kind}
+                      onPress={() => form.setForm(kind)}
+                      testID={`reports-tax-form-${kind}`}
+                    />
+                  ))}
+                </Rows>
+              </View>
+              {form.asksFinalUntil ? (
+                <View style={styles.rangeBlock}>
+                  <TextInput
+                    label={t('auth.reports.tax.finalUntil')}
+                    value={form.finalUntil}
+                    onChangeText={form.setFinalUntil}
+                    placeholder={t('auth.reports.tax.finalUntilExample')}
+                    keyboardType="number-pad"
+                    testID="reports-tax-finalUntil"
+                  />
+                  <Text style={styles.compared}>{t('auth.reports.tax.finalUntilHint')}</Text>
+                </View>
+              ) : null}
+              <SwitchRow
+                label={t('auth.reports.tax.pkp')}
+                caption={t('auth.reports.tax.pkpHint')}
+                value={form.pkp}
+                onValueChange={form.setPkp}
+                testID="reports-tax-pkp"
+              />
+            </>
+          ) : null}
+          {form.error === null ? null : <Banner variant="danger" message={form.error} />}
+          {/* Nothing saved and the switch off: nothing to save yet. */}
+          {tax.settings === null && !form.on ? null : (
+            <View style={styles.monthActions}>
+              <Button
+                label={t('auth.reports.tax.save')}
+                variant="primary"
+                busy={form.busy}
+                disabled={!form.canSave}
+                onPress={form.save}
+                fill
+                testID="reports-tax-save"
+              />
+              {tax.settings === null ? null : (
+                <Button
+                  label={t('core.action.back')}
+                  variant="secondary"
+                  disabled={form.busy}
+                  onPress={form.cancel}
+                  fill
+                  testID="reports-tax-back"
+                />
+              )}
+            </View>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Tutup bulan: whether the month shown is closed, and closing or opening it again. */
+function MonthBar({
+  month,
+  form,
+}: {
+  readonly month: ReportMonthModel;
+  readonly form: MonthForm;
+}): React.JSX.Element {
+  return (
+    <View style={[styles.monthBar, styles.monthBarTop]} testID="reports-month">
+      <Icon name={month.closed ? 'lock' : 'unlocked'} size={20} color={color.textMuted} />
+      {/* The action under the state, where it has the whole width at any font size. */}
+      <View style={styles.monthStack}>
+        <Text style={styles.monthStatus}>
+          {month.hint === null ? month.status : `${month.status} · ${month.hint}`}
+        </Text>
+        {month.action === null ? null : (
+          <TextButton
+            label={month.action.label}
+            onPress={() => form.ask(month)}
+            edge="start"
+            testID={`reports-month-${month.action.kind}`}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+function MonthSheet({ form }: { readonly form: MonthForm }): React.JSX.Element {
+  return (
+    <Sheet
+      title={form.title}
+      closeLabel={t('core.action.back')}
+      onClose={form.dismiss}
+      footer={
+        // The safe answer last, where the thumb rests (as ConfirmSheet).
+        <View style={styles.monthActions}>
+          <Button
+            label={form.submitLabel}
+            variant="primary"
+            busy={form.busy}
+            disabled={!form.canSubmit}
+            onPress={form.submit}
+            fill
+            testID="reports-month-submit"
+          />
+          <Button
+            label={t('core.action.back')}
+            variant="secondary"
+            disabled={form.busy}
+            onPress={form.dismiss}
+            fill
+            testID="reports-month-back"
+          />
+        </View>
+      }
+      testID="reports-month-sheet"
+    >
+      <View style={styles.recordsBody}>
+        {form.error === null ? null : <Banner variant="danger" message={form.error} />}
+        <Text style={styles.monthBody}>{form.body}</Text>
+        {form.reason === null ? null : (
+          <TextInput
+            label={t('auth.reports.month.reason')}
+            placeholder={t('auth.reports.month.reasonHint')}
+            value={form.reason.value}
+            onChangeText={form.reason.set}
+            testID="reports-month-reason"
+          />
+        )}
+      </View>
+    </Sheet>
   );
 }
 
@@ -486,12 +725,7 @@ function ShortRow({
   readonly testID: string;
 }): React.JSX.Element {
   // Figures that stand apart have no lead: each is listed by its name, nothing beside the name.
-  const lead = table.apart
-    ? -1
-    : Math.max(
-        0,
-        table.columns.findIndex((column) => column.unit === 'rupiah'),
-      );
+  const lead = table.lead;
   const first = row.cells[lead];
   // "Bagian 52,8%" stays on one line, never its word on one and its figure on the next.
   // A total of shares is all of it: not repeated. A one-line total lists its other figures too.
@@ -554,6 +788,7 @@ export function BerandaSections({
       value={value}
       onChange={onChange}
       layout={options.length > 3 ? 'scroll' : 'fill'}
+      size={options.length > 3 ? 'compact' : 'regular'}
       testID="beranda-sections"
     />
   );
@@ -567,6 +802,7 @@ const styles = StyleSheet.create({
   // All three in sight: wrapped to a second line rather than scrolled past the edge.
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   rangeBlock: { gap: space.xs },
+  headline: { ...type.title, ...numeric, color: color.text },
   tables: { gap: space.xl },
   // The last report stays, quieter, until the new one arrives.
   stale: { opacity: 0.5 },
@@ -585,4 +821,21 @@ const styles = StyleSheet.create({
   totalBlock: { paddingBottom: space.md },
   totalTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   recordsBody: { gap: space.md },
+  monthBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    backgroundColor: color.surfaceAlt,
+  },
+  monthText: { ...type.bodySm, flex: 1, color: color.text },
+  monthBarTop: { alignItems: 'flex-start' },
+  monthStatus: { ...type.bodySm, color: color.text },
+  monthActions: { gap: space.sm },
+  monthAction: { flexShrink: 0 },
+  monthStack: { flex: 1, alignItems: 'flex-start' },
+  taxCard: { gap: space.md },
+  monthBody: { ...type.body, color: color.text },
 });

@@ -1069,8 +1069,8 @@ describe('Posisi kas lines', () => {
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });
   });
 
-  test('a drawer leads with its cash now; an account with no figure, only its flow', () => {
-    const { drawers, accounts } = positionLines([
+  test('drawers show their cash now; every place then shows its flow, signed', () => {
+    const { drawers, flows } = positionLines([
       {
         ref: 'cash',
         kind: 'drawer',
@@ -1090,20 +1090,25 @@ describe('Posisi kas lines', () => {
         out: 0,
       },
     ]);
-    expect(drawers).toEqual([
+    expect(drawers).toEqual([{ ref: 'cash', name: 'Laci utama', balance: 50_000 }]);
+    expect(flows).toEqual([
       {
         ref: 'cash',
         name: 'Laci utama',
-        value: 50_000,
-        detail: 'Masuk\u00A0Rp\u00A070.000\nKeluar\u00A0Rp\u00A020.000',
+        in: '+Rp\u00A070.000',
+        out: '\u2212Rp\u00A020.000',
+        inAmount: 70_000,
+        outAmount: 20_000,
+        still: false,
       },
-    ]);
-    expect(accounts).toEqual([
       {
         ref: 'account:q',
         name: 'QRIS BCA',
-        value: null,
-        detail: 'Masuk\u00A0Rp\u00A0120.000\nKeluar\u00A0Rp\u00A00',
+        in: '+Rp\u00A0120.000',
+        out: 'Rp\u00A00',
+        inAmount: 120_000,
+        outAmount: 0,
+        still: false,
       },
     ]);
   });

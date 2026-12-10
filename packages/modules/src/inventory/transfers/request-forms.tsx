@@ -55,24 +55,24 @@ export function requestTitle(
 }
 
 /**
- * A part on the request: how many were asked, and for the store asked its own stock, saying in words
- * how many it is short ("Diminta 2 · stok di sini 1 · kurang 1").
+ * A part on the request: how many were asked, right-aligned on its row, and for the store asked its
+ * own stock under the name, saying how many it is short ("Stok di sini 1 · kurang 1").
  */
 export function requestLineText(
   row: Pick<StockRequestRow, 'direction'>,
   line: Pick<StockRequestLine, 'qty' | 'onHand'>,
-): { readonly text: string; readonly short: boolean } {
-  if (row.direction === 'out') {
-    return { text: ti('inventory.request.detail.lineOut', { qty: line.qty }), short: false };
-  }
-  const text = ti('inventory.request.detail.line', { qty: line.qty, onHand: line.onHand });
+): { readonly qty: string; readonly meta: string | null; readonly short: boolean } {
+  const qty = ti('inventory.request.qty', { count: line.qty });
+  if (row.direction === 'out') return { qty, meta: null, short: false };
+  const here = ti('inventory.request.detail.line', { onHand: line.onHand });
   const short = line.qty - Math.max(0, line.onHand);
   return short > 0
     ? {
-        text: joinFactsWhole([text, ti('inventory.request.detail.short', { count: short })]),
+        qty,
+        meta: joinFactsWhole([here, ti('inventory.request.detail.short', { count: short })]),
         short: true,
       }
-    : { text, short: false };
+    : { qty, meta: here, short: false };
 }
 
 /** Why the send or ask cannot go yet, or null: one thing at a time. */
@@ -103,7 +103,8 @@ export function answersLine(draft: SendDraft, stores: readonly StoreChoice[]): s
   if (draft.requestId === null || draft.requestedAt === undefined) return null;
   return ti('inventory.request.detail.forRequest', {
     store: storeName(stores, draft.toStoreId ?? ''),
-    date: formatDate(draft.requestedAt),
+    // The day and month only, joined so the date never splits from its store.
+    date: formatDate(draft.requestedAt).slice(0, 5),
   });
 }
 
@@ -206,13 +207,32 @@ export function sendFromRequest(request: StockRequestDetailRow): SendDraft {
  * Under a line's count: asking, this store's own stock; sending, a warning past the stock, or how
  * many the other store asked for.
  */
-export function sendLineCaption(line: SendLine, asking: boolean): string | undefined {
-  if (asking) return ti('inventory.request.form.onHand', { count: line.onHand });
+export function sendLineCaption(
+  line: SendLine,
+  asking: boolean,
+): { readonly text: string; readonly warning: boolean } | undefined {
+  if (asking)
+    return { text: ti('inventory.request.form.onHand', { count: line.onHand }), warning: false };
   const over = overStockHint(line, line.qty);
-  if (over !== null) return over;
-  return line.asked === undefined
-    ? undefined
-    : ti('inventory.request.detail.line', { qty: line.asked, onHand: line.onHand });
+  if (over !== null) return { text: over, warning: true };
+  if (line.asked === undefined) return undefined;
+  // Fewer than asked because there are no more here: say so, so the lower count is not a slip.
+  if (line.qty < line.asked && line.onHand < line.asked) {
+    return {
+      text: joinFactsWhole([
+        ti('inventory.request.detail.asked', { qty: line.asked }),
+        ti('inventory.request.form.onlyHere', { count: Math.max(0, line.onHand) }),
+      ]),
+      warning: true,
+    };
+  }
+  return {
+    text: joinFactsWhole([
+      ti('inventory.request.detail.asked', { qty: line.asked }),
+      ti('inventory.request.detail.line', { onHand: line.onHand }),
+    ]),
+    warning: false,
+  };
 }
 
 /** The ask form's input: the draft's store is the one asked. */

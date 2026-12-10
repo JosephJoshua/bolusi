@@ -163,7 +163,7 @@ export function SendDialog({
                     onChange={(qty) => setDraft(setSendQty(draft, line.itemId, qty))}
                     min={1}
                     max={MAX_MOVEMENT_QTY}
-                    hint={sendLineCaption(line, asking)}
+                    hint={sendLineCaption(line, asking)?.text}
                     testId={`${testId}.line.${line.itemId}.qty`}
                   />
                 </div>

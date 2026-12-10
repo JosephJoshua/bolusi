@@ -153,7 +153,7 @@ export function HeldWorkPanel({
         title={tn('repair.attention.heldWork.declineAsk', { name: declining?.userName ?? '' })}
         message={tn('repair.attention.heldWork.declineBody')}
         confirmLabel={tn('repair.attention.heldWork.decline')}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={() => {

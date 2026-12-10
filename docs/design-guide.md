@@ -35,6 +35,14 @@ competing hierarchy, not missing decoration.
   dialog with two ways to finish shows just those two; its ✕ leaves. A rare or
   risky escape ("Pakai tanpa konfirmasi pelanggan") is a `TextButton` in the
   body, away from the answers.
+- **Leaving says one of two words.** "Kembali" leaves a task or a question
+  without doing anything (a form dialog's footer, a confirm's safe answer);
+  "Tutup" closes something that is only looked at (a list, a detail, a result),
+  and labels every ✕. A confirm's safe answer may instead name what it keeps
+  ("Lanjutkan mengisi"). Never "Batal": beside "Batalkan …", which takes a
+  record back, the two read alike (the i18n glossary gate refuses it). On the
+  PC every dialog has ✕ and Escape; `TaskDialog` adds "Kembali" to the footer
+  only when there is one way to finish.
 - **Offer the next step, not every transition.** A record shows the one step
   this person takes next for where it stands, at most one real alternative
   ("Tunggu sparepart" while working), and the rarer moves under "Lainnya".

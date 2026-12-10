@@ -15,13 +15,22 @@ import { shopBarcode } from '@bolusi/modules/inventory';
 import { formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { findUnits } from '@bolusi/core';
-import type { MediaRef, SignedOperation } from '@bolusi/schemas';
+import {
+  REPORT_DRILLS,
+  REPORTS,
+  type MediaRef,
+  type ReportId,
+  type ReportReq,
+  type ReportRes,
+  type SignedOperation,
+} from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import { runReport } from '../../../src/reports/reports.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { grantRole, seedUser, seedWorld, provenIdentity } from '../oplog/helpers.js';
 
@@ -1261,6 +1270,61 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { kind: 'transfer', name: 'BCA pusat', active: true, storeIds: [] },
     },
+    // The owners' guided entries: equipment, a loan paid on, a bank's balance at the start.
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x640),
+      payload: { kind: 'opening_balance', amount: 12_000_000, source: `account:${id(0x401)}` },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x641),
+      payload: {
+        kind: 'equipment_bought',
+        name: 'Mesin solder',
+        amount: 3_600_000,
+        source: `account:${id(0x401)}`,
+        lifeMonths: 36,
+      },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x642),
+      payload: { kind: 'loan_received', name: 'KUR BRI', amount: 20_000_000, source: 'opening' },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x643),
+      payload: {
+        kind: 'loan_paid',
+        loanId: id(0x642),
+        amount: 1_000_000,
+        interest: 150_000,
+        source: 'owner',
+      },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x644),
+      payload: {
+        kind: 'equipment_bought',
+        name: 'Etalase',
+        amount: 900_000,
+        source: 'opening',
+        lifeMonths: 60,
+      },
+    },
+    {
+      type: 'money.book_voided',
+      entityType: 'money_owner_entry',
+      entityId: id(0x644),
+      payload: { reason: 'Salah ketik' },
+    },
     // More of the supplier's credit (purchasing above) back by transfer: the owners' book.
     {
       type: 'money.owner_supplier_refunded',
@@ -1965,7 +2029,8 @@ test('the journey covers every op type a device can push, across every registere
 /** The journey's ops just before Lepas HP that only a Gudang writes (harga kirim, labels). */
 const GUDANG_OPS = 3;
 
-test('every sampled op is accepted and folds on PostgreSQL', async () => {
+/** Folds the whole journey on PostgreSQL, with the rows it needs from devices it leaves out. */
+async function foldJourney(): Promise<ChainWorld> {
   const world = makeWorld(3202, serverCryptoPort);
   const builder = new ChainBuilder(world, serverCryptoPort);
   await seedWorld(db, world);
@@ -2176,6 +2241,11 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     .map((r, i) => ({ type: ops[i]!.type, ...r }))
     .filter((r) => r.status !== 'accepted');
   expect(refused).toEqual([]);
+  return world;
+}
+
+test('every sampled op is accepted and folds on PostgreSQL', async () => {
+  const world = await foldJourney();
 
   // The label's code is the part's: scanning it at any store finds the part.
   const labelled = await db
@@ -2238,4 +2308,108 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
   expect(intakePhotos.length).toBeGreaterThan(0);
   // Under the device whose change named it.
   for (const row of intakePhotos) expect(row.deviceId).toBe(row.opDeviceId);
+});
+
+test('every report agrees with the others on the folded journey, and each figure opens its records', async () => {
+  const world = await foldJourney();
+  const stores = (await db.selectFrom('stores').select('id').execute()).map((store) => store.id);
+  const run = (req: ReportReq) =>
+    appForTenant(world.tenantId, (tdb) =>
+      runReport(tdb, req, stores, async () => stores, RELEASED_AT + 120_000, '2024-10-31'),
+    );
+  // The journey's days, as the whole business and as its one working store.
+  for (const storeId of [undefined, world.storeId]) {
+    const range = { from: '2024-09-01', to: '2024-10-31', ...(storeId ? { storeId } : {}) };
+    const reports = new Map<ReportId, ReportRes>();
+    for (const report of REPORTS) reports.set(report, await run({ report, ...range }));
+    /** A table's figure: one row's (by key or term), else the total, else every row added up. */
+    const figure = (report: ReportId, table: string, column: string, row?: string): number => {
+      const found = reports.get(report)!.tables.find((one) => one.id === table)!;
+      const at = found.columns.findIndex((one) => one.id === column) - 1;
+      if (row !== undefined) {
+        const one = found.rows.find((r) => r.key === row || r.term === row);
+        return one === undefined ? 0 : one.values[at]!;
+      }
+      return found.total?.values[at] ?? found.rows.reduce((sum, r) => sum + (r.values[at] ?? 0), 0);
+    };
+    const line = (name: string) => figure('profit', 'profit', 'amount', `line.${name}`);
+
+    // Laba rugi is what Perbandingan toko, Penjualan, Servisan, Stok and Kontrol staf count.
+    expect(figure('stores', 'stores', 'profit')).toBe(figure('profit', 'profit', 'amount'));
+    expect(figure('stores', 'stores', 'income')).toBe(
+      line('revenue') + line('sales') + line('otherIncome'),
+    );
+    expect(figure('sales', 'items', 'income')).toBe(line('sales'));
+    expect(figure('sales', 'items', 'cost')).toBe(-line('goods'));
+    expect(figure('repairs', 'technicians', 'income')).toBe(line('revenue'));
+    expect(figure('repairs', 'technicians', 'cost')).toBe(-line('parts'));
+    expect(figure('stock', 'stockLosses', 'stockLoss')).toBe(line('stock'));
+    expect(figure('staff', 'staff', 'cashDifference')).toBe(line('cash'));
+    expect(figure('stores', 'stores', 'cashDifference')).toBe(line('cash'));
+    expect(figure('money', 'methods', 'amount')).toBe(figure('stores', 'stores', 'payments'));
+    // Neraca holds the money Arus kas ends with, and what Stok and Uang say is held and owed.
+    expect(figure('balance', 'assets', 'amount', 'asset.money')).toBe(
+      figure('cashflow', 'cashflow', 'amount'),
+    );
+    expect(figure('balance', 'assets', 'amount', 'asset.receivable')).toBe(
+      figure('money', 'owed', 'unpaid'),
+    );
+    expect(figure('balance', 'debts', 'amount', 'debt.suppliers')).toBe(
+      figure('money', 'suppliers', 'owed'),
+    );
+    const held = reports.get('stock')!.tables.find((one) => one.id === 'stockStores')!;
+    const value = held.columns.findIndex((one) => one.id === 'stockValue') - 1;
+    expect(figure('balance', 'assets', 'amount', 'asset.stock')).toBe(
+      held.rows.reduce((sum, r) => sum + (r.values[value] ?? 0), 0),
+    );
+    // Untuk akuntan balances, and each account stands as Neraca and Laba rugi have it.
+    const trial = reports.get('accountant')!.tables[0]!;
+    expect(trial.total!.values[0]).toBe(trial.total!.values[1]);
+    const balanceOf = (term: string) => {
+      const one = trial.rows.find((r) => r.term === term);
+      return one === undefined ? 0 : one.values[0]! - one.values[1]!;
+    };
+    expect(balanceOf('acct.stock')).toBe(figure('balance', 'assets', 'amount', 'asset.stock'));
+    expect(balanceOf('acct.equipment')).toBe(
+      figure('balance', 'assets', 'amount', 'asset.equipment'),
+    );
+    expect(balanceOf('acct.loans')).toBe(-figure('balance', 'debts', 'amount', 'debt.loans'));
+    for (const name of ['stock', 'cash', 'depreciation', 'revenue']) {
+      expect(balanceOf(`line.${name}`)).toBe(-line(name));
+    }
+    // The equipment worn down in the days is what Neraca's equipment lost in them.
+    const bought = 3_600_000;
+    expect(figure('balance', 'assets', 'amount', 'asset.equipment')).toBe(
+      bought + line('depreciation'),
+    );
+
+    // Every figure that opens its records adds up to itself, or counts them.
+    for (const [report, res] of reports) {
+      for (const table of res.tables) {
+        for (const column of REPORT_DRILLS[table.id] ?? []) {
+          const at = table.columns.findIndex((one) => one.id === column) - 1;
+          for (const row of [...table.rows, ...(table.total === null ? [] : [table.total])]) {
+            const cell = row.values[at];
+            if (cell === null || cell === undefined || cell === 0) continue;
+            const records = (
+              await run({ report, ...range, open: { table: table.id, column, row: row.key } })
+            ).tables[0]!;
+            const own = records.columns.findIndex((one) => one.id === column) - 1;
+            // A figure the records carry adds up; a count of them is how many there are.
+            const listed =
+              own >= 0
+                ? records.rows.reduce((sum, r) => sum + (r.values[own] ?? 0), 0)
+                : records.rows.length;
+            expect({ report, table: table.id, column, row: row.key, listed }).toEqual({
+              report,
+              table: table.id,
+              column,
+              row: row.key,
+              listed: cell,
+            });
+          }
+        }
+      }
+    }
+  }
 });

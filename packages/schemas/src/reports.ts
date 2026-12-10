@@ -18,6 +18,7 @@ export const REPORTS = [
   'staff',
   'stock',
   'money',
+  'tax',
 ] as const;
 export type ReportId = (typeof REPORTS)[number];
 
@@ -66,6 +67,10 @@ export const REPORT_COLUMNS = [
   'account',
   'debit',
   'credit',
+  'month',
+  'omzet',
+  'taxable',
+  'pph',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -90,6 +95,7 @@ export const REPORT_TABLES = [
   'equity',
   'cashflow',
   'trial',
+  'tax',
   'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
@@ -125,13 +131,19 @@ export const REPORT_TERMS = [
   'line.salaries',
   'line.stock',
   'line.cash',
+  'line.depreciation',
+  'line.interest',
+  /** What changed in closed months after they were closed (Tutup bulan), in the first open one. */
+  'line.correction',
   'netProfit',
   'asset.money',
   'asset.receivable',
   'asset.advances',
   'asset.stock',
+  'asset.equipment',
   'asset.gudang',
   'debt.suppliers',
+  'debt.loans',
   'debt.deposits',
   'debt.gudang',
   'equity.owner',
@@ -140,14 +152,20 @@ export const REPORT_TERMS = [
   'flow.opening',
   'flow.customers',
   'flow.otherIncome',
-  'flow.owner',
+  'flow.ownerIn',
+  'flow.ownerOut',
   'flow.costs',
   'flow.salaries',
   'flow.advances',
   'flow.suppliers',
   'flow.gudang',
+  'flow.equipment',
+  'flow.loans',
   'flow.cash',
+  'flow.started',
   'flow.other',
+  /** The same for money: what closed months hold now beyond what they closed with. */
+  'flow.correction',
   'flow.closing',
   'acct.cash',
   'acct.capital',
@@ -156,8 +174,10 @@ export const REPORT_TERMS = [
   'acct.receivable',
   'acct.advances',
   'acct.stock',
+  'acct.equipment',
   'acct.gudangOwed',
   'acct.suppliers',
+  'acct.loans',
   'acct.deposits',
   'acct.gudang',
 ] as const;
@@ -241,6 +261,68 @@ export function drillList(table: ReportTableId, column: ReportColumnId): string 
 /** The most records one figure lists, newest first. */
 export const REPORT_MAX_RECORDS = 200;
 
+/** A calendar month, "2026-11". */
+export const zMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+
+export const MONTH_ACTIONS = ['close', 'reopen'] as const;
+export type MonthAction = (typeof MONTH_ACTIONS)[number];
+
+/**
+ * Why a month cannot be closed or opened now: before the 5th of the month after, an earlier month
+ * still open, a later month already closed, or not every store's books the person's to close.
+ */
+export const MONTH_REFUSALS = ['tooEarly', 'earlierOpen', 'laterClosed', 'notOwner'] as const;
+export type MonthRefusal = (typeof MONTH_REFUSALS)[number];
+
+/** The day of the month after from which a month may be closed. */
+export const MONTH_CLOSE_DAY = 5;
+
+/** "2026-11" → "2026-11-01". */
+export function monthStart(month: string): string {
+  return `${month}-01`;
+}
+
+/** "2026-11" → "2026-11-30". */
+export function monthEnd(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
+  return `${month}-${String(last).padStart(2, '0')}`;
+}
+
+/** The month after, "2026-12" → "2027-01". */
+export function monthAfter(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return number === 12
+    ? `${String(year! + 1)}-01`
+    : `${String(year)}-${String(number! + 1).padStart(2, '0')}`;
+}
+
+/** The month a period is, when it is one whole calendar month; else null. */
+export function wholeMonth(from: string, to: string): string | null {
+  const month = from.slice(0, 7);
+  return from === monthStart(month) && to === monthEnd(month) ? month : null;
+}
+
+/**
+ * Whether the month can be closed or opened now, as the rules stand, leaving out who asks: closed
+ * from the 5th of the month after, in order, and only the last closed opened again.
+ */
+export function monthRule(
+  month: string,
+  /** The months closed now, oldest first. */
+  closed: readonly string[],
+  firstOpen: string,
+  today: string,
+): { readonly can: 'close' | 'reopen' } | { readonly cannot: MonthRefusal } {
+  if (closed.includes(month)) {
+    return closed.at(-1) === month ? { can: 'reopen' } : { cannot: 'laterClosed' };
+  }
+  if (today < `${monthAfter(month)}-${String(MONTH_CLOSE_DAY).padStart(2, '0')}`) {
+    return { cannot: 'tooEarly' };
+  }
+  return month === firstOpen ? { can: 'close' } : { cannot: 'earlierOpen' };
+}
+
 export const ReportReq = z
   .object({
     report: z.enum(REPORTS),
@@ -304,6 +386,39 @@ export const ReportTable = z.object({
 });
 export type ReportTable = z.infer<typeof ReportTable>;
 
+/**
+ * How the business is taxed (optional, off by default): its form, whether it is PKP, and for a
+ * CV, PT or koperasi the last year it may still pay PPh final 0.5% (PP 20/2026 keeps it only for
+ * those that had it, until their time runs out). Individuals and PT perorangan keep it.
+ */
+export const TAX_FORMS = ['person', 'personalPt', 'cv', 'pt', 'cooperative'] as const;
+export type TaxForm = (typeof TAX_FORMS)[number];
+
+export const TaxSettings = z
+  .object({
+    form: z.enum(TAX_FORMS),
+    pkp: z.boolean(),
+    finalUntil: z.number().int().min(2018).max(2100).optional(),
+  })
+  .strict();
+export type TaxSettings = z.infer<typeof TaxSettings>;
+
+/** Turning tax on with its settings, changing them, or turning it off (null). */
+export const TaxSettingsReq = z.object({ settings: TaxSettings.nullable() }).strict();
+export type TaxSettingsReq = z.infer<typeof TaxSettingsReq>;
+
+/** PPh final: 0.5% of the month's omzet; an individual's first Rp 500 juta of a year is free. */
+export const PPH_FINAL_PERMILLE = 5;
+export const PPH_FREE_OMZET = 500_000_000;
+/** The day of the month after by which a month's PPh final is paid. */
+export const PPH_DUE_DAY = 15;
+
+/** Whether the form pays PPh final in `year`. */
+export function paysFinal(settings: TaxSettings, year: number): boolean {
+  if (settings.form === 'person' || settings.form === 'personalPt') return true;
+  return settings.finalUntil !== undefined && year <= settings.finalUntil;
+}
+
 export const ReportRes = z.object({
   report: z.enum(REPORTS),
   from: zStoreDay,
@@ -318,5 +433,33 @@ export const ReportRes = z.object({
   tables: z.array(ReportTable),
   /** Records asked (`open`): more than `REPORT_MAX_RECORDS`, the oldest left out. */
   cut: z.boolean().optional(),
+  /** Pajak: the business's tax settings (null while off), and whether the person may change them. */
+  tax: z.object({ settings: TaxSettings.nullable(), canChange: z.boolean() }).optional(),
+  /** A calendar month's books (Tutup bulan), for a period that is one whole month. */
+  month: z
+    .object({
+      month: zMonth,
+      /** When and by whom it was closed; absent while open. */
+      closed: z.object({ at: z.number().int(), by: z.string() }).optional(),
+      /** What the person may do with it now, or why not. */
+      can: z.enum(MONTH_ACTIONS).optional(),
+      cannot: z.enum(MONTH_REFUSALS).optional(),
+    })
+    .optional(),
 });
 export type ReportRes = z.infer<typeof ReportRes>;
+
+/**
+ * Closing a month (its figures stay as they are), or opening it again; on a shared device both
+ * need the approval PIN (a decision session), as money through an account does.
+ */
+export const MonthCloseReq = z
+  .object({
+    month: zMonth,
+    action: z.enum(MONTH_ACTIONS),
+    /** Why it is opened again: kept with the record of it. */
+    reason: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict()
+  .refine((req) => req.action === 'close' || req.reason !== undefined, { path: ['reason'] });
+export type MonthCloseReq = z.infer<typeof MonthCloseReq>;

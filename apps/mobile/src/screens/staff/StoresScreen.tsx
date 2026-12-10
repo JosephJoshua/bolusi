@@ -320,7 +320,7 @@ function StoreForm({
           ) : (
             <>
               <Text style={styles.value}>{storeKindLabel(kind)}</Text>
-              <Text style={styles.hint}>{storeKindHint(kind)}</Text>
+              <Text style={styles.hint}>{t('auth.stores.kindLocked')}</Text>
             </>
           )}
         </View>

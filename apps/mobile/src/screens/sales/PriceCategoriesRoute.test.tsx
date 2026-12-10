@@ -45,15 +45,23 @@ async function saved(harness: RepairHarness) {
   return (await harness.salesQuery('priceCategories', {}, harness.cashierId)).rows;
 }
 
-test('the business owner adds Reseller with a bon limit and renames Umum', async () => {
+test('the business owner renames Umum and adds Reseller with a bon limit, each saved at once', async () => {
   h = await openRepairScreenHarness(5701);
   const screen = await mount(h, h.ownerId);
-  type(screen, `sales.categories.row.${h.tenantId}.name`, 'Eceran');
-  await press(screen, 'sales.categories.add');
-  type(screen, 'sales.categories.row.new-0.name', 'Reseller');
-  type(screen, 'sales.categories.row.new-0.bon', '2.000.000');
+  expect(text(screen, `sales.categories.row.${h.tenantId}.bon`)).toBe('Tidak boleh bon');
+  await press(screen, `sales.categories.row.${h.tenantId}`);
+  // Umum stays: it has no Hapus.
+  expect(screen.query('sales.categories.edit.remove')).toBeNull();
+  type(screen, 'sales.categories.edit.name', 'Eceran');
   await settle();
-  await press(screen, 'sales.categories.primary');
+  await press(screen, 'sales.categories.edit.primary');
+  expect(text(screen, 'sales.categories')).toContain('Kategori Eceran disimpan.');
+
+  await press(screen, 'sales.categories.add');
+  type(screen, 'sales.categories.edit.name', 'Reseller');
+  type(screen, 'sales.categories.edit.bon', '2.000.000');
+  await settle();
+  await press(screen, 'sales.categories.edit.primary');
 
   expect(await saved(h)).toMatchObject([
     { id: h.tenantId, name: 'Eceran', isUmum: true, bonLimit: 0 },
@@ -61,32 +69,33 @@ test('the business owner adds Reseller with a bon limit and renames Umum', async
   ]);
 });
 
-test('a name listed twice is refused on the form; a saved category is renamed, then removed after asking', async () => {
+test('a taken name is refused before saving; removing asks once and saves', async () => {
   h = await openRepairScreenHarness(5702);
   const screen = await mount(h, h.ownerId);
   await press(screen, 'sales.categories.add');
-  type(screen, 'sales.categories.row.new-0.name', 'Grosir');
-  await press(screen, 'sales.categories.add');
-  type(screen, 'sales.categories.row.new-1.name', 'grosir ');
+  type(screen, 'sales.categories.edit.name', 'Grosir');
   await settle();
-  await press(screen, 'sales.categories.primary');
-  expect(text(screen, 'sales.categories.row.new-1')).toContain('Nama ini sudah digunakan');
-  expect(await saved(h)).toHaveLength(1);
-
-  await press(screen, 'sales.categories.row.new-1.remove');
-  await press(screen, 'sales.categories.primary');
+  await press(screen, 'sales.categories.edit.primary');
   const grosir = (await saved(h))[1]!;
   expect(grosir.name).toBe('Grosir');
 
-  // Saved again from the same open form, the new row keeps its id rather than being added twice.
-  type(screen, `sales.categories.row.${grosir.id}.name`, 'Grosir besar');
+  await press(screen, 'sales.categories.add');
+  type(screen, 'sales.categories.edit.name', 'grosir ');
   await settle();
-  await press(screen, 'sales.categories.primary');
-  expect(await saved(h)).toMatchObject([{ isUmum: true }, { id: grosir.id, name: 'Grosir besar' }]);
+  await press(screen, 'sales.categories.edit.primary');
+  expect(text(screen, 'sales.categories.edit')).toContain('Nama ini sudah digunakan');
+  expect(await saved(h)).toHaveLength(2);
+  expect(screen.query('sales.categories.edit.remove')).toBeNull();
 
-  await press(screen, `sales.categories.row.${grosir.id}.remove`);
-  expect(screen.query('sales.categories.removeConfirm')).not.toBeNull();
-  await press(screen, 'sales.categories.removeConfirm.confirm');
-  await press(screen, 'sales.categories.primary');
-  expect((await saved(h)).map((row) => row.name)).toEqual(['Umum']);
+  type(screen, 'sales.categories.edit.name', 'Partai');
+  await settle();
+  await press(screen, 'sales.categories.edit.primary');
+  expect(await saved(h)).toHaveLength(3);
+
+  // A saved category is removed after one question, with no Simpan after it.
+  await press(screen, `sales.categories.row.${grosir.id}`);
+  await press(screen, 'sales.categories.edit.remove');
+  await press(screen, 'sales.categories.edit.removeConfirm.confirm');
+  expect((await saved(h)).map((row) => row.name)).toEqual(['Umum', 'Partai']);
+  expect(text(screen, 'sales.categories')).toContain('Kategori Grosir dihapus.');
 });

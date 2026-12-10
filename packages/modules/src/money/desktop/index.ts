@@ -6,8 +6,15 @@ export { KasPage, type KasPageProps } from './Kas.js';
 export { PaymentLines, type PaymentLinesProps } from './PaymentLines.js';
 export { PaymentMethodField, type PaymentMethodFieldProps } from './PaymentMethodField.js';
 export { PaymentMethodsSettings } from './PaymentMethods.js';
-export { managesCategories, managesPaymentMethods, opensKas, recordsCosts } from '../kas.js';
+export {
+  keepsBooks,
+  managesCategories,
+  managesPaymentMethods,
+  opensKas,
+  recordsCosts,
+} from '../kas.js';
 export { MoneyCategoriesSettings } from './MoneyCategories.js';
+export { BooksSettings } from './Books.js';
 export { QrisDialog, type QrisDialogProps } from './QrisDialog.js';
 export { forgetShownQrs, useQrisCheckout, type QrisCheckout } from '../qris-hooks.js';
 export { newPaymentLine, paymentEntry, type PaymentLine } from '../payment-entry.js';

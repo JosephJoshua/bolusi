@@ -1,6 +1,6 @@
 // Harga kirim (product-scope.md, "Gudang"; owner decision 2026-12-09): what a store pays a Gudang for
-// a part it sent. It is the Gudang's average cost when the part was sent plus the markup of the
-// part's category at that Gudang, or the price an owner set for that part on that Kiriman. Both are
+// a part it sent. It is the Gudang's average cost when the part was sent plus the markup the part's
+// category had at that Gudang then (a later change prices only later Kiriman), or the price an owner set for that part on that Kiriman. Both are
 // kept at the Gudang and read with "Lihat harga beli" there, so other stores never see the Gudang's
 // own cost or margin; the receiving store sees only the harga kirim, as its buy price.
 //
@@ -68,6 +68,22 @@ export const inventoryMarkupsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const inventoryMarkupHistoryTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    category_id: 'text',
+    percent: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: INVENTORY_MARKUP_ENTITY,
+  entityIdColumn: 'category_id',
+  projectionVersion: 1,
+};
+
 export const inventoryTransferPricesTable: ProjectionTableManifest = {
   columns: {
     transfer_id: 'text',
@@ -84,9 +100,34 @@ export const inventoryTransferPricesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+/**
+ * The markup is set, or taken off when null, from the op's time on. The markup now is the latest in
+ * the history, whatever order the ops fold in.
+ */
 export const markupSetApplier: ProjectionApplier<InventoryDatabase> = async (db, op) => {
   if (op.storeId === null) return;
-  const { percent } = payloadOf<{ percent: number | null }>(op);
+  await db
+    .insertInto('inventoryMarkupHistory')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.storeId,
+      categoryId: op.entityId,
+      percent: payloadOf<{ percent: number | null }>(op).percent,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+  const latest = await db
+    .selectFrom('inventoryMarkupHistory')
+    .select(['percent', 'setBy', 'setAt'])
+    .where('storeId', '=', op.storeId)
+    .where('categoryId', '=', op.entityId)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirstOrThrow();
+  const percent = latest.percent === null ? null : Number(latest.percent);
   if (percent === null) {
     await db
       .deleteFrom('inventoryMarkups')
@@ -95,7 +136,7 @@ export const markupSetApplier: ProjectionApplier<InventoryDatabase> = async (db,
       .execute();
     return;
   }
-  const values = { percent, updatedBy: op.userId, updatedAt: op.timestamp };
+  const values = { percent, updatedBy: latest.setBy, updatedAt: Number(latest.setAt) };
   await db
     .insertInto('inventoryMarkups')
     .values({ storeId: op.storeId, categoryId: op.entityId, tenantId: op.tenantId, ...values })

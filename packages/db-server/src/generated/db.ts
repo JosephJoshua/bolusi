@@ -341,6 +341,16 @@ export interface InventoryItems {
   updatedBy: string;
 }
 
+export interface InventoryMarkupHistory {
+  categoryId: string;
+  id: string;
+  percent: number | null;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface InventoryMarkups {
   categoryId: string;
   percent: number;
@@ -640,7 +650,11 @@ export interface MoneyOwnerEntries {
   createdAt: Int8;
   createdBy: string;
   id: string;
+  interest: Int8 | null;
   kind: string;
+  lifeMonths: number | null;
+  loanId: string | null;
+  name: string | null;
   storeId: string;
   tenantId: string;
   voidedAt: Int8 | null;
@@ -1411,6 +1425,18 @@ export interface RepairTickets {
   updatedAt: Int8;
 }
 
+export interface ReportMonthCloses {
+  closedAt: Int8;
+  closedBy: string;
+  figures: Json;
+  id: string;
+  month: string;
+  reopenedAt: Int8 | null;
+  reopenedBy: string | null;
+  reopenReason: string | null;
+  tenantId: string;
+}
+
 export interface RoleLimits {
   amount: Int8;
   kind: string;
@@ -1582,6 +1608,15 @@ export interface SystemDeviceChainState {
   tenantId: string;
 }
 
+export interface TaxSettings {
+  finalUntil: number | null;
+  form: string;
+  pkp: boolean;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface TenantOpCounters {
   nextServerSeq: Generated<Int8>;
   tenantId: string;
@@ -1677,6 +1712,7 @@ export interface DB {
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
+  inventoryMarkupHistory: InventoryMarkupHistory;
   inventoryMarkups: InventoryMarkups;
   inventoryMinimums: InventoryMinimums;
   inventoryMovements: InventoryMovements;
@@ -1762,6 +1798,7 @@ export interface DB {
   repairTicketEvents: RepairTicketEvents;
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
+  reportMonthCloses: ReportMonthCloses;
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
@@ -1779,6 +1816,7 @@ export interface DB {
   staffDepartures: StaffDepartures;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
+  taxSettings: TaxSettings;
   tenantOpCounters: TenantOpCounters;
   tenants: Tenants;
   userApprovalPins: UserApprovalPins;

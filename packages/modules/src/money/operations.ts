@@ -10,6 +10,8 @@ import { zMediaRef, zMoneyIdr, zUuid } from '@bolusi/schemas';
 
 import {
   accountSavedApplier,
+  bookRecordedApplier,
+  bookVoidedApplier,
   cashMoveVoidedApplier,
   categoriesChangedApplier,
   entryRecordedApplier,
@@ -45,8 +47,11 @@ import {
 import { zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
+import { bookRecordedPayload } from './books.js';
 import {
   accountSavedRule,
+  bookRecordedRule,
+  bookVoidedRule,
   categoriesChangedRule,
   centralAccountSavedRule,
   createMoneyRules,
@@ -356,6 +361,26 @@ export function createMoneyOperations(
     };
   }
   return {
+    [MONEY_OP.bookRecorded]: {
+      schemaVersion: 1,
+      payload: bookRecordedPayload,
+      reversal: 'Cancelled by money.book_voided.',
+      apply: bookRecordedApplier,
+      rule: bookRecordedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
+    [MONEY_OP.bookVoided]: {
+      schemaVersion: 1,
+      payload: paymentVoidedPayload,
+      reversal: 'Not reversible: record the entry again if it was real.',
+      apply: bookVoidedApplier,
+      rule: bookVoidedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
     [MONEY_OP.accountSaved]: {
       schemaVersion: 1,
       payload: accountSavedPayload,

@@ -6,7 +6,9 @@ import {
   storeDayOf,
   type AiFindingVerdict,
   type ChartSpec,
+  type MonthCloseReq,
   type OverviewPeriod,
+  type TaxSettings,
   type ReportId,
   type ReportOpen,
 } from '@bolusi/schemas';
@@ -35,6 +37,7 @@ import type {
   ChartsFailure,
   ChartsPort,
   ConversationsPort,
+  MonthOutcome,
   TranscribeOutcome,
   VoiceRecording,
 } from './ai-transport.js';
@@ -146,6 +149,13 @@ export interface OverviewControls {
     /** The records behind one figure instead (one `records` table); null for the report. */
     open: ReportOpen | null,
   ) => Promise<ReportOutcome>;
+  /**
+   * Tutup bulan: closes a month or opens the last closed one again. REJECTS only with the
+   * approval-PIN refusal, which the app turns into its PIN prompt (port.ts `askingDecision`).
+   */
+  readonly month: (req: MonthCloseReq) => Promise<MonthOutcome>;
+  /** Pajak: turns tax on, changes how it is counted, or turns it off (null). Never rejects. */
+  readonly tax: (settings: TaxSettings | null) => Promise<'saved' | ChartsFailure>;
 }
 
 export function createAssistantControls(deps: {
@@ -292,7 +302,7 @@ export function reportLoader(
 }
 
 export function createOverviewControls(deps: {
-  readonly charts: Pick<ChartsPort, 'overview' | 'report'>;
+  readonly charts: Pick<ChartsPort, 'overview' | 'report' | 'month' | 'tax'>;
   readonly session: Pick<AppSessionController, 'staffContext'>;
 }): OverviewControls {
   return {
@@ -322,6 +332,16 @@ export function createOverviewControls(deps: {
       return outcome.kind === 'listed'
         ? { kind: 'listed', overview: reportModel(outcome.res), at: Date.now() }
         : outcome;
+    },
+    month: async (req) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return 'denied';
+      return deps.charts.month({ actingUserId, req });
+    },
+    tax: async (settings) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return 'denied';
+      return deps.charts.tax({ actingUserId, settings });
     },
   };
 }

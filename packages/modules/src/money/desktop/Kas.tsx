@@ -1038,7 +1038,7 @@ function CashOutRequests(): React.JSX.Element | null {
         title={record.copy.title}
         message={record.copy.body}
         confirmLabel={record.copy.confirm}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         onConfirm={record.confirm}
         onCancel={record.cancel}
@@ -1049,7 +1049,7 @@ function CashOutRequests(): React.JSX.Element | null {
         title={withdraw.copy.title}
         message={withdraw.copy.message}
         confirmLabel={withdraw.copy.confirm}
-        cancelLabel={t('core.action.cancel')}
+        cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive
         onConfirm={withdraw.confirm}

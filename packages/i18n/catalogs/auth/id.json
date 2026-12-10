@@ -503,10 +503,11 @@
     "name": "Nama",
     "kind": {
       "store": "Toko",
-      "warehouse": "Gudang",
-      "warehouseOnly": "Gudang saja"
+      "warehouse": "Gudang dengan penjualan",
+      "warehouseOnly": "Gudang"
     },
-    "kindFixed": "Jenis tidak dapat diubah setelah toko dibuat.",
+    "kindFixed": "Tidak dapat diubah setelah disimpan.",
+    "kindLocked": "Jenis tidak dapat diubah.",
     "create": "Tambah",
     "created": "{store} ditambahkan.",
     "renameTitle": "Ubah nama",
@@ -514,9 +515,9 @@
     "saved": "Nama toko diubah menjadi {store}.",
     "kindTitle": "Jenis",
     "kindHint": {
-      "store": "Servisan, penjualan, kas, dan stok barang.",
-      "warehouse": "Menyimpan dan mengirim barang ke toko. Dapat berjualan, tanpa servisan.",
-      "warehouseOnly": "Hanya menyimpan dan mengirim barang. Tanpa penjualan dan kas."
+      "store": "Servisan, penjualan, kas, dan stok.",
+      "warehouse": "Penjualan, kas, dan stok, tanpa servisan.",
+      "warehouseOnly": "Stok saja, tanpa penjualan dan kas."
     },
     "problem": {
       "missing": "Isi nama toko.",
@@ -790,7 +791,7 @@
       "listening": "Mendengarkan… {time}",
       "writing": "Menuliskan pertanyaan…",
       "done": "Selesai",
-      "cancel": "Batal",
+      "cancel": "Hapus",
       "limit": "Maksimal 1 menit",
       "problem": {
         "micDenied": "Izin mikrofon ditolak. Izinkan mikrofon di pengaturan perangkat, lalu coba lagi.",
@@ -985,7 +986,8 @@
       "sales": "Penjualan",
       "repairs": "Servisan",
       "staff": "Karyawan",
-      "stock": "Stok"
+      "stock": "Stok",
+      "tax": "Pajak"
     },
     "summary": "Ringkasan",
     "report": {
@@ -998,7 +1000,8 @@
       "sales": "Penjualan",
       "repairs": "Servisan",
       "staff": "Kontrol karyawan",
-      "stock": "Stok"
+      "stock": "Stok",
+      "tax": "Pajak"
     },
     "period": {
       "thisMonth": "Bulan ini",
@@ -1011,6 +1014,13 @@
     "compared": "Dibandingkan dengan {range}",
     "asOf": "Posisi {day}",
     "days": "{count} hari",
+    "up": "naik {change}",
+    "down": "turun {change}",
+    "explain": {
+      "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
+      "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
+      "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana."
+    },
     "points": "{points}\u00a0poin",
     "new": "Dari 0",
     "column": {
@@ -1056,7 +1066,11 @@
       "lastMoved": "Tidak keluar",
       "record": "Catatan",
       "when": "Waktu",
-      "line": "Pos"
+      "line": "Keterangan",
+      "month": "Bulan",
+      "omzet": "Omzet",
+      "taxable": "Kena pajak",
+      "pph": "PPh final"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1076,9 +1090,10 @@
       "unpriced": "Belum ada harga beli",
       "assets": "Harta",
       "debts": "Utang",
-      "equity": "Modal",
+      "equity": "Milik pemilik",
       "cashflow": "Uang masuk dan keluar",
-      "records": "Catatan"
+      "records": "Catatan",
+      "tax": "PPh final per bulan"
     },
     "row": {
       "total": "Total",
@@ -1093,13 +1108,16 @@
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
         "deposits": "DP pelanggan",
-        "gudang": "Utang ke Gudang"
+        "gudang": "Utang ke Gudang",
+        "equipment": "Peralatan",
+        "loans": "Pinjaman"
       },
       "flow": {
         "opening": "Uang di awal",
         "customers": "Dari pelanggan",
         "otherIncome": "Masuk lainnya",
-        "owner": "Setoran dan ambilan pemilik",
+        "ownerIn": "Setoran pemilik",
+        "ownerOut": "Ambilan pemilik",
         "costs": "Biaya toko",
         "salaries": "Gaji dan komisi",
         "advances": "Kasbon karyawan",
@@ -1107,19 +1125,25 @@
         "gudang": "Ke Gudang",
         "cash": "Selisih kas",
         "other": "Lainnya",
-        "closing": "Uang di akhir"
+        "closing": "Uang di akhir",
+        "equipment": "Beli peralatan",
+        "loans": "Pinjaman dan bunga",
+        "started": "Saldo awal rekening dicatat",
+        "correction": "Koreksi bulan lalu"
       },
       "asset": {
         "money": "Uang di laci dan rekening",
         "receivable": "Bayar nanti belum lunas",
         "advances": "Kasbon karyawan",
         "stock": "Nilai stok",
-        "gudang": "Piutang dari toko"
+        "gudang": "Piutang dari toko",
+        "equipment": "Peralatan (setelah penyusutan)"
       },
       "debt": {
         "suppliers": "Utang ke supplier",
         "deposits": "DP pelanggan belum terpakai",
-        "gudang": "Utang ke Gudang"
+        "gudang": "Utang ke Gudang",
+        "loans": "Pinjaman"
       },
       "equity": {
         "owner": "Harta dikurangi utang"
@@ -1136,8 +1160,11 @@
         "goods": "Modal barang terjual",
         "costs": "Biaya toko",
         "salaries": "Gaji dan komisi",
-        "stock": "Selisih stok",
-        "cash": "Selisih kas"
+        "stock": "Selisih stok dan barang hilang",
+        "cash": "Selisih kas",
+        "depreciation": "Penyusutan peralatan",
+        "interest": "Bunga pinjaman",
+        "correction": "Koreksi bulan lalu"
       },
       "method": {
         "cash": "Tunai",
@@ -1176,6 +1203,61 @@
     "recordsCount": "{count} catatan",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",
-    "openRecords": "Lihat catatan"
+    "openRecords": "Lihat catatan",
+    "month": {
+      "open": "Belum ditutup",
+      "closed": "Ditutup {day} oleh {name}",
+      "closedOn": "Ditutup {day}",
+      "action": {
+        "close": "Tutup bulan",
+        "reopen": "Buka lagi"
+      },
+      "tooEarly": "Dapat ditutup mulai {day}",
+      "earlierOpen": "Tutup bulan sebelumnya dulu",
+      "closeTitle": "Tutup {month}?",
+      "closeBody": "Angka {month} tidak berubah lagi. Catatan yang masuk setelah ini dihitung di {next} sebagai Koreksi bulan lalu.",
+      "reopenTitle": "Buka lagi {month}?",
+      "reopenBody": "Catatan yang masuk setelah ditutup kembali dihitung di {month}, jadi angkanya dapat berubah.",
+      "reason": "Alasan",
+      "reasonHint": "Contoh: nota supplier datang telat",
+      "closedDone": "{month} ditutup",
+      "reopenedDone": "{month} dibuka lagi",
+      "refused": "Bulan ini tidak dapat diubah sekarang. Laporan sudah dimuat ulang.",
+      "offline": "Perlu internet untuk menutup atau membuka bulan.",
+      "unavailable": "Belum berhasil. Coba lagi."
+    },
+    "tax": {
+      "off": "Pajak belum dihitung. Nyalakan untuk melihat omzet dan PPh final 0,5% tiap bulan.",
+      "offReader": "Pemilik belum menyalakan perhitungan pajak.",
+      "switch": "Hitung pajak",
+      "form": "Bentuk usaha",
+      "forms": {
+        "person": "Perorangan",
+        "personalPt": "PT perorangan",
+        "cv": "CV",
+        "pt": "PT",
+        "cooperative": "Koperasi"
+      },
+      "finalUntil": "Tahun terakhir PPh final 0,5%",
+      "finalUntilHint": "Lihat surat dari kantor pajak. Kosongkan jika sudah tidak berlaku.",
+      "finalUntilExample": "Contoh: 2027",
+      "pkp": "Pengusaha Kena Pajak (PKP)",
+      "pkpHint": "PPN tidak dihitung di sini.",
+      "save": "Simpan",
+      "saved": "Pengaturan pajak disimpan",
+      "turnedOff": "Perhitungan pajak dimatikan",
+      "failed": "Pengaturan pajak belum tersimpan. Coba lagi.",
+      "offline": "Perlu internet untuk menyimpan pengaturan pajak.",
+      "summary": "{form} · {pkp}",
+      "notPkp": "Bukan PKP",
+      "isPkp": "PKP",
+      "change": "Ubah",
+      "note": {
+        "person": "Omzet sampai Rp\u00a0500 juta setahun tidak kena pajak, dihitung sejak Januari.",
+        "final": "PPh final 0,5% dari omzet, disetor paling lambat tanggal 15 bulan berikutnya.",
+        "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
+        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
+      }
+    }
   }
 }

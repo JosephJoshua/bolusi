@@ -6,8 +6,10 @@
 import { localeNameKey, localeOptions } from '@bolusi/device/models/settings/model';
 import { getLocale, t, type Locale } from '@bolusi/i18n';
 import {
+  BooksSettings,
   MoneyCategoriesSettings,
   PaymentMethodsSettings,
+  keepsBooks,
   managesCategories,
   managesPaymentMethods,
   tm,
@@ -86,6 +88,7 @@ type SettingsPageKey =
   | 'slip'
   | 'paymentMethods'
   | 'moneyCategories'
+  | 'moneyBooks'
   | 'priceCategories'
   | 'searchWords'
   | `options.${IntakeOptionList}`
@@ -121,6 +124,7 @@ export function SettingsPage({
   const money = useMoneyRuntime();
   const methods = useMemo(() => managesPaymentMethods(money), [money]);
   const categories = useMemo(() => managesCategories(money), [money]);
+  const books = useMemo(() => keepsBooks(money), [money]);
   const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
   const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
   const priceCategories = sales !== null && managesPriceCategories(sales);
@@ -194,6 +198,7 @@ export function SettingsPage({
           ...(categories
             ? [{ value: 'moneyCategories' as const, label: tm('money.categories.title') }]
             : []),
+          ...(books ? [{ value: 'moneyBooks' as const, label: tm('money.book.title') }] : []),
         ],
       },
       {
@@ -239,6 +244,7 @@ export function SettingsPage({
     repair,
     methods,
     categories,
+    books,
     priceCategories,
     words,
     locale,
@@ -375,6 +381,8 @@ function Page({
       return <PaymentMethodsSettings />;
     case 'moneyCategories':
       return <MoneyCategoriesSettings />;
+    case 'moneyBooks':
+      return <BooksSettings />;
     case 'priceCategories':
       return (
         <SalesRuntimeProvider runtime={sales}>

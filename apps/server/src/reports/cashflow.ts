@@ -15,13 +15,17 @@ import { tableOf, type Period, type ReportScope } from './tables.js';
 const FLOWS = [
   'flow.customers',
   'flow.otherIncome',
-  'flow.owner',
+  'flow.ownerIn',
+  'flow.ownerOut',
   'flow.costs',
   'flow.salaries',
   'flow.advances',
   'flow.suppliers',
   'flow.gudang',
+  'flow.equipment',
+  'flow.loans',
   'flow.cash',
+  'flow.started',
   'flow.other',
 ] as const satisfies readonly ReportTerm[];
 type Flow = (typeof FLOWS)[number];
@@ -32,19 +36,29 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.salesRevenue]: 'flow.customers',
   [SYSTEM_ACCOUNT.serviceRevenue]: 'flow.customers',
   [SYSTEM_ACCOUNT.otherIncome]: 'flow.otherIncome',
-  [SYSTEM_ACCOUNT.ownerCapital]: 'flow.owner',
-  [SYSTEM_ACCOUNT.ownerDraw]: 'flow.owner',
+  [SYSTEM_ACCOUNT.ownerCapital]: 'flow.ownerIn',
+  [SYSTEM_ACCOUNT.ownerDraw]: 'flow.ownerOut',
   [SYSTEM_ACCOUNT.expense]: 'flow.costs',
   [SYSTEM_ACCOUNT.salaries]: 'flow.salaries',
   [SYSTEM_ACCOUNT.staffAdvances]: 'flow.advances',
   [SYSTEM_ACCOUNT.payable]: 'flow.suppliers',
   [SYSTEM_ACCOUNT.gudangPayable]: 'flow.gudang',
   [SYSTEM_ACCOUNT.cashOverShort]: 'flow.cash',
+  // The owners' guided entries (money books.ts).
+  [SYSTEM_ACCOUNT.equipment]: 'flow.equipment',
+  [SYSTEM_ACCOUNT.loanPayable]: 'flow.loans',
+  [SYSTEM_ACCOUNT.interest]: 'flow.loans',
+  // A bank account's balance when Bolusi started, entered later: money already there.
+  [SYSTEM_ACCOUNT.openingBalance]: 'flow.started',
 };
 
 const isMoney = sql<boolean>`(account = ${CASH_ACCOUNT} OR account LIKE 'account:%')`;
 
-async function moneyBefore(db: TenantDb, ids: readonly string[], at: number): Promise<number> {
+export async function moneyBefore(
+  db: TenantDb,
+  ids: readonly string[],
+  at: number,
+): Promise<number> {
   const row = await db
     .selectFrom(ledgerLines(db))
     .select(sql<string>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
@@ -83,9 +97,10 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
     .execute();
   const flows = new Map<ReportTerm, number>(FLOWS.map((flow) => [flow, 0]));
   for (const row of rows) {
-    // A move between the stores' own drawers and accounts has no other side: no flow.
-    if (row.other === null) continue;
-    const flow = FLOW_OF_ACCOUNT[row.other] ?? 'flow.other';
+    // A move between the stores' own drawers and accounts nets to nothing, so it is no row here.
+    // Money that changed with no other side named still flowed: it counts as other, so what was
+    // left is always the money Neraca holds.
+    const flow = (row.other === null ? undefined : FLOW_OF_ACCOUNT[row.other]) ?? 'flow.other';
     flows.set(flow, flows.get(flow)! + Number(row.amount));
   }
   return flows;

@@ -1,0 +1,186 @@
+// The owners' guided entries (product-scope.md, "Laporan and Pembukuan"): equipment, loans and a
+// bank's balance at the start, in the owners' book. Each posts its lines once; a payment pays no more
+// than is still owed; a loan with payments, or a second balance at the start, is refused.
+import { sql } from 'kysely';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+
+import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
+
+import type { BookEntryRow } from '../src/money/book-entries.js';
+import { MONTH_MS, wornDown } from '../src/money/books.js';
+import { historyLine } from '../src/money/kas.js';
+import type { MoneyEntryRow } from '../src/money/queries.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+let h: RepairHarness | null = null;
+afterEach(async () => {
+  await h?.close();
+  h = null;
+});
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+});
+
+async function refused(p: Promise<unknown>, key: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${key}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect(refusalKeyOf(err)).toBe(key);
+}
+
+async function balances(harness: RepairHarness): Promise<Record<string, number>> {
+  const { rows } = await sql<{ account: string; net: number }>`
+    SELECT account, SUM(debit) - SUM(credit) AS net FROM money_owner_lines GROUP BY account
+  `.execute(harness.db);
+  return Object.fromEntries(
+    rows.filter((row) => Number(row.net) !== 0).map((row) => [row.account, Number(row.net)]),
+  );
+}
+
+async function entries(harness: RepairHarness): Promise<BookEntryRow[]> {
+  return (await harness.moneyQuery('bookEntries', {}, harness.ownerId))
+    .rows as unknown as BookEntryRow[];
+}
+
+async function bank(harness: RepairHarness): Promise<string> {
+  const { accountId } = (await harness.money(
+    'saveAccount',
+    { kind: 'transfer', name: 'BRI toko' },
+    harness.ownerId,
+  )) as { accountId: string };
+  return `account:${accountId}`;
+}
+
+describe('guided entries in the owners’ book', () => {
+  test('equipment, a loan paid on and a starting balance post balanced lines', async () => {
+    h = await openRepairHarness(8101);
+    const account = await bank(h);
+    const record = (entry: Record<string, unknown>) =>
+      h!.money('recordBookEntry', { entry } as never, h!.ownerId) as Promise<{ id: string }>;
+    await record({ kind: 'opening_balance', amount: 5_000_000, source: account });
+    await record({
+      kind: 'equipment_bought',
+      name: 'Mesin solder',
+      amount: 3_600_000,
+      source: account,
+      lifeMonths: 36,
+    });
+    const { id: loanId } = await record({
+      kind: 'loan_received',
+      name: 'KUR BRI',
+      amount: 10_000_000,
+      source: account,
+    });
+    await record({
+      kind: 'loan_paid',
+      loanId,
+      amount: 1_000_000,
+      interest: 120_000,
+      source: account,
+    });
+    expect(await balances(h)).toStrictEqual({
+      [account]: 5_000_000 - 3_600_000 + 10_000_000 - 1_120_000,
+      equipment: 3_600_000,
+      loan_payable: -9_000_000,
+      interest: 120_000,
+      opening_balance: -5_000_000,
+    });
+    const rows = await entries(h);
+    expect(rows.find((row) => row.id === loanId)).toMatchObject({ owed: 9_000_000 });
+    expect(rows.find((row) => row.kind === 'loan_paid')).toMatchObject({ name: 'KUR BRI' });
+
+    // Kas lists each with the bank account, the payment with its interest.
+    const kas = (await h.moneyQuery(
+      'moneyEntries',
+      { from: 0, to: Date.now() + 1 },
+      h.ownerId,
+    )) as unknown as { rows: MoneyEntryRow[] };
+    const paid = kas.rows.find((row) => (row.kind as string) === 'loan_paid')!;
+    expect(paid.amount).toBe(1_120_000);
+    expect(historyLine(paid, [], [], { expense: [], income: [] }).label).toBe(
+      'money.book.kind.loanPaid',
+    );
+  });
+
+  test('a payment above what is owed, a second starting balance and a paid loan’s cancel are refused', async () => {
+    h = await openRepairHarness(8102);
+    const account = await bank(h);
+    const record = (entry: Record<string, unknown>) =>
+      h!.money('recordBookEntry', { entry } as never, h!.ownerId) as Promise<{ id: string }>;
+    await record({ kind: 'opening_balance', amount: 1_000_000, source: account });
+    await refused(
+      record({ kind: 'opening_balance', amount: 2_000_000, source: account }),
+      'money.refusal.openingRecorded',
+    );
+    const { id: loanId } = await record({
+      kind: 'loan_received',
+      name: 'Pinjaman saudara',
+      amount: 2_000_000,
+      source: 'opening',
+    });
+    await refused(
+      record({ kind: 'loan_paid', loanId, amount: 2_500_000, interest: 0, source: 'owner' }),
+      'money.refusal.aboveLoan',
+    );
+    const { id: paymentId } = await record({
+      kind: 'loan_paid',
+      loanId,
+      amount: 2_000_000,
+      interest: 0,
+      source: 'owner',
+    });
+    await refused(
+      h.money('voidBookEntry', { entryId: loanId, reason: 'Salah' }, h.ownerId),
+      'money.refusal.loanHasPayments',
+    );
+    // Cancelling the payment first lets the loan go, and nothing is left on the books.
+    await h.money('voidBookEntry', { entryId: paymentId, reason: 'Salah' }, h.ownerId);
+    await h.money('voidBookEntry', { entryId: loanId, reason: 'Salah' }, h.ownerId);
+    expect(await balances(h)).toStrictEqual({
+      [account]: 1_000_000,
+      opening_balance: -1_000_000,
+    });
+    // A drawer is never a source: these move a bank's or the owner's money only.
+    await expect(
+      record({ kind: 'loan_received', name: 'X', amount: 1, source: 'cash' }),
+    ).rejects.toBeDefined();
+  });
+
+  test('only owners record them', async () => {
+    h = await openRepairHarness(8103);
+    await expect(
+      h.money(
+        'recordBookEntry',
+        {
+          entry: {
+            kind: 'equipment_bought',
+            name: 'Etalase',
+            amount: 900_000,
+            source: 'opening',
+            lifeMonths: 60,
+          },
+        },
+        h.cashierId,
+      ),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+
+describe('equipment wears down evenly', () => {
+  const equipment = { amount: 3_600_000, lifeMonths: 36, at: 1_000 };
+  test('nothing before it was bought, all of it after its months, months adding up exactly', () => {
+    expect(wornDown(equipment, 0)).toBe(0);
+    expect(wornDown(equipment, 1_000 + MONTH_MS)).toBe(100_000);
+    expect(wornDown(equipment, 1_000 + 40 * MONTH_MS)).toBe(3_600_000);
+    let sum = 0;
+    for (let month = 0; month < 40; month += 1) {
+      sum +=
+        wornDown(equipment, 1_000 + (month + 1) * MONTH_MS - 7) -
+        wornDown(equipment, 1_000 + month * MONTH_MS - 7);
+    }
+    expect(sum).toBe(3_600_000);
+  });
+});

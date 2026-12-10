@@ -17,6 +17,7 @@ import {
   type CashMoveKind,
   type CategoryKind,
 } from './constants.js';
+import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
@@ -459,6 +460,10 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   refund_paid: 'money.opType.refundPaid',
   cash_counted: 'money.opType.cashCounted',
   deposit_loss_recorded: 'money.kas.depositLoss',
+  equipment_bought: 'money.book.kind.equipmentBought',
+  loan_received: 'money.book.kind.loanReceived',
+  loan_paid: 'money.book.kind.loanPaid',
+  opening_balance: 'money.book.kind.openingBalance',
 };
 
 export interface HistoryLine {
@@ -564,7 +569,9 @@ export function historyLine(
     !(
       ['payment_received', 'refund_paid', 'cash_moved', 'deposit_loss_recorded'].includes(
         entry.kind,
-      ) || isPayout(entry.kind)
+      ) ||
+      isPayout(entry.kind) ||
+      isBookKind(entry.kind)
     )
       ? null
       : accountLabel(entry.account, accounts, drawers);
@@ -583,7 +590,8 @@ export function historyLine(
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||
           entry.kind === 'charge_reduced' ||
-          entry.kind === 'deposit_loss_recorded'
+          entry.kind === 'deposit_loss_recorded' ||
+          (isBookKind(entry.kind) && BOOK_DIRECTION[entry.kind] === 'out')
         ? -entry.amount
         : entry.amount;
   // A count is a figure read off the drawer, not money that moved.
@@ -1020,6 +1028,11 @@ export function opensKas(reader: { hasPermission(permissionId: string): boolean 
  */
 export function recordsCosts(reader: { hasPermission(permissionId: string): boolean }): boolean {
   return opensKas(reader) && reader.hasPermission(MONEY_PERMISSION.moveCash);
+}
+
+/** Who keeps the owners' book ("Peralatan dan pinjaman", book-forms.tsx): the owners. */
+export function keepsBooks(reader: { hasPermission(permissionId: string): boolean }): boolean {
+  return reader.hasPermission(MONEY_PERMISSION.recordAccountMoney);
 }
 
 /** Who keeps the payment methods: the list reads them as the payment step does, so `receive` too. */
