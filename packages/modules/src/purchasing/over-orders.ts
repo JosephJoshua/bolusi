@@ -2,6 +2,7 @@
 // (server sync/purchasing-conflicts.ts). The owner looks at each, sends the extra back from the order
 // if it should go, and marks it checked. Shared by Perlu dicek on the phone and the PC.
 import {
+  CONFLICTS_PAGE_MAX,
   PLATFORM_PERMISSION,
   mayCheckConflict,
   type ModulePort,
@@ -13,9 +14,6 @@ import type { PurchasingModule } from './manifest.js';
 import type { InventoryModule } from '../inventory/manifest.js';
 import type { OrderDetailRow, OrderLineRow, ReceiptRow } from './queries.js';
 import { overReturnDraft, type ReturnDraft } from './returns/return-form.js';
-
-/** The flags read at once; more than any store has waiting. */
-const OVER_FLAGS_MAX = 200;
 
 export interface OverDelivery {
   readonly conflictId: string;
@@ -48,7 +46,7 @@ export async function readOverDeliveries(
     await conflicts.query('listConflicts', {
       conflictKey: PURCHASING_CONFLICT_KEY.orderOver,
       status: 'surfaced',
-      limit: OVER_FLAGS_MAX,
+      limit: CONFLICTS_PAGE_MAX,
     })
   ).rows.filter((row) => mayCheckConflict(row, conflicts));
   if (flagged.length === 0) return [];
