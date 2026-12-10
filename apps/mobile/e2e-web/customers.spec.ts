@@ -47,6 +47,8 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await expect(page.getByTestId('sales.customers.page.bon').first()).toContainText(
     'Rp\u00a0750.000 (batas khusus)',
   );
+  // A new limit changes nothing he owes.
+  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText('Tidak ada');
   await shoot(page, 'page-changed');
 
   // A name typed wrong at intake is fixed here, whatever servisan they have.
@@ -58,6 +60,29 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');
   await tap(page, 'sales.customers.edit.primary');
   await expect(page.getByText('Yohanis Wenda Kogoya').first()).toBeVisible();
+});
+
+test('an owner sees bon still owed and when it is over the limit', async ({ page }) => {
+  await openList(page, 'owner');
+  // A demo reseller still owes Rp 350.000 on bon from before.
+  const row = page
+    .getByTestId(/^sales\.customers\.row\./)
+    .filter({ hasText: 'Bon Rp\u00a0350.000' })
+    .first();
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'list-owes');
+  await row.click();
+  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
+    'Rp\u00a0350.000',
+  );
+
+  await tap(page, 'sales.customers.page.bon.change');
+  await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
+  await tap(page, 'sales.customers.bon.primary');
+  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
+    'Rp\u00a0350.000, melebihi batas',
+  );
+  await shoot(page, 'page-over');
 });
 
 test('a Kasir reads customers but changes no terms', async ({ page }) => {
