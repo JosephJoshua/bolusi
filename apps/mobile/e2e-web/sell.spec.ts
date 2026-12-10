@@ -463,3 +463,64 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/).first()).toContainText('Retur');
   await shoot(page, 'history-returned');
 });
+
+test('an owner sets each item category’s warranty in Pengaturan', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-warranties');
+  const save = page.getByTestId('sales.warranties.primary').first();
+  await expect(save).toBeDisabled();
+  await fill(page, 'sales.warranties.days.cat-case', '14');
+  await shoot(page, 'warranties');
+  await save.click();
+  await expect(page.getByText('Garansi disimpan.').first()).toBeVisible();
+  await expect(save).toBeDisabled();
+});
+
+test('the counter swaps a faulty tempered glass under warranty, and finds a past sale by its number', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await fill(page, 'sales.sell.search', 'tempered a14');
+  const glass = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
+  await expect(glass).toContainText('Tempered glass');
+  await glass.click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.claimOpen');
+  const primary = page.getByTestId('sales.history.sale.claim.primary').first();
+  await expect(primary).toBeDisabled();
+  await expect(page.getByTestId('sales.history.sale.claim').first()).toContainText(
+    'Garansi sampai',
+  );
+  await fill(page, 'sales.history.sale.claim.reason', 'Retak sendiri');
+  await shoot(page, 'claim');
+  await primary.click();
+  await expect(page.getByTestId('sales.history.sale.claims').first()).toContainText(
+    'Retak sendiri',
+  );
+  await shoot(page, 'claimed');
+
+  // Yesterday has no sales; its receipt number still opens it from the search.
+  await tap(page, 'sales.history.sale.back');
+  await tap(page, 'sales.history.previous');
+  await fill(page, 'sales.history.search', 'j-demo-1');
+  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('J-DEMO-1');
+  await shoot(page, 'by-number');
+  await tap(page, 'sales.history.byNumber');
+  await expect(page.getByTestId('sales.history.sale.claims').first()).toBeVisible();
+});

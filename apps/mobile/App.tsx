@@ -39,8 +39,10 @@ import {
 import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
+import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
 import {
   managesPriceCategories,
+  managesWarranties,
   opensSale,
   parseSalesDraft,
   receiptPrinter,
@@ -1089,6 +1091,7 @@ export default function App(props: AppProps): React.JSX.Element {
     [props.repair],
   );
   const canManagePriceCategories = salesRuntime !== null && managesPriceCategories(salesRuntime);
+  const canManageWarranties = salesRuntime !== null && managesWarranties(salesRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -1985,17 +1988,30 @@ export default function App(props: AppProps): React.JSX.Element {
                           {
                             section: tsales('sales.settings.section'),
                             testID: 'settings-section-sales',
-                            rows: canManagePriceCategories
-                              ? [
-                                  {
-                                    icon: 'list' as const,
-                                    title: tsales('sales.categories.title'),
-                                    summary: tsales('sales.categories.summary'),
-                                    onOpen: () => setRoute('priceCategories'),
-                                    testID: 'settings-price-categories',
-                                  },
-                                ]
-                              : [],
+                            rows: [
+                              ...(canManagePriceCategories
+                                ? [
+                                    {
+                                      icon: 'list' as const,
+                                      title: tsales('sales.categories.title'),
+                                      summary: tsales('sales.categories.summary'),
+                                      onOpen: () => setRoute('priceCategories'),
+                                      testID: 'settings-price-categories',
+                                    },
+                                  ]
+                                : []),
+                              ...(canManageWarranties
+                                ? [
+                                    {
+                                      icon: 'list' as const,
+                                      title: tsales('sales.warranty.title'),
+                                      summary: tsales('sales.warranty.summary'),
+                                      onOpen: () => setRoute('warranties'),
+                                      testID: 'settings-warranties',
+                                    },
+                                  ]
+                                : []),
+                            ],
                           },
                           {
                             section: t('core.settings.business'),
@@ -2074,6 +2090,16 @@ export default function App(props: AppProps): React.JSX.Element {
                         page={shellZone.route}
                         runtime={moneyRuntime}
                         now={props.clock ?? systemClock.now}
+                        syncChip={routeSyncChip}
+                        onClose={backToSettings}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
+                  if (shellZone.route === 'warranties' && salesRuntime !== null) {
+                    return (
+                      <WarrantiesRoute
+                        runtime={salesRuntime}
                         syncChip={routeSyncChip}
                         onClose={backToSettings}
                         onRegisterSurfaceNav={registerSurfaceNav}
@@ -2805,6 +2831,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'moneyCategories',
   'moneyBooks',
   'priceCategories',
+  'warranties',
   'searchWords',
   'deviceSetup',
 ]);

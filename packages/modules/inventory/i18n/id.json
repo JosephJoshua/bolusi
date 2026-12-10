@@ -37,7 +37,8 @@
     "stockRequestDeclined": "Permintaan ditolak",
     "stockRequestWithdrawn": "Permintaan dibatalkan",
     "itemSold": "Barang terjual",
-    "itemSaleReversed": "Penjualan dibatalkan, barang kembali",
+    "itemSaleReversed": "Barang kembali dari penjualan",
+    "itemWarrantySwapped": "Ganti barang garansi",
     "barcodeAssigned": "Barcode toko diberikan"
   },
   "refusal": {
@@ -225,7 +226,8 @@
     "rusakChange": "{change} Rusak",
     "receiptVoided": "Penerimaan {source} dibatalkan",
     "sold": "Terjual, {sale}",
-    "unsold": "Kembali dari penjualan {sale}"
+    "unsold": "Kembali dari penjualan {sale}",
+    "warrantySwap": "Ganti garansi {sale}"
   },
   "stepper": {
     "decrease": "Kurangi",

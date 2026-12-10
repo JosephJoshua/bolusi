@@ -65,7 +65,7 @@ import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
 import { SALES_DOCUMENT_KIND } from './sales/constants.js';
 import { salesMoneyDocument } from './sales/money-document.js';
-import { saleStockSink } from './sales/rules.js';
+import { saleStockSink, warrantyStockSink } from './sales/rules.js';
 import {
   closedChargeFollowUp,
   stockPricingFollowUp,
@@ -85,7 +85,7 @@ const STOCK_SOURCES = {
 export const inventoryModule: InventoryModule = defineInventoryModule(
   { repair_ticket: repairPartUse },
   STOCK_SOURCES,
-  { supplier_return: supplierReturnSink, sale: saleStockSink },
+  { supplier_return: supplierReturnSink, sale: saleStockSink, warranty: warrantyStockSink },
 );
 
 /**

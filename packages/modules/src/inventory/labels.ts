@@ -52,6 +52,9 @@ export function movementTitle(movement: MovementRow): string {
       return ti('inventory.movement.receiptVoided', { source: movement.useLabel ?? '' });
     case 'sold':
       // Pieces back from a cancelled or returned sale are a sale's movement with the sign turned.
+      if (movement.useKind === 'warranty') {
+        return ti('inventory.movement.warrantySwap', { sale: movement.useLabel ?? '' });
+      }
       return movement.qty > 0
         ? ti('inventory.movement.unsold', { sale: movement.useLabel ?? '' })
         : ti('inventory.movement.sold', { sale: movement.useLabel ?? '' });

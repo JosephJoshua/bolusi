@@ -366,6 +366,13 @@ for (const [width, height] of [
       'Menunggu',
     );
     await check(`jual-return-waiting-sale-${size}`);
+    // Klaim garansi: the tempered glass cracked by itself, swapped for the same one at once.
+    await page.getByTestId('sales.desk.history.sale.claimOpen').click();
+    await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
+    await check(`jual-claim-${size}`);
+    await page.getByTestId('sales.desk.history.sale.claim.primary').click();
+    await expect(page.getByTestId('sales.desk.history.sale.claims')).toContainText('Retak sendiri');
+    await check(`jual-claimed-${size}`);
     // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
     await page.getByTestId('sales.desk.history.sale.cancelOpen').click();
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
@@ -988,6 +995,12 @@ for (const [width, height] of [
       .getByTestId('sales.desk.categories.edit')
       .getByRole('button', { name: 'Kembali', exact: true })
       .click();
+    // Garansi: each item category's days, saved together.
+    await page.getByRole('button', { name: 'Garansi', exact: true }).first().click();
+    await page.getByTestId('sales.desk.warranties.days.cat-case').fill('14');
+    await check(`warranties-${size}`);
+    await page.getByTestId('sales.desk.warranties.save').click();
+    await expect(page.getByText('Garansi disimpan.').first()).toBeVisible();
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page

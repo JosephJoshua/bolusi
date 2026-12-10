@@ -138,3 +138,28 @@ export function saleWhoLine(sale: {
     .filter((part) => part !== null)
     .join(' · ');
 }
+
+/** A sale found by its receipt number on another day than the one shown. */
+export interface SaleByNumber {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly soldAt: number;
+}
+
+const SALE_NUMBER = /^J-[A-Z0-9-]+$/i;
+
+/**
+ * A receipt number typed in the search that is not among the day's sales, looked up on every day:
+ * how a customer with no name on the sale is found for a warranty or a return. Null otherwise.
+ */
+export function useSaleByNumber(text: string, all: readonly DaySaleRow[]): SaleByNumber | null {
+  const wanted = text.trim().toUpperCase();
+  const looks = SALE_NUMBER.test(wanted) && !all.some((row) => row.saleNumber === wanted);
+  const query = useSalesQuery(
+    async (rt) =>
+      looks ? ((await rt.query('saleByNumber', { saleNumber: wanted })).rows[0] ?? null) : null,
+    `saleByNumber:${looks ? wanted : ''}`,
+  );
+  if (!looks || query.status !== 'ready' || query.data === null) return null;
+  return { id: query.data.id, saleNumber: wanted, soldAt: query.data.soldAt };
+}

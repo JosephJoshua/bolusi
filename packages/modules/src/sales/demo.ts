@@ -31,6 +31,14 @@ export interface DemoSalesDeps {
   readonly sellerName?: (() => string) | undefined;
   /** The demo's clock, as a sale stamps its time and Riwayat finds its day. */
   readonly now?: (() => number) | undefined;
+  /** An item's category, for its warranty. */
+  readonly categoryOf?: ((itemId: string) => string | null) | undefined;
+  /** The item categories, for Garansi. */
+  readonly categories?:
+    (() => readonly { readonly id: string; readonly name: string }[]) | undefined;
+  /** A warranty swap's stock: new pieces out, the faulty ones into Rusak. */
+  readonly swap?:
+    ((itemId: string, qty: number, claim: { id: string; label: string }) => void) | undefined;
 }
 
 export interface DemoCustomer {
@@ -76,6 +84,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const checkouts = new Map<string, string>();
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, SaleRow>();
+  // Warranty days by item category: glass a week, chargers a month, cases none.
+  const warranties = new Map<string, number>([
+    ['cat-tg', 7],
+    ['cat-chg', 30],
+  ]);
+  const warrantyOf = (itemId: string): number => {
+    const category = deps.categoryOf?.(itemId) ?? null;
+    return category === null ? 0 : (warranties.get(category) ?? 0);
+  };
   /** Customers added at the till, before the demo's own. */
   const added: DemoCustomer[] = [];
   /** Categories and own bon limits set in this preview, over the demo's own. */
@@ -318,7 +335,41 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'sale') {
         const sale = recorded.get(String(input['saleId']));
-        return Promise.resolve({ rows: sale === undefined ? [] : [sale], nextCursor: null });
+        return Promise.resolve({
+          rows:
+            sale === undefined
+              ? []
+              : [
+                  {
+                    ...sale,
+                    lines: sale.lines.map((line) => ({
+                      ...line,
+                      warrantyDays: warrantyOf(line.itemId),
+                    })),
+                  },
+                ],
+          nextCursor: null,
+        });
+      }
+      if (name === 'warranties') {
+        return Promise.resolve({
+          rows: (deps.categories?.() ?? [])
+            .map((category) => ({
+              categoryId: category.id,
+              name: category.name,
+              days: warranties.get(category.id) ?? 0,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+          nextCursor: null,
+        });
+      }
+      if (name === 'saleByNumber') {
+        const wanted = String(input['saleNumber']).trim().toUpperCase();
+        const sale = [...recorded.values()].find((one) => one.saleNumber === wanted);
+        return Promise.resolve({
+          rows: sale === undefined ? [] : [{ id: sale.id, soldAt: sale.soldAt }],
+          nextCursor: null,
+        });
       }
       return Promise.resolve({ rows: [], nextCursor: null });
     },
@@ -399,6 +450,54 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
         deps.notify();
         return Promise.resolve({ saleId: sale.id });
+      }
+      if (name === 'setWarranties') {
+        if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        for (const one of input['warranties'] as readonly {
+          categoryId: string;
+          days: number | null;
+        }[]) {
+          warranties.set(one.categoryId, one.days ?? 0);
+        }
+        deps.notify();
+        return Promise.resolve(null);
+      }
+      if (name === 'claimWarranty') {
+        const sale = recorded.get(String(input['saleId']));
+        const itemId = String(input['itemId']);
+        const qty = Number(input['qty']);
+        const line = sale?.lines.find((one) => one.itemId === itemId);
+        if (
+          sale === undefined ||
+          sale.cancelled !== null ||
+          line === undefined ||
+          qty > line.qty - line.returned ||
+          warrantyOf(itemId) === 0 ||
+          (deps.now ?? Date.now)() - sale.soldAt > warrantyOf(itemId) * 86_400_000
+        ) {
+          return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        }
+        const claimId = `claim-${sale.id}-${String(sale.claims.length + 1)}`;
+        deps.swap?.(itemId, qty, { id: claimId, label: sale.saleNumber });
+        recorded.set(sale.id, {
+          ...sale,
+          claims: [
+            ...sale.claims,
+            {
+              id: claimId,
+              at: (deps.now ?? Date.now)(),
+              byName: deps.sellerName?.() ?? null,
+              reason: String(input['reason']),
+              itemId,
+              name: line.name,
+              qty,
+            },
+          ],
+        });
+        deps.notify();
+        return Promise.resolve({ claimId });
       }
       if (name === 'returnSale') {
         const sale = recorded.get(String(input['saleId']));
@@ -486,9 +585,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             unitPrice:
               pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0,
             returned: 0,
+            warrantyDays: 0,
           })),
           returns: [],
           returnedAmount: 0,
+          claims: [],
         });
         deps.sell?.(sale);
         if (customerId !== null) {

@@ -169,6 +169,7 @@ function journey(world: ChainWorld): OpSpec[] {
   };
   const part = id(8);
   const category = id(9);
+  const goods = id(0x90a);
   // A part drawn for the servisan while it is being worked on, and the unused one put back.
   const partsUsed = (): OpSpec[] => {
     const use = { kind: 'repair_ticket', id: ticket, label: formatTicketNumber(world.deviceId, 1) };
@@ -204,6 +205,13 @@ function journey(world: ChainWorld): OpSpec[] {
         },
       },
       {
+        type: 'inventory.category_added',
+        entityType: 'inventory_category',
+        entityId: goods,
+        storeId: null,
+        payload: { name: 'Aksesori', isPart: false, fields: [], nameFormat: 'Aksesori' },
+      },
+      {
         type: 'inventory.item_added',
         entityType: 'inventory_item',
         entityId: part,
@@ -229,7 +237,8 @@ function journey(world: ChainWorld): OpSpec[] {
           nameAuto: false,
           code: 'LCD-A14',
           barcode: null,
-          categoryId: null,
+          // Sold over the counter as goods, whose category's warranty covers it (Klaim garansi).
+          categoryId: goods,
           values: {},
           tags: [],
           fits: [
@@ -1902,6 +1911,14 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(6),
       payload: { reason: 'manual_lock' },
     },
+    // A month of warranty on accessories, in force when the sale below is made.
+    {
+      type: 'sales.warranty_set',
+      entityType: 'sales_warranty',
+      entityId: goods,
+      storeId: null,
+      payload: { days: 30 },
+    },
     // sales: the Reseller customer buys two at the Reseller price, paid in cash after the drawer's
     // count, so the count's difference stays as counted. The cart was opened for a QR first, which
     // the customer did not use.
@@ -1983,6 +2000,28 @@ function journey(world: ChainWorld): OpSpec[] {
         itemId: part,
         qty: 1,
         sink: { kind: 'sale', id: id(0x950), label: `J-${formatTicketNumber(world.deviceId, 1)}` },
+      },
+    },
+    // The other piece fails within its category's month of warranty (Klaim garansi): the same
+    // part swapped, the faulty one into Rusak, no money.
+    {
+      type: 'sales.warranty_claimed',
+      entityType: 'sales_warranty_claim',
+      entityId: id(0x95d),
+      payload: { saleId: id(0x950), itemId: part, qty: 1, reason: 'Layar bergaris' },
+    },
+    {
+      type: 'inventory.item_warranty_swapped',
+      entityType: 'inventory_movement',
+      entityId: id(0x95e),
+      payload: {
+        itemId: part,
+        qty: 1,
+        sink: {
+          kind: 'warranty',
+          id: id(0x95d),
+          label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+        },
       },
     },
     // A second sale of one more, then taken back the same day (Batalkan penjualan): the piece
@@ -2414,7 +2453,8 @@ test('every report agrees with the others on the folded journey, and each figure
       line('revenue') + line('sales') + line('otherIncome'),
     );
     expect(figure('sales', 'items', 'income')).toBe(line('sales'));
-    expect(figure('sales', 'items', 'cost')).toBe(-line('goods'));
+    // `+ 0`: no cost on either side is one zero, whichever sign the sum left it with.
+    expect(figure('sales', 'items', 'cost') + 0).toBe(-line('goods') + 0);
     expect(figure('repairs', 'technicians', 'income')).toBe(line('revenue'));
     expect(figure('repairs', 'technicians', 'cost')).toBe(-line('parts'));
     expect(figure('stock', 'stockLosses', 'stockLoss')).toBe(line('stock'));

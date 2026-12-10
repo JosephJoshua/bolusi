@@ -34,7 +34,9 @@ import {
 } from '@bolusi/modules/repair/desktop';
 import {
   managesPriceCategories,
+  managesWarranties,
   PriceCategoriesSettings,
+  WarrantiesSettings,
   ReceiptPrintSettings,
   SalesRuntimeProvider,
   tsales,
@@ -90,6 +92,7 @@ type SettingsPageKey =
   | 'moneyCategories'
   | 'moneyBooks'
   | 'priceCategories'
+  | 'warranties'
   | 'searchWords'
   | `options.${IntakeOptionList}`
   | 'computer';
@@ -128,6 +131,7 @@ export function SettingsPage({
   const words = useMemo(() => managesSearchWords(runtime.searchWords), [runtime]);
   const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
   const priceCategories = sales !== null && managesPriceCategories(sales);
+  const warranties = sales !== null && managesWarranties(sales);
   const { staff, staffPins, devices, aiLimits } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
@@ -204,9 +208,14 @@ export function SettingsPage({
       {
         key: 'sales',
         title: tsales('sales.settings.section'),
-        items: priceCategories
-          ? [{ value: 'priceCategories' as const, label: tsales('sales.categories.title') }]
-          : [],
+        items: [
+          ...(priceCategories
+            ? [{ value: 'priceCategories' as const, label: tsales('sales.categories.title') }]
+            : []),
+          ...(warranties
+            ? [{ value: 'warranties' as const, label: tsales('sales.warranty.title') }]
+            : []),
+        ],
       },
       {
         key: 'intake',
@@ -246,6 +255,7 @@ export function SettingsPage({
     categories,
     books,
     priceCategories,
+    warranties,
     words,
     locale,
   ]);
@@ -387,6 +397,12 @@ function Page({
       return (
         <SalesRuntimeProvider runtime={sales}>
           <PriceCategoriesSettings onDirtyChange={onDirtyChange} />
+        </SalesRuntimeProvider>
+      );
+    case 'warranties':
+      return (
+        <SalesRuntimeProvider runtime={sales}>
+          <WarrantiesSettings onDirtyChange={onDirtyChange} />
         </SalesRuntimeProvider>
       );
     case 'searchWords':

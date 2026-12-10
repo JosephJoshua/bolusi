@@ -9,7 +9,9 @@
     "saleSettled": "Penjualan lunas",
     "saleCancelled": "Penjualan dibatalkan",
     "checkoutOpened": "Keranjang dibuka untuk QRIS",
-    "saleReturned": "Barang diretur"
+    "saleReturned": "Barang diretur",
+    "warrantySet": "Garansi diatur",
+    "warrantyClaimed": "Klaim garansi"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -47,6 +49,12 @@
     "pastReturnDays": "Batas retur 7 hari sudah lewat. Hanya pemilik yang dapat menerima retur ini.",
     "wrongReturnAmount": "Nilai retur tidak sesuai. Buka penjualan ini lagi.",
     "returnOverLimit": "Nilai retur melebihi batas Anda. Minta persetujuan pemilik.",
+    "itemCategoryNotFound": "Kategori barang tidak ditemukan.",
+    "claimRecordedTwice": "Klaim ini sudah tercatat.",
+    "notClaimable": "Jumlahnya melebihi barang yang dipegang pelanggan.",
+    "noWarranty": "Barang ini tidak bergaransi.",
+    "pastWarranty": "Masa garansi barang ini sudah lewat.",
+    "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi.",
     "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya."
   },
   "category": {
@@ -340,7 +348,9 @@
       "payments": "Pembayaran"
     },
     "andMore": "{name} dan {count} barang lainnya",
-    "summary": "{count} penjualan · {amount}"
+    "summary": "{count} penjualan · {amount}",
+    "byNumber": "Penjualan {number}",
+    "openSale": "Buka penjualan"
   },
   "discount": {
     "open": "Beri diskon",
@@ -402,5 +412,37 @@
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",
     "none": "Semua barang penjualan ini sudah diretur."
+  },
+  "warranty": {
+    "title": "Garansi",
+    "summary": "Lama garansi tiap kategori barang",
+    "hint": "Dihitung sejak tanggal penjualan. Kosongkan untuk kategori tanpa garansi.",
+    "days": "Garansi {name} (hari)",
+    "none": "Tanpa garansi",
+    "daysValue": "{days} hari",
+    "save": "Simpan",
+    "saved": "Garansi disimpan.",
+    "empty": "Belum ada kategori barang.",
+    "tooLong": "Paling lama {max} hari.",
+    "dayUnit": "hari"
+  },
+  "claim": {
+    "action": "Klaim garansi",
+    "title": "Klaim garansi",
+    "hint": "Barang yang rusak masuk ke Rusak. Uang tidak dikembalikan.",
+    "until": "Garansi sampai {date}",
+    "ended": "Garansi berakhir {date}",
+    "noWarranty": "Tanpa garansi",
+    "held": "Dipegang pelanggan {count}",
+    "reason": "Kerusakan",
+    "reasonHint": "Pilih barang dan tulis kerusakannya.",
+    "primary": "Ganti barang",
+    "done": "Barang sudah diganti.",
+    "byLine": "Diganti oleh {name}",
+    "byLineUnknown": "Diganti",
+    "line": "{qty} × {name}",
+    "qty": "Jumlah",
+    "section": "Garansi diklaim",
+    "reasonLine": "Kerusakan: {reason}"
   }
 }

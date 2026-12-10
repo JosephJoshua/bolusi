@@ -1028,6 +1028,46 @@ export function itemSaleReversedRule(sinks: StockSinkTargets): Rule {
   };
 }
 
+/** A warranty swap: as its claim says, under it, once. */
+export function itemWarrantySwappedRule(sinks: StockSinkTargets): Rule {
+  return async (op, ctx) => {
+    await requireFreshMovement(ctx.db, op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly qty: number;
+      readonly sink: { readonly kind: 'warranty'; readonly id: string; readonly label: string };
+    }>(op);
+    await requirePart(ctx.db, op, payload.itemId);
+    const { label } = await sinks[payload.sink.kind].check({
+      op,
+      sourceId: payload.sink.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+      db: ctx.db,
+      holdsPermission: (userId, permissionId, options) =>
+        ctx.holdsPermission(userId, permissionId, options),
+    });
+    if (label !== payload.sink.label) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.label', issue: `expected ${label}` },
+      });
+    }
+    const already = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('useId', '=', payload.sink.id)
+      .executeTakeFirst();
+    if (already !== undefined) {
+      throw refuse('alreadyRecorded', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.id', issue: 'already swapped' },
+      });
+    }
+  };
+}
+
 export function itemSoldRule(sinks: StockSinkTargets): Rule {
   return async (op, ctx) => {
     await requireFreshMovement(ctx.db, op);
@@ -1129,7 +1169,8 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
  */
 export function movesIntoRusak(op: Pick<SignedOperation, 'type' | 'payload'>): boolean {
   if (op.type === INVENTORY_OP.movedToRusak) return true;
-  // A sold piece that came back damaged (a return, a warranty claim) lands in Rusak too.
+  // A sold piece that came back faulty (a return, a warranty swap) lands in Rusak too.
+  if (op.type === INVENTORY_OP.itemWarrantySwapped) return true;
   if (op.type === INVENTORY_OP.itemSaleReversed) {
     return (op.payload as { readonly damaged?: boolean }).damaged === true;
   }
