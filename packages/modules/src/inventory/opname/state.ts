@@ -366,6 +366,54 @@ export function movedBetween(
   ).length;
 }
 
+/**
+ * The parts whose latest count, of either place, came off a paper sheet while the part moved
+ * between the sheet's printing and the count being typed in. The sheet's reading cannot tell a piece
+ * taken before it was counted from one taken after, so the part is counted again before approval
+ * (owner decision 2026-12-10): a count on a device then judges it at the moment it is saved.
+ */
+export function sheetChangedParts(
+  counts: readonly OpnameCount[],
+  movements: ReadonlyMap<string, readonly StoreMovement[]>,
+): Set<string> {
+  const changed = new Set<string>();
+  for (const place of ['stock', 'rusak'] as const) {
+    for (const count of latestCounts(counts, place).values()) {
+      if (
+        count.sheetId !== null &&
+        movedBetween(movements.get(count.itemId) ?? [], count.countedAt, count.at, place) > 0
+      ) {
+        changed.add(count.itemId);
+      }
+    }
+  }
+  return changed;
+}
+
+/** The parts waiting to be counted again: a recount asked, or a sheet line that changed. */
+export function partsAwaitingRecount(
+  recounts: ReadonlyMap<string, OpnameRecount>,
+  counts: readonly OpnameCount[],
+  movements: ReadonlyMap<string, readonly StoreMovement[]>,
+): readonly string[] {
+  return [
+    ...new Set([
+      ...pendingRecounts(recounts, latestCounts(counts, null)),
+      ...sheetChangedParts(counts, movements),
+    ]),
+  ];
+}
+
+/** The store's moves of the parts counted off a paper sheet, which `sheetChangedParts` reads. */
+export async function sheetCountMovements(
+  db: Db,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  counts: readonly OpnameCount[],
+): Promise<Map<string, StoreMovement[]>> {
+  const ids = counts.filter((count) => count.sheetId !== null).map((count) => count.itemId);
+  return ids.length === 0 ? new Map() : storeMovements(db, scope, ids);
+}
+
 export interface OpnameLine {
   readonly itemId: string;
   /** Each part has a line for its stock, and one for Rusak once it has Rusak pieces or a count. */
@@ -378,7 +426,7 @@ export interface OpnameLine {
   readonly difference: number | null;
   /** Moves between a paper sheet's printing and the count being typed in: "Berubah saat dihitung". */
   readonly movedWhileCounted: number;
-  /** Waiting for a recount by someone else. */
+  /** Waiting to be counted again: a recount asked of someone else, or a sheet line that changed. */
   readonly recountPending: boolean;
 }
 
@@ -398,7 +446,7 @@ export function foldOpnameLines(input: {
     stock: latestCounts(input.counts, 'stock'),
     rusak: latestCounts(input.counts, 'rusak'),
   };
-  const pending = new Set(pendingRecounts(input.recounts, latestCounts(input.counts, null)));
+  const pending = new Set(partsAwaitingRecount(input.recounts, input.counts, input.movements));
   const lineOf = (itemId: string, place: StockPlace): OpnameLine => {
     const count = latest[place].get(itemId) ?? null;
     const moves = input.movements.get(itemId) ?? [];

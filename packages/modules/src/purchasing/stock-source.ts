@@ -14,6 +14,8 @@ const { refuse } = PURCHASING_REFUSALS;
 
 export const purchaseReceiptSource: StockSourceTarget = {
   pricedBy: PURCHASING_PERMISSION.buy,
+  // The bill is what the store owes: it replaces a price typed at receiving (owner decision 2026-12-10).
+  systemCostWins: true,
   // What the order's standing bills say the part cost, as a bill save would price the delivery.
   async systemCost({ db, tenantId, storeId, sourceId, itemId }) {
     const receipt = await (db as Kysely<PurchasingDatabase>)
@@ -70,10 +72,10 @@ export const purchaseReceiptSource: StockSourceTarget = {
 };
 
 /**
- * The standing deliveries of a bill's order, in its store, whose parts still wait for a price: a
- * delivery counted in before its bill reached the server, priced once the bill does.
+ * The standing deliveries of a bill's order, in its store: a delivery counted in before its bill
+ * reached the server is priced once the bill does, and one priced by hand is repriced to the bill.
  */
-export async function unpricedDeliveries(
+export async function billDeliveries(
   /** The judging side's projection. */
   db: Kysely<never>,
   tenantId: string,
@@ -95,14 +97,10 @@ export async function unpricedDeliveries(
         .on('m.useKind', '=', 'purchase_receipt')
         .on('m.kind', '=', 'received'),
     )
-    .leftJoin('inventoryCosts as c', (join) =>
-      join.onRef('c.movementId', '=', 'm.id').onRef('c.tenantId', '=', 'm.tenantId'),
-    )
     .select(['m.storeId', 'm.id as movementId'])
     .where('b.id', '=', billId)
     .where('b.tenantId', '=', tenantId)
     .where('r.voidedAt', 'is', null)
-    .where('c.movementId', 'is', null)
     .orderBy('m.id')
     .execute();
 }

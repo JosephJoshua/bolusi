@@ -533,9 +533,12 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
       .executeTakeFirst();
+    // A Kiriman's parts leaving are priced only by the server, frozen when they left.
+    const frozenSend =
+      movement?.kind === 'sent' && movement.useKind === 'transfer' && ctx.bySystem === true;
     if (
       movement === undefined ||
-      movement.kind !== 'received' ||
+      (movement.kind !== 'received' && !frozenSend) ||
       movement.itemId !== payload.itemId
     ) {
       throw refuse('notReceived', {
@@ -553,7 +556,7 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
       });
     }
     // The server pricing it itself: only at what the source's own records say (a delivery at its
-    // bill's price), and only while nobody has priced it.
+    // bill's price, over a price typed at receiving), never one its source does not give.
     if (ctx.bySystem === true) {
       const expected = await systemStockCost(
         ctx.db,

@@ -79,6 +79,7 @@
     "countedAtWrong": "The count time does not match its count sheet.",
     "recountByOther": "Someone else must do the recount.",
     "recountPending": "Some items are still waiting for a recount.",
+    "sheetChanged": "Some items changed after the sheet was printed. Count them again in the count sheet.",
     "recountMismatch": "The counts changed. Reload and try again.",
     "countedInOpname": "You counted in it, so an owner approves it.",
     "overStockLossLimit": "The difference is above your limit. Ask an owner to approve.",
@@ -635,6 +636,7 @@
       "work": "Counting",
       "sheet": "Count sheet",
       "sheetHint": "Scan or search for an item, then enter how many.",
+      "sheetRecount": "{count} items to count again",
       "sheetDone": "See what was counted.",
       "review": "Review differences",
       "reviewHint": "Compare the counts with stock on record."

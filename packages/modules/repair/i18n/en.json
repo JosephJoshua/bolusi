@@ -1134,7 +1134,7 @@
       "title": "Records from deactivated staff",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
-      "part": "{name}\u00a0×\u00a0{qty}",
+      "part": "{name} × {qty}",
       "otherChanges": "Other",
       "left": "Deactivated {time}",
       "kind": {
@@ -1244,6 +1244,11 @@
       "value": "{count} over",
       "arrived": "{received} came of {ordered}",
       "open": "Open order"
+    },
+    "billRepriced": {
+      "title": "Price set to the bill",
+      "typed": "Received at {typed}, bill {billed}",
+      "value": "{amount}/pc"
     },
     "transfersLate": "Late transfers"
   },

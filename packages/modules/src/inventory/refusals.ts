@@ -65,6 +65,7 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'countedAtWrong',
   'recountByOther',
   'recountPending',
+  'sheetChanged',
   'recountMismatch',
   'countedInOpname',
   'overStockLossLimit',

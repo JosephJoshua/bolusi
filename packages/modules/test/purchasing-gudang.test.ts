@@ -96,7 +96,14 @@ describe('what a store owes its Gudang', () => {
     expect(await account()).toMatchObject({ paid: 300_000, owed: 252_000 });
     const listed = await b.purchasingQuery('gudangAccounts', { gudangIds: [a.storeId] }, b.ownerId);
     expect(listed.rows).toEqual([
-      { gudangId: a.storeId, received: 552_000, paid: 300_000, owed: 252_000, unpriced: 0 },
+      {
+        gudangId: a.storeId,
+        received: 552_000,
+        returned: 0,
+        paid: 300_000,
+        owed: 252_000,
+        unpriced: 0,
+      },
     ]);
     // The owners' book reads it as money out to the Gudang, from the owner's own money; Kas on the
     // store's devices never holds it.
@@ -114,6 +121,41 @@ describe('what a store owes its Gudang', () => {
     const after = await account();
     expect(after).toMatchObject({ paid: 0, owed: 552_000 });
     expect(after.payments[0]).toMatchObject({ voidReason: 'Salah ketik' });
+  });
+
+  test('parts sent back to the Gudang lower what is owed, at the cost frozen as they left', async () => {
+    const { a, b, lcd, priced, account } = await arrived(7604);
+    await priced(138_000);
+    const { transferId: back } = (await b.runInventory(
+      'sendTransfer',
+      { toStoreId: a.storeId, note: 'Salah tipe', lines: [{ itemId: lcd, qty: 1 }] },
+      b.storeOwnerId,
+    )) as { transferId: string };
+    // Until the server freezes the send's cost, it lowers nothing.
+    expect(await account()).toMatchObject({ received: 552_000, returned: 0, owed: 552_000 });
+    const sent = (await b.ownOps()).find((op) => op.type === 'inventory.stock_sent')!;
+    await b.deliverPulled(
+      {
+        ...sent,
+        id: '01920000-0000-7000-8000-0000000c0572',
+        deviceId: '01920000-0000-7000-8000-00000000d5e5',
+        seq: 2,
+        type: 'inventory.stock_costed',
+        entityType: 'inventory_cost',
+        userId: '01920000-0000-7000-8000-00000000c0de',
+        payload: { itemId: lcd, unitCost: 138_000 },
+      } as SignedOperation,
+      100,
+    );
+    const now = await account();
+    expect(now).toMatchObject({ received: 552_000, returned: 138_000, owed: 414_000 });
+    expect(now.arrivals).toContainEqual(
+      expect.objectContaining({ transferId: back, amount: -138_000, sentBack: true }),
+    );
+
+    // A Kiriman cancelled before it arrived lowers nothing.
+    await b.runInventory('cancelTransfer', { transferId: back, reason: 'Batal' }, b.storeOwnerId);
+    expect(await account()).toMatchObject({ returned: 0, owed: 552_000 });
   });
 
   test('a store the device knows as a shop is no Gudang to pay', async () => {

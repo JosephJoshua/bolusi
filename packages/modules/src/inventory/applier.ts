@@ -138,11 +138,13 @@ export const inventoryCostsTable: ProjectionTableManifest = {
     unit_cost: 'integer',
     user_id: 'text',
     at: 'integer',
+    replaced_cost: 'integer',
+    replaced_by: 'text',
   },
   primaryKey: ['movement_id'],
   entityType: INVENTORY_COST_ENTITY,
   entityIdColumn: 'movement_id',
-  projectionVersion: 1,
+  projectionVersion: 2,
 };
 
 export const inventoryMinimumsTable: ProjectionTableManifest = {
@@ -508,6 +510,16 @@ export const receiptReversedApplier: Applier = async (db, op) => {
 export const stockCostedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{ itemId: string; unitCost: number }>(op);
   // The latest price stands: the fold runs a movement's prices in order, so a fix replaces a typo.
+  // It keeps the price it replaced, and who gave it, so the owner sees a bill's price that replaced
+  // one typed at receiving.
+  const before = await db
+    .selectFrom('inventoryCosts')
+    .select(['unitCost', 'userId'])
+    .where('movementId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  const replaced =
+    before === undefined || Number(before.unitCost) === payload.unitCost ? null : before;
   await db
     .deleteFrom('inventoryCosts')
     .where('movementId', '=', op.entityId)
@@ -523,6 +535,8 @@ export const stockCostedApplier: Applier = async (db, op) => {
       unitCost: payload.unitCost,
       userId: op.userId,
       at: op.timestamp,
+      replacedCost: replaced === null ? null : Number(replaced.unitCost),
+      replacedBy: replaced?.userId ?? null,
     })
     .execute();
 };

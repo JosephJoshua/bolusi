@@ -4,7 +4,7 @@
 // a system key nothing is priced. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
-import { landedCosts } from '@bolusi/modules/purchasing';
+import { PURCHASING_CONFLICT_KEY, landedCosts } from '@bolusi/modules/purchasing';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
@@ -15,6 +15,7 @@ import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
+import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
 import { buildSystemWrites } from '../../../src/sync/system-writes.js';
 import { SERVER_FOLLOW_UPS } from '@bolusi/modules';
 import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
@@ -108,6 +109,13 @@ async function store(seed: number, withKey = true) {
             followUps: SERVER_FOLLOW_UPS,
             keyStore: { getSystemSigner: () => sign },
             registry: base.opRegistry,
+            crypto: serverCryptoPort,
+            now: base.now,
+            newId: base.newOpLogId,
+          }),
+          detectConflicts: buildConflictDetection({
+            modules: SERVER_MODULES,
+            keyStore: { getSystemSigner: () => sign },
             crypto: serverCryptoPort,
             now: base.now,
             newId: base.newOpLogId,
@@ -479,6 +487,44 @@ test('a Kiriman arrival comes in at the sending store’s average when it was se
   ).toEqual([expect.objectContaining({ status: 'rejected', code: 'SCOPE_VIOLATION' })]);
 });
 
+/** What the sending store's Kiriman send was frozen at, by whom. */
+async function frozenSend(storeId: string) {
+  return db
+    .selectFrom('inventoryCosts')
+    .select(['movementId', 'unitCost', 'userId'])
+    .where('storeId', '=', storeId)
+    .where('movementId', '=', id(0x62))
+    .execute();
+}
+
+test('a Kiriman send is frozen at the sender’s average as it leaves, the price its arrival takes', async () => {
+  const { s, costs } = await kiriman(7520);
+  expect(await frozenSend(s.pc.storeId)).toEqual([
+    { movementId: id(0x62), unitCost: '120000', userId: SYSTEM_USER },
+  ]);
+  expect(costs.map((row) => row.unitCost)).toEqual(['120000']);
+});
+
+test('a Kiriman sent with no cost yet is frozen once the sender gets one', async () => {
+  const { s } = await kiriman(7521, { cost: null });
+  expect(await frozenSend(s.pc.storeId)).toEqual([]);
+  await s.pushPc([
+    {
+      type: 'inventory.opening_cost_set',
+      entityType: 'inventory_cost',
+      entityId: id(0x60),
+      timestamp: T0 + 2_000,
+      payload: { itemId: SCREEN, unitCost: 95_000 },
+    },
+  ]);
+  expect(await frozenSend(s.pc.storeId)).toEqual([
+    { movementId: id(0x62), unitCost: '95000', userId: SYSTEM_USER },
+  ]);
+  expect(await costs(id(0xb0))).toEqual([
+    { movementId: id(0x64), unitCost: '95000', userId: SYSTEM_USER },
+  ]);
+});
+
 test('a Kiriman from a Gudang comes in at harga kirim: the average plus its category’s markup', async () => {
   const { costs, pushB } = await kiriman(7504, { gudang: true, markup: 15 });
   expect(costs).toEqual([
@@ -733,23 +779,68 @@ test('a bill that reaches the server after its delivery prices the delivery', as
   ]);
 });
 
-test('a bill never overwrites a price a person typed', async () => {
+/** The owner's price typed for the delivery on the PC. */
+function typed(unitCost: number, at: number): OpSpec {
+  return {
+    type: 'inventory.stock_costed',
+    entityType: 'inventory_cost',
+    entityId: id(0x51),
+    timestamp: at,
+    payload: { itemId: SCREEN, unitCost },
+  };
+}
+
+/** The deliveries flagged for the owner as repriced to their bill. */
+async function repricedFlags() {
+  return db
+    .selectFrom('conflicts')
+    .select(['entityId', 'severity'])
+    .where('conflictKey', '=', PURCHASING_CONFLICT_KEY.billRepriced)
+    .execute();
+}
+
+const BILL_PRICE = String(landedCosts([BILLED]).get(SCREEN));
+
+test('a bill that reaches the server after a typed price wins, and the owner is told', async () => {
   const s = await store(7505);
   const [, , , , , bill] = orderedAndBilled(s.pc.deviceId);
   await s.pushPc(orderedAndBilled(s.pc.deviceId).slice(0, 5));
-  // The owner counts the delivery in on the PC with its price typed.
-  await s.pushPc([
-    ...receivedOn(s.pc.deviceId, T0 + 1_000),
-    {
-      type: 'inventory.stock_costed',
-      entityType: 'inventory_cost',
-      entityId: id(0x51),
-      timestamp: T0 + 1_000,
-      payload: { itemId: SCREEN, unitCost: 99_000 },
-    },
-  ]);
+  // The delivery is counted in on the PC with its price typed.
+  await s.pushPc([...receivedOn(s.pc.deviceId, T0 + 1_000), typed(99_000, T0 + 1_000)]);
+  expect(await repricedFlags()).toEqual([]);
   await s.pushPc([{ ...bill!, timestamp: T0 + 2_000 }]);
-  expect(await costs()).toEqual([{ movementId: id(0x51), unitCost: '99000', userId: s.pc.userId }]);
+
+  expect(await costs()).toEqual([
+    { movementId: id(0x51), unitCost: BILL_PRICE, userId: SYSTEM_USER },
+  ]);
+  const row = await db
+    .selectFrom('inventoryCosts')
+    .select(['replacedCost', 'replacedBy'])
+    .executeTakeFirstOrThrow();
+  expect(row).toEqual({ replacedCost: '99000', replacedBy: s.pc.userId });
+  expect(await repricedFlags()).toEqual([{ entityId: id(0x51), severity: 'significant' }]);
+});
+
+test('a price typed after the bill goes back to the bill, and the owner is told', async () => {
+  const s = await store(7506);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId));
+  await s.pushPc([...receivedOn(s.pc.deviceId, T0 + 1_000), typed(99_000, T0 + 1_000)]);
+
+  expect(await costs()).toEqual([
+    { movementId: id(0x51), unitCost: BILL_PRICE, userId: SYSTEM_USER },
+  ]);
+  expect(await repricedFlags()).toEqual([{ entityId: id(0x51), severity: 'significant' }]);
+});
+
+test('a typed price that is the bill’s stands, with nothing to look at', async () => {
+  const s = await store(7507);
+  await s.pushPc(orderedAndBilled(s.pc.deviceId));
+  await s.pushPc([...receivedOn(s.pc.deviceId, T0 + 1_000), typed(Number(BILL_PRICE), T0 + 1_000)]);
+
+  expect(await costs()).toEqual([
+    { movementId: id(0x51), unitCost: BILL_PRICE, userId: s.pc.userId },
+  ]);
+  expect(await repricedFlags()).toEqual([]);
 });
 
 /** Store B of the same business, its own device, the owner working at both. */
@@ -930,8 +1021,10 @@ test('a bill that prices the sender’s delivery prices the Kiriman that took it
 
   await s.pushPc([{ ...bill!, timestamp: T0 + 2_000 }]);
   const landed = String(landedCosts([BILLED]).get(SCREEN));
+  // The delivery, and the send that took its parts on, frozen at that price.
   expect(await costs(s.pc.storeId)).toEqual([
     { movementId: id(0x51), unitCost: landed, userId: SYSTEM_USER },
+    { movementId: id(0x62), unitCost: landed, userId: SYSTEM_USER },
   ]);
   expect(await costs(b.storeId)).toEqual([
     { movementId: id(0x64), unitCost: landed, userId: SYSTEM_USER },

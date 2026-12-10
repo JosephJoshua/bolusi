@@ -412,3 +412,23 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     (line) => brought.has(line.itemId) && (arrived.get(line.itemId) ?? 0) > Number(line.qty),
   );
 }
+
+/**
+ * Whether accepted price `op` (`inventory.stock_costed`) replaced a different price on a supplier's
+ * delivery: the server's own reprice to the bill over a price typed at receiving. Read after the op
+ * is folded, so the price row is the op's own and keeps the price it replaced.
+ */
+export async function deliveryRepricedToBill(db: Db, op: SignedOperation): Promise<boolean> {
+  const row = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryCosts as c')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join.onRef('m.id', '=', 'c.movementId').onRef('m.tenantId', '=', 'c.tenantId'),
+    )
+    .select('c.replacedCost')
+    .where('c.movementId', '=', op.entityId)
+    .where('c.tenantId', '=', op.tenantId)
+    .where('c.userId', '=', op.userId)
+    .where('m.useKind', '=', 'purchase_receipt')
+    .executeTakeFirst();
+  return row !== undefined && row.replacedCost !== null;
+}
