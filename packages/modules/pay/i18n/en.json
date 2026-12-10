@@ -11,7 +11,9 @@
     "commissionAdjusted": "Commission corrected",
     "storeSalesCommissionSet": "Sales commission set",
     "bpjsSet": "BPJS set",
-    "bpjsTermsSet": "Employee BPJS programmes set"
+    "bpjsTermsSet": "Employee BPJS programmes set",
+    "taxSet": "PPh 21 set",
+    "taxTermsSet": "Employee PTKP status set"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -40,7 +42,9 @@
     "bankOwners": "Only an owner can record a repayment into a bank account.",
     "moneyNotRecorded": "This record is saved only together with its money in Kas.",
     "otherBusiness": "BPJS can only be set for this business.",
-    "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Bayar gaji again."
+    "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Bayar gaji again.",
+    "taxNotAsSet": "PPh 21 must match the current setting. Open Bayar gaji again.",
+    "yearNotSettled": "The year’s PPh 21 is settled in December or when someone leaves."
   },
   "place": {
     "title": "Pay"
@@ -81,9 +85,12 @@
     "asked": "Waiting for the owner: kasbon {amount}",
     "askedChip": "Waiting for the owner",
     "former": "Inactive",
-    "bpjsMonth": "BPJS to pay this month {amount}",
-    "bpjsOff": "BPJS off",
-    "bpjs": "BPJS {amount}"
+    "bpjs": "BPJS {amount}",
+    "pph21": "PPh 21 {amount}",
+    "dues": "To pay over this month: {parts}",
+    "duesBpjs": "BPJS {amount} (incl. the store’s share)",
+    "duesTax": "PPh 21 {amount}",
+    "duesOff": "BPJS and PPh 21 off"
   },
   "person": {
     "salary": "Monthly salary",
@@ -132,7 +139,9 @@
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
     "cancelPayout": "Cancel the {month} payout",
     "bpjs": "BPJS held back",
-    "bpjsStore": "The store bears {amount}"
+    "bpjsStore": "The store bears {amount}",
+    "pph21": "PPh 21 held back",
+    "pph21Refund": "PPh 21 paid back"
   },
   "kasbon": {
     "title": "Give kasbon",
@@ -193,7 +202,12 @@
     "done": "{month} paid.",
     "doneFor": "{month} pay for {name} is paid.",
     "bpjs": "BPJS held back",
-    "bpjsStore": "The store bears {amount}, paid to BPJS yourself."
+    "bpjsStore": "The store bears {amount}, paid to BPJS yourself.",
+    "pph21": "PPh 21 held back",
+    "pph21Refund": "PPh 21 overpaid, paid back",
+    "pph21Ter": "Effective rate {rate}% of {amount}.",
+    "pph21Year": "Counted for the year, less what was held back.",
+    "pph21Settled": "PPh 21 (counted for the year)"
   },
   "terms": {
     "title": "Salary and commission",
@@ -211,7 +225,10 @@
     "ownHint": "Applies to servisan finished after saving.",
     "bpjs": "BPJS programmes",
     "bpjsWage": "Wage reported to BPJS",
-    "bpjsWageHint": "Leave empty when it is the salary."
+    "bpjsWageHint": "Leave empty when it is the salary.",
+    "ptkp": "PTKP status",
+    "ptkpHint": "TK = single, K = married, number = dependants (at most 3).",
+    "ptkpUnset": "Not set: counted as TK/0."
   },
   "storeCommission": {
     "title": "Store commission",
@@ -275,10 +292,11 @@
       "person": "Employee",
       "salary": "Monthly salary",
       "commission": "Commission",
-      "deduction": "Deduction",
+      "deduction": "Kasbon",
       "kasbon": "Kasbon left",
       "toPay": "Take-home pay",
-      "bpjs": "BPJS"
+      "bpjs": "BPJS",
+      "pph21": "PPh 21"
     },
     "close": "Close"
   },
@@ -287,8 +305,8 @@
     "yes": "Yes"
   },
   "bpjs": {
-    "set": "Set up BPJS",
-    "title": "BPJS",
+    "set": "BPJS and PPh 21",
+    "title": "BPJS and PPh 21",
     "on": "Count BPJS in pay",
     "onHint": "Applies to every store. You still pay BPJS yourself.",
     "ratesHint": "The official 2026 rates are filled in; change them if the rules change.",
@@ -310,9 +328,27 @@
     "store": "Store",
     "cap": "Wage cap",
     "save": "Save",
-    "done": "BPJS saved.",
+    "done": "Settings saved.",
     "missingRate": "Type each rate as a number, such as 0.24.",
     "missingCap": "Type the wage cap.",
-    "programmeHeader": "Programme"
+    "programmeHeader": "Programme",
+    "taxOn": "Count PPh 21 in pay",
+    "taxOnHint": "Applies to every store. Held back from pay each month and counted again for the year in December. You still pay and report it to the tax office yourself.",
+    "setLink": "Set up BPJS and PPh 21"
+  },
+  "taxYear": {
+    "title": "PPh 21 for {year}",
+    "hint": "Provisional; final after December’s pay.",
+    "gross": "Gross income",
+    "jabatan": "Job expense allowance",
+    "pension": "JHT and JP contributions",
+    "ptkp": "PTKP ({status})",
+    "taxable": "Taxable income",
+    "tax": "PPh 21 for the year",
+    "withheld": "Already held back",
+    "final": "Final for the A1 slip.",
+    "short": "Held back too little",
+    "over": "Held back too much",
+    "even": "Difference"
   }
 }

@@ -37,6 +37,14 @@ import {
   zBpjsWage,
   type BpjsFigures,
 } from './bpjs.js';
+import {
+  heldTax,
+  monthTax,
+  taxMethodOf,
+  zPtkpStatus,
+  type TaxContext,
+  type TaxMethod,
+} from './pph21.js';
 import { zPayAccount } from './operations.js';
 import { repaymentAccountOf } from './payout.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
@@ -176,6 +184,42 @@ export function setBpjsTermsHandler(
       programmes: BPJS_PROGRAMMES.filter((programme) => input.programmes.includes(programme)),
       wage: input.wage,
     },
+  });
+  return { ops: [op], result: null };
+}
+
+// ── PPh 21 ───────────────────────────────────────────────────────────────────────────────────
+
+export const setTaxInput = z.object({ on: z.boolean() }).strict();
+export type SetTaxInput = z.input<typeof setTaxInput>;
+
+/** PPh 21 on for the whole business, or off. */
+export function setTaxHandler(
+  input: z.output<typeof setTaxInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.taxSet,
+    entityType: PAY_BUSINESS_ENTITY,
+    entityId: ctx.tenantId,
+    payload: { on: input.on },
+  });
+  return { ops: [op], result: null };
+}
+
+export const setTaxTermsInput = z.object({ userId: zUserId, ptkp: zPtkpStatus }).strict();
+export type SetTaxTermsInput = z.input<typeof setTaxTermsInput>;
+
+/** Someone's PTKP status here. */
+export function setTaxTermsHandler(
+  input: z.output<typeof setTaxTermsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.taxTermsSet,
+    entityType: PAY_EMPLOYEE_ENTITY,
+    entityId: input.userId,
+    payload: { ptkp: input.ptkp },
   });
   return { ops: [op], result: null };
 }
@@ -376,6 +420,8 @@ export const payMonthInput = z
     note: zOptionalText(MAX_PAY_NOTE),
     /** When the screen showed the figures: commission is read up to then. */
     at: z.number().int(),
+    /** Someone who left, paid their last month: PPh 21 settles their year. */
+    leaving: z.boolean().default(false),
   })
   .strict();
 export type PayMonthInput = z.input<typeof payMonthInput>;
@@ -387,6 +433,12 @@ export interface PayoutFigures {
   readonly bpjs: number;
   /** The store's BPJS share for the month. */
   readonly bpjsStore: number;
+  /** PPh 21 held back (negative: paid back when December settles the year). */
+  readonly pph21: number;
+  /** The gross and the worker's JHT and JP PPh 21 was counted on (0 while it is off). */
+  readonly taxGross: number;
+  readonly taxPension: number;
+  readonly taxMethod: TaxMethod;
   readonly deduction: number;
   readonly paid: number;
 }
@@ -403,18 +455,26 @@ export function payoutFigures(input: {
   readonly kasbon: number;
   /** The month's BPJS for this person (`NO_BPJS` while the business has it off). */
   readonly bpjs: BpjsFigures;
+  /** The month's PPh 21 context (`NO_TAX_CONTEXT` while the business has it off). */
+  readonly tax: TaxContext;
 }): PayoutFigures {
   const commission = Math.max(input.owed, -input.salary);
   const gross = input.salary + commission;
   const bpjs = heldBpjs(input.bpjs.worker, gross);
-  const deduction = Math.max(0, Math.min(input.deduction, input.kasbon, gross - bpjs));
+  const tax = monthTax(input.tax, gross, input.bpjs, bpjs);
+  const pph21 = heldTax(tax.due, gross - bpjs);
+  const deduction = Math.max(0, Math.min(input.deduction, input.kasbon, gross - bpjs - pph21));
   return {
     salary: input.salary,
     commission,
     bpjs,
     bpjsStore: input.bpjs.store,
+    pph21,
+    taxGross: tax.gross,
+    taxPension: tax.pension,
+    taxMethod: tax.method,
     deduction,
-    paid: gross - bpjs - deduction,
+    paid: gross - bpjs - pph21 - deduction,
   };
 }
 
@@ -431,6 +491,7 @@ export async function payMonthHandler(
     deduction: input.deduction,
     kasbon,
     bpjs: statement.bpjs,
+    tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
   });
   if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);
   const payoutId = ctx.newId();

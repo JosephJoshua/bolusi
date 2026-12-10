@@ -220,7 +220,7 @@ function RecordsDialog({
       open
       onRequestClose={records.close}
       title={title}
-      description={range}
+      description={figure.table.asOf ?? range}
       closeLabel={t('core.action.close')}
       size="lg"
       testId={testId}

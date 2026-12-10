@@ -1075,7 +1075,11 @@
       "record": {
         "payment": "Payment",
         "cashCount": "Cash count",
-        "kas": "Kas record"
+        "kas": "Kas record",
+        "count": "Stock count",
+        "lost": "Lost in transfer",
+        "found": "Found again",
+        "credit": "Supplier credit"
       }
     },
     "empty": "There are no figures you can see in this report yet.",

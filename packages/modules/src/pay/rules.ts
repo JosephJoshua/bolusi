@@ -50,6 +50,8 @@ import {
 } from './constants.js';
 import { heldBpjs } from './bpjs.js';
 import { bpjsMonthAt } from './bpjs-records.js';
+import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
+import { taxMonthAt } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
@@ -86,6 +88,8 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'moneyNotRecorded',
   'otherBusiness',
   'bpjsNotAsSet',
+  'taxNotAsSet',
+  'yearNotSettled',
 ] as const);
 const { refuse } = PAY_REFUSALS;
 
@@ -254,6 +258,11 @@ export const bpjsTermsSetRule: Rule = async (op, ctx) => {
   requireOther(op, op.entityId);
   await requireStaff(ctx, op.entityId);
 };
+
+/** PPh 21, like BPJS, is set for the whole business. */
+export const taxSetRule: Rule = bpjsSetRule;
+
+export const taxTermsSetRule: Rule = bpjsTermsSetRule;
 
 // ── kasbon ───────────────────────────────────────────────────────────────────────────────────
 
@@ -470,6 +479,10 @@ export const paidRule: Rule = async (op, ctx) => {
     note: string | null;
     bpjs: number;
     bpjsStore: number;
+    pph21: number;
+    taxGross: number;
+    taxPension: number;
+    taxMethod: TaxMethod;
   }>(op);
   await requireNew(db, 'payPayouts', op);
   requireOther(op, payload.userId);
@@ -548,15 +561,48 @@ export const paidRule: Rule = async (op, ctx) => {
       details: { field: 'bpjs', issue: `worker ${held}, store ${bpjs.store}` },
     });
   }
+  // PPh 21 as the business has it set: the TER rate, or December settling the year. A leaver's
+  // last payout may settle it too; anyone still working here waits for December.
+  const settles = settlesYear(payload.month);
   if (
-    payload.paid !== payload.salary + payload.commission - payload.bpjs - payload.deduction ||
+    payload.taxMethod === 'year' &&
+    !settles &&
+    (await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false }))
+  ) {
+    throw refuse('yearNotSettled', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'taxMethod', issue: 'the year is settled in December or on leaving' },
+    });
+  }
+  const tax = await taxMonthAt(db, scopeOf(op), payload.userId, op.timestamp, {
+    month: payload.month,
+    method: settles ? 'year' : payload.taxMethod,
+    pay: payload.salary + payload.commission,
+    bpjs,
+    held,
+  });
+  const taxHeld = heldTax(tax.due, payload.salary + payload.commission - held);
+  if (
+    payload.pph21 !== taxHeld ||
+    payload.taxGross !== tax.gross ||
+    payload.taxPension !== tax.pension ||
+    (tax.gross > 0 && payload.taxMethod !== tax.method)
+  ) {
+    throw refuse('taxNotAsSet', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'pph21', issue: `PPh 21 ${taxHeld} on ${tax.gross} (${tax.method})` },
+    });
+  }
+  if (
+    payload.paid !==
+      payload.salary + payload.commission - payload.bpjs - payload.pph21 - payload.deduction ||
     payload.paid < 0
   ) {
     throw refuse('paidNotTotal', {
       code: 'VALIDATION_FAILED',
       details: {
         field: 'paid',
-        issue: 'salary + commission − BPJS − installment, never below zero',
+        issue: 'salary + commission − BPJS − PPh 21 − installment, never below zero',
       },
     });
   }

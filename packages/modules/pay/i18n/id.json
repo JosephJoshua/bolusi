@@ -11,7 +11,9 @@
     "commissionAdjusted": "Komisi dikoreksi",
     "storeSalesCommissionSet": "Komisi penjualan diatur",
     "bpjsSet": "BPJS diatur",
-    "bpjsTermsSet": "Program BPJS karyawan diatur"
+    "bpjsTermsSet": "Program BPJS karyawan diatur",
+    "taxSet": "PPh 21 diatur",
+    "taxTermsSet": "Status PTKP karyawan diatur"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -40,7 +42,9 @@
     "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
     "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas.",
     "otherBusiness": "BPJS hanya dapat diatur untuk usaha ini.",
-    "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji."
+    "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji.",
+    "taxNotAsSet": "PPh 21 harus sesuai pengaturan saat ini. Buka lagi Bayar gaji.",
+    "yearNotSettled": "PPh 21 setahun dihitung di bulan Desember atau saat karyawan berhenti."
   },
   "place": {
     "title": "Gaji"
@@ -81,9 +85,12 @@
     "asked": "Menunggu persetujuan pemilik: kasbon {amount}",
     "askedChip": "Menunggu pemilik",
     "former": "Nonaktif",
-    "bpjsMonth": "Setor BPJS bulan ini {amount}",
-    "bpjsOff": "BPJS tidak aktif",
-    "bpjs": "BPJS {amount}"
+    "bpjs": "BPJS {amount}",
+    "pph21": "PPh 21 {amount}",
+    "dues": "Untuk disetor bulan ini: {parts}",
+    "duesBpjs": "BPJS {amount} (termasuk bagian toko)",
+    "duesTax": "PPh 21 {amount}",
+    "duesOff": "BPJS dan PPh 21 tidak aktif"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -132,7 +139,9 @@
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
     "cancelPayout": "Batalkan pembayaran gaji {month}",
     "bpjs": "Potongan BPJS",
-    "bpjsStore": "Ditanggung toko {amount}"
+    "bpjsStore": "Ditanggung toko {amount}",
+    "pph21": "Potongan PPh 21",
+    "pph21Refund": "Kelebihan PPh 21"
   },
   "kasbon": {
     "title": "Beri kasbon",
@@ -193,7 +202,12 @@
     "done": "Gaji {month} dibayar.",
     "doneFor": "Gaji {month} untuk {name} sudah dibayar.",
     "bpjs": "Potongan BPJS",
-    "bpjsStore": "Ditanggung toko {amount}, disetor sendiri ke BPJS."
+    "bpjsStore": "Ditanggung toko {amount}, disetor sendiri ke BPJS.",
+    "pph21": "Potongan PPh 21",
+    "pph21Refund": "Kelebihan PPh 21 dikembalikan",
+    "pph21Ter": "Tarif efektif {rate}% dari {amount}.",
+    "pph21Year": "Dihitung untuk setahun, dikurangi yang sudah dipotong.",
+    "pph21Settled": "PPh 21 (hitung setahun)"
   },
   "terms": {
     "title": "Gaji dan komisi",
@@ -211,7 +225,10 @@
     "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan.",
     "bpjs": "Program BPJS",
     "bpjsWage": "Upah yang dilaporkan ke BPJS",
-    "bpjsWageHint": "Kosongkan jika sama dengan gaji."
+    "bpjsWageHint": "Kosongkan jika sama dengan gaji.",
+    "ptkp": "Status PTKP",
+    "ptkpHint": "TK = tidak kawin, K = kawin, angka = jumlah tanggungan (maks. 3).",
+    "ptkpUnset": "Belum diatur: dihitung TK/0."
   },
   "storeCommission": {
     "title": "Komisi toko",
@@ -275,10 +292,11 @@
       "person": "Karyawan",
       "salary": "Gaji per bulan",
       "commission": "Komisi",
-      "deduction": "Potongan",
+      "deduction": "Kasbon",
       "kasbon": "Sisa kasbon",
       "toPay": "Gaji bersih",
-      "bpjs": "BPJS"
+      "bpjs": "BPJS",
+      "pph21": "PPh 21"
     },
     "close": "Tutup"
   },
@@ -287,8 +305,8 @@
     "yes": "Ya"
   },
   "bpjs": {
-    "set": "Atur BPJS",
-    "title": "BPJS",
+    "set": "BPJS dan PPh 21",
+    "title": "BPJS dan PPh 21",
     "on": "Hitung BPJS di gaji",
     "onHint": "Berlaku di semua toko. Iuran tetap disetor sendiri ke BPJS.",
     "ratesHint": "Tarif resmi 2026 sudah terisi; ubah jika aturan berubah.",
@@ -310,9 +328,27 @@
     "store": "Toko",
     "cap": "Batas upah",
     "save": "Simpan",
-    "done": "BPJS disimpan.",
+    "done": "Pengaturan disimpan.",
     "missingRate": "Isi tarif dengan angka, misalnya 0,24.",
     "missingCap": "Isi batas upah.",
-    "programmeHeader": "Program"
+    "programmeHeader": "Program",
+    "taxOn": "Hitung PPh 21 di gaji",
+    "taxOnHint": "Berlaku di semua toko. Dipotong dari gaji tiap bulan dan dihitung ulang setahun di gaji Desember. Setor dan lapor ke kantor pajak tetap Anda lakukan sendiri.",
+    "setLink": "Atur BPJS dan PPh 21"
+  },
+  "taxYear": {
+    "title": "PPh 21 tahun {year}",
+    "hint": "Sementara; final setelah gaji Desember.",
+    "gross": "Penghasilan bruto",
+    "jabatan": "Biaya jabatan",
+    "pension": "Iuran JHT dan JP",
+    "ptkp": "PTKP ({status})",
+    "taxable": "Penghasilan kena pajak",
+    "tax": "PPh 21 setahun",
+    "withheld": "Sudah dipotong",
+    "final": "Final untuk bukti potong A1.",
+    "short": "Kurang dipotong",
+    "over": "Lebih dipotong",
+    "even": "Selisih"
   }
 }

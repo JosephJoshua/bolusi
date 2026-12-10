@@ -1,5 +1,5 @@
 // Discounts on a sale (product-scope.md, "POS: selling goods"): an amount off the whole sale with
-// its reason, kept on the sale. Mirrors client migration 74.
+// its reason, kept on the sale. Mirrors client migration 75.
 //
 // `sales.discount` is seeded and granted to the system-default owner and manager roles, as the
 // presets hold it (role-abilities.ts); a Manajer is held to the store's price drop limit.

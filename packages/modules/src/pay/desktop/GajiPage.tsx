@@ -75,11 +75,13 @@ import {
   monthText,
   nameWhole,
   payoutParts,
+  taxYearLines,
+  taxYearSettled,
   earnsOnSales,
   rateText,
   showsServisan,
   repaymentLabel,
-  bpjsMonthLine,
+  monthDuesLine,
   storeCommissionLine,
   rowFigures,
   takeHome,
@@ -147,7 +149,8 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
   }, [selectedId, can.kasbon]);
 
   const bpjsOn = ready?.bpjs?.on === true;
-  const columns = useMemo(() => payColumns(can, bpjsOn), [can, bpjsOn]);
+  const taxOn = ready?.taxOn === true;
+  const columns = useMemo(() => payColumns(can, bpjsOn, taxOn), [can, bpjsOn, taxOn]);
   const [view, setView] = useTableView('pay.people', () => tableView(NO_FACETS));
   const rows = useMemo(
     () => sortRows(ready?.rows ?? [], columns, view.sort),
@@ -222,9 +225,9 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
                   <span className="whitespace-nowrap" data-testid={`${testId}.rate`}>
                     {storeCommissionLine(ready)}
                   </span>
-                  {bpjsMonthLine(ready) === null ? null : (
-                    <span className="whitespace-nowrap" data-testid={`${testId}.bpjsMonth`}>
-                      {bpjsMonthLine(ready)}
+                  {monthDuesLine(ready) === null ? null : (
+                    <span className="whitespace-nowrap" data-testid={`${testId}.dues`}>
+                      {monthDuesLine(ready)}
                     </span>
                   )}
                 </p>
@@ -348,7 +351,7 @@ function sortRows(
   return keyed.map((entry) => entry.row);
 }
 
-function payColumns(can: PayAbilities, bpjsOn: boolean): Column[] {
+function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[] {
   const money = (amount: number | null): React.JSX.Element => (
     <span className="tabular whitespace-nowrap text-body text-text">
       {amount === null ? '–' : formatMoney(amount)}
@@ -428,6 +431,20 @@ function payColumns(can: PayAbilities, bpjsOn: boolean): Column[] {
                   cell: ({ row: { original: row } }) => {
                     const bpjs = rowFigures(row)?.bpjs ?? 0;
                     return money(bpjs === 0 ? null : -bpjs);
+                  },
+                },
+              ] satisfies Column[])
+            : []),
+          ...(taxOn
+            ? ([
+                {
+                  id: 'pph21',
+                  accessorFn: (row) => rowFigures(row)?.pph21 ?? 0,
+                  header: tpay('pay.desk.col.pph21'),
+                  meta: { track: 'minmax(110px, 1fr)', align: 'end', fold: 2 },
+                  cell: ({ row: { original: row } }) => {
+                    const pph21 = rowFigures(row)?.pph21 ?? 0;
+                    return money(pph21 === 0 ? null : -pph21);
                   },
                 },
               ] satisfies Column[])
@@ -677,6 +694,9 @@ function PersonPane({
                   />
                 )}
                 {statement === null ? null : (
+                  <TaxYear statement={statement} testId={`${testId}.taxYear`} />
+                )}
+                {statement === null ? null : (
                   <Payouts statement={statement} testId={`${testId}.payouts`} />
                 )}
               </>
@@ -837,6 +857,13 @@ function Summary({
                   {formatMoney(-figures.bpjs)}
                 </span>
               </div>
+            )}
+            {figures.pph21 === 0 ? null : (
+              <AmountLine
+                label={tpay(figures.pph21 < 0 ? 'pay.person.pph21Refund' : 'pay.person.pph21')}
+                value={formatMoney(-figures.pph21)}
+                testId={`${testId}.pph21`}
+              />
             )}
             {figures.deduction === 0 ? null : (
               <AmountLine
@@ -1210,6 +1237,38 @@ function Adjustments({
   );
 }
 
+/** The year's PPh 21 so far, as the A1 slip reports it; nothing while no month was taxed. */
+function TaxYear({
+  statement,
+  testId,
+}: {
+  readonly statement: PayStatement;
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (statement.taxYear === null) return null;
+  return (
+    <Section
+      title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
+      testId={testId}
+    >
+      <p className="mb-2 text-small text-text-muted">
+        {tpay(taxYearSettled(statement) ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
+      </p>
+      <div className="flex flex-col gap-2" data-testid={`${testId}.lines`}>
+        {taxYearLines(statement.taxYear, statement.ptkp).map((line) => (
+          <AmountLine
+            key={line.key}
+            label={line.label}
+            value={formatMoney(line.amount)}
+            strong={line.key === 'result'}
+            testId={`${testId}.${line.key}`}
+          />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 function Payouts({
   statement,
   testId,
@@ -1296,6 +1355,7 @@ export function OwnPayDialog({
           {pay.data.kasbon === undefined ? null : (
             <KasbonHistory kasbon={pay.data.kasbon} hideEmpty testId={`${testId}.kasbon`} />
           )}
+          <TaxYear statement={pay.data} testId={`${testId}.taxYear`} />
           <Payouts statement={pay.data} testId={`${testId}.payouts`} />
         </div>
       ) : (

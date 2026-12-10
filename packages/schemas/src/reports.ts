@@ -89,6 +89,10 @@ export const REPORT_TERMS = [
   'record.payment',
   'record.cashCount',
   'record.kas',
+  'record.count',
+  'record.lost',
+  'record.found',
+  'record.credit',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
@@ -144,9 +148,12 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   methods: ['amount'],
   items: ['sold', 'income'],
   categories: ['sold', 'income'],
-  technicians: ['returned', 'cancelled'],
+  technicians: ['returned', 'income', 'cancelled'],
   repairTypes: ['returned'],
   staff: ['cashDifference', 'discounts', 'voided', 'cancelled', 'damaged', 'countedShort'],
+  owed: ['unpaid', 'records'],
+  suppliers: ['owed', 'notDue', 'late30', 'late60', 'lateMore'],
+  stockLosses: ['stockLoss'],
 };
 
 /** Whether a table's figure opens its records. */
@@ -158,8 +165,9 @@ export function drillable(table: ReportTableId, column: ReportColumnId): boolean
  * The list a figure opens: figures counted from the same records (a part's pieces sold and money
  * taken) open the same list.
  */
-export function drillList(column: ReportColumnId): string {
-  return column === 'sold' || column === 'income' ? 'sales' : column;
+export function drillList(table: ReportTableId, column: ReportColumnId): string {
+  if (table === 'items' || table === 'categories') return 'sales';
+  return column === 'records' ? 'unpaid' : column;
 }
 
 /** The most records one figure lists, newest first. */

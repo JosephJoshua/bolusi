@@ -725,6 +725,11 @@ test('Laporan: a report for a period and a store, each figure beside the period 
     /Terlambat 1\u2060?–\u2060?30\u00a0hari/,
   );
   await check(page, 'screens', 'reports-suppliers');
+  // What is still owed opens the bills behind it.
+  await page.getByTestId('reports-table-suppliers-total').click();
+  await expect(page.getByTestId('reports-records')).toContainText('INV-5531');
+  await check(page, 'screens', 'reports-records-bills');
+  await page.getByTestId('reports-records.close').click();
 
   // Many parts read one line each under their total.
   await page.getByTestId('beranda-sections').getByText('Penjualan').click();
@@ -755,6 +760,16 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('reports-table-slowItems').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('reports-table-slowItems')).toContainText('214 hari');
   await check(page, 'screens', 'reports-slow');
+  // What went missing opens each count, lost Kiriman part and supplier credit.
+  const loss = page
+    .locator('[data-testid^="reports-table-stockLosses-"]:not([data-testid$="-download"])')
+    .first();
+  await loss.scrollIntoViewIfNeeded();
+  await loss.click();
+  await expect(page.getByTestId('reports-records')).toContainText('Hitung stok');
+  await expect(page.getByTestId('reports-records')).toContainText('Hilang di Kiriman');
+  await check(page, 'screens', 'reports-records-stock');
+  await page.getByTestId('reports-records.close').click();
 });
 
 test('Batas biaya AI: a row opens its limit, and the saved amount is what the row then says', async ({

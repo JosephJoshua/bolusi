@@ -446,8 +446,15 @@ export function demoRecords(
 ): ReportRes {
   const base = demoReport(report, range, storeId, today);
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
-  const several = storeId === null && !(open.table === 'stores' && open.row !== '');
-  const onePerson = (open.table === 'staff' || open.table === 'technicians') && open.row !== '';
+  const several =
+    storeId === null &&
+    !((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
+  // Debts name no person; a person's own list does not repeat them.
+  const onePerson =
+    ((open.table === 'staff' || open.table === 'technicians') && open.row !== '') ||
+    open.table === 'owed' ||
+    open.table === 'suppliers' ||
+    open.table === 'stockLosses';
   const people = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
   const at = (index: number) => end - index * 5 * 3_600_000 - (index % 3) * 1_140_000;
   const where = (index: number, what: string | null) =>
@@ -483,8 +490,32 @@ export function demoRecords(
         record(i, `K-${String(1287 - i * 3).padStart(5, '0')}`, [], phones[i % phones.length]!),
       );
       break;
+    case 'unpaid':
+    case 'records':
+      columns.push({ id: 'unpaid', unit: 'rupiah', compares: false });
+      rows = [450_000, 125_000, 300_000].map((value, i) =>
+        record(i, `K-${String(1102 + i * 17).padStart(5, '0')}`, [value], null),
+      );
+      break;
+    case 'owed':
+    case 'notDue':
+    case 'late30':
+    case 'late60':
+    case 'lateMore':
+      columns.push({ id: open.column, unit: 'rupiah', compares: false });
+      rows = [2_400_000, 850_000].map((value, i) =>
+        record(i, `INV-${String(5531 - i * 40)}`, [value], open.row === '' ? 'Jaya Cell' : null),
+      );
+      break;
     case 'sold':
     case 'income':
+      if (open.table === 'technicians') {
+        columns.push({ id: 'income', unit: 'rupiah', compares: false });
+        rows = [350_000, 850_000, 150_000].map((value, i) =>
+          record(i, `K-${String(1290 - i * 2).padStart(5, '0')}`, [value], phones[i]!),
+        );
+        break;
+      }
       columns.push(
         { id: 'sold', unit: 'count', compares: false },
         { id: 'income', unit: 'rupiah', compares: false },
@@ -510,6 +541,17 @@ export function demoRecords(
       rows = ['LCD Samsung A10 OLED', 'Flexible on/off Oppo A3s'].map((name, i) =>
         record(i, name, [1 + i]),
       );
+      break;
+    case 'stockLoss':
+      columns.push({ id: 'stockLoss', unit: 'rupiah', compares: false });
+      rows = (
+        [
+          [-185_000, 'LCD Samsung A10 OLED', 'record.count'],
+          [45_000, 'Flexible on/off Oppo A3s', 'record.count'],
+          [-120_000, 'Baterai iPhone 11', 'record.lost'],
+          [-30_000, 'RTR-0042', 'record.credit'],
+        ] as const
+      ).map(([value, what, term], i) => record(i, '', [value], what, term));
       break;
     default:
       columns.push({
