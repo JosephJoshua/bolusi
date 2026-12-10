@@ -198,8 +198,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     deps.notify();
     return Promise.resolve({});
   };
-  // Each demo reseller took Rp 350.000 of goods on bon twelve days ago and has not paid it yet.
-  const openedAt = (deps.now ?? Date.now)() - 12 * 86_400_000;
+  // Each demo reseller took Rp 350.000 of goods on bon twelve days ago, or a day after they were
+  // added, and has not paid it yet. Never later than now: a sale in the future would lead today's
+  // list once the store's day turns.
+  const demoNow = (deps.now ?? Date.now)();
+  const openedAt = demoNow - 12 * 86_400_000;
   (deps.customers?.() ?? [])
     .filter((row) => demoCategoryOf(row.id) === 'c-reseller')
     .forEach((row, n) => {
@@ -208,7 +211,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         saleNumber: `J-DEMO-B${String(n + 1)}`,
         customerId: row.id,
         total: 350_000,
-        soldAt: Math.max(openedAt, row.createdAt + 86_400_000),
+        soldAt: Math.min(demoNow - 60_000, Math.max(openedAt, row.createdAt + 86_400_000)),
       };
       sold.push({ ...bon, pieces: 10, items: ['Tempered glass 9H'] });
       recorded.set(bon.id, {
