@@ -335,7 +335,7 @@ describe('Settings on the PC', () => {
     fireEvent.click(await screen.findByTestId('desktop.staff.deactivate'));
     const confirm = await screen.findByTestId('desktop.staff.deactivateConfirm');
     await waitFor(() =>
-      expect(confirm.textContent).toContain('Perangkat Komputer kasir belum disinkronkan sejak'),
+      expect(confirm.textContent).toContain('Komputer kasir belum disinkronkan sejak'),
     );
     expect(confirm.textContent).toContain('Karyawan ini tidak dapat masuk lagi.');
     expect(callsTo('staff.unsyncedDevices')).toEqual([[OWNER.id, TECH.id]]);

@@ -297,7 +297,7 @@ describe('an active person', () => {
     await flush();
     expect(unsyncedDevices).toHaveBeenCalledExactlyOnceWith(BUDI.id);
     const message = textsIn(screen.get('staff-deactivate-confirm')).join(' ');
-    expect(message).toContain('Perangkat Komputer kasir belum disinkronkan sejak');
+    expect(message).toContain('Komputer kasir belum disinkronkan sejak');
     expect(message).toContain(t('auth.staff.deactivateBody'));
     // A warning, not a block: the owner may still go ahead.
     press('staff-deactivate-confirm.confirm');

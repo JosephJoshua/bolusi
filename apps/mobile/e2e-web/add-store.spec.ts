@@ -28,7 +28,7 @@ test('the main owner adds a pure Gudang and renames a store', async ({ page }) =
   await shoot(page, 'add');
   await page.getByTestId('stores-save').click();
 
-  await expect(page.getByRole('alert')).toContainText('Gudang Surabaya dibuat.');
+  await expect(page.getByRole('alert')).toContainText('Gudang Surabaya ditambahkan.');
   const added = page.getByTestId('stores-list').getByText('Gudang Surabaya');
   await expect(added).toBeVisible();
   await expect(page.getByTestId('stores-list')).toContainText('Gudang saja');

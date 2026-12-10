@@ -258,9 +258,9 @@
     "switch": "Ganti toko",
     "pick": "Pilih toko",
     "here": "Toko perangkat ini",
-    "visitHint": "Toko lain hanya untuk persetujuan dan pengecekan.",
+    "visitHint": "Di toko lain Anda hanya dapat menyetujui dan memeriksa.",
     "visiting": "Anda melihat {store}.",
-    "back": "Kembali",
+    "back": "Ke toko saya",
     "offline": "Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.",
     "failed": "Toko ini belum dapat dibuka. Coba lagi.",
     "opening": "Membuka…"

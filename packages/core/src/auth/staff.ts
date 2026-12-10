@@ -20,7 +20,7 @@ import { AUTH_PERMISSION } from './operations.js';
 import { holdsMainOwnerRole, readMeta, readStores, type StoreName } from './repo.js';
 
 /**
- * The preset roles an owner picks from, in the order they are offered. Made roles follow. "Staf"
+ * The preset roles an owner picks from, in the order they are offered. Made roles follow. "Karyawan"
  * starts with notes only: a base the main owner fills in the role editor.
  */
 export const STAFF_ROLE_KEYS = [

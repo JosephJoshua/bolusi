@@ -45,7 +45,7 @@ export interface StaffControls {
   readonly heldWork: HeldWorkControls;
 }
 
-/** Perlu dicek's "Catatan dari staf nonaktif": the server's list, and taking in or turning down. */
+/** Perlu dicek's "Catatan karyawan nonaktif": the server's list, and taking in or turning down. */
 export interface HeldWorkControls {
   readonly list: () => Promise<readonly HeldWorkGroup[]>;
   readonly decide: (

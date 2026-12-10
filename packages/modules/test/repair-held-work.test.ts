@@ -1,5 +1,5 @@
 /**
- * "Catatan dari staf nonaktif": what each held change is about, by the module that wrote it, and
+ * "Catatan karyawan nonaktif": what each held change is about, by the module that wrote it, and
  * the row that says who, how many, on which device, and when they left.
  */
 import type { HeldWorkGroup } from '@bolusi/schemas';
@@ -55,7 +55,7 @@ describe('held work', () => {
         'inventory.item_taken',
       ]),
     );
-    expect(summary).toBe('2 servisan · 1 uang · 1 stok');
+    expect(summary).toBe('2 servisan · 1 kas · 1 stok');
     expect(heldSummary(group(['notes.note_added']))).toBe('1 lainnya');
   });
 

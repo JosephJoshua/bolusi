@@ -1,4 +1,4 @@
-// "Catatan dari staf nonaktif" in Perlu dicek (owner decision 2026-12-09): changes someone made
+// "Catatan karyawan nonaktif" in Perlu dicek (owner decision 2026-12-09): changes someone made
 // before they were deactivated or moved away, which reached the server only afterwards. The server
 // refused them and keeps them for the owner (server oplog/steps/departed.ts). Each person's changes
 // from one device are taken in ("Terima") or turned down ("Tolak") together, online, so a payment
@@ -38,7 +38,7 @@ export function heldKindOf(type: string): HeldKind {
   return KIND_OF_MODULE[type.slice(0, type.indexOf('.'))] ?? 'other';
 }
 
-/** "2 servisan · 1 uang": what the changes were about, servisan first. */
+/** "2 servisan · 1 kas": what the changes were about, servisan first. */
 export function heldSummary(group: HeldWorkGroup): string {
   const counts = new Map<HeldKind, number>();
   for (const change of group.changes) {

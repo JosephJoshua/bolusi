@@ -406,7 +406,7 @@ describe('a count settled', () => {
       'Selisih',
     ]);
     expect(sum.lines[2]).toMatchObject({
-      value: 'Kurang Rp\u00A010.000',
+      value: 'Kurang\u00A0Rp\u00A010.000',
       tone: 'danger',
       strong: true,
     });
@@ -874,12 +874,15 @@ describe('the blind count', () => {
     const line = historyLine(final, [], [], C);
     // The owner reads how far off it was on a line of its own, in danger colour, beside the first
     // figure checked; the facts line does not carry it.
-    expect(line.difference).toEqual({ text: `Kurang ${formatMoney(198_000)}`, tone: 'danger' });
-    expect(line.details).not.toContain(`Kurang ${formatMoney(198_000)}`);
+    expect(line.difference).toEqual({
+      text: `Kurang\u00A0${formatMoney(198_000)}`,
+      tone: 'danger',
+    });
+    expect(line.details).not.toContain(`Kurang\u00A0${formatMoney(198_000)}`);
     expect(line.firstCount).toBe(joinFactsWhole([`Hitungan pertama ${formatMoney(0)}`]));
     // Over reads in warning colour; exact stays among the facts.
     expect(historyLine({ ...final, countDifference: 3_000 }, [], [], C).difference).toEqual({
-      text: `Lebih ${formatMoney(3_000)}`,
+      text: `Lebih\u00A0${formatMoney(3_000)}`,
       tone: 'warning',
     });
     const exact = historyLine({ ...final, countDifference: 0 }, [], [], C);
