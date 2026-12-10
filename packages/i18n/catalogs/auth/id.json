@@ -1073,7 +1073,11 @@
       "record": {
         "payment": "Pembayaran",
         "cashCount": "Hitung kas",
-        "kas": "Catatan Kas"
+        "kas": "Catatan Kas",
+        "count": "Hitung stok",
+        "lost": "Hilang di Kiriman",
+        "found": "Ditemukan lagi",
+        "credit": "Kredit supplier"
       }
     },
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",

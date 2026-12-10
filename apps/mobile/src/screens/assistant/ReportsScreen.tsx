@@ -247,7 +247,7 @@ function RecordsSheet({
   return (
     <Sheet
       title={reportFigureTitle(figure)}
-      subtitle={range}
+      subtitle={figure.table.asOf ?? range}
       closeLabel={t('core.action.close')}
       onClose={records.close}
       testID="reports-records"
