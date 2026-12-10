@@ -29,7 +29,7 @@ test('without unsynced devices the confirm says only the consequence', async ({ 
   await page.getByTestId('staff-deactivate').click();
   await sheetUp(page, 'staff-deactivate-confirm');
   const confirm = page.getByTestId('staff-deactivate-confirm.sheet');
-  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi.');
+  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi');
   await expect(confirm).not.toContainText('belum disinkronkan');
 });
 

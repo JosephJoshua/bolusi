@@ -49,7 +49,7 @@ test('deactivating someone names the store device that has not synced since', as
   await page.getByTestId('desktop.staff.deactivate').click();
   const confirm = page.getByTestId('desktop.staff.deactivateConfirm');
   await expect(confirm).toContainText('Komputer Kasir belum disinkronkan sejak');
-  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi.');
+  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi');
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(ARTIFACTS, 'deactivate-unsynced.png') });
 });
