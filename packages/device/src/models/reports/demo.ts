@@ -3,6 +3,10 @@
 import {
   comparedPeriod,
   monthAfter,
+  paysFinal,
+  PPH_FINAL_PERMILLE,
+  PPH_FREE_OMZET,
+  type TaxSettings,
   monthRule,
   monthStart,
   wholeMonth,
@@ -628,8 +632,83 @@ export function demoReport(
   storeId: string | null,
   today: string,
   closed: readonly string[] = DEMO_CLOSED_MONTHS,
+  tax: TaxSettings | null = null,
 ): ReportRes {
+  if (report === 'tax') return taxReport(range, today, tax);
   return withMonth(countedReport(report, range, storeId, today), closed, scaleOf(range, storeId));
+}
+
+/** Both stores' omzet each month of the year, as the server would count Pajak. */
+const DEMO_OMZET = [
+  71_400_000, 68_900_000, 74_200_000, 79_800_000, 83_100_000, 80_600_000, 86_300_000, 88_900_000,
+  84_700_000, 82_350_000, 79_480_000, 92_000_000,
+];
+
+function taxReport(
+  range: { readonly from: string; readonly to: string },
+  today: string,
+  settings: TaxSettings | null,
+): ReportRes {
+  const compared = comparedPeriod(range.from, range.to);
+  const base = {
+    report: 'tax' as const,
+    from: range.from,
+    to: range.to,
+    beforeFrom: compared.from,
+    beforeTo: compared.to,
+    stores: [...STORES].sort((a, b) => a.name.localeCompare(b.name)),
+    today,
+    tax: { settings, canChange: true },
+  };
+  if (settings === null) return { ...base, tables: [] };
+  const year = Number(range.to.slice(0, 4));
+  const final = paysFinal(settings, year);
+  const free = settings.form === 'person' ? PPH_FREE_OMZET : 0;
+  let before = 0;
+  const totals = [0, 0, 0];
+  // A year back the stores took a little less each month.
+  const scale = year < Number(today.slice(0, 4)) ? 0.85 : 1;
+  const rows = DEMO_OMZET.slice(0, Number(range.to.slice(5, 7))).map((full, index) => {
+    const omzet = Math.round((full * scale) / 10_000) * 10_000;
+    const after = before + omzet;
+    const taxable = Math.max(0, after - free) - Math.max(0, before - free);
+    before = after;
+    const pph = Math.floor((taxable * PPH_FINAL_PERMILLE) / 1000);
+    totals[0]! += omzet;
+    totals[1]! += taxable;
+    totals[2]! += pph;
+    const month = `${String(year)}-${String(index + 1).padStart(2, '0')}`;
+    return row(
+      month,
+      '',
+      final ? [omzet, taxable, pph] : [omzet],
+      final ? [null, null, null] : [null],
+    );
+  });
+  const figure = (id: 'omzet' | 'taxable' | 'pph') =>
+    ({ id, unit: 'rupiah', compares: false }) as const;
+  return {
+    ...base,
+    tables: [
+      {
+        id: 'tax',
+        columns: [
+          { id: 'month', unit: 'text', compares: false },
+          figure('omzet'),
+          ...(final ? [figure('taxable'), figure('pph')] : []),
+        ],
+        rows,
+        total: row(
+          '',
+          'Total',
+          final ? totals : [totals[0]!],
+          final ? [null, null, null] : [null],
+          'total',
+        ),
+        snapshot: false,
+      },
+    ],
+  };
 }
 
 function scaleOf(range: { readonly from: string; readonly to: string }, storeId: string | null) {

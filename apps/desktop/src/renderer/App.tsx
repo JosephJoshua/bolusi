@@ -545,6 +545,10 @@ function LiveCounter({
                 if (needsApprovalPin(error)) throw error;
                 return 'unavailable';
               }),
+            tax: (settings) =>
+              client
+                .call<'saved' | ChartsFailure>('assistant.tax', userId, settings)
+                .catch((): ChartsFailure => 'unavailable'),
           }
         : undefined,
     [canSeeOverview, client, userId],

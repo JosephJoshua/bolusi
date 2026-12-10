@@ -3,8 +3,16 @@
 // report offers, counted in store days. NODE-SAFE.
 import { formatDateTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
 import { builtInLabel } from '@bolusi/modules/repair';
-import { drillable, drillList, monthAfter, MONTH_CLOSE_DAY, storeDayOf } from '@bolusi/schemas';
+import {
+  drillable,
+  drillList,
+  monthAfter,
+  MONTH_CLOSE_DAY,
+  paysFinal,
+  storeDayOf,
+} from '@bolusi/schemas';
 import type {
+  TaxSettings,
   MonthAction,
   ReportColumn,
   ReportColumnId,
@@ -35,6 +43,26 @@ export function reportPeriodOf(key: string): ReportPeriod {
   if (key.startsWith('month:')) return { kind: 'month', month: key.slice('month:'.length) };
   const preset = REPORT_PERIODS.find((one) => one === key);
   return { kind: 'preset', preset: preset ?? 'thisMonth' };
+}
+
+/**
+ * Pajak counts a year, January up to the period's end: it offers this year so far and the whole of
+ * last year, as period keys.
+ */
+export function taxYears(
+  today: string,
+): readonly { readonly key: string; readonly label: string }[] {
+  const year = Number(today.slice(0, 4));
+  return [
+    { key: 'thisYear', label: String(year) },
+    { key: `month:${String(year - 1)}-12`, label: String(year - 1) },
+  ];
+}
+
+/** Which of `taxYears` a period shows: the year its last day is in. */
+export function taxYearOf(period: string, today: string): string {
+  const year = reportRange(reportPeriodOf(period), today).to.slice(0, 4);
+  return year === today.slice(0, 4) ? 'thisYear' : `month:${year}-12`;
 }
 
 /** How many past months the month picker offers. */
@@ -141,12 +169,28 @@ export interface ReportTableModel {
    * figure, each with its name, never as one amount with the rest under it.
    */
   readonly apart: boolean;
+  /**
+   * The figure a row is read by, where one line holds the row (the phone): the tax to pay on
+   * Pajak, else the first amount of money, else the first figure; -1 when the figures stand apart.
+   */
+  readonly lead: number;
   /** For records: the heading of each one's where and who; null for a report's tables. */
   readonly detailHeader: string | null;
 }
 
 /** Tables whose figures stand apart: none of them is the row's amount. */
 const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff', 'trial']);
+
+/** Which figure leads a table's row: see {@link ReportTableModel.lead}. */
+function leadOf(table: ReportTableId, figures: readonly ReportColumnModel[]): number {
+  if (APART_TABLES.has(table)) return -1;
+  const ids = figures.map((figure) => figure.id);
+  if (table === 'tax' && ids.includes('pph')) return ids.indexOf('pph');
+  return Math.max(
+    0,
+    figures.findIndex((figure) => figure.unit === 'rupiah'),
+  );
+}
 
 export interface ReportModel {
   readonly report: ReportId;
@@ -164,6 +208,23 @@ export interface ReportModel {
   readonly headline: ReportHeadline | null;
   /** Tutup bulan, on a whole month of a report a close keeps; null otherwise. */
   readonly month: ReportMonthModel | null;
+  /** Pajak: how the business is taxed (null settings while off); null on the other reports. */
+  readonly tax: ReportTaxModel | null;
+}
+
+export interface ReportTaxModel {
+  readonly settings: TaxSettings | null;
+  readonly canChange: boolean;
+  /** "Perorangan · Bukan PKP"; null while off. */
+  readonly summary: string | null;
+}
+
+/** "Perorangan · Bukan PKP". */
+export function taxSummary(settings: TaxSettings): string {
+  return t('auth.reports.tax.summary', {
+    form: t(`auth.reports.tax.forms.${settings.form}`),
+    pkp: t(settings.pkp ? 'auth.reports.tax.isPkp' : 'auth.reports.tax.notPkp'),
+  });
 }
 
 /** A month's books: closed or not, and what the person may do with them now. */
@@ -270,6 +331,7 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
 /** A row's name: a term the app words, a repair type built into the app, or the business's own. */
 function rowLabel(table: ReportTableId, row: ReportRow): string {
   if (row.term !== undefined) return t(`auth.reports.row.${row.term}`);
+  if (table === 'tax' && row.label === '') return aiMonthName(row.key);
   if (table === 'repairTypes' && row.label === '') {
     return builtInLabel('repairTypes', row.key) ?? row.key;
   }
@@ -331,10 +393,19 @@ export function reportModel(res: ReportRes): ReportModel {
     report: res.report,
     range: standing
       ? t('auth.reports.asOf', { day: aiDayName(res.to) })
-      : reportRangeText(res.from, res.to),
-    compared: t('auth.reports.compared', {
-      range: standing ? aiDayName(res.beforeTo) : reportRangeText(res.beforeFrom, res.beforeTo),
-    }),
+      : // Pajak runs from January, whatever month was picked.
+        res.report === 'tax'
+        ? reportRangeText(`${res.to.slice(0, 4)}-01-01`, res.to)
+        : reportRangeText(res.from, res.to),
+    // Pajak sets each month beside nothing but the year so far.
+    compared:
+      res.report === 'tax'
+        ? ''
+        : t('auth.reports.compared', {
+            range: standing
+              ? aiDayName(res.beforeTo)
+              : reportRangeText(res.beforeFrom, res.beforeTo),
+          }),
     stores: res.stores,
     tables: res.tables.map((table) => {
       const [label, ...figures] = table.columns.map((column) => ({
@@ -355,6 +426,7 @@ export function reportModel(res: ReportRes): ReportModel {
         note:
           [
             unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+            table.id === 'tax' ? taxNote(res) : null,
             (() => {
               const key = EXPLAINED[table.id];
               return key === undefined ? null : t(key);
@@ -363,13 +435,39 @@ export function reportModel(res: ReportRes): ReportModel {
             .filter((part) => part !== null)
             .join(' ') || null,
         apart: APART_TABLES.has(table.id),
+        lead: leadOf(table.id, figures),
         detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
       };
     }),
     cut: res.cut === true,
     headline: headlineOf(res),
     month: res.month === undefined ? null : monthModel(res.month),
+    tax:
+      res.tax === undefined
+        ? null
+        : {
+            settings: res.tax.settings,
+            canChange: res.tax.canChange,
+            summary: res.tax.settings === null ? null : taxSummary(res.tax.settings),
+          },
   };
+}
+
+/** What the Pajak table counts, and how the business pays. */
+function taxNote(res: ReportRes): string | null {
+  const settings = res.tax?.settings ?? null;
+  if (settings === null) return null;
+  const final = paysFinal(settings, Number(res.to.slice(0, 4)));
+  return [
+    t('auth.reports.tax.note.omzet'),
+    ...(final
+      ? [
+          ...(settings.form === 'person' ? [t('auth.reports.tax.note.person')] : []),
+          t('auth.reports.tax.note.final'),
+        ]
+      : [t('auth.reports.tax.note.general')]),
+    ...(settings.pkp ? [t('auth.reports.tax.pkpHint')] : []),
+  ].join(' ');
 }
 
 function monthModel(month: NonNullable<ReportRes['month']>): ReportMonthModel {

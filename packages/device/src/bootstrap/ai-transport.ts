@@ -12,7 +12,7 @@ import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/mo
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
-import type { MonthCloseReq, ReportReq } from '@bolusi/schemas';
+import type { MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
 import {
   AiUsageRes,
   AskEvent,
@@ -443,6 +443,11 @@ export interface ChartsPort {
     readonly actingUserId: string;
     readonly req: MonthCloseReq;
   }): Promise<MonthOutcome>;
+  /** Pajak: turns tax on with its settings, changes them, or turns it off (null). */
+  tax(input: {
+    readonly actingUserId: string;
+    readonly settings: TaxSettings | null;
+  }): Promise<'saved' | ChartsFailure>;
   /** A store day's evening summary, counted now, for Beranda's card. */
   summary(input: {
     readonly actingUserId: string;
@@ -551,6 +556,14 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       if (typeof response === 'string') return response;
       if (response.ok) return 'done';
       return response.status === 422 ? 'refused' : 'unavailable';
+    },
+    tax: async ({ actingUserId, settings }) => {
+      const response = await personCall(config, actingUserId, '/reports/tax', {
+        method: 'PUT',
+        body: JSON.stringify({ settings }),
+      });
+      if (typeof response === 'string') return response;
+      return response.ok ? 'saved' : 'unavailable';
     },
     summary: async ({ actingUserId, day }) => {
       const response = await personCall(

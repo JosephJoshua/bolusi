@@ -986,7 +986,8 @@
       "sales": "Sales",
       "repairs": "Repairs",
       "staff": "Staff",
-      "stock": "Stock"
+      "stock": "Stock",
+      "tax": "Tax"
     },
     "summary": "Summary",
     "report": {
@@ -999,7 +1000,8 @@
       "sales": "Sales",
       "repairs": "Repairs",
       "staff": "Staff check",
-      "stock": "Stock"
+      "stock": "Stock",
+      "tax": "Tax"
     },
     "period": {
       "thisMonth": "This month",
@@ -1064,7 +1066,11 @@
       "lastMoved": "Not out for",
       "record": "Record",
       "when": "Time",
-      "line": "Description"
+      "line": "Description",
+      "month": "Month",
+      "omzet": "Turnover",
+      "taxable": "Taxable",
+      "pph": "PPh final"
     },
     "table": {
       "trial": "Trial balance",
@@ -1086,7 +1092,8 @@
       "debts": "Liabilities",
       "equity": "Owner’s share",
       "cashflow": "Money in and out",
-      "records": "Records"
+      "records": "Records",
+      "tax": "PPh final by month"
     },
     "row": {
       "total": "Total",
@@ -1218,6 +1225,39 @@
       "refused": "This month can’t be changed now. The report was loaded again.",
       "offline": "Closing or reopening a month needs internet.",
       "unavailable": "That didn’t go through. Try again."
+    },
+    "tax": {
+      "off": "Tax isn’t counted yet. Turn it on to see each month’s turnover and 0.5% PPh final.",
+      "offReader": "The owner hasn’t turned on tax.",
+      "switch": "Count tax",
+      "form": "Business form",
+      "forms": {
+        "person": "Individual",
+        "personalPt": "Sole-owner PT",
+        "cv": "CV",
+        "pt": "PT",
+        "cooperative": "Cooperative"
+      },
+      "finalUntil": "Last year of 0.5% final income tax",
+      "finalUntilHint": "See the letter from the tax office. Leave empty if it no longer applies.",
+      "finalUntilExample": "For example: 2027",
+      "pkp": "VAT-registered (PKP)",
+      "pkpHint": "VAT isn’t counted here.",
+      "save": "Save",
+      "saved": "Tax settings saved",
+      "turnedOff": "Tax turned off",
+      "failed": "Tax settings weren’t saved. Try again.",
+      "offline": "Saving tax settings needs internet.",
+      "summary": "{form} · {pkp}",
+      "notPkp": "Not PKP",
+      "isPkp": "PKP",
+      "change": "Change",
+      "note": {
+        "person": "The first Rp\u00a0500 million of turnover each year is tax-free, counted from January.",
+        "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
+        "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
+        "omzet": "Turnover is repair income, goods sold and other income from every store."
+      }
     }
   }
 }
