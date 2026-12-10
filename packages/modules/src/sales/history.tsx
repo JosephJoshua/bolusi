@@ -109,7 +109,6 @@ export function useSearchedSales(all: readonly DaySaleRow[], text: string): read
 /** A row's second line: when, who bought, and what. */
 export function saleRowDetail(row: DaySaleRow, time: string): string {
   return [
-    ...(row.cancelled ? [tsales('sales.cancel.badge')] : []),
     time,
     row.customerName ?? tsales('sales.customers.anyone'),
     tsales('sales.history.pieces', { count: row.pieces }),

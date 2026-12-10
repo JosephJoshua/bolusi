@@ -7,8 +7,8 @@ import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  Banner,
   color,
-  ConfirmSheet,
   EmptyState,
   Rows,
   space,
@@ -141,7 +141,11 @@ export function SalesHistorySurface({
                     label={saleItemsLine(row)}
                     detail={`${row.saleNumber} · ${saleRowDetail(row, formatTime(row.soldAt))}`}
                     detailWide
+                    flag={
+                      row.cancelled ? { text: tsales('sales.cancel.badge'), tone: 'danger' } : null
+                    }
                     value={row.total}
+                    tone={row.cancelled ? 'struck' : undefined}
                     onPress={() => setOpened(row.id)}
                     freshId={row.id}
                     testID={`${testID}.row.${row.id}`}
@@ -189,7 +193,6 @@ function SaleDetailStep({
       <CancelSaleStep
         chrome={chrome}
         cancel={cancel}
-        saleNumber={sale.saleNumber}
         onBack={() => onCancelling(false)}
         testID={`${testID}.cancel`}
       />
@@ -223,11 +226,8 @@ function SaleDetailStep({
             <View style={styles.cancelled} testID={`${testID}.cancelled`}>
               <Text style={styles.cancelledTitle}>
                 {cancel.cancelled.byName === null
-                  ? tsales('sales.cancel.cancelled', { time: formatDateTime(cancel.cancelled.at) })
-                  : tsales('sales.cancel.cancelledBy', {
-                      name: cancel.cancelled.byName,
-                      time: formatDateTime(cancel.cancelled.at),
-                    })}
+                  ? tsales('sales.cancel.cancelled')
+                  : tsales('sales.cancel.cancelledBy', { name: cancel.cancelled.byName })}
               </Text>
               <Text style={styles.cancelledReason}>{cancel.cancelled.reason}</Text>
               {giveBack !== null && giveBack.other > 0 ? (
@@ -237,7 +237,12 @@ function SaleDetailStep({
               ) : null}
             </View>
           )}
-          <ReceiptActions receipt={receipt} testID={testID} />
+          {cancel.cancelled === null ? (
+            <>
+              <CancelStatus cancel={cancel} testID={`${testID}.cancelStatus`} />
+              <ReceiptActions receipt={receipt} testID={testID} />
+            </>
+          ) : null}
           <Section title={tsales('sales.history.detail.items')} testID={`${testID}.items`}>
             <Rows>
               {sale.lines.map((line, index) => (
@@ -303,7 +308,9 @@ function SaleDetailStep({
               ) : null}
             </Rows>
           </Section>
-          {cancel.status === 'unavailable' || cancel.status === 'cancelled' ? null : (
+          {cancel.status === 'unavailable' ||
+          cancel.status === 'cancelled' ||
+          cancel.status === 'waiting' ? null : (
             <View style={styles.cancelOpen}>
               <TextButton
                 label={tsales('sales.cancel.action')}
@@ -322,67 +329,42 @@ function SaleDetailStep({
 
 /**
  * "Batalkan penjualan": why, then the sale taken back at once (an owner, or a Manajer within their
- * limit, after a confirm) or asked of one of them.
+ * limit) or asked of one of them.
  */
 function CancelSaleStep({
   chrome,
   cancel,
-  saleNumber,
   onBack,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly cancel: SaleCancel;
-  readonly saleNumber: string;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const [confirming, setConfirming] = useState(false);
   const own = cancel.status === 'own';
   const waiting = cancel.status === 'waiting';
   const empty = cancel.reason.trim() === '';
-  const line =
-    cancel.status === 'waiting'
-      ? tsales('sales.cancel.waiting')
-      : cancel.status === 'rejected'
-        ? cancel.note === null
-          ? tsales('sales.cancel.rejectedNoNote')
-          : tsales('sales.cancel.rejected', { note: cancel.note })
-        : own
-          ? null
-          : tsales('sales.cancel.askHint');
   return (
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.cancel.title')}
       onBack={onBack}
-      primaryLabel={own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')}
+      // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
+      // Manajer is asked, nothing more is pressed here.
+      primaryLabel={
+        waiting ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
+      }
       primaryVariant={own ? 'destructive' : 'primary'}
-      onPrimary={own ? () => setConfirming(true) : cancel.run}
-      primaryDisabled={empty || waiting}
-      primaryHint={waiting ? tsales('sales.cancel.waiting') : tsales('sales.cancel.reasonHint')}
+      onPrimary={waiting ? undefined : cancel.run}
+      primaryDisabled={empty}
+      primaryHint={tsales('sales.cancel.reasonHint')}
       busy={cancel.runner.busy}
       errorCode={cancel.runner.errorCode}
       onClearError={cancel.runner.clearError}
-      overlay={
-        confirming ? (
-          <ConfirmSheet
-            title={tsales('sales.cancel.confirm', { number: saleNumber })}
-            message={tsales('sales.cancel.confirmBody')}
-            confirmLabel={tsales('sales.cancel.action')}
-            tone="destructive"
-            onConfirm={() => {
-              setConfirming(false);
-              cancel.run();
-            }}
-            cancelLabel={tsales('sales.discard.saleKeep')}
-            onCancel={() => setConfirming(false)}
-            testID={`${testID}.confirm`}
-          />
-        ) : null
-      }
       testID={testID}
     >
+      <CancelStatus cancel={cancel} testID={`${testID}.status`} />
       <Text style={styles.facts}>{tsales('sales.cancel.hint')}</Text>
       <View style={styles.reason}>
         <TextInput
@@ -393,15 +375,38 @@ function CancelSaleStep({
           testID={`${testID}.reason`}
         />
       </View>
-      {line === null ? null : (
-        <Text
-          style={[styles.facts, cancel.status === 'rejected' ? styles.warning : null]}
-          testID={`${testID}.status`}
-        >
-          {line}
-        </Text>
-      )}
     </FlowScreen>
+  );
+}
+
+/** An ask still waiting, or turned down, as a banner over the step or the sale. */
+function CancelStatus({
+  cancel,
+  testID,
+}: {
+  readonly cancel: SaleCancel;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (cancel.status === 'waiting') {
+    return (
+      <View style={styles.banner}>
+        <Banner variant="info" message={tsales('sales.cancel.waiting')} testID={testID} />
+      </View>
+    );
+  }
+  if (cancel.status !== 'rejected') return null;
+  return (
+    <View style={styles.banner}>
+      <Banner
+        variant="warning"
+        message={
+          cancel.note === null
+            ? tsales('sales.cancel.rejectedNoNote')
+            : tsales('sales.cancel.rejected', { note: cancel.note })
+        }
+        testID={testID}
+      />
+    </View>
   );
 }
 
@@ -411,6 +416,7 @@ const styles = StyleSheet.create({
   facts: { ...type.bodySm, color: color.textMuted },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
+  banner: { marginBottom: space.md },
   cancelOpen: { marginTop: space.lg, alignItems: 'flex-start' },
   cancelled: {
     marginTop: space.md,

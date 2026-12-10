@@ -355,6 +355,12 @@ for (const [width, height] of [
     );
     await check(`jual-cancel-waiting-${size}`);
     await page.getByTestId('sales.desk.history.sale.cancel.close').click();
+    // The sale itself says it is waiting, in place of the cancel button.
+    await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
+      'Menunggu',
+    );
+    await expect(page.getByTestId('sales.desk.history.sale.cancelOpen')).toHaveCount(0);
+    await check(`jual-cancel-waiting-sale-${size}`);
     await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his

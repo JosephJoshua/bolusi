@@ -4,6 +4,7 @@
 import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Button,
+  Chip,
   IconButton,
   OverflowText,
   PageHeader,
@@ -12,7 +13,7 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { ChevronLeft, ChevronRight, Inbox, ReceiptText, X } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, Inbox, ReceiptText, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -33,6 +34,7 @@ import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
+import { CancelStatus } from './CancelStatus.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 
 const testId = 'sales.desk.history';
@@ -137,11 +139,20 @@ export function SalesHistoryPage({
         accessorFn: (row) => row.total,
         header: tsales('sales.history.col.total'),
         meta: { track: '136px', align: 'end' },
-        cell: ({ row: { original } }) => (
-          <span className="tabular text-body font-semibold text-text">
-            {formatMoney(original.total)}
-          </span>
-        ),
+        cell: ({ row: { original } }) =>
+          // A cancelled sale stays listed, struck through, and leaves the day's total.
+          original.cancelled ? (
+            <span className="flex flex-col items-end gap-1">
+              <span className="tabular text-body text-text-muted line-through">
+                {formatMoney(original.total)}
+              </span>
+              <Chip label={tsales('sales.cancel.badge')} icon={Ban} tone="danger" />
+            </span>
+          ) : (
+            <span className="tabular text-body font-semibold text-text">
+              {formatMoney(original.total)}
+            </span>
+          ),
       },
     ],
     [],
@@ -309,6 +320,7 @@ function SalePane({
       </div>
       {sale === null ? null : (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-4">
+          <CancelStatus cancel={cancel} testId={`${pane}.cancelStatus`} />
           {cancel.cancelled === null ? null : (
             <div
               className="flex flex-col gap-1 rounded-sm bg-danger-bg p-3 text-on-danger-bg"
@@ -316,11 +328,8 @@ function SalePane({
             >
               <span className="text-body font-semibold">
                 {cancel.cancelled.byName === null
-                  ? tsales('sales.cancel.cancelled', { time: formatDateTime(cancel.cancelled.at) })
-                  : tsales('sales.cancel.cancelledBy', {
-                      name: cancel.cancelled.byName,
-                      time: formatDateTime(cancel.cancelled.at),
-                    })}
+                  ? tsales('sales.cancel.cancelled')
+                  : tsales('sales.cancel.cancelledBy', { name: cancel.cancelled.byName })}
               </span>
               <span className="text-small">{cancel.cancelled.reason}</span>
               {giveBack !== null && giveBack.other > 0 ? (
@@ -422,8 +431,10 @@ function SalePane({
               ) : null}
             </ul>
           </section>
-          <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
-          {cancellable ? (
+          {cancel.cancelled === null ? (
+            <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
+          ) : null}
+          {cancellable && cancel.status !== 'waiting' ? (
             <div>
               <Button
                 label={tsales('sales.cancel.action')}
@@ -451,7 +462,6 @@ function SalePane({
       {cancelling && sale !== null && cancellable ? (
         <CancelSaleDialog
           cancel={cancel}
-          saleNumber={sale.saleNumber}
           onClose={() => setCancelling(false)}
           testId={`${pane}.cancel`}
         />

@@ -354,9 +354,8 @@ test('an owner cancels a sale from Riwayat, its cash is given back, and the day 
   await expect(page.getByTestId('sales.history.sale.cancel.primary').first()).toBeDisabled();
   await fill(page, 'sales.history.sale.cancel.reason', 'Salah barang');
   await shoot(page, 'cancel');
+  // The step is the confirm: one red press takes the sale back.
   await tap(page, 'sales.history.sale.cancel.primary');
-  await shoot(page, 'cancel-confirm');
-  await tap(page, 'sales.history.sale.cancel.confirm.confirm');
   await expect(page.getByTestId('sales.history.sale.cancelled').first()).toContainText(
     'Salah barang',
   );
@@ -396,8 +395,15 @@ test('the counter asks to cancel a sale and waits for the approval', async ({ pa
     'Minta persetujuan',
   );
   await tap(page, 'sales.history.sale.cancel.primary');
-  await expect(page.getByTestId('sales.history.sale.cancel.status').first()).toHaveText(
+  await expect(page.getByTestId('sales.history.sale.cancel.status').first()).toContainText(
     'Menunggu persetujuan pembatalan.',
   );
+  await expect(page.getByTestId('sales.history.sale.cancel.primary')).toHaveCount(0);
   await shoot(page, 'cancel-waiting');
+  // The sale itself says it is waiting too.
+  await tap(page, 'sales.history.sale.cancel.back');
+  await expect(page.getByTestId('sales.history.sale.cancelStatus').first()).toContainText(
+    'Menunggu persetujuan pembatalan.',
+  );
+  await shoot(page, 'cancel-waiting-sale');
 });
