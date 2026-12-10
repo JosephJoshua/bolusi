@@ -18,7 +18,7 @@ import {
 import { useSaveOrder } from '../actions.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { canSave, removeLine, setQty, type OrderDraft } from '../order-form.js';
+import { canSave, orderMissing, removeLine, setQty, type OrderDraft } from '../order-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
@@ -74,6 +74,7 @@ export function OrderForm({
   );
 
   const save = (place: boolean): void => saveOrder(draft, place);
+  const missing = orderMissing(draft);
 
   return (
     <FlowScreen
@@ -84,7 +85,7 @@ export function OrderForm({
       primaryLabel={tp('purchasing.action.place')}
       onPrimary={() => save(true)}
       primaryDisabled={!canSave(draft)}
-      primaryHint={tp('purchasing.form.pickFirst')}
+      primaryHint={missing === null ? undefined : tp(missing)}
       secondary={{
         label: tp('purchasing.action.saveDraft'),
         onPress: () => save(false),

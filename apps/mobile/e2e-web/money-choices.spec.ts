@@ -79,9 +79,9 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await tap(page, 'items.sections.orders');
   await tap(page, 'purchasing.orders.suppliers');
   await tap(page, 'purchasing.suppliers.row.sup-6');
-  await expect(page.getByTestId('purchasing.supplierForm.credit')).toContainText('250.000');
+  await expect(page.getByTestId('purchasing.supplierPage.credit')).toContainText('250.000');
   await shoot(page, 'supplier-credit');
-  await tap(page, 'purchasing.supplierForm.refund');
+  await tap(page, 'purchasing.supplierPage.refund');
   // It starts at the whole credit, and more than that is refused before it is saved.
   const amount = page.getByTestId('purchasing.refund.amount.field').first();
   await expect(amount).toHaveValue('Rp\u00a0250.000');
@@ -96,9 +96,8 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Uang dari supplier dicatat.',
   );
-  // What is left of the credit is still offered.
-  await tap(page, 'purchasing.suppliers.row.sup-6');
-  await expect(page.getByTestId('purchasing.supplierForm.credit')).toContainText('50.000');
+  // Back on the supplier's page, what is left of the credit is still offered.
+  await expect(page.getByTestId('purchasing.supplierPage.credit')).toContainText('50.000');
 });
 
 test('a deposit missing from the statement becomes the depositor’s kasbon, after a confirm', async ({

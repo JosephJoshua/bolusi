@@ -149,7 +149,9 @@
     "decrease": "Decrease",
     "increase": "Increase",
     "note": "Note for the supplier",
-    "pickFirst": "Pick a supplier and the parts first."
+    "pickFirst": "Pick a supplier and the parts first.",
+    "supplierFirst": "Pick a supplier first.",
+    "partsFirst": "Add parts first."
   },
   "pick": {
     "title": "Pick a part"
@@ -572,5 +574,18 @@
     "saveOne": "Add to the order draft",
     "doneInto": "{count} draft orders saved.",
     "archivedRemoved": "{count} archived parts were taken off the drafts."
+  },
+  "supplierPage": {
+    "owed": "Unpaid",
+    "owedTotal": "Total",
+    "overdue": "{count} bills are overdue.",
+    "orders": "Open orders",
+    "returns": "Open returns",
+    "more": "{count} more in Belanja.",
+    "newOrder": "Order parts",
+    "nothing": "No open orders, bills or returns.",
+    "notFound": "Supplier not found.",
+    "credit": "Credit with supplier",
+    "take": "Take back"
   }
 }
