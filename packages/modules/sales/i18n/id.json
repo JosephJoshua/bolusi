@@ -252,6 +252,7 @@
     "customer": "Pelanggan",
     "total": "Total",
     "change": "Kembalian",
+    "refund": "Dikembalikan",
     "lineDetail": "{qty} x {price}",
     "thanks": "Terima kasih.",
     "messageTitle": "Struk {number} dari {store}",
