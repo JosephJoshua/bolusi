@@ -23,6 +23,15 @@ export function BonSection({
 }): React.JSX.Element | null {
   const { bon } = sale;
   if (sale.lines.length === 0 || bon.status === 'unavailable') return null;
+  if (bon.status === 'overdue') {
+    return (
+      <Section title={tsales('sales.bon.title')} testID={testID}>
+        <Text style={styles.overdue} testID={`${testID}.overdue`}>
+          {tsales('sales.bon.overdue', { amount: formatMoney(bon.overdue) })}
+        </Text>
+      </Section>
+    );
+  }
   return (
     <Section title={tsales('sales.bon.title')} testID={testID}>
       <SwitchRow
@@ -66,6 +75,7 @@ export function BonSection({
 
 const styles = StyleSheet.create({
   gap: { marginTop: space.md },
+  overdue: { ...type.body, color: color.danger },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600', marginTop: space.sm },
   paidNow: { ...type.body, color: color.text, fontWeight: '600', marginTop: space.sm, ...numeric },
 });

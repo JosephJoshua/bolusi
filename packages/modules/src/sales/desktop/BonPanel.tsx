@@ -18,6 +18,15 @@ export function BonPanel({
 }): React.JSX.Element | null {
   const { bon } = sale;
   if (sale.lines.length === 0 || bon.status === 'unavailable') return null;
+  if (bon.status === 'overdue') {
+    return (
+      <div className="border-t border-border py-3" data-testid={testId}>
+        <p className="text-body text-danger" data-testid={`${testId}.overdue`}>
+          {tsales('sales.bon.overdue', { amount: formatMoney(bon.overdue) })}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2 border-t border-border py-3" data-testid={testId}>
       <Switch

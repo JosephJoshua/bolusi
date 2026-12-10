@@ -13,6 +13,7 @@ import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { sameCustomer } from '../repair/contact.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import {
+  DEFAULT_BON_DAYS,
   MAX_DISCOUNT_REASON,
   MAX_PAYMENTS,
   MAX_SALE_LINE_NAME,
@@ -37,6 +38,7 @@ import {
   orderWordLearnedPayload,
   pricesSetPayload,
   storePricesSetPayload,
+  zBonDays,
   zBonLimit,
   zCategoryName,
   warrantySetPayload,
@@ -57,7 +59,13 @@ import { returnAmount } from './returns.js';
 
 export const setPriceCategoriesInput = z
   .object({
-    umum: z.object({ name: zCategoryName, bonLimit: zBonLimit }).strict(),
+    umum: z
+      .object({
+        name: zCategoryName,
+        bonLimit: zBonLimit,
+        bonDays: zBonDays.default(DEFAULT_BON_DAYS),
+      })
+      .strict(),
     others: z
       .array(
         z
@@ -66,6 +74,7 @@ export const setPriceCategoriesInput = z
             id: zUuid.optional(),
             name: zCategoryName,
             bonLimit: zBonLimit,
+            bonDays: zBonDays.default(DEFAULT_BON_DAYS),
           })
           .strict(),
       )
@@ -83,6 +92,7 @@ export function setPriceCategoriesHandler(
     id: category.id ?? ctx.newId(),
     name: category.name,
     bonLimit: category.bonLimit,
+    bonDays: category.bonDays,
   }));
   return {
     ops: [

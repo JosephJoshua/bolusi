@@ -71,7 +71,7 @@ describe('the price category list', () => {
   test('before anything is saved, everyone buys at Umum with no bon', async () => {
     const h = await harness(1);
     expect(await categories(h)).toEqual([
-      { id: h.tenantId, name: null, isUmum: true, bonLimit: 0 },
+      { id: h.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: 30 },
     ]);
   });
 
@@ -156,6 +156,9 @@ describe("a customer's category", () => {
       ownBonLimit: null,
       bonLimit: 0,
       bonOwed: 0,
+      bonDays: 30,
+      bonOverdue: 0,
+      bonDueAt: null,
     });
 
     await h.sales('setCustomerCategory', { customerId, categoryId: reseller }, h.managerId);

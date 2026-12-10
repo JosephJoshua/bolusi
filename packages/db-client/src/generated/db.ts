@@ -1210,6 +1210,7 @@ export interface SalesOrderWords {
 
 export interface SalesPriceCategories {
   archived: number;
+  bonDays: Generated<number>;
   bonLimit: number;
   id: string | null;
   name: string;

@@ -157,6 +157,7 @@ export function SellHome({
             <SaleSurface
               chrome={chrome}
               place={place}
+              now={now}
               onRegisterStep={registerSaleStep}
               keeping={keeping}
               receiptPrinter={receiptPrinter}

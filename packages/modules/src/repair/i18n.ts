@@ -39,6 +39,7 @@ export const REPAIR_KEYS = [
   'repair.attention.opnameUnapplied',
   'repair.attention.bonOverLimit',
   'repair.attention.lostCarts',
+  'repair.attention.bonOverdue',
   'repair.attention.kasDifference',
   'repair.attention.refused',
   'repair.attention.heldWork.title',

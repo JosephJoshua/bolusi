@@ -1,5 +1,5 @@
 // A cart opened for a QR payment keeps its customer, goods and discount (Joseph 2026-12-10, a paid cart
-// not rung up), so another device of the store can ring it up as it was. Mirrors client migration 85.
+// not rung up), so another device of the store can ring it up as it was. Mirrors client migration 86.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

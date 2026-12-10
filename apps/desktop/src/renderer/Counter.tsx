@@ -535,6 +535,7 @@ function CounterPages({
         go({ kind: 'sell' });
         return;
       case 'bonOverLimit':
+      case 'bonOverdue':
       case 'kasDifference':
         // Kas lists what each customer still owes and settles the drawer's difference.
         go({ kind: 'kas' });

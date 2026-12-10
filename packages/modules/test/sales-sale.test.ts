@@ -1023,6 +1023,62 @@ describe('a sale on bon', () => {
     await expectRefused(h.salesQuery('bonOverLimit', {}, h.cashierId), 'PERMISSION_DENIED');
   });
 
+  test('bon past its category days is overdue for owners and Manajer, never refused', async () => {
+    const h = await harness(76);
+    const { reseller, softcase } = await shop(h);
+    const customerId = await customerAt(h, reseller);
+    const sale = await onBon(h, {
+      customerId,
+      lines: [{ itemId: softcase, qty: 4 }],
+      payments: [{ account: 'cash', amount: 40_000 }],
+      bon: 60_000,
+    });
+    const { soldAt, saleNumber } = (
+      await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)
+    ).rows[0] as { soldAt: number; saleNumber: string };
+    const day = 86_400_000;
+    const terms = async (now: number) =>
+      (await h.salesQuery('customerTerms', { customerIds: [customerId], now }, h.cashierId))
+        .rows[0] as { bonDays: number; bonOverdue: number; bonDueAt: number | null };
+    // Thirty days by default: due on the thirtieth day, overdue from then on.
+    expect(await terms(soldAt + 29 * day)).toMatchObject({
+      bonDays: 30,
+      bonOverdue: 0,
+      bonDueAt: soldAt + 30 * day,
+    });
+    expect((await terms(soldAt + 30 * day)).bonOverdue).toBe(60_000);
+    expect(
+      (await h.salesQuery('bonOverdue', { now: soldAt + 29 * day }, h.managerId)).rows,
+    ).toEqual([]);
+    expect(
+      (await h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.managerId)).rows,
+    ).toEqual([{ customerId, bonOverdue: 60_000, bonDueAt: soldAt + 30 * day }]);
+    await expectRefused(
+      h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
+    // Fewer days on the category bring the due date in for bon already taken.
+    await h.sales(
+      'setPriceCategories',
+      {
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ id: reseller, name: 'Reseller', bonLimit: 500_000, bonDays: 7 }],
+      },
+      h.ownerId,
+    );
+    expect(await terms(soldAt + 8 * day)).toMatchObject({ bonDays: 7, bonOverdue: 60_000 });
+    // Paid off, nothing is overdue.
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: sale.saleId, label: saleNumber },
+        payments: [{ account: 'cash', amount: 60_000 }],
+      },
+      h.cashierId,
+    );
+    expect(await terms(soldAt + 40 * day)).toMatchObject({ bonOverdue: 0, bonDueAt: null });
+  });
+
   test('bon is refused for an anonymous sale, at Umum, or above the limit', async () => {
     const h = await harness(72);
     const { reseller, softcase, charger } = await shop(h);

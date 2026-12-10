@@ -1252,7 +1252,8 @@
       "typed": "Harga terima {typed}, tagihan {billed}",
       "value": "{amount}/pcs"
     },
-    "transfersLate": "Kiriman terlambat"
+    "transfersLate": "Kiriman terlambat",
+    "bonOverdue": "Bon pelanggan lewat jatuh tempo"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

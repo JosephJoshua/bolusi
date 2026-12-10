@@ -45,6 +45,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   bonOverLimit: { place: 'kas' },
   // Jual lists them, to save each as its sale.
   lostCarts: { place: 'sell' },
+  bonOverdue: { place: 'kas' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },
   refused: { place: 'syncStatus' },

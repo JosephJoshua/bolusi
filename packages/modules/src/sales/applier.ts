@@ -7,6 +7,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 
 import { canonicalJson } from '../shared/canonical-json.js';
 import {
+  DEFAULT_BON_DAYS,
   SALES_CUSTOMER_ENTITY,
   SALES_SALE_ENTITY,
   SALES_RETURN_ENTITY,
@@ -41,6 +42,7 @@ export const salesPriceCategoriesTable: ProjectionTableManifest = {
     name: 'text',
     position: 'integer',
     bon_limit: 'integer',
+    bon_days: 'integer',
     archived: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
@@ -315,6 +317,7 @@ export const priceCategoriesSetApplier: Applier = async (db, op) => {
       name: category.name,
       position,
       bonLimit: category.bonLimit,
+      bonDays: category.bonDays ?? DEFAULT_BON_DAYS,
       archived: 0,
       updatedBy: op.userId,
       updatedAt: op.timestamp,

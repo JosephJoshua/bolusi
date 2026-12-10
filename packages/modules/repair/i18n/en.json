@@ -1252,7 +1252,8 @@
       "typed": "Received at {typed}, bill {billed}",
       "value": "{amount}/pc"
     },
-    "transfersLate": "Late transfers"
+    "transfersLate": "Late transfers",
+    "bonOverdue": "Customer bon past due"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
