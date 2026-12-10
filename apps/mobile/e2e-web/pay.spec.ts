@@ -40,6 +40,13 @@ test('an owner reads the people, and a person with a kasbon', async ({ page }) =
   await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
   await expect(page.getByTestId('pay.person.title')).toHaveText('Siti Rahayu');
   await expect(page.getByTestId('pay.person.former')).toHaveCount(0);
+  // Paid back lowers what is owed, so it is signed; a kasbon given is not.
+  const kasbon = page.getByTestId('pay.person.kasbon');
+  await expect(kasbon.locator('[data-testid*=".repayment."]').first()).toContainText('\u2212Rp');
+  await expect(kasbon.locator('[data-testid*=".advance."]').first()).not.toContainText('\u2212');
+  // No commission owed: no empty commission lists under the breakdown.
+  await expect(page.getByTestId('pay.person.servisan')).toHaveCount(0);
+  await expect(page.getByTestId('pay.person.sales')).toHaveCount(0);
   await shoot(page, '02-siti');
   await page.getByTestId('pay.person.payouts').scrollIntoViewIfNeeded();
   await shoot(page, '03-siti-history');

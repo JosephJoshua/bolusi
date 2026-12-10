@@ -16,7 +16,7 @@ export function createDemoAiLimitControls(storesOnly: boolean): AiLimitControls 
     month: '2026-11',
     business: { limitRp: 500_000, spentRp: 412_500 },
     stores: [
-      { storeId: STORE, name: 'Toko Sentani', limitRp: 300_000, spentRp: 298_000 },
+      { storeId: STORE, name: 'Toko Sorong Kota', limitRp: 300_000, spentRp: 298_000 },
       { storeId: STORE_2, name: 'Toko Abepura', limitRp: null, spentRp: 114_500 },
     ],
     features: [

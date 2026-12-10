@@ -44,7 +44,7 @@ import type { KasbonStatement, PayStatement } from '../queries.js';
 import {
   correctionsOf,
   dayText,
-  deviceWhole,
+  deviceText,
   kasbonLines,
   monthFigures,
   monthPayout,
@@ -53,7 +53,6 @@ import {
   payoutParts,
   taxYearLines,
   taxYearSettled,
-  earnsOnSales,
   rateText,
   showsServisan,
   repaymentLabel,
@@ -527,7 +526,8 @@ function KasbonSection({
                     label={repaymentLabel(line.row, accountName)}
                     who={[by(line.row.createdBy)]}
                     at={line.row.createdAt}
-                    amount={line.row.amount}
+                    // Paid back lowers what is owed: signed, so it never reads as more given.
+                    amount={-line.row.amount}
                     voided={line.row.voidReason}
                     testID={`${testID}.repayment.${line.row.id}`}
                   />
@@ -557,7 +557,7 @@ function ServisanSection({
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
     <Section
-      title={tpay(earnsOnSales(statement) ? 'pay.person.servisanSplit' : 'pay.person.servisan')}
+      title={tpay('pay.person.servisan')}
       // The rest of the list opens from the header, so it costs no row under the last servisan.
       action={
         all || newest.length <= SERVISAN_SHOWN ? undefined : (
@@ -577,7 +577,7 @@ function ServisanSection({
           {shown.map((row) => (
             <View key={row.ticketId} style={styles.historyRow} testID={`${testID}.${row.ticketId}`}>
               <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>{deviceWhole(row.device)}</Text>
+                <Text style={styles.historyLabel}>{deviceText(row.device)}</Text>
                 {row.commission === null ? null : <Amount value={row.commission} />}
               </View>
               {row.commission === null ? (
@@ -618,7 +618,8 @@ function SalesSection({
   readonly testID: string;
 }): React.JSX.Element | null {
   const [all, setAll] = useState(false);
-  if (statement.salesPercent === null && statement.sales.length === 0) return null;
+  // An empty list repeats the commission of nothing already in the breakdown.
+  if (statement.sales.length === 0) return null;
   const newest = [...statement.sales].reverse();
   const shown = all ? newest : newest.slice(0, SERVISAN_SHOWN);
   return (
@@ -635,41 +636,37 @@ function SalesSection({
       }
       testID={testID}
     >
-      {statement.sales.length === 0 ? (
-        <Text style={styles.body}>{tpay('pay.person.salesEmpty')}</Text>
-      ) : (
-        <Rows testID={`${testID}.lines`}>
-          {shown.map((row) => (
-            <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
-              <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
-                {row.commission === null ? null : <Amount value={row.commission} />}
-              </View>
-              {/* On its own row: beside the number it runs off a phone at a large font. */}
-              {row.commission === null ? (
-                <View style={styles.chipRow}>
-                  <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
-                </View>
-              ) : null}
-              <View style={styles.historyTop}>
-                <Pieces
-                  parts={
-                    row.goodsCost === null
-                      ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
-                      : [
-                          tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
-                          tpay('pay.person.profit', {
-                            amount: formatMoney(row.revenue - row.goodsCost),
-                          }),
-                        ]
-                  }
-                />
-                <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
-              </View>
+      <Rows testID={`${testID}.lines`}>
+        {shown.map((row) => (
+          <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
+            <View style={styles.historyTop}>
+              <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
+              {row.commission === null ? null : <Amount value={row.commission} />}
             </View>
-          ))}
-        </Rows>
-      )}
+            {/* On its own row: beside the number it runs off a phone at a large font. */}
+            {row.commission === null ? (
+              <View style={styles.chipRow}>
+                <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
+              </View>
+            ) : null}
+            <View style={styles.historyTop}>
+              <Pieces
+                parts={
+                  row.goodsCost === null
+                    ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
+                    : [
+                        tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
+                        tpay('pay.person.profit', {
+                          amount: formatMoney(row.revenue - row.goodsCost),
+                        }),
+                      ]
+                }
+              />
+              <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+            </View>
+          </View>
+        ))}
+      </Rows>
     </Section>
   );
 }
@@ -721,7 +718,7 @@ function TaxYearSection({
         {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
       </Text>
       <Rows testID={`${testID}.lines`}>
-        {taxYearLines(statement.taxYear, statement.ptkp).map((line) => (
+        {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
           <AmountRow
             key={line.key}
             label={line.label}

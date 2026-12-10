@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORY_LISTS, drawerMoves } from '../src/money/kas.js';
@@ -22,6 +23,7 @@ import {
   payoutFigures,
   monthOf,
 } from '../src/pay/index.js';
+import { taxYearLines } from '../src/pay/statement-view.js';
 import {
   intake,
   openRepairHarness,
@@ -595,6 +597,18 @@ describe('BPJS', () => {
 });
 
 describe('PPh 21', () => {
+  test('before December the year shows only pay and tax held, never a refund or a shortfall', () => {
+    initI18n({ locale: 'id' });
+    // Rp 6.500.000 a month, TK/0, six months in: against a whole year's PTKP the year's tax looks
+    // smaller than what TER held, yet over twelve months she owes more.
+    const half = taxYear('TK/0', { months: 6, gross: 39_000_000, pension: 0, withheld: 300_000 });
+    expect(taxYearLines(half, null, false).map((line) => line.key)).toStrictEqual([
+      'gross',
+      'withheld',
+    ]);
+    const lines = taxYearLines(half, null, true);
+    expect(lines.at(-1)?.key).toBe('result');
+  });
   test('TER by status each month; Pasal 17 on the year', () => {
     // Category A (TK/0, TK/1, K/0), B (TK/2, TK/3, K/1, K/2), C (K/3); bounds are inclusive.
     expect(terRate('TK/0', 5_400_000)).toBe(0);

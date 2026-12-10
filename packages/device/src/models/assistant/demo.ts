@@ -12,7 +12,7 @@ import type { AssistantControls, OverviewControls } from '../../bootstrap/assist
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
-import { demoOverview } from './demo-overview.js';
+import { DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { overviewModel } from './overview.js';
 import { demoRecords, demoReport } from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
@@ -30,8 +30,8 @@ const STORE_2 = '01920000-0000-7000-8000-00000000d002';
 
 const ANSWER: AskRes = {
   answer:
-    'Minggu ini (24–30 November 2026) Toko Sentani menerima 46 servisan dan Toko Abepura 31, ' +
-    'jumlahnya 77. Pembayaran yang masuk di kedua toko sebesar Rp 18.450.000.',
+    'Minggu ini (24–30 November 2026) Toko Sorong Kota menerima 54 servisan dan Toko Abepura 38, ' +
+    'jumlahnya 92. Pembayaran yang masuk di kedua toko sebesar Rp 5.185.000.',
   results: [
     {
       measure: 'repair.received',
@@ -41,13 +41,13 @@ const ANSWER: AskRes = {
       by: 'store',
       stores: [
         { id: STORE_2, name: 'Toko Abepura' },
-        { id: STORE, name: 'Toko Sentani' },
+        { id: STORE, name: 'Toko Sorong Kota' },
       ],
       rows: [
-        { key: STORE, label: 'Toko Sentani', value: 46 },
-        { key: STORE_2, label: 'Toko Abepura', value: 31 },
+        { key: STORE, label: 'Toko Sorong Kota', value: 54 },
+        { key: STORE_2, label: 'Toko Abepura', value: 38 },
       ],
-      total: 77,
+      total: 92,
     },
     {
       measure: 'money.payments',
@@ -57,10 +57,10 @@ const ANSWER: AskRes = {
       by: 'total',
       stores: [
         { id: STORE_2, name: 'Toko Abepura' },
-        { id: STORE, name: 'Toko Sentani' },
+        { id: STORE, name: 'Toko Sorong Kota' },
       ],
-      rows: [{ key: '', label: 'Total', value: 18_450_000 }],
-      total: 18_450_000,
+      rows: [{ key: '', label: 'Total', value: 5_185_000 }],
+      total: 5_185_000,
     },
   ],
   followUps: [
@@ -72,14 +72,10 @@ const ANSWER: AskRes = {
 
 const BOTH = [
   { id: STORE_2, name: 'Toko Abepura' },
-  { id: STORE, name: 'Toko Sentani' },
+  { id: STORE, name: 'Toko Sorong Kota' },
 ];
 
-/** A month's payments day by day, two days with none. */
-const PAYMENT_DAYS: readonly number[] = [
-  610, 540, 720, 480, 905, 1_120, 0, 655, 590, 700, 515, 880, 1_240, 430, 600, 575, 690, 525, 940,
-  1_180, 0, 640, 610, 735, 560, 910, 1_305, 470, 620, 585,
-].map((thousands) => thousands * 1_000);
+const PAYMENT_DAYS = DEMO_NOVEMBER_PAYMENTS;
 
 const MONTH: AskRes = {
   answer:
@@ -162,7 +158,7 @@ const PARTS: AskRes = {
 /** Stock on hand of one part in each store, as the owner named it. */
 const STOCK: AskRes = {
   answer:
-    'Per 30 November 2026 ada 14 LCD iPhone 11 di stok: 9 di Toko Sentani dan 5 di Toko Abepura.',
+    'Per 30 November 2026 ada 14 LCD iPhone 11 di stok: 9 di Toko Sorong Kota dan 5 di Toko Abepura.',
   results: [
     {
       measure: 'inventory.stock',
@@ -174,7 +170,7 @@ const STOCK: AskRes = {
       filter: { part: 'LCD iPhone 11' },
       snapshot: true,
       rows: [
-        { key: STORE, label: 'Toko Sentani', value: 9 },
+        { key: STORE, label: 'Toko Sorong Kota', value: 9 },
         { key: STORE_2, label: 'Toko Abepura', value: 5 },
       ],
       total: 14,
@@ -205,8 +201,8 @@ interface DemoConversation {
   }[];
 }
 
-/** The demo's store day: one refund well past the usual, two servisan late, a slow Toko Sentani. */
-const DEMO_SENTANI = { id: '01920000-0000-7000-8000-000000000001', name: 'Toko Sentani' };
+/** The demo's store day: one refund well past the usual, two servisan late, a slow Toko Sorong Kota. */
+const DEMO_SORONG = { id: '01920000-0000-7000-8000-000000000001', name: 'Toko Sorong Kota' };
 const DEMO_ABEPURA = { id: '01920000-0000-7000-8000-000000000002', name: 'Toko Abepura' };
 
 const DEMO_SUMMARY: SummaryRes = {
@@ -214,7 +210,7 @@ const DEMO_SUMMARY: SummaryRes = {
   findings: [
     {
       id: '01920000-0000-7000-8000-0000000af001',
-      storeId: DEMO_SENTANI.id,
+      storeId: DEMO_SORONG.id,
       text: 'Servisan masuk turun tiga hari berturut-turut (9, 5, lalu 2). Perlu dicek apakah toko buka seperti biasa.',
       sources: [
         {
@@ -223,7 +219,7 @@ const DEMO_SUMMARY: SummaryRes = {
           from: '2026-11-28',
           to: DEMO_TODAY,
           by: 'day',
-          stores: [DEMO_SENTANI],
+          stores: [DEMO_SORONG],
           scoped: true,
           rows: [
             { key: '2026-11-28', label: '28 Nov', value: 9 },
@@ -260,7 +256,7 @@ const DEMO_SUMMARY: SummaryRes = {
   stores: [
     {
       id: '01920000-0000-7000-8000-000000000001',
-      name: 'Toko Sentani',
+      name: 'Toko Sorong Kota',
       figures: [
         {
           measure: 'repair.received',
@@ -367,12 +363,12 @@ const DEMO_SUMMARY: SummaryRes = {
 
 const DEMO_SUMMARY_ANSWER = [
   'Perlu dilihat:',
-  '- Toko Sentani: hanya 2 servisan masuk, biasanya sekitar 9.',
-  '- Toko Sentani: 1 sparepart hampir habis.',
+  '- Toko Sorong Kota: hanya 2 servisan masuk, biasanya sekitar 9.',
+  '- Toko Sorong Kota: 1 sparepart hampir habis.',
   '- Toko Abepura: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
   '- Toko Abepura: 2 servisan terlambat.',
   '',
-  'Toko Sentani: 2 servisan masuk, 5 diambil, pembayaran Rp\u00a01.850.000.',
+  'Toko Sorong Kota: 2 servisan masuk, 5 diambil, pembayaran Rp\u00a01.850.000.',
   'Toko Abepura: 12 servisan masuk, 9 diambil, pembayaran Rp\u00a03.450.000.',
 ].join('\n');
 

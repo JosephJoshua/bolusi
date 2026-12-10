@@ -12,7 +12,11 @@ import {
 } from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
-import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
+import type {
+  OverviewModel,
+  OverviewPlace,
+  UnpricedParts,
+} from '@bolusi/device/models/assistant/overview';
 import { formatTime, t } from '@bolusi/i18n';
 import {
   useLatestSummary,
@@ -193,15 +197,20 @@ export function BerandaPage({
                   comparison={card.comparison}
                   aside={card.aside}
                   legend={card.legend}
+                  asideAction={
+                    card.unpriced === null ? null : (
+                      <Unpriced
+                        unpriced={card.unpriced}
+                        onOpen={(partId) => onOpen('price', partId, null)}
+                      />
+                    )
+                  }
                   testId={`${TEST_ID}.card.${card.id}`}
                   className={clsx(
                     'min-w-0',
                     // Wide enough that a title and its action share one line, so the totals of
-                    // cards side by side stay level. Laba rugi, whose action names a part, takes a
-                    // row of its own.
-                    card.figure.days === null && card.id !== 'profit'
-                      ? 'flex-[1_1_26rem]'
-                      : 'basis-full',
+                    // cards side by side stay level.
+                    card.figure.days === null ? 'flex-[1_1_26rem]' : 'basis-full',
                   )}
                   action={
                     card.place === null || card.openLabel === null ? null : (
@@ -209,8 +218,7 @@ export function BerandaPage({
                         variant="text"
                         label={card.openLabel}
                         onClick={() => {
-                          if (card.place !== null)
-                            onOpen(card.place, card.part?.id ?? null, card.store);
+                          if (card.place !== null) onOpen(card.place, null, card.store);
                         }}
                         data-testid={`${TEST_ID}.card.${card.id}.open`}
                       />
@@ -273,6 +281,44 @@ export function BerandaPage({
         onCancel={() => setRemoving(null)}
         testId={`${TEST_ID}.removeConfirm`}
       />
+    </div>
+  );
+}
+
+/**
+ * Under Laba rugi's warning, the parts with no buy price: each opens to be priced when they are this
+ * PC's store's; otherwise one sentence names them, with the store to choose when every store is shown.
+ */
+function Unpriced({
+  unpriced: { parts, more, opens, note },
+  onOpen,
+}: {
+  readonly unpriced: UnpricedParts;
+  readonly onOpen: (partId: string) => void;
+}): React.JSX.Element {
+  const moreText = more > 0 ? t('auth.overview.profit.more', { count: more }) : null;
+  return (
+    <div className="mb-1 flex flex-col gap-0.5 pl-[18px]" data-testid={`${TEST_ID}.unpriced`}>
+      {opens ? (
+        <div className="flex flex-wrap items-center gap-x-1">
+          <span className="text-small text-text-muted">{t('auth.overview.profit.priceThese')}</span>
+          {parts.map((part) => (
+            <Button
+              key={part.id}
+              variant="text"
+              size="sm"
+              label={part.name}
+              onClick={() => onOpen(part.id)}
+              data-testid={`${TEST_ID}.unpriced.part`}
+            />
+          ))}
+          {moreText === null ? null : (
+            <span className="text-small text-text-muted">{moreText}</span>
+          )}
+        </div>
+      ) : (
+        <p className="break-words text-small text-text">{note}</p>
+      )}
     </div>
   );
 }

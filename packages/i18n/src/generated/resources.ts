@@ -1187,7 +1187,7 @@ const source = {
       },
       overview: {
         card: {
-          payments: 'Uang masuk',
+          payments: 'Pembayaran masuk',
           open: 'Servisan di toko',
           received: 'Servisan masuk',
           cash: 'Uang tunai di laci',
@@ -1214,7 +1214,6 @@ const source = {
           parts: 'Buka Barang',
           low: 'Lihat yang hampir habis',
           bills: 'Buka Tagihan supplier',
-          price: 'Isi harga beli {part}',
         },
         servisan: '{count} servisan',
         overdue: '{amount} lewat jatuh tempo',
@@ -1244,12 +1243,20 @@ const source = {
           lastLoss: '{month}: rugi {amount}',
           lastNone: '{month}: {amount}',
           unpriced: 'Laba belum lengkap: {count} sparepart belum ada harga beli',
+          priceThese: 'Isi harga beli:',
+          price: 'Isi harga',
+          priceOf: 'Isi harga beli {part}',
+          more: '{count} lagi',
+          pick: 'Pilih {store} untuk mengisi harga beli {parts}.',
+          named: 'Sparepart: {parts}.',
+          and: '{first} dan {last}',
         },
       },
       reports: {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
         tab: {
+          accountant: 'Untuk akuntan',
           cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
@@ -1262,6 +1269,7 @@ const source = {
         },
         summary: 'Ringkasan',
         report: {
+          accountant: 'Untuk akuntan',
           cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
@@ -1286,8 +1294,11 @@ const source = {
         points: '{points} poin',
         new: 'Dari 0',
         column: {
+          account: 'Akun',
+          debit: 'Debit',
+          credit: 'Kredit',
           store: 'Toko',
-          payments: 'Uang masuk',
+          payments: 'Pembayaran masuk',
           income: 'Pendapatan',
           profit: 'Laba',
           margin: 'Margin',
@@ -1328,6 +1339,7 @@ const source = {
           line: 'Pos',
         },
         table: {
+          trial: 'Neraca saldo',
           stores: 'Per toko',
           methods: 'Cara pelanggan membayar',
           owed: 'Bayar nanti yang belum lunas',
@@ -1350,6 +1362,19 @@ const source = {
         },
         row: {
           total: 'Total',
+          acct: {
+            cash: 'Kas',
+            capital: 'Modal disetor',
+            draw: 'Prive (ambilan pemilik)',
+            opening: 'Modal awal dan laba sebelumnya',
+            receivable: 'Piutang pelanggan',
+            advances: 'Piutang karyawan (kasbon)',
+            stock: 'Persediaan barang',
+            gudangOwed: 'Piutang ke toko',
+            suppliers: 'Utang usaha (supplier)',
+            deposits: 'DP pelanggan',
+            gudang: 'Utang ke Gudang',
+          },
           flow: {
             opening: 'Uang di awal',
             customers: 'Dari pelanggan',
@@ -2838,7 +2863,7 @@ export const resources = {
         },
         overview: {
           card: {
-            payments: 'Money in',
+            payments: 'Payments received',
             open: 'Repairs in the store',
             received: 'Repairs taken in',
             cash: 'Cash in drawers',
@@ -2865,7 +2890,6 @@ export const resources = {
             parts: 'Open Barang',
             low: 'See what runs low',
             bills: 'Open supplier bills',
-            price: 'Enter the buy price of {part}',
           },
           servisan: '{count} repairs',
           overdue: '{amount} past due',
@@ -2895,12 +2919,20 @@ export const resources = {
             lastLoss: '{month}: loss {amount}',
             lastNone: '{month}: {amount}',
             unpriced: 'Profit not complete: {count} parts have no buy price yet',
+            priceThese: 'Enter the buy price:',
+            price: 'Enter price',
+            priceOf: 'Enter the buy price of {part}',
+            more: '{count} more',
+            pick: 'Choose {store} to enter the buy price of {parts}.',
+            named: 'Parts: {parts}.',
+            and: '{first} and {last}',
           },
         },
         reports: {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
           tab: {
+            accountant: 'For the accountant',
             cashflow: 'Cash flow',
             balance: 'Balance',
             profit: 'Profit',
@@ -2913,6 +2945,7 @@ export const resources = {
           },
           summary: 'Summary',
           report: {
+            accountant: 'For the accountant',
             cashflow: 'Cash flow',
             balance: 'Balance sheet',
             profit: 'Profit and loss',
@@ -2937,8 +2970,11 @@ export const resources = {
           points: '{points} pts',
           new: 'New',
           column: {
+            account: 'Account',
+            debit: 'Debit',
+            credit: 'Credit',
             store: 'Store',
-            payments: 'Money in',
+            payments: 'Payments received',
             income: 'Income',
             profit: 'Profit',
             margin: 'Margin',
@@ -2979,6 +3015,7 @@ export const resources = {
             line: 'Line',
           },
           table: {
+            trial: 'Trial balance',
             stores: 'By store',
             methods: 'How customers paid',
             owed: 'Unpaid pay-later',
@@ -3001,6 +3038,19 @@ export const resources = {
           },
           row: {
             total: 'Total',
+            acct: {
+              cash: 'Cash',
+              capital: 'Owner capital',
+              draw: 'Owner drawings',
+              opening: 'Opening equity and earlier profit',
+              receivable: 'Accounts receivable',
+              advances: 'Staff advances',
+              stock: 'Inventory',
+              gudangOwed: 'Owed by stores',
+              suppliers: 'Accounts payable',
+              deposits: 'Customer deposits',
+              gudang: 'Owed to the Gudang',
+            },
             flow: {
               opening: 'Money at the start',
               customers: 'From customers',

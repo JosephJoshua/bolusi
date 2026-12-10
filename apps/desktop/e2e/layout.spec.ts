@@ -466,6 +466,9 @@ for (const [width, height] of [
     await page.getByRole('tab', { name: 'Arus kas' }).click();
     await page.getByTestId('desktop.reports.table.cashflow').waitFor();
     await check(`reports-cashflow-${size}`);
+    await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
+    await page.getByTestId('desktop.reports.table.trial').waitFor();
+    await check(`reports-accountant-${size}`);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
@@ -885,7 +888,7 @@ for (const [width, height] of [
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
-      'Rp\u00A018.450.000',
+      'Rp\u00A05.185.000',
     );
     await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
     await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
@@ -1076,8 +1079,12 @@ for (const [width, height] of [
     // Laba rugi: each store's month, beside the whole of last month.
     await page.getByTestId('desktop.beranda.card.profit').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('desktop.beranda.card.profit')).toContainText('Rugi Rp');
+    // Every store shown: the parts are named, with the store to choose to price them.
+    await expect(page.getByTestId('desktop.beranda.unpriced')).toContainText(
+      'Pilih Toko Sorong Kota',
+    );
     await check(`beranda-profit-${size}`);
-    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
     await expect(page.getByTestId('desktop.beranda.card.cash')).not.toContainText('Abepura');
     await check(`beranda-store-${size}`);
     // One store's month line by line.
@@ -1105,11 +1112,15 @@ for (const [width, height] of [
       .getByRole('button', { name: 'Beranda', exact: true })
       .first()
       .click();
-    await page.getByTestId('desktop.beranda.store').getByText('Toko Sentani').click();
-    await expect(page.getByTestId('desktop.beranda.card.profit.open')).toHaveText(
-      'Isi harga beli LCD iPhone 11',
-    );
-    await page.getByTestId('desktop.beranda.card.profit.open').click();
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
+    // Every part without a buy price is named under the warning, each opening on its own.
+    await expect(page.getByTestId('desktop.beranda.unpriced.part')).toHaveText([
+      'LCD iPhone 11',
+      'Konektor cas Type-C',
+    ]);
+    await page.getByTestId('desktop.beranda.unpriced').scrollIntoViewIfNeeded();
+    await check(`beranda-price-${size}`);
+    await page.getByTestId('desktop.beranda.unpriced.part').first().click();
     // The demo's figures name parts this PC's demo stock does not hold, so the pane says so.
     await expect(page.getByTestId('inventory.desk.part.missing')).toBeVisible();
     // Another store's Kas card opens that store's Kas as a visit; its other lists stay closed.

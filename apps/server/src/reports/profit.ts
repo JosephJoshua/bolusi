@@ -25,7 +25,7 @@ interface Summed {
   readonly unpriced: Map<string, number>;
 }
 
-async function summed(
+export async function summed(
   db: TenantDb,
   ids: readonly string[],
   combined: boolean,

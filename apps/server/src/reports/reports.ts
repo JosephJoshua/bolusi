@@ -20,6 +20,7 @@ import { sql } from 'kysely';
 import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
 import { profitReport } from './profit.js';
@@ -40,8 +41,11 @@ import {
   type ReportScope,
 } from './tables.js';
 
-/** The parts of Laba rugi that are money coming in rather than costs. */
-const INCOME_LINES: readonly ProfitLine[] = ['revenue', 'sales', 'otherIncome', 'shipped'];
+/**
+ * The parts of Laba rugi that are money coming in rather than costs. The harga kirim margin is
+ * profit only: stock moved to another store of the business is not a sale.
+ */
+const INCOME_LINES: readonly ProfitLine[] = ['revenue', 'sales', 'otherIncome'];
 
 /** Cash short (negative) or over at the stores' counts, as the ledger booked it. */
 async function cashDifferences(
@@ -364,6 +368,7 @@ const REPORTS: Readonly<
   profit: profitReport,
   balance: balanceReport,
   cashflow: cashflowReport,
+  accountant: accountantReport,
   sales: salesReport,
   repairs: repairsReport,
   staff: staffReport,

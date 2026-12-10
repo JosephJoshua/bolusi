@@ -145,7 +145,7 @@ export interface ReportTableModel {
 }
 
 /** Tables whose figures stand apart: none of them is the row's amount. */
-const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff']);
+const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff', 'trial']);
 
 export interface ReportModel {
   readonly report: ReportId;

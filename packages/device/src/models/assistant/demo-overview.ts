@@ -4,7 +4,7 @@ import type { MeasureRes, OverviewCard, OverviewPeriod, OverviewRes } from '@bol
 
 const STORES = [
   { id: '01920000-0000-7000-8000-00000000d002', name: 'Toko Abepura' },
-  { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sentani' },
+  { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sorong Kota' },
 ] as const;
 
 /** The demo's today, a Monday. */
@@ -20,12 +20,29 @@ function daysBetween(from: string, to: string): string[] {
   return days;
 }
 
-/** A store's payments on a day: busier on Saturdays, quieter on Sundays, never random. */
+/**
+ * Both stores' payments over November, day by day, two days with none: what Tanya AI's demo answer
+ * for the month says, so a chart kept from it matches Beranda's card.
+ */
+export const DEMO_NOVEMBER_PAYMENTS: readonly number[] = [
+  610, 540, 720, 480, 905, 1_120, 0, 655, 590, 700, 515, 880, 1_240, 430, 600, 575, 690, 525, 940,
+  1_180, 0, 640, 610, 735, 560, 910, 1_305, 470, 620, 585,
+].map((thousands) => thousands * 1_000);
+
+/**
+ * A store's payments on a day: November's share of the month above (Abepura two fifths), other
+ * months busier on Saturdays, quieter on Sundays, never random.
+ */
 function paymentsOn(day: string, store: number): number {
   const date = new Date(`${day}T00:00:00Z`);
+  if (day.startsWith('2026-11-')) {
+    const both = DEMO_NOVEMBER_PAYMENTS[date.getUTCDate() - 1] ?? 0;
+    const abepura = Math.round((both * 0.4) / 5_000) * 5_000;
+    return store === 0 ? abepura : both - abepura;
+  }
   const weekday = date.getUTCDay();
-  const base = store === 0 ? 1_150_000 : 1_650_000;
-  const swing = ((date.getUTCDate() * 37 + store * 11) % 9) * 95_000;
+  const base = store === 0 ? 250_000 : 380_000;
+  const swing = ((date.getUTCDate() * 37 + store * 11) % 9) * 25_000;
   const busy = weekday === 6 ? 1.4 : weekday === 0 ? 0.55 : 1;
   return Math.round(((base + swing) * busy) / 5_000) * 5_000;
 }
@@ -251,7 +268,7 @@ export function demoOverview(
         'rupiah',
         'account',
         [
-          { key: 'a-1', label: 'Laci utama · Toko Sentani', value: 2_350_000 },
+          { key: 'a-1', label: 'Laci utama · Toko Sorong Kota', value: 2_350_000 },
           { key: 'a-2', label: 'Laci utama · Toko Abepura', value: 1_480_000 },
         ].filter((row) => storeId === null || row.label.endsWith(stores[0]?.name ?? '')),
         true,
@@ -326,6 +343,6 @@ export function demoOverview(
     },
     profitCard(stores, storeId, today),
   ];
-  // The demo device is in Toko Sentani.
+  // The demo device is in Toko Sorong Kota.
   return { today, from: days.from, to: days.to, deviceStoreId: STORES[1].id, cards };
 }

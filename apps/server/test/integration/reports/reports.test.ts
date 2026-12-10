@@ -245,6 +245,91 @@ test('Perbandingan toko sets each store beside the period before; a Manajer sees
   expect(other.status).toBe(403);
 });
 
+test('Perbandingan toko counts the harga kirim margin in profit, not income', async () => {
+  const { p, storeA, storeB, report } = await setup();
+  const by = p.ownerUserId;
+  const part = await stockedPart(p.tenantId, storeA, by, 'LCD Oppo A5s');
+  // Sorong Kota sends 2 at 100.000 to Sentani, who takes them in at 110.000: a 20.000 margin.
+  const transferId = uuidv7(NOV15 - 10);
+  const arrivalId = uuidv7(NOV15 - 9);
+  const receivedId = uuidv7(NOV15 - 8);
+  await h.idb.db
+    .insertInto('inventoryTransfers')
+    .values({
+      id: transferId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      transferNumber: 'TR-1',
+      sentBy: by,
+      sentAt: String(NOV15 - DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 - 11),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId: part,
+      kind: 'sent',
+      qty: -2,
+      at: String(NOV15 - DAY),
+      userId: by,
+      useKind: 'transfer',
+      useId: transferId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryTransferArrivals')
+    .values({
+      id: arrivalId,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      transferId,
+      userId: by,
+      at: String(NOV15),
+      voidedAt: null,
+      voidedBy: null,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: receivedId,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      itemId: part,
+      kind: 'received',
+      qty: 2,
+      at: String(NOV15),
+      userId: by,
+      useKind: 'transfer_arrival',
+      useId: arrivalId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId: receivedId,
+      tenantId: p.tenantId,
+      storeId: storeB,
+      itemId: part,
+      unitCost: '110000',
+      userId: by,
+      at: String(NOV15),
+    })
+    .execute();
+
+  const owner = await report(by, { report: 'stores', from: '2026-11-01', to: '2026-11-30' });
+  const [table] = owner.body.tables;
+  const column = (id: string) => table!.columns.findIndex((one) => one.id === id) - 1;
+  const sorong = table!.rows.find((row) => row.key === storeA)!;
+  // Moving stock to another store of the business sells nothing: income stays 0, profit has it.
+  expect(sorong.values[column('income')]).toBe(0);
+  expect(sorong.values[column('profit')]).toBe(20_000);
+});
+
 test('Perbandingan toko totals no margin when a store’s profit is hidden, as with income and profit', async () => {
   const { p, storeA, storeB, line, payment, report } = await setup();
   await line(storeA, 'service_revenue', NOV15, 0, 1_000_000);
@@ -1009,6 +1094,25 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
     before: [1_000_000],
   });
 
+  // Untuk akuntan: the same, account by account, income of the month, balanced by what came before.
+  const trial = await report(p.ownerUserId, {
+    report: 'accountant',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [accounts] = trial.body.tables;
+  expect(accounts!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
+    ['acct.cash', [250_000, 0]],
+    ['acct.receivable', [300_000, 0]],
+    ['acct.advances', [50_000, 0]],
+    ['acct.stock', [1_000_000, 0]],
+    ['acct.deposits', [0, 100_000]],
+    ['line.revenue', [0, 500_000]],
+    ['acct.opening', [0, 1_000_000]],
+  ]);
+  expect(accounts!.total!.values).toStrictEqual([1_600_000, 1_600_000]);
+
   // Worth needs the buy prices: a Manajer reads no Neraca.
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables).toStrictEqual([]);
@@ -1019,14 +1123,20 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
   const { p, storeA, report } = await setup();
   let n = 0;
   /** One Kas record: `amount` into `to`, out of `from`. */
-  const entry = async (at: number, to: string, from: string, amount: number) => {
+  const entry = async (
+    at: number,
+    to: string,
+    from: string,
+    amount: number,
+    book: 'moneyLines' | 'moneyOwnerLines' = 'moneyLines',
+  ) => {
     const entryId = uuidv7(at + 500 + (n += 1));
     for (const [account, debit, credit] of [
       [to, amount, 0],
       [from, 0, amount],
     ] as const) {
       await h.idb.db
-        .insertInto('moneyLines')
+        .insertInto(book)
         .values({
           id: uuidv7(at + 900 + (n += 1)),
           tenantId: p.tenantId,
@@ -1048,6 +1158,8 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
   await entry(NOV15, 'expense', 'cash', 80_000);
   // Cash put in the bank is no flow.
   await entry(NOV15, 'account:b', 'cash', 100_000);
+  // An owner paid a supplier from that bank, in the owners' book.
+  await entry(NOV15, 'payable', 'account:b', 70_000, 'moneyOwnerLines');
 
   const owner = await report(p.ownerUserId, {
     report: 'cashflow',
@@ -1062,6 +1174,7 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
     ['flow.customers', 200_000, 300_000],
     ['flow.costs', -80_000, 0],
     ['flow.advances', -50_000, 0],
+    ['flow.suppliers', -70_000, 0],
   ]);
-  expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [370_000] });
+  expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [300_000] });
 });
