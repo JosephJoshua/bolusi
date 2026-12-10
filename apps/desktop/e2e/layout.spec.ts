@@ -754,6 +754,15 @@ for (const [width, height] of [
       .getByRole('button', { name: 'Belanja', exact: true })
       .first()
       .click();
+    // A part not on the list yet is added from the order itself, under the search.
+    await page.keyboard.press('F2');
+    await page.getByTestId('purchasing.desk.form.part.search').fill('Flexible volume Oppo A78');
+    await expect(page.getByTestId('purchasing.desk.form.part.addNew')).toContainText(
+      'Tambah barang baru',
+    );
+    await check(`order-add-new-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.form')).toHaveCount(0);
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')

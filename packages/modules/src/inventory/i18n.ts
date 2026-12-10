@@ -473,6 +473,7 @@ export const INVENTORY_KEYS = [
   'inventory.pick.stock',
   'inventory.pick.rusak',
   'inventory.pick.onList',
+  'inventory.pick.addNew',
   'inventory.transfer.receive.title',
   'inventory.transfer.receive.sent',
   'inventory.transfer.receive.waiting',

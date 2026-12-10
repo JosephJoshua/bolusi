@@ -3,9 +3,19 @@
  * transfer. A part already picked says so, so a second tap reads as "one more".
  */
 import { t } from '@bolusi/i18n';
-import { Rows, SearchField, bleedMargins, color, space, type, Text, useBleed } from '@bolusi/ui';
+import {
+  Rows,
+  SearchField,
+  bleedMargins,
+  color,
+  space,
+  type,
+  Text,
+  TextButton,
+  useBleed,
+} from '@bolusi/ui';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useSettledValue } from '../../screen-kit/index.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -26,6 +36,8 @@ export interface PickPartStepProps {
   readonly onCancel: () => void;
   /** Also shows the pieces kept in Rusak, for steps that can take them (a supplier return). */
   readonly withRusak?: boolean | undefined;
+  /** Offers to add what was searched for as a new item, for whoever may add one. */
+  readonly onAddNew?: ((name: string) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -36,6 +48,7 @@ export function PickPartStep({
   onPick,
   onCancel,
   withRusak = false,
+  onAddNew,
   testID = 'inventory.pick',
 }: PickPartStepProps): React.JSX.Element {
   const inventory = useInventoryRuntime();
@@ -118,6 +131,17 @@ export function PickPartStep({
           )
         }
       </QueryView>
+      {onAddNew === undefined || typed === '' ? null : (
+        <View style={styles.addNew}>
+          <TextButton
+            label={ti('inventory.pick.addNew', { name: typed })}
+            icon="add"
+            onPress={() => onAddNew(typed)}
+            edge="start"
+            testID={`${testID}.addNew`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }
@@ -126,4 +150,5 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   empty: { marginTop: space.lg },
   choices: { marginTop: space.md },
+  addNew: { marginTop: space.md, alignItems: 'flex-start' },
 });

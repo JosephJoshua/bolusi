@@ -44,7 +44,9 @@ export interface PartFormProps {
   readonly optionOf?: ItemDetailRow | undefined;
   /** For a new item: the category the list was showing, so it starts there. */
   readonly categoryId?: string | null | undefined;
-  readonly onDone: (itemId: string) => void;
+  /** For a new item: the name searched for and not found. */
+  readonly name?: string | undefined;
+  readonly onDone: (itemId: string, name: string) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** For a new item: bring many at once from an Olsera export instead; for whoever may. */
@@ -57,6 +59,7 @@ export function PartForm({
   part,
   optionOf,
   categoryId,
+  name,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -64,7 +67,7 @@ export function PartForm({
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const form = useItemForm({ part, optionOf, categoryId });
+  const form = useItemForm({ part, optionOf, categoryId, name });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, runner, category, categories, fields, autoName, builtName, nameMissing } =
@@ -93,7 +96,7 @@ export function PartForm({
     void form.save(another).then((saved) => {
       if (saved === undefined) return;
       if (another) setSavedNotice(ti('inventory.form.savedAnother', { name: saved.name }));
-      else onDone(saved.itemId);
+      else onDone(saved.itemId, saved.name);
     });
   };
 
@@ -110,8 +113,9 @@ export function PartForm({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.action.save')}
       onPrimary={() => save()}
+      // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
-        form.adding && form.optionOf === null
+        form.adding && form.optionOf === null && name === undefined
           ? {
               label: ti('inventory.form.addAnother'),
               onPress: () => save(true),

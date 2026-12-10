@@ -576,7 +576,8 @@
     "noMatches": "No match. Try another word.",
     "stock": "Stock {count}",
     "rusak": "Damaged {count}",
-    "onList": "Already picked"
+    "onList": "Already picked",
+    "addNew": "Add a new item “{name}”"
   },
   "useCost": {
     "missing": "No price yet",
