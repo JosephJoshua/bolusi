@@ -567,6 +567,7 @@
     "done": "{count} draf pesanan dibuat.",
     "leadShort": "Untuk servisan yang menunggu dan sampai stok minimum, dikurangi yang sudah dipesan.",
     "toDraft": "Masuk ke draf {number}",
+    "otherDrafts": "{count} draf lain ke supplier ini di Belanja",
     "saveInto": "Simpan ke {count} draf pesanan",
     "saveOne": "Tambahkan ke draf pesanan",
     "doneInto": "{count} draf pesanan disimpan.",

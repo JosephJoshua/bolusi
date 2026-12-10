@@ -345,6 +345,22 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
     await check(`jual-history-sale-${size}`);
+    // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
+    await page.getByTestId('sales.desk.history.sale.cancelOpen').click();
+    await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
+    await check(`jual-cancel-ask-${size}`);
+    await page.getByTestId('sales.desk.history.sale.cancel.primary').click();
+    await expect(page.getByTestId('sales.desk.history.sale.cancel.status')).toContainText(
+      'Menunggu',
+    );
+    await check(`jual-cancel-waiting-${size}`);
+    await page.getByTestId('sales.desk.history.sale.cancel.close').click();
+    // The sale itself says it is waiting, in place of the cancel button.
+    await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
+      'Menunggu',
+    );
+    await expect(page.getByTestId('sales.desk.history.sale.cancelOpen')).toHaveCount(0);
+    await check(`jual-cancel-waiting-sale-${size}`);
     await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his
@@ -705,6 +721,15 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.receive.nota.row.2.confirm').click();
     // Settled, it leaves the list and the next line to look at is shown.
     await expect(filter).toContainText('Perlu dicek (1)');
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.23')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    // The part picker gives focus back to its button once its closing fade ends, on a slow PC
+    // after the line was already settled: that keeps the next line shown.
+    await page
+      .getByTestId('purchasing.desk.receive.nota.row.2.part')
+      .evaluate((button) => (button as HTMLElement).focus());
     await expect(page.getByTestId('purchasing.desk.receive.nota.row.23')).toHaveAttribute(
       'aria-selected',
       'true',

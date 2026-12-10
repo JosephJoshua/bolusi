@@ -975,6 +975,59 @@ export const stockSentRule: Rule = async (op, ctx) => {
  * module checks its own record (a sink wired at the composition root). Selling past the stock this
  * store shows is allowed (the count can be wrong); stock below zero goes to Perlu dicek.
  */
+/**
+ * Pieces back from a cancelled sale: the sale says it is cancelled and sold them, and no more come
+ * back than left for it (each item once per sale, so a second take-back finds nothing left).
+ */
+export function itemSaleReversedRule(sinks: StockSinkTargets): Rule {
+  return async (op, ctx) => {
+    await requireFreshMovement(ctx.db, op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly qty: number;
+      readonly sink: { readonly kind: 'sale'; readonly id: string; readonly label: string };
+    }>(op);
+    await requirePart(ctx.db, op, payload.itemId);
+    const sink = sinks[payload.sink.kind];
+    if (sink.checkBack === undefined) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.kind', issue: 'nothing comes back from it' },
+      });
+    }
+    const { label } = await sink.checkBack({
+      op,
+      sourceId: payload.sink.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+      db: ctx.db,
+      holdsPermission: (userId, permissionId, options) =>
+        ctx.holdsPermission(userId, permissionId, options),
+    });
+    if (label !== payload.sink.label) {
+      throw refuse('wrongSource', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'sink.label', issue: `expected ${label}` },
+      });
+    }
+    const left = await ctx.db
+      .selectFrom('inventoryMovements')
+      .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('qty'), eb.lit(0)).as('net'))
+      .where('tenantId', '=', op.tenantId)
+      .where('useId', '=', payload.sink.id)
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'sold')
+      .executeTakeFirstOrThrow();
+    // Sold pieces are negative; each one back adds one, up to none left out.
+    if (Number(left.net) + payload.qty > 0) {
+      throw refuse('alreadyRecorded', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'qty', issue: `at most ${String(-Number(left.net))}` },
+      });
+    }
+  };
+}
+
 export function itemSoldRule(sinks: StockSinkTargets): Rule {
   return async (op, ctx) => {
     await requireFreshMovement(ctx.db, op);

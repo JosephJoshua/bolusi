@@ -19,6 +19,7 @@ import {
   receiptReversedApplier,
   stockSentApplier,
   itemSoldApplier,
+  itemSaleReversedApplier,
   movedFromRusakApplier,
   movedToRusakApplier,
   minimumSetApplier,
@@ -61,6 +62,7 @@ import {
   receiptReversedRule,
   stockSentRule,
   itemSoldRule,
+  itemSaleReversedRule,
   stockMovedRule,
   movedFromRusakRule,
   minimumSetRule,
@@ -75,6 +77,7 @@ import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 import { zOptionalPayloadText } from '../shared/optional-text.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
 import { SALE_PLACES, SALE_SINK_KIND, SALES_PERMISSION } from '../sales/constants.js';
 
 /** The receipt a reversal takes parts out of: its unit closes with that receipt's void. */
@@ -237,6 +240,9 @@ export const itemSoldPayload = z
   })
   .strict();
 
+/** Pieces of a cancelled sale back into stock, filed under the sale. */
+export const itemSaleReversedPayload = itemSoldPayload;
+
 /** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
 export const receiptReversedPayload = z
   .object({
@@ -385,6 +391,18 @@ export function inventoryOperations(
       apply: itemSoldApplier,
       rule: itemSoldRule(sinks),
       permission: SALES_PERMISSION.sell,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+      places: SALE_PLACES,
+    },
+    [INVENTORY_OP.itemSaleReversed]: {
+      schemaVersion: 1,
+      payload: itemSaleReversedPayload,
+      reversal: 'Not reversible: the sale was cancelled. Selling the pieces again is a new sale.',
+      apply: itemSaleReversedApplier,
+      rule: itemSaleReversedRule(sinks),
+      // With "Batalkan penjualan", which gives the sale's money back.
+      permission: MONEY_PERMISSION.refund,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
       places: SALE_PLACES,

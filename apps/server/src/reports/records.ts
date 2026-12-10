@@ -17,6 +17,7 @@ import {
   MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
+  SYSTEM_ACCOUNT,
   wornDown,
   type ProfitLine,
 } from '@bolusi/modules/money';
@@ -246,7 +247,15 @@ async function kasBy(
   query = inPeriod(query, atColumn, scope.now);
   query =
     which === 'discounts'
-      ? query.where('e.kind', '=', 'charge_reduced').where('e.voidedAt', 'is', null)
+      ? query
+          .where('e.kind', '=', 'charge_reduced')
+          .where((eb) =>
+            eb.or([
+              eb('e.account', 'is', null),
+              eb('e.account', '!=', SYSTEM_ACCOUNT.salesRevenue),
+            ]),
+          )
+          .where('e.voidedAt', 'is', null)
       : query;
   if (open.row !== '') query = query.where('e.createdBy', '=', open.row);
   const rows = await query
@@ -287,7 +296,8 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       sql<string>`l.qty * l.unit_price`.as('income'),
       'u.name as person',
     ])
-    .where('s.storeId', 'in', ids);
+    .where('s.storeId', 'in', ids)
+    .where('s.cancelledAt', 'is', null);
   query = inPeriod(query, 's.sold_at', scope.now);
   if (open.row !== '') {
     if (open.table === 'items') query = query.where('l.itemId', '=', open.row);

@@ -5,13 +5,14 @@ import { DomainError, type CommandContext, type CommandHandlerResult } from '@bo
 import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import { INVENTORY_MOVEMENT_ENTITY, INVENTORY_OP } from '../inventory/constants.js';
-import { chargeOp, paymentOp, zPaymentInput } from '../money/commands.js';
+import { chargeOp, paymentOp, reduceChargeOp, zPaymentInput } from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/commands.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { sameCustomer } from '../repair/contact.js';
 import {
+  MAX_DISCOUNT_REASON,
   MAX_PAYMENTS,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
@@ -41,6 +42,7 @@ import {
   nextSaleNumberQuery,
   saleCustomersQuery,
   saleItemsQuery,
+  saleQuery,
 } from './queries.js';
 
 export const setPriceCategoriesInput = z
@@ -433,5 +435,50 @@ export async function addSaleCustomerHandler(
       }),
     ],
     result: { customerId },
+  };
+}
+
+export const cancelSaleInput = z
+  .object({
+    saleId: zUuid,
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+  })
+  .strict();
+export type CancelSaleInput = z.input<typeof cancelSaleInput>;
+
+/**
+ * "Batalkan penjualan": the whole sale taken back. Its pieces return to stock and its charge comes
+ * off, so whatever was paid waits in Kas as money to give back (cash from the drawer, the rest by
+ * transfer). The rules judge when (before the drawer's Tutup kas) and who (a refund within limit).
+ */
+export async function cancelSaleHandler(
+  input: z.output<typeof cancelSaleInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ saleId: string }>> {
+  requireStore(ctx, 'saleId');
+  const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
+  if (sale === undefined) throw invalid('saleId', 'not found');
+  if (sale.cancelled !== null) throw invalid('saleId', 'already cancelled');
+  const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };
+  const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.saleCancelled,
+        entityType: SALES_SALE_ENTITY,
+        entityId: sale.id,
+        payload: { reason: input.reason },
+      }),
+      ...sale.lines.map((line) =>
+        ctx.op({
+          type: INVENTORY_OP.itemSaleReversed,
+          entityType: INVENTORY_MOVEMENT_ENTITY,
+          entityId: ctx.newId(),
+          payload: { itemId: line.itemId, qty: line.qty, sink },
+        }),
+      ),
+      reduceChargeOp(ctx, document, sale.total, input.reason),
+    ],
+    result: { saleId: sale.id },
   };
 }

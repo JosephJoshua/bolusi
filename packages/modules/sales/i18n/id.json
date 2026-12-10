@@ -7,6 +7,7 @@
     "storePricesSet": "Harga jual toko diatur",
     "saleRecorded": "Penjualan",
     "saleSettled": "Penjualan lunas",
+    "saleCancelled": "Penjualan dibatalkan",
     "checkoutOpened": "Keranjang dibuka untuk QRIS"
   },
   "refusal": {
@@ -34,7 +35,12 @@
     "belowPaid": "Total kurang dari yang sudah dibayar lewat QRIS.",
     "discountOverLimit": "Diskon ini di atas batas Anda. Minta persetujuan dulu.",
     "bonNeedsCustomer": "Bon hanya untuk pelanggan bernama dengan nomor HP.",
-    "bonOverLimit": "Bon ini melebihi batas bon pelanggan."
+    "bonOverLimit": "Bon ini melebihi batas bon pelanggan.",
+    "notSettled": "Penjualan ini belum lunas.",
+    "alreadyCancelled": "Penjualan ini sudah dibatalkan.",
+    "drawerClosed": "Kas sudah ditutup sejak penjualan ini. Gunakan retur barang.",
+    "cancelOverLimit": "Jumlah penjualan melebihi batas Anda. Minta persetujuan pemilik.",
+    "notCancelled": "Penjualan ini belum dibatalkan."
   },
   "category": {
     "umum": "Umum"
@@ -346,6 +352,24 @@
     "rejectedNoNote": "Ditolak.",
     "asked": "Permintaan diskon terkirim.",
     "approvalTitle": "Belanja {total}",
-    "approvalAfter": "Pelanggan membayar {amount}."
+    "approvalAfter": "Pelanggan membayar {amount}.",
+    "cancelTitle": "Penjualan {total} dibatalkan"
+  },
+  "cancel": {
+    "title": "Batalkan penjualan",
+    "action": "Batalkan penjualan",
+    "reason": "Alasan",
+    "hint": "Barang kembali ke stok dan uang dikembalikan ke pelanggan. Langkah ini tidak dapat dibatalkan.",
+    "ask": "Minta persetujuan",
+    "waiting": "Menunggu persetujuan pembatalan.",
+    "rejected": "Pembatalan ditolak: {note}",
+    "rejectedNoNote": "Pembatalan ditolak.",
+    "cancelled": "Dibatalkan",
+    "cancelledBy": "Dibatalkan oleh {name}",
+    "giveBack": "Kembalikan tunai {amount}",
+    "giveBackOther": "{amount} lewat QRIS, EDC atau transfer dikembalikan pemilik dari Kas.",
+    "refundReason": "Penjualan dibatalkan",
+    "badge": "Dibatalkan",
+    "reasonHint": "Tulis alasan pembatalan."
   }
 }

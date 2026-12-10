@@ -329,3 +329,81 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
   await shoot(page, 'history-bon');
 });
+
+test('an owner cancels a sale from Riwayat, its cash is given back, and the day no longer counts it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.cancelOpen');
+  await expect(page.getByTestId('sales.history.sale.cancel.primary').first()).toBeDisabled();
+  await fill(page, 'sales.history.sale.cancel.reason', 'Salah barang');
+  await shoot(page, 'cancel');
+  // The step is the confirm: one red press takes the sale back.
+  await tap(page, 'sales.history.sale.cancel.primary');
+  await expect(page.getByTestId('sales.history.sale.cancelled').first()).toContainText(
+    'Salah barang',
+  );
+  await expect(page.getByTestId('sales.history.sale.primary').first()).toContainText(
+    'Kembalikan tunai',
+  );
+  await shoot(page, 'cancelled');
+  await tap(page, 'sales.history.sale.primary');
+  await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
+  await tap(page, 'sales.history.sale.back');
+  await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/).first()).toContainText(
+    'Dibatalkan',
+  );
+  await shoot(page, 'history-cancelled');
+});
+
+test('the counter asks to cancel a sale and waits for the approval', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.cancelOpen');
+  await fill(page, 'sales.history.sale.cancel.reason', 'Salah warna');
+  await expect(page.getByTestId('sales.history.sale.cancel.primary').first()).toContainText(
+    'Minta persetujuan',
+  );
+  await tap(page, 'sales.history.sale.cancel.primary');
+  await expect(page.getByTestId('sales.history.sale.cancel.status').first()).toContainText(
+    'Menunggu persetujuan pembatalan.',
+  );
+  await expect(page.getByTestId('sales.history.sale.cancel.primary')).toHaveCount(0);
+  await shoot(page, 'cancel-waiting');
+  // The sale itself says it is waiting too.
+  await tap(page, 'sales.history.sale.cancel.back');
+  await expect(page.getByTestId('sales.history.sale.cancelStatus').first()).toContainText(
+    'Menunggu persetujuan pembatalan.',
+  );
+  await shoot(page, 'cancel-waiting-sale');
+});

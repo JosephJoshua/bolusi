@@ -45,8 +45,9 @@ describe('Pelanggan', () => {
       h.cashierId,
     )) as { customerId: string };
     await h.run('registerCustomer', { name: 'Debora Yoku', phone: null }, h.cashierId);
-    for (const qty of [1, 2]) {
-      await h.sales(
+    const saleIds: string[] = [];
+    for (const qty of [1, 2, 3]) {
+      const { saleId } = (await h.sales(
         'recordSale',
         {
           customerId: konter,
@@ -54,8 +55,11 @@ describe('Pelanggan', () => {
           payments: [{ account: 'cash', amount: qty * 120_000 }],
         },
         h.cashierId,
-      );
+      )) as { saleId: string };
+      saleIds.push(saleId);
     }
+    // The third is taken back (Batalkan penjualan): no longer a purchase.
+    await h.sales('cancelSale', { saleId: saleIds[2], reason: 'Salah barang' }, h.storeOwnerId);
 
     const rows = (await h.salesQuery('customers', {}, h.cashierId)).rows as CustomerListRow[];
     const byName = new Map(rows.map((row) => [row.name, row]));

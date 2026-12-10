@@ -38,15 +38,28 @@ export interface RestockGroup {
   readonly supplierId: string;
   readonly supplierName: string;
   readonly lines: readonly RestockLine[];
-  /** A draft not yet sent to this supplier: the parts are added to it rather than to a new one. */
-  readonly draft: { readonly orderId: string; readonly orderNumber: string } | null;
+  /**
+   * The newest draft not yet sent to this supplier: the parts are added to it rather than to a new
+   * one. `others` counts the older drafts to the same supplier (two devices that each started one
+   * while offline), so the person merges or cancels them in Belanja before sending.
+   */
+  readonly draft: {
+    readonly orderId: string;
+    readonly orderNumber: string;
+    readonly others: number;
+  } | null;
 }
 
-/** Under a supplier's name when its parts go onto a draft already started ("Masuk ke draf …"). */
+/**
+ * Under a supplier's name when its parts go onto a draft already started ("Masuk ke draf …"), and
+ * how many other drafts to it wait in Belanja when there are more.
+ */
 export function restockGroupCaption(group: RestockGroup): string | null {
-  return group.draft === null
-    ? null
-    : tp('purchasing.restock.toDraft', { number: group.draft.orderNumber });
+  if (group.draft === null) return null;
+  const into = tp('purchasing.restock.toDraft', { number: group.draft.orderNumber });
+  return group.draft.others === 0
+    ? into
+    : joinFactsWhole([into, tp('purchasing.restock.otherDrafts', { count: group.draft.others })]);
 }
 
 /**
@@ -110,8 +123,8 @@ async function restockPlan(
     if (group.lines.length < MAX_ORDER_LINES) group.lines.push(restock);
     groups.set(part.supplierId, group);
   }
-  // The newest draft to each supplier, if any: listed newest first.
-  const drafts = new Map<string, { orderId: string; orderNumber: string }>();
+  // The newest draft to each supplier, if any (listed newest first), and how many more there are.
+  const drafts = new Map<string, { orderId: string; orderNumber: string; others: number }>();
   if (groups.size > 0) {
     const open = await purchasing.query('listOrders', {
       filter: 'open',
@@ -120,8 +133,15 @@ async function restockPlan(
       limit: 100,
     });
     for (const order of open.rows) {
-      if (!drafts.has(order.supplierId)) {
-        drafts.set(order.supplierId, { orderId: order.id, orderNumber: order.orderNumber });
+      const newest = drafts.get(order.supplierId);
+      if (newest === undefined) {
+        drafts.set(order.supplierId, {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          others: 0,
+        });
+      } else {
+        drafts.set(order.supplierId, { ...newest, others: newest.others + 1 });
       }
     }
   }

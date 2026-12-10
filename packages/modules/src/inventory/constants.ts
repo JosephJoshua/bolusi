@@ -189,6 +189,8 @@ export const INVENTORY_OP = {
   receiptReversed: 'inventory.receipt_reversed',
   /** Pieces sold at the counter, one item per op; the sale (sales) says what and how many. */
   itemSold: 'inventory.item_sold',
+  /** Pieces of a cancelled sale back into stock, one item per op; the sale says how many. */
+  itemSaleReversed: 'inventory.item_sale_reversed',
 } as const;
 
 /**

@@ -32,7 +32,8 @@
     "moneyReduceCharge": "Lower the bill",
     "moneyCashOut": "Take cash from the drawer",
     "payAdvance": "Kasbon",
-    "salesDiscount": "Sale discount"
+    "salesDiscount": "Sale discount",
+    "salesCancel": "Cancel sale"
   },
   "status": {
     "waiting": "Waiting",

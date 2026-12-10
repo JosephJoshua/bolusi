@@ -7,6 +7,7 @@
     "storePricesSet": "Store sell prices set",
     "saleRecorded": "Sale",
     "saleSettled": "Sale paid in full",
+    "saleCancelled": "Sale cancelled",
     "checkoutOpened": "Cart opened for QRIS"
   },
   "refusal": {
@@ -34,7 +35,12 @@
     "belowPaid": "The total is below what was already paid by QRIS.",
     "discountOverLimit": "This discount is above your limit. Ask for approval first.",
     "bonNeedsCustomer": "Bon is only for a named customer with a phone number.",
-    "bonOverLimit": "This bon is above the customer’s bon limit."
+    "bonOverLimit": "This bon is above the customer’s bon limit.",
+    "notSettled": "This sale is not paid in full.",
+    "alreadyCancelled": "This sale is already cancelled.",
+    "drawerClosed": "The drawer has been closed since this sale. Use a return instead.",
+    "cancelOverLimit": "This sale is above your limit. Ask an owner to approve.",
+    "notCancelled": "This sale is not cancelled."
   },
   "category": {
     "umum": "Umum"
@@ -346,6 +352,24 @@
     "rejectedNoNote": "Turned down.",
     "asked": "Discount request sent.",
     "approvalTitle": "Purchase of {total}",
-    "approvalAfter": "The customer pays {amount}."
+    "approvalAfter": "The customer pays {amount}.",
+    "cancelTitle": "Cancel a sale of {total}"
+  },
+  "cancel": {
+    "title": "Cancel sale",
+    "action": "Cancel sale",
+    "reason": "Reason",
+    "hint": "The items go back into stock and the money goes back to the customer. This can’t be undone.",
+    "ask": "Ask for approval",
+    "waiting": "Waiting for the cancel to be approved.",
+    "rejected": "Cancel turned down: {note}",
+    "rejectedNoNote": "Cancel turned down.",
+    "cancelled": "Cancelled",
+    "cancelledBy": "Cancelled by {name}",
+    "giveBack": "Give back {amount} in cash",
+    "giveBackOther": "{amount} paid by QRIS, EDC or transfer is given back by an owner from Kas.",
+    "refundReason": "Sale cancelled",
+    "badge": "Cancelled",
+    "reasonHint": "Write why the sale is cancelled."
   }
 }

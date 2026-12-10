@@ -56,7 +56,7 @@ export function postingsFor(input: PostingInput): Posting[] {
     case 'charge_recorded':
       return [dr(receivable, amount), cr(account ?? SYSTEM_ACCOUNT.serviceRevenue, amount)];
     case 'charge_reduced':
-      return [dr(SYSTEM_ACCOUNT.revenueAdjustment, amount), cr(receivable, amount)];
+      return [dr(account ?? SYSTEM_ACCOUNT.revenueAdjustment, amount), cr(receivable, amount)];
     case 'payment_received':
       return [dr(account ?? CASH_ACCOUNT, amount), cr(receivable, amount)];
     case 'refund_paid':

@@ -524,7 +524,7 @@ test('Penjualan names each part sold with its cost at the moving average; a Mana
   const { p, storeA, manager, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A55');
   // Two sold on 15 Nov at 250.000 each; one in October at 200.000.
-  const sale = async (at: number, qty: number, price: number, item = itemId) => {
+  const sale = async (at: number, qty: number, price: number, item = itemId, cancelled = false) => {
     const saleId = uuidv7(at + Math.floor(Math.random() * 1000));
     await h.idb.db
       .insertInto('salesSales')
@@ -539,6 +539,7 @@ test('Penjualan names each part sold with its cost at the moving average; a Mana
         pieces: qty,
         soldBy: p.ownerUserId,
         soldAt: String(at),
+        ...(cancelled ? { cancelledBy: p.ownerUserId, cancelledAt: String(at + 1) } : {}),
       })
       .execute();
     await h.idb.db
@@ -555,9 +556,15 @@ test('Penjualan names each part sold with its cost at the moving average; a Mana
       })
       .execute();
     await moved(p.tenantId, storeA, p.ownerUserId, item, 'sold', qty, at, 'sale', saleId);
+    // Batalkan penjualan puts the pieces back under the same sale.
+    if (cancelled) {
+      await moved(p.tenantId, storeA, p.ownerUserId, item, 'sold', -qty, at + 1, 'sale', saleId);
+    }
   };
   await sale(NOV15, 2, 250_000);
   await sale(OCT15, 1, 200_000);
+  // Sold and taken back the same day: neither pieces, income nor cost count.
+  await sale(NOV15, 3, 250_000, itemId, true);
 
   const owner = await report(p.ownerUserId, {
     report: 'sales',

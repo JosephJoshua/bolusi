@@ -6,6 +6,7 @@
 import {
   DomainError,
   PLATFORM_REFUSALS,
+  listConflictsInput,
   mayCheckConflict,
   type CommandFrom,
   type ConflictRow,
@@ -1060,6 +1061,8 @@ export function demoCountConflicts(options: {
     input: { conflictKey?: string; status?: string; limit?: number },
   ) => {
     if (name !== 'listConflicts') throw new Error(`demo conflicts: no query ${name}`);
+    // The real query's limits hold here too, so a screen that asks too much fails in the demo.
+    listConflictsInput.parse(input);
     const shown = rows.filter(
       (row) =>
         (input.conflictKey === undefined || row.conflictKey === input.conflictKey) &&

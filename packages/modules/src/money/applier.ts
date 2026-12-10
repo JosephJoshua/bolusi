@@ -16,6 +16,7 @@ import {
   MONEY_ENTRY_ENTITY,
   MONEY_MODULE_ID,
   MONEY_OWNER_ENTRY_ENTITY,
+  SYSTEM_ACCOUNT,
   type EntryKind,
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
@@ -227,6 +228,29 @@ function entryAccount(kind: EntryKind, payload: EntryPayload): string | null {
 }
 
 /**
+ * What a reduction takes off: goods sold come off sales revenue, so a cancelled or returned sale
+ * leaves Penjualan in Laba rugi; anything else (a servisan's price drop) is a revenue adjustment,
+ * as before. Read from the document's own charge, so every module's charges reduce the same way.
+ */
+async function reducedAccount(
+  db: Db,
+  op: ProjectionOperation,
+  document: MoneyDocument | null,
+): Promise<string | null> {
+  if (document === null) return null;
+  const charge = await db
+    .selectFrom('moneyEntries')
+    .select('account')
+    .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', 'charge_recorded')
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .orderBy('createdAt')
+    .executeTakeFirst();
+  return charge?.account === SYSTEM_ACCOUNT.salesRevenue ? SYSTEM_ACCOUNT.salesRevenue : null;
+}
+
+/**
  * The drawer a cash move or count names (the main one when it names none), or that the count an
  * adjustment settles was of. Null for every other record: a payment's drawer is its account.
  */
@@ -260,9 +284,12 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
   const amount =
     kind === 'cash_counted' ? payloadOf<{ counted: number }>(op).counted : payload.amount;
   const subKind = kind === 'cash_moved' ? (payload.kind ?? null) : null;
-  const account = entryAccount(kind, payload);
-  const drawer = await entryDrawer(db, op, kind, payload);
   const document = payload.document ?? null;
+  const account =
+    kind === 'charge_reduced'
+      ? await reducedAccount(db, op, document)
+      : entryAccount(kind, payload);
+  const drawer = await entryDrawer(db, op, kind, payload);
   await db
     .insertInto('moneyEntries')
     .values({
