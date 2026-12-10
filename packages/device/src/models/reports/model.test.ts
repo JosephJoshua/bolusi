@@ -1,5 +1,5 @@
 // Laporan as both apps draw it: the periods offered, each figure in words beside the period before.
-import { comparedPeriod } from '@bolusi/schemas';
+import { comparedPeriod, drillable, REPORTS, type ReportId } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { demoRecords, demoReport } from './demo.js';
@@ -98,7 +98,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     'Selisih kas',
   ]);
   const abepura = table!.rows.find((row) => row.label === 'Toko Abepura')!;
-  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 48.350.000', change: 'naik 10%' });
+  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 49.800.000', change: 'naik 6%' });
   // A share moves by points; a shortfall keeps its sign, and growing it "naik".
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
   expect(abepura.cells[3]!.change).toMatch(/^turun \d+,\d\u00a0poin$/);
@@ -341,4 +341,131 @@ test('Pajak names each month and what it counts, as the business is taxed', () =
   expect(cv.tables[0]!.lead).toBe(0);
   expect(cv.tables[0]!.note).toContain('tarif PPh umum');
   expect(cv.tables[0]!.note).toContain('PPN tidak dihitung');
+});
+
+test('the demo reports agree with each other as the server’s do, and each figure opens its records', () => {
+  const STORE = '01920000-0000-7000-8000-00000000d001';
+  for (const [range, storeId, today] of [
+    [{ from: '2026-11-01', to: '2026-11-30' }, null, '2026-12-10'],
+    [{ from: '2026-12-01', to: '2026-12-10' }, null, '2026-12-10'],
+    [{ from: '2026-09-01', to: '2026-09-30' }, STORE, '2026-12-10'],
+    [{ from: '2025-10-01', to: '2025-10-31' }, null, '2026-12-10'],
+  ] as const) {
+    const reports = new Map(
+      REPORTS.filter((report): report is Exclude<ReportId, 'tax'> => report !== 'tax').map(
+        (report) => [report, demoReport(report, range, storeId, today, [])] as const,
+      ),
+    );
+    const figure = (
+      report: Exclude<ReportId, 'tax'>,
+      table: string,
+      column: string,
+      rowKey?: string,
+      pick: 'values' | 'before' = 'values',
+    ): number => {
+      const found = reports.get(report)!.tables.find((one) => one.id === table)!;
+      const at = found.columns.findIndex((one) => one.id === column) - 1;
+      if (rowKey !== undefined) {
+        return found.rows.find((r) => r.key === rowKey || r.term === rowKey)?.[pick][at] ?? 0;
+      }
+      return found.total?.[pick][at] ?? found.rows.reduce((sum, r) => sum + (r[pick][at] ?? 0), 0);
+    };
+    const line = (name: string) => figure('profit', 'profit', 'amount', `line.${name}`);
+    expect(figure('stores', 'stores', 'profit')).toBe(figure('profit', 'profit', 'amount'));
+    expect(figure('stores', 'stores', 'income')).toBe(
+      line('revenue') + line('sales') + line('otherIncome'),
+    );
+    expect(figure('sales', 'items', 'income')).toBe(line('sales'));
+    expect(figure('sales', 'items', 'cost')).toBe(-line('goods'));
+    expect(figure('sales', 'categories', 'income')).toBe(line('sales'));
+    expect(figure('repairs', 'technicians', 'income')).toBe(line('revenue'));
+    expect(figure('repairs', 'technicians', 'cost')).toBe(-line('parts'));
+    expect(figure('repairs', 'technicians', 'returned')).toBe(
+      figure('stores', 'stores', 'returned'),
+    );
+    expect(figure('staff', 'staff', 'cancelled')).toBe(
+      figure('repairs', 'technicians', 'cancelled'),
+    );
+    expect(figure('stock', 'stockLosses', 'stockLoss')).toBe(line('stock'));
+    expect(figure('staff', 'staff', 'cashDifference')).toBe(line('cash'));
+    expect(figure('stores', 'stores', 'cashDifference')).toBe(line('cash'));
+    expect(figure('money', 'methods', 'amount')).toBe(figure('stores', 'stores', 'payments'));
+    expect(figure('cashflow', 'cashflow', 'amount', 'flow.customers')).toBe(
+      figure('stores', 'stores', 'payments'),
+    );
+    const asset = (term: string, pick: 'values' | 'before' = 'values') =>
+      figure('balance', 'assets', 'amount', term, pick);
+    expect(asset('asset.money')).toBe(figure('cashflow', 'cashflow', 'amount'));
+    expect(asset('asset.money', 'before')).toBe(
+      figure('cashflow', 'cashflow', 'amount', 'flow.opening'),
+    );
+    expect(asset('asset.receivable')).toBe(figure('money', 'owed', 'unpaid'));
+    expect(figure('balance', 'debts', 'amount', 'debt.suppliers')).toBe(
+      figure('money', 'suppliers', 'owed'),
+    );
+    expect(asset('asset.stock')).toBe(figure('stock', 'stockStores', 'stockValue'));
+    // What the owner has in the business moved by the profit and what the owner put in or took.
+    const equity = (pick: 'values' | 'before') =>
+      figure('balance', 'equity', 'amount', undefined, pick);
+    expect(equity('values') - equity('before')).toBe(
+      figure('profit', 'profit', 'amount') +
+        figure('cashflow', 'cashflow', 'amount', 'flow.ownerIn') +
+        figure('cashflow', 'cashflow', 'amount', 'flow.ownerOut'),
+    );
+    const trial = reports.get('accountant')!.tables[0]!;
+    expect(trial.total!.values[0]).toBe(trial.total!.values[1]);
+    const opening = trial.rows.find((r) => r.term === 'acct.opening')!;
+    expect((opening.values[0] ?? 0) - (opening.values[1] ?? 0)).toBe(-equity('before'));
+
+    // Each figure that opens its records: they add up to it, or there are as many, unless cut.
+    for (const [report, res] of reports) {
+      for (const table of res.tables) {
+        for (const column of table.columns.slice(1)) {
+          if (!drillable(table.id, column.id)) continue;
+          const at = table.columns.indexOf(column) - 1;
+          for (const one of [...table.rows, ...(table.total === null ? [] : [table.total])]) {
+            const cell = one.values[at];
+            if (cell === null || cell === undefined || cell === 0) continue;
+            const records = demoRecords(
+              report,
+              range,
+              storeId,
+              { table: table.id, column: column.id, row: one.key },
+              today,
+            );
+            if (records.cut === true) continue;
+            const list = records.tables[0]!;
+            const own = list.columns.findIndex((c) => c.id === column.id) - 1;
+            const listed =
+              own >= 0
+                ? list.rows.reduce((sum, r) => sum + (r.values[own] ?? 0), 0)
+                : list.rows.length;
+            expect({ report, table: table.id, column: column.id, row: one.key, listed }).toEqual({
+              report,
+              table: table.id,
+              column: column.id,
+              row: one.key,
+              listed: cell,
+            });
+          }
+        }
+      }
+    }
+  }
+  // Pajak's months are Laba rugi's income of those months.
+  const tax = demoReport('tax', { from: '2026-01-01', to: '2026-12-10' }, null, '2026-12-10', [], {
+    form: 'person',
+    pkp: false,
+  });
+  const october = demoReport(
+    'profit',
+    { from: '2026-10-01', to: '2026-10-31' },
+    null,
+    '2026-12-10',
+    [],
+  );
+  const income = october.tables[0]!.rows.filter((r) =>
+    ['revenue', 'sales', 'otherIncome'].includes(r.key),
+  ).reduce((sum, r) => sum + (r.values[0] ?? 0), 0);
+  expect(tax.tables[0]!.rows.find((r) => r.key === '2026-10')!.values[0]).toBe(income);
 });
