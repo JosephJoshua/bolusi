@@ -225,7 +225,7 @@
     "rusakChange": "{change} Rusak",
     "receiptVoided": "Receipt on {source} voided",
     "sold": "Sold, {sale}",
-    "unsold": "Sale {sale} cancelled"
+    "unsold": "Back from sale {sale}"
   },
   "stepper": {
     "decrease": "Fewer",

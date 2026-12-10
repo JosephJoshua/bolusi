@@ -588,11 +588,12 @@ export const itemSaleReversedApplier: Applier = async (db, op) => {
     itemId: string;
     qty: number;
     sink: { kind: string; id: string; label: string };
+    damaged?: boolean;
   }>(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'sold',
-    place: 'stock',
+    place: payload.damaged === true ? 'rusak' : 'stock',
     qty: payload.qty,
     counted: null,
     use: payload.sink,

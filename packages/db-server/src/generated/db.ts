@@ -1523,6 +1523,27 @@ export interface SalesPrices {
   tenantId: string;
 }
 
+export interface SalesReturnLines {
+  damaged: number;
+  itemId: string;
+  qty: number;
+  returnId: string;
+  saleId: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesReturns {
+  amount: Int8;
+  id: string;
+  reason: string;
+  returnedAt: Int8;
+  returnedBy: string;
+  saleId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesSaleLines {
   itemId: string;
   name: string;
@@ -1808,6 +1829,8 @@ export interface DB {
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;
+  salesReturnLines: SalesReturnLines;
+  salesReturns: SalesReturns;
   salesSaleLines: SalesSaleLines;
   salesSales: SalesSales;
   salesStorePriceHistory: SalesStorePriceHistory;

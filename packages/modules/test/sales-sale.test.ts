@@ -1110,3 +1110,139 @@ describe('Batalkan penjualan', () => {
     expect(await onHand(h, softcase)).toBe(4);
   });
 });
+
+describe('Retur barang', () => {
+  const giveBack = (
+    h: RepairHarness,
+    saleId: string,
+    lines: { itemId: string; qty: number; damaged: boolean }[],
+    userId: string,
+    reason = 'Salah ukuran',
+  ) => h.sales('returnSale', { saleId, reason, lines }, userId) as Promise<{ amount: number }>;
+  const rusakOf = async (h: RepairHarness, itemId: string) =>
+    ((await h.queryInventory('getItem', { itemId }, h.cashierId)).rows[0] as { rusak: number })
+      .rusak;
+  const balanceOf = async (h: RepairHarness, saleId: string) =>
+    (
+      (await h.moneyQuery('openBalances', {}, h.ownerId)).rows as {
+        documentId: string;
+        balance: number;
+      }[]
+    ).find((one) => one.documentId === saleId)?.balance ?? 0;
+
+  test('a Manajer takes back part of a sale: a good piece to stock, a damaged one to Rusak', async () => {
+    const h = await harness(91);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 3 }],
+      payments: [{ account: 'cash', amount: 105_000 }],
+    });
+    expect(await onHand(h, softcase)).toBe(2);
+    // Rp 35.000 is past a Manajer's refund limit (Rp 30.000): the store owner takes it.
+    await expectRefused(
+      giveBack(h, sale.saleId, [{ itemId: softcase, qty: 1, damaged: false }], h.managerId),
+      'PERMISSION_DENIED',
+      'sales.refusal.returnOverLimit',
+    );
+    const first = await giveBack(
+      h,
+      sale.saleId,
+      [{ itemId: softcase, qty: 1, damaged: false }],
+      h.storeOwnerId,
+    );
+    expect(first.amount).toBe(35_000);
+    await giveBack(h, sale.saleId, [{ itemId: softcase, qty: 1, damaged: true }], h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(3);
+    expect(await rusakOf(h, softcase)).toBe(1);
+    // Paid Rp 105.000 for what is now Rp 35.000: Rp 70.000 to give back.
+    expect(await balanceOf(h, sale.saleId)).toBe(-70_000);
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
+      lines: { returned: number }[];
+      returns: { amount: number; lines: { damaged: boolean }[] }[];
+      returnedAmount: number;
+    };
+    expect(row.lines[0]!.returned).toBe(2);
+    expect(row.returns.map((one) => [one.amount, one.lines[0]!.damaged])).toEqual([
+      [35_000, false],
+      [35_000, true],
+    ]);
+    expect(row.returnedAmount).toBe(70_000);
+    // No more than sold comes back.
+    await expectRefused(
+      giveBack(h, sale.saleId, [{ itemId: softcase, qty: 2, damaged: false }], h.storeOwnerId),
+      'VALIDATION_FAILED',
+    );
+    // Cancelling now takes back only what is left.
+    await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(4);
+    expect(await balanceOf(h, sale.saleId)).toBe(-105_000);
+  });
+
+  test('a discounted sale gives back each piece less its share, and all of it adds up to the total', async () => {
+    const h = await harness(92);
+    const { softcase, charger } = await shop(h);
+    // Rp 35.000 + Rp 120.000 less Rp 10.000 off: Rp 145.000.
+    const { saleId } = (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [
+          { itemId: softcase, qty: 1 },
+          { itemId: charger, qty: 1 },
+        ],
+        saleId: null,
+        discount: { amount: 10_000, reason: 'Pelanggan lama' },
+        payments: [{ account: 'cash', amount: 145_000 }],
+      },
+      h.storeOwnerId,
+    )) as { saleId: string };
+    const first = await giveBack(
+      h,
+      saleId,
+      [{ itemId: softcase, qty: 1, damaged: false }],
+      h.storeOwnerId,
+    );
+    const second = await giveBack(
+      h,
+      saleId,
+      [{ itemId: charger, qty: 1, damaged: false }],
+      h.storeOwnerId,
+    );
+    expect(first.amount).toBe(Math.round((35_000 * 145_000) / 155_000));
+    expect(first.amount + second.amount).toBe(145_000);
+    expect(await balanceOf(h, saleId)).toBe(-145_000);
+  });
+
+  test('the counter asks, and after 7 days only an owner takes goods back', async () => {
+    const h = await harness(93);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 2 }],
+      payments: [{ account: 'cash', amount: 70_000 }],
+    });
+    const one = [{ itemId: softcase, qty: 1, damaged: false }];
+    await expectRefused(giveBack(h, sale.saleId, one, h.cashierId), 'PERMISSION_DENIED');
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.return',
+        input: { saleId: sale.saleId, reason: 'Salah warna', lines: one },
+        reason: 'Salah warna',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(4);
+    expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
+
+    h.advance(8 * 24 * 60 * 60 * 1000);
+    // Past the days, a Manajer is refused whatever their limit; an owner may still take it.
+    await expectRefused(
+      giveBack(h, sale.saleId, one, h.managerId),
+      'PERMISSION_DENIED',
+      'sales.refusal.pastReturnDays',
+    );
+    await giveBack(h, sale.saleId, one, h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(5);
+  });
+});

@@ -240,8 +240,18 @@ export const itemSoldPayload = z
   })
   .strict();
 
-/** Pieces of a cancelled sale back into stock, filed under the sale. */
-export const itemSaleReversedPayload = itemSoldPayload;
+/**
+ * Pieces of a cancelled or returned sale back, filed under the sale: into stock, or into Rusak when
+ * they came back damaged (a cancel's never are).
+ */
+export const itemSaleReversedPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    sink: z.object({ kind: z.literal(SALE_SINK_KIND), id: zUuidV7, label: zSinkLabel }).strict(),
+    damaged: z.boolean().optional(),
+  })
+  .strict();
 
 /** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
 export const receiptReversedPayload = z
@@ -401,7 +411,7 @@ export function inventoryOperations(
       reversal: 'Not reversible: the sale was cancelled. Selling the pieces again is a new sale.',
       apply: itemSaleReversedApplier,
       rule: itemSaleReversedRule(sinks),
-      // With "Batalkan penjualan", which gives the sale's money back.
+      // With "Batalkan penjualan" or "Retur barang", which give the sale's money back.
       permission: MONEY_PERMISSION.refund,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,

@@ -51,7 +51,7 @@ export function movementTitle(movement: MovementRow): string {
     case 'reversed':
       return ti('inventory.movement.receiptVoided', { source: movement.useLabel ?? '' });
     case 'sold':
-      // A cancelled sale's pieces coming back are a sale's movement with the sign turned.
+      // Pieces back from a cancelled or returned sale are a sale's movement with the sign turned.
       return movement.qty > 0
         ? ti('inventory.movement.unsold', { sale: movement.useLabel ?? '' })
         : ti('inventory.movement.sold', { sale: movement.useLabel ?? '' });
