@@ -9,6 +9,8 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
+import { splitSalePayments } from '@bolusi/modules/sales';
+
 import {
   act,
   approve,
@@ -183,6 +185,24 @@ test("a counter's sales day and the owner's month end tell one story", async () 
     document: { kind: 'sales.sale', id: saleA, label: String(soldA['saleNumber']) },
     payments: [{ account: 'cash', amount: BON, tendered: BON }],
   });
+
+  // Sale A's page and its reprinted receipt keep the cash paid at the till; the bon paid back
+  // today is listed after it, not as more paid at the sale.
+  const saleARow = (await read(counter, 'sales', 'sale', { saleId: saleA }))[0]!;
+  const saleAMoney = (
+    await read(counter, 'money', 'documentMoney', { kind: 'sales.sale', id: saleA })
+  )[0]!;
+  const split = splitSalePayments(
+    saleAMoney['entries'] as {
+      kind: string;
+      createdAt: number;
+      voidedAt: number | null;
+      amount: number;
+    }[],
+    saleARow['settledAt'] as number | null,
+  );
+  expect(split.atSale.map((entry) => entry.amount)).toEqual([SALE_A_CASH]);
+  expect(split.later.map((entry) => entry.amount)).toEqual([BON]);
 
   // ── 5. A phone comes in with a DP; the owner cancels it; the customer takes it and the DP back ──
   const photos = [];

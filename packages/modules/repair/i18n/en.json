@@ -114,6 +114,7 @@
     "pickTicket": "Pick a repair to see its details.",
     "waited": "Not collected for {days} days",
     "pickupWaiting": "{count} ready for pickup",
+    "unassignedWaiting": "View {count} without a technician",
     "empty": {
       "active": "No active repairs yet.",
       "mine": "Your queue is empty.",

@@ -36,6 +36,32 @@ export interface ReceiptSale {
   readonly payments: readonly ReceiptPayment[];
 }
 
+/** A payment record on a sale, as Kas keeps it. */
+export interface SalePaymentRecord {
+  readonly kind: string;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+}
+
+/**
+ * A sale's payments that still count, split into those made at the sale and those that paid its
+ * bon off later. The sale's own were recorded up to its settle; a later one comes after it. A sale
+ * never settled has only its own.
+ */
+export function splitSalePayments<T extends SalePaymentRecord>(
+  entries: readonly T[],
+  settledAt: number | null,
+): { readonly atSale: T[]; readonly later: T[] } {
+  const counted = entries.filter(
+    (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
+  );
+  const atSale = (entry: T): boolean => settledAt === null || entry.createdAt <= settledAt;
+  return {
+    atSale: counted.filter(atSale),
+    later: counted.filter((entry) => !atSale(entry)).sort((a, b) => a.createdAt - b.createdAt),
+  };
+}
+
 /** Cash handed back over all the cash lines. */
 export function receiptChange(sale: Pick<ReceiptSale, 'payments'>): number {
   return sale.payments.reduce(

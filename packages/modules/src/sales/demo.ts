@@ -232,6 +232,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         sellerName: 'Siti',
         soldAt: bon.soldAt,
         settled: true,
+        settledAt: bon.soldAt,
         cancelled: null,
         lines: [
           {
@@ -674,6 +675,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           sellerName: deps.sellerName?.() ?? null,
           soldAt: (deps.now ?? Date.now)(),
           settled: true,
+          settledAt: (deps.now ?? Date.now)(),
           cancelled: null,
           lines: lines.map((line) => ({
             itemId: line.itemId,

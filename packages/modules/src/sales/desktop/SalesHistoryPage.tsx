@@ -1,7 +1,7 @@
 // Riwayat penjualan on the counter PC: the store's sales one day at a time in the shared table
 // (search, sort, columns, paging, "Unduh Excel"). A sale picked in the table opens beside it with
 // what was sold and how it was paid, and its receipt to print again or send.
-import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -497,6 +497,35 @@ function SalePane({
                 >
                   <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
                   <span className="tabular text-body text-text">{formatMoney(sale.bon)}</span>
+                </li>
+              ) : null}
+              {receipt.bonPaid.map((payment, index) => (
+                <li
+                  key={index}
+                  className="flex items-baseline justify-between gap-3 py-0.5 pl-3"
+                  data-testid={`${pane}.bonPaid.${String(index)}`}
+                >
+                  {/* Part of the bon above, never a third payment beside the till's. */}
+                  <span className="text-small text-text-muted">
+                    {tsales('sales.history.detail.bonPaid', {
+                      date: formatDate(payment.at),
+                      method: payment.method,
+                    })}
+                  </span>
+                  <span className="tabular text-body text-text">{formatMoney(payment.amount)}</span>
+                </li>
+              ))}
+              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+                <li
+                  className="flex items-baseline justify-between py-0.5 pl-3"
+                  data-testid={`${pane}.bonLeft`}
+                >
+                  <span className="text-small text-text">
+                    {tsales('sales.history.detail.bonLeft')}
+                  </span>
+                  <span className="tabular text-small font-semibold text-text">
+                    {formatMoney(receipt.bonLeft)}
+                  </span>
                 </li>
               ) : null}
             </ul>
