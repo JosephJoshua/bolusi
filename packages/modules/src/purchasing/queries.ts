@@ -564,6 +564,94 @@ export const orderCostsQuery = {
   handler: orderCostsHandler,
 } as const;
 
+// ── repricedDeliveries ────────────────────────────────────────────────────────────────────────
+
+export const repricedDeliveriesInput = z
+  .object({ movementIds: z.array(z.string().min(1)).max(500) })
+  .strict();
+
+export interface RepricedDeliveryRow {
+  readonly movementId: string;
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly supplierName: string;
+  readonly itemName: string;
+  readonly qty: number;
+  /** A piece at the bill's price, as it stands now. */
+  readonly unitCost: number;
+  /** The price typed at receiving that the bill replaced. */
+  readonly typedCost: number;
+  readonly typedBy: string | null;
+  readonly receivedAt: number;
+}
+
+/**
+ * Deliveries of this store the server repriced to their bill over the price typed at receiving, for
+ * the owner's Perlu dicek: the part, both prices, who typed the price, and the order.
+ */
+export async function repricedDeliveriesHandler(
+  input: z.output<typeof repricedDeliveriesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<RepricedDeliveryRow>> {
+  if (input.movementIds.length === 0) return { rows: [], nextCursor: null };
+  const rows = await (qctx.db as unknown as Kysely<InventoryDatabase & PurchasingDatabase>)
+    .selectFrom('inventoryCosts as c')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join.onRef('m.id', '=', 'c.movementId').onRef('m.tenantId', '=', 'c.tenantId'),
+    )
+    .innerJoin('purchasingReceipts as r', (join) =>
+      join.onRef('r.id', '=', 'm.useId').on('m.useKind', '=', 'purchase_receipt'),
+    )
+    .innerJoin('purchasingOrders as o', 'o.id', 'r.orderId')
+    .innerJoin('purchasingSuppliers as s', 's.id', 'o.supplierId')
+    .innerJoin('purchasingOrderLines as l', (join) =>
+      join.onRef('l.orderId', '=', 'r.orderId').onRef('l.itemId', '=', 'm.itemId'),
+    )
+    .select([
+      'c.movementId',
+      'o.id as orderId',
+      'o.orderNumber',
+      's.name as supplierName',
+      'l.itemName',
+      'm.qty',
+      'c.unitCost',
+      'c.replacedCost',
+      'c.replacedBy',
+      'r.at',
+    ])
+    .where('c.tenantId', '=', qctx.tenantId)
+    .where('m.storeId', '=', qctx.storeId)
+    .where('c.movementId', 'in', input.movementIds)
+    .where('c.replacedCost', 'is not', null)
+    .execute();
+  const people = await userNames(
+    qctx.db,
+    rows.map((row) => row.replacedBy),
+  );
+  return {
+    rows: rows.map((row) => ({
+      movementId: row.movementId,
+      orderId: row.orderId,
+      orderNumber: row.orderNumber,
+      supplierName: row.supplierName,
+      itemName: row.itemName,
+      qty: Number(row.qty),
+      unitCost: Number(row.unitCost),
+      typedCost: Number(row.replacedCost),
+      typedBy: row.replacedBy === null ? null : (people.get(row.replacedBy) ?? null),
+      receivedAt: Number(row.at),
+    })),
+    nextCursor: null,
+  };
+}
+
+export const repricedDeliveriesQuery = {
+  name: 'repricedDeliveries',
+  permission: INVENTORY_PERMISSION.readCost,
+  input: repricedDeliveriesInput,
+  handler: repricedDeliveriesHandler,
+} as const;
+
 // ── orderItems (the commands' read of the parts list) ─────────────────────────────────────────
 
 export const orderItemsInput = z.object({ itemIds: z.array(z.string().min(1)).max(500) }).strict();

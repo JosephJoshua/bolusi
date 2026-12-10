@@ -33,6 +33,7 @@ import { SALES_PERMISSION } from '../sales/constants.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
+import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import {
   CASH_ACCOUNT,
@@ -243,6 +244,7 @@ export const FLAGGED_KINDS = [
   'cancelFee',
   'accessory',
   'order',
+  'billPrice',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
@@ -693,9 +695,47 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
   };
 }
 
+/**
+ * A delivery the server repriced to its bill: the part with how much a piece moved, the price typed
+ * at receiving against the bill's, then the order and who received it. The order opens to fix the
+ * bill if the bill was the wrong one.
+ */
+function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
+  const moved = delivery.unitCost - delivery.typedCost;
+  return {
+    conflictId: delivery.conflictId,
+    entityId: delivery.movementId,
+    label: delivery.itemName,
+    photo: null,
+    orderId: delivery.orderId,
+    at: delivery.receivedAt,
+    line: {
+      what: delivery.itemName,
+      value: tn('repair.attention.billRepriced.value', {
+        amount: `${moved > 0 ? '+' : '\u2212'}${formatMoney(Math.abs(moved))}`,
+      }),
+      on: `${delivery.orderNumber} · ${delivery.supplierName}`,
+      // Both prices are what the owner weighs, so they read in text colour.
+      note: tn('repair.attention.billRepriced.typed', {
+        typed: formatMoney(delivery.typedCost),
+        billed: formatMoney(delivery.unitCost),
+      }),
+      meta: metaLine(delivery.typedBy, delivery.receivedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.arrived'), value: String(delivery.qty) },
+      { label: tn('repair.attention.fact.receivedAt'), value: wholeDateTime(delivery.receivedAt) },
+      ...(delivery.typedBy === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: delivery.typedBy }]),
+    ],
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
-  const [cash, nota, stock, rusak, price, noRepairType, cancelFee, accessory, order] =
+  const [cash, nota, stock, rusak, price, noRepairType, cancelFee, accessory, order, billPrice] =
     await Promise.all([
       readCountChanges(rt.money, rt.conflicts),
       readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
@@ -707,6 +747,9 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       readAccessoryRemovals(rt, rt.conflicts),
       opensPurchasing(rt.inventory, rt.purchasing)
         ? readOverDeliveries(rt.purchasing, rt.conflicts)
+        : null,
+      opensPurchasing(rt.inventory, rt.purchasing)
+        ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
         : null,
     ]);
   // Oldest first by the time each row shows, as requests are.
@@ -730,6 +773,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
     },
     { kind: 'order', rows: byTime((order ?? []).map((delivery) => orderRow(delivery, now))) },
+    {
+      kind: 'billPrice',
+      rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
+    },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -1087,6 +1134,7 @@ export const ATTENTION_SECTIONS = [
   'margins',
   'accessory',
   'order',
+  'billPrice',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -1106,6 +1154,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
+  billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
 };
 
 /** One row of a section, with what it opens. */

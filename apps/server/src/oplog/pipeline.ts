@@ -715,9 +715,17 @@ async function judgeBatch(
     }
     if (deps.systemWrites !== undefined && accepted.length > 0) {
       // Folded like detection's ops (`appendSystemOp` already inserted each one), as each is written.
+      const written: SignedOperation[] = [];
       await deps.systemWrites(db, identity.tenantId, accepted, async (op) => {
         await projectionEngine.applyPulledOp(op);
+        written.push(op);
       });
+      // The server's own writes are checked like a device's (a delivery repriced to its bill).
+      if (deps.detectConflicts !== undefined && written.length > 0) {
+        const detection = await deps.detectConflicts(db, identity.tenantId, written);
+        for (const op of detection.ops) await projectionEngine.applyPulledOp(op);
+        surfaced.push(...detection.surfaced);
+      }
     }
     // The tenant's serverSeq has no gaps and this transaction holds its counter lock, so every op
     // below the counter is in the log: the watermarks move there without walking the log.

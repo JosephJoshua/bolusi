@@ -123,6 +123,8 @@ const DAY = 86_400_000;
 
 /** The demo delivery that brought a part in over its order, which the demo flags in Perlu dicek. */
 export const DEMO_OVER_RECEIPT_ID = 'rcpt-over';
+/** The demo delivery whose typed price its bill replaced: the done order's first part. */
+export const DEMO_REPRICED_MOVEMENT_ID = 'mv-repriced';
 
 export function demoPurchasingRuntime(options: DemoPurchasingOptions): PurchasingRuntime {
   const { now, actor, inventory } = options;
@@ -187,6 +189,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   // The business's Gudang in Jakarta: two Kiriman came in at harga kirim, one bank payment so far.
   const gudang = { id: DEMO_GUDANG_ID, name: 'Gudang Jakarta' };
   const gudangArrivals: GudangArrivalRow[] = [
+    // Two LCDs that came in wrong, sent back to the Gudang: they lower what the store owes.
+    {
+      arrivalId: 'gt-back-1',
+      transferId: 'gt-back-1',
+      transferNumber: 'TR-K7Q-0003',
+      at: now - 2 * DAY,
+      amount: -640_000,
+      unpriced: 0,
+      sentBack: true,
+    },
     {
       arrivalId: 'ga-2',
       transferId: 'gt-2',
@@ -223,15 +235,21 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
   ];
   const gudangAccount = (): GudangAccountDetailRow => {
-    const received = gudangArrivals.reduce((sum, row) => sum + row.amount, 0);
+    const received = gudangArrivals
+      .filter((row) => row.sentBack !== true)
+      .reduce((sum, row) => sum + row.amount, 0);
+    const returned = gudangArrivals
+      .filter((row) => row.sentBack === true)
+      .reduce((sum, row) => sum - row.amount, 0);
     const paid = gudangPayments
       .filter((row) => row.voidedAt === null)
       .reduce((sum, row) => sum + row.amount, 0);
     return {
       gudangId: gudang.id,
       received,
+      returned,
       paid,
-      owed: received - paid,
+      owed: received - returned - paid,
       unpriced: 0,
       arrivals: gudangArrivals,
       payments: [...gudangPayments].sort((a, b) => b.createdAt - a.createdAt),
@@ -501,6 +519,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return id;
   };
 
+  /** The receipt the demo's repriced delivery came on, once seeded. */
+  let repricedReceipt: string | null = null;
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     ...returns.queries,
     // As restock.ts reads it: the supplier last ordered from, and what is still coming.
@@ -637,6 +657,36 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           })),
         );
       return Promise.resolve({ rows, nextCursor: null });
+    },
+    // The done order's first part, typed at receiving Rp 7.500 under what its bill says.
+    repricedDeliveries: (input) => {
+      const receipt = receipts.find((r) => r.id === repricedReceipt);
+      const order = orders.find((o) => o.id === receipt?.orderId);
+      const line = receipt?.lines[0];
+      const wanted = (input['movementIds'] as readonly string[]).includes(
+        DEMO_REPRICED_MOVEMENT_ID,
+      );
+      if (!wanted || receipt === undefined || order === undefined || line === undefined) {
+        return Promise.resolve({ rows: [], nextCursor: null });
+      }
+      const unitCost = inventory.demoCostOf(line.movementId) ?? 0;
+      return Promise.resolve({
+        rows: [
+          {
+            movementId: DEMO_REPRICED_MOVEMENT_ID,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            supplierName: suppliers.find((one) => one.id === order.supplierId)?.name ?? '',
+            itemName: line.name,
+            qty: line.qty,
+            unitCost,
+            typedCost: unitCost - 7_500,
+            typedBy: receipt.userName,
+            receivedAt: receipt.at,
+          },
+        ],
+        nextCursor: null,
+      });
     },
     receiptOrders: (input) => {
       const ids = new Set(input['receiptIds'] as readonly string[]);
@@ -912,7 +962,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'ordered',
       8,
     );
-    receive(
+    repricedReceipt = receive(
       done,
       done.lines.map((line, i) => ({ ...line, unitCost: i === 0 ? 185_000 : 45_000 })),
       now - 5 * DAY,

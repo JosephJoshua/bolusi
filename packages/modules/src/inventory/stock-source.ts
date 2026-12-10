@@ -46,6 +46,11 @@ export interface StockSourceTarget {
    */
   systemCost?(input: SystemCostInput): Promise<SystemCost | null>;
   /**
+   * The source's own price replaces one a person typed (a delivery's bill over the price typed at
+   * receiving): the server reprices a priced movement too. Absent: a priced movement keeps its price.
+   */
+  readonly systemCostWins?: true;
+  /**
    * Who voided this receipt (an owner taking a delivery recorded by mistake back out), or null while
    * it stands. Absent: this source is never voided.
    */

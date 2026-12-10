@@ -285,7 +285,9 @@ export function OpnameDetail({
               primaryText={ti('inventory.opname.detail.sheet')}
               secondaryText={
                 counting && counts
-                  ? ti('inventory.opname.detail.sheetHint')
+                  ? row.recountCount > 0
+                    ? ti('inventory.opname.detail.sheetRecount', { count: row.recountCount })
+                    : ti('inventory.opname.detail.sheetHint')
                   : ti('inventory.opname.detail.sheetDone')
               }
               onPress={() => onCount(row)}

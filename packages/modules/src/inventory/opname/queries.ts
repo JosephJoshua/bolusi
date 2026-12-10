@@ -27,7 +27,8 @@ import {
   opnameLines,
   opnameRecounts,
   openOpnameIn,
-  pendingRecounts,
+  partsAwaitingRecount,
+  sheetCountMovements,
   scopeItems,
   toHead,
   type OpnameCount,
@@ -93,7 +94,15 @@ async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
     // As the sheet lists them: archived parts only once counted.
     partCount: items.filter((item) => !item.archived || byPart.has(item.id)).length,
     countedCount: latestCounts(counts, 'stock').size,
-    recountCount: pendingRecounts(recounts, byPart).length,
+    recountCount: partsAwaitingRecount(
+      recounts,
+      counts,
+      await sheetCountMovements(
+        qctx.db,
+        { tenantId: qctx.tenantId, storeId: head.storeId },
+        counts,
+      ),
+    ).length,
     counters: counterIds.map((userId) => ({ userId, name: names.get(userId) ?? null })),
     unapplied:
       head.adjusted === null
@@ -239,9 +248,16 @@ export async function opnameSheetHandler(
   const head = await headHere(qctx, input.opnameId);
   if (head === undefined) return { rows: [], nextCursor: null };
   const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
-  const counts = sheetCounts(await opnameCounts(qctx.db, qctx.tenantId, head.id));
+  const all = await opnameCounts(qctx.db, qctx.tenantId, head.id);
+  const counts = sheetCounts(all);
   const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
-  const pending = new Set(pendingRecounts(recounts, counts.byPart));
+  const pending = new Set(
+    partsAwaitingRecount(
+      recounts,
+      all,
+      await sheetCountMovements(qctx.db, { tenantId: qctx.tenantId, storeId: head.storeId }, all),
+    ),
+  );
   const names = await userNames(
     qctx.db,
     [...counts.byPart.values()].map((count) => count.userId),

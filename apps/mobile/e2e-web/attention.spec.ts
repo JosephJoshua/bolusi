@@ -336,6 +336,28 @@ test('an owner opens a delivery that came in over its order, sends the extra bac
   await shoot(page, 'phone-order-over-return');
 });
 
+test('a delivery repriced to its bill shows both prices and opens its order', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.billRepriceds');
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 4000);
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Harga disesuaikan tagihan');
+  const row = page.getByTestId('attention.billRepriced.mv-repriced');
+  await expect(row).toContainText('+Rp\u00A07.500/pcs');
+  await expect(row).toContainText('Harga terima Rp\u00A0177.500, tagihan Rp\u00A0185.000');
+  await shoot(page, 'phone-bill-repriced');
+  await row.click();
+  await expect(page.getByTestId('attention.billRepriceds.open')).toBeVisible();
+  await page.waitForTimeout(400);
+  // The pieces that came in at the bill's price.
+  await expect(page.getByTestId('attention.billRepriceds.open.fact.0')).toHaveText('2');
+  await shoot(page, 'phone-bill-repriced-open');
+  await page.getByTestId('attention.billRepriceds.open.openOrder').click();
+  await expect(page.getByTestId('attention')).toHaveCount(0);
+});
+
 test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount', async ({
   page,
 }) => {

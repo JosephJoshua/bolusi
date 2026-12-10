@@ -256,6 +256,29 @@ export function unpricedArrivalsFrom(
 }
 
 /**
+ * Kiriman sends of one part from `storeId` whose cost is not frozen yet: the store had no average
+ * for it when they left, and a price it gets later freezes them.
+ */
+export function unfrozenSendsFrom(
+  /** The judging side's projection. */
+  db: Kysely<never>,
+  sender: { readonly tenantId: string; readonly storeId: string; readonly itemId: string },
+): Promise<{ readonly storeId: string; readonly movementId: string }[]> {
+  return (db as unknown as Db)
+    .selectFrom('inventoryMovements as m')
+    .leftJoin('inventoryCosts as c', 'c.movementId', 'm.id')
+    .select(['m.storeId', 'm.id as movementId'])
+    .where('m.tenantId', '=', sender.tenantId)
+    .where('m.storeId', '=', sender.storeId)
+    .where('m.itemId', '=', sender.itemId)
+    .where('m.kind', '=', 'sent')
+    .where('m.useKind', '=', 'transfer')
+    .where('c.movementId', 'is', null)
+    .orderBy('m.id')
+    .execute();
+}
+
+/**
  * Arrivals of one part on one Kiriman still waiting for a price: a Gudang owner's harga kirim for
  * the line (shipping-price.ts) prices them.
  */

@@ -1134,7 +1134,7 @@
       "title": "Catatan karyawan nonaktif",
       "count": "{count} catatan",
       "unnamedDevice": "Perangkat tanpa nama",
-      "part": "{name}\u00a0×\u00a0{qty}",
+      "part": "{name} × {qty}",
       "otherChanges": "Lainnya",
       "left": "Nonaktif {time}",
       "kind": {
@@ -1244,6 +1244,11 @@
       "value": "Lebih {count}",
       "arrived": "Datang {received} dari {ordered}",
       "open": "Buka belanja"
+    },
+    "billRepriced": {
+      "title": "Harga disesuaikan tagihan",
+      "typed": "Harga terima {typed}, tagihan {billed}",
+      "value": "{amount}/pcs"
     },
     "transfersLate": "Kiriman terlambat"
   },

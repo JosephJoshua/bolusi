@@ -1,6 +1,6 @@
 // Jasa (product-scope.md, "POS: selling goods"): a category of services such as "Pasang tempered
 // glass" or "Ongkir", sold at the counter with no stock. Fixed when the category is made, so an
-// item never moves between kept stock and a service. Mirrors client migration 84.
+// item never moves between kept stock and a service. Mirrors client migration 85.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

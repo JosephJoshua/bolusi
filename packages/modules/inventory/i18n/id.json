@@ -83,6 +83,7 @@
     "countedAtWrong": "Waktu hitung tidak sesuai dengan lembar hitungnya.",
     "recountByOther": "Hitung ulang harus dilakukan orang lain.",
     "recountPending": "Masih ada barang yang menunggu hitung ulang.",
+    "sheetChanged": "Stok beberapa barang berubah setelah lembar dicetak. Hitung ulang barang itu di Lembar hitung.",
     "recountMismatch": "Data hitungan berubah. Muat ulang lalu coba lagi.",
     "countedInOpname": "Anda ikut menghitung, jadi pemilik yang menyetujui.",
     "overStockLossLimit": "Selisih melebihi batas Anda. Minta persetujuan pemilik.",
@@ -645,6 +646,7 @@
       "work": "Penghitungan",
       "sheet": "Lembar hitung",
       "sheetHint": "Pindai atau cari barang, lalu isi jumlahnya.",
+      "sheetRecount": "{count} barang perlu dihitung ulang",
       "sheetDone": "Lihat jumlah yang dihitung.",
       "review": "Periksa selisih",
       "reviewHint": "Bandingkan hasil hitung dengan stok sistem."

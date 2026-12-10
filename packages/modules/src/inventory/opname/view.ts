@@ -245,9 +245,14 @@ export function reviewLineKey(line: Pick<OpnameReviewLine, 'itemId' | 'place'>):
   return line.place === 'stock' ? line.itemId : `${line.itemId}:${line.place}`;
 }
 
-/** Lines the approver may send back: counted ones not already waiting for a recount. */
+/**
+ * Lines the approver may send back: counted ones not already waiting for a recount, and a paper
+ * sheet's line that changed while it was counted (a count typed in after counting ended).
+ */
 export function recountable(lines: readonly OpnameReviewLine[]): readonly OpnameReviewLine[] {
-  return lines.filter((line) => line.counted !== null && !line.recountPending);
+  return lines.filter(
+    (line) => line.counted !== null && (!line.recountPending || line.movedWhileCounted !== 0),
+  );
 }
 
 /**
