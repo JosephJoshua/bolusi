@@ -1,0 +1,186 @@
+// "Batalkan penjualan" on a sale in Riwayat, the same on the phone and the PC. An owner, or a
+// Manajer within their refund limit, takes the sale back at once; the counter (or a Manajer past
+// the limit) asks with "Minta persetujuan" and the approval cancels it. The server judges both the
+// same way and refuses once the drawer is counted (rules.ts, `saleCancelledRule`). Once cancelled,
+// what was paid waits to be given back: cash from the drawer here, the rest by an owner from Kas.
+import type { ApprovalRow } from '../approvals/queries.js';
+import { useState } from 'react';
+
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import type { DocumentMoney, DrawerRow } from '../money/queries.js';
+import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
+import { asksApproval } from '../repair/flows.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import {
+  MAX_DISCOUNT_REASON,
+  SALES_APPROVAL_KIND,
+  SALES_DOCUMENT_KIND,
+  SALES_PERMISSION,
+} from './constants.js';
+import { tsales } from './i18n.js';
+import type { SaleRow } from './queries.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/**
+ * Where taking a sale back stands for this person: not theirs to do or ask; theirs to do; to ask;
+ * asked and waiting; turned down; or done.
+ */
+export type SaleCancelStatus = 'unavailable' | 'own' | 'ask' | 'waiting' | 'rejected' | 'cancelled';
+
+/** What a cancelled sale still owes the customer back, by where it was paid. */
+export interface SaleGiveBack {
+  /** Cash, drawer by drawer, that this person may hand back now. */
+  readonly cash: readonly { readonly account: string; readonly amount: number }[];
+  readonly cashTotal: number;
+  /** Paid by QRIS, EDC or transfer: an owner gives it back from Kas. */
+  readonly other: number;
+}
+
+export interface SaleCancel {
+  readonly status: SaleCancelStatus;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly runner: ActionRunner;
+  /** Cancels the sale (own) or asks for it (ask, rejected). */
+  readonly run: () => void;
+  /** The approver's note on a request turned down. */
+  readonly note: string | null;
+  /** When, by whom and why the sale was cancelled; null while it stands. */
+  readonly cancelled: SaleRow['cancelled'];
+  /** Null until cancelled, and once nothing is left to give back. */
+  readonly giveBack: SaleGiveBack | null;
+  /** Hands the cash back from its drawers. */
+  readonly giveCashBack: () => void;
+}
+
+export function saleCancelStatus(
+  sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled'>,
+  own: { readonly holds: boolean; readonly limit: number | null; readonly sells: boolean },
+  request: Pick<ApprovalRow, 'status'> | null,
+): SaleCancelStatus {
+  if (sale.cancelled !== null) return 'cancelled';
+  if (!sale.settled) return 'unavailable';
+  if (own.holds && !asksApproval(own.holds, own.limit, sale.total)) return 'own';
+  if (!own.holds && !own.sells) return 'unavailable';
+  if (request?.status === 'waiting') return 'waiting';
+  if (request?.status === 'rejected') return 'rejected';
+  return 'ask';
+}
+
+/** Per account, what came in on the document less what went back. */
+export function giveBackOf(
+  money: Pick<DocumentMoney, 'balance' | 'entries'>,
+  drawers: ReadonlySet<string>,
+  usable: ReadonlySet<string>,
+): SaleGiveBack | null {
+  if (money.balance >= 0) return null;
+  const net = new Map<string, number>();
+  for (const entry of money.entries) {
+    if (entry.account === null || entry.voidedAt !== null) continue;
+    if (entry.account === SYSTEM_ACCOUNT.salesRevenue) continue;
+    const sign = entry.kind === 'payment_received' ? 1 : entry.kind === 'refund_paid' ? -1 : 0;
+    if (sign === 0) continue;
+    net.set(entry.account, (net.get(entry.account) ?? 0) + sign * entry.amount);
+  }
+  let left = -money.balance;
+  const cash: { account: string; amount: number }[] = [];
+  let other = 0;
+  for (const [account, amount] of net) {
+    const take = Math.min(left, Math.max(0, amount));
+    if (take === 0) continue;
+    left -= take;
+    if (drawers.has(account) && usable.has(account)) cash.push({ account, amount: take });
+    else other += take;
+  }
+  const cashTotal = cash.reduce((sum, line) => sum + line.amount, 0);
+  return cashTotal + other === 0 ? null : { cash, cashTotal, other };
+}
+
+export function useSaleCancel(saleId: string): SaleCancel {
+  const sales = useSalesRuntime();
+  const money = useMoneyRuntime();
+  const runner = useActionRunner();
+  const [reason, setReasonState] = useReason();
+  const holds = money.hasPermission(MONEY_PERMISSION.refund);
+  const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
+  const sells = sales.hasPermission(SALES_PERMISSION.sell);
+  const read = useSalesQuery(
+    async (rt) => (await rt.query('sale', { saleId })).rows[0] ?? null,
+    `saleToCancel:${saleId}`,
+  );
+  const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
+  const requests = useMoneyQuery(
+    async (rt): Promise<readonly ApprovalRow[]> =>
+      saleId === '' ? [] : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
+    `saleCancelAsks:${saleId}`,
+  );
+  const request =
+    (requests.status === 'ready' ? requests.data : []).find(
+      (row) => row.mine && row.kind === SALES_APPROVAL_KIND.cancel,
+    ) ?? null;
+  const cancelled = sale?.cancelled ?? null;
+  const owed = useMoneyQuery(
+    async (rt) => {
+      if (saleId === '' || cancelled === null) return null;
+      const [document, drawers] = await Promise.all([
+        rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: saleId }),
+        rt.query('drawers', { includeInactive: true }),
+      ]);
+      const rows = drawers.rows as readonly DrawerRow[];
+      return giveBackOf(
+        document.rows[0] as DocumentMoney,
+        new Set(rows.map((row) => row.ref)),
+        new Set(rows.filter((row) => row.usable).map((row) => row.ref)),
+      );
+    },
+    `saleGiveBack:${saleId}:${cancelled === null ? 'standing' : 'cancelled'}`,
+  );
+  const status =
+    sale === null ? 'unavailable' : saleCancelStatus(sale, { holds, limit, sells }, request);
+  const giveBack = owed.status === 'ready' ? owed.data : null;
+  return {
+    status,
+    reason,
+    setReason: setReasonState,
+    runner,
+    note: status === 'rejected' ? (request?.note ?? null) : null,
+    cancelled,
+    giveBack,
+    run: () => {
+      if (sale === null || reason.trim() === '') return;
+      const input = { saleId: sale.id, reason: reason.trim() };
+      if (status === 'own') {
+        void runner.run(() => sales.run('cancelSale', input));
+      } else if (status === 'ask' || status === 'rejected') {
+        void runner.run(() =>
+          money.approvals.run('requestApproval', {
+            kind: SALES_APPROVAL_KIND.cancel,
+            input,
+            reason: input.reason,
+          }),
+        );
+      }
+    },
+    giveCashBack: () => {
+      if (sale === null || giveBack === null) return;
+      const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
+      void runner.run(async () => {
+        for (const line of giveBack.cash) {
+          await money.run('refund', {
+            document,
+            account: line.account,
+            amount: line.amount,
+            reason: tsales('sales.cancel.refundReason'),
+            reference: null,
+          });
+        }
+      });
+    },
+  };
+}
+
+function useReason(): [string, (reason: string) => void] {
+  const [reason, setReason] = useState('');
+  return [reason, (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON))];
+}
+

@@ -2376,6 +2376,8 @@ export function demoRepairRuntime(
   let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
   // Pay, beside the ledger: built below, asked for by a kasbon approved here.
   let pay: ReturnType<typeof demoPayRuntime> | null = null;
+  // Sales, beside the ledger: built below, asked for by a sale's cancel approved here.
+  let salesDemo: ReturnType<typeof demoSalesPort> | null = null;
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
@@ -2482,6 +2484,15 @@ export function demoRepairRuntime(
         targetType: SALES_SALE_ENTITY,
         apply: () => undefined,
         permit: true,
+      },
+      // "Batalkan penjualan" asked by the counter: approving cancels the sale.
+      [SALES_APPROVAL_KIND.cancel]: {
+        permission: MONEY_PERMISSION.refund,
+        commandPermission: MONEY_PERMISSION.refund,
+        amount: () => 0,
+        targetId: (input) => String(input['saleId']),
+        targetType: SALES_SALE_ENTITY,
+        apply: (input) => salesDemo?.run('cancelSale', input as never),
       },
       // A kasbon above the Manajer's limit, asked of an owner.
       [PAY_APPROVAL_KIND.advance]: {
@@ -2807,7 +2818,7 @@ export function demoRepairRuntime(
       },
     },
     sales: {
-      ...demoSalesPort({
+      ...(salesDemo = demoSalesPort({
         tenantId: '01920000-0000-7000-8000-0000000000de',
         hasPermission: (id) => permitted.has(id),
         productOf: inventory.demoProductOf,
@@ -2830,6 +2841,13 @@ export function demoRepairRuntime(
         itemName: inventory.demoItemName,
         sellerName: () => actor.name,
         now: () => HARNESS_NOW,
+        cancel: (sale) => {
+          void ledger.run('reduceCharge', {
+            document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
+            amount: sale.total,
+            reason: 'Penjualan dibatalkan',
+          });
+        },
         sell: (sale) => {
           for (const line of sale.lines) {
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
@@ -2846,7 +2864,7 @@ export function demoRepairRuntime(
             });
           });
         },
-      }),
+      })),
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),

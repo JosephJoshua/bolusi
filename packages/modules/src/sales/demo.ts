@@ -19,6 +19,8 @@ export interface DemoSalesDeps {
   readonly customers?: (() => readonly DemoCustomer[]) | undefined;
   /** A sale's pieces out of stock and its money into the drawer. */
   readonly sell?: ((sale: DemoSale) => void) | undefined;
+  /** A cancelled sale's charge taken off, so its payments read as money to give back. */
+  readonly cancel?: ((sale: { id: string; saleNumber: string; total: number }) => void) | undefined;
   /** An item's name, as a sale line and a customer's purchases on Pelanggan keep it. */
   readonly itemName?: ((itemId: string) => string) | undefined;
   /** Who is signed in, as the sale names its seller. */
@@ -207,6 +209,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               total: sale.total,
               pieces: sale.pieces,
               itemNames: sale.lines.map((line) => line.name),
+              cancelled: sale.cancelled !== null,
             })),
           nextCursor: null,
         });
@@ -371,6 +374,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         return Promise.resolve({ saleNumber, total: totalOf() });
       }
+      if (name === 'cancelSale') {
+        const sale = recorded.get(String(input['saleId']));
+        if (sale === undefined || sale.cancelled !== null) {
+          return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        }
+        deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: sale.total });
+        recorded.set(sale.id, {
+          ...sale,
+          cancelled: {
+            at: (deps.now ?? Date.now)(),
+            byName: deps.sellerName?.() ?? null,
+            reason: String(input['reason']),
+          },
+        });
+        deps.notify();
+        return Promise.resolve({ saleId: sale.id });
+      }
       if (name === 'recordSale') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -410,6 +430,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           sellerName: deps.sellerName?.() ?? null,
           soldAt: (deps.now ?? Date.now)(),
           settled: true,
+          cancelled: null,
           lines: lines.map((line) => ({
             itemId: line.itemId,
             name: deps.itemName?.(line.itemId) ?? line.itemId,

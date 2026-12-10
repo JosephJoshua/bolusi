@@ -124,6 +124,10 @@ export interface SalesSalesTable {
   /** Who recorded it paid in full, and when; null while it is not. */
   settledBy: string | null;
   settledAt: number | null;
+  /** Who cancelled it whole ("Batalkan penjualan"), when and why; null while it stands. */
+  cancelledBy: string | null;
+  cancelledAt: number | null;
+  cancelReason: string | null;
 }
 
 /** One item on a sale, at the price it sold for. An item is on a sale once. */

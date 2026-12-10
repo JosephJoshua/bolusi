@@ -1022,3 +1022,91 @@ describe('a sale on bon', () => {
     ).not.toBeNull();
   });
 });
+
+describe('Batalkan penjualan', () => {
+  const cancel = (h: RepairHarness, saleId: string, userId: string, reason = 'Salah barang') =>
+    h.sales('cancelSale', { saleId, reason }, userId);
+  const balanceOf = async (h: RepairHarness, saleId: string) =>
+    (
+      (await h.moneyQuery('openBalances', {}, h.ownerId)).rows as {
+        documentId: string;
+        balance: number;
+      }[]
+    ).find((one) => one.documentId === saleId)?.balance ?? 0;
+
+  test('an owner takes a cash sale back: pieces return and the cash waits to be given back', async () => {
+    const h = await harness(81);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 2 }],
+      payments: [{ account: 'cash', amount: 70_000 }],
+    });
+    expect(await onHand(h, softcase)).toBe(3);
+    // Rp 70.000 is past a Manajer's refund limit (Rp 30.000): the store owner takes it back.
+    await expectRefused(
+      cancel(h, sale.saleId, h.managerId),
+      'PERMISSION_DENIED',
+      'sales.refusal.cancelOverLimit',
+    );
+    await cancel(h, sale.saleId, h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(5);
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
+      cancelled: { reason: string } | null;
+    };
+    expect(row.cancelled).toMatchObject({ reason: 'Salah barang' });
+    // Paid and no longer charged: Kas shows it as money to give back, which the counter does.
+    expect(await balanceOf(h, sale.saleId)).toBe(-70_000);
+    await h.money(
+      'refund',
+      {
+        document: { kind: 'sales.sale', id: sale.saleId, label: sale.saleNumber },
+        account: 'cash',
+        amount: 70_000,
+        reason: 'Penjualan dibatalkan',
+        reference: null,
+      },
+      h.cashierId,
+    );
+    expect(await balanceOf(h, sale.saleId)).toBe(0);
+    // Once is all.
+    await expectRefused(cancel(h, sale.saleId, h.storeOwnerId), 'VALIDATION_FAILED');
+  });
+
+  test('the counter cannot cancel; it asks, and the approval cancels the sale', async () => {
+    const h = await harness(82);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 1 }],
+      payments: [{ account: 'cash', amount: 35_000 }],
+    });
+    await expectRefused(cancel(h, sale.saleId, h.cashierId), 'PERMISSION_DENIED');
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.cancel',
+        input: { saleId: sale.saleId, reason: 'Salah warna' },
+        reason: 'Salah warna',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(5);
+    expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
+  });
+
+  test('after the drawer is counted (Tutup kas), the sale stands', async () => {
+    const h = await harness(83);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 1 }],
+      payments: [{ account: 'cash', amount: 35_000 }],
+    });
+    await h.money('countCash', { counted: 35_000 }, h.managerId);
+    await expectRefused(
+      cancel(h, sale.saleId, h.storeOwnerId),
+      'VALIDATION_FAILED',
+      'sales.refusal.drawerClosed',
+    );
+    expect(await onHand(h, softcase)).toBe(4);
+  });
+});

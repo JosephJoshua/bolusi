@@ -416,6 +416,12 @@ export interface SaleRow {
   readonly sellerName: string | null;
   readonly soldAt: number;
   readonly settled: boolean;
+  /** "Batalkan penjualan": when, by whom (null when this device does not know them) and why. */
+  readonly cancelled: {
+    readonly at: number;
+    readonly byName: string | null;
+    readonly reason: string;
+  } | null;
   readonly lines: readonly SaleLineRow[];
 }
 
@@ -450,7 +456,10 @@ async function saleHandler(
           .where('id', '=', sale.customerId)
           .where('tenantId', '=', qctx.tenantId)
           .executeTakeFirst();
-  const names = await userNames(qctx.db, [sale.soldBy]);
+  const names = await userNames(qctx.db, [
+    sale.soldBy,
+    ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
+  ]);
   return {
     rows: [
       {
@@ -469,6 +478,14 @@ async function saleHandler(
         soldBy: sale.soldBy,
         soldAt: Number(sale.soldAt),
         settled: sale.settledAt !== null,
+        cancelled:
+          sale.cancelledAt === null
+            ? null
+            : {
+                at: Number(sale.cancelledAt),
+                byName: names.get(sale.cancelledBy ?? '') ?? null,
+                reason: sale.cancelReason ?? '',
+              },
         lines: lines.map((line) => ({
           itemId: line.itemId,
           name: line.name,
@@ -499,6 +516,8 @@ export interface DaySaleRow {
   readonly pieces: number;
   /** The lines' names in the order rung up, for the row and the search. */
   readonly itemNames: readonly string[];
+  /** Taken back with "Batalkan penjualan": listed, never counted in the day's takings. */
+  readonly cancelled: boolean;
 }
 
 /** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
@@ -513,7 +532,7 @@ async function daySalesHandler(
 ): Promise<QueryPage<DaySaleRow>> {
   const sales = await qctx.db
     .selectFrom('salesSales')
-    .select(['id', 'saleNumber', 'soldAt', 'customerId', 'soldBy', 'total', 'pieces'])
+    .select(['id', 'saleNumber', 'soldAt', 'customerId', 'soldBy', 'total', 'pieces', 'cancelledAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .where('soldAt', '>=', input.from)
@@ -566,6 +585,7 @@ async function daySalesHandler(
       total: Number(sale.total),
       pieces: Number(sale.pieces),
       itemNames: itemNames.get(sale.id) ?? [],
+      cancelled: sale.cancelledAt !== null,
     })),
     nextCursor: sales.length > DAY_SALES_LIMIT ? 'more' : null,
   };

@@ -89,6 +89,7 @@ async function customersHandler(
         .where('tenantId', '=', qctx.tenantId)
         .where('storeId', '=', storeId)
         .where('customerId', 'is not', null)
+        .where('cancelledAt', 'is', null)
         .groupBy('customerId')
         .execute()
     ).map((row) => [row.customerId ?? '', { n: Number(row.n), last: Number(row.last) }]),
@@ -196,6 +197,7 @@ async function customerSalesHandler(
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
     .where('customerId', '=', input.customerId)
+    .where('cancelledAt', 'is', null)
     .orderBy('soldAt', 'desc')
     .orderBy('id')
     .execute();

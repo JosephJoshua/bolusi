@@ -28,6 +28,7 @@ const sales: DaySaleRow[] = [
     total: 150_000,
     pieces: 1,
     itemNames: ['Softcase Apple iPhone 13 Biru'],
+    cancelled: false,
   },
   {
     id: 's1',
@@ -38,6 +39,7 @@ const sales: DaySaleRow[] = [
     total: 760_000,
     pieces: 2,
     itemNames: ['Tempered glass 9D Samsung Galaxy A14'],
+    cancelled: false,
   },
 ];
 

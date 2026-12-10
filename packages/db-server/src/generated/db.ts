@@ -1536,6 +1536,9 @@ export interface SalesSaleLines {
 
 export interface SalesSales {
   bon: Generated<Int8>;
+  cancelledAt: Int8 | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
   categoryId: string;
   customerId: string | null;
   discount: Generated<Int8>;

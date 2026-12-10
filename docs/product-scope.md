@@ -1092,8 +1092,14 @@ checked by the server, and the whole sale works offline.
   sale, one without a phone, or one bon above the limit; several offline sales that add up past
   it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
   Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
-  name. The receipt, WhatsApp text and Riwayat show the Bon line. Still to come: Bluetooth
-  printing from a phone, Batalkan penjualan and returns.
+  name. The receipt, WhatsApp text and Riwayat show the Bon line. "Batalkan penjualan" in
+  Riwayat takes a sale back with a reason until the paid drawer is counted (any count after
+  the sale; any drawer when nothing was paid in cash). Owners, and Manajer within their refund
+  limit, do it after a confirm; others ask one of them. The pieces go back to stock and the
+  sale's charge comes off, so what was paid waits as money to give back: cash from the sale
+  ("Kembalikan tunai"), QRIS, EDC or transfer by an owner from Kas. A cancelled sale stays in
+  Riwayat, marked, and leaves the day's takings, reports and the customer's purchases. Still
+  to come: Bluetooth printing from a phone and returns.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

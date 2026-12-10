@@ -10,7 +10,7 @@
 import type { ReportColumn, ReportColumnId, ReportTable } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
-import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
@@ -57,6 +57,10 @@ async function countedBy(
       .select(['createdBy', sql<string>`SUM(amount)`.as('value')])
       .where('storeId', 'in', [...ids.money])
       .where('kind', '=', 'charge_reduced')
+      // A sale taken back (Batalkan penjualan) is not a price drop.
+      .where((eb) =>
+        eb.or([eb('account', 'is', null), eb('account', '!=', SYSTEM_ACCOUNT.salesRevenue)]),
+      )
       .where('voidedAt', 'is', null)
       .where('createdAt', '>=', from)
       .where('createdAt', '<', before)

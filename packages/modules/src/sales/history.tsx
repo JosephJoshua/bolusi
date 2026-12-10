@@ -81,10 +81,12 @@ export function useSalesDay(
     query,
     all: query.status === 'ready' ? query.data.rows : [],
     summary:
-      query.status === 'ready' && query.data.rows.length > 0
+      query.status === 'ready' && query.data.rows.some((row) => !row.cancelled)
         ? tsales('sales.history.summary', {
-            count: query.data.rows.length,
-            amount: formatMoney(query.data.rows.reduce((sum, row) => sum + row.total, 0)),
+            count: query.data.rows.filter((row) => !row.cancelled).length,
+            amount: formatMoney(
+              query.data.rows.reduce((sum, row) => sum + (row.cancelled ? 0 : row.total), 0),
+            ),
           })
         : null,
     emptyTitle: tsales(isToday ? 'sales.history.noneToday' : 'sales.history.noneDay'),

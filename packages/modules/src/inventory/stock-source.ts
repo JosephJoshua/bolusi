@@ -30,6 +30,11 @@ export interface StockSourceTarget {
    */
   check(input: StockSourceCheck): Promise<{ readonly label: string }>;
   /**
+   * For a sink: refuse unless `qty` of this part may come back from it into the op's store (a
+   * cancelled sale), returning its label as `check` does. Absent: nothing comes back from it.
+   */
+  checkBack?(input: StockSourceCheck): Promise<{ readonly label: string }>;
+  /**
    * Who buys what this source brings in (`purchasing.buy` for a supplier's delivery): they may
    * price a delivery they received without reading costs. Absent: only those who read costs price.
    */

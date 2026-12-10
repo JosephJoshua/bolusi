@@ -38,6 +38,7 @@ async function soldBy(
       .innerJoin('salesSales as s', 's.id', 'l.saleId')
       .select(['l.saleId', 'l.itemId', 'l.qty', 'l.unitPrice', 's.discount'])
       .where('s.storeId', 'in', [...moneyIds])
+      .where('s.cancelledAt', 'is', null)
       .where('s.soldAt', '>=', String(period.fromMs))
       .where('s.soldAt', '<', String(period.beforeMs))
       .orderBy('l.saleId')
