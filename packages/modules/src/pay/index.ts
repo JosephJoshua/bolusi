@@ -10,11 +10,23 @@ export {
   type EarnedServisan,
 } from './commission.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
+export {
+  BPJS_DEFAULT_RATES,
+  BPJS_PROGRAMMES,
+  bpjsFigures,
+  NO_BPJS,
+  type BpjsFigures,
+  type BpjsProgramme,
+  type BpjsRates,
+  type BpjsTerms,
+} from './bpjs.js';
 export type {
   AdjustCommissionInput,
   GiveAdvanceInput,
   PayMonthInput,
   RepayAdvanceInput,
+  SetBpjsInput,
+  SetBpjsTermsInput,
   SetStoreCommissionInput,
   SetTermsInput,
   VoidInput,

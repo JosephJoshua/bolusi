@@ -20,6 +20,7 @@ import {
   MONTH_PATTERN,
   PAY_ADJUSTMENT_ENTITY,
   PAY_ADVANCE_ENTITY,
+  PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
   PAY_OP,
   PAY_PAYOUT_ENTITY,
@@ -28,6 +29,14 @@ import {
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
+import {
+  BPJS_PROGRAMMES,
+  heldBpjs,
+  zBpjsProgrammes,
+  zBpjsRates,
+  zBpjsWage,
+  type BpjsFigures,
+} from './bpjs.js';
 import { zPayAccount } from './operations.js';
 import { repaymentAccountOf } from './payout.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
@@ -126,6 +135,47 @@ export function setStoreSalesCommissionHandler(
     entityType: PAY_STORE_ENTITY,
     entityId: ctx.storeId,
     payload: { commissionPercent: input.commissionPercent },
+  });
+  return { ops: [op], result: null };
+}
+
+// ── BPJS ─────────────────────────────────────────────────────────────────────────────────────
+
+export const setBpjsInput = z.object({ on: z.boolean(), rates: zBpjsRates }).strict();
+export type SetBpjsInput = z.input<typeof setBpjsInput>;
+
+/** BPJS on for the whole business with its rates, or off. */
+export function setBpjsHandler(
+  input: z.output<typeof setBpjsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.bpjsSet,
+    entityType: PAY_BUSINESS_ENTITY,
+    entityId: ctx.tenantId,
+    payload: { on: input.on, rates: input.rates },
+  });
+  return { ops: [op], result: null };
+}
+
+export const setBpjsTermsInput = z
+  .object({ userId: zUserId, programmes: zBpjsProgrammes, wage: zBpjsWage })
+  .strict();
+export type SetBpjsTermsInput = z.input<typeof setBpjsTermsInput>;
+
+/** The BPJS programmes someone is in here, and the wage reported for them (null: their salary). */
+export function setBpjsTermsHandler(
+  input: z.output<typeof setBpjsTermsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.bpjsTermsSet,
+    entityType: PAY_EMPLOYEE_ENTITY,
+    entityId: input.userId,
+    payload: {
+      programmes: BPJS_PROGRAMMES.filter((programme) => input.programmes.includes(programme)),
+      wage: input.wage,
+    },
   });
   return { ops: [op], result: null };
 }
@@ -333,24 +383,39 @@ export type PayMonthInput = z.input<typeof payMonthInput>;
 export interface PayoutFigures {
   readonly salary: number;
   readonly commission: number;
+  /** The worker's BPJS share held back. */
+  readonly bpjs: number;
+  /** The store's BPJS share for the month. */
+  readonly bpjsStore: number;
   readonly deduction: number;
   readonly paid: number;
 }
 
 /**
  * What a payout pays: all the commission owed (a take-back at most down to no pay at all; the rest
- * waits for next month), and the installment as far as the balance and the pay go.
+ * waits for next month), the worker's BPJS share held back, then the installment as far as the
+ * balance and the pay go.
  */
 export function payoutFigures(input: {
   readonly salary: number;
   readonly owed: number;
   readonly deduction: number;
   readonly kasbon: number;
+  /** The month's BPJS for this person (`NO_BPJS` while the business has it off). */
+  readonly bpjs: BpjsFigures;
 }): PayoutFigures {
   const commission = Math.max(input.owed, -input.salary);
   const gross = input.salary + commission;
-  const deduction = Math.max(0, Math.min(input.deduction, input.kasbon, gross));
-  return { salary: input.salary, commission, deduction, paid: gross - deduction };
+  const bpjs = heldBpjs(input.bpjs.worker, gross);
+  const deduction = Math.max(0, Math.min(input.deduction, input.kasbon, gross - bpjs));
+  return {
+    salary: input.salary,
+    commission,
+    bpjs,
+    bpjsStore: input.bpjs.store,
+    deduction,
+    paid: gross - bpjs - deduction,
+  };
 }
 
 export async function payMonthHandler(
@@ -365,6 +430,7 @@ export async function payMonthHandler(
     owed: statement.commission.owed,
     deduction: input.deduction,
     kasbon,
+    bpjs: statement.bpjs,
   });
   if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);
   const payoutId = ctx.newId();
