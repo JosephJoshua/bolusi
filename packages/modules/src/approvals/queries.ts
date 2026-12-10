@@ -12,7 +12,7 @@ import { zUuid } from '@bolusi/schemas';
 import { userNames } from '../shared/user-names.js';
 import { APPROVAL_PERMISSION, type ApprovalStatus } from './constants.js';
 import { decisionLimit, decisionPermissions, requestStands } from './deciders.js';
-import type { ApprovalKind, ApprovalKinds } from './kinds.js';
+import type { ApprovalKind, ApprovalKinds, ApprovalSubject } from './kinds.js';
 import type { ApprovalRequestsTable, ApprovalsDatabase } from './schema.js';
 
 type Qctx = QueryContext<ApprovalsDatabase>;
@@ -25,6 +25,8 @@ export interface ApprovalRow {
   readonly targetId: string;
   /** The target's name when it is a person (a kasbon for an employee); null otherwise. */
   readonly targetName: string | null;
+  /** What it is about by name (a sale's number and items); null when the kind names nothing. */
+  readonly subject: ApprovalSubject | null;
   readonly input: Readonly<Record<string, unknown>>;
   readonly amount: number;
   readonly reason: string;
@@ -132,6 +134,10 @@ async function rowsOf(
       canDecide,
       counted,
       limitedBy: kind === undefined ? null : decisionLimit(kind),
+      subject:
+        kind?.subject === undefined || parsed?.success !== true
+          ? null
+          : await kind.subject(asNever(qctx), scopeOf(qctx), parsed.data as never),
     });
   }
   return out;

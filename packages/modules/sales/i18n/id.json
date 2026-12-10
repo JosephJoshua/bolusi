@@ -370,7 +370,8 @@
     "asked": "Permintaan diskon terkirim.",
     "approvalTitle": "Penjualan {total}",
     "approvalAfter": "Pelanggan membayar {amount}.",
-    "cancelTitle": "Penjualan {total} dibatalkan"
+    "cancelTitle": "Penjualan {total} dibatalkan",
+    "cancelTitleOf": "Penjualan {number} dibatalkan"
   },
   "cancel": {
     "title": "Batalkan penjualan",
@@ -411,7 +412,9 @@
     "approvalTitle": "Retur {count} barang",
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",
-    "none": "Semua barang penjualan ini sudah diretur."
+    "none": "Semua barang penjualan ini sudah diretur.",
+    "approvalTitleOf": "Retur {count} barang dari {number}",
+    "byAsked": "Diminta {asker}, disetujui {name}"
   },
   "warranty": {
     "title": "Garansi",

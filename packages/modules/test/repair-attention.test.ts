@@ -384,6 +384,7 @@ describe('a request with no servisan', () => {
             kind: SALES_APPROVAL_KIND.discount,
             targetId: 'cart-1',
             targetName: null,
+            subject: null,
             input: { total: 35_000 },
             amount: 10_000,
             reason: 'Pelanggan langganan',
@@ -400,6 +401,42 @@ describe('a request with no servisan', () => {
     } as unknown as Parameters<typeof attentionGroups>[0];
     const row = attentionGroups(attention, DEMO_NOW)[0]!.items[0]!;
     expect(row.line.on?.replace(/ /g, ' ')).toBe('Penjualan Rp 35.000');
+  });
+
+  test('a sale return names the sale and each piece coming back', () => {
+    const attention = {
+      requests: [
+        {
+          request: {
+            id: 'req-2',
+            kind: SALES_APPROVAL_KIND.return,
+            targetId: 'sale-1',
+            targetName: null,
+            subject: {
+              label: 'J-K7Q-0012',
+              lines: [
+                { name: 'Tempered glass', qty: 1, damaged: true },
+                { name: 'Softcase', qty: 2, damaged: false },
+              ],
+            },
+            input: { lines: [{ qty: 1 }, { qty: 2 }] },
+            amount: 35_000,
+            reason: 'Retak di sudut',
+            requestedByName: 'Maria Kambu',
+            requestedAt: DEMO_NOW,
+            canDecide: true,
+          },
+          ticket: null,
+          places: null,
+        },
+      ],
+      flagged: [],
+      margins: [],
+    } as unknown as Parameters<typeof attentionGroups>[0];
+    const row = attentionGroups(attention, DEMO_NOW)[0]!.items[0]!;
+    expect(row.line.on).toBe(
+      'Retur 3 barang dari J-K7Q-0012 · 1 × Tempered glass, rusak · 2 × Softcase',
+    );
   });
 });
 

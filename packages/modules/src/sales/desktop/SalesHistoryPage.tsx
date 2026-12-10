@@ -33,7 +33,7 @@ import type { DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
-import { useSaleReturn } from '../sale-return.js';
+import { returnByLine, useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
 import { CancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
@@ -483,11 +483,7 @@ function SalePane({
                 {giveBackGoods.done.map((row) => (
                   <li key={row.id} className="flex items-start gap-3 py-2">
                     <div className="min-w-0 flex-1">
-                      <div className="text-body text-text">
-                        {row.byName === null
-                          ? tsales('sales.return.byLineUnknown')
-                          : tsales('sales.return.byLine', { name: row.byName })}
-                      </div>
+                      <div className="text-body text-text">{returnByLine(row)}</div>
                       <div className="text-small text-text-muted">
                         {formatDateTime(row.at)}
                         <br />

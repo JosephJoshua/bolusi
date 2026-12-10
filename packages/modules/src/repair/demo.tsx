@@ -2503,6 +2503,7 @@ export function demoRepairRuntime(
         amount: () => 0,
         targetId: (input) => String(input['saleId']),
         targetType: SALES_SALE_ENTITY,
+        subject: (input) => salesDemo?.subject(input) ?? null,
         apply: (input) => salesDemo?.run('cancelSale', input as never),
       },
       // "Retur barang" asked by the counter: approving takes the pieces back.
@@ -2512,6 +2513,7 @@ export function demoRepairRuntime(
         amount: () => 0,
         targetId: (input) => String(input['saleId']),
         targetType: SALES_SALE_ENTITY,
+        subject: (input) => salesDemo?.subject(input) ?? null,
         apply: (input) => salesDemo?.run('returnSale', input as never),
       },
       // A kasbon above the Manajer's limit, asked of an owner.

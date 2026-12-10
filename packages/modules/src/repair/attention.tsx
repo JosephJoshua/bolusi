@@ -1107,8 +1107,8 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
     what: ta(approvalKindKey(request.kind)),
     value: description.amount,
     // A cash-out is on a drawer: what it is and where it leaves from. A servisan request whose
-    // servisan this device does not hold says so; any other request (a sale's discount) says what
-    // it is about.
+    // servisan this device does not hold says so; any other request (a sale's return) says what it
+    // is about, with its lines.
     on:
       places !== null
         ? [description.title, ...description.notes].join(' · ')
@@ -1117,7 +1117,9 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
           : (request.targetName ??
             (request.kind in repairApprovalKinds
               ? t('core.errors.NOT_ON_DEVICE')
-              : description.title)),
+              : request.subject === null
+                ? description.title
+                : [description.title, ...description.notes].join(' · '))),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
     meta: metaLine(request.requestedByName, request.requestedAt, readAt),

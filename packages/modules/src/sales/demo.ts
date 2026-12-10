@@ -3,9 +3,10 @@
 // a change are the real module's job and are tested there.
 import { DomainError } from '@bolusi/core';
 
+import type { ApprovalSubject } from '../approvals/kinds.js';
 import { SALES_PERMISSION } from './constants.js';
 import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
-import { returnAmount } from './returns.js';
+import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -72,6 +73,8 @@ interface DraftRow {
 export function demoSalesPort(deps: DemoSalesDeps): {
   query: (name: string, input: Input) => Promise<{ rows: readonly unknown[]; nextCursor: null }>;
   run: (name: string, input: Input) => Promise<unknown>;
+  /** A cancel's or return's sale and pieces by name, as the real approval kinds read them. */
+  subject: (input: Input) => ApprovalSubject | null;
 } {
   let categories: PriceCategoryRow[] = [
     { id: deps.tenantId, name: 'Umum', isUmum: true, bonLimit: 0 },
@@ -182,6 +185,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     return Promise.resolve({});
   };
   return {
+    subject: (input) => {
+      const sale = recorded.get(String(input['saleId']));
+      if (sale === undefined) return null;
+      const asked = Array.isArray(input['lines'])
+        ? (input['lines'] as { itemId: string; qty: number; damaged?: boolean }[])
+        : [];
+      return saleSubjectOf(sale.saleNumber, sale.lines, asked);
+    },
     query: (name, input) => {
       if (name === 'priceCategories')
         return Promise.resolve({ rows: categories, nextCursor: null });
@@ -525,6 +536,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               id: returnId,
               at: (deps.now ?? Date.now)(),
               byName: deps.sellerName?.() ?? null,
+              askedByName: null,
               reason: String(input['reason']),
               amount,
               lines: lines.map((line) => ({

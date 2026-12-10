@@ -419,6 +419,11 @@ export interface SaleReturnRow {
   readonly at: number;
   /** Null when this device does not know them. */
   readonly byName: string | null;
+  /**
+   * Who asked for it when someone else approved it (the counter asked, an owner took it); null when
+   * they took it themselves or this device does not know them.
+   */
+  readonly askedByName: string | null;
   readonly reason: string;
   readonly amount: number;
   readonly lines: readonly {
@@ -495,13 +500,27 @@ async function saleHandler(
           .where('id', '=', sale.customerId)
           .where('tenantId', '=', qctx.tenantId)
           .executeTakeFirst();
+  // An approver's return has its request's id (approvals' `decidingOnce`): the request names who
+  // asked for it.
   const returns = await qctx.db
     .selectFrom('salesReturns')
-    .select(['id', 'amount', 'reason', 'returnedBy', 'returnedAt'])
-    .where('saleId', '=', input.saleId)
-    .where('tenantId', '=', qctx.tenantId)
-    .orderBy('returnedAt')
-    .orderBy('id')
+    .leftJoin('approvalRequests', (join) =>
+      join
+        .onRef('approvalRequests.id', '=', 'salesReturns.id')
+        .onRef('approvalRequests.tenantId', '=', 'salesReturns.tenantId'),
+    )
+    .select([
+      'salesReturns.id',
+      'salesReturns.amount',
+      'salesReturns.reason',
+      'salesReturns.returnedBy',
+      'salesReturns.returnedAt',
+      'approvalRequests.requestedBy as askedBy',
+    ])
+    .where('salesReturns.saleId', '=', input.saleId)
+    .where('salesReturns.tenantId', '=', qctx.tenantId)
+    .orderBy('salesReturns.returnedAt')
+    .orderBy('salesReturns.id')
     .execute();
   const returnLines = await qctx.db
     .selectFrom('salesReturnLines')
@@ -546,7 +565,9 @@ async function saleHandler(
   const names = await userNames(qctx.db, [
     sale.soldBy,
     ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
-    ...returns.map((one) => one.returnedBy),
+    ...returns.flatMap((one) =>
+      one.askedBy === null ? [one.returnedBy] : [one.returnedBy, one.askedBy],
+    ),
     ...claims.map((one) => one.claimedBy),
   ]);
   const lineName = new Map(lines.map((line) => [line.itemId, line.name]));
@@ -592,6 +613,10 @@ async function saleHandler(
           id: one.id,
           at: Number(one.returnedAt),
           byName: names.get(one.returnedBy) ?? null,
+          askedByName:
+            one.askedBy === null || one.askedBy === one.returnedBy
+              ? null
+              : (names.get(one.askedBy) ?? null),
           reason: one.reason,
           amount: Number(one.amount),
           lines: returnLines

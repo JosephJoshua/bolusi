@@ -19,6 +19,20 @@ export interface ApprovalTarget {
   readonly entityId: string;
 }
 
+/** One thing a request is about, by name: a piece of a sale, with how many. */
+export interface ApprovalSubjectLine {
+  readonly name: string;
+  readonly qty: number;
+  /** It goes to Rusak. */
+  readonly damaged: boolean;
+}
+
+/** What a request is about, for the approver to read: the record's number and its lines. */
+export interface ApprovalSubject {
+  readonly label: string;
+  readonly lines: readonly ApprovalSubjectLine[];
+}
+
 export interface ApprovalKind<Input = never> {
   /** `<module>.<decision>`, e.g. `repair.discount`; its copy is `approvals.kind.<id>`. */
   readonly id: string;
@@ -70,6 +84,15 @@ export interface ApprovalKind<Input = never> {
    * target is gone.
    */
   readonly basis: (db: Kysely<never>, scope: ApprovalScope, input: Input) => Promise<string | null>;
+  /**
+   * What the request is about by name (a sale's number and the items asked about), read with the
+   * request so the approver sees it; null when the record is not on this device.
+   */
+  readonly subject?: (
+    db: Kysely<never>,
+    scope: ApprovalScope,
+    input: Input,
+  ) => Promise<ApprovalSubject | null>;
 }
 
 /** The registered kinds, by id. */
