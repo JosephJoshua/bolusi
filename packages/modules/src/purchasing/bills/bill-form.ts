@@ -5,7 +5,7 @@ import { formatDate, keepCodeWhole } from '@bolusi/i18n';
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import { MAX_BILL_CHARGES, MAX_LINE_QTY, MAX_ORDER_LINES, MAX_UNIT_PRICE } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import type { OrderDetailRow, OrderFilter } from '../queries.js';
+import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
 import { billLineCheck, billTotal, type BillDetailRow, type BillLineRow } from './queries.js';
 
 /** Belanja's lists: the running orders, the done ones, the bills (for whoever reads them) and returns. */
@@ -117,8 +117,19 @@ export function dueOnOf(draft: BillDraft, now: number): number | null {
   return addDays(billedOn, days);
 }
 
-/** A bill opened against an order: its supplier, and each part at what arrived, or was ordered. */
-export function billDraftFromOrder(order: OrderDetailRow): BillDraft {
+/**
+ * A bill opened against an order: its supplier, and each part at what arrived, or was ordered. A
+ * part every delivery priced alike at receiving starts at that price; any other starts empty.
+ */
+export function billDraftFromOrder(
+  order: OrderDetailRow,
+  costs: readonly Pick<ReceiptCostRow, 'itemId' | 'unitCost'>[] = [],
+): BillDraft {
+  const typedPrice = (itemId: string): string => {
+    const prices = new Set(costs.filter((cost) => cost.itemId === itemId).map((c) => c.unitCost));
+    const [only] = prices;
+    return prices.size === 1 && only != null ? groupedRupiah(String(only)) : '';
+  };
   return {
     ...EMPTY_BILL,
     supplierId: order.supplierId,
@@ -128,7 +139,7 @@ export function billDraftFromOrder(order: OrderDetailRow): BillDraft {
       itemId: line.itemId,
       name: line.name,
       qty: line.received > 0 ? line.received : line.qty,
-      price: '',
+      price: typedPrice(line.itemId),
     })),
   };
 }

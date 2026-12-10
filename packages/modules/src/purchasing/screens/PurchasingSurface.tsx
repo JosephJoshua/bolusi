@@ -28,7 +28,6 @@ import {
   EMPTY_BILL,
   addBillLine,
   billDraftChanged,
-  billDraftFromOrder,
   billDraftOf,
   type BelanjaTab,
   type BillDraft,
@@ -39,11 +38,12 @@ import { BillDetail, VoidBillStep } from './BillDetail.js';
 import { GudangPayStep, PayStep, VoidGudangPaymentStep, VoidPaymentStep } from './PayStep.js';
 import { GudangAccount } from './GudangAccount.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
-import type { GudangChoice } from '../runtime.js';
+import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
 import { BillForm } from './BillForm.js';
 import { PriceStep } from './OrderCosts.js';
 import { OrderDetail, VoidReceiptStep } from './OrderDetail.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
+import { billDraftForOrder } from '../bills/open-bill.js';
 import { overReturnFor } from '../over-orders.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
 import { OrderForm } from './OrderForm.js';
@@ -181,6 +181,7 @@ export function PurchasingSurface({
   const [billDraft, setBillDraft] = useState<BillDraft>(EMPTY_BILL);
   const [returnDraft, setReturnDraft] = useState<ReturnDraft | null>(null);
   const inventory = useInventoryRuntime();
+  const runtime = usePurchasingRuntime();
   const toast = useToast();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
@@ -429,7 +430,11 @@ export function PurchasingSurface({
         onReceive={(order) => setView({ kind: 'receive', order })}
         onVoidReceipt={(order, receipt) => setView({ kind: 'receiptVoid', order, receipt })}
         onPrice={(line) => setView({ kind: 'price', orderId: view.orderId, line })}
-        onNewBill={(order) => writeBill({ orderId: order.id, from: billDraftFromOrder(order) })}
+        onNewBill={(order) =>
+          void billDraftForOrder(runtime, order).then((from) =>
+            writeBill({ orderId: order.id, from }),
+          )
+        }
         onOpenBill={(billId) => openBill(billId)}
         onReturnOver={(order) => {
           void overReturnFor(inventory, order).then((draft) => {

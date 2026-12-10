@@ -37,7 +37,8 @@ import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } f
 import { OrderCostsSection, PriceDialog } from './costs.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { opensBills } from '../constants.js';
-import { billDraftFromOrder } from '../bills/bill-form.js';
+import type { BillDraft } from '../bills/bill-form.js';
+import { billDraftForOrder } from '../bills/open-bill.js';
 import { BillDialog, OrderBillsSection } from './bills.js';
 import { OrderDialog, ReceiveDialog, VoidReceiptDialog } from './dialogs.js';
 import { ReturnDialog } from './returns.js';
@@ -57,7 +58,8 @@ export interface OrderPaneProps {
 }
 
 type Task =
-  | { readonly kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill' }
+  | { readonly kind: 'none' | 'edit' | 'receive' | 'cancel' }
+  | { readonly kind: 'bill'; readonly start: BillDraft }
   | { readonly kind: 'price'; readonly line: ReceiptCostRow }
   | { readonly kind: 'voidReceipt'; readonly receipts: readonly ReceiptRow[] }
   | { readonly kind: 'return'; readonly draft: ReturnDraft };
@@ -78,8 +80,7 @@ export function OrderPane({
   const storeName = useOrderStoreName();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [task, setTaskState] = useState<Task>({ kind: 'none' });
-  const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel' | 'bill'): void =>
-    setTaskState({ kind });
+  const setTask = (kind: 'none' | 'edit' | 'receive' | 'cancel'): void => setTaskState({ kind });
   const seesCosts = runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
   const inventory = useInventoryRuntime();
@@ -353,7 +354,9 @@ export function OrderPane({
             order={row}
             onNewBill={() => {
               say(null);
-              setTask('bill');
+              void billDraftForOrder(runtime, row).then((start) =>
+                setTaskState({ kind: 'bill', start }),
+              );
             }}
             onOpenBill={onOpenBill}
             testId={`${testId}.bills`}
@@ -449,7 +452,7 @@ export function OrderPane({
       case 'bill':
         return (
           <BillDialog
-            start={billDraftFromOrder(row)}
+            start={task.start}
             onClose={() => setTask('none')}
             onDone={() => {
               setTask('none');
