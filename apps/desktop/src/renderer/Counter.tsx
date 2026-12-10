@@ -175,10 +175,16 @@ type Page =
       readonly orderId?: string | undefined;
       /** A supplier opened on their page (from the search). */
       readonly supplierId?: string | undefined;
+      /** A return to a supplier opened on Retur (from an item's history). */
+      readonly returnId?: string | undefined;
       /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
       readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
     }
-  | { readonly kind: 'transfers' }
+  | {
+      readonly kind: 'transfers';
+      /** A Kiriman opened beside the list (from an item's history). */
+      readonly transferId?: string | undefined;
+    }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
       readonly kind: 'kas';
@@ -628,6 +634,11 @@ function CounterPages({
     ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
     ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
   ];
+  // An order shows beside Berjalan or Selesai, never over the bills or returns.
+  const openOrder = (orderId: string): void => {
+    if (ordersFilter === 'bills' || ordersFilter === 'returns') setOrdersFilter('open');
+    go({ kind: 'purchasing', orderId });
+  };
   const openHit = (hit: SearchHit): void => {
     if (hit.kind === REPAIR_DOCUMENT_KIND) openTicket(hit.id);
     else if (hit.kind === SALES_DOCUMENT_KIND) openSaleRecord(hit);
@@ -635,8 +646,34 @@ function CounterPages({
     else if (hit.kind === ITEM_RECORD_KIND) {
       setOpenPart({ itemId: hit.id });
       go({ kind: 'parts' });
-    } else if (hit.kind === ORDER_RECORD_KIND) go({ kind: 'purchasing', orderId: hit.id });
+    } else if (hit.kind === ORDER_RECORD_KIND) openOrder(hit.id);
     else if (hit.kind === SUPPLIER_RECORD_KIND) go({ kind: 'purchasing', supplierId: hit.id });
+  };
+  // Whoever buys reads the deliveries and returns an item's history names.
+  const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);
+  const openMovementRecord = (record: {
+    readonly kind: string;
+    readonly id: string;
+    readonly at: number;
+  }): void => {
+    if (record.kind === MOVEMENT_RECORD.sale) openSaleRecord(record);
+    else if (record.kind === MOVEMENT_RECORD.ticket) openTicket(record.id);
+    else if (record.kind === MOVEMENT_RECORD.transfer) {
+      if (transfersFilter === 'requests') setTransfersFilter('all');
+      go({ kind: 'transfers', transferId: record.id });
+    } else if (record.kind === MOVEMENT_RECORD.supplierReturn) {
+      setOrdersFilter('returns');
+      go({ kind: 'purchasing', returnId: record.id });
+    } else if (record.kind === MOVEMENT_RECORD.receipt && purchasing !== undefined) {
+      // A delivery opens the order it was received on.
+      void purchasing
+        .query('receiptOrders', { receiptIds: [record.id] })
+        .then((found) => {
+          const orderId = found.rows[0]?.orderId;
+          if (orderId !== undefined) openOrder(orderId);
+        })
+        .catch(() => undefined);
+    }
   };
   const partsPage =
     showsParts && inventory !== undefined ? (
@@ -651,11 +688,10 @@ function CounterPages({
               kinds: [
                 ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
                 ...(showsSale ? [MOVEMENT_RECORD.sale] : []),
+                ...(showsTransfers ? [MOVEMENT_RECORD.transfer] : []),
+                ...(buysHere ? [MOVEMENT_RECORD.receipt, MOVEMENT_RECORD.supplierReturn] : []),
               ],
-              open: (record) =>
-                record.kind === MOVEMENT_RECORD.sale
-                  ? openSaleRecord(record)
-                  : openTicket(record.id),
+              open: openMovementRecord,
             }}
             place={
               itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
@@ -1078,8 +1114,14 @@ function CounterPages({
           <PurchasingRuntimeProvider runtime={purchasing}>
             <OrdersPage
               // A fresh page per order asked for, so it opens on that order.
-              key={page.orderId ?? page.supplierId ?? String(page.newOrder?.nonce ?? '')}
+              key={
+                page.orderId ??
+                page.supplierId ??
+                page.returnId ??
+                String(page.newOrder?.nonce ?? '')
+              }
               openOrderId={page.orderId}
+              openReturnId={page.returnId}
               openSupplierId={page.supplierId}
               newOrder={page.newOrder?.draft}
               filter={ordersFilter}
@@ -1091,6 +1133,8 @@ function CounterPages({
       ) : page.kind === 'transfers' && showsTransfers && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
           <TransfersPage
+            key={page.transferId ?? ''}
+            openTransferId={page.transferId}
             filter={transfersFilter}
             onFilterChange={setTransfersFilter}
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}

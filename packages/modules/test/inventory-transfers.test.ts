@@ -18,6 +18,7 @@ import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule, serverStockCost } from '../src/index.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
+import { MOVEMENT_RECORD, movementRecord } from '../src/inventory/constants.js';
 import {
   lineProgress,
   lineStatus,
@@ -161,6 +162,23 @@ describe('sending', () => {
     const latest = item.movements[0];
     expect(latest.qty).toBe(-5);
     expect(movementTitle(latest)).toBe(`Dikirim melalui ${transferNumber}`);
+  });
+
+  test('both histories open the Kiriman: the send at the sender, the arrival at the receiver', async () => {
+    const { a, b, lcd, transferId } = await sent(7303);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 5 }], note: null },
+      b.storeOwnerId,
+    );
+    for (const phone of [a, b]) {
+      const item = (await phone.queryInventory('getItem', { itemId: lcd }, phone.storeOwnerId))
+        .rows[0];
+      expect(movementRecord(item.movements[0])).toEqual({
+        kind: MOVEMENT_RECORD.transfer,
+        id: transferId,
+      });
+    }
   });
 
   test('a cashier without "Kirim sparepart antar toko" cannot send', async () => {

@@ -5,7 +5,12 @@
  * here, so a trip to pick a part comes back to it. While anything is open it publishes a
  * `PlaceStep`, so back closes the open step first.
  */
-import { useDoneNote, useToastScope } from '../../../screen-kit/index.js';
+import {
+  useDoneNote,
+  usePlaceOpen,
+  useToastScope,
+  type PlaceOpen,
+} from '../../../screen-kit/index.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -66,6 +71,8 @@ export interface TransfersSurfaceProps {
   readonly place: PlaceHeader;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  /** Another place asks for one Kiriman (an item's stock history). */
+  readonly showTransfer?: PlaceOpen<string> | null | undefined;
 }
 
 /** The transfer or request a view is about, which its toasts stay with. */
@@ -86,8 +93,15 @@ export function TransfersSurface({
   place,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
+  showTransfer,
 }: TransfersSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
+  // Asked for one Kiriman: a form being filled in stays open, as nothing typed is thrown away unasked.
+  usePlaceOpen(showTransfer, (transferId) => {
+    if (view.kind === 'list' || view.kind === 'transfer' || view.kind === 'request') {
+      setView({ kind: 'transfer', transferId });
+    }
+  });
   const filterStep = useListFilterStep();
   useToastScope(shownTransfer(view));
   const [listView, setListView] = useState<KirimanView>('open');

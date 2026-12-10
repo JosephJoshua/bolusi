@@ -111,6 +111,8 @@ export interface OrdersPageProps {
   readonly openOrderId?: string | undefined;
   /** A new order filled in by Tanya AI: the order form opens on it, to check and place. */
   readonly newOrder?: OrderDraft | undefined;
+  /** A return to a supplier to open beside Retur (an item's stock history). */
+  readonly openReturnId?: string | undefined;
   /** A supplier to open on their page, over the suppliers (from the search across places). */
   readonly openSupplierId?: string | undefined;
 }
@@ -122,6 +124,7 @@ export function OrdersPage({
   openOrderId,
   newOrder,
   openSupplierId,
+  openReturnId,
 }: OrdersPageProps): React.JSX.Element {
   const [ordersView, setOrdersView] = useTableView(
     'purchasing.orders',
@@ -139,7 +142,7 @@ export function OrdersPage({
     { sortable: RETURN_COLUMNS },
   );
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? openReturnId ?? null);
   useToastScope(selectedId);
   const [task, setTask] = useState<
     'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers' | 'restock'
