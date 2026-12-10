@@ -694,10 +694,18 @@ describe('money: not even an owner takes out what never came in', () => {
     // Two owner phones each handed the same DP back while offline.
     const first = refund(2);
     const second = refund(3);
-    const unbound = entry(4, 'money.cash_adjusted', {
-      amount: 50_000,
-      countId: null,
-      reason: 'Tambah',
+    const unbound = builder.append({
+      type: 'money.cash_adjusted',
+      entityType: 'money_entry',
+      entityId: '01920000-0000-7000-8000-0000000e0d04',
+      schemaVersion: 3,
+      payload: {
+        amount: 50_000,
+        countId: null,
+        reason: 'Tambah',
+        drawer: 'cash',
+        countedAt: 1_726_000_000_000,
+      },
     });
 
     const result = await push(world, [dp, first, second, unbound]);

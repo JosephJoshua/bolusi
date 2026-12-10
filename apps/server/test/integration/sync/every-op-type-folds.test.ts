@@ -84,11 +84,19 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
       builder.append(
         follows.has(index) && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
-          : spec,
+          : withCountTime(spec, ops),
       ),
     );
   });
   return ops;
+}
+
+/** A cash adjustment names when its count was made, which is known only once the count is signed. */
+function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
+  const payload = spec.payload as { countId?: string; countedAt?: number } | undefined;
+  if (spec.type !== 'money.cash_adjusted' || payload?.countedAt !== 0) return spec;
+  const count = signed.find((op) => op.entityId === payload.countId);
+  return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
 }
 
 function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
@@ -1452,8 +1460,10 @@ function journey(world: ChainWorld): OpSpec[] {
         countId: id(0x409),
         reason: 'Kurang',
         drawer: 'cash',
+        // Filled in with the count's time when signed.
+        countedAt: 0,
       }),
-      schemaVersion: 2,
+      schemaVersion: 3,
     },
     // The owner's own category, then a cost with its receipt and other money in, filed under the
     // lists (v3).

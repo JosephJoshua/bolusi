@@ -28,7 +28,7 @@ import { sql, type SelectQueryBuilder } from 'kysely';
 import { standingBills } from '../ai/catalog.js';
 import { equipmentOf, storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
-import { profitStores } from './profit.js';
+import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
 import { discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
@@ -499,7 +499,11 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
   }
   const { ids, combined } = await profitStores(scope);
   if (ids.length === 0) throw new ApiError('PERMISSION_DENIED');
-  const asked = (line: ProfitLine) => open.row === '' || open.row === line;
+  // Someone who does not see pay reads it inside Biaya toko, and no payout on its own.
+  const pay = await seesPay(scope);
+  if (!pay && open.row === 'salaries') throw new ApiError('PERMISSION_DENIED');
+  const asked = (line: ProfitLine) =>
+    (open.row === '' || open.row === line) && (pay || line !== 'salaries');
   const accounts = [...PROFIT_ACCOUNTS].filter(([, line]) => asked(line)).map(([id]) => id);
 
   // The ledger's lines, one per Kas record, netted over the days (a void reverses in its month).

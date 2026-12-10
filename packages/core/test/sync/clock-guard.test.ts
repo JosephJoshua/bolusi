@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeviceClockTrusted,
   CLOCK_AHEAD_MARGIN_MS,
+  CLOCK_BEHIND_MARGIN_MS,
   DomainError,
   isAheadOfServer,
   isDeviceClockAhead,
+  isDeviceClockBehind,
 } from '../../src/index.js';
 
 const SERVER = 1_726_000_000_000;
@@ -62,5 +64,34 @@ describe('assertDeviceClockTrusted', () => {
     }
     expect(thrown).toBeInstanceOf(DomainError);
     expect((thrown as DomainError).code).toBe('CLOCK_AHEAD');
+  });
+});
+
+describe('isDeviceClockBehind', () => {
+  const reading = { lastServerTime: SERVER, lastServerTimeReceivedAt: SERVER };
+
+  it('is false before the device ever synced', () => {
+    expect(isDeviceClockBehind({ lastServerTime: null, lastServerTimeReceivedAt: null }, 0)).toBe(
+      false,
+    );
+  });
+
+  it('is true once the clock reads more than a day before a server time it saw', () => {
+    expect(isDeviceClockBehind(reading, SERVER - CLOCK_BEHIND_MARGIN_MS - 1)).toBe(true);
+    expect(isDeviceClockBehind(reading, SERVER - CLOCK_BEHIND_MARGIN_MS)).toBe(false);
+  });
+
+  it('is false once the clock is set right', () => {
+    expect(isDeviceClockBehind(reading, SERVER + 60_000)).toBe(false);
+  });
+
+  it('makes assertDeviceClockTrusted refuse with CLOCK_BEHIND', () => {
+    let thrown: unknown;
+    try {
+      assertDeviceClockTrusted(reading, SERVER - 2 * CLOCK_BEHIND_MARGIN_MS);
+    } catch (error) {
+      thrown = error;
+    }
+    expect((thrown as DomainError).code).toBe('CLOCK_BEHIND');
   });
 });
