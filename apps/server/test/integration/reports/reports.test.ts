@@ -839,6 +839,7 @@ test('a figure opens the records it counts, newest first, as the person may read
         categories: 'none',
         technicians: 'none',
         owed: 'age.upTo30',
+        profit: 'parts',
       };
       for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
         const listed = await report(p.ownerUserId, { ...nov, open: { table, column, row } });

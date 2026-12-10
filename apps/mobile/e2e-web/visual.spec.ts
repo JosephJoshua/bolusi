@@ -138,6 +138,7 @@ const MATRIX: readonly Row[] = [
   },
   { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
   { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
+  { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Laba bersih' },
   {
     screen: 'reports',
     state: 'offline',
@@ -753,6 +754,15 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-records-figures')).toBeVisible();
   await expect(page.getByTestId('reports-records')).toContainText('K-01290');
   await check(page, 'screens', 'reports-records-staff');
+  await page.getByTestId('reports-records.close').click();
+
+  // Laba rugi: each line beside the period before, then the profit; a line opens its records.
+  await page.getByTestId('beranda-sections').getByText('Laba rugi').click();
+  await expect(page.getByTestId('reports-table-profit')).toContainText('Laba bersih');
+  await check(page, 'screens', 'reports-profit');
+  await page.getByTestId('reports-table-profit-parts').click();
+  await expect(page.getByTestId('reports-records')).toContainText('LCD Samsung A10 OLED');
+  await check(page, 'screens', 'reports-records-profit');
   await page.getByTestId('reports-records.close').click();
 
   // Stok: the parts that sat longest, with how long.

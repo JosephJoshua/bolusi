@@ -403,6 +403,14 @@ for (const [width, height] of [
     await check(`reports-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
+    // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
+    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await page.getByTestId('desktop.reports.table.profit').waitFor();
+    await check(`reports-profit-${size}`);
+    await page.getByTestId('desktop.reports.open.profit.parts.amount').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Samsung A10 OLED');
+    await check(`reports-profit-records-${size}`);
+    await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
