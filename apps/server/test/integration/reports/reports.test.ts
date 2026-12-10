@@ -1107,7 +1107,7 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
   /** 30 days of 36 average months, from a cost of 3.600.000. */
   const month = 98_565;
-  const near = (value: number | undefined, expected: number) =>
+  const near = (value: number | null | undefined, expected: number) =>
     expect(Math.abs((value ?? 0) - expected)).toBeLessThanOrEqual(1);
 
   const profit = await report(p.ownerUserId, { report: 'profit', ...november });
