@@ -130,6 +130,7 @@ import {
   isVideoMime,
   type AiFindingVerdict,
   type ChartSpec,
+  type MonthCloseReq,
   type OverviewPeriod,
   type ReportId,
   type HandoffAsk,
@@ -1303,6 +1304,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       storeId: string | null,
       open: ReportOpen | null,
     ) => overviewFor(userId).report(report, range, storeId, open),
+    'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
     // Online only, like Karyawan: the server takes the new name first, then this PC shows it.

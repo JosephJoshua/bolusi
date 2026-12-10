@@ -15,6 +15,7 @@ import {
   reportPeriodOf,
   type ReportFigure,
   type ReportModel,
+  type ReportMonthModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
@@ -22,8 +23,10 @@ import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
   useListDownload,
+  useMonthForm,
   useReport,
   useReportRecords,
+  type MonthForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
@@ -38,8 +41,17 @@ import {
   Skeleton,
   StatePanel,
   Tabs,
+  TextField,
 } from '@bolusi/ui-web';
-import { CalendarDays, ChartColumn, CircleAlert, FileDown, WifiOff } from 'lucide-react';
+import {
+  CalendarDays,
+  ChartColumn,
+  CircleAlert,
+  FileDown,
+  Lock,
+  LockOpen,
+  WifiOff,
+} from 'lucide-react';
 import { clsx } from 'clsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -70,6 +82,7 @@ export function ReportsPage({
     [load, report.report, report.period, report.storeId],
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  const monthForm = useMonthForm(controls.month, report.reload);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={t('auth.reports.title')} />
@@ -153,6 +166,15 @@ export function ReportsPage({
                 : ''}
             </p>
           )}
+          {monthForm.notice === null ? null : (
+            <div className="max-w-3xl" data-testid={`${TEST_ID}.monthNotice`}>
+              <Banner
+                tone={monthForm.notice.done ? 'success' : 'warning'}
+                message={monthForm.notice.text}
+              />
+            </div>
+          )}
+          {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
           {shown?.headline == null ? null : (
             <div className="flex flex-col" data-testid={`${TEST_ID}.headline`}>
               <span className="text-small text-text-muted">{shown.headline.label}</span>
@@ -202,7 +224,82 @@ export function ReportsPage({
       {records.figure === null || shown === null ? null : (
         <RecordsDialog figure={records.figure} records={records} range={shown.range} />
       )}
+      <MonthDialog form={monthForm} />
     </div>
+  );
+}
+
+/** Tutup bulan: whether the month shown is closed, and closing or opening it again. */
+function MonthBar({
+  month,
+  form,
+}: {
+  readonly month: ReportMonthModel;
+  readonly form: MonthForm;
+}): React.JSX.Element {
+  const Icon = month.closed ? Lock : LockOpen;
+  return (
+    <div
+      className="flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 rounded-sm border border-border bg-surface px-4 py-2"
+      data-testid={`${TEST_ID}.monthBar`}
+    >
+      <Icon aria-hidden className="size-5 shrink-0 text-text-muted" />
+      <p className="min-w-0 flex-1 text-body text-text">
+        {month.status}
+        {month.hint === null ? null : <span className="text-text-muted">{` · ${month.hint}`}</span>}
+      </p>
+      {month.action === null ? null : (
+        <Button
+          variant="secondary"
+          label={month.action.label}
+          onClick={() => form.ask(month)}
+          data-testid={`${TEST_ID}.monthBar.${month.action.kind}`}
+        />
+      )}
+    </div>
+  );
+}
+
+function MonthDialog({ form }: { readonly form: MonthForm }): React.JSX.Element | null {
+  if (form.asking === null) return null;
+  return (
+    <Dialog
+      open
+      onRequestClose={form.dismiss}
+      title={form.title}
+      closeLabel={t('core.action.close')}
+      size="sm"
+      banner={form.error === null ? undefined : <Banner tone="danger" message={form.error} />}
+      footer={
+        <div className="flex w-full justify-end gap-3">
+          <Button label={t('core.action.back')} onClick={form.dismiss} disabled={form.busy} />
+          <Button
+            label={form.submitLabel}
+            variant="primary"
+            busy={form.busy}
+            disabled={!form.canSubmit}
+            onClick={form.submit}
+            data-testid={`${TEST_ID}.monthDialog.submit`}
+          />
+        </div>
+      }
+      testId={`${TEST_ID}.monthDialog`}
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-body text-text">{form.body}</p>
+        {form.reason === null ? null : (
+          <TextField
+            label={t('auth.reports.month.reason')}
+            placeholder={t('auth.reports.month.reasonHint')}
+            value={form.reason.value}
+            onChange={(event) => form.reason?.set(event.target.value)}
+            maxLength={200}
+            autoFocus
+            data-testid={`${TEST_ID}.monthDialog.reason`}
+          />
+        )}
+      </div>
+    </Dialog>
   );
 }
 

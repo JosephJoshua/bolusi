@@ -255,3 +255,56 @@ test('a Laba rugi line opens records that add up to it, inside the period', () =
   const from = Date.parse('2026-12-01T00:00:00+09:00');
   expect(opened.rows.every((one) => (one.values[0] ?? 0) >= from)).toBe(true);
 });
+
+test('Tutup bulan says whether the month is closed, what may be done, and when it may be closed', () => {
+  const today = '2026-11-30';
+  const month = (from: string, to: string, report: 'profit' | 'stores' = 'profit') =>
+    reportModel(demoReport(report, { from, to }, null, today)).month;
+  // September is the last closed month: it may open again.
+  expect(month('2026-09-01', '2026-09-30')).toStrictEqual({
+    month: '2026-09',
+    name: 'September 2026',
+    nextName: 'Oktober 2026',
+    closed: true,
+    status: 'Ditutup 6 Oktober 2026 oleh Yosua Wonda',
+    action: { kind: 'reopen', label: 'Buka lagi' },
+    hint: null,
+  });
+  // August stays closed while September is: nothing to do there.
+  expect(month('2026-08-01', '2026-08-31')).toMatchObject({
+    closed: true,
+    action: null,
+    hint: null,
+  });
+  // October, the first open month, may close from 5 November.
+  expect(month('2026-10-01', '2026-10-31')).toMatchObject({
+    closed: false,
+    status: 'Belum ditutup',
+    action: { kind: 'close', label: 'Tutup bulan' },
+  });
+  // November closes from 5 December.
+  expect(month('2026-11-01', '2026-11-30')).toMatchObject({
+    action: null,
+    hint: 'Dapat ditutup mulai 5 Desember 2026',
+  });
+  // Part of a month, or a report a close does not keep, says nothing of it.
+  expect(month('2026-10-01', '2026-10-15')).toBeNull();
+  expect(month('2026-10-01', '2026-10-31', 'stores')).toBeNull();
+});
+
+test('Koreksi bulan lalu counts in the first open month and has no records to open', () => {
+  const october = reportModel(
+    demoReport('profit', { from: '2026-10-01', to: '2026-10-31' }, null, '2026-11-30'),
+  );
+  const table = october.tables.find((one) => one.id === 'profit')!;
+  const correction = table.rows.find((row) => row.label === 'Koreksi bulan lalu')!;
+  expect(correction.opens).toBe(false);
+  expect(correction.cells[0]!.change).toBeNull();
+  const lines = table.rows.reduce((sum, row) => sum + (row.cells[0]!.value ?? 0), 0);
+  expect(table.total!.cells[0]!.value).toBe(lines);
+  // A closed month carries no correction of its own.
+  const september = reportModel(
+    demoReport('profit', { from: '2026-09-01', to: '2026-09-30' }, null, '2026-11-30'),
+  );
+  expect(september.tables[0]!.rows.map((row) => row.label)).not.toContain('Koreksi bulan lalu');
+});

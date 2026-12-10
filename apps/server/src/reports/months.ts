@@ -4,8 +4,8 @@
 // the first open month shows it as "Koreksi bulan lalu", so the months still add up to the truth.
 // Months close in order and only the last closed one opens again, so the closed ones are always a
 // run from the business's first month and the first open month is the one after them.
-import type { MonthRefusal, ReportId, ReportTable } from '@bolusi/schemas';
-import { MONTH_CLOSE_DAY } from '@bolusi/schemas';
+import type { ReportId, ReportTable } from '@bolusi/schemas';
+import { monthAfter, monthEnd, monthStart } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 
 import { moneyBefore } from './cashflow.js';
@@ -35,32 +35,6 @@ export interface MonthClose {
   readonly figures: MonthFigures;
 }
 
-/** "2026-11" → "2026-11-01". */
-export function monthStart(month: string): string {
-  return `${month}-01`;
-}
-
-/** "2026-11" → "2026-11-30". */
-export function monthEnd(month: string): string {
-  const [year, number] = month.split('-').map(Number);
-  const last = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
-  return `${month}-${String(last).padStart(2, '0')}`;
-}
-
-/** The month after, "2026-12" → "2027-01". */
-export function monthAfter(month: string): string {
-  const [year, number] = month.split('-').map(Number);
-  return number === 12
-    ? `${String(year! + 1)}-01`
-    : `${String(year)}-${String(number! + 1).padStart(2, '0')}`;
-}
-
-/** The month a period is, when it is one whole calendar month; else null. */
-export function wholeMonth(from: string, to: string): string | null {
-  const month = from.slice(0, 7);
-  return from === monthStart(month) && to === monthEnd(month) ? month : null;
-}
-
 /** The months closed now, oldest first. */
 export async function standingCloses(db: TenantDb): Promise<MonthClose[]> {
   const rows = await db
@@ -87,26 +61,6 @@ export async function firstOpenMonth(db: TenantDb, closes: readonly MonthClose[]
     .select((eb) => eb.fn.min('createdAt').as('at'))
     .executeTakeFirst();
   return storeDay(Number(first?.at ?? 0)).slice(0, 7);
-}
-
-/**
- * Whether the month can be closed or opened now, as the rules stand, leaving out who asks: closed
- * from the 5th of the month after, in order, and only the last closed opened again.
- */
-export function monthRule(
-  month: string,
-  closes: readonly MonthClose[],
-  firstOpen: string,
-  today: string,
-): { readonly can: 'close' | 'reopen' } | { readonly cannot: MonthRefusal } {
-  const closed = closes.some((close) => close.month === month);
-  if (closed) {
-    return closes.at(-1)!.month === month ? { can: 'reopen' } : { cannot: 'laterClosed' };
-  }
-  if (today < `${monthAfter(month)}-${String(MONTH_CLOSE_DAY).padStart(2, '0')}`) {
-    return { cannot: 'tooEarly' };
-  }
-  return month === firstOpen ? { can: 'close' } : { cannot: 'earlierOpen' };
 }
 
 /**

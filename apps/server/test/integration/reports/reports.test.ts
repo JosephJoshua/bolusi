@@ -1444,13 +1444,17 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
     cannot: 'tooEarly',
   });
   // Only someone who keeps every store's books closes a month.
-  expect((await report(manager, { report: 'stores', ...october })).body.month).toEqual({
+  expect((await report(manager, { report: 'profit', ...october })).body.month).toEqual({
     month: '2026-10',
     cannot: 'notOwner',
   });
   // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
   expect(await month({ month: '2026-10', action: 'close' }, false)).toBe(403);
   expect(await month({ month: '2026-10', action: 'close' })).toBe(200);
+  // The reports a close does not keep say nothing of it.
+  expect(
+    (await report(p.ownerUserId, { report: 'stores', ...october })).body.month,
+  ).toBeUndefined();
   const closed = (await report(p.ownerUserId, { report: 'profit', ...october })).body.month;
   expect(closed).toMatchObject({ month: '2026-10', closed: { by: 'O' }, can: 'reopen' });
 

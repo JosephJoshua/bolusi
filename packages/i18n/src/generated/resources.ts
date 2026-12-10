@@ -1403,6 +1403,7 @@ const source = {
             equipment: 'Beli peralatan',
             loans: 'Pinjaman dan bunga',
             started: 'Saldo awal rekening dicatat',
+            correction: 'Koreksi bulan lalu',
           },
           asset: {
             money: 'Uang di laci dan rekening',
@@ -1435,6 +1436,7 @@ const source = {
             cash: 'Selisih kas',
             depreciation: 'Penyusutan peralatan',
             interest: 'Bunga pinjaman',
+            correction: 'Koreksi bulan lalu',
           },
           method: { cash: 'Tunai', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
           age: {
@@ -1469,6 +1471,27 @@ const source = {
         recordsCut: 'Hanya {count} catatan terbaru yang ditampilkan.',
         recordsEmpty: 'Tidak ada catatan.',
         openRecords: 'Lihat catatan',
+        month: {
+          open: 'Belum ditutup',
+          closed: 'Ditutup {day} oleh {name}',
+          closedOn: 'Ditutup {day}',
+          action: { close: 'Tutup bulan', reopen: 'Buka lagi' },
+          tooEarly: 'Dapat ditutup mulai {day}',
+          earlierOpen: 'Tutup bulan sebelumnya dulu',
+          closeTitle: 'Tutup {month}?',
+          closeBody:
+            'Angka {month} tidak berubah lagi. Catatan yang masuk setelah ini dihitung di {next} sebagai Koreksi bulan lalu.',
+          reopenTitle: 'Buka lagi {month}?',
+          reopenBody:
+            'Catatan yang masuk setelah ditutup kembali dihitung di {month}, jadi angkanya dapat berubah.',
+          reason: 'Alasan',
+          reasonHint: 'Contoh: nota supplier datang telat',
+          closedDone: '{month} ditutup',
+          reopenedDone: '{month} dibuka lagi',
+          refused: 'Bulan ini tidak dapat diubah sekarang. Laporan sudah dimuat ulang.',
+          offline: 'Perlu internet untuk menutup atau membuka bulan.',
+          unavailable: 'Belum berhasil. Coba lagi.',
+        },
       },
     },
     sync: {
@@ -3097,6 +3120,7 @@ export const resources = {
               equipment: 'Equipment bought',
               loans: 'Loans and interest',
               started: 'Starting bank balances entered',
+              correction: 'Correction to closed months',
             },
             asset: {
               money: 'Money in drawers and accounts',
@@ -3129,6 +3153,7 @@ export const resources = {
               cash: 'Cash differences',
               depreciation: 'Equipment depreciation',
               interest: 'Loan interest',
+              correction: 'Correction to closed months',
             },
             method: { cash: 'Cash', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
             age: {
@@ -3163,6 +3188,27 @@ export const resources = {
           recordsCut: 'Only the latest {count} records are shown.',
           recordsEmpty: 'No records.',
           openRecords: 'See records',
+          month: {
+            open: 'Not closed yet',
+            closed: 'Closed {day} by {name}',
+            closedOn: 'Closed {day}',
+            action: { close: 'Close month', reopen: 'Reopen' },
+            tooEarly: 'Can be closed from {day}',
+            earlierOpen: 'Close the month before first',
+            closeTitle: 'Close {month}?',
+            closeBody:
+              '{month}’s figures stop changing. Records that arrive after this count in {next} as Correction to closed months.',
+            reopenTitle: 'Reopen {month}?',
+            reopenBody:
+              'Records that arrived after closing count in {month} again, so its figures may change.',
+            reason: 'Reason',
+            reasonHint: 'For example: a supplier bill came late',
+            closedDone: '{month} closed',
+            reopenedDone: '{month} reopened',
+            refused: 'This month can’t be changed now. The report was loaded again.',
+            offline: 'Closing or reopening a month needs internet.',
+            unavailable: 'That didn’t go through. Try again.',
+          },
         },
       },
       sync: {

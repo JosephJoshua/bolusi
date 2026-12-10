@@ -271,6 +271,52 @@ export type MonthRefusal = (typeof MONTH_REFUSALS)[number];
 /** The day of the month after from which a month may be closed. */
 export const MONTH_CLOSE_DAY = 5;
 
+/** "2026-11" → "2026-11-01". */
+export function monthStart(month: string): string {
+  return `${month}-01`;
+}
+
+/** "2026-11" → "2026-11-30". */
+export function monthEnd(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
+  return `${month}-${String(last).padStart(2, '0')}`;
+}
+
+/** The month after, "2026-12" → "2027-01". */
+export function monthAfter(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return number === 12
+    ? `${String(year! + 1)}-01`
+    : `${String(year)}-${String(number! + 1).padStart(2, '0')}`;
+}
+
+/** The month a period is, when it is one whole calendar month; else null. */
+export function wholeMonth(from: string, to: string): string | null {
+  const month = from.slice(0, 7);
+  return from === monthStart(month) && to === monthEnd(month) ? month : null;
+}
+
+/**
+ * Whether the month can be closed or opened now, as the rules stand, leaving out who asks: closed
+ * from the 5th of the month after, in order, and only the last closed opened again.
+ */
+export function monthRule(
+  month: string,
+  /** The months closed now, oldest first. */
+  closed: readonly string[],
+  firstOpen: string,
+  today: string,
+): { readonly can: 'close' | 'reopen' } | { readonly cannot: MonthRefusal } {
+  if (closed.includes(month)) {
+    return closed.at(-1) === month ? { can: 'reopen' } : { cannot: 'laterClosed' };
+  }
+  if (today < `${monthAfter(month)}-${String(MONTH_CLOSE_DAY).padStart(2, '0')}`) {
+    return { cannot: 'tooEarly' };
+  }
+  return month === firstOpen ? { can: 'close' } : { cannot: 'earlierOpen' };
+}
+
 export const ReportReq = z
   .object({
     report: z.enum(REPORTS),

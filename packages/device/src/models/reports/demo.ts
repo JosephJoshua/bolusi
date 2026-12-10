@@ -2,6 +2,10 @@
 // scaled to the period asked, so every column, comparison and empty case can be seen. NODE-SAFE.
 import {
   comparedPeriod,
+  monthAfter,
+  monthRule,
+  monthStart,
+  wholeMonth,
   type ReportOpen,
   type ReportId,
   type ReportRes,
@@ -570,8 +574,70 @@ function stockTables(stores: readonly (typeof STORES)[number][], scale: number):
   ];
 }
 
+/** The demo business's first month, and the months its owner has closed (oldest first). */
+const DEMO_FIRST_MONTH = '2026-08';
+export const DEMO_CLOSED_MONTHS: readonly string[] = ['2026-08', '2026-09'];
+const CORRECTED_MONTH = '2026-10';
+
+/** The reports a closed month keeps, which alone say whether it is closed. */
+const KEPT: ReadonlySet<ReportId> = new Set(['profit', 'balance', 'cashflow', 'accountant']);
+
+/**
+ * Tutup bulan as the server would add it: a whole month says whether it is closed, and October's
+ * Laba rugi carries a late supplier bill for September as Koreksi bulan lalu.
+ */
+function withMonth(res: ReportRes, closed: readonly string[], scale: number): ReportRes {
+  const month = wholeMonth(res.from, res.to);
+  const last = closed.at(-1);
+  const firstOpen = last === undefined ? DEMO_FIRST_MONTH : monthAfter(last);
+  const profit = res.tables.find((table) => table.id === 'profit');
+  // October was the first open month when the late bill came: closed or not, it keeps the line.
+  const corrected =
+    profit?.total != null && res.from === monthStart(CORRECTED_MONTH)
+      ? res.tables.map((table) => {
+          if (table !== profit || table.total === null) return table;
+          const correction = -Math.round((412_000 * scale) / 1000) * 1000;
+          return {
+            ...table,
+            rows: [...table.rows, row('correction', '', [correction], [0], 'line.correction')],
+            total: {
+              ...table.total,
+              values: [(table.total.values[0] ?? 0) + correction],
+            },
+          };
+        })
+      : res.tables;
+  if (month === null || !KEPT.has(res.report)) return { ...res, tables: corrected };
+  return {
+    ...res,
+    tables: corrected,
+    month: {
+      month,
+      ...(closed.includes(month)
+        ? { closed: { at: Date.parse(`${monthAfter(month)}-06T01:30:00Z`), by: 'Yosua Wonda' } }
+        : {}),
+      ...monthRule(month, closed, firstOpen, res.today),
+    },
+  };
+}
+
 /** A demo report as the server would answer it, for every store or one. */
 export function demoReport(
+  report: ReportId,
+  range: { readonly from: string; readonly to: string },
+  storeId: string | null,
+  today: string,
+  closed: readonly string[] = DEMO_CLOSED_MONTHS,
+): ReportRes {
+  return withMonth(countedReport(report, range, storeId, today), closed, scaleOf(range, storeId));
+}
+
+function scaleOf(range: { readonly from: string; readonly to: string }, storeId: string | null) {
+  const stores = STORES.filter((store) => storeId === null || store.id === storeId);
+  return (daysIn(range.from, range.to) / 30) * (stores.length / STORES.length);
+}
+
+function countedReport(
   report: ReportId,
   range: { readonly from: string; readonly to: string },
   storeId: string | null,
@@ -622,7 +688,7 @@ export function demoRecords(
   open: ReportOpen,
   today: string,
 ): ReportRes {
-  const base = demoReport(report, range, storeId, today);
+  const base = countedReport(report, range, storeId, today);
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
   const several =
     storeId === null &&

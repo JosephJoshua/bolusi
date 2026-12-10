@@ -3,6 +3,10 @@
 // permission store by store: a store where the person may not read a column shows no figure there,
 // never 0, and a column nobody may read is left out.
 import {
+  monthEnd,
+  monthRule,
+  monthStart,
+  wholeMonth,
   type ReportColumn,
   type ReportColumnId,
   type ReportId,
@@ -35,15 +39,14 @@ import {
   figuresKey,
   firstOpenMonth,
   isFrozen,
-  monthEnd,
-  monthRule,
-  monthStart,
   standingCloses,
-  wholeMonth,
   withCorrection,
   type MonthClose,
   type MonthFigures,
 } from './months.js';
+
+/** The months closed, oldest first, as the month rule takes them. */
+const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
 import {
   DAY_MS,
@@ -481,7 +484,7 @@ export async function closeMonth(
   if (!(await keepsAllBooks(args.readable, ids))) throw new ApiError('PERMISSION_DENIED');
   const closes = await standingCloses(db);
   const firstOpen = await firstOpenMonth(db, closes);
-  const rule = monthRule(args.month, closes, firstOpen, args.today);
+  const rule = monthRule(args.month, monthsOf(closes), firstOpen, args.today);
   if (!('can' in rule) || rule.can !== 'close') {
     throw new ApiError('VALIDATION_FAILED', { cannot: 'cannot' in rule ? rule.cannot : 'closed' });
   }
@@ -527,7 +530,12 @@ export async function reopenMonth(
     throw new ApiError('PERMISSION_DENIED');
   }
   const closes = await standingCloses(db);
-  const rule = monthRule(args.month, closes, await firstOpenMonth(db, closes), args.today);
+  const rule = monthRule(
+    args.month,
+    monthsOf(closes),
+    await firstOpenMonth(db, closes),
+    args.today,
+  );
   if (!('can' in rule) || rule.can !== 'reopen') {
     throw new ApiError('VALIDATION_FAILED', { cannot: 'cannot' in rule ? rule.cannot : 'open' });
   }
@@ -578,7 +586,8 @@ export async function runReport(
     ...(req.open === undefined
       ? { tables: await tablesOf(db, req.report, scope, key, closes, firstOpen) }
       : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
-    ...(month === null
+    // A closed month keeps only these reports, so only they say whether it is closed.
+    ...(month === null || req.open !== undefined || !isFrozen(req.report)
       ? {}
       : { month: await monthState(db, month, closes, firstOpen, today, readable, all) }),
   };
@@ -606,7 +615,7 @@ async function monthState(
             .executeTakeFirst()
         )?.name ?? '');
   const rule = (await keepsAllBooks(readable, all))
-    ? monthRule(month, closes, firstOpen, today)
+    ? monthRule(month, monthsOf(closes), firstOpen, today)
     : { cannot: 'notOwner' as const };
   return {
     month,

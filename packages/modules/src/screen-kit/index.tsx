@@ -118,8 +118,12 @@ export {
 export { useAsk, type AskState } from './ask.js';
 export {
   reportDownload,
+  useMonthForm,
   useReport,
   useReportRecords,
+  type MonthCallOutcome,
+  type MonthForm,
+  type MonthOfReport,
   type RecordsState,
   type Report,
   type ReportRecords,

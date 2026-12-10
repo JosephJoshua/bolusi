@@ -1196,6 +1196,28 @@
     "recordsCount": "{count} catatan",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",
-    "openRecords": "Lihat catatan"
+    "openRecords": "Lihat catatan",
+    "month": {
+      "open": "Belum ditutup",
+      "closed": "Ditutup {day} oleh {name}",
+      "closedOn": "Ditutup {day}",
+      "action": {
+        "close": "Tutup bulan",
+        "reopen": "Buka lagi"
+      },
+      "tooEarly": "Dapat ditutup mulai {day}",
+      "earlierOpen": "Tutup bulan sebelumnya dulu",
+      "closeTitle": "Tutup {month}?",
+      "closeBody": "Angka {month} tidak berubah lagi. Catatan yang masuk setelah ini dihitung di {next} sebagai Koreksi bulan lalu.",
+      "reopenTitle": "Buka lagi {month}?",
+      "reopenBody": "Catatan yang masuk setelah ditutup kembali dihitung di {month}, jadi angkanya dapat berubah.",
+      "reason": "Alasan",
+      "reasonHint": "Contoh: nota supplier datang telat",
+      "closedDone": "{month} ditutup",
+      "reopenedDone": "{month} dibuka lagi",
+      "refused": "Bulan ini tidak dapat diubah sekarang. Laporan sudah dimuat ulang.",
+      "offline": "Perlu internet untuk menutup atau membuka bulan.",
+      "unavailable": "Belum berhasil. Coba lagi."
+    }
   }
 }

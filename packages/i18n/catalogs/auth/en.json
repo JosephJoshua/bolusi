@@ -1196,6 +1196,28 @@
     "recordsCount": "{count} records",
     "recordsCut": "Only the latest {count} records are shown.",
     "recordsEmpty": "No records.",
-    "openRecords": "See records"
+    "openRecords": "See records",
+    "month": {
+      "open": "Not closed yet",
+      "closed": "Closed {day} by {name}",
+      "closedOn": "Closed {day}",
+      "action": {
+        "close": "Close month",
+        "reopen": "Reopen"
+      },
+      "tooEarly": "Can be closed from {day}",
+      "earlierOpen": "Close the month before first",
+      "closeTitle": "Close {month}?",
+      "closeBody": "{month}’s figures stop changing. Records that arrive after this count in {next} as Correction to closed months.",
+      "reopenTitle": "Reopen {month}?",
+      "reopenBody": "Records that arrived after closing count in {month} again, so its figures may change.",
+      "reason": "Reason",
+      "reasonHint": "For example: a supplier bill came late",
+      "closedDone": "{month} closed",
+      "reopenedDone": "{month} reopened",
+      "refused": "This month can’t be changed now. The report was loaded again.",
+      "offline": "Closing or reopening a month needs internet.",
+      "unavailable": "That didn’t go through. Try again."
+    }
   }
 }

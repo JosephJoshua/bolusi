@@ -12,7 +12,7 @@ import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/mo
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
-import type { ReportReq } from '@bolusi/schemas';
+import type { MonthCloseReq, ReportReq } from '@bolusi/schemas';
 import {
   AiUsageRes,
   AskEvent,
@@ -402,6 +402,9 @@ function fetchTranscriber(config: AiTransportConfig): TranscriberPort {
 /** Why Beranda's charts or a save did not come through, as the screens say it. */
 export type ChartsFailure = 'offline' | 'denied' | 'unavailable';
 
+/** What closing or opening a month again came to. */
+export type MonthOutcome = 'done' | 'refused' | ChartsFailure;
+
 /** Saved charts on Beranda, kept on the server and counted there each time, as the person. */
 export interface ChartsPort {
   list(input: {
@@ -431,6 +434,15 @@ export interface ChartsPort {
   }): Promise<
     { readonly kind: 'listed'; readonly res: ReportRes } | { readonly kind: ChartsFailure }
   >;
+  /**
+   * Tutup bulan: closes a month or opens the last closed one again. `refused`: the month cannot be
+   * now (the report says why). REJECTS with the approval-PIN refusal when the server wants the
+   * person's decision proven on this shared device: the app asks for it and sends it again.
+   */
+  month(input: {
+    readonly actingUserId: string;
+    readonly req: MonthCloseReq;
+  }): Promise<MonthOutcome>;
   /** A store day's evening summary, counted now, for Beranda's card. */
   summary(input: {
     readonly actingUserId: string;
@@ -449,6 +461,8 @@ async function personCall(
   actingUserId: string,
   path: string,
   init: RequestInit,
+  /** A decision: the server's call for the approval PIN rejects with its refusal (port.ts). */
+  options: { readonly decides?: boolean } = {},
 ): Promise<Response | ChartsFailure> {
   const doFetch = config.fetchImpl ?? fetch;
   const token = await config.deviceToken();
@@ -469,6 +483,10 @@ async function personCall(
     return 'offline';
   }
   if (response.ok) return response;
+  if (options.decides === true) {
+    const decision = await decisionRefusal(response);
+    if (decision !== null) throw decision;
+  }
   if (response.status === 401 || response.status === 403) return 'denied';
   if (response.status === 502 || response.status === 503 || response.status === 504) {
     return 'offline';
@@ -521,6 +539,18 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = ReportRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    month: async ({ actingUserId, req }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        '/reports/month',
+        { method: 'POST', body: JSON.stringify(req) },
+        { decides: true },
+      );
+      if (typeof response === 'string') return response;
+      if (response.ok) return 'done';
+      return response.status === 422 ? 'refused' : 'unavailable';
     },
     summary: async ({ actingUserId, day }) => {
       const response = await personCall(
