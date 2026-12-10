@@ -1080,7 +1080,14 @@
         "cash": "Kas",
         "capital": "Modal disetor",
         "draw": "Prive (ambilan pemilik)",
-        "opening": "Modal awal dan laba sebelumnya"
+        "opening": "Modal awal dan laba sebelumnya",
+        "receivable": "Piutang pelanggan",
+        "advances": "Piutang karyawan (kasbon)",
+        "stock": "Persediaan barang",
+        "gudangOwed": "Piutang ke toko",
+        "suppliers": "Utang usaha (supplier)",
+        "deposits": "Uang muka pelanggan (DP)",
+        "gudang": "Utang ke Gudang"
       },
       "flow": {
         "opening": "Uang di awal",

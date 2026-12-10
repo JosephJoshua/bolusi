@@ -1080,7 +1080,14 @@
         "cash": "Cash",
         "capital": "Owner capital",
         "draw": "Owner drawings",
-        "opening": "Opening equity and earlier profit"
+        "opening": "Opening equity and earlier profit",
+        "receivable": "Accounts receivable",
+        "advances": "Staff advances",
+        "stock": "Inventory",
+        "gudangOwed": "Owed by stores",
+        "suppliers": "Accounts payable",
+        "deposits": "Customer deposits",
+        "gudang": "Owed to the Gudang"
       },
       "flow": {
         "opening": "Money at the start",

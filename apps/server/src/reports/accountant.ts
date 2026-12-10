@@ -68,13 +68,13 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
   const asset = (term: ReportTerm) => standing.assets.get(term) ?? 0;
   const debt = (term: ReportTerm) => standing.debts.get(term) ?? 0;
   lines.push(
-    { key: 'receivable', label: '', term: 'asset.receivable', balance: asset('asset.receivable') },
-    { key: 'advances', label: '', term: 'asset.advances', balance: asset('asset.advances') },
-    { key: 'stock', label: '', term: 'asset.stock', balance: asset('asset.stock') },
-    { key: 'gudangOwed', label: '', term: 'asset.gudang', balance: asset('asset.gudang') },
-    { key: 'suppliers', label: '', term: 'debt.suppliers', balance: -debt('debt.suppliers') },
-    { key: 'deposits', label: '', term: 'debt.deposits', balance: -debt('debt.deposits') },
-    { key: 'gudang', label: '', term: 'debt.gudang', balance: -debt('debt.gudang') },
+    { key: 'receivable', label: '', term: 'acct.receivable', balance: asset('asset.receivable') },
+    { key: 'advances', label: '', term: 'acct.advances', balance: asset('asset.advances') },
+    { key: 'stock', label: '', term: 'acct.stock', balance: asset('asset.stock') },
+    { key: 'gudangOwed', label: '', term: 'acct.gudangOwed', balance: asset('asset.gudang') },
+    { key: 'suppliers', label: '', term: 'acct.suppliers', balance: -debt('debt.suppliers') },
+    { key: 'deposits', label: '', term: 'acct.deposits', balance: -debt('debt.deposits') },
+    { key: 'gudang', label: '', term: 'acct.gudang', balance: -debt('debt.gudang') },
   );
   const owner = (account: string) => ledger.find((row) => row.account === account)?.balance ?? 0;
   lines.push(

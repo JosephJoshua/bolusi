@@ -153,6 +153,13 @@ export const REPORT_TERMS = [
   'acct.capital',
   'acct.draw',
   'acct.opening',
+  'acct.receivable',
+  'acct.advances',
+  'acct.stock',
+  'acct.gudangOwed',
+  'acct.suppliers',
+  'acct.deposits',
+  'acct.gudang',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
