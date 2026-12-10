@@ -31,6 +31,7 @@ import {
 } from '@bolusi/modules/money';
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { ALL_MODULES } from '@bolusi/modules';
@@ -38,6 +39,7 @@ import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
 import { ApiError } from '../errors.js';
+import { linesWithPayInCosts } from '../reports/profit.js';
 import { storeProfits } from './profit.js';
 
 /** The kinds of store each module works in, for those that do not work in every kind. */
@@ -798,11 +800,14 @@ const PROFIT_BREAKDOWNS = ['total', 'store', 'line'] as const;
 /** Each store's Laba rugi over the days (profit.ts), by store, by line, or in one figure. */
 async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const profits = await storeProfits(db, args.storeIds, args);
+  // Where the person does not see pay, it is counted in Biaya toko (reports/profit.ts).
+  const pay = new Set(await args.readable(PAY_PERMISSION.read));
   const sums = new Map<string, number>();
   for (const [storeId, one] of profits) {
+    const lines = pay.has(storeId) ? one.lines : linesWithPayInCosts(one.lines);
     for (const line of PROFIT_LINES) {
       const key = args.by === 'store' ? storeId : args.by === 'line' ? line : '';
-      sums.set(key, (sums.get(key) ?? 0) + one.lines[line]);
+      sums.set(key, (sums.get(key) ?? 0) + lines[line]);
     }
   }
   // A line nothing moved is left out; a store keeps its row, even at nothing.

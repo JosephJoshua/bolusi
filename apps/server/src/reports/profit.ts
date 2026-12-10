@@ -3,9 +3,10 @@
 // are one business: what a Gudang earned on harga kirim from another of them is not profit until
 // the parts are used or sold. Parts whose buy price is not known yet are listed apart. Needs the buy
 // prices (`inventory.read_cost`).
-import type { ReportTable } from '@bolusi/schemas';
+import type { ReportRow, ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PROFIT_LINES, type ProfitLine } from '@bolusi/modules/money';
 
 import { storeProfits } from '../ai/profit.js';
@@ -18,6 +19,67 @@ export async function profitStores(
   const costSet = await scope.readable(INVENTORY_PERMISSION.readCost);
   const ids = scope.storeIds.filter((id) => costSet.has(id));
   return { ids, combined: ids.length > 1 };
+}
+
+/**
+ * Whether the person sees pay (Gaji) in every store the report reads. Where they do not, pay is
+ * counted in Biaya toko (`payInCosts`), so the profit stays whole and nobody's pay shows apart.
+ */
+export async function seesPay(scope: ReportScope): Promise<boolean> {
+  const set = await scope.readable(PAY_PERMISSION.read);
+  return scope.storeIds.every((id) => set.has(id));
+}
+
+/** Each pay row, and the row it is counted in for someone who does not see pay. */
+const PAY_ROWS: ReadonlyMap<ReportTerm, ReportTerm> = new Map([
+  ['line.salaries', 'line.costs'],
+  ['flow.salaries', 'flow.costs'],
+]);
+
+function added(a: readonly (number | null)[], b: readonly (number | null)[]): (number | null)[] {
+  return a.map((value, at) =>
+    value === null && b[at] === null ? null : (value ?? 0) + (b[at] ?? 0),
+  );
+}
+
+/** The tables with every pay row counted in its costs row (Laba rugi, Arus kas, neraca saldo). */
+export function payInCosts(tables: readonly ReportTable[]): ReportTable[] {
+  return tables.map((table) => {
+    let rows: ReportRow[] = [...table.rows];
+    for (const [pay, costs] of PAY_ROWS) {
+      const payRow = rows.find((row) => row.term === pay);
+      if (payRow === undefined) continue;
+      const costsRow = rows.find((row) => row.term === costs);
+      rows =
+        costsRow === undefined
+          ? rows.map((row) =>
+              row === payRow
+                ? { ...row, key: row.key.replace('salaries', 'costs'), term: costs }
+                : row,
+            )
+          : rows.flatMap((row) =>
+              row === payRow
+                ? []
+                : row === costsRow
+                  ? [
+                      {
+                        ...row,
+                        values: added(row.values, payRow.values),
+                        before: added(row.before, payRow.before),
+                      },
+                    ]
+                  : [row],
+            );
+    }
+    return { ...table, rows };
+  });
+}
+
+/** Laba rugi's lines with pay counted in Biaya toko, for someone who does not see pay. */
+export function linesWithPayInCosts(
+  lines: Readonly<Record<ProfitLine, number>>,
+): Record<ProfitLine, number> {
+  return { ...lines, costs: lines.costs + lines.salaries, salaries: 0 };
 }
 
 interface Summed {
