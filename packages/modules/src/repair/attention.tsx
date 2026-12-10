@@ -19,8 +19,9 @@ import {
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
 import { describeRepairApproval, type CashOutPlaces } from './approval-copy.js';
+import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
-import { drawerSourceLine } from '../money/kas.js';
+import { differenceToSettle, drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -176,6 +177,8 @@ export interface Attention {
   readonly opnameUnapplied: number | null;
   /** Customers owing more on bon than their limit (offline sales add up), for owners and Manajer. */
   readonly bonOverLimit: number | null;
+  /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
+  readonly kasDifference: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
   /** Price rows whose part now costs too much for the owner's margin; null for whoever does not check them. */
@@ -795,6 +798,10 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       ? (await sales.query('bonOverLimit', {})).rows.length
       : null;
 
+  const kasDifference = rt.money.hasPermission(MONEY_PERMISSION.adjustCash)
+    ? await countKasDifferences(rt.money)
+    : null;
+
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
   const flagged = await readFlagged(rt, now);
   const margins = await readMarginFlags(rt, now);
@@ -811,9 +818,21 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     opnameWaiting,
     opnameUnapplied,
     bonOverLimit,
+    kasDifference,
     flagged,
     margins,
   };
+}
+
+/** The store's drawers whose latest count is off and still waits to be settled. */
+async function countKasDifferences(money: RepairRuntime['money']): Promise<number> {
+  const drawers = (await money.query('drawers', {})).rows.filter((row) => row.active);
+  let waiting = 0;
+  for (const drawer of drawers) {
+    const read = (await money.query('cashDrawer', { drawer: drawer.ref })).rows[0];
+    if (read !== undefined && differenceToSettle(read.counts) !== null) waiting += 1;
+  }
+  return waiting;
 }
 
 /** 1 when the store's open opname waits on this approver, else 0. */
@@ -883,6 +902,7 @@ export const ATTENTION_COUNTS = [
   'opnameWaiting',
   'opnameUnapplied',
   'bonOverLimit',
+  'kasDifference',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -897,6 +917,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   bonOverLimit: 'repair.attention.bonOverLimit',
+  kasDifference: 'repair.attention.kasDifference',
   refused: 'repair.attention.refused',
 };
 
@@ -921,6 +942,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.opnameUnapplied ?? 0;
     case 'bonOverLimit':
       return attention.bonOverLimit ?? 0;
+    case 'kasDifference':
+      return attention.kasDifference ?? 0;
     case 'refused':
       return refused;
   }
@@ -1083,13 +1106,18 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
   return {
     what: ta(approvalKindKey(request.kind)),
     value: description.amount,
-    // A cash-out is on a drawer: what it is and where it leaves from.
+    // A cash-out is on a drawer: what it is and where it leaves from. A servisan request whose
+    // servisan this device does not hold says so; any other request (a sale's discount) says what
+    // it is about.
     on:
       places !== null
         ? [description.title, ...description.notes].join(' · ')
-        : ticket === null
-          ? (request.targetName ?? t('core.errors.NOT_ON_DEVICE'))
-          : ticketLine(ticket),
+        : ticket !== null
+          ? ticketLine(ticket)
+          : (request.targetName ??
+            (request.kind in repairApprovalKinds
+              ? t('core.errors.NOT_ON_DEVICE')
+              : description.title)),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
     meta: metaLine(request.requestedByName, request.requestedAt, readAt),

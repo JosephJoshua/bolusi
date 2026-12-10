@@ -55,7 +55,7 @@ import {
 import { useDiscardConfirm } from './discard.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
-import { payLaterHintKey, payLaterLines } from '../handover-payment.js';
+import { payLaterLines } from '../handover-payment.js';
 import { ta } from '../../approvals/i18n.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 
@@ -108,9 +108,7 @@ export function Handover({
     },
     restored,
   );
-  const { runner, accounts, due, qris, payment, checks, ownerNeeded, ready, changeCheck } =
-    handover;
-  const { settled } = payment;
+  const { runner, accounts, due, qris, payment, checks, ready, changeCheck } = handover;
   const stale =
     ticket === undefined ? null : staleStep({ kind: 'handover' }, ticket, can, runtime.userId);
   // The payment section shows: something is left to pay and the handover can still finish.
@@ -214,17 +212,7 @@ export function Handover({
       primaryLabel={tn('repair.action.handover')}
       onPrimary={submit}
       primaryDisabled={!ready}
-      primaryHint={tn(
-        ownerNeeded
-          ? 'repair.hint.handoverFree'
-          : payment.qris.pending > 0
-            ? 'repair.hint.handoverQris'
-            : !settled
-              ? payLaterHintKey(payment)
-              : checks.loaded && !checks.ready(note)
-                ? 'repair.hint.handoverChecks'
-                : 'repair.hint.handover',
-      )}
+      primaryHint={tn(handover.hint)}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

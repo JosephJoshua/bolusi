@@ -570,7 +570,7 @@
     "ask": {
       "title": "PIN persetujuan",
       "prompt": "Masukkan PIN",
-      "body": "PIN tidak diminta lagi selama 10 menit di HP ini, atau sampai Anda keluar.",
+      "body": "PIN tidak akan diminta lagi di perangkat ini selama 10 menit, atau sampai Anda keluar.",
       "wrong": "PIN salah. Coba lagi.",
       "locked": "Terlalu sering salah. Coba lagi dalam 15 menit.",
       "offline": "Perlu internet untuk mengecek PIN persetujuan.",

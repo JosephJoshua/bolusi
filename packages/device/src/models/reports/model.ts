@@ -441,7 +441,9 @@ export function reportModel(res: ReportRes): ReportModel {
     }),
     cut: res.cut === true,
     headline: headlineOf(res),
-    month: res.month === undefined ? null : monthModel(res.month),
+    // A month before the business has nothing to close: no bar at all.
+    month:
+      res.month === undefined || res.month.cannot === 'beforeStart' ? null : monthModel(res.month),
     tax:
       res.tax === undefined
         ? null

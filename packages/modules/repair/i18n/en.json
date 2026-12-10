@@ -446,6 +446,8 @@
   },
   "hint": {
     "handover": "Take the photo and signature first.",
+    "handoverPhoto": "No handover photo yet.",
+    "handoverSignature": "No customer signature yet.",
     "photo": "Take at least one photo first.",
     "reason": "Write the reason first.",
     "priceLine": "Fill in the description, amount and reason.",
@@ -1209,6 +1211,7 @@
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
     "bonOverLimit": "Customers over their bon limit",
+    "kasDifference": "Cash differences to settle",
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

@@ -9,7 +9,8 @@ import { useActionRunner } from '../screen-kit/index.js';
 import { REPAIR_PERMISSION } from './constants.js';
 import { ticketBalance, type HandoverDraft } from './flows.js';
 import { useHandoverChecks } from './handover-checks.js';
-import { useHandoverPayment } from './handover-payment.js';
+import { payLaterHintKey, useHandoverPayment, type HandoverPayment } from './handover-payment.js';
+import type { RepairKey } from './i18n.js';
 import type { TicketDetailRow } from './queries.js';
 import { freeHandoverNeedsOwner } from './rules.js';
 import { usePaymentAccounts, useRepairRuntime, useTicketQris } from './runtime.js';
@@ -27,6 +28,26 @@ export type HandoverTicket = Pick<
   | 'claimOfTicketId'
   | 'ticketNumber'
 >;
+
+/**
+ * Why a handover cannot finish yet, first things first: the owner, the QR, the payment, the checks,
+ * then whichever of the photo and the signature is still missing.
+ */
+export function handoverHint(state: {
+  readonly ownerNeeded: boolean;
+  readonly payment: Pick<HandoverPayment, 'settled' | 'access' | 'unpaid' | 'qris' | 'entry'>;
+  readonly checksBlock: boolean;
+  readonly photo: MediaRef | null;
+  readonly signature: MediaRef | null;
+}): RepairKey {
+  const { ownerNeeded, payment, checksBlock, photo, signature } = state;
+  if (ownerNeeded) return 'repair.hint.handoverFree';
+  if (payment.qris.pending > 0) return 'repair.hint.handoverQris';
+  if (!payment.settled) return payLaterHintKey(payment);
+  if (checksBlock) return 'repair.hint.handoverChecks';
+  if (photo === null && signature === null) return 'repair.hint.handover';
+  return photo === null ? 'repair.hint.handoverPhoto' : 'repair.hint.handoverSignature';
+}
 
 /**
  * `ticket` is undefined while it loads. `restored` is a kept handover being picked up again, whose
@@ -67,6 +88,14 @@ export function useHandoverForm(
     loadedAccounts !== null &&
     checks.ready(note);
 
+  const hint = handoverHint({
+    ownerNeeded,
+    payment,
+    checksBlock: checks.loaded && !checks.ready(note),
+    photo,
+    signature,
+  });
+
   const changeCheck = useChangeCheck();
   const submit = (): void => {
     if (!ready || photo === null || signature === null) return;
@@ -99,6 +128,8 @@ export function useHandoverForm(
     checks,
     ownerNeeded,
     ready,
+    /** Why it cannot be handed over yet, for the footer while it is not ready. */
+    hint,
     /** Something was entered that leaving would lose. */
     touched:
       photo !== null ||

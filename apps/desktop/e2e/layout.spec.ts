@@ -884,6 +884,9 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.person.pay').click();
     await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
     await check(`gaji-payout-tax-${size}`);
+    // A month's salary is more than the drawer holds: the dialog says so, and the bank pays it.
+    await expect(page.getByTestId('pay.desk.payout')).toContainText('Uang di laci tidak cukup.');
+    await page.getByTestId('pay.desk.payout.accounts').getByText('Transfer BRI').click();
     await page.getByTestId('pay.desk.payout.submit').click();
     await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
     await page.getByTestId('pay.desk.person.taxYear').scrollIntoViewIfNeeded();
