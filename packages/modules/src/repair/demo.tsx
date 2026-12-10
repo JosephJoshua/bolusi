@@ -2915,7 +2915,8 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
     },
     reason: 'Ganti kaca etalase',
     by: DEMO_REPAIR_ROLES.counter,
-    at: HARNESS_NOW - 90 * 60_000,
+    // Asked today, however early the day: never before this device's midnight.
+    at: Math.max(HARNESS_NOW - 90 * 60_000, new Date(HARNESS_NOW).setHours(0, 0, 0, 0)),
   };
   return [...discounts, cashOut];
 }
