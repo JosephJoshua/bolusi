@@ -139,12 +139,15 @@ export function SendDialog({
             />
           ) : null}
         </div>
-        <PartSearch
-          label={ti('inventory.transfer.form.addPart')}
-          picked={new Set(draft.lines.map((line) => line.itemId))}
-          onPick={(item) => setDraft(addSendLine(draft, item))}
-          testId={`${testId}.part`}
-        />
+        {/* Answering a request gives only what was asked: no other part can be added. */}
+        {answering ? null : (
+          <PartSearch
+            label={ti('inventory.transfer.form.addPart')}
+            picked={new Set(draft.lines.map((line) => line.itemId))}
+            onPick={(item) => setDraft(addSendLine(draft, item))}
+            testId={`${testId}.part`}
+          />
+        )}
         {draft.lines.length === 0 ? (
           <p className="mt-3 text-body text-text-muted">{ti('inventory.transfer.form.noParts')}</p>
         ) : (

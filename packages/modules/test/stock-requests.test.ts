@@ -6,7 +6,13 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
+
 import { inventoryModule } from '../src/index.js';
+import { registerInventoryCatalog } from '../src/inventory/i18n.js';
+import { canSend, type SendDraft } from '../src/inventory/transfers/form.js';
+import { sendBlocker } from '../src/inventory/transfers/request-forms.js';
 import type {
   StockRequestDetailRow,
   StockRequestRow,
@@ -15,6 +21,7 @@ import { openRepairHarness, type RepairHarness } from './support/repair-harness.
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerInventoryCatalog({ id: idCatalog, en: enCatalog });
 });
 
 const open: RepairHarness[] = [];
@@ -179,5 +186,85 @@ describe('asking another store for parts', () => {
     await expect(
       a.checkRule({ ...answer, payload: { toStoreId: b.storeId, transferId } } as SignedOperation),
     ).resolves.toBeUndefined();
+  });
+
+  test('a Kiriman answering a request gives only parts asked for, at most as many', async () => {
+    const { a, b, lcd, ask, toA } = await stores(7707);
+    const { itemId: battery } = (await a.runInventory(
+      'addItem',
+      { name: 'Baterai Redmi Note 10', code: null, fits: [] },
+      a.storeOwnerId,
+    )) as { itemId: string };
+    await a.runInventory(
+      'countStock',
+      { counts: [{ itemId: battery, counted: 5 }] },
+      a.storeOwnerId,
+    );
+    const requestId = await ask(2);
+    await toA();
+    const send = (lines: { itemId: string; qty: number }[]) =>
+      a.runInventory(
+        'sendTransfer',
+        { toStoreId: b.storeId, note: null, lines, requestId },
+        a.storeOwnerId,
+      );
+    await expect(
+      send([
+        { itemId: lcd, qty: 2 },
+        { itemId: battery, qty: 1 },
+      ]),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(send([{ itemId: lcd, qty: 3 }])).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+
+    // A modified app that sends another part anyway: the server refuses the answer.
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: battery, qty: 1 }] },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    const sent = (await a.ownOps()).filter((op) => op.type === 'inventory.transfer_sent').at(-1)!;
+    await expect(
+      a.checkRule({
+        ...sent,
+        id: '01920000-0000-7000-8000-0000000d0101',
+        type: 'inventory.stock_request_answered',
+        entityType: 'inventory_stock_request',
+        entityId: requestId,
+        payload: { toStoreId: b.storeId, transferId },
+      } as SignedOperation),
+    ).rejects.toMatchObject({ refusal: 'inventory.refusal.requestMismatch' });
+
+    // Fewer than asked is a partial answer.
+    await expect(send([{ itemId: lcd, qty: 1 }])).resolves.toMatchObject({
+      transferId: expect.any(String),
+    });
+  });
+});
+
+describe('the send form answering a request', () => {
+  const draft: SendDraft = {
+    toStoreId: 'b',
+    note: '',
+    requestId: 'r',
+    lines: [{ itemId: 'lcd', name: 'LCD Redmi Note 10', onHand: 10, qty: 2, asked: 2 }],
+  };
+  test('sends what was asked, or less', () => {
+    expect(canSend(draft)).toBe(true);
+    expect(sendBlocker(draft, false)).toBeNull();
+  });
+  test('says which part is more than asked, or not asked for at all', () => {
+    const more = { ...draft, lines: [{ ...draft.lines[0]!, qty: 3 }] };
+    expect(canSend(more)).toBe(false);
+    expect(sendBlocker(more, false)).toBe('LCD Redmi Note 10 diminta 2. Kirim paling banyak 2.');
+    const other = {
+      ...draft,
+      lines: [...draft.lines, { itemId: 'bat', name: 'Baterai', onHand: 5, qty: 1 }],
+    };
+    expect(canSend(other)).toBe(false);
+    expect(sendBlocker(other, false)).toBe(
+      'Baterai tidak ada di permintaan. Hapus dari Kiriman ini.',
+    );
   });
 });

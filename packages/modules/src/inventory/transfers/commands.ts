@@ -22,7 +22,7 @@ import {
 import type { zStockSink } from '../operations.js';
 import { getItemQuery } from '../queries.js';
 import { MAX_TRANSFER_NOTE } from './operations.js';
-import { waitingRequest } from './requests.js';
+import { unaskedPart, waitingRequest } from './requests.js';
 import { excessLines, settlementFits } from './state.js';
 import { getTransferQuery, nextTransferNumberQuery, type TransferDetailRow } from './queries.js';
 import { MAX_BOXES, MAX_CARRIER, MAX_RESI, zTrackingDay } from './tracking.js';
@@ -101,6 +101,8 @@ export async function sendTransferHandler(
   if (request !== null && request.storeId !== input.toStoreId) {
     throw invalid('toStoreId', 'not the store that asked');
   }
+  const off = request === null ? null : unaskedPart(request.lines, counted(input.lines));
+  if (off !== null) throw invalid('lines', `${off.itemId} ${off.issue}`);
   const lines = [];
   for (const line of counted(input.lines)) {
     const item = (await ctx.query(getItemQuery, { itemId: line.itemId })).rows[0];

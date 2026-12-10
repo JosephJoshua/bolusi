@@ -496,6 +496,7 @@ export const PURCHASING_KEYS = [
   'purchasing.restock.footer',
   'purchasing.restock.done',
   'purchasing.restock.toDraft',
+  'purchasing.restock.otherDrafts',
   'purchasing.restock.saveInto',
   'purchasing.restock.saveOne',
   'purchasing.restock.doneInto',
