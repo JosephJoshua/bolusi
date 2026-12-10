@@ -470,6 +470,8 @@
       "salesViewHint": "Harga jual, kategori harga, dan kategori tiap pelanggan",
       "salesSell": "Jual barang",
       "salesSellHint": "Menjual barang di kasir dengan harga kategori pelanggan",
+      "salesDiscount": "Beri diskon penjualan",
+      "salesDiscountHint": "Memotong harga penjualan dengan alasan, sampai batas toko",
       "salesCustomerCategory": "Ubah data pelanggan",
       "salesCustomerCategoryHint": "Kategori harga, nama, dan nomor HP pelanggan",
       "payKasbon": "Kasbon",

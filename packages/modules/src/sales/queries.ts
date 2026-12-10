@@ -322,7 +322,11 @@ export interface SaleRow {
   readonly customerName: string | null;
   readonly customerPhone: string | null;
   readonly categoryId: string;
+  /** What was charged: the lines less the discount. */
   readonly total: number;
+  /** Taken off the lines; 0 without a discount. */
+  readonly discount: number;
+  readonly discountReason: string | null;
   readonly pieces: number;
   readonly soldBy: string;
   /** Null when this device does not know them. */
@@ -375,6 +379,8 @@ async function saleHandler(
         sellerName: names.get(sale.soldBy) ?? null,
         categoryId: sale.categoryId,
         total: Number(sale.total),
+        discount: Number(sale.discount),
+        discountReason: sale.discountReason,
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,
         soldAt: Number(sale.soldAt),

@@ -470,6 +470,8 @@
       "salesViewHint": "Sell prices, price categories, and each customer’s category",
       "salesSell": "Sell goods",
       "salesSellHint": "Sell at the counter at the customer’s category price",
+      "salesDiscount": "Give sale discounts",
+      "salesDiscountHint": "Take an amount off a sale with a reason, up to the store limit",
       "salesCustomerCategory": "Change customer details",
       "salesCustomerCategoryHint": "A customer’s price category, name and phone number",
       "payKasbon": "Kasbon",
