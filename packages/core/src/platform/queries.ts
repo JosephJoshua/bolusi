@@ -23,6 +23,9 @@ export type ConflictSort = 'detectedAt.desc' | 'detectedAt.asc';
  * layer — 04 §5.2 gives a handler no other read seam ("Reads only via `ctx.query`"). It is a filter
  * on the same gated query the UI uses, not a second read path (CLAUDE.md §2.8).
  */
+/** The most conflicts one `listConflicts` page returns; a caller asks for at most this many. */
+export const CONFLICTS_PAGE_MAX = 100;
+
 export const listConflictsInput = z
   .object({
     conflictId: z.string().min(1).optional(),
@@ -31,7 +34,7 @@ export const listConflictsInput = z
     status: z.enum(['detected', 'auto_resolved', 'surfaced', 'acknowledged']).optional(),
     sort: z.enum(['detectedAt.desc', 'detectedAt.asc']).default('detectedAt.desc'),
     cursor: z.string().optional(),
-    limit: z.number().int().min(1).max(100).default(50),
+    limit: z.number().int().min(1).max(CONFLICTS_PAGE_MAX).default(50),
   })
   .strict();
 

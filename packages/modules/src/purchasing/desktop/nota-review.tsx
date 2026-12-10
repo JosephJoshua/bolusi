@@ -449,7 +449,11 @@ function NotaTableRow({
       role="row"
       aria-selected={selected}
       onClick={onSelect}
-      onFocus={onSelect}
+      // Tabbing into a line shows it. Focus put back by code, as the part picker does when it
+      // closes, does not: it could take the line shown away from the next one to look at.
+      onFocus={(event) => {
+        if (event.target.matches(':focus-visible')) onSelect();
+      }}
       data-testid={testId}
       className={clsx(
         GRID,

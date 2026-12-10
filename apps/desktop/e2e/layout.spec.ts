@@ -746,6 +746,15 @@ for (const [width, height] of [
       'aria-selected',
       'true',
     );
+    // The part picker gives focus back to its button once its closing fade ends, on a slow PC
+    // after the line was already settled: that keeps the next line shown.
+    await page
+      .getByTestId('purchasing.desk.receive.nota.row.2.part')
+      .evaluate((button) => (button as HTMLElement).focus());
+    await expect(page.getByTestId('purchasing.desk.receive.nota.row.23')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.

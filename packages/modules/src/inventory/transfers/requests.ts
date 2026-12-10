@@ -168,6 +168,23 @@ async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
   return request;
 }
 
+/**
+ * A Kiriman answering a request gives only parts that were asked for, each at most as many as asked
+ * (less is a partial answer): the first part that does not fit, or null.
+ */
+export function unaskedPart(
+  asked: readonly { readonly itemId: string; readonly qty: number }[],
+  sent: readonly { readonly itemId: string; readonly qty: number }[],
+): { readonly itemId: string; readonly issue: 'not asked' | 'more than asked' } | null {
+  const askedQty = new Map(asked.map((line) => [line.itemId, line.qty]));
+  for (const line of sent) {
+    const most = askedQty.get(line.itemId);
+    if (most === undefined) return { itemId: line.itemId, issue: 'not asked' };
+    if (line.qty > most) return { itemId: line.itemId, issue: 'more than asked' };
+  }
+  return null;
+}
+
 function mismatch(field: string, issue: string): Error {
   return refuse('requestMismatch', { code: 'VALIDATION_FAILED', details: { field, issue } });
 }
@@ -213,6 +230,11 @@ const stockRequestAnsweredRule: Rule = async (op, { db }) => {
   ) {
     throw mismatch('transferId', 'not a Kiriman from this store to the one that asked');
   }
+  const off = unaskedPart(
+    JSON.parse(request.linesJson) as { itemId: string; qty: number }[],
+    transfer.lines.map((line) => ({ itemId: line.itemId, qty: line.sent })),
+  );
+  if (off !== null) throw mismatch('lines', `${off.itemId} ${off.issue}`);
 };
 
 const stockRequestDeclinedRule: Rule = async (op, { db }) => {

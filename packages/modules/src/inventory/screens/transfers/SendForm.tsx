@@ -131,12 +131,15 @@ export function SendForm({
 
       <Section
         title={ti('inventory.transfer.form.lines')}
+        // Answering a request gives only what was asked: no other part can be added.
         action={
-          <TextButton
-            label={ti('inventory.transfer.form.addPart')}
-            onPress={onPickPart}
-            testID={`${testID}.addPart`}
-          />
+          answering ? undefined : (
+            <TextButton
+              label={ti('inventory.transfer.form.addPart')}
+              onPress={onPickPart}
+              testID={`${testID}.addPart`}
+            />
+          )
         }
         testID={`${testID}.lines`}
       >
