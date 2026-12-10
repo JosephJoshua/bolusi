@@ -1772,5 +1772,24 @@ for (const [width, height] of [
       .click();
     await expect(page.getByTestId('purchasing.desk.supplier')).toContainText('Cahaya Cell Sorong');
     await check(`everywhere-supplier-${size}`);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // An item's history opens the Kiriman it was sent on.
+    await nav('Stok');
+    await page.getByTestId('inventory.desk.search').fill('a14 original');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /LCD Samsung Galaxy A14/ })
+      .first()
+      .click();
+    const sentLine = page
+      .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
+      .filter({ hasText: 'Dikirim melalui' })
+      .first();
+    await sentLine.scrollIntoViewIfNeeded();
+    await sentLine.click();
+    await expect(page.getByTestId('inventory.desk.transfer.number')).toContainText('TR-');
+    await check(`part-history-transfer-${size}`);
   });
 }

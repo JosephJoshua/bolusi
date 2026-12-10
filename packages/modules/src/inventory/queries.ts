@@ -82,6 +82,8 @@ export interface MovementRow {
     | null;
   readonly useId: string | null;
   readonly useLabel: string | null;
+  /** The Kiriman an arrival or settlement belongs to (its own id is the arrival's or settlement's). */
+  readonly transferId?: string | null | undefined;
   readonly note: string | null;
   /** A damaged part's photo (a put-back into Rusak); null otherwise. */
   readonly photo: MediaRef | null;
@@ -254,6 +256,39 @@ function photoOf(json: string | null | undefined): MediaRef | null {
   }
 }
 
+/** The Kiriman each arrival or settlement movement belongs to, by the arrival's or settlement's id. */
+async function transfersOf(
+  qctx: Qctx,
+  rows: readonly InventoryDatabase['inventoryMovements'][],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = (kind: string): string[] => [
+    ...new Set(
+      rows.flatMap((row) => (row.useKind === kind && row.useId !== null ? [row.useId] : [])),
+    ),
+  ];
+  const arrivals = ids('transfer_arrival');
+  const settlements = ids('transfer_settlement');
+  const found = [
+    ...(arrivals.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('inventoryTransferArrivals')
+          .select(['id', 'transferId'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('id', 'in', arrivals)
+          .execute()),
+    ...(settlements.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('inventoryTransferSettlements')
+          .select(['id', 'transferId'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('id', 'in', settlements)
+          .execute()),
+  ];
+  return new Map(found.map((row) => [row.id, row.transferId]));
+}
+
 async function toMovements(
   qctx: Qctx,
   rows: readonly InventoryDatabase['inventoryMovements'][],
@@ -262,6 +297,7 @@ async function toMovements(
     qctx.db,
     rows.map((row) => row.userId),
   );
+  const transfers = await transfersOf(qctx, rows);
   return rows.map((row) => ({
     id: row.id,
     itemId: row.itemId,
@@ -273,6 +309,7 @@ async function toMovements(
     useKind: row.useKind as MovementRow['useKind'],
     useId: row.useId,
     useLabel: row.useLabel,
+    transferId: row.useId === null ? null : (transfers.get(row.useId) ?? null),
     note: row.note,
     photo: photoOf(row.photoJson),
     userId: row.userId,

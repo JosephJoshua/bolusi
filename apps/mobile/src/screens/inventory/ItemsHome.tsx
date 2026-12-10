@@ -57,9 +57,15 @@ export type ItemsOpenTarget =
       readonly newOrder?: OrderDraft | undefined;
       /** One supplier's page (from the search across places). */
       readonly supplierId?: string | undefined;
+      /** One return to a supplier (an item's stock history). */
+      readonly returnId?: string | undefined;
     }
   | { readonly section: 'opname'; readonly show: OpnameShow }
-  | { readonly section: 'transfers' };
+  | {
+      readonly section: 'transfers';
+      /** One Kiriman (an item's stock history). */
+      readonly transferId?: string | undefined;
+    };
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
@@ -190,6 +196,20 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showReturn = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.returnId !== undefined
+        ? { nonce: open.nonce, target: open.target.returnId }
+        : null,
+    [open],
+  );
+  const showTransfer = useMemo(
+    () =>
+      open !== null && open.target.section === 'transfers' && open.target.transferId !== undefined
+        ? { nonce: open.nonce, target: open.target.transferId }
+        : null,
+    [open],
+  );
   const showNewOrder = useMemo(
     () =>
       open !== null && open.target.section === 'orders' && open.target.newOrder !== undefined
@@ -285,6 +305,7 @@ export function ItemsHome({
               showOrder={showOrder}
               showNewOrder={showNewOrder}
               showSupplier={showSupplier}
+              showReturn={showReturn}
             />
           </View>
         </PurchasingRuntimeProvider>
@@ -293,6 +314,7 @@ export function ItemsHome({
         <View style={section === 'transfers' ? styles.fill : styles.hidden}>
           <TransfersSurface
             chrome={chrome}
+            showTransfer={showTransfer}
             place={place}
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}
