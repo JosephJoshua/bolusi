@@ -1128,18 +1128,18 @@
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "heldWork": {
-      "title": "Catatan dari staf nonaktif",
+      "title": "Catatan karyawan nonaktif",
       "count": "{count} catatan",
       "unnamedDevice": "Perangkat tanpa nama",
       "left": "Nonaktif {time}",
       "kind": {
         "repair": "{count} servisan",
-        "money": "{count} uang",
+        "money": "{count} kas",
         "stock": "{count} stok",
         "other": "{count} lainnya"
       },
-      "made": "Dibuat di {device} sebelum {name} dinonaktifkan.",
-      "ask": "Terima catatan ini ke data toko?",
+      "made": "Dari {device}, sebelum dinonaktifkan.",
+      "ask": "Terima catatan ini?",
       "accept": "Terima",
       "decline": "Tolak",
       "declineAsk": "Tolak catatan {name}?",
@@ -1192,7 +1192,7 @@
       "cancelledAt": "Dibatalkan"
     },
     "intoRusak": {
-      "title": "Masuk Rusak",
+      "title": "Masuk rusak",
       "value": "{count} rusak",
       "putBack": "Dikembalikan dari {use}",
       "setAside": "Disisihkan dari stok",

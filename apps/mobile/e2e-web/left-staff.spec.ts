@@ -1,6 +1,6 @@
 /**
  * Staff who leave: deactivating someone warns about store devices that have not synced since, and
- * what reached the server after they left waits in the owner's Perlu dicek as "Catatan dari staf
+ * what reached the server after they left waits in the owner's Perlu dicek as "Catatan karyawan
  * nonaktif", taken in or turned down. Screenshots go to `artifacts/left-staff/`.
  *
  * HONEST CEILING: a browser approximation over in-memory servers; the server's side is covered by
@@ -18,7 +18,7 @@ test('deactivating someone names the store device that has not synced since', as
   await page.getByTestId('staff-deactivate').click();
   await sheetUp(page, 'staff-deactivate-confirm');
   const confirm = page.getByTestId('staff-deactivate-confirm.sheet');
-  await expect(confirm).toContainText('Perangkat Komputer kasir belum disinkronkan sejak');
+  await expect(confirm).toContainText('Komputer kasir belum disinkronkan sejak');
   await expect(confirm).toContainText('Perlu dicek');
   await shoot(page, 'deactivate-unsynced');
 });
@@ -29,7 +29,7 @@ test('without unsynced devices the confirm says only the consequence', async ({ 
   await page.getByTestId('staff-deactivate').click();
   await sheetUp(page, 'staff-deactivate-confirm');
   const confirm = page.getByTestId('staff-deactivate-confirm.sheet');
-  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi.');
+  await expect(confirm).toContainText('Karyawan ini tidak dapat masuk lagi');
   await expect(confirm).not.toContainText('belum disinkronkan');
 });
 

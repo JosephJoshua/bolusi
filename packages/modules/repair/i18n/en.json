@@ -1138,8 +1138,8 @@
         "stock": "{count} stock",
         "other": "{count} other"
       },
-      "made": "Made on {device} before {name} was deactivated.",
-      "ask": "Accept these records into the store’s data?",
+      "made": "From {device}, before deactivation.",
+      "ask": "Accept these records?",
       "accept": "Accept",
       "decline": "Decline",
       "declineAsk": "Decline {name}’s records?",

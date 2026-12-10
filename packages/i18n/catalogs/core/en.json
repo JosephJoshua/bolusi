@@ -260,7 +260,7 @@
     "here": "This device’s store",
     "visitHint": "Other stores: approvals and checks only.",
     "visiting": "You are viewing {store}.",
-    "back": "Back",
+    "back": "My store",
     "offline": "Not connected to the internet. Other stores open once connected.",
     "failed": "This store could not be opened. Try again.",
     "opening": "Opening…"

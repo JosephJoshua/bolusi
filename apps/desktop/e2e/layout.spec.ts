@@ -468,8 +468,8 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
-    // Masuk Rusak: each part put into Rusak, with what was wrong, for the owner to check.
-    await page.getByRole('tab', { name: /Masuk Rusak/ }).click();
+    // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
+    await page.getByRole('tab', { name: /Masuk rusak/ }).click();
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
     await check(`perlu-dicek-rusak-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();

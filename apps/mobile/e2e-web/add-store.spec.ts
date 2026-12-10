@@ -28,7 +28,7 @@ test('the main owner adds a pure Gudang and renames a store', async ({ page }) =
   await shoot(page, 'add');
   await page.getByTestId('stores-save').click();
 
-  await expect(page.getByRole('alert')).toContainText('Gudang Surabaya dibuat.');
+  await expect(page.getByRole('alert')).toContainText('Gudang Surabaya ditambahkan.');
   const added = page.getByTestId('stores-list').getByText('Gudang Surabaya');
   await expect(added).toBeVisible();
   await expect(page.getByTestId('stores-list')).toContainText('Gudang saja');
@@ -53,6 +53,6 @@ test('without internet nothing changes and the owner is told why', async ({ page
   await page.getByTestId('stores-add').click();
   await page.getByTestId('stores-name.field').fill('Toko Biak');
   await page.getByTestId('stores-save').click();
-  await expect(page.getByTestId('stores-failure')).toContainText('Perlu internet');
+  await expect(page.getByTestId('stores-failure')).toContainText('Belum terhubung ke internet');
   await shoot(page, 'offline');
 });
