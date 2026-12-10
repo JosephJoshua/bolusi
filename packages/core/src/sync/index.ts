@@ -7,8 +7,10 @@ export { SYNC_BACKOFF_SCHEDULE_MS, syncBackoffDelayMs } from './backoff.js';
 export {
   assertDeviceClockTrusted,
   CLOCK_AHEAD_MARGIN_MS,
+  CLOCK_BEHIND_MARGIN_MS,
   isAheadOfServer,
   isDeviceClockAhead,
+  isDeviceClockBehind,
   type ClockReading,
 } from './clock-guard.js';
 export { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
