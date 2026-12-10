@@ -38,6 +38,7 @@ export const REPAIR_KEYS = [
   'repair.attention.opnameWaiting',
   'repair.attention.opnameUnapplied',
   'repair.attention.bonOverLimit',
+  'repair.attention.kasDifference',
   'repair.attention.refused',
   'repair.attention.heldWork.title',
   'repair.attention.heldWork.count',

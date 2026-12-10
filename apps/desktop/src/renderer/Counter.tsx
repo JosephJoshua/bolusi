@@ -494,7 +494,8 @@ function CounterPages({
         go({ kind: 'opname', unapplied: true });
         return;
       case 'bonOverLimit':
-        // Kas lists what each customer still owes and takes it back.
+      case 'kasDifference':
+        // Kas lists what each customer still owes and settles the drawer's difference.
         go({ kind: 'kas' });
         return;
       case 'refused':

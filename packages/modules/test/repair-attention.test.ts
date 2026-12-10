@@ -14,10 +14,11 @@ import { APPROVALS_VIEW_MAX } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
 import { DEMO_OVER_RECEIPT_ID } from '../src/purchasing/demo.js';
-import { CASH_ACCOUNT, MONEY_APPROVAL_KIND } from '../src/money/constants.js';
+import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from '../src/money/constants.js';
 import { tm } from '../src/money/i18n.js';
 import { answersInPlace } from '../src/repair/approval-copy.js';
 import {
+  attentionCount,
   attentionGroups,
   attentionTime,
   describeAttentionRequest,
@@ -43,6 +44,7 @@ function runtime(): { readonly rt: RepairRuntime; readonly pages: number[] } {
   const rt = {
     userId: 'u-owner',
     hasPermission: () => false,
+    money: { hasPermission: () => false },
     approvals: {
       hasPermission: (id: string) => id === APPROVAL_PERMISSION.use,
       query: async () => ({ rows: requests }),
@@ -398,5 +400,37 @@ describe('a request with no servisan', () => {
     } as unknown as Parameters<typeof attentionGroups>[0];
     const row = attentionGroups(attention, DEMO_NOW)[0]!.items[0]!;
     expect(row.line.on?.replace(/ /g, ' ')).toBe('Penjualan Rp 35.000');
+  });
+});
+
+describe('cash differences to settle', () => {
+  function withDrawers(settles: boolean, counts: Record<string, readonly unknown[]>) {
+    const { rt } = runtime();
+    const money = {
+      hasPermission: (id: string) => settles && id === MONEY_PERMISSION.adjustCash,
+      query: async (name: string, input: { drawer?: string }) => {
+        if (name === 'drawers') {
+          return { rows: Object.keys(counts).map((ref) => ({ ref, active: true })) };
+        }
+        expect(name).toBe('cashDrawer');
+        return { rows: [{ expected: 0, counts: counts[input.drawer!] ?? [] }] };
+      },
+    };
+    return { ...rt, money } as unknown as RepairRuntime;
+  }
+  const off = { id: 'c-1', difference: -10_000, settled: 0 };
+  const settled = { id: 'c-2', difference: 15_000, settled: 15_000 };
+  const exact = { id: 'c-3', difference: 0, settled: 0 };
+
+  test('counts each drawer whose last count is off and not settled, for whoever settles it', async () => {
+    const rt = withDrawers(true, { cash: [off], 'drawer:2': [settled], 'drawer:3': [exact] });
+    const attention = await readAttention(rt, 0);
+    expect(attention.kasDifference).toBe(1);
+    expect(attentionCount('kasDifference', attention, 0)).toBe(1);
+  });
+
+  test('is not asked of someone who cannot settle a difference', async () => {
+    const attention = await readAttention(withDrawers(false, { cash: [off] }), 0);
+    expect(attention.kasDifference).toBeNull();
   });
 });
