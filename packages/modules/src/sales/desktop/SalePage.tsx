@@ -15,7 +15,15 @@ import {
   TextField,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CircleCheck, PauseCircle, Plus, ShoppingCart, Tags, X } from 'lucide-react';
+import {
+  CircleCheck,
+  MessageSquareText,
+  PauseCircle,
+  Plus,
+  ShoppingCart,
+  Tags,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
@@ -23,6 +31,8 @@ import type { ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 import { BonPanel } from './BonPanel.js';
+import { OrderFillDialog } from './OrderFillDialog.js';
+import { useOrderFill } from '../order-fill.js';
 import { DiscountPanel, DiscountRows } from './DiscountPanel.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
@@ -70,7 +80,9 @@ export function SalePage({
   onOpenPrinterSettings,
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
+  const fill = useOrderFill(sale);
   const [viewingHeld, setViewingHeld] = useState(false);
+  const [readingOrder, setReadingOrder] = useState(false);
   const [text, setText] = useState('');
   const typed = text.trim();
   const settled = useSettledValue(typed);
@@ -110,6 +122,16 @@ export function SalePage({
             className="w-full max-w-[520px]"
             testId={`${testId}.search`}
           />
+          {fill.available ? (
+            <Button
+              label={tsales('sales.order.open')}
+              icon={MessageSquareText}
+              variant="secondary"
+              onClick={() => setReadingOrder(true)}
+              className="ml-3 shrink-0"
+              data-testid={`${testId}.orderOpen`}
+            />
+          ) : null}
           {sale.held.length > 0 ? (
             <Button
               label={tsales('sales.held.openCount', { count: sale.held.length })}
@@ -194,6 +216,13 @@ export function SalePage({
       />
       {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
+      {readingOrder ? (
+        <OrderFillDialog
+          fill={fill}
+          onClose={() => setReadingOrder(false)}
+          testId={`${testId}.order`}
+        />
+      ) : null}
     </div>
   );
 }

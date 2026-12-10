@@ -49,6 +49,8 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { MAX_SALE_LINES } from '../constants.js';
+import { useOrderFill } from '../order-fill.js';
+import { OrderFillStep } from './OrderFill.js';
 import { tsales } from '../i18n.js';
 import { heldLines, heldWhen } from '../held.js';
 import {
@@ -75,7 +77,7 @@ export interface SaleSurfaceProps {
   readonly testID?: string | undefined;
 }
 
-type SaleStep = 'list' | 'customer' | 'checkout' | 'held';
+type SaleStep = 'list' | 'customer' | 'checkout' | 'held' | 'order';
 
 export function SaleSurface({
   chrome,
@@ -86,6 +88,7 @@ export function SaleSurface({
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping);
+  const fill = useOrderFill(sale);
   const [view, setView] = useState<SaleStep>('list');
   // The customer pick goes back where it was opened: the list or the checkout.
   const [pickFrom, setPickFrom] = useState<SaleStep>('list');
@@ -105,6 +108,9 @@ export function SaleSurface({
     });
   }, [shown, onRegisterStep, sale.done, sale.startNew, sale.payment.qris]);
 
+  if (shown === 'order') {
+    return <OrderFillStep chrome={chrome} fill={fill} onDone={toList} testID={`${testID}.order`} />;
+  }
   if (shown === 'held') {
     return <HeldStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.held`} />;
   }
@@ -173,6 +179,7 @@ export function SaleSurface({
         setView('customer');
       }}
       onOpenHeld={() => setView('held')}
+      onOpenOrder={fill.available ? () => setView('order') : null}
       onPay={() => setView('checkout')}
       testID={testID}
     />
@@ -185,6 +192,7 @@ function SaleList({
   sale,
   onPickCustomer,
   onOpenHeld,
+  onOpenOrder,
   onPay,
   testID,
 }: {
@@ -193,6 +201,8 @@ function SaleList({
   readonly sale: Sale;
   readonly onPickCustomer: () => void;
   readonly onOpenHeld: () => void;
+  /** "Isi dari pesan"; null where this person or device cannot read an order. */
+  readonly onOpenOrder: (() => void) | null;
   readonly onPay: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -260,19 +270,29 @@ function SaleList({
           onChangeText={setText}
           placeholder={tsales('sales.sell.search')}
           clearLabel={t('core.action.clearSearch')}
-          actions={
-            sale.held.length === 0
+          actions={[
+            ...(onOpenOrder === null
               ? []
               : [
                   {
-                    icon: 'hold',
+                    icon: 'order' as const,
+                    label: tsales('sales.order.open'),
+                    onPress: onOpenOrder,
+                    testID: `${testID}.orderOpen`,
+                  },
+                ]),
+            ...(sale.held.length === 0
+              ? []
+              : [
+                  {
+                    icon: 'hold' as const,
                     label: tsales('sales.held.open'),
                     badge: sale.held.length,
                     onPress: onOpenHeld,
                     testID: `${testID}.heldOpen`,
                   },
-                ]
-          }
+                ]),
+          ]}
           // A lookup at the counter; the items download from Barang.
           download={null}
           narrowed={false}

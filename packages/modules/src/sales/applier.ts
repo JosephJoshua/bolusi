@@ -13,6 +13,7 @@ import {
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
+  SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_ENTITY,
 } from './constants.js';
 import type {
@@ -22,9 +23,11 @@ import type {
   SaleRecordedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
+  OrderWordLearnedPayload,
   WarrantyClaimedPayload,
   WarrantySetPayload,
 } from './operations.js';
+import { orderWordKey } from './order-words.js';
 import type { SalesDatabase } from './schema.js';
 
 type Applier = ProjectionApplier<SalesDatabase>;
@@ -245,6 +248,22 @@ export const salesWarrantyClaimsTable: ProjectionTableManifest = {
   },
   primaryKey: ['id'],
   entityType: SALES_WARRANTY_CLAIM_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const salesOrderWordsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    customer_id: 'text',
+    said: 'text',
+    item_id: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_ORDER_WORD_ENTITY,
   entityIdColumn: 'id',
   projectionVersion: 1,
 };
@@ -597,6 +616,23 @@ export const warrantySetApplier: Applier = async (db, op) => {
 };
 
 /** "Klaim garansi": which piece of which sale was swapped, by whom and why. */
+/** "Isi dari pesan": one more match of a buyer's words, kept beside the earlier ones. */
+export const orderWordLearnedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<OrderWordLearnedPayload>(op);
+  await db
+    .insertInto('salesOrderWords')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      customerId: payload.customerId,
+      said: orderWordKey(payload.said),
+      itemId: payload.itemId,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
 export const warrantyClaimedApplier: Applier = async (db, op) => {
   const payload = payloadOf<WarrantyClaimedPayload>(op);
   await db

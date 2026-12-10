@@ -11,7 +11,7 @@ import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
-import { zMsEpoch, zUuid } from '@bolusi/schemas';
+import { ORDER_READ_MAX_LINES, zMsEpoch, zUuid } from '@bolusi/schemas';
 
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
@@ -19,6 +19,7 @@ import { userNames } from '../shared/user-names.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import {
+  MAX_ORDER_WORDS,
   MAX_SALE_LINES,
   SALE_NUMBER_PREFIX,
   SALES_DOCUMENT_KIND,
@@ -27,6 +28,7 @@ import {
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
+import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
 type Qctx = QueryContext<SalesDatabase>;
 
@@ -894,4 +896,45 @@ export const saleByNumberQuery = {
   permission: SALES_PERMISSION.read,
   input: saleByNumberInput,
   handler: saleByNumberHandler,
+} as const;
+
+export const orderWordsInput = z
+  .object({
+    customerId: zUuid.nullable(),
+    said: z.array(z.string().max(MAX_ORDER_WORDS)).max(ORDER_READ_MAX_LINES),
+  })
+  .strict();
+
+/**
+ * "Isi dari pesan": the items a buyer's words were matched to before, this buyer's first. Items
+ * archived since are left out.
+ */
+async function orderWordsHandler(
+  input: z.output<typeof orderWordsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<LearnedWord>> {
+  const keys = [...new Set(input.said.map(orderWordKey).filter((key) => key !== ''))];
+  if (keys.length === 0) return { rows: [], nextCursor: null };
+  const rows = await qctx.db
+    .selectFrom('salesOrderWords')
+    .innerJoin('inventoryItems', (join) =>
+      join
+        .onRef('inventoryItems.id', '=', 'salesOrderWords.itemId')
+        .onRef('inventoryItems.tenantId', '=', 'salesOrderWords.tenantId'),
+    )
+    .select(['salesOrderWords.said', 'salesOrderWords.itemId', 'salesOrderWords.customerId'])
+    .where('salesOrderWords.tenantId', '=', qctx.tenantId)
+    .where('salesOrderWords.said', 'in', keys)
+    .where('inventoryItems.archived', '=', 0)
+    .orderBy('salesOrderWords.setAt')
+    .orderBy('salesOrderWords.id')
+    .execute();
+  return { rows: [...learnedItems(rows, input.customerId).values()], nextCursor: null };
+}
+
+export const orderWordsQuery = {
+  name: 'orderWords',
+  permission: SALES_PERMISSION.sell,
+  input: orderWordsInput,
+  handler: orderWordsHandler,
 } as const;

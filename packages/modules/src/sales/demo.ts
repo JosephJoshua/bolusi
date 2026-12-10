@@ -5,6 +5,7 @@ import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { SALES_PERMISSION } from './constants.js';
+import { learnedItems, orderWordKey } from './order-words.js';
 import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
@@ -110,6 +111,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const category = deps.categoryOf?.(itemId) ?? null;
     return category === null ? 0 : (warranties.get(category) ?? 0);
   };
+  /** Buyers' words matched in this preview ("Isi dari pesan"), oldest first. */
+  const learnedWords: { said: string; itemId: string; customerId: string | null }[] = [];
   /** Customers added at the till, before the demo's own. */
   const added: DemoCustomer[] = [];
   /** Categories and own bon limits set in this preview, over the demo's own. */
@@ -436,6 +439,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'orderWords') {
+        const keys = new Set((input['said'] as string[]).map(orderWordKey));
+        const customerId = (input['customerId'] as string | null) ?? null;
+        return Promise.resolve({
+          rows: [
+            ...learnedItems(
+              learnedWords.filter((row) => keys.has(row.said)),
+              customerId,
+            ).values(),
+          ],
+          nextCursor: null,
+        });
+      }
       if (name === 'saleByNumber') {
         const wanted = String(input['saleNumber']).trim().toUpperCase();
         const sale = [...recorded.values()].find((one) => one.saleNumber === wanted);
@@ -447,6 +463,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       return Promise.resolve({ rows: [], nextCursor: null });
     },
     run: (name, input) => {
+      if (name === 'learnOrderWords') {
+        const customerId = (input['customerId'] as string | null) ?? null;
+        for (const line of input['lines'] as { said: string; itemId: string }[]) {
+          learnedWords.push({ said: orderWordKey(line.said), itemId: line.itemId, customerId });
+        }
+        return Promise.resolve(null);
+      }
       if (name === 'setCustomerCategory') {
         if (!deps.hasPermission(SALES_PERMISSION.setCustomerCategory)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));

@@ -40,6 +40,8 @@ import {
   ReportReq,
   type OverviewRes,
   type MeasureRes,
+  ReadOrderReq,
+  ReadOrderRes,
   ReadReceiptReq,
   ReadReceiptRes,
   ReadNotaReq,
@@ -86,6 +88,7 @@ import {
 } from '../ai/gateway.js';
 import { checkNota, notaRequest } from '../ai/nota.js';
 import type { AiPart } from '../ai/providers.js';
+import { orderRequest } from '../ai/order-read.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
 import { judgeFinding, visibleFindings } from '../ai/look.js';
 import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
@@ -133,7 +136,7 @@ function undraftedMessage(planned: Exclude<PlannedMessage, { kind: 'draft' }>): 
 
 /** The photo types a model is sent; the media upload already checked the bytes are what they say. */
 /** What a kept reading is of; the `ai_reads.kind` check holds the same list. */
-type AiReadKind = 'nota' | 'countSheet' | 'receipt';
+type AiReadKind = 'nota' | 'countSheet' | 'receipt' | 'order';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -184,11 +187,11 @@ export function createAiRouter(deps: ServerDeps) {
     return findings.length === 0 ? summary : { ...summary, findings };
   }
 
-  /** One model call for the assistant, its failures as the API says them. */
+  /** One model call for the assistant (or a pasted order), its failures as the API says them. */
   async function assistantCall<T>(
     caller: { tenantId: string; storeId: string; userId: string },
     request: AiRequest<T>,
-    feature: 'assistant' | 'voice' = 'assistant',
+    feature: 'assistant' | 'voice' | 'scan' = 'assistant',
     options?: AiRunOptions,
   ): Promise<T> {
     const ai = deps.ai;
@@ -202,6 +205,29 @@ export function createAiRouter(deps: ServerDeps) {
       if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
       throw error;
     }
+  }
+
+  /** A pasted order: the same permission and budget as a photo, with nothing to keep. */
+  async function readText(c: Context<AppEnv>, text: string): Promise<Response> {
+    const device = requireDevice(c);
+    const tenantId = tenantIdFromContext(c);
+    const storeId = device.storeId;
+    if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+    const userId = await withTenant(c, async (db) => {
+      const acting = await resolveActingUser(c, db, deps.now());
+      await requirePermission(db, {
+        actor: acting,
+        storeId,
+        permissionId: PLATFORM_PERMISSION.aiScan,
+      });
+      return acting.userId;
+    });
+    const reading = await assistantCall(
+      { tenantId, storeId, userId },
+      orderRequest({ kind: 'text', text }),
+      'scan',
+    );
+    return c.json(ReadOrderRes.parse({ reading }));
   }
 
   /**
@@ -977,6 +1003,21 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
+      // A buyer's order for the cart: a screenshot is read once and kept like any paper; pasted
+      // text is read each time, since nothing names it.
+      .post('/read/order', zJson(ReadOrderReq), (c) => {
+        const { text, mediaId } = c.req.valid('json');
+        return withIdentityErrors(c, () =>
+          mediaId !== undefined
+            ? readPhoto(c, mediaId, {
+                kind: 'order',
+                request: (photo) => orderRequest(photo),
+                check: (reading) => ({ reading }),
+                res: ReadOrderRes,
+              })
+            : readText(c, text ?? ''),
+        );
+      })
       .post('/read/receipt', zJson(ReadReceiptReq), (c) => {
         const { mediaId, categories } = c.req.valid('json');
         return withIdentityErrors(c, () =>
