@@ -911,3 +911,57 @@ test('a figure opens the records it counts, newest first, as the person may read
     ).status,
   ).toBe(403);
 });
+
+test('Neraca holds money, what customers owe, kasbon and stock against bills and DP', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, manager, line, report } = await setup();
+  const ticket = uuidv7(NOV15 - 3);
+  const deposit = uuidv7(NOV15 - 2);
+  // A servisan charged 500.000 and paid 200.000 in cash: 300.000 still owed.
+  await line(storeA, 'receivable', NOV15, 500_000, 0, ticket);
+  await line(storeA, 'service_revenue', NOV15, 0, 500_000, ticket);
+  await line(storeA, 'cash', NOV15, 200_000);
+  await line(storeA, 'receivable', NOV15, 0, 200_000, ticket);
+  // A DP of 100.000 on a servisan not charged yet: the store owes it back until then.
+  await line(storeA, 'cash', NOV15, 100_000);
+  await line(storeA, 'receivable', NOV15, 0, 100_000, deposit);
+  // Kasbon of 50.000 from the drawer.
+  await line(storeA, 'staff_advances', NOV15, 50_000);
+  await line(storeA, 'cash', NOV15, 0, 50_000);
+  await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+
+  const owner = await report(p.ownerUserId, {
+    report: 'balance',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  expect(owner.status).toBe(200);
+  const [assets, debts, equity] = owner.body.tables;
+  expect(assets!.snapshot).toBe(true);
+  expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['asset.money', 250_000, 0],
+    ['asset.receivable', 300_000, 0],
+    ['asset.advances', 50_000, 0],
+    // Ten at 100.000, bought in October.
+    ['asset.stock', 1_000_000, 1_000_000],
+  ]);
+  expect(assets!.total).toMatchObject({ term: 'assetsTotal', values: [1_600_000] });
+  expect(debts!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
+    ['debt.suppliers', 0],
+    ['debt.deposits', 100_000],
+  ]);
+  expect(equity!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
+    ['assetsTotal', 1_600_000],
+    ['debtsTotal', -100_000],
+  ]);
+  expect(equity!.total).toMatchObject({
+    term: 'equity.owner',
+    values: [1_500_000],
+    before: [1_000_000],
+  });
+
+  // Worth needs the buy prices: a Manajer reads no Neraca.
+  const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });
+  expect(theirs.body.tables).toStrictEqual([]);
+});

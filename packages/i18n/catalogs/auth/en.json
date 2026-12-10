@@ -970,6 +970,7 @@
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "tab": {
+      "balance": "Balance",
       "profit": "Profit",
       "stores": "Stores",
       "money": "Money",
@@ -980,6 +981,7 @@
     },
     "summary": "Summary",
     "report": {
+      "balance": "Balance sheet",
       "profit": "Profit and loss",
       "stores": "Store comparison",
       "money": "Money",
@@ -1058,10 +1060,30 @@
       "slowItems": "Slow parts",
       "profit": "Profit and loss",
       "unpriced": "No buy price yet",
+      "assets": "Assets",
+      "debts": "Liabilities",
+      "equity": "Equity",
       "records": "Records"
     },
     "row": {
       "total": "Total",
+      "asset": {
+        "money": "Money in drawers and accounts",
+        "receivable": "Pay later still owed",
+        "advances": "Staff advances",
+        "stock": "Stock value",
+        "gudang": "Owed by stores"
+      },
+      "debt": {
+        "suppliers": "Owed to suppliers",
+        "deposits": "Customer down payments not yet used",
+        "gudang": "Owed to the Gudang"
+      },
+      "equity": {
+        "owner": "Assets less liabilities"
+      },
+      "assetsTotal": "Total assets",
+      "debtsTotal": "Total liabilities",
       "netProfit": "Net profit",
       "line": {
         "revenue": "Repair income",
