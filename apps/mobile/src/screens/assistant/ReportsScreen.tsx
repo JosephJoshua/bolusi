@@ -298,12 +298,14 @@ function TaxCard({
         <View style={styles.monthBar}>
           <Text style={styles.monthText}>{tax.summary}</Text>
           {tax.canChange ? (
-            <TextButton
-              label={t('auth.reports.tax.change')}
-              onPress={form.edit}
-              edge="end"
-              testID="reports-tax-change"
-            />
+            <View style={styles.monthAction}>
+              <TextButton
+                label={t('auth.reports.tax.change')}
+                onPress={form.edit}
+                edge="end"
+                testID="reports-tax-change"
+              />
+            </View>
           ) : null}
         </View>
       ) : !tax.canChange ? (
@@ -395,19 +397,22 @@ function MonthBar({
   readonly form: MonthForm;
 }): React.JSX.Element {
   return (
-    <View style={styles.monthBar} testID="reports-month">
+    <View style={[styles.monthBar, styles.monthBarTop]} testID="reports-month">
       <Icon name={month.closed ? 'lock' : 'unlocked'} size={20} color={color.textMuted} />
-      <Text style={styles.monthText}>
-        {month.hint === null ? month.status : `${month.status} · ${month.hint}`}
-      </Text>
-      {month.action === null ? null : (
-        <TextButton
-          label={month.action.label}
-          onPress={() => form.ask(month)}
-          edge="end"
-          testID={`reports-month-${month.action.kind}`}
-        />
-      )}
+      {/* The action under the state, where it has the whole width at any font size. */}
+      <View style={styles.monthStack}>
+        <Text style={styles.monthStatus}>
+          {month.hint === null ? month.status : `${month.status} · ${month.hint}`}
+        </Text>
+        {month.action === null ? null : (
+          <TextButton
+            label={month.action.label}
+            onPress={() => form.ask(month)}
+            edge="start"
+            testID={`reports-month-${month.action.kind}`}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -826,7 +831,11 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   monthText: { ...type.bodySm, flex: 1, color: color.text },
+  monthBarTop: { alignItems: 'flex-start' },
+  monthStatus: { ...type.bodySm, color: color.text },
   monthActions: { gap: space.sm },
+  monthAction: { flexShrink: 0 },
+  monthStack: { flex: 1, alignItems: 'flex-start' },
   taxCard: { gap: space.md },
   monthBody: { ...type.body, color: color.text },
 });

@@ -2,6 +2,7 @@
 // scaled to the period asked, so every column, comparison and empty case can be seen. NODE-SAFE.
 import {
   comparedPeriod,
+  REPORT_MAX_RECORDS,
   monthAfter,
   paysFinal,
   PPH_FINAL_PERMILLE,
@@ -1184,8 +1185,8 @@ export function demoRecords(
   const opened = open.row === '' ? source?.total : source?.rows.find((one) => one.key === open.row);
   const valueOf = (column: string) => opened?.values[figureAt(column)] ?? 0;
   const cell = valueOf(open.column);
-  /** At most `most` records, newest first; a figure counting more is cut short, as the server's. */
-  const MOST = 8;
+  /** Records newest first; a figure counting more than the server lists is cut short. */
+  const MOST = REPORT_MAX_RECORDS;
   let cut = false;
   const counted = (count: number) => {
     cut = count > MOST;
