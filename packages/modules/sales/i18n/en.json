@@ -225,7 +225,7 @@
       "repairs": "Repairs",
       "purchases": "Purchases",
       "lastAt": "Last visit",
-      "bonOwed": "Unpaid bon"
+      "owed": "Unpaid"
     },
     "since": "Since {date}",
     "category": "Price category",
@@ -259,10 +259,15 @@
     "editTitle": "Name and phone number",
     "editSaved": "Customer details changed.",
     "phoneKept": "The number can be changed but not removed.",
-    "owes": "Unpaid bon",
-    "owesNone": "None",
-    "owesOver": "{amount}, past the limit",
-    "owesShort": "Bon {amount}"
+    "owed": "Unpaid",
+    "owedTotal": "Total",
+    "pay": "Take payment",
+    "paid": "Payment taken.",
+    "owedRepair": "Servisan {number}",
+    "owedSale": "Bon {number}",
+    "nothingOwed": "Everything is paid.",
+    "bonOver": "Over the bon limit of {limit}.",
+    "owedShort": "Unpaid {amount}"
   },
   "receipt": {
     "bon": "Bon",

@@ -272,7 +272,12 @@ export function KasPage({
         <SettleCountDialog count={task.count} onDone={close} onClose={close} />
       ) : null}
       {task?.kind === 'receive' ? (
-        <ReceiveDebtDialog balance={task.balance} onDone={close} onAsked={asked} onClose={close} />
+        <ReceiveDebtDialog
+          balances={[task.balance]}
+          onDone={close}
+          onAsked={asked}
+          onClose={close}
+        />
       ) : null}
       {task?.kind === 'refund' ? (
         <RefundDialog target={task.target} onDone={close} onAsked={asked} onClose={close} />

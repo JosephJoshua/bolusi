@@ -31,6 +31,20 @@ export interface DemoSalesDeps {
   readonly sellerName?: (() => string) | undefined;
   /** The demo's clock, as a sale stamps its time and Riwayat finds its day. */
   readonly now?: (() => number) | undefined;
+  /** What a sale still owes in Kas, as bon owed counts it. */
+  readonly owedOn?: ((saleId: string) => number) | undefined;
+  /** What a customer's servisan still owe in Kas, beside bon on Pelanggan. */
+  readonly repairOwed?: ((customerId: string) => number) | undefined;
+  /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
+  readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
+}
+
+export interface DemoOpeningBon {
+  readonly id: string;
+  readonly saleNumber: string;
+  readonly customerId: string;
+  readonly total: number;
+  readonly soldAt: number;
 }
 
 export interface DemoCustomer {
@@ -164,6 +178,21 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     deps.notify();
     return Promise.resolve({});
   };
+  // Each demo reseller took Rp 350.000 of goods on bon twelve days ago and has not paid it yet.
+  const openedAt = (deps.now ?? Date.now)() - 12 * 86_400_000;
+  (deps.customers?.() ?? [])
+    .filter((row) => demoCategoryOf(row.id) === 'c-reseller')
+    .forEach((row, n) => {
+      const bon: DemoOpeningBon = {
+        id: `s-bon-${row.id}`,
+        saleNumber: `J-DEMO-B${String(n + 1)}`,
+        customerId: row.id,
+        total: 350_000,
+        soldAt: Math.max(openedAt, row.createdAt + 86_400_000),
+      };
+      sold.push({ ...bon, pieces: 10, items: ['Tempered glass 9H'] });
+      deps.openBon?.(bon);
+    });
   return {
     query: (name, input) => {
       if (name === 'priceCategories')
@@ -220,16 +249,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
-      // Bon left on this preview's sales, over Rp 350.000 each demo reseller already owed before
-      // the preview (moving someone to Reseller here adds no debt); paying it back in Kas is not
-      // followed here.
+      // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
+      // back from Pelanggan or Kas lowers it.
       const bonOwedOf = (customerId: string): number =>
-        (!added.some((row) => row.id === customerId) && demoCategoryOf(customerId) === 'c-reseller'
-          ? 350_000
-          : 0) +
-        [...recorded.values()]
+        sold
           .filter((sale) => sale.customerId === customerId)
-          .reduce((sum, sale) => sum + sale.bon, 0);
+          .reduce(
+            (sum, sale) =>
+              sum +
+              (deps.owedOn === undefined
+                ? (recorded.get(sale.id)?.bon ?? (sale.id.startsWith('s-bon-') ? sale.total : 0))
+                : Math.max(0, deps.owedOn(sale.id))),
+            0,
+          );
       const termsOf = (customerId: string) => {
         const categoryId = added.some((row) => row.id === customerId)
           ? (categorySet.get(customerId) ?? deps.tenantId)
@@ -253,6 +285,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             phone: row.phone,
             categoryId: termsOf(row.id).categoryId,
             bonOwed: termsOf(row.id).bonOwed,
+            owed: termsOf(row.id).bonOwed + (deps.repairOwed?.(row.id) ?? 0),
             bonLimit: termsOf(row.id).bonLimit,
             repairs: row.repairs ?? 0,
             purchases: bought.length,
@@ -274,11 +307,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       if (name === 'bonOverLimit') {
-        const owing = new Set(
-          [...recorded.values()].flatMap((sale) =>
-            sale.customerId === null ? [] : [sale.customerId],
-          ),
-        );
+        const owing = new Set(sold.map((sale) => sale.customerId));
         return Promise.resolve({
           rows: [...owing]
             .map((customerId) => ({

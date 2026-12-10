@@ -4,7 +4,7 @@
  * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
  * with the PC (customer-page.tsx).
  */
-import { formatDate, formatPhone, joinFactsWhole, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -45,15 +45,13 @@ import { categoryName, usePriceCategories } from '../category-settings.js';
 import { MAX_BON_LIMIT } from '../constants.js';
 import {
   bonLimitText,
-  bonOwedText,
   categoryBonOption,
   categoryBonText,
   categoryLabel,
-  customerDetails,
+  customerRowDetails,
   customerSaleLine,
   customerSearch,
   customerSheet,
-  customerVisits,
   useCustomer,
   useCustomerSales,
   useCustomers,
@@ -62,6 +60,17 @@ import {
   type CustomerColumn,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
+import {
+  bonOver,
+  owedLine,
+  owedTotal,
+  takesPayments,
+  useCustomerMoneyRuntime,
+  useCustomerOwed,
+} from '../customer-owed.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
+import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow } from '../queries.js';
 
@@ -77,6 +86,7 @@ export interface CustomersSurfaceProps {
 
 type Shown =
   | { readonly kind: 'list' }
+  | { readonly kind: 'pay'; readonly id: string }
   | { readonly kind: 'customer'; readonly id: string }
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
@@ -129,8 +139,18 @@ export function CustomersSurface({
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
+          onPay={() => setShown({ kind: 'pay', id: shown.id })}
           onOpenTicket={onOpenTicket}
           testID={`${testID}.page`}
+        />
+      );
+    case 'pay':
+      return (
+        <PayStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.pay`}
         />
       );
     case 'edit':
@@ -288,9 +308,7 @@ const CustomerListRowView = memo(function CustomerListRowView({
   readonly onOpen: (customerId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const details = joinFactsWhole(
-    [customerDetails(row, categories), customerVisits(row)].filter((line) => line !== ''),
-  );
+  const details = customerRowDetails(row, categories);
   return (
     <RecordRow
       title={row.name}
@@ -312,6 +330,7 @@ function CustomerPage({
   onCategory,
   onBon,
   onEdit,
+  onPay,
   onOpenTicket,
   testID,
 }: {
@@ -322,6 +341,7 @@ function CustomerPage({
   readonly onCategory: () => void;
   readonly onBon: () => void;
   readonly onEdit: () => void;
+  readonly onPay: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
@@ -362,6 +382,7 @@ function CustomerPage({
               onCategory={onCategory}
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
+              onPay={onPay}
               onOpenTicket={onOpenTicket}
               testID={testID}
             />
@@ -380,6 +401,7 @@ function CustomerBody({
   onCategory,
   onBon,
   onEdit,
+  onPay,
   onOpenTicket,
   testID,
 }: {
@@ -391,10 +413,14 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
+  readonly onPay: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
+  const owed = useCustomerOwed(row.id, row.name);
+  const owedRows = owed.status === 'ready' ? owed.data : [];
+  const canTake = takesPayments(useRepairRuntime().hasPermission);
   const change = (onPress: () => void, id: string) => (
     <TextButton
       label={tsales('sales.customerList.change')}
@@ -442,13 +468,56 @@ function CustomerBody({
           wide
           testID={`${testID}.bon`}
         />
-        <Fact
-          label={tsales('sales.customerList.owes')}
-          value={bonOwedText(row).text}
-          wide
-          testID={`${testID}.owes`}
-        />
       </FactGrid>
+      {owedRows.length === 0 ? null : (
+        <Section
+          title={tsales('sales.customerList.owed')}
+          count={owedRows.length}
+          action={
+            canTake ? (
+              <TextButton
+                label={tsales('sales.customerList.pay')}
+                onPress={onPay}
+                testID={`${testID}.pay`}
+              />
+            ) : undefined
+          }
+          testID={`${testID}.owed`}
+        >
+          <Rows>
+            {owedRows.length > 1 ? (
+              <AmountRow
+                label={tsales('sales.customerList.owedTotal')}
+                value={owedTotal(owedRows)}
+                strong
+                testID={`${testID}.owed.total`}
+              />
+            ) : null}
+            {owedRows.map((debt) => {
+              const line = owedLine(debt);
+              return (
+                <AmountRow
+                  key={debt.documentId}
+                  label={line.label}
+                  detail={line.detail}
+                  value={debt.balance}
+                  onPress={
+                    line.ticketId === null || onOpenTicket === undefined
+                      ? undefined
+                      : () => onOpenTicket(line.ticketId!)
+                  }
+                  testID={`${testID}.owed.row.${debt.documentId}`}
+                />
+              );
+            })}
+          </Rows>
+          {bonOver(row) === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.owes`}>
+              {bonOver(row)}
+            </Text>
+          )}
+        </Section>
+      )}
       <PastRepairs
         customerId={row.id}
         ticketId=""
@@ -479,6 +548,62 @@ function CustomerBody({
         </Section>
       ) : null}
     </View>
+  );
+}
+
+/** "Terima bayaran": one payment over everything they owe here, oldest first. */
+function PayStep({
+  chrome,
+  customerId,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const customer = useCustomer(customerId);
+  const name = customer.status === 'ready' && customer.data !== null ? customer.data.name : '';
+  const owed = useCustomerOwed(customerId, name);
+  const money = useCustomerMoneyRuntime();
+  const { say } = useDoneNote();
+  const debts = owed.status === 'ready' && name !== '' ? owed.data : null;
+  // Read once as the step opens: a payment saved here drops what it paid off the list.
+  const [taken, setTaken] = useState<typeof debts>(null);
+  useEffect(() => {
+    if (taken === null && debts !== null) setTaken(debts);
+  }, [taken, debts]);
+  if (taken === null || taken.length === 0) {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={tsales('sales.customerList.pay')}
+        onBack={onDone}
+        busy={taken === null}
+        errorCode={null}
+        onClearError={() => undefined}
+        testID={testID}
+      >
+        {taken === null ? null : (
+          <Text style={styles.muted}>{tsales('sales.customerList.nothingOwed')}</Text>
+        )}
+      </FlowScreen>
+    );
+  }
+  return (
+    <MoneyRuntimeProvider runtime={money}>
+      <ReceiveDebtStep
+        chrome={chrome}
+        balances={taken}
+        onDone={() => {
+          say(tsales('sales.customerList.paid'));
+          onDone();
+        }}
+        onCancel={onDone}
+        testID={testID}
+      />
+    </MoneyRuntimeProvider>
   );
 }
 
@@ -669,4 +794,5 @@ const styles = StyleSheet.create({
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
+  warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
 });

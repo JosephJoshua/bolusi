@@ -19,6 +19,7 @@ import {
 } from './constants.js';
 import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
+import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -360,6 +361,25 @@ export function owedDetail(row: NamedBalance): string {
     row.customer === null ? '' : row.documentLabel,
     tm('money.kas.since', { date: formatDate(row.since) }),
   ]);
+}
+
+/**
+ * Over a customer's payment: whose debts and which ("Petrus Yikwa", "K7Q-0010"); several name how
+ * many and their numbers ("2 tagihan: K7Q-0010, S-0042").
+ */
+export function debtsHeading(balances: readonly NamedBalance[]): {
+  readonly title: string;
+  readonly detail: string | null;
+} {
+  const first = balances[0];
+  if (first === undefined) return { title: '', detail: null };
+  const labels = balances.map((one) => one.documentLabel);
+  const detail =
+    balances.length === 1
+      ? first.documentLabel
+      : tm('money.receive.several', { count: balances.length, labels: labels.join(', ') });
+  if (first.customer !== null) return { title: first.customer, detail };
+  return { title: detail, detail: null };
 }
 
 /** What money goes back for, and whose it is. */
@@ -862,6 +882,43 @@ export function debtPayment(
       ? paymentEntry(entry.paid, lines, accounts, drawer, qrAccounts, openQrs)
       : null;
   return { entry, taken };
+}
+
+/**
+ * One payment over several debts of a customer, oldest first: each line's amount fills the oldest
+ * debt still open, then the next, so a lump sum settles whole bills before it starts a new one. The
+ * cash handed over (`tendered`) stays on a line that lands whole on one debt; a line split over
+ * several keeps none, since no piece of it was handed over alone. What goes past every debt is left
+ * out; the screen refuses an overpayment before this runs.
+ */
+export function allocatePayments(
+  payments: readonly PaymentInput[],
+  debts: readonly { readonly document: MoneyDocument; readonly owed: number }[],
+): { readonly document: MoneyDocument; readonly payments: PaymentInput[] }[] {
+  const left = debts.map((debt) => debt.owed);
+  const out = debts.map((debt) => ({ document: debt.document, payments: [] as PaymentInput[] }));
+  let at = 0;
+  for (const payment of payments) {
+    let rest = payment.amount;
+    const pieces: { at: number; amount: number }[] = [];
+    while (rest > 0 && at < debts.length) {
+      const piece = Math.min(rest, left[at]!);
+      if (piece > 0) {
+        pieces.push({ at, amount: piece });
+        left[at]! -= piece;
+        rest -= piece;
+      }
+      if (left[at]! <= 0) at += 1;
+    }
+    for (const piece of pieces) {
+      out[piece.at]!.payments.push({
+        ...payment,
+        amount: piece.amount,
+        tendered: pieces.length === 1 ? (payment.tendered ?? null) : null,
+      });
+    }
+  }
+  return out.filter((one) => one.payments.length > 0);
 }
 
 /**

@@ -42,7 +42,6 @@ import { categoryName, usePriceCategories } from '../category-settings.js';
 import { MAX_BON_LIMIT } from '../constants.js';
 import {
   bonLimitText,
-  bonOwedText,
   categoryBonOption,
   categoryBonText,
   customerSaleLine,
@@ -56,10 +55,24 @@ import {
   type CustomerColumn,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
+import {
+  bonOver,
+  owedLine,
+  owedTotal,
+  takesPayments,
+  useCustomerMoneyRuntime,
+  useCustomerOwed,
+} from '../customer-owed.js';
+import type { NamedBalance } from '../../money/kas.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
+import { useRepairRuntime } from '../../repair/runtime.js';
+
 import { tsales, type SalesKey } from '../i18n.js';
 import type { PriceCategoryRow } from '../queries.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
+const NO_DEBTS: readonly NamedBalance[] = [];
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 const testId = 'sales.desk.customers';
 
@@ -119,7 +132,7 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
         id: 'repairs',
         header: tsales('sales.customerList.col.repairs'),
         enableSorting: true,
-        meta: { track: '104px', align: 'end' },
+        meta: { track: '104px', align: 'end', fold: 3 },
         cell: ({ row }) => <span className="tabular">{row.original.repairs}</span>,
       },
       {
@@ -130,22 +143,22 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
         cell: ({ row }) => <span className="tabular">{row.original.purchases}</span>,
       },
       {
-        id: 'bonOwed',
-        header: tsales('sales.customerList.col.bonOwed'),
+        id: 'owed',
+        header: tsales('sales.customerList.col.owed'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end', fold: 3 },
+        meta: { track: '136px', align: 'end' },
         cell: ({ row }) =>
-          row.original.bonOwed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
-            // Over the limit reads in the tooltip and to screen readers, not by colour alone.
+          row.original.owed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
+            // Bon over the limit reads in the tooltip and to screen readers, not by colour alone.
             <span
               className="tabular font-semibold text-warning"
-              title={bonOwedText(row.original).text}
+              title={bonOver(row.original) ?? ''}
             >
-              <span aria-hidden>{formatMoney(row.original.bonOwed)}</span>
-              <span className="sr-only">{bonOwedText(row.original).text}</span>
+              <span aria-hidden>{formatMoney(row.original.owed)}</span>
+              <span className="sr-only">{bonOver(row.original)}</span>
             </span>
           ) : (
-            <span className="tabular">{formatMoney(row.original.bonOwed)}</span>
+            <span className="tabular">{formatMoney(row.original.owed)}</span>
           ),
       },
       {
@@ -257,6 +270,13 @@ function CustomerPane({
   const form = useCustomerTermsForm(customerId);
   const edit = useCustomerEditForm();
   const sales = useCustomerSales(customerId);
+  const name = query.status === 'ready' && query.data !== null ? query.data.name : '';
+  const owed = useCustomerOwed(customerId, name);
+  const owedRows = owed.status === 'ready' ? owed.data : NO_DEBTS;
+  const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const money = useCustomerMoneyRuntime();
+  // The debts as the payment opened on them: a payment saved drops what it paid off the list.
+  const [paying, setPaying] = useState<readonly NamedBalance[] | null>(null);
   const [task, setTask] = useState<'none' | 'category' | 'bon' | 'edit'>('none');
   const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
   const pane = `${testId}.pane`;
@@ -364,21 +384,84 @@ function CustomerPane({
                       wide
                       testId={`${pane}.bon`}
                     />
-                    <Fact
-                      label={tsales('sales.customerList.owes')}
-                      value={
-                        <span
-                          className={
-                            bonOwedText(row).over ? 'tabular font-semibold text-warning' : 'tabular'
-                          }
-                        >
-                          {bonOwedText(row).text}
-                        </span>
-                      }
-                      wide
-                      testId={`${pane}.owes`}
-                    />
                   </FactGrid>
+                  {owedRows.length === 0 ? null : (
+                    <Section
+                      title={tsales('sales.customerList.owed')}
+                      action={
+                        canTake ? (
+                          <Button
+                            label={tsales('sales.customerList.pay')}
+                            onClick={() => {
+                              say(null);
+                              setPaying(owedRows);
+                            }}
+                            data-testid={`${pane}.pay`}
+                          />
+                        ) : undefined
+                      }
+                      testId={`${pane}.owed`}
+                    >
+                      <ul className="divide-y divide-border">
+                        {owedRows.length > 1 ? (
+                          <li className="flex items-start gap-4 py-2">
+                            <span className="flex-1 text-body font-semibold text-text">
+                              {tsales('sales.customerList.owedTotal')}
+                            </span>
+                            <span
+                              className="tabular whitespace-nowrap text-body font-semibold text-text"
+                              data-testid={`${pane}.owed.total`}
+                            >
+                              {formatMoney(owedTotal(owedRows))}
+                            </span>
+                          </li>
+                        ) : null}
+                        {owedRows.map((debt) => {
+                          const line = owedLine(debt);
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {line.label}
+                                </span>
+                                <span className="text-small text-text-muted">{line.detail}</span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body text-text">
+                                {formatMoney(debt.balance)}
+                              </span>
+                            </>
+                          );
+                          const ticketId = line.ticketId;
+                          return (
+                            <li
+                              key={debt.documentId}
+                              data-testid={`${pane}.owed.row.${debt.documentId}`}
+                            >
+                              {ticketId === null || onOpenTicket === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTicket(ticketId)}
+                                  className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                                >
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {bonOver(row) === null ? null : (
+                        <p
+                          className="text-small font-semibold text-warning"
+                          data-testid={`${pane}.owes`}
+                        >
+                          {bonOver(row)}
+                        </p>
+                      )}
+                    </Section>
+                  )}
                   <PastRepairs
                     customerId={row.id}
                     ticketId=""
@@ -426,6 +509,18 @@ function CustomerPane({
                   }}
                 />
               ) : null}
+              {paying === null ? null : (
+                <MoneyRuntimeProvider runtime={money}>
+                  <ReceiveDebtDialog
+                    balances={paying}
+                    onDone={() => {
+                      setPaying(null);
+                      say('sales.customerList.paid');
+                    }}
+                    onClose={() => setPaying(null)}
+                  />
+                </MoneyRuntimeProvider>
+              )}
               {task === 'edit' ? (
                 <EditDialog
                   row={row}

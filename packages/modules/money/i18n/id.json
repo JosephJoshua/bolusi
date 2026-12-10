@@ -235,7 +235,8 @@
     "save": "Terima {amount}",
     "saveEmpty": "Terima pembayaran",
     "hint": "Isi jumlah yang dibayar, maksimal sisa tagihan.",
-    "waitQr": "Tunggu pelanggan membayar QR."
+    "waitQr": "Tunggu pelanggan membayar QR.",
+    "several": "{count} tagihan: {labels}"
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",

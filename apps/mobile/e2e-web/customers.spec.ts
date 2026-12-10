@@ -48,7 +48,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
     'Rp\u00a0750.000 (batas khusus)',
   );
   // A new limit changes nothing he owes.
-  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText('Tidak ada');
+  await expect(page.getByTestId('sales.customers.page.owes')).toHaveCount(0);
   await shoot(page, 'page-changed');
 
   // A name typed wrong at intake is fixed here, whatever servisan they have.
@@ -62,17 +62,17 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await expect(page.getByText('Yohanis Wenda Kogoya').first()).toBeVisible();
 });
 
-test('an owner sees bon still owed and when it is over the limit', async ({ page }) => {
+test('an owner sees what a customer still owes and takes it from their page', async ({ page }) => {
   await openList(page, 'owner');
   // A demo reseller still owes Rp 350.000 on bon from before.
   const row = page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: 'Bon Rp\u00a0350.000' })
+    .filter({ hasText: 'Belum lunas Rp\u00a0350.000' })
     .first();
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'list-owes');
   await row.click();
-  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
+  await expect(page.getByTestId('sales.customers.page.owed').first()).toContainText(
     'Rp\u00a0350.000',
   );
 
@@ -80,9 +80,20 @@ test('an owner sees bon still owed and when it is over the limit', async ({ page
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
-    'Rp\u00a0350.000, melebihi batas',
+    'Melebihi batas bon Rp\u00a0300.000.',
   );
   await shoot(page, 'page-over');
+
+  await tap(page, 'sales.customers.page.pay');
+  await expect(page.getByTestId('sales.customers.pay.owed').first()).toContainText('350.000');
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await shoot(page, 'pay');
+  await tap(page, 'sales.customers.pay.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pembayaran diterima.',
+  );
+  await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
+  await shoot(page, 'paid');
 });
 
 test('a Kasir reads customers but changes no terms', async ({ page }) => {

@@ -276,7 +276,7 @@ export function KasHome({
         return (
           <ReceiveDebtStep
             chrome={stepChrome}
-            balance={view.balance}
+            balances={[view.balance]}
             onReduce={() =>
               leave(() => setView({ kind: 'reduce', target: targetOf(view.balance) }))
             }
