@@ -53,6 +53,7 @@ import type {
   SaleReturnedPayload,
   StorePricesSetPayload,
   WarrantyClaimedPayload,
+  OrderWordLearnedPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
@@ -1048,6 +1049,23 @@ export const warrantySetRule: Rule = async (op, ctx) => {
     throw refuse('itemCategoryNotFound', {
       code: 'ENTITY_NOT_FOUND',
       details: { field: 'categoryId', entityId: op.entityId },
+    });
+  }
+};
+
+/** A buyer's words are learned only for an item of the business. */
+export const orderWordLearnedRule: Rule = async (op, ctx) => {
+  const { itemId } = op.payload as OrderWordLearnedPayload;
+  const item = await ctx.db
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('id', '=', itemId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (item === undefined) {
+    throw refuse('itemNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { field: 'itemId', entityId: itemId },
     });
   }
 };

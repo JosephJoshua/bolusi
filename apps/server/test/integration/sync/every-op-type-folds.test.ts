@@ -1971,6 +1971,13 @@ function journey(world: ChainWorld): OpSpec[] {
       tendered: 800_000,
     }),
     { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x950), payload: {} },
+    // The buyer wrote "lcd a14" in a WhatsApp order; the cashier matched it to the part once.
+    {
+      type: 'sales.order_word_learned',
+      entityType: 'sales_order_word',
+      entityId: id(0x95f),
+      payload: { customerId: customer, said: 'LCD a14', itemId: part },
+    },
     // One of the two comes back the next morning (Retur barang): to stock, its price off the sale.
     {
       type: 'sales.sale_returned',

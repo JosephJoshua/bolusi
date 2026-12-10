@@ -11,7 +11,8 @@
     "checkoutOpened": "Keranjang dibuka untuk QRIS",
     "saleReturned": "Barang diretur",
     "warrantySet": "Garansi diatur",
-    "warrantyClaimed": "Klaim garansi"
+    "warrantyClaimed": "Klaim garansi",
+    "orderWordLearned": "Kata pembeli dicocokkan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -459,5 +460,38 @@
     "qty": "Jumlah",
     "section": "Garansi diklaim",
     "reasonLine": "Kerusakan: {reason}"
+  },
+  "order": {
+    "open": "Isi dari pesan",
+    "title": "Isi dari pesan",
+    "message": "Pesan pembeli",
+    "placeholder": "Tempel pesan WhatsApp di sini",
+    "read": "Baca pesan",
+    "shot": "Tangkapan layar",
+    "shotNumber": "Tangkapan layar {number}",
+    "removeShot": "Hapus tangkapan layar {number}",
+    "reading": "Membaca pesan…",
+    "later": "Tangkapan layar belum dapat dibaca karena belum terhubung internet.",
+    "offline": "Pesan belum dapat dibaca karena belum terhubung internet.",
+    "again": "Baca lagi",
+    "budget": "Batas biaya AI bulan ini sudah habis. Pilih barang dari daftar.",
+    "unavailable": "AI sedang tidak dapat digunakan. Coba lagi nanti.",
+    "denied": "Jabatan Anda tidak diizinkan membaca pesan dengan AI.",
+    "empty": "Tidak ada pesanan barang yang terbaca.",
+    "lines": "Pesanan",
+    "said": "Dibaca: {said}",
+    "saidColour": "Dibaca: {said}, {colour}",
+    "learned": "Sama seperti pesanan sebelumnya",
+    "notFound": "Barang tidak ditemukan",
+    "leftOut": "Tidak dimasukkan",
+    "change": "Ganti",
+    "pick": "Pilih barang",
+    "pickFor": "Pilih barang untuk “{said}”",
+    "leaveOut": "Jangan dimasukkan",
+    "apply": "Masukkan {count} barang",
+    "applyNone": "Masukkan ke keranjang",
+    "start": "Tempel pesan atau pilih tangkapan layar.",
+    "qty": "Jumlah",
+    "qtyOf": "Jumlah {said}"
   }
 }

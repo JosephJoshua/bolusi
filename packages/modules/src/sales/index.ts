@@ -18,3 +18,4 @@ export { opensSale } from './sale-access.js';
 export { parseSalesDraft, type SalesDraft } from './cart-draft.js';
 export { SALES_MODULE_ID } from './constants.js';
 export { registerSalesCatalog } from './i18n.js';
+export type { OrderReader } from './order-match.js';

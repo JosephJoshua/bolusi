@@ -67,6 +67,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchReceiptReader,
+  createFetchOrderReader,
   createFetchNotaReader,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
@@ -339,6 +340,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const countSheetReaderFor = createFetchCountSheetReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const orderReaderFor = createFetchOrderReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -630,6 +637,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       readReceipt: receiptReaderFor,
+      readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
       ...(visitStoreId === undefined ? {} : { visitStoreId }),
     });
@@ -1431,6 +1439,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     // Price categories and what each customer buys at.
     'sales.query': (userId: string, name: string, input: unknown) =>
       untyped(salesFor(userId).query)(knownName(salesModule.queries, name), input),
+    // "Isi dari pesan": pasted text or a chat screenshot read by the server's AI, as the person.
+    'sales.readOrder': (userId: string, order: { text: string } | { mediaId: string }) => {
+      const read = salesFor(userId).readOrder;
+      return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(order);
+    },
     'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(salesFor(userId).run)(
         knownName(salesModule.commands, name),

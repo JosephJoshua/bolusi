@@ -43,6 +43,7 @@ import {
   type DiscountDraft,
   type SaleDiscount,
 } from './sale-discount.js';
+import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
 
 /** One item in the cart as the counter picked it. */
@@ -63,11 +64,7 @@ export interface PricedLine extends CartLine {
 }
 
 /** What to add: an item, or one option of a product. */
-export interface CartPick {
-  readonly itemId: string;
-  readonly name: string;
-  readonly onHand: number;
-}
+export type { CartPick };
 
 /** A sale saved: what the done step shows. */
 export interface SaleDone {
@@ -100,6 +97,8 @@ export interface Sale {
   /** Bon for the named customer: part or all of the sale left owing, within their limit. */
   readonly bon: SaleBon;
   readonly add: (pick: CartPick) => void;
+  /** Several items at once with how many of each ("Isi dari pesan"), added to what is there. */
+  readonly addLines: (lines: readonly { readonly pick: CartPick; readonly qty: number }[]) => void;
   readonly setQty: (itemId: string, qty: number) => void;
   readonly remove: (itemId: string) => void;
   /** The cart holds as many lines as a sale may. */
@@ -566,6 +565,28 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
         }
         if (all.length >= MAX_SALE_LINES) return all;
         return [...all, { itemId: pick.itemId, name: pick.name, qty: 1, onHand: pick.onHand }];
+      }),
+    addLines: (picked) =>
+      setCart((all) => {
+        let next = [...all];
+        for (const { pick, qty } of picked) {
+          const at = next.findIndex((line) => line.itemId === pick.itemId);
+          if (at >= 0) {
+            const line = next[at]!;
+            next[at] = { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + qty) };
+          } else if (next.length < MAX_SALE_LINES) {
+            next = [
+              ...next,
+              {
+                itemId: pick.itemId,
+                name: pick.name,
+                qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)),
+                onHand: pick.onHand,
+              },
+            ];
+          }
+        }
+        return next;
       }),
     setQty,
     remove: (itemId) => setCart((all) => all.filter((line) => line.itemId !== itemId)),

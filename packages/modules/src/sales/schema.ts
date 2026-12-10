@@ -187,6 +187,21 @@ export interface SalesWarrantiesTable {
 }
 
 /**
+ * "Isi dari pesan": the item a buyer's words meant, as a person matched it: for that buyer when
+ * the cart named one, else for anyone. Every match kept; the latest wins.
+ */
+export interface SalesOrderWordsTable {
+  id: string;
+  tenantId: string;
+  customerId: string | null;
+  /** The buyer's words, as `orderWordKey` keeps them. */
+  said: string;
+  itemId: string;
+  setBy: string;
+  setAt: number;
+}
+
+/**
  * A faulty piece of a sale swapped for the same item under warranty ("Klaim garansi"). Its two
  * stock moves are filed under the claim: the new piece out, the faulty one into Rusak.
  */
@@ -232,6 +247,7 @@ export interface SalesDatabase {
   salesReturnLines: SalesReturnLinesTable;
   salesWarranties: SalesWarrantiesTable;
   salesWarrantyClaims: SalesWarrantyClaimsTable;
+  salesOrderWords: SalesOrderWordsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

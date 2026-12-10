@@ -1493,6 +1493,16 @@ export interface SalesCustomerCategories {
   tenantId: string;
 }
 
+export interface SalesOrderWords {
+  customerId: string | null;
+  id: string;
+  itemId: string;
+  said: string;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesPriceCategories {
   archived: number;
   bonLimit: Int8;
@@ -1847,6 +1857,7 @@ export interface DB {
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
+  salesOrderWords: SalesOrderWords;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;

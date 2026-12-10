@@ -20,6 +20,7 @@ import {
 import type {
   AnyMediaRef,
   MediaRef,
+  OrderReading,
   ReceiptCategoryChoice,
   ThumbnailRef,
   VideoRef,
@@ -280,6 +281,16 @@ export const DEMO_REPAIR_ROLES = {
     ],
   },
 } as const;
+
+/** A reseller's WhatsApp order ("Isi dari pesan"): one line the shop does not stock. */
+const DEMO_ORDER: OrderReading = {
+  lines: [
+    { said: 'tg a14', qty: 2, colour: null },
+    { said: 'softcase iphone 13', qty: 3, colour: 'biru' },
+    { said: 'cas xiaomi 33w', qty: 1, colour: null },
+    { said: 'kabel lightning 1m', qty: 2, colour: null },
+  ],
+};
 
 /** The demo store's payment methods besides cash. */
 const DEMO_ACCOUNTS = [
@@ -2860,6 +2871,11 @@ export function demoRepairRuntime(
       },
     },
     sales: {
+      // A buyer's WhatsApp order, as the server would read it, a moment after it is sent.
+      readOrder: async () => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 600));
+        return { kind: 'read' as const, result: { reading: DEMO_ORDER } };
+      },
       ...(salesDemo = demoSalesPort({
         tenantId: '01920000-0000-7000-8000-0000000000de',
         hasPermission: (id) => permitted.has(id),

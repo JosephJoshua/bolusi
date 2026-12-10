@@ -27,11 +27,13 @@ import {
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
   SALES_STORE_PRICES_ENTITY,
+  SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
   WARRANTY_SINK_KIND,
 } from './constants.js';
 import {
+  orderWordLearnedPayload,
   pricesSetPayload,
   storePricesSetPayload,
   zBonLimit,
@@ -49,6 +51,7 @@ import {
   saleItemsQuery,
   saleQuery,
 } from './queries.js';
+import { orderWordKey } from './order-words.js';
 import { returnAmount } from './returns.js';
 
 export const setPriceCategoriesInput = z
@@ -645,4 +648,43 @@ export async function claimWarrantyHandler(
     ],
     result: { claimId },
   };
+}
+
+export const learnOrderWordsInput = z
+  .object({
+    customerId: zUuid.nullable(),
+    lines: z
+      .array(orderWordLearnedPayload.pick({ said: true, itemId: true }))
+      .min(1)
+      .max(MAX_SALE_LINES),
+  })
+  .strict();
+export type LearnOrderWordsInput = z.input<typeof learnOrderWordsInput>;
+
+/**
+ * "Isi dari pesan": the buyer's words that a person matched to an item by hand, kept so the same
+ * words find that item next time. Words written twice in one order are learned once.
+ */
+export function learnOrderWordsHandler(
+  input: z.output<typeof learnOrderWordsInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<null>> {
+  const seen = new Set<string>();
+  const lines = input.lines.filter((line) => {
+    const key = `${orderWordKey(line.said)}\u0000${line.itemId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return Promise.resolve({
+    ops: lines.map((line) =>
+      ctx.op({
+        type: SALES_OP.orderWordLearned,
+        entityType: SALES_ORDER_WORD_ENTITY,
+        entityId: ctx.newId(),
+        payload: { customerId: input.customerId, said: line.said, itemId: line.itemId },
+      }),
+    ),
+    result: null,
+  });
 }

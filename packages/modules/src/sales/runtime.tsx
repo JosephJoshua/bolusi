@@ -8,15 +8,28 @@ import {
   createRuntimeContext,
   useLiveQuery,
   type LiveSource,
+  type PhotoCapture,
   type QueryState,
+  type ThumbnailLoader,
 } from '../screen-kit/index.js';
 
 import type { SalesModule } from './manifest.js';
+import type { OrderReader } from './order-match.js';
+
+export type { OrderReader };
 
 /** The sales module's port as the platform binds it. */
-export type SalesPort = ModulePort<SalesModule>;
+export type SalesPort = ModulePort<SalesModule> & {
+  /** Absent where the device cannot ask the server: no order is read. */
+  readonly readOrder?: OrderReader | undefined;
+};
 
-export interface SalesRuntime extends SalesPort, LiveSource {}
+export interface SalesRuntime extends SalesPort, LiveSource {
+  /** A picture from the gallery (a chat screenshot). Absent ⇒ this build cannot pick one. */
+  readonly pickPhoto?: PhotoCapture | undefined;
+  /** A picked screenshot's thumbnail. Absent ⇒ none is shown. */
+  readonly loadThumbnail?: ThumbnailLoader | undefined;
+}
 
 const SalesRuntimeContext = createRuntimeContext<SalesRuntime>('sales');
 

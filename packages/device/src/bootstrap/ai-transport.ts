@@ -8,6 +8,7 @@
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
+import type { OrderReader } from '@bolusi/modules/sales';
 import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
 
 export type { TranscribeOutcome };
@@ -27,6 +28,7 @@ import {
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadNotaRes,
+  ReadOrderRes,
   ReadReceiptRes,
   SummaryRes,
   TranscribeRes,
@@ -54,6 +56,9 @@ export interface AiTransportConfig {
  * server returns the kept reading without paying twice.
  */
 export const AI_READ_TIMEOUT_MS = 60_000;
+
+/** What asking the server to read a buyer's order came to. */
+type OrderReadOutcome = Awaited<ReturnType<OrderReader>>;
 
 /** What asking the server to read a photo of paper came to, for either kind of paper. */
 type PaperReadOutcome<R> =
@@ -87,6 +92,21 @@ export function createFetchReceiptReader(
   return (actingUserId) => (mediaId, categories) => read(actingUserId)(mediaId, { categories });
 }
 
+/**
+ * "Isi dari pesan": a buyer's order read for the cart, pasted text or a chat screenshot, for one
+ * signed-in person. A screenshot the server does not have yet is `notYet`, as a nota's photo is.
+ */
+export function createFetchOrderReader(
+  config: AiTransportConfig,
+): (
+  actingUserId: string,
+) => (
+  order: { readonly text: string } | { readonly mediaId: string },
+) => Promise<OrderReadOutcome> {
+  const read = aiReader(config, '/v1/ai/read/order', ReadOrderRes);
+  return (actingUserId) => (order) => read(actingUserId)({ ...order });
+}
+
 function paperReader<R>(
   config: AiTransportConfig,
   path: string,
@@ -94,39 +114,52 @@ function paperReader<R>(
 ): (
   actingUserId: string,
 ) => (mediaId: string, extra?: Readonly<Record<string, unknown>>) => Promise<PaperReadOutcome<R>> {
-  const doFetch = config.fetchImpl ?? fetch;
+  const read = aiReader(config, path, schema);
   return (actingUserId) =>
-    async (mediaId, extra = {}) => {
-      const token = await config.deviceToken();
-      if (token === null) return { kind: 'denied' };
-      const proof = (await config.personSession?.(actingUserId)) ?? null;
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), AI_READ_TIMEOUT_MS);
-      let response: Response;
-      try {
-        response = await doFetch(`${config.baseUrl}${path}`, {
-          method: 'POST',
-          signal: abort.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-            'X-Acting-User': actingUserId,
-            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-          },
-          body: JSON.stringify({ ...extra, mediaId }),
-        });
-      } catch {
-        // No answer came back: no connection, a dropped socket, or no answer in time.
-        return { kind: 'notYet' };
-      } finally {
-        clearTimeout(timer);
-      }
-      if (response.ok) {
-        const parsed = schema.safeParse(await response.json().catch(() => null));
-        return parsed.success ? { kind: 'read', result: parsed.data } : { kind: 'unavailable' };
-      }
-      return outcomeOf(response);
-    };
+    (mediaId, extra = {}) =>
+      read(actingUserId)({ ...extra, mediaId });
+}
+
+/** One reading asked of the server as the person, its failures as the screens explain them. */
+function aiReader<R>(
+  config: AiTransportConfig,
+  path: string,
+  schema: { safeParse(value: unknown): { success: true; data: R } | { success: false } },
+): (
+  actingUserId: string,
+) => (body: Readonly<Record<string, unknown>>) => Promise<PaperReadOutcome<R>> {
+  const doFetch = config.fetchImpl ?? fetch;
+  return (actingUserId) => async (body) => {
+    const token = await config.deviceToken();
+    if (token === null) return { kind: 'denied' };
+    const proof = (await config.personSession?.(actingUserId)) ?? null;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), AI_READ_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await doFetch(`${config.baseUrl}${path}`, {
+        method: 'POST',
+        signal: abort.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      // No answer came back: no connection, a dropped socket, or no answer in time.
+      return { kind: 'notYet' };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (response.ok) {
+      const parsed = schema.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'read', result: parsed.data } : { kind: 'unavailable' };
+    }
+    return outcomeOf(response);
+  };
 }
 
 async function outcomeOf(

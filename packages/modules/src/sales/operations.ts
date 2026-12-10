@@ -16,6 +16,7 @@ import {
   saleReturnedApplier,
   warrantyClaimedApplier,
   warrantySetApplier,
+  orderWordLearnedApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
   priceCategoriesSetApplier,
@@ -43,7 +44,9 @@ import {
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
+  SALES_ORDER_WORD_ENTITY,
   MAX_WARRANTY_DAYS,
+  MAX_ORDER_WORDS,
 } from './constants.js';
 import {
   checkoutOpenedRule,
@@ -54,6 +57,7 @@ import {
   warrantyClaimedRule,
   warrantyClaimWhole,
   warrantySetRule,
+  orderWordLearnedRule,
   saleCancelWhole,
   saleReturnWhole,
   customerBonLimitSetRule,
@@ -233,6 +237,16 @@ export const warrantyClaimedPayload = z
   .strict();
 export type WarrantyClaimedPayload = z.infer<typeof warrantyClaimedPayload>;
 
+/** A buyer's words matched to an item ("Isi dari pesan"); for that buyer, or anyone when null. */
+export const orderWordLearnedPayload = z
+  .object({
+    customerId: zUuid.nullable(),
+    said: z.string().trim().min(1).max(MAX_ORDER_WORDS),
+    itemId: zUuid,
+  })
+  .strict();
+export type OrderWordLearnedPayload = z.infer<typeof orderWordLearnedPayload>;
+
 /**
  * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
  * the QR may take for it. Opened again, with the same number, when the cart's total changes.
@@ -378,6 +392,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setPrices,
     read: P.read,
     entityType: SALES_WARRANTY_ENTITY,
+  },
+  [SALES_OP.orderWordLearned]: {
+    schemaVersion: 1,
+    payload: orderWordLearnedPayload,
+    scope: 'tenant',
+    reversal: 'Replaced by the next match of the same words.',
+    apply: orderWordLearnedApplier,
+    rule: orderWordLearnedRule,
+    // Whoever sells fills carts from orders; a word only suggests, and the person checks the cart.
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_ORDER_WORD_ENTITY,
   },
   [SALES_OP.warrantyClaimed]: {
     schemaVersion: 1,

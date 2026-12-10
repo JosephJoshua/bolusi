@@ -47,6 +47,7 @@ import {
   createFetchCountSheetReader,
   createFetchReceiptReader,
   createFetchNotaReader,
+  createFetchOrderReader,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
@@ -579,6 +580,11 @@ function createRepair(
     }),
     // And a store cost's receipt, with the categories it may suggest.
     readReceipt: createFetchReceiptReader({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    readOrder: createFetchOrderReader({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),
