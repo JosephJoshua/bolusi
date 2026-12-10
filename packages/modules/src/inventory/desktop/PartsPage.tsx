@@ -57,6 +57,7 @@ import {
   type PartFilter,
 } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { requestedFact, requestedParts } from '../transfers/request-forms.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
@@ -102,7 +103,11 @@ interface LoadedParts {
   readonly rows: readonly ItemRow[];
   readonly total: number;
   readonly belowZero: number;
+  /** On Hampir habis: what this store asked for and still waits on, by part. */
+  readonly requested: ReadonlyMap<string, number>;
 }
+
+const NOTHING_REQUESTED: ReadonlyMap<string, number> = new Map();
 
 export function PartsPage({
   view,
@@ -165,7 +170,8 @@ export function PartsPage({
       const belowZero = canManage
         ? ((await rt.query('countBelowZero', {})).rows[0]?.count ?? 0)
         : 0;
-      return { scope, rows: page.rows, total: count.rows[0]?.count ?? 0, belowZero };
+      const requested = shownFilter.stock === 'low' ? await requestedParts(rt) : NOTHING_REQUESTED;
+      return { scope, rows: page.rows, total: count.rows[0]?.count ?? 0, belowZero, requested };
     },
     `desk.parts:${scope}:${String(reloadNonce)}`,
   );
@@ -242,7 +248,8 @@ export function PartsPage({
     const names = new Map(shownCategories.map((c) => [c.id, c.name]));
     return (id: string) => names.get(id);
   }, [shownCategories]);
-  const columns = useMemo(() => partColumns(categoryName), [categoryName]);
+  const requested = loaded?.requested ?? NOTHING_REQUESTED;
+  const columns = useMemo(() => partColumns(categoryName, requested), [categoryName, requested]);
   // Every item the view lets through, on all pages.
   const download: ListDownload = listDownload(
     itemSheet(
@@ -630,7 +637,10 @@ const LOCKED_COLUMNS: readonly string[] = ['name'];
 
 type Column = ColumnDef<ItemRow, unknown>;
 
-function partColumns(categoryName: (id: string) => string | undefined): Column[] {
+function partColumns(
+  categoryName: (id: string) => string | undefined,
+  requested: ReadonlyMap<string, number>,
+): Column[] {
   return [
     {
       id: 'name',
@@ -643,6 +653,14 @@ function partColumns(categoryName: (id: string) => string | undefined): Column[]
           {row.code === null ? null : (
             <OverflowText text={row.code} className="tabular text-small text-text-muted" />
           )}
+          {(requested.get(row.id) ?? 0) > 0 ? (
+            <span
+              className="text-small font-medium text-info"
+              data-testid={`inventory.desk.table.requested.${row.id}`}
+            >
+              {requestedFact(requested.get(row.id) ?? 0)}
+            </span>
+          ) : null}
         </span>
       ),
     },

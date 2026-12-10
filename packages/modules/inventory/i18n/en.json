@@ -98,6 +98,7 @@
     "notInStock": "Not every part has come into stock."
   },
   "list": {
+    "requested": "{count} already requested",
     "title": "Items",
     "searchHint": "Search name, code, phone",
     "searchShort": "Search items",

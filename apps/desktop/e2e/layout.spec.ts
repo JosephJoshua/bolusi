@@ -536,6 +536,13 @@ for (const [width, height] of [
     await page.getByTestId('nav.parts').click();
     await page.getByTestId('inventory.desk.table').waitFor();
     await check(`barang-owner-${size}`);
+    // Hampir habis says which parts this store already asked another store for.
+    await page
+      .getByTestId('inventory.desk.views')
+      .getByRole('tab', { name: 'Hampir habis' })
+      .click();
+    await page.locator('[data-testid^="inventory.desk.table.requested."]').first().waitFor();
+    await check(`barang-low-${size}`);
     await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that

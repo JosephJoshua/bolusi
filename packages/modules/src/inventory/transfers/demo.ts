@@ -249,7 +249,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
   };
 
   // ── the seeded ones ──
-  const [lcd, connector, battery, glass, charger, flex] = options.seedItems as [
+  const [lcd, connector, battery, glass, charger, flex, runningLow] = options.seedItems as [
+    string,
     string,
     string,
     string,
@@ -405,9 +406,11 @@ export function demoTransfers(options: DemoTransfersOptions) {
       id: newId('rq'),
       asker: DEMO_STORE_ID,
       asked: DEMO_OTHER_STORES[1].id,
+      // The screens running low here are asked for too: Hampir habis says so.
       lines: [
         { itemId: connector, qty: 5 },
         { itemId: charger, qty: 2 },
+        { itemId: runningLow, qty: 2 },
       ],
       note: null,
       at: now - 28 * hour,
@@ -483,6 +486,14 @@ export function demoTransfers(options: DemoTransfersOptions) {
       rows: [...requests].sort((a, b) => b.at - a.at).map(requestRow),
       nextCursor: null,
     }),
+    requestedParts: () => {
+      const qty = new Map<string, number>();
+      for (const r of requests) {
+        if (r.asker !== DEMO_STORE_ID || r.closed !== null) continue;
+        for (const line of r.lines) qty.set(line.itemId, (qty.get(line.itemId) ?? 0) + line.qty);
+      }
+      return { rows: [...qty].map(([itemId, n]) => ({ itemId, qty: n })), nextCursor: null };
+    },
     getStockRequest: (input) => {
       const r = requests.find((one) => one.id === input['requestId']);
       return { rows: r === undefined ? [] : [requestDetail(r)], nextCursor: null };
