@@ -114,6 +114,7 @@
     "pickTicket": "Pilih servisan untuk melihat detailnya.",
     "waited": "{days} hari belum diambil",
     "pickupWaiting": "{count} HP siap diambil",
+    "unassignedWaiting": "Lihat {count} servisan tanpa teknisi",
     "empty": {
       "active": "Belum ada servisan aktif.",
       "mine": "Belum ada tugas untuk Anda.",

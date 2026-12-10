@@ -3,7 +3,7 @@
  * to what was sold and how it was paid, with "Cetak ulang" and "Kirim struk" for a customer who
  * comes back for the receipt. The day and the search live in `useSalesHistory`.
  */
-import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
@@ -410,6 +410,25 @@ export function SaleDetailStep({
                   label={tsales('sales.receipt.bon')}
                   value={sale.bon}
                   testID={`${testID}.bon`}
+                />
+              ) : null}
+              {receipt.bonPaid.map((payment, index) => (
+                <AmountRow
+                  key={index}
+                  label={tsales('sales.history.detail.bonPaid', {
+                    date: formatDate(payment.at),
+                    method: payment.method,
+                  })}
+                  value={payment.amount}
+                  testID={`${testID}.bonPaid.${String(index)}`}
+                />
+              ))}
+              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+                <AmountRow
+                  label={tsales('sales.history.detail.bonLeft')}
+                  value={receipt.bonLeft}
+                  strong
+                  testID={`${testID}.bonLeft`}
                 />
               ) : null}
             </Rows>

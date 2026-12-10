@@ -10,12 +10,23 @@ import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { tsales } from './i18n.js';
 import type { SaleRow } from './queries.js';
-import { receiptDocument, receiptMessage, type ReceiptSale } from './receipt.js';
+import { receiptDocument, receiptMessage, splitSalePayments, type ReceiptSale } from './receipt.js';
 import { useSalesQuery } from './runtime.js';
 
+/** A bon payment taken after the sale, from the customer's page or Kas. */
+export interface BonPayment {
+  readonly at: number;
+  readonly method: string;
+  readonly amount: number;
+}
+
 export interface SaleReceipt {
-  /** Null until the sale and its payments are read. */
+  /** Null until the sale and its payments are read. Its payments are the ones made at the sale. */
   readonly sale: ReceiptSale | null;
+  /** What was paid off its bon since, oldest first. */
+  readonly bonPaid: readonly BonPayment[];
+  /** What is still owed on it now: its bon less what was paid, reduced or returned since. */
+  readonly bonLeft: number;
   /** Who bought, for their page; null for an anonymous sale or until it is read. */
   readonly customerId: string | null;
   /** This device prints receipts. */
@@ -50,6 +61,7 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
       ]);
       return {
         entries: document.rows[0]?.entries ?? [],
+        balance: document.rows[0]?.balance ?? 0,
         accounts: accounts.rows,
         drawers: drawers.rows,
       };
@@ -73,6 +85,9 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
 
   const read = row.status === 'ready' ? row.data : null;
   const paid = money.status === 'ready' ? money.data : null;
+  const { atSale, later } = splitSalePayments(paid?.entries ?? [], read?.settledAt ?? null);
+  const methodOf = (account: string | null): string =>
+    paid === null ? '' : accountLabel(account ?? '', paid.accounts, paid.drawers);
   const sale: ReceiptSale | null =
     read === null || paid === null
       ? null
@@ -86,14 +101,17 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
           discount: read.discount,
           discountReason: read.discountReason,
           bon: read.bon,
-          payments: paid.entries
-            .filter((entry) => entry.kind === 'payment_received' && entry.voidedAt === null)
-            .map((entry) => ({
-              method: accountLabel(entry.account ?? '', paid.accounts, paid.drawers),
-              amount: entry.amount,
-              tendered: entry.tendered,
-            })),
+          payments: atSale.map((entry) => ({
+            method: methodOf(entry.account),
+            amount: entry.amount,
+            tendered: entry.tendered,
+          })),
         };
+  const bonPaid = later.map((entry) => ({
+    at: entry.createdAt,
+    method: methodOf(entry.account),
+    amount: entry.amount,
+  }));
 
   const print = (): void => {
     if (sale === null || printer === null || printing) return;
@@ -116,6 +134,8 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
 
   return {
     sale,
+    bonPaid,
+    bonLeft: sale === null || sale.bon === 0 ? 0 : Math.max(0, paid?.balance ?? 0),
     customerId: read?.customerId ?? null,
     canPrint: printer !== null,
     printing,

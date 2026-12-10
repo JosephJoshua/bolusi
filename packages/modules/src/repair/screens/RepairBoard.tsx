@@ -69,6 +69,7 @@ import {
   UNCOLLECTED_REFRESH_MS,
   flagsUncollected,
   pointsToPickup,
+  pointsToUnassigned,
   lateBefore,
   OVERDUE_KEY,
   overdue,
@@ -160,6 +161,8 @@ interface LoadedBoard {
   readonly remind: number | null;
   /** Unfinished work past the late limit, for the tab; null while searching. */
   readonly late: number | null;
+  /** Unfinished work nobody has claimed, for the tab and an empty Tugas saya; null while searching. */
+  readonly unassigned: number | null;
   /** Whether the store asks for reviews after pickup (it has a review link). */
   readonly asksReviews: boolean;
   /** What the reminder view counts against. */
@@ -267,6 +270,11 @@ export function RepairBoard({
         ? null
         : ((await rt.query('countTickets', { filter: boardFilter('late', rt.userId, 0, due) }))
             .rows[0]?.count ?? 0);
+      // Work nobody has claimed carries its count, so a technician sees it from their own queue.
+      const unassigned = searching
+        ? null
+        : ((await rt.query('countTickets', { filter: boardFilter('unassigned', rt.userId, 0) }))
+            .rows[0]?.count ?? 0);
       // Customers due a reminder today carry their count, so the counter sees them from any queue.
       const remind =
         !searching && flagsUncollected(can)
@@ -293,6 +301,7 @@ export function RepairBoard({
         lastCheck,
         remind,
         late,
+        unassigned,
         asksReviews: reminders.reviewLink !== null,
         due,
       };
@@ -355,7 +364,7 @@ export function RepairBoard({
         };
       case 'ready': {
         if (query.data.rows.length > 0) return { kind: 'ready', items: query.data.rows };
-        const { pickup } = query.data;
+        const { pickup, unassigned } = query.data;
         return {
           kind: 'empty',
           empty: {
@@ -370,11 +379,21 @@ export function RepairBoard({
                   },
                   ctaVariant: 'secondary' as const,
                 }
-              : searching
-                ? { hint: tn('repair.board.noMatchesHint') }
-                : view === 'active'
-                  ? { hint: tn('repair.board.emptyHint') }
-                  : {}),
+              : pointsToUnassigned(view, searching, unassigned)
+                ? {
+                    // A technician with nothing of their own: the phones waiting for one.
+                    createLabel: tn('repair.board.unassignedWaiting', { count: unassigned ?? 0 }),
+                    onCreate: () => {
+                      setView('unassigned');
+                      setPages(1);
+                    },
+                    ctaVariant: 'secondary' as const,
+                  }
+                : searching
+                  ? { hint: tn('repair.board.noMatchesHint') }
+                  : view === 'active'
+                    ? { hint: tn('repair.board.emptyHint') }
+                    : {}),
           },
         };
       }
@@ -520,6 +539,7 @@ export function RepairBoard({
                 pickup: loaded?.pickup ?? null,
                 remind: loaded?.remind ?? null,
                 late: loaded?.late ?? null,
+                unassigned: loaded?.unassigned ?? null,
               });
               return { value, label: tn(label.key), count: label.count };
             })}

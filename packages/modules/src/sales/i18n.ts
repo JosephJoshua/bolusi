@@ -370,6 +370,8 @@ export const SALES_KEYS = [
   'sales.history.detail.title',
   'sales.history.detail.items',
   'sales.history.detail.payments',
+  'sales.history.detail.bonPaid',
+  'sales.history.detail.bonLeft',
   'sales.history.detail.customer',
   'sales.history.detail.open',
   'sales.hint.empty',

@@ -367,6 +367,8 @@
       "title": "Sale {number}",
       "items": "Items",
       "payments": "Payments",
+      "bonPaid": "Bon paid {date} · {method}",
+      "bonLeft": "Bon left",
       "customer": "View customer",
       "open": "View"
     },

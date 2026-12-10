@@ -341,7 +341,7 @@ describe('Kas on the PC', () => {
     expect(table.textContent).toContain('Salah metode');
     // ...and who took it.
     expect(table.textContent).toContain('Andi Pratama');
-    expect(table.textContent).toContain('Yulianus Wenda · K7Q-0004 · Tunai');
+    expect(table.textContent).toContain('Yulianus Wenda · Tunai');
     expect(
       within(table).queryByRole('button', { name: /^Batalkan pembayaran Rp\s?200\.000/ }),
     ).toBeNull();

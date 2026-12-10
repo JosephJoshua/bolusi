@@ -133,6 +133,8 @@ export interface BoardCounts {
   readonly remind?: number | null | undefined;
   /** Unfinished work past the store's late limit; null when not counted. */
   readonly late?: number | null | undefined;
+  /** Unfinished work nobody has claimed yet; null when not counted. */
+  readonly unassigned?: number | null | undefined;
 }
 
 /**
@@ -151,7 +153,9 @@ export function boardViewLabel(
         ? (counts.remind ?? null)
         : view === 'late'
           ? (counts.late ?? null)
-          : null;
+          : view === 'unassigned'
+            ? (counts.unassigned ?? null)
+            : null;
   return { key: BOARD_VIEW_KEY[view], count: count !== null && count > 0 ? count : undefined };
 }
 
@@ -170,6 +174,18 @@ export function pointsToPickup(
   pickup: number | null,
 ): boolean {
   return view === 'active' && !searching && pickup !== null && pickup > 0;
+}
+
+/**
+ * Whether an empty "Tugas saya" points to the work nobody has claimed: a technician lands on their
+ * own queue, and "no tasks" alone reads as nothing to do while phones wait for one.
+ */
+export function pointsToUnassigned(
+  view: BoardView,
+  searching: boolean,
+  unassigned: number | null,
+): boolean {
+  return view === 'mine' && !searching && unassigned !== null && unassigned > 0;
 }
 
 /**

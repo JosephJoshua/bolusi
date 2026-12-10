@@ -100,3 +100,37 @@ it('leaves the tab plain for a technician, who does not hand phones back', async
   await waitFor(() => expect(screen.queryByTestId('repair.desk.board.table')).not.toBeNull());
   expect(byTestId('repair.desk.board.views.pickup').textContent).toBe('Siap diambil');
 });
+
+it('points a technician with nothing of their own to the servisan without a technician', async () => {
+  const runtime = demoRepairRuntime('technician', { now: Date.now() });
+  const technician = runtime.userId;
+  const mine = await runtime.query('listTickets', {
+    filter: boardFilter('mine', technician, 0),
+    limit: 100,
+  });
+  runtime.actAs('owner');
+  for (const row of mine.rows)
+    await runtime.run('cancelTicket', { ticketId: row.id, reason: 'Pelanggan batal', fee: 0 });
+  runtime.actAs('technician');
+  const waiting = (
+    await runtime.query('countTickets', { filter: boardFilter('unassigned', technician, 0) })
+  ).rows[0]!.count;
+  expect(waiting).toBeGreaterThan(0);
+
+  renderBoard(runtime);
+  await waitFor(() =>
+    expect(byTestId('repair.desk.board.views.mine').getAttribute('aria-selected')).toBe('true'),
+  );
+  expect(await screen.findByText('Belum ada tugas untuk Anda.')).toBeTruthy();
+  expect(byTestId('repair.desk.board.views.unassigned').textContent).toBe(
+    `Belum ada teknisi${String(waiting)}`,
+  );
+  const toUnassigned = byTestId('repair.desk.board.toUnassigned');
+  expect(toUnassigned.textContent).toBe(`Lihat ${String(waiting)} servisan tanpa teknisi`);
+  fireEvent.click(toUnassigned);
+  await waitFor(() =>
+    expect(byTestId('repair.desk.board.views.unassigned').getAttribute('aria-selected')).toBe(
+      'true',
+    ),
+  );
+});

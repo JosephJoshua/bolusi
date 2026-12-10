@@ -42,6 +42,7 @@ import {
   boardViews,
   countsPickup,
   pointsToPickup,
+  pointsToUnassigned,
   UNCOLLECTED_REFRESH_MS,
   defaultBoardView,
   flagsMissing,
@@ -157,6 +158,8 @@ interface LoadedBoard {
   readonly remind: number | null;
   /** Unfinished work past the late limit, for the tab; null while searching. */
   readonly late: number | null;
+  /** Unfinished work nobody has claimed, for the tab and an empty Tugas saya; null while searching. */
+  readonly unassigned: number | null;
   /** Whether the store asks for reviews after pickup (it has a review link). */
   readonly asksReviews: boolean;
   /** What the reminder view counts against. */
@@ -278,6 +281,11 @@ export function RepairBoardPage({
         ? null
         : ((await rt.query('countTickets', { filter: boardFilter('late', rt.userId, 0, due) }))
             .rows[0]?.count ?? 0);
+      // Work nobody has claimed carries its count, so a technician sees it from their own queue.
+      const unassigned = searching
+        ? null
+        : ((await rt.query('countTickets', { filter: boardFilter('unassigned', rt.userId, 0) }))
+            .rows[0]?.count ?? 0);
       // Customers due a reminder today carry their count, so the counter sees them from any queue.
       const remind =
         !searching && flagsUncollected(can)
@@ -300,6 +308,7 @@ export function RepairBoardPage({
         pickup,
         remind,
         late,
+        unassigned,
         lastCheck,
         asksReviews: reminders.reviewLink !== null,
         due,
@@ -436,9 +445,22 @@ export function RepairBoardPage({
               />
             ),
           }
-        : view === 'active'
-          ? { hint: tn('repair.board.emptyHint') }
-          : {})}
+        : pointsToUnassigned(view, searching, loaded?.unassigned ?? null)
+          ? {
+              // A technician with nothing of their own: the phones waiting for one.
+              action: (
+                <Button
+                  label={tn('repair.board.unassignedWaiting', { count: loaded?.unassigned ?? 0 })}
+                  onClick={() =>
+                    update({ view: 'unassigned', facets: facetsFor('unassigned', facets) })
+                  }
+                  data-testid="repair.desk.board.toUnassigned"
+                />
+              ),
+            }
+          : view === 'active'
+            ? { hint: tn('repair.board.emptyHint') }
+            : {})}
     />
   );
 
@@ -577,6 +599,7 @@ export function RepairBoardPage({
                       pickup: loaded?.pickup ?? null,
                       remind: loaded?.remind ?? null,
                       late: loaded?.late ?? null,
+                      unassigned: loaded?.unassigned ?? null,
                     });
                     return { value, label: tn(label.key), count: label.count };
                   })}

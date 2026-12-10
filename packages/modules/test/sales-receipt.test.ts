@@ -11,6 +11,7 @@ import {
   receiptChange,
   receiptDocument,
   receiptMessage,
+  splitSalePayments,
   type ReceiptSale,
 } from '../src/sales/receipt.js';
 
@@ -125,4 +126,33 @@ test('receiptMessage carries the same sale as text', () => {
   ]);
   expect(text).toContain('Tempered glass 9D Samsung Galaxy A14\n2 x Rp 380.000 = Rp 760.000');
   expect(text).toContain('Kembalian: Rp 100.000');
+});
+
+describe('a bon paid off later', () => {
+  const settledAt = Date.UTC(2026, 11, 10, 7, 25);
+  const record = (id: string, createdAt: number, voidedAt: number | null = null) => ({
+    id,
+    kind: 'payment_received',
+    createdAt,
+    voidedAt,
+  });
+
+  test('stays off the sale and its receipt, oldest first', () => {
+    const entries = [
+      { ...record('charge', settledAt), kind: 'charge_recorded' },
+      record('at the till', settledAt),
+      record('second visit', settledAt + 3_600_000),
+      record('first visit', settledAt + 60_000),
+      record('cancelled', settledAt + 120_000, settledAt + 180_000),
+    ];
+    const { atSale, later } = splitSalePayments(entries, settledAt);
+    expect(atSale.map((entry) => entry.id)).toEqual(['at the till']);
+    expect(later.map((entry) => entry.id)).toEqual(['first visit', 'second visit']);
+  });
+
+  test('a sale never settled keeps every payment as its own', () => {
+    const { atSale, later } = splitSalePayments([record('a', 5), record('b', 9)], null);
+    expect(atSale).toHaveLength(2);
+    expect(later).toEqual([]);
+  });
 });
