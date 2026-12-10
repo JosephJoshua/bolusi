@@ -30,6 +30,7 @@ import {
   SALE_PLACES,
   SALES_SALE_ENTITY,
   SALES_RETURN_ENTITY,
+  MAX_BON_DAYS,
   MAX_BON_LIMIT,
   MAX_CATEGORY_NAME,
   MAX_PRICE_CATEGORIES,
@@ -67,7 +68,12 @@ import type { SalesDatabase } from './schema.js';
 export const zBonLimit = z.number().int().min(0).max(MAX_BON_LIMIT);
 export const zCategoryName = z.string().trim().min(1).max(MAX_CATEGORY_NAME);
 
-const zCategoryTerms = z.object({ name: zCategoryName, bonLimit: zBonLimit }).strict();
+export const zBonDays = z.number().int().min(1).max(MAX_BON_DAYS);
+
+/** A category's name and bon terms. Lists saved before bon had a due date carry no `bonDays`. */
+const zCategoryTerms = z
+  .object({ name: zCategoryName, bonLimit: zBonLimit, bonDays: zBonDays.optional() })
+  .strict();
 
 /**
  * The whole list: Umum, then the others in order. A category left out is archived and its

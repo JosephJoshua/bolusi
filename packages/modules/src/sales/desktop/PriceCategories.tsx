@@ -216,6 +216,20 @@ function CategoryDialog({
             onChange={(value) => edit.setBon(value === null ? '' : String(value))}
             data-testid={`${testId}.bon`}
           />
+          {Number(edit.draft.bonDigits || '0') > 0 ? (
+            <TextField
+              label={tsales('sales.categories.bonDays')}
+              value={edit.draft.daysDigits}
+              suffix={tsales('sales.categories.bonDaysUnit')}
+              inputMode="numeric"
+              hint={tsales('sales.categories.bonDaysHint')}
+              error={edit.problems?.days ?? undefined}
+              onChange={(event) => edit.setDays(event.target.value)}
+              autoComplete="off"
+              disabled={busy}
+              data-testid={`${testId}.days`}
+            />
+          ) : null}
         </form>
       </Dialog>
       <ConfirmDialog

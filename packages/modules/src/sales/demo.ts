@@ -4,7 +4,7 @@
 import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
-import { SALES_PERMISSION } from './constants.js';
+import { DAY_MS, DEFAULT_BON_DAYS, SALES_PERMISSION } from './constants.js';
 import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
@@ -82,6 +82,7 @@ interface DraftRow {
   readonly id?: string;
   readonly name: string;
   readonly bonLimit: number;
+  readonly bonDays?: number;
 }
 
 export function demoSalesPort(deps: DemoSalesDeps): {
@@ -91,9 +92,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   subject: (input: Input) => ApprovalSubject | null;
 } {
   let categories: PriceCategoryRow[] = [
-    { id: deps.tenantId, name: 'Umum', isUmum: true, bonLimit: 0 },
-    { id: 'c-reseller', name: 'Reseller', isUmum: false, bonLimit: 2_000_000 },
-    { id: 'c-grosir', name: 'Grosir', isUmum: false, bonLimit: 5_000_000 },
+    { id: deps.tenantId, name: 'Umum', isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    {
+      id: 'c-reseller',
+      name: 'Reseller',
+      isUmum: false,
+      bonLimit: 2_000_000,
+      bonDays: DEFAULT_BON_DAYS,
+    },
+    { id: 'c-grosir', name: 'Grosir', isUmum: false, bonLimit: 5_000_000, bonDays: 14 },
   ];
   let minted = 0;
   let sales = 0;
@@ -198,19 +205,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     deps.notify();
     return Promise.resolve({});
   };
-  // Each demo reseller took Rp 350.000 of goods on bon twelve days ago and has not paid it yet:
-  // a day after they became a customer when that is later, and never after now.
+  // Each demo reseller took Rp 350.000 of goods on bon twelve days ago and has not paid it yet;
+  // the longest-standing one took it forty days ago, so it is past its 30 days. The others' are a
+  // day after they became a customer when that is later, and never after now.
   const bonNow = (deps.now ?? Date.now)();
-  const openedAt = bonNow - 12 * 86_400_000;
+  const openedAt = bonNow - 12 * DAY_MS;
+  const longAgo = bonNow - 40 * DAY_MS;
   (deps.customers?.() ?? [])
     .filter((row) => demoCategoryOf(row.id) === 'c-reseller')
+    .sort((a, b) => a.createdAt - b.createdAt)
     .forEach((row, n) => {
       const bon: DemoOpeningBon = {
         id: `s-bon-${row.id}`,
         saleNumber: `J-DEMO-B${String(n + 1)}`,
         customerId: row.id,
         total: 350_000,
-        soldAt: Math.min(bonNow - 60_000, Math.max(openedAt, row.createdAt + 86_400_000)),
+        soldAt:
+          n === 0 ? longAgo : Math.min(bonNow - 60_000, Math.max(openedAt, row.createdAt + DAY_MS)),
       };
       sold.push({ ...bon, pieces: 10, items: ['Tempered glass 9H'] });
       recorded.set(bon.id, {
@@ -312,17 +323,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
       // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
       // back from Pelanggan or Kas lowers it.
+      const owedOn = (saleId: string): number =>
+        deps.owedOn === undefined
+          ? (recorded.get(saleId)?.bon ?? 0)
+          : Math.max(0, deps.owedOn(saleId));
+      const openBon = (customerId: string) =>
+        sold.filter((sale) => sale.customerId === customerId && owedOn(sale.id) > 0);
       const bonOwedOf = (customerId: string): number =>
-        sold
-          .filter((sale) => sale.customerId === customerId)
-          .reduce(
-            (sum, sale) =>
-              sum +
-              (deps.owedOn === undefined
-                ? (recorded.get(sale.id)?.bon ?? 0)
-                : Math.max(0, deps.owedOn(sale.id))),
-            0,
-          );
+        openBon(customerId).reduce((sum, sale) => sum + owedOn(sale.id), 0);
+      const now = input['now'] === undefined ? null : Number(input['now']);
       const termsOf = (customerId: string) => {
         const categoryId = added.some((row) => row.id === customerId)
           ? (categorySet.get(customerId) ?? deps.tenantId)
@@ -335,6 +344,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           ownBonLimit,
           bonLimit: ownBonLimit ?? category.bonLimit,
           bonOwed: bonOwedOf(customerId),
+          bonDays: category.bonDays,
+          bonOverdue:
+            now === null
+              ? 0
+              : openBon(customerId)
+                  .filter((sale) => sale.soldAt + category.bonDays * DAY_MS <= now)
+                  .reduce((sum, sale) => sum + owedOn(sale.id), 0),
+          bonDueAt:
+            openBon(customerId).length === 0
+              ? null
+              : Math.min(
+                  ...openBon(customerId).map((sale) => sale.soldAt + category.bonDays * DAY_MS),
+                ),
         };
       };
       if (name === 'customers') {
@@ -364,6 +386,21 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const ids = input['customerIds'] as readonly string[];
         return Promise.resolve({
           rows: ids.map((customerId) => termsOf(customerId)),
+          nextCursor: null,
+        });
+      }
+      if (name === 'bonOverdue') {
+        const owing = new Set(sold.map((sale) => sale.customerId));
+        return Promise.resolve({
+          rows: [...owing]
+            .flatMap((customerId) => {
+              if (customerId === null) return [];
+              const terms = termsOf(customerId);
+              return terms.bonOverdue > 0 && terms.bonDueAt !== null
+                ? [{ customerId, bonOverdue: terms.bonOverdue, bonDueAt: terms.bonDueAt }]
+                : [];
+            })
+            .sort((a, b) => a.bonDueAt - b.bonDueAt),
           nextCursor: null,
         });
       }
@@ -706,12 +743,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       const others = input['others'] as readonly DraftRow[];
       const ids = others.map((row) => row.id ?? `c-new-${String(++minted)}`);
       categories = [
-        { id: deps.tenantId, name: umum.name, isUmum: true, bonLimit: umum.bonLimit },
+        {
+          id: deps.tenantId,
+          name: umum.name,
+          isUmum: true,
+          bonLimit: umum.bonLimit,
+          bonDays: umum.bonDays ?? DEFAULT_BON_DAYS,
+        },
         ...others.map((row, i) => ({
           id: ids[i]!,
           name: row.name,
           isUmum: false,
           bonLimit: row.bonLimit,
+          bonDays: row.bonDays ?? DEFAULT_BON_DAYS,
         })),
       ];
       deps.notify();

@@ -184,12 +184,15 @@ export interface SaleBon extends BonState {
   /** The limit in force for the customer, and what they already owe here. */
   readonly limit: number;
   readonly owed: number;
+  /** Of `owed`, what is past its due date: no new bon until it is paid. */
+  readonly overdue: number;
   readonly setOn: (on: boolean) => void;
   /** The amount left owing; null goes back to everything still due. */
   readonly setAmount: (amount: number | null) => void;
 }
 
-export function useSale(keeping?: SaleDraftKeeping): Sale {
+/** `now` is the device's clock (the demo's own on the phone preview), for when bon falls due. */
+export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now): Sale {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -240,8 +243,8 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     async (rt) =>
       customer === null
         ? null
-        : (((await rt.query('customerTerms', { customerIds: [customer.id] })).rows[0] as
-            CustomerTermsRow | undefined) ?? null),
+        : (((await rt.query('customerTerms', { customerIds: [customer.id], now: now() }))
+            .rows[0] as CustomerTermsRow | undefined) ?? null),
     `saleCustomerTerms:${customer?.id ?? ''}`,
   );
   const termsNow =
@@ -320,7 +323,10 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
     total === null ? null : Math.max(0, total - paidByQr),
   );
   const bonReady =
-    bonNow.status === 'unavailable' || bonNow.status === 'off' || bonNow.status === 'ok';
+    bonNow.status === 'unavailable' ||
+    bonNow.status === 'overdue' ||
+    bonNow.status === 'off' ||
+    bonNow.status === 'ok';
   const due = Math.max(0, (total ?? 0) - paidByQr - bonNow.applied);
 
   // Until the counter touches the payment, one line follows what is due as the cart changes.
@@ -553,6 +559,7 @@ export function useSale(keeping?: SaleDraftKeeping): Sale {
       on: bonDraft.on,
       limit: termsNow?.bonLimit ?? 0,
       owed: termsNow?.bonOwed ?? 0,
+      overdue: termsNow?.bonOverdue ?? 0,
       setOn: (on) => setBonDraft({ on, amount: null }),
       setAmount: (amount) => setBonDraft({ on: true, amount }),
     },

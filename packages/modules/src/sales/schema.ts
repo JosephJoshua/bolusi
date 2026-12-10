@@ -18,6 +18,8 @@ export interface SalesPriceCategoriesTable {
   position: number;
   /** Integer IDR a customer in this category may owe at most, unless given their own. */
   bonLimit: number;
+  /** Days a sale's bon may stay unpaid before it is overdue. */
+  bonDays: number;
   /** 1 once taken off the list: its customers buy at Umum again. */
   archived: number;
   updatedBy: string;

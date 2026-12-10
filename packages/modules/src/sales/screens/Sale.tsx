@@ -67,6 +67,8 @@ export interface SaleSurfaceProps {
   readonly chrome: ScreenChrome;
   /** The device's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
+  /** The clock bon due dates are judged by; the device's when absent. */
+  readonly now?: (() => number) | undefined;
   /** This device's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   readonly place: PlaceHeader;
@@ -82,10 +84,11 @@ export function SaleSurface({
   place,
   onRegisterStep,
   keeping,
+  now,
   receiptPrinter = null,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
-  const sale = useSale(keeping);
+  const sale = useSale(keeping, now);
   const [view, setView] = useState<SaleStep>('list');
   // The customer pick goes back where it was opened: the list or the checkout.
   const [pickFrom, setPickFrom] = useState<SaleStep>('list');

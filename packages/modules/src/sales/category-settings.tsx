@@ -13,7 +13,13 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { parseRupiah } from '../shared/rupiah.js';
 
-import { MAX_BON_LIMIT, MAX_PRICE_CATEGORIES, SALES_PERMISSION } from './constants.js';
+import {
+  DEFAULT_BON_DAYS,
+  MAX_BON_DAYS,
+  MAX_BON_LIMIT,
+  MAX_PRICE_CATEGORIES,
+  SALES_PERMISSION,
+} from './constants.js';
 import { tsales } from './i18n.js';
 import type { PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
@@ -41,9 +47,19 @@ export function bonLimitText(bonLimit: number): string {
   return bonLimit === 0 ? tsales('sales.categories.noBon') : formatMoney(bonLimit);
 }
 
-/** What a category changes, under its name: Umum is the base price, the others their own. */
-export function categoryEffect(row: Pick<PriceCategoryRow, 'isUmum'>): string {
-  return tsales(row.isUmum ? 'sales.categories.effectUmum' : 'sales.categories.effectOther');
+/**
+ * What a category changes, under its name: Umum is the base price, the others their own; with bon,
+ * how many days it may stay unpaid.
+ */
+export function categoryEffect(
+  row: Pick<PriceCategoryRow, 'isUmum' | 'bonLimit' | 'bonDays'>,
+): string {
+  const effect = tsales(
+    row.isUmum ? 'sales.categories.effectUmum' : 'sales.categories.effectOther',
+  );
+  return row.bonLimit === 0
+    ? effect
+    : `${effect} · ${tsales('sales.categories.bonDaysShort', { days: row.bonDays })}`;
 }
 
 /** The category being edited. `id` null for one being added. */
@@ -53,11 +69,14 @@ export interface CategoryDraft {
   readonly name: string;
   /** The bon limit as typed, digits only; empty is Rp 0. */
   readonly bonDigits: string;
+  /** Days a sale's bon may stay unpaid, digits only. */
+  readonly daysDigits: string;
 }
 
 export interface CategoryProblems {
   readonly name: string | null;
   readonly bon: string | null;
+  readonly days: string | null;
 }
 
 export interface PriceCategoryEdit {
@@ -70,6 +89,7 @@ export interface PriceCategoryEdit {
   readonly canRemove: boolean;
   readonly setName: (name: string) => void;
   readonly setBon: (digits: string) => void;
+  readonly setDays: (digits: string) => void;
   /** Saves the list with this category changed or added; `onDone` gets the notice. */
   readonly save: (onDone: (notice: string) => void, onUnchanged?: () => void) => void;
   /** Saves the list without this category; its customers go back to Umum. */
@@ -83,8 +103,26 @@ export function canAddCategory(saved: readonly PriceCategoryRow[]): boolean {
 
 function draftOf(row: PriceCategoryRow | null): CategoryDraft {
   return row === null
-    ? { id: null, isUmum: false, name: '', bonDigits: '' }
-    : { id: row.id, isUmum: row.isUmum, name: categoryName(row), bonDigits: String(row.bonLimit) };
+    ? {
+        id: null,
+        isUmum: false,
+        name: '',
+        bonDigits: '',
+        daysDigits: String(DEFAULT_BON_DAYS),
+      }
+    : {
+        id: row.id,
+        isUmum: row.isUmum,
+        name: categoryName(row),
+        bonDigits: String(row.bonLimit),
+        daysDigits: String(row.bonDays),
+      };
+}
+
+/** The days as typed, when they are a whole number of days a bon may run; else null. */
+function daysOf(digits: string): number | null {
+  const days = Number(digits);
+  return digits !== '' && Number.isInteger(days) && days >= 1 && days <= MAX_BON_DAYS ? days : null;
 }
 
 /**
@@ -116,12 +154,15 @@ export function usePriceCategoryEdit(
       draft.bonDigits !== '' && parseRupiah(draft.bonDigits, MAX_BON_LIMIT) === null
         ? tsales('sales.categories.bonTooHigh')
         : null;
-    return name === null && bon === null ? null : { name, bon };
+    const days =
+      daysOf(draft.daysDigits) === null ? tsales('sales.categories.bonDaysInvalid') : null;
+    return name === null && bon === null && days === null ? null : { name, bon, days };
   }, [draft, saved]);
 
   const dirty =
     draft.name.trim() !== start.name.trim() ||
-    Number(draft.bonDigits || '0') !== Number(start.bonDigits || '0');
+    Number(draft.bonDigits || '0') !== Number(start.bonDigits || '0') ||
+    draft.daysDigits !== start.daysDigits;
 
   const send = (list: readonly CategoryDraft[], notice: string, onDone: (n: string) => void) => {
     const bonOf = (row: CategoryDraft): number => parseRupiah(row.bonDigits, MAX_BON_LIMIT) ?? 0;
@@ -129,11 +170,16 @@ export function usePriceCategoryEdit(
     void runner
       .run(() =>
         runtime.run('setPriceCategories', {
-          umum: { name: umum!.name.trim(), bonLimit: bonOf(umum!) },
+          umum: {
+            name: umum!.name.trim(),
+            bonLimit: bonOf(umum!),
+            bonDays: daysOf(umum!.daysDigits) ?? DEFAULT_BON_DAYS,
+          },
           others: others.map((row) => ({
             ...(row.id === null ? {} : { id: row.id }),
             name: row.name.trim(),
             bonLimit: bonOf(row),
+            bonDays: daysOf(row.daysDigits) ?? DEFAULT_BON_DAYS,
           })),
         }),
       )
@@ -152,6 +198,8 @@ export function usePriceCategoryEdit(
     setName: (name) => setDraft((current) => ({ ...current, name })),
     setBon: (digits) =>
       setDraft((current) => ({ ...current, bonDigits: digits.replace(/\D/g, '') })),
+    setDays: (digits) =>
+      setDraft((current) => ({ ...current, daysDigits: digits.replace(/\D/g, '').slice(0, 3) })),
     save: (onDone, onUnchanged) => {
       setTried(true);
       if (problems !== null) return;

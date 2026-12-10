@@ -86,7 +86,12 @@
     "noBon": "Tidak boleh bon",
     "effectUmum": "Harga dasar",
     "effectOther": "Harga sendiri",
-    "bonHint": "Kosongkan atau isi 0 jika pelanggan tidak boleh bon."
+    "bonHint": "Kosongkan atau isi 0 jika pelanggan tidak boleh bon.",
+    "bonDays": "Tempo bon",
+    "bonDaysUnit": "hari",
+    "bonDaysHint": "Lewat dari ini, bon masuk Perlu dicek dan pelanggan tidak dapat bon baru.",
+    "bonDaysInvalid": "Isi 1 sampai 365 hari.",
+    "bonDaysShort": "Bon\u00a0{days}\u00a0hari"
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
@@ -276,7 +281,10 @@
     "owedSale": "Bon {number}",
     "nothingOwed": "Semua sudah lunas.",
     "bonOver": "Melebihi batas bon {limit}.",
-    "owedShort": "Belum lunas {amount}"
+    "owedShort": "Belum lunas {amount}",
+    "due": "Jatuh tempo {date}",
+    "overdue": "Lewat jatuh tempo {date}",
+    "sendBill": "Kirim tagihan"
   },
   "receipt": {
     "bon": "Bon",
@@ -336,7 +344,8 @@
     "owed": "Belum lunas {amount}",
     "limit": "Batas bon {amount}",
     "raise": "Pemilik dapat menaikkan batas bon di halaman pelanggan.",
-    "paidNow": "Dibayar sekarang {amount}"
+    "paidNow": "Dibayar sekarang {amount}",
+    "overdue": "Bon {amount} lewat jatuh tempo. Lunasi terlebih dahulu sebelum bon baru."
   },
   "history": {
     "short": "Riwayat",
@@ -469,5 +478,13 @@
   },
   "everywhere": {
     "sales": "Penjualan"
+  },
+  "bill": {
+    "greeting": "Halo {name}, berikut tagihan Anda:",
+    "greetingAt": "Halo {name}, berikut tagihan Anda di {store}:",
+    "bonLine": "Bon {number}: {amount}, jatuh tempo {date}",
+    "repairLine": "Servisan {number}: {amount}",
+    "total": "Total: {amount}",
+    "thanks": "Terima kasih."
   }
 }

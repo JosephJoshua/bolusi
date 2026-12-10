@@ -74,6 +74,7 @@ import { moneyBooksMigration } from './078-money-books.js';
 import { salesCancelMigration } from './079-sales-cancel.js';
 import { salesReturnsMigration } from './080-sales-returns.js';
 import { salesWarrantyMigration } from './081-sales-warranty.js';
+import { salesBonDaysMigration } from './083-sales-bon-days.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -152,6 +153,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesCancelMigration,
   salesReturnsMigration,
   salesWarrantyMigration,
+  salesBonDaysMigration,
 ];
 
 export interface RunMigrationsOptions {

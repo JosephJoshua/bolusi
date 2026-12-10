@@ -247,6 +247,21 @@ function CategoryStep({
           testID={`${testID}.bon`}
         />
         <Text style={styles.hint}>{tsales('sales.categories.bonHint')}</Text>
+        {Number(edit.draft.bonDigits || '0') > 0 ? (
+          <>
+            <TextInput
+              label={tsales('sales.categories.bonDays')}
+              suffix={tsales('sales.categories.bonDaysUnit')}
+              value={edit.draft.daysDigits}
+              onChangeText={edit.setDays}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              errorMessage={edit.problems?.days ?? undefined}
+              testID={`${testID}.days`}
+            />
+            <Text style={styles.hint}>{tsales('sales.categories.bonDaysHint')}</Text>
+          </>
+        ) : null}
         {edit.canRemove ? (
           // A row of its own, red and apart at the end, as every destructive start on the phone.
           <View style={[styles.list, styles.removeRow]}>

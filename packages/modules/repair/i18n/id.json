@@ -1245,7 +1245,8 @@
       "arrived": "Datang {received} dari {ordered}",
       "open": "Buka belanja"
     },
-    "transfersLate": "Kiriman terlambat"
+    "transfersLate": "Kiriman terlambat",
+    "bonOverdue": "Bon pelanggan lewat jatuh tempo"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

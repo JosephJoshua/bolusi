@@ -75,6 +75,9 @@ test('an owner sees what a customer still owes and takes it from their page', as
   await expect(page.getByTestId('sales.customers.page.owed').first()).toContainText(
     'Rp\u00a0350.000',
   );
+  // Each bon says when it falls due, and the bill can go to them on WhatsApp.
+  await expect(page.getByTestId('sales.customers.page.owed').first()).toContainText(/jatuh tempo/i);
+  await expect(page.getByTestId('sales.customers.page.sendBill').first()).toBeVisible();
 
   await tap(page, 'sales.customers.page.bon.change');
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
@@ -94,6 +97,21 @@ test('an owner sees what a customer still owes and takes it from their page', as
   );
   await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
   await shoot(page, 'paid');
+});
+
+test('a bon past its due date says so on the customer page', async ({ page }) => {
+  await openList(page, 'owner');
+  await page.getByTestId('sales.customers.search.field').first().fill('yulianus');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page.owed').first()).toContainText(
+    'Lewat jatuh tempo',
+  );
+  await page.getByTestId('sales.customers.page.sendBill').first().scrollIntoViewIfNeeded();
+  await page.getByTestId('sales.customers.page.repairs').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'page-overdue');
 });
 
 test('a Kasir reads customers but changes no terms', async ({ page }) => {

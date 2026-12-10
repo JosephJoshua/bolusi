@@ -218,6 +218,8 @@ export interface Attention {
   readonly opnameUnapplied: number | null;
   /** Customers owing more on bon than their limit (offline sales add up), for owners and Manajer. */
   readonly bonOverLimit: number | null;
+  /** Customers with bon past its due date; null for whoever does not keep customers' terms. */
+  readonly bonOverdue: number | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
@@ -834,9 +836,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       : null;
 
   const sales = rt.sales;
+  const keepsTerms = sales?.hasPermission(SALES_PERMISSION.setCustomerCategory) === true;
   const bonOverLimit =
-    sales?.hasPermission(SALES_PERMISSION.setCustomerCategory) === true
+    keepsTerms && sales !== undefined && sales !== null
       ? (await sales.query('bonOverLimit', {})).rows.length
+      : null;
+  const bonOverdue =
+    keepsTerms && sales !== undefined && sales !== null
+      ? (await sales.query('bonOverdue', { now })).rows.length
       : null;
 
   const kasDifference = rt.money.hasPermission(MONEY_PERMISSION.adjustCash)
@@ -859,6 +866,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     opnameWaiting,
     opnameUnapplied,
     bonOverLimit,
+    bonOverdue,
     kasDifference,
     flagged,
     margins,
@@ -943,6 +951,7 @@ export const ATTENTION_COUNTS = [
   'opnameWaiting',
   'opnameUnapplied',
   'bonOverLimit',
+  'bonOverdue',
   'kasDifference',
   'refused',
 ] as const;
@@ -958,6 +967,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   bonOverLimit: 'repair.attention.bonOverLimit',
+  bonOverdue: 'repair.attention.bonOverdue',
   kasDifference: 'repair.attention.kasDifference',
   refused: 'repair.attention.refused',
 };
@@ -983,6 +993,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.opnameUnapplied ?? 0;
     case 'bonOverLimit':
       return attention.bonOverLimit ?? 0;
+    case 'bonOverdue':
+      return attention.bonOverdue ?? 0;
     case 'kasDifference':
       return attention.kasDifference ?? 0;
     case 'refused':
