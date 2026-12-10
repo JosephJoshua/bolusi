@@ -15,7 +15,7 @@ const { refuse } = PURCHASING_REFUSALS;
 export const purchaseReceiptSource: StockSourceTarget = {
   pricedBy: PURCHASING_PERMISSION.buy,
   // What the order's standing bills say the part cost, as a bill save would price the delivery.
-  async systemCost({ db, tenantId, storeId, sourceId, itemId }) {
+  async systemCost({ db, tenantId, storeId, sourceId, movementId }) {
     const receipt = await (db as Kysely<PurchasingDatabase>)
       .selectFrom('purchasingReceipts')
       .select('orderId')
@@ -25,10 +25,10 @@ export const purchaseReceiptSource: StockSourceTarget = {
       .executeTakeFirst();
     if (receipt === undefined) return null;
     return landedCostOf(
-      db as Kysely<PurchasingDatabase>,
+      db as Kysely<InventoryDatabase & PurchasingDatabase>,
       { tenantId, storeId },
       receipt.orderId,
-      itemId,
+      movementId,
     );
   },
   async voidedBy({ db, tenantId, storeId, sourceId }) {

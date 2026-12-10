@@ -102,6 +102,7 @@ export interface InventoryCosts {
   movementId: string | null;
   storeId: string;
   tenantId: string;
+  totalCost: number | null;
   unitCost: number;
   userId: string;
 }

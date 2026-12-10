@@ -62,12 +62,12 @@ export function stockProfitOfItem(
     const isCount = movement.kind === 'counted' && movement !== first;
     const qty = isCount ? (fold.counts.get(movement.id) ?? movement.qty) : movement.qty;
     if ((!isUse && !isSale && !isCount) || qty === 0) continue;
-    const average = fold.at.get(movement.id) ?? null;
-    if (average === null) {
+    // What it took off (or put back on) the stock's worth: the last pieces out take what is left.
+    const amount = fold.moved.get(movement.id) ?? null;
+    if (amount === null) {
       unpriced += Math.abs(qty);
     } else {
       const line = isUse ? 'used' : isSale ? 'sold' : 'counted';
-      const amount = qty * average;
       if (line === 'used') used += amount;
       else if (line === 'sold') sold += amount;
       else counted += amount;

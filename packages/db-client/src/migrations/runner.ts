@@ -74,6 +74,7 @@ import { moneyBooksMigration } from './078-money-books.js';
 import { salesCancelMigration } from './079-sales-cancel.js';
 import { salesReturnsMigration } from './080-sales-returns.js';
 import { salesWarrantyMigration } from './081-sales-warranty.js';
+import { inventoryCostTotalsMigration } from './082-inventory-cost-totals.js';
 import { salesBonDaysMigration } from './083-sales-bon-days.js';
 import type { ClientMigration } from './types.js';
 
@@ -153,6 +154,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesCancelMigration,
   salesReturnsMigration,
   salesWarrantyMigration,
+  inventoryCostTotalsMigration,
   salesBonDaysMigration,
 ];
 

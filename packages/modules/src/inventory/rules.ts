@@ -42,6 +42,7 @@ import type {
   StockSourceTargets,
 } from './stock-source.js';
 import { systemStockCost } from './system-cost.js';
+import { costOfPieces } from './cost.js';
 import { STOCK_SINKS, TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
 
 type Rule = OpRule<InventoryDatabase>;
@@ -525,10 +526,14 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
  */
 export function stockCostedRule(sources: StockSourceTargets): Rule {
   return async (op, ctx) => {
-    const payload = payloadOf<{ readonly itemId: string }>(op);
+    const payload = payloadOf<{
+      readonly itemId: string;
+      readonly unitCost: number;
+      readonly totalCost?: number | null;
+    }>(op);
     const movement = await ctx.db
       .selectFrom('inventoryMovements')
-      .select(['kind', 'itemId', 'userId', 'useKind', 'useId'])
+      .select(['kind', 'itemId', 'userId', 'useKind', 'useId', 'qty'])
       .where('id', '=', op.entityId)
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
@@ -542,6 +547,18 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
         code: 'ENTITY_NOT_FOUND',
         details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
       });
+    }
+    // What all its pieces cost, when given, is what its price a piece rounds from, and only when that
+    // price times the pieces is not it.
+    const totalCost = payload.totalCost ?? null;
+    if (totalCost !== null) {
+      const pieces = costOfPieces(totalCost, Number(movement.qty));
+      if (pieces.unitCost !== payload.unitCost || pieces.totalCost !== totalCost) {
+        throw refuse('costNotPieces', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'totalCost', issue: 'not what its price a piece rounds from' },
+        });
+      }
     }
     // The store's own parts coming back, or a supplier's replacement, come in at the average: a
     // typed price would move the average and the worth of every part on the shelf (cost.ts
@@ -561,8 +578,11 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
         { tenantId: op.tenantId, storeId: op.storeId ?? '' },
         op.entityId,
       );
-      const { unitCost } = payloadOf<{ readonly unitCost: number }>(op);
-      if (expected?.itemId !== payload.itemId || expected.unitCost !== unitCost) {
+      if (
+        expected?.itemId !== payload.itemId ||
+        expected.unitCost !== payload.unitCost ||
+        expected.totalCost !== totalCost
+      ) {
         throw refuse('costNotYours', {
           code: 'PERMISSION_DENIED',
           details: { permissionId: INVENTORY_PERMISSION.readCost, issue: 'not as its source says' },

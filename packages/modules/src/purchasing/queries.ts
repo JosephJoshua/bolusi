@@ -114,6 +114,8 @@ export interface ReceiptCostRow {
   readonly name: string;
   readonly qty: number;
   readonly unitCost: number | null;
+  /** What all its pieces cost, when that is not `unitCost` times them (inventory `totalCost`). */
+  readonly totalCost: number | null;
 }
 
 /** How an order reads, from what it is and what has arrived on each of its lines. */
@@ -529,6 +531,7 @@ export async function orderCostsHandler(
       'l.position',
       'm.qty',
       'c.unitCost',
+      'c.totalCost',
     ])
     .where('r.tenantId', '=', qctx.tenantId)
     .where('r.storeId', '=', qctx.storeId)
@@ -548,6 +551,7 @@ export async function orderCostsHandler(
       name: row.itemName,
       qty: Number(row.qty),
       unitCost: row.unitCost === null ? null : Number(row.unitCost),
+      totalCost: row.totalCost === null ? null : Number(row.totalCost),
     })),
     nextCursor: null,
   };

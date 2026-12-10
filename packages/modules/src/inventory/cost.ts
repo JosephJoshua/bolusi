@@ -8,11 +8,17 @@
 // put-back, a send to another store or a supplier, or a move between places moves stock at the
 // average (a count priced as Modal awal starts it while there is none), as do parts coming back (a cancelled transfer, a return the supplier refused or
 // replaced) unless a price was typed for them. Parts arriving from another store are a receipt
-// whose price the server records: the sender's average when they left (transfers/sources.ts). A priced receipt mixes in: (on hand × average + received × price) ÷ (on hand
-// + received), rounded half up to whole rupiah; with nothing (or less than nothing) on hand, or no
-// average yet, its price becomes the average. A receipt with no price yet adds stock at the average,
-// and says so: the average is then not complete. A receipt an owner voided, and the movement that
-// took its parts back out, move stock only: the average is as if it never came.
+// whose price the server records: the sender's average when they left (transfers/sources.ts).
+//
+// The fold keeps what the stock is worth in whole rupiah, exactly, beside how many pieces it holds
+// (owner decision 2026-12-10: totals match the bill to the rupiah). A priced receipt adds what it
+// cost in all (`totalCost`, or its price a piece times its pieces); with nothing (or less than
+// nothing) on hand, or no average yet, its price becomes the average. Pieces leave and come back at
+// the average, and the last ones out take what is left, so 3 parts bought for Rp 2.660.000 leave as
+// 886.667 + 886.667 + 886.666. Only a priced receipt moves the average: the worth over the pieces,
+// rounded half up. A receipt with no price yet adds stock at the average, and says so: the
+// average is then not complete. A receipt an owner voided, and the movement that took its parts
+// back out, move stock only: the average is as if it never came.
 import {
   placeQty,
   RESTOCK_SOURCE_KINDS,
@@ -35,6 +41,11 @@ export interface CostMovement {
   readonly counted: number | null;
   /** For a receipt (or a count given Modal awal): what a piece cost, or null. */
   readonly unitCost: number | null;
+  /**
+   * For a priced receipt: what all its pieces cost, exactly, when that is not a whole rupiah a
+   * piece (a bill's ongkir spread over them); null reads as `qty × unitCost`.
+   */
+  readonly totalCost?: number | null;
   /** For a receipt: where it came from. The store's own parts coming back come in at the average. */
   readonly useKind: string | null;
   /** The source's or use's id: a voided receipt's reversal names the receipt it takes back out. */
@@ -50,8 +61,17 @@ export interface CostFold {
   readonly average: number | null;
   /** Receipts in this store whose price is not typed yet. */
   readonly unpriced: number;
+  /** What the store's pieces of it are worth now, in whole rupiah (0 before any price). */
+  readonly value: number;
   /** The average each movement went out or came in at (a take's cost per piece), by id. */
   readonly at: ReadonlyMap<string, number | null>;
+  /**
+   * What each movement changed the stock's worth by, by id, in whole rupiah: a take of two parts
+   * is minus what those two cost. Null while the part had no cost yet; 0 for a move between places.
+   */
+  readonly moved: ReadonlyMap<string, number | null>;
+  /** What the stock was worth just after each movement, by id. */
+  readonly worth: ReadonlyMap<string, number>;
   /**
    * What each count really changed, by id: what it counted less what its place held just before,
    * from these movements. Its own `qty` is against what the counting phone expected, which may not
@@ -63,6 +83,33 @@ export interface CostFold {
 /** total ÷ pieces in whole rupiah, half up, in integers. */
 function roundedAverage(total: number, pieces: number): number {
   return Math.floor((2 * total + pieces) / (2 * pieces));
+}
+
+/** total × part ÷ whole, half up, in whole rupiah (exact for any size: bigints). */
+export function shareOf(total: number, part: number, whole: number): number {
+  const doubled = 2n * BigInt(total) * BigInt(part) + BigInt(whole);
+  const divisor = 2n * BigInt(whole);
+  // Floor division, also below zero (stock worth less than nothing is not kept, but stays exact).
+  const quotient = doubled / divisor;
+  return Number(doubled % divisor < 0n ? quotient - 1n : quotient);
+}
+
+/**
+ * A receipt's price from what all its pieces cost: a piece rounded half up, and the total kept only
+ * when it is not that price times the pieces.
+ */
+export function costOfPieces(
+  totalCost: number,
+  qty: number,
+): { readonly unitCost: number; readonly totalCost: number | null } {
+  if (qty <= 0) return { unitCost: totalCost, totalCost: null };
+  const unitCost = roundedAverage(totalCost, qty);
+  return { unitCost, totalCost: unitCost * qty === totalCost ? null : totalCost };
+}
+
+/** What a priced receipt cost in all. */
+function receiptCost(movement: CostMovement): number {
+  return movement.totalCost ?? movement.qty * (movement.unitCost ?? 0);
 }
 
 export function foldCost(movements: readonly CostMovement[]): CostFold {
@@ -80,18 +127,43 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
     ordered.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
   );
   let average: number | null = null;
+  let value = 0;
   let unpriced = 0;
   const at = new Map<string, number | null>();
+  const moved = new Map<string, number | null>();
+  const worth = new Map<string, number>();
   const counts = new Map<string, number>();
+  /**
+   * The worth `pieces` more (or, below zero, fewer) pieces add at the average, out of `onHand`.
+   * The last pieces out take all the worth that is left, so nothing is lost to rounding.
+   */
+  const atAverage = (pieces: number, onHand: number): number | null => {
+    if (average === null) return null;
+    if (onHand > 0 && pieces < 0 && -pieces >= onHand) return -value + (pieces + onHand) * average;
+    return pieces * average;
+  };
+  /** Stock coming or going at the average: the worth moves with it, the average stays. */
+  const shift = (movement: CostMovement, pieces: number, onHand: number) => {
+    const change = atAverage(pieces, onHand);
+    if (change !== null) value += change;
+    moved.set(movement.id, change);
+  };
   for (const movement of ordered) {
+    const onHand = total();
     switch (movement.kind) {
       case 'counted': {
         const before = held.get(movement.place)!;
         const after = movement.counted ?? before + movement.qty;
         held.set(movement.place, after);
         counts.set(movement.id, after - before);
-        // Modal awal: counted stock's price starts the average, never moves one.
-        if (movement.unitCost !== null && average === null) average = movement.unitCost;
+        if (movement.unitCost !== null && average === null) {
+          // Modal awal: counted stock's price starts the average, never moves one.
+          average = movement.unitCost;
+          moved.set(movement.id, total() * movement.unitCost - value);
+          value = total() * movement.unitCost;
+        } else {
+          shift(movement, after - before, onHand);
+        }
         break;
       }
       case 'taken':
@@ -101,24 +173,38 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
       case 'reversed':
       case 'sold':
         move(movement);
+        shift(movement, total() - onHand, onHand);
         break;
       case 'received': {
-        const onHand = total();
+        move(movement);
         if (movement.useId !== null && voided.has(movement.useId)) {
           // Voided: as if it never came.
+          shift(movement, movement.qty, onHand);
         } else if (restocks(movement) && movement.unitCost === null) {
           // Parts back from a transfer or a return, or a supplier's replacement: at the average.
+          shift(movement, movement.qty, onHand);
         } else if (movement.unitCost === null) {
           unpriced += 1;
+          shift(movement, movement.qty, onHand);
         } else if (average === null || onHand <= 0) {
+          // Its price becomes the average: what is on hand after it, all at what these cost.
+          const cost = receiptCost(movement);
+          const after = total();
+          const now =
+            after === movement.qty
+              ? cost
+              : after <= 0
+                ? after * movement.unitCost
+                : shareOf(cost, after, movement.qty);
+          moved.set(movement.id, now - value);
+          value = now;
           average = movement.unitCost;
         } else {
-          average = roundedAverage(
-            onHand * average + movement.qty * movement.unitCost,
-            onHand + movement.qty,
-          );
+          const cost = receiptCost(movement);
+          value += cost;
+          moved.set(movement.id, cost);
+          average = roundedAverage(value, onHand + movement.qty);
         }
-        move(movement);
         break;
       }
       default: {
@@ -128,19 +214,27 @@ export function foldCost(movements: readonly CostMovement[]): CostFold {
       }
     }
     at.set(movement.id, average);
+    worth.set(movement.id, value);
   }
-  return { average, unpriced, at, counts };
+  return { average, value, unpriced, at, moved, worth, counts };
 }
 
 /**
  * What a store held of one part just before a moment, by place, and the average it stood at then:
- * each place from its latest count, plus every movement after it, as `onHandBefore` reads a shelf.
+ * each place from its latest count, plus every movement after it, as `onHandBefore` reads a shelf,
+ * and what it was worth then.
  */
 export function heldBefore(
   movements: readonly CostMovement[],
-  fold: Pick<CostFold, 'at'>,
+  fold: Pick<CostFold, 'at' | 'worth'>,
   beforeMs: number,
-): { readonly held: ReadonlyMap<StockPlace, number>; readonly average: number | null } {
+): {
+  readonly held: ReadonlyMap<StockPlace, number>;
+  readonly average: number | null;
+  readonly value: number;
+  /** What the usable pieces (not Rusak) were worth: all of it when none are in Rusak. */
+  readonly usable: number | null;
+} {
   const earlier = movements
     .filter((m) => m.at < beforeMs)
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at));
@@ -154,7 +248,19 @@ export function heldBefore(
     }
   }
   const last = earlier.at(-1);
-  return { held, average: last === undefined ? null : (fold.at.get(last.id) ?? null) };
+  const average = last === undefined ? null : (fold.at.get(last.id) ?? null);
+  const value = last === undefined ? 0 : (fold.worth.get(last.id) ?? 0);
+  const stock = held.get('stock')!;
+  const all = stock + held.get('rusak')!;
+  const usable =
+    average === null
+      ? null
+      : stock > 0 && all >= stock
+        ? stock === all
+          ? value
+          : shareOf(value, stock, all)
+        : stock * average;
+  return { held, average, value, usable };
 }
 
 /**
@@ -179,12 +285,12 @@ export function openingCount<T extends CostMovement>(
 
 /**
  * What one use (a servisan) still has out of a part, and what those pieces cost the store: each
- * take at the average when it was taken, each put-back returning pieces at the average when it came
- * back. `cost` is null while a price it depends on is not typed yet.
+ * take at its share of the stock's worth when taken, each put-back returning pieces at the average
+ * when it came back. `cost` is null while a price it depends on is not typed yet.
  */
 export function costOnUse(
   movements: readonly (CostMovement & { readonly useId: string | null })[],
-  fold: CostFold,
+  fold: Pick<CostFold, 'moved'>,
   useId: string,
 ): { readonly out: number; readonly cost: number | null } {
   let out = 0;
@@ -192,8 +298,8 @@ export function costOnUse(
   for (const movement of movements) {
     if (movement.useId !== useId) continue;
     out -= movement.qty;
-    const average = fold.at.get(movement.id) ?? null;
-    cost = cost === null || average === null ? null : cost - movement.qty * average;
+    const change = fold.moved.get(movement.id) ?? null;
+    cost = cost === null || change === null ? null : cost - change;
   }
   return { out, cost };
 }

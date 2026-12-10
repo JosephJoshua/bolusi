@@ -66,6 +66,7 @@
     "numberUsed": "This number is already used.",
     "notReceived": "A buy price only goes on stock that arrived.",
     "costNotYours": "You can’t change this buy price.",
+    "costNotPieces": "The price a piece does not match the total price.",
     "costAtAverage": "A part coming back comes in at the average buy price.",
     "moreThanInRusak": "That is more than Rusak holds.",
     "moreThanInStock": "That is more than the stock holds.",

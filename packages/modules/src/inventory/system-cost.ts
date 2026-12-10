@@ -11,6 +11,7 @@ import type { AllStockSourceTargets } from './stock-source.js';
 export interface SystemStockCost {
   readonly itemId: string;
   readonly unitCost: number;
+  readonly totalCost: number | null;
 }
 
 /**
@@ -46,12 +47,13 @@ export async function systemStockCost(
     sources as Readonly<Record<string, AllStockSourceTargets[keyof AllStockSourceTargets]>>
   )[movement.useKind ?? ''];
   if (source?.systemCost === undefined) return null;
-  const unitCost = await source.systemCost({
+  const cost = await source.systemCost({
     db,
     tenantId: scope.tenantId,
     storeId: scope.storeId,
     sourceId: movement.useId,
     itemId: movement.itemId,
+    movementId,
   });
-  return unitCost === null ? null : { itemId: movement.itemId, unitCost };
+  return cost === null ? null : { itemId: movement.itemId, ...cost };
 }

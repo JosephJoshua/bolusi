@@ -161,6 +161,43 @@ describe('the average cost fold', () => {
     expect(fold.average).toBe(10_001);
   });
 
+  test('keeps what the stock cost to the rupiah: the last piece out takes what is left', () => {
+    // 3 at 870.000 with 50.000 ongkir: Rp 2.660.000 in all, 886.666,67 a piece.
+    const fold = foldCost([
+      move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
+      move('b', 2, 'taken', -1, { useId: 's1' }),
+      move('c', 3, 'taken', -1, { useId: 's2' }),
+    ]);
+    expect(fold.average).toBe(886_667);
+    expect(fold.value).toBe(886_666);
+    expect(fold.moved.get('b')).toBe(-886_667);
+    expect(fold.moved.get('c')).toBe(-886_667);
+    const last = foldCost([
+      move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
+      move('b', 2, 'taken', -1),
+      move('c', 3, 'taken', -1),
+      move('d', 4, 'sold', -1),
+    ]);
+    expect(last.moved.get('d')).toBe(-886_666);
+    expect(last.value).toBe(0);
+    // Every rupiah paid left with a piece.
+    expect([...last.moved.values()].reduce((sum, v) => sum! + v!, 0)).toBe(0);
+  });
+
+  test('a put-back comes in at the average it went out at; a priced receipt mixes in the exact worth', () => {
+    const fold = foldCost([
+      move('a', 1, 'received', 3, { unitCost: 886_667, totalCost: 2_660_000 }),
+      move('b', 2, 'taken', -2),
+      move('c', 3, 'put_back', 2),
+      move('d', 4, 'received', 1, { unitCost: 900_000 }),
+    ]);
+    expect(fold.moved.get('b')).toBe(-1_773_334);
+    expect(fold.moved.get('c')).toBe(1_773_334);
+    expect(fold.value).toBe(3_560_000);
+    // 3.560.000 ÷ 4 = 890.000
+    expect(fold.average).toBe(890_000);
+  });
+
   test('what was held before a moment: a count sets its place, moves shift between places', () => {
     const movements = [
       move('a', 1, 'received', 10, { unitCost: 100 }),
@@ -465,6 +502,81 @@ describe("what a servisan's parts cost", () => {
   });
 });
 
+describe('costs to the rupiah (owner decision 2026-12-10)', () => {
+  /** 3 flexibles at 870.000 with 50.000 ongkir on the nota: Rp 2.660.000, 886.666,67 a piece. */
+  async function billed(h: RepairHarness) {
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Mitra Ponsel', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'LCD iPhone 11 Pro', code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId, qty: 3 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing(
+      'recordBill',
+      {
+        supplierId,
+        orderId,
+        supplierRef: null,
+        billedOn: Date.UTC(2026, 11, 10),
+        dueOn: null,
+        note: null,
+        charges: 50_000,
+        lines: [{ itemId, qty: 3, unitPrice: 870_000 }],
+      },
+      h.ownerId,
+    );
+    return { itemId, orderId };
+  }
+
+  test('deliveries add up to the bill, and the parts used add up to what was paid', async () => {
+    const h = await harness(7330);
+    const { itemId, orderId } = await billed(h);
+    // Two deliveries: 2, then 1. Each takes its share of the 2.660.000 in turn.
+    await h.purchasing('receiveOrder', { orderId, lines: [{ itemId, qty: 2 }] }, h.storeOwnerId);
+    await h.purchasing('receiveOrder', { orderId, lines: [{ itemId, qty: 1 }] }, h.storeOwnerId);
+    const rows = await orderCosts(h, orderId);
+    expect(rows.map((row) => [row.qty, row.unitCost, row.totalCost]).sort()).toEqual([
+      [1, 886_667, null],
+      [2, 886_667, 1_773_333],
+    ]);
+    expect((await cost(h, itemId)).average).toBe(886_667);
+
+    const one = await inWork(h);
+    await one.take(itemId, 1);
+    const two = await inWork(h);
+    await two.take(itemId, 2);
+    const used = [...(await one.costs()), ...(await two.costs())].map((row) => row.cost!);
+    // The last pieces out take what is left: not 3 × 886.667 = 2.660.001.
+    expect(used).toEqual([886_667, 1_773_333]);
+    expect(used.reduce((sum, v) => sum + v, 0)).toBe(2_660_000);
+  });
+
+  test('a price a piece that does not round from the total is refused', async () => {
+    const h = await harness(7331);
+    const { itemId, orderId } = await billed(h);
+    await h.purchasing('receiveOrder', { orderId, lines: [{ itemId, qty: 3 }] }, h.storeOwnerId);
+    const priced = (await h.ownOps()).filter((op) => op.type === 'inventory.stock_costed').at(-1)!;
+    expect(priced.payload).toMatchObject({ unitCost: 886_667, totalCost: 2_660_000 });
+    await expectRefused(
+      h.checkRule({
+        ...priced,
+        payload: { itemId, unitCost: 886_000, totalCost: 2_660_000 },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'inventory.refusal.costNotPieces',
+    );
+  });
+});
+
 describe('a delivery the server prices from its bill', () => {
   const SYSTEM_USER = '01920000-0000-7000-8000-00000000c0de';
 
@@ -513,7 +625,7 @@ describe('a delivery the server prices from its bill', () => {
     const expected = landedCosts([billed]).get(lcd)!;
     expect(
       await serverStockCost(h.db, { tenantId: h.tenantId, storeId: h.storeId }, row.movementId),
-    ).toEqual({ itemId: lcd, unitCost: expected });
+    ).toEqual({ itemId: lcd, unitCost: expected, totalCost: null });
   });
 
   test('the rule takes that price from the system author only, and nothing else', async () => {
