@@ -1,5 +1,6 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
+import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
 import { formatDate, formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
@@ -1121,24 +1122,12 @@ export interface CostPrefill {
 }
 
 /** Which documents the host app opens, and how: a record's code becomes a link to it. */
-export interface DocumentOpener {
-  readonly kinds: readonly string[];
-  readonly open: (document: {
-    readonly kind: string;
-    readonly id: string;
-    readonly at: number;
-  }) => void;
-}
+export type DocumentOpener = RecordOpener;
 
 /** Whether a record's code opens its servisan or sale here. */
 export function opensDocument(
   entry: { readonly documentKind: string | null; readonly documentId: string | null },
   opener: DocumentOpener | undefined,
 ): opener is DocumentOpener {
-  return (
-    opener !== undefined &&
-    entry.documentId !== null &&
-    entry.documentKind !== null &&
-    opener.kinds.includes(entry.documentKind)
-  );
+  return opensRecord(entry.documentKind, entry.documentId, opener);
 }

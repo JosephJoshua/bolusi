@@ -205,7 +205,7 @@ import {
   type CostPrefill,
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
-import { opensParts } from '@bolusi/modules/inventory';
+import { MOVEMENT_RECORD, opensParts } from '@bolusi/modules/inventory';
 import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
 import { managesSearchWords } from '@bolusi/modules/search-words';
 import { ti } from '@bolusi/modules/inventory/screens';
@@ -1283,6 +1283,29 @@ export default function App(props: AppProps): React.JSX.Element {
         } else {
           setSaleOpen({ nonce: askNonce.current, saleId: document.id, soldAt: document.at });
           selectTab('sell', 'kas');
+        }
+      },
+    }),
+    [homeTabs, selectTab],
+  );
+  // A stock movement's servisan or sale, opened from Barang; back returns to Barang.
+  const itemsRecords = useMemo(
+    () => ({
+      kinds: [
+        ...(homeTabs.includes('repair') ? [MOVEMENT_RECORD.ticket] : []),
+        ...(homeTabs.includes('sell') ? [MOVEMENT_RECORD.sale] : []),
+      ],
+      open: (record: { kind: string; id: string; at: number }) => {
+        askNonce.current += 1;
+        if (record.kind === MOVEMENT_RECORD.ticket) {
+          setRepairOpen({
+            nonce: askNonce.current,
+            target: { kind: 'ticket', ticketId: record.id },
+          });
+          selectTab('repair', 'items');
+        } else {
+          setSaleOpen({ nonce: askNonce.current, saleId: record.id, soldAt: record.at });
+          selectTab('sell', 'items');
         }
       },
     }),
@@ -2607,6 +2630,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 <ShellTabsProvider tabs={bottomTabs('items')}>
                                   <ItemsHome
                                     inventory={itemsRuntime}
+                                    openRecord={itemsRecords}
                                     purchasing={props.repair.purchasing}
                                     sales={salesRuntime}
                                     printer={documentPrinter}

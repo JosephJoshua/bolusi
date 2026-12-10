@@ -5,10 +5,11 @@
  * stands out without colour carrying the meaning alone (the newest entry is also first).
  */
 import { Text } from '../text.js';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { border, color, radius, space, type } from '../tokens.js';
+import { border, color, radius, size, space, type } from '../tokens.js';
 import { Chip } from './Chip.js';
+import { Icon } from './Icon.js';
 
 export interface TimelineEntry {
   readonly key: string;
@@ -22,6 +23,8 @@ export interface TimelineEntry {
   readonly badge?: string | undefined;
   /** `danger`: an event that undid an earlier one (a receipt voided), its dot in red. */
   readonly tone?: 'danger' | undefined;
+  /** Opens what the event was for (its servisan, sale or Kiriman); a chevron marks it. */
+  readonly onPress?: (() => void) | undefined;
 }
 
 export interface TimelineProps {
@@ -59,6 +62,9 @@ const styles = StyleSheet.create({
   title: { ...type.bodySm, fontWeight: '600', color: color.text },
   meta: { ...type.caption, color: color.textMuted },
   detail: { ...type.caption, color: color.text, marginTop: space.xs },
+  pressable: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.sm },
+  pressText: { flex: 1 },
+  pressed: { backgroundColor: color.surfaceAlt },
 });
 
 export function Timeline({ entries, testID = 'ui.timeline' }: TimelineProps): React.JSX.Element {
@@ -79,25 +85,60 @@ export function Timeline({ entries, testID = 'ui.timeline' }: TimelineProps): Re
               />
               {last ? null : <View style={styles.line} />}
             </View>
-            <View style={[styles.body, last ? { paddingBottom: 0 } : null]}>
-              {entry.badge === undefined ? (
-                <Text style={styles.title}>{entry.title}</Text>
-              ) : (
-                <View style={styles.titleRow}>
+            {entry.onPress === undefined ? (
+              <View style={[styles.body, last ? { paddingBottom: 0 } : null]}>
+                {entry.badge === undefined ? (
                   <Text style={styles.title}>{entry.title}</Text>
-                  <Chip
-                    label={entry.badge}
-                    icon="remove"
-                    tone="neutral"
-                    testID={`${testID}.entry.${entry.key}.badge`}
-                  />
+                ) : (
+                  <View style={styles.titleRow}>
+                    <Text style={styles.title}>{entry.title}</Text>
+                    <Chip
+                      label={entry.badge}
+                      icon="remove"
+                      tone="neutral"
+                      testID={`${testID}.entry.${entry.key}.badge`}
+                    />
+                  </View>
+                )}
+                <Text style={styles.meta}>{entry.meta}</Text>
+                {entry.detail === undefined ? null : (
+                  <Text style={styles.detail}>{entry.detail}</Text>
+                )}
+              </View>
+            ) : (
+              <Pressable
+                onPress={entry.onPress}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.body,
+                  styles.pressable,
+                  last ? { paddingBottom: 0 } : null,
+                  pressed ? styles.pressed : null,
+                ]}
+                testID={`${testID}.entry.${entry.key}.open`}
+              >
+                <View style={styles.pressText}>
+                  {entry.badge === undefined ? (
+                    <Text style={styles.title}>{entry.title}</Text>
+                  ) : (
+                    <View style={styles.titleRow}>
+                      <Text style={styles.title}>{entry.title}</Text>
+                      <Chip
+                        label={entry.badge}
+                        icon="remove"
+                        tone="neutral"
+                        testID={`${testID}.entry.${entry.key}.badge`}
+                      />
+                    </View>
+                  )}
+                  <Text style={styles.meta}>{entry.meta}</Text>
+                  {entry.detail === undefined ? null : (
+                    <Text style={styles.detail}>{entry.detail}</Text>
+                  )}
                 </View>
-              )}
-              <Text style={styles.meta}>{entry.meta}</Text>
-              {entry.detail === undefined ? null : (
-                <Text style={styles.detail}>{entry.detail}</Text>
-              )}
-            </View>
+                <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+              </Pressable>
+            )}
           </View>
         );
       })}

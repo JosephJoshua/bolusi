@@ -2,6 +2,7 @@
 // phones and tags) and every movement here. Owners correct its stock, edit it or take it off the
 // list; the history stays either way. Live like the phone's: a sync redraws it.
 import { useDoneNote } from '../../screen-kit/index.js';
+import { opensRecord, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { formatDateTime, t } from '@bolusi/i18n';
 import {
   Banner,
@@ -52,6 +53,8 @@ export interface PartPaneProps {
   readonly onClearNotice: () => void;
   /** Opens another option of the item's product beside the list, with what was done. */
   readonly onOpenPart?: ((itemId: string, notice?: string) => void) | undefined;
+  /** Opens the servisan or sale a movement was for; other movements stay plain. */
+  readonly openRecord?: RecordOpener | undefined;
 }
 
 type Task =
@@ -71,6 +74,7 @@ export function PartPane({
   notice,
   onClearNotice,
   onOpenPart,
+  openRecord,
 }: PartPaneProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -352,6 +356,16 @@ export function PartPane({
                   .filter((part) => part !== null)
                   .join(' · '),
                 ...(movement.note === null ? {} : { detail: movement.note }),
+                ...(opensRecord(movement.useKind, movement.useId, openRecord)
+                  ? {
+                      onPress: () =>
+                        openRecord.open({
+                          kind: movement.useKind!,
+                          id: movement.useId!,
+                          at: movement.at,
+                        }),
+                    }
+                  : {}),
               }))}
               testId="inventory.desk.part.timeline"
             />

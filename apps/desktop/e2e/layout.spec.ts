@@ -400,6 +400,27 @@ for (const [width, height] of [
     await check(`pelanggan-customer-${size}`);
     await customerPane.getByTestId('sales.desk.customers.pane.close').click();
 
+    // The glass's stock history names the sale it left with, and opens it in Riwayat penjualan.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stok', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.search').fill('tempered a14');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /Tempered glass/ })
+      .first()
+      .click();
+    const soldLine = page
+      .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
+      .filter({ hasText: 'Terjual' })
+      .first();
+    await soldLine.scrollIntoViewIfNeeded();
+    await check(`part-history-links-${size}`);
+    await soldLine.click();
+    await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
+
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page
       .getByRole('navigation')

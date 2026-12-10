@@ -5,6 +5,7 @@
  * While anything is open it publishes a `PlaceStep`, so back closes the open step first, then the
  * part; on the list it publishes null and the place's tabs show.
  */
+import type { RecordOpener } from '../../screen-kit/record-opener.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -84,6 +85,8 @@ export interface PartsSurfaceProps {
    * part's page (Beranda: a part whose buy price Laba rugi waits on).
    */
   readonly showStock?: PlaceOpen<StockShow> | null | undefined;
+  /** Opens the servisan or sale a stock movement was for, in its own place. */
+  readonly openRecord?: RecordOpener | undefined;
 }
 
 /** The part a view is about, which its toasts stay with. */
@@ -108,6 +111,7 @@ export function PartsSurface({
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   showStock,
+  openRecord,
 }: PartsSurfaceProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -255,6 +259,7 @@ export function PartsSurface({
         onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
         onOpenPart={(itemId) => openPart(itemId)}
         onAddOption={(part) => setView({ kind: 'addOption', part })}
+        openRecord={openRecord}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />

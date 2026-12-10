@@ -12,6 +12,7 @@ import {
   NO_FILTER,
   PART_SORTABLE,
   PartsSection,
+  MOVEMENT_RECORD,
   PriceCheckPage,
   OpnamePage,
   partsView,
@@ -602,6 +603,12 @@ function CounterPages({
       onRegisterLeaveGuard={registerLeaveGuard}
     />
   );
+  const openTicket = (ticketId: string): void => {
+    setSelectedTicketId(ticketId);
+    go({ kind: 'board' });
+  };
+  const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
+    go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   const partsPage =
     showsParts && inventory !== undefined ? (
       <InventoryRuntimeProvider runtime={inventory}>
@@ -611,6 +618,16 @@ function CounterPages({
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
             openPart={openPart}
+            openRecord={{
+              kinds: [
+                ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
+                ...(showsSale ? [MOVEMENT_RECORD.sale] : []),
+              ],
+              open: (record) =>
+                record.kind === MOVEMENT_RECORD.sale
+                  ? openSaleRecord(record)
+                  : openTicket(record.id),
+            }}
             place={
               itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
             }
@@ -1088,17 +1105,10 @@ function CounterPages({
                   kinds: showsSale
                     ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
                     : [REPAIR_DOCUMENT_KIND],
-                  open: (document) => {
-                    if (document.kind === REPAIR_DOCUMENT_KIND) {
-                      setSelectedTicketId(document.id);
-                      go({ kind: 'board' });
-                    } else {
-                      go({
-                        kind: 'salesHistory',
-                        open: { saleId: document.id, soldAt: document.at },
-                      });
-                    }
-                  },
+                  open: (document) =>
+                    document.kind === REPAIR_DOCUMENT_KIND
+                      ? openTicket(document.id)
+                      : openSaleRecord(document),
                 }
           }
         />
