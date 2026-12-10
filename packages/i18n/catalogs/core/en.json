@@ -263,5 +263,12 @@
     "offline": "Not connected to the internet. Other stores open once connected.",
     "failed": "This store could not be opened. Try again.",
     "opening": "Opening…"
+  },
+  "everywhere": {
+    "title": "Search",
+    "placeholder": "Search servisan, customers, items, receipt numbers",
+    "hint": "Type at least 2 letters.",
+    "none": "Nothing matches “{text}”.",
+    "shortcut": "Search (Ctrl+K)"
   }
 }

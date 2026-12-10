@@ -36,6 +36,9 @@ export interface SellHomeProps {
   /** A sale opened from another place (a Kas record): Riwayat shows it on its day. */
   readonly openSale?:
     { readonly nonce: number; readonly saleId: string; readonly soldAt: number } | null | undefined;
+  /** A customer opened on their page from another place (the search); back returns to the list. */
+  readonly openCustomer?:
+    { readonly nonce: number; readonly customerId: string } | null | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
@@ -56,6 +59,7 @@ export function SellHome({
   repair,
   onOpenTicket,
   openSale = null,
+  openCustomer: customerAsked = null,
   syncChip,
   avatar,
   onOpenSyncStatus,
@@ -84,6 +88,16 @@ export function SellHome({
     }));
     setSection('customers');
   }, []);
+  const [askedNonce, setAskedNonce] = useState<number | null>(null);
+  if (customerAsked !== null && customerAsked.nonce !== askedNonce) {
+    setAskedNonce(customerAsked.nonce);
+    setCustomerOpen((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      customerId: customerAsked.customerId,
+      onBack: () => setSection('customers'),
+    }));
+    setSection('customers');
+  }
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) => setSteps((current) => ({ ...current, sale: step })),

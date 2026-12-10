@@ -1149,5 +1149,9 @@
       "message": "Barang yang dipilih tidak disimpan."
     },
     "printNone": "Cetak label"
+  },
+  "everywhere": {
+    "items": "Barang",
+    "stock": "Stok {count}"
   }
 }

@@ -263,5 +263,12 @@
     "offline": "Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.",
     "failed": "Toko ini belum dapat dibuka. Coba lagi.",
     "opening": "Membuka…"
+  },
+  "everywhere": {
+    "title": "Cari",
+    "placeholder": "Cari servisan, pelanggan, barang, nomor nota",
+    "hint": "Ketik minimal 2 huruf.",
+    "none": "Tidak ada yang cocok dengan “{text}”.",
+    "shortcut": "Cari (Ctrl+K)"
   }
 }

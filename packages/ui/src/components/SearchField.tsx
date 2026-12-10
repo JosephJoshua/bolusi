@@ -38,6 +38,8 @@ export interface SearchFieldProps {
     | { readonly label: string; readonly onPress: () => void; readonly testID?: string | undefined }
     | undefined;
   readonly testID?: string | undefined;
+  /** Focus the field as it appears: a screen that is only this search. */
+  readonly autoFocus?: boolean | undefined;
 }
 
 /**
@@ -98,6 +100,7 @@ export function SearchField({
   clearLabel,
   scan,
   testID = 'ui.searchField',
+  autoFocus,
 }: SearchFieldProps): React.JSX.Element {
   const { width, textScale } = useViewport();
   const field = (
@@ -108,6 +111,7 @@ export function SearchField({
       accessibilityLabel={accessibilityLabel}
       clearLabel={clearLabel}
       testID={testID}
+      autoFocus={autoFocus}
     />
   );
   if (scan === undefined) return field;
@@ -135,6 +139,7 @@ function Field({
   accessibilityLabel,
   clearLabel,
   testID,
+  autoFocus,
 }: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
@@ -167,6 +172,7 @@ function Field({
           onChangeText={onChangeText}
           returnKeyType="search"
           autoCorrect={false}
+          autoFocus={autoFocus}
           style={styles.input}
         />
       </View>

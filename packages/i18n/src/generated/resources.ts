@@ -273,6 +273,13 @@ const source = {
         failed: 'Toko ini belum dapat dibuka. Coba lagi.',
         opening: 'Membuka…',
       },
+      everywhere: {
+        title: 'Cari',
+        placeholder: 'Cari servisan, pelanggan, barang, nomor nota',
+        hint: 'Ketik minimal 2 huruf.',
+        none: 'Tidak ada yang cocok dengan “{text}”.',
+        shortcut: 'Cari (Ctrl+K)',
+      },
     },
     auth: {
       switcher: {
@@ -2036,6 +2043,13 @@ export const resources = {
           offline: 'Not connected to the internet. Other stores open once connected.',
           failed: 'This store could not be opened. Try again.',
           opening: 'Opening…',
+        },
+        everywhere: {
+          title: 'Search',
+          placeholder: 'Search servisan, customers, items, receipt numbers',
+          hint: 'Type at least 2 letters.',
+          none: 'Nothing matches “{text}”.',
+          shortcut: 'Search (Ctrl+K)',
         },
       },
       auth: {

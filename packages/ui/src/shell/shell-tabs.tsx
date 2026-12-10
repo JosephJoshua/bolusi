@@ -44,3 +44,23 @@ export function ShellToastProvider({
 export function useShellToast(): ReactNode {
   return useContext(ShellToastContext);
 }
+
+const ShellSearchContext = createContext<ReactNode>(null);
+
+/**
+ * Puts `search` (the app's search button) in the header of the place screens inside, after the
+ * sync chip. Only a place's top level shows it: a record or step keeps its title's room.
+ */
+export function ShellSearchProvider({
+  search,
+  children,
+}: {
+  readonly search: ReactNode;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return <ShellSearchContext.Provider value={search}>{children}</ShellSearchContext.Provider>;
+}
+
+export function useShellSearch(): ReactNode {
+  return useContext(ShellSearchContext);
+}

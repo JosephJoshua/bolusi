@@ -1,0 +1,84 @@
+/**
+ * EverywhereSearch — one search over every place this person may open: servisan, customers, sales,
+ * items, orders and suppliers, grouped by where they live. A hit opens its record there.
+ */
+import { t } from '@bolusi/i18n';
+import { ListRow, Rows, SearchField, Text, color, space, type } from '@bolusi/ui';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import { useEverywhereSearch, type SearchHit, type SearchSource } from '../everywhere.js';
+import { FlowScreen, Section, type ScreenChrome } from './views.js';
+
+export function EverywhereSearch({
+  chrome,
+  sources,
+  onOpen,
+  onBack,
+  testID = 'everywhere',
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sources: readonly SearchSource[];
+  readonly onOpen: (hit: SearchHit) => void;
+  readonly onBack: () => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const [text, setText] = useState('');
+  const found = useEverywhereSearch(sources, text);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={t('core.everywhere.title')}
+      onBack={onBack}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <SearchField
+        value={text}
+        onChangeText={setText}
+        placeholder={t('core.everywhere.placeholder')}
+        accessibilityLabel={t('core.everywhere.title')}
+        clearLabel={t('core.action.clearSearch')}
+        autoFocus
+        testID={`${testID}.field`}
+      />
+      {found.status === 'idle' ? (
+        <Text style={styles.muted}>{t('core.everywhere.hint')}</Text>
+      ) : found.status === 'searching' ? (
+        <View style={styles.wait}>
+          <ActivityIndicator color={color.primary} />
+        </View>
+      ) : found.groups.length === 0 ? (
+        <Text style={styles.muted} testID={`${testID}.none`}>
+          {t('core.everywhere.none', { text: text.trim() })}
+        </Text>
+      ) : (
+        found.groups.map((group) => (
+          <Section key={group.key} title={group.title} testID={`${testID}.group.${group.key}`}>
+            <Rows style={styles.list}>
+              {group.hits.map((hit) => (
+                <ListRow
+                  key={`${hit.kind}:${hit.id}`}
+                  primaryText={hit.title}
+                  emphasis
+                  secondaryText={hit.detail ?? undefined}
+                  onPress={() => onOpen(hit)}
+                  testID={`${testID}.hit.${hit.id}`}
+                />
+              ))}
+            </Rows>
+          </Section>
+        ))
+      )}
+    </FlowScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  muted: { ...type.body, color: color.textMuted, marginTop: space.lg },
+  // The rows run to the screen's edges, their text on the heading's edge, as a list does.
+  list: { marginHorizontal: -space.lg },
+  wait: { marginTop: space.xl, alignItems: 'center' },
+});

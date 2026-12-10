@@ -9,6 +9,7 @@ import {
   ListRow,
   useBottomInset,
   Sheet,
+  ShellSearchProvider,
   ShellTabsProvider,
   SyncChip,
   TabBar,
@@ -51,7 +52,9 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/screens';
 import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
+import { salesSearchSources } from '@bolusi/modules/sales/screens';
 import { SellHome } from './src/screens/sales/SellHome.js';
+import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import {
   DownloadProvider,
@@ -60,6 +63,7 @@ import {
   ToastProvider,
   useStoreSwitch,
   type PlaceOpen,
+  type SearchHit,
   type StoreVisits,
   type VisitStore,
   type VoiceRecorder,
@@ -180,7 +184,10 @@ import {
   type RepairDraft,
 } from '@bolusi/modules/repair';
 import {
+  CUSTOMER_RECORD_KIND,
   customerNoteUrl,
+  EverywhereSearch,
+  repairSearchSources,
   moneyRuntimeOf,
   payRuntimeOf,
   phoneDocumentPrinter,
@@ -208,7 +215,13 @@ import {
 } from '@bolusi/modules/money';
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensParts } from '@bolusi/modules/inventory';
+import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
 import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
+import {
+  ORDER_RECORD_KIND,
+  purchasingSearchSources,
+  SUPPLIER_RECORD_KIND,
+} from '@bolusi/modules/purchasing/screens';
 import { managesSearchWords } from '@bolusi/modules/search-words';
 import { ti } from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
@@ -459,6 +472,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [switching, setSwitching] = useState(false);
   // The avatar's menu (switch user, settings), open over the home surface.
   const [accountMenu, setAccountMenu] = useState(false);
+  // The search over every place shown here, opened from the header over the place in front.
+  const [searching, setSearching] = useState(false);
   // The home tab (Servisan or Kas) is the person's own: whoever signs in next starts on Servisan.
   const [homeTab, setHomeTab] = useState<{
     readonly userId: string;
@@ -906,6 +921,10 @@ export default function App(props: AppProps): React.JSX.Element {
       videoSurface.onBack();
       return true;
     }
+    if (searching && zone.kind === 'shell' && zone.route === 'home') {
+      setSearching(false);
+      return true;
+    }
     // A module surface at `home` owns an internal stack the pure zone gate cannot see (NotesHome:
     // list→detail→editor). While it has somewhere to go back to, hardware back IS that surface's back
     // — routed through the editor's discard gate — never an app exit (design-system §8.1; task 145).
@@ -956,6 +975,7 @@ export default function App(props: AppProps): React.JSX.Element {
     return false; // Let Android exit.
   }, [
     accountMenu,
+    searching,
     zone,
     enrollment,
     captureSurface,
@@ -968,7 +988,10 @@ export default function App(props: AppProps): React.JSX.Element {
 
   // An idle lock or a sign-out takes the shell away under an open menu; it must not reappear after.
   useEffect(() => {
-    if (zone.kind !== 'shell') setAccountMenu(false);
+    if (zone.kind !== 'shell') {
+      setAccountMenu(false);
+      setSearching(false);
+    }
   }, [zone.kind]);
 
   // A phone enrolled before goes back to its own store, and its owner sees the unsynced changes
@@ -1317,6 +1340,57 @@ export default function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (itemsOpen !== null) setItemsOpen(null);
   }, [itemsOpen]);
+  const [customerOpen, setCustomerOpen] = useState<{
+    readonly nonce: number;
+    readonly customerId: string;
+  } | null>(null);
+  const searchSources = useMemo(
+    () => [
+      ...(props.repair !== undefined && homeTabs.includes('repair')
+        ? repairSearchSources(props.repair, { customers: homeTabs.includes('sell') })
+        : []),
+      ...(salesRuntime !== null && homeTabs.includes('sell')
+        ? salesSearchSources(salesRuntime)
+        : []),
+      ...(itemsRuntime !== undefined && homeTabs.includes('items')
+        ? inventorySearchSources(itemsRuntime)
+        : []),
+      ...(itemsRuntime !== undefined &&
+      props.repair?.purchasing !== undefined &&
+      homeTabs.includes('items') &&
+      opensPurchasing(itemsRuntime, props.repair.purchasing)
+        ? purchasingSearchSources(props.repair.purchasing)
+        : []),
+    ],
+    [props.repair, salesRuntime, itemsRuntime, homeTabs],
+  );
+  const openHit = useCallback(
+    (hit: SearchHit): void => {
+      setSearching(false);
+      askNonce.current += 1;
+      const nonce = askNonce.current;
+      if (hit.kind === REPAIR_DOCUMENT_KIND) {
+        setRepairOpen({ nonce, target: { kind: 'ticket', ticketId: hit.id } });
+        selectTab('repair');
+      } else if (hit.kind === SALES_DOCUMENT_KIND) {
+        setSaleOpen({ nonce, saleId: hit.id, soldAt: hit.at });
+        selectTab('sell');
+      } else if (hit.kind === CUSTOMER_RECORD_KIND) {
+        setCustomerOpen({ nonce, customerId: hit.id });
+        selectTab('sell');
+      } else if (hit.kind === ITEM_RECORD_KIND) {
+        setItemsOpen({ nonce, target: { section: 'stock', part: hit.id } });
+        selectTab('items');
+      } else if (hit.kind === ORDER_RECORD_KIND) {
+        setItemsOpen({ nonce, target: { section: 'orders', orders: 'open', orderId: hit.id } });
+        selectTab('items');
+      } else if (hit.kind === SUPPLIER_RECORD_KIND) {
+        setItemsOpen({ nonce, target: { section: 'orders', orders: 'open', supplierId: hit.id } });
+        selectTab('items');
+      }
+    },
+    [selectTab],
+  );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
   if (tab === 'items' && currentUser !== null && itemsOpenedBy !== currentUser.id) {
@@ -2548,141 +2622,166 @@ export default function App(props: AppProps): React.JSX.Element {
                         !tabsAsRail && tab === place ? tabs : null;
                       return (
                         <View style={FILL}>
-                          <RailFrame rail={tabsAsRail ? tabs : null}>
-                            {tab === 'beranda' &&
-                            props.overview !== undefined &&
-                            berandaSection !== 'summary' ? (
-                              <View style={FILL}>
-                                <ShellTabsProvider tabs={bottomTabs('beranda')}>
-                                  <ReportsScreen
-                                    controls={props.overview}
-                                    syncChip={homeSyncChip}
-                                    avatar={homeAvatar}
-                                    sections={berandaSections}
-                                    report={berandaSection}
-                                  />
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                            {tab === 'beranda' &&
-                            props.overview !== undefined &&
-                            berandaSection === 'summary' ? (
-                              <View style={FILL}>
-                                <ShellTabsProvider tabs={bottomTabs('beranda')}>
-                                  <BerandaScreen
-                                    sections={berandaSections}
-                                    controls={props.overview}
-                                    assistant={props.assistant}
-                                    syncChip={homeSyncChip}
-                                    avatar={homeAvatar}
-                                    onAsk={() => leaveHome(() => setRoute('assistant'))}
-                                    onOpen={openFromBeranda}
-                                    visit={storeSwitch}
-                                    onOpenSummary={(day) =>
-                                      leaveHome(() => {
-                                        summaryTaps.current += 1;
-                                        setSummaryOpen({ day, tap: summaryTaps.current });
-                                        setRoute('assistant');
-                                      })
-                                    }
-                                  />
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                            {tab === 'attention' ? (
-                              <View style={FILL}>
-                                <ShellTabsProvider tabs={bottomTabs('attention')}>
-                                  <AttentionHome
-                                    runtime={props.repair}
-                                    now={props.clock ?? systemClock.now}
-                                    refused={props.sync.rejected.length}
-                                    syncChip={homeSyncChip}
-                                    avatar={storeAvatar}
-                                    visiting={visiting}
-                                    banner={visitBanner}
-                                    onOpen={openFromAttention}
-                                    onOpenSyncStatus={openSyncStatus}
-                                    openRequestId={
-                                      approvalHere ? approvalOpen.requestId : undefined
-                                    }
-                                    onOpenedRequest={() => setApprovalOpen(null)}
-                                    heldWork={props.staff?.heldWork}
-                                  />
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                            {showsSell &&
-                            sellOpened &&
-                            props.repair !== undefined &&
-                            salesRuntime !== null &&
-                            itemsRuntime !== undefined &&
-                            moneyRuntime !== null ? (
-                              <View style={tab === 'sell' ? FILL : HIDDEN}>
-                                <ShellTabsProvider tabs={bottomTabs('sell')}>
-                                  <SellHome
-                                    sales={salesRuntime}
-                                    inventory={itemsRuntime}
-                                    money={moneyRuntime}
-                                    now={props.clock ?? systemClock.now}
-                                    repair={props.repair}
-                                    onOpenTicket={openTicketFromSell}
-                                    openSale={saleOpen}
-                                    syncChip={homeSyncChip}
-                                    avatar={homeAvatar}
-                                    onOpenSyncStatus={openSyncStatus}
-                                    onRegisterSurfaceNav={registerSellNav}
-                                    keeping={salesKeeping}
-                                    receiptPrinter={saleReceipts}
-                                  />
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                            {showsRepair ? (
-                              <View style={tab === 'repair' ? FILL : HIDDEN}>
-                                <ShellTabsProvider tabs={bottomTabs('repair')}>
-                                  {repairHome}
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                            {tab === 'kas' && moneyRuntime !== null ? (
-                              <View style={FILL}>
-                                <ShellTabsProvider tabs={bottomTabs('kas')}>
-                                  <KasHome
-                                    runtime={moneyRuntime}
-                                    now={props.clock ?? systemClock.now}
-                                    syncChip={homeSyncChip}
-                                    avatar={storeAvatar}
-                                    visiting={visiting}
-                                    banner={visitBanner}
-                                    onRegisterSurfaceNav={registerKasNav}
-                                    pay={payRuntime}
-                                    showsDrawer={showsDrawer}
-                                    onOpenSyncStatus={openSyncStatus}
-                                    open={kasOpen}
-                                    openDocument={visiting ? undefined : kasDocuments}
-                                  />
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                            {showsItems && itemsRuntime !== undefined && itemsOpened ? (
-                              <View style={tab === 'items' ? FILL : HIDDEN}>
-                                <ShellTabsProvider tabs={bottomTabs('items')}>
-                                  <ItemsHome
-                                    inventory={itemsRuntime}
-                                    openRecord={itemsRecords}
-                                    purchasing={props.repair.purchasing}
-                                    sales={salesRuntime}
-                                    printer={documentPrinter}
-                                    syncChip={homeSyncChip}
-                                    avatar={homeAvatar}
-                                    onOpenSyncStatus={openSyncStatus}
-                                    onRegisterSurfaceNav={registerItemsNav}
-                                    open={itemsOpen}
-                                  />
-                                </ShellTabsProvider>
-                              </View>
-                            ) : null}
-                          </RailFrame>
+                          {searching ? (
+                            <View style={FILL}>
+                              <EverywhereSearch
+                                chrome={{ syncChip: homeSyncChip, avatar: homeAvatar }}
+                                sources={searchSources}
+                                onOpen={openHit}
+                                onBack={() => setSearching(false)}
+                              />
+                            </View>
+                          ) : null}
+                          <View
+                            style={searching ? HIDDEN : FILL}
+                            accessibilityElementsHidden={searching}
+                            importantForAccessibility={searching ? 'no-hide-descendants' : 'auto'}
+                          >
+                            <ShellSearchProvider
+                              search={
+                                searchSources.length === 0 ? null : (
+                                  <EverywhereButton onPress={() => setSearching(true)} />
+                                )
+                              }
+                            >
+                              <RailFrame rail={tabsAsRail ? tabs : null}>
+                                {tab === 'beranda' &&
+                                props.overview !== undefined &&
+                                berandaSection !== 'summary' ? (
+                                  <View style={FILL}>
+                                    <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                      <ReportsScreen
+                                        controls={props.overview}
+                                        syncChip={homeSyncChip}
+                                        avatar={homeAvatar}
+                                        sections={berandaSections}
+                                        report={berandaSection}
+                                      />
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                                {tab === 'beranda' &&
+                                props.overview !== undefined &&
+                                berandaSection === 'summary' ? (
+                                  <View style={FILL}>
+                                    <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                      <BerandaScreen
+                                        sections={berandaSections}
+                                        controls={props.overview}
+                                        assistant={props.assistant}
+                                        syncChip={homeSyncChip}
+                                        avatar={homeAvatar}
+                                        onAsk={() => leaveHome(() => setRoute('assistant'))}
+                                        onOpen={openFromBeranda}
+                                        visit={storeSwitch}
+                                        onOpenSummary={(day) =>
+                                          leaveHome(() => {
+                                            summaryTaps.current += 1;
+                                            setSummaryOpen({ day, tap: summaryTaps.current });
+                                            setRoute('assistant');
+                                          })
+                                        }
+                                      />
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                                {tab === 'attention' ? (
+                                  <View style={FILL}>
+                                    <ShellTabsProvider tabs={bottomTabs('attention')}>
+                                      <AttentionHome
+                                        runtime={props.repair}
+                                        now={props.clock ?? systemClock.now}
+                                        refused={props.sync.rejected.length}
+                                        syncChip={homeSyncChip}
+                                        avatar={storeAvatar}
+                                        visiting={visiting}
+                                        banner={visitBanner}
+                                        onOpen={openFromAttention}
+                                        onOpenSyncStatus={openSyncStatus}
+                                        openRequestId={
+                                          approvalHere ? approvalOpen.requestId : undefined
+                                        }
+                                        onOpenedRequest={() => setApprovalOpen(null)}
+                                        heldWork={props.staff?.heldWork}
+                                      />
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                                {showsSell &&
+                                sellOpened &&
+                                props.repair !== undefined &&
+                                salesRuntime !== null &&
+                                itemsRuntime !== undefined &&
+                                moneyRuntime !== null ? (
+                                  <View style={tab === 'sell' ? FILL : HIDDEN}>
+                                    <ShellTabsProvider tabs={bottomTabs('sell')}>
+                                      <SellHome
+                                        sales={salesRuntime}
+                                        inventory={itemsRuntime}
+                                        money={moneyRuntime}
+                                        now={props.clock ?? systemClock.now}
+                                        repair={props.repair}
+                                        onOpenTicket={openTicketFromSell}
+                                        openSale={saleOpen}
+                                        openCustomer={customerOpen}
+                                        syncChip={homeSyncChip}
+                                        avatar={homeAvatar}
+                                        onOpenSyncStatus={openSyncStatus}
+                                        onRegisterSurfaceNav={registerSellNav}
+                                        keeping={salesKeeping}
+                                        receiptPrinter={saleReceipts}
+                                      />
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                                {showsRepair ? (
+                                  <View style={tab === 'repair' ? FILL : HIDDEN}>
+                                    <ShellTabsProvider tabs={bottomTabs('repair')}>
+                                      {repairHome}
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                                {tab === 'kas' && moneyRuntime !== null ? (
+                                  <View style={FILL}>
+                                    <ShellTabsProvider tabs={bottomTabs('kas')}>
+                                      <KasHome
+                                        runtime={moneyRuntime}
+                                        now={props.clock ?? systemClock.now}
+                                        syncChip={homeSyncChip}
+                                        avatar={storeAvatar}
+                                        visiting={visiting}
+                                        banner={visitBanner}
+                                        onRegisterSurfaceNav={registerKasNav}
+                                        pay={payRuntime}
+                                        showsDrawer={showsDrawer}
+                                        onOpenSyncStatus={openSyncStatus}
+                                        open={kasOpen}
+                                        openDocument={visiting ? undefined : kasDocuments}
+                                      />
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                                {showsItems && itemsRuntime !== undefined && itemsOpened ? (
+                                  <View style={tab === 'items' ? FILL : HIDDEN}>
+                                    <ShellTabsProvider tabs={bottomTabs('items')}>
+                                      <ItemsHome
+                                        inventory={itemsRuntime}
+                                        openRecord={itemsRecords}
+                                        purchasing={props.repair.purchasing}
+                                        sales={salesRuntime}
+                                        printer={documentPrinter}
+                                        syncChip={homeSyncChip}
+                                        avatar={homeAvatar}
+                                        onOpenSyncStatus={openSyncStatus}
+                                        onRegisterSurfaceNav={registerItemsNav}
+                                        open={itemsOpen}
+                                      />
+                                    </ShellTabsProvider>
+                                  </View>
+                                ) : null}
+                              </RailFrame>
+                            </ShellSearchProvider>
+                          </View>
                           {storeSheet}
                         </View>
                       );

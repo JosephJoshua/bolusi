@@ -939,6 +939,8 @@ export const INVENTORY_KEYS = [
   'inventory.label.problem.failed',
   'inventory.label.discard.title',
   'inventory.label.discard.message',
+  'inventory.everywhere.items',
+  'inventory.everywhere.stock',
 ] as const;
 
 export type InventoryKey = (typeof INVENTORY_KEYS)[number];
