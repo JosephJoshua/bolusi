@@ -33,6 +33,9 @@ function roomIn(el: HTMLElement | null): number {
   return parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
 }
 
+/** Put before every option's value inside the toggle group (`onValueChange`). */
+const MARK = 'v:';
+
 export function Segmented<T extends string>({
   options,
   value,
@@ -71,9 +74,11 @@ export function Segmented<T extends string>({
     return () => observer.disconnect();
   }, [options, size, keepWidth]);
 
+  // The toggle group reads an empty value as nothing chosen, so each option goes in with a mark in
+  // front: an option whose value is '' ("Semua toko") is chosen like any other.
   const onValueChange = (next: string): void => {
     // Re-clicking the chosen option keeps it: one of these is always the answer.
-    if (next !== '') onChange(next as T);
+    if (next !== '') onChange(next.slice(MARK.length) as T);
   };
   return (
     <div
@@ -115,7 +120,7 @@ export function Segmented<T extends string>({
       ) : (
         <ToggleGroup.Root
           type="single"
-          value={value ?? ''}
+          value={value === null ? '' : MARK + value}
           onValueChange={onValueChange}
           aria-label={label}
           data-testid={testId}
@@ -124,7 +129,7 @@ export function Segmented<T extends string>({
           {options.map((option) => (
             <ToggleGroup.Item
               key={option.value}
-              value={option.value}
+              value={MARK + option.value}
               data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
               className={clsx(
                 ITEM,

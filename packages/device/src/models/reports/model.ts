@@ -1,7 +1,7 @@
 // Laporan (docs/product-scope.md, "Laporan and Pembukuan"): a fixed report as both apps draw it,
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
-import { formatDateTime, formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
 import { builtInLabel } from '@bolusi/modules/repair';
 import { drillable, drillList } from '@bolusi/schemas';
 import type {
@@ -100,7 +100,7 @@ export interface ReportCell {
   readonly value: number | null;
   /** "Rp 1.200.000", "12,5%", "3": "–" where it cannot be read. */
   readonly text: string;
-  /** "▲ 25%", "▼ Rp 50.000", "Baru", or null when not compared or unchanged. */
+  /** "naik 25%", "turun Rp 50.000", "Dari 0", or null when not compared or unchanged. */
   readonly change: string | null;
 }
 
@@ -156,7 +156,37 @@ export interface ReportModel {
   readonly tables: readonly ReportTableModel[];
   /** Records asked: more there than listed, the oldest left out. */
   readonly cut: boolean;
+  /**
+   * The one figure the report answers, drawn first and large: laba bersih, the money at the end,
+   * what the owner holds net. Null for reports read table by table.
+   */
+  readonly headline: ReportHeadline | null;
 }
+
+export interface ReportHeadline {
+  readonly label: string;
+  readonly cell: ReportCell;
+}
+
+/**
+ * Tables that count customers' money their own way, each saying how: what was earned (Laba rugi),
+ * what was paid in (Uang) and what stayed after refunds (Arus kas) differ, and an owner compares them.
+ */
+const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
+  profit: 'auth.reports.explain.profit',
+  methods: 'auth.reports.explain.methods',
+  cashflow: 'auth.reports.explain.cashflow',
+};
+
+/** Reports of what stood at the end of the period, not of what happened in it. */
+const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
+
+/** Which table's total each report leads with. */
+const HEADLINE_TABLE: Partial<Record<ReportId, ReportTableId>> = {
+  profit: 'profit',
+  cashflow: 'cashflow',
+  balance: 'equity',
+};
 
 /** A rupiah figure with the sign it carries: a Kas shortfall reads "−Rp 10.000". */
 function money(value: number): string {
@@ -187,26 +217,31 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
 }
 
 /**
- * How a figure moved: a share by points, an amount or count by how much in percent. An amount that
- * is or was at most nothing (a Kas difference, a loss) moves by rupiah: a percent of it says nothing.
+ * How a figure moved, in the owner's words: "naik 10%", "turun Rp 35.000". A figure moves by its
+ * size, so a cost that grows "naik" though it is drawn below zero; only a figure that crossed zero
+ * (a profit turned loss) moves by its sign. A share moves by points; an amount that crossed or
+ * started from zero moves by rupiah, as a percent of it says nothing.
  */
 function changeOf(column: ReportColumn, now: number | null, before: number | null): string | null {
   if (!column.compares || now === null || before === null || now === before) return null;
+  const crossed = (now < 0 && before > 0) || (now > 0 && before < 0);
+  const up = crossed ? now > before : Math.abs(now) > Math.abs(before);
+  const said = (change: string) => t(up ? 'auth.reports.up' : 'auth.reports.down', { change });
   if (column.unit === 'permille') {
-    const points = Math.abs(now - before);
     // Points always carry their tenth, so "1,0 poin" sits beside "0,1 poin" alike.
-    const text = (points / 10).toFixed(1).replace('.', ',');
-    return `${now > before ? '▲' : '▼'}\u00a0${t('auth.reports.points', { points: text })}`;
+    const points = (Math.abs(now - before) / 10).toFixed(1).replace('.', ',');
+    return said(t('auth.reports.points', { points }));
   }
-  const arrow = now > before ? '▲' : '▼';
-  if (column.unit === 'rupiah' && (before <= 0 || now < 0)) {
-    return `${arrow}\u00a0${formatMoney(Math.abs(now - before))}`;
+  if (column.unit === 'rupiah' && (crossed || before === 0)) {
+    return before === 0 && now > 0
+      ? t('auth.reports.new')
+      : said(formatMoney(Math.abs(now - before)));
   }
   if (before === 0) return t('auth.reports.new');
-  const ratio = Math.round((Math.abs(now - before) * 100) / Math.abs(before));
-  // A move too small to show as a whole percent reads as unchanged, never "▲ 0%".
+  const ratio = Math.round((Math.abs(Math.abs(now) - Math.abs(before)) * 100) / Math.abs(before));
+  // A move too small to show as a whole percent reads as unchanged, never "naik 0%".
   if (ratio === 0) return null;
-  return `${arrow}\u00a0${formatNumber(ratio)}%`;
+  return said(`${formatNumber(ratio)}%`);
 }
 
 /** A row's name: a term the app words, a repair type built into the app, or the business's own. */
@@ -233,8 +268,11 @@ function rowModel(
       const value = row.values[index] ?? null;
       return {
         value,
-        text: reportValueText(column.unit, value),
-        change: changeOf(column, value, row.before[index] ?? null),
+        // An account sits on one side: the other is left blank, as an accountant writes it.
+        text: table === 'trial' && value === 0 ? '' : reportValueText(column.unit, value),
+        // Where the period started is no move of its own: comparing two starts tells nothing.
+        change:
+          row.term === 'flow.opening' ? null : changeOf(column, value, row.before[index] ?? null),
       };
     }),
   };
@@ -258,11 +296,15 @@ function unpricedTotal(table: ReportRes['tables'][number]): boolean {
 }
 
 export function reportModel(res: ReportRes): ReportModel {
+  // Neraca is what stood on one day: its header says the day, and its tables need not repeat it.
+  const standing = POSITION_REPORTS.has(res.report);
   return {
     report: res.report,
-    range: reportRangeText(res.from, res.to),
+    range: standing
+      ? t('auth.reports.asOf', { day: aiDayName(res.to) })
+      : reportRangeText(res.from, res.to),
     compared: t('auth.reports.compared', {
-      range: reportRangeText(res.beforeFrom, res.beforeTo),
+      range: standing ? aiDayName(res.beforeTo) : reportRangeText(res.beforeFrom, res.beforeTo),
     }),
     stores: res.stores,
     tables: res.tables.map((table) => {
@@ -275,18 +317,38 @@ export function reportModel(res: ReportRes): ReportModel {
       return {
         id: table.id,
         title: t(`auth.reports.table.${table.id}`),
-        asOf: table.snapshot ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
+        asOf:
+          table.snapshot && !standing ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
         label: label!,
         columns: figures,
         rows: table.rows.map((row) => rowModel(table.id, row, table.columns)),
         total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
-        note: unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+        note:
+          [
+            unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+            (() => {
+              const key = EXPLAINED[table.id];
+              return key === undefined ? null : t(key);
+            })(),
+          ]
+            .filter((part) => part !== null)
+            .join(' ') || null,
         apart: APART_TABLES.has(table.id),
         detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
       };
     }),
     cut: res.cut === true,
+    headline: headlineOf(res),
   };
+}
+
+function headlineOf(res: ReportRes): ReportHeadline | null {
+  const id = HEADLINE_TABLE[res.report];
+  const table = res.tables.find((one) => one.id === id);
+  if (table === undefined || table.total === null) return null;
+  const total = rowModel(table.id, table.total, table.columns);
+  const cell = total.cells[0];
+  return cell === undefined ? null : { label: total.label, cell };
 }
 
 /** A figure whose records can be opened: its table, its column, and the row it is in. */

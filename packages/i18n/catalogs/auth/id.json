@@ -1012,6 +1012,13 @@
     "compared": "Dibandingkan dengan {range}",
     "asOf": "Posisi {day}",
     "days": "{count} hari",
+    "up": "naik {change}",
+    "down": "turun {change}",
+    "explain": {
+      "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
+      "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
+      "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana."
+    },
     "points": "{points}\u00a0poin",
     "new": "Dari 0",
     "column": {
@@ -1057,7 +1064,7 @@
       "lastMoved": "Tidak keluar",
       "record": "Catatan",
       "when": "Waktu",
-      "line": "Pos"
+      "line": "Keterangan"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1077,7 +1084,7 @@
       "unpriced": "Belum ada harga beli",
       "assets": "Harta",
       "debts": "Utang",
-      "equity": "Modal",
+      "equity": "Milik pemilik",
       "cashflow": "Uang masuk dan keluar",
       "records": "Catatan"
     },
@@ -1102,7 +1109,8 @@
         "opening": "Uang di awal",
         "customers": "Dari pelanggan",
         "otherIncome": "Masuk lainnya",
-        "owner": "Setoran dan ambilan pemilik",
+        "ownerIn": "Setoran pemilik",
+        "ownerOut": "Ambilan pemilik",
         "costs": "Biaya toko",
         "salaries": "Gaji dan komisi",
         "advances": "Kasbon karyawan",
@@ -1144,7 +1152,7 @@
         "goods": "Modal barang terjual",
         "costs": "Biaya toko",
         "salaries": "Gaji dan komisi",
-        "stock": "Selisih stok",
+        "stock": "Selisih stok dan barang hilang",
         "cash": "Selisih kas",
         "depreciation": "Penyusutan peralatan",
         "interest": "Bunga pinjaman"

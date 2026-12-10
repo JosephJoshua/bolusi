@@ -98,24 +98,27 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     'Selisih kas',
   ]);
   const abepura = table!.rows.find((row) => row.label === 'Toko Abepura')!;
-  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 48.350.000', change: '▲\u00a010%' });
-  // A share moves by points; a shortfall keeps its sign.
+  expect(abepura.cells[0]).toMatchObject({ text: 'Rp 48.350.000', change: 'naik 10%' });
+  // A share moves by points; a shortfall keeps its sign, and growing it "naik".
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
-  expect(abepura.cells[3]!.change).toMatch(/^▼\u00a0\d+,\d\u00a0poin$/);
-  expect(abepura.cells[5]).toMatchObject({ text: '\u2212Rp 35.000', change: '▼\u00a0Rp 35.000' });
+  expect(abepura.cells[3]!.change).toMatch(/^turun \d+,\d\u00a0poin$/);
+  expect(abepura.cells[5]).toMatchObject({
+    text: '\u2212Rp\u00a035.000',
+    change: 'naik Rp\u00a035.000',
+  });
   expect(table!.total!.label).toBe('Total');
 
   const money = reportModel(
     demoReport('money', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
   );
   const [methods, owed] = money.tables;
-  expect(methods!.rows.map((row) => row.label)).toStrictEqual(['Tunai', 'QRIS', 'EDC', 'Transfer']);
+  expect(methods!.rows.map((row) => row.label)).toStrictEqual(['Tunai', 'QRIS', 'Transfer', 'EDC']);
   // What is still owed stood at the end of the period, and is not compared.
   expect(owed!.asOf).toBe('Posisi 30 November 2026');
   expect(owed!.rows[0]).toMatchObject({ label: '0\u2060–\u206030\u00a0hari' });
   expect(owed!.rows[0]!.cells.every((cell) => cell.change === null)).toBe(true);
 
-  // 2.026 pieces against 2.017 is under half a percent: unchanged, never "▲ 0%".
+  // 2.026 pieces against 2.017 is under half a percent: unchanged, never "naik 0%".
   const stock = reportModel(
     demoReport('stock', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
   );
@@ -184,4 +187,71 @@ test('a row opens each list once, those with something first; records read when 
   expect(listed.detailHeader).toBe('Keterangan');
   expect(listed.rows[0]!.detail).toBe('Toko Abepura');
   expect(listed.rows[0]!.cells[0]!.text).toMatch(/^\d{2}\/\d{2}\/2026 \d{2}\.\d{2}$/);
+});
+
+test('a figure moves by its size: a growing cost goes up, a profit turned loss goes down', () => {
+  const res = demoReport('profit', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const [first] = res.tables;
+  const line = (key: string, now: number, before: number) => ({
+    key,
+    label: key,
+    values: [now],
+    before: [before],
+  });
+  const model = reportModel({
+    ...res,
+    tables: [
+      {
+        ...first!,
+        rows: [
+          line('cost', -12_450_000, -12_000_000),
+          line('smaller', -900_000, -1_000_000),
+          line('loss', -500_000, 1_000_000),
+          line('started', -300_000, 0),
+        ],
+        total: null,
+      },
+    ],
+  });
+  expect(model.tables[0]!.rows.map((row) => row.cells[0]!.change)).toStrictEqual([
+    'naik 4%',
+    'turun 10%',
+    'turun Rp\u00a01.500.000',
+    'naik Rp\u00a0300.000',
+  ]);
+});
+
+test('Laba rugi, Arus kas and Neraca lead with the one figure they answer', () => {
+  const range = { from: '2026-11-01', to: '2026-11-30' };
+  const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores') =>
+    reportModel(demoReport(report, range, null, '2026-11-30')).headline?.label ?? null;
+  expect(lead('profit')).toBe('Laba bersih');
+  expect(lead('cashflow')).toBe('Uang di akhir');
+  expect(lead('balance')).toBe('Harta dikurangi utang');
+  expect(lead('stores')).toBeNull();
+});
+
+test('Neraca says the day it stood on once, in its header', () => {
+  const model = reportModel(
+    demoReport('balance', { from: '2026-09-01', to: '2026-09-30' }, null, '2026-11-30'),
+  );
+  expect(model.range).toBe('Posisi 30\u00a0September\u00a02026');
+  expect(model.compared).toBe('Dibandingkan dengan 31\u00a0Agustus\u00a02026');
+  expect(model.tables.every((table) => table.asOf === null)).toBe(true);
+});
+
+test('a Laba rugi line opens records that add up to it, inside the period', () => {
+  const range = { from: '2026-12-01', to: '2026-12-10' };
+  const report = demoReport('profit', range, null, '2026-12-10');
+  const parts = report.tables[0]!.rows.find((one) => one.key === 'parts')!;
+  const opened = demoRecords(
+    'profit',
+    range,
+    null,
+    { table: 'profit', column: 'amount', row: 'parts' },
+    '2026-12-10',
+  ).tables[0]!;
+  expect(opened.total!.values[1]).toBe(parts.values[0]);
+  const from = Date.parse('2026-12-01T00:00:00+09:00');
+  expect(opened.rows.every((one) => (one.values[0] ?? 0) >= from)).toBe(true);
 });

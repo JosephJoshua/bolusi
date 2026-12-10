@@ -1,6 +1,6 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
-import { REPORT_DRILLS, type ReportRes } from '@bolusi/schemas';
+import { REPORT_DRILLS, REPORTS, type ReportId, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -615,6 +615,64 @@ test('Penjualan names each part sold with its cost at the moving average; a Mana
   ]);
 });
 
+test('Penjualan takes a sale’s discount off its parts by their value, as Laba rugi does', async () => {
+  const { p, storeA, report } = await setup();
+  const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
+  const cable = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Kabel data');
+  const saleId = uuidv7(NOV15);
+  // 4 glasses at 25.000 and a cable at 50.000, with 20.000 off the sale: 130.000 taken.
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-0001',
+      customerId: null,
+      categoryId: uuidv7(NOV15 + 1),
+      total: '130000',
+      discount: '20000',
+      pieces: 5,
+      soldBy: p.ownerUserId,
+      soldAt: String(NOV15),
+    })
+    .execute();
+  for (const [position, itemId, qty, price] of [
+    [0, glass, 4, 25_000],
+    [1, cable, 1, 50_000],
+  ] as const) {
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        position,
+        itemId,
+        name: '',
+        qty,
+        unitPrice: String(price),
+      })
+      .execute();
+  }
+  const sales = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [items] = sales.body.tables;
+  const income = items!.columns.findIndex((column) => column.id === 'income') - 1;
+  // Two thirds of the discount on the glasses, one third on the cable, whole rupiah that add up.
+  expect(Object.fromEntries(items!.rows.map((row) => [row.key, row.values[income]]))).toStrictEqual(
+    {
+      [glass]: 86_667,
+      [cable]: 43_333,
+    },
+  );
+  expect(items!.total!.values[income]).toBe(130_000);
+});
+
 test("Servisan counts each technician's work, income and parts at cost, and each repair type", async () => {
   const { p, storeA, manager, line, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
@@ -953,7 +1011,14 @@ test('a figure opens the records it counts, newest first, as the person may read
     ['LCD Oppo A3s', [NOV15, 2]],
   ]);
 
-  // Every figure that opens reads, for the total and for a row.
+  // Every figure that opens reads, for the total and for a row, and its records add up to it: what
+  // the owner taps to check never says another number.
+  const shown = new Map<string, { report: ReportId; body: ReportRes }>();
+  for (const id of REPORTS) {
+    const read = await report(p.ownerUserId, { ...nov, report: id });
+    for (const table of read.body.tables) shown.set(table.id, { report: id, body: read.body });
+  }
+  let checked = 0;
   for (const [table, columns] of Object.entries(REPORT_DRILLS)) {
     for (const column of columns) {
       const named = {
@@ -964,12 +1029,33 @@ test('a figure opens the records it counts, newest first, as the person may read
         owed: 'age.upTo30',
         profit: 'parts',
       };
+      const where = shown.get(table);
       for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
-        const listed = await report(p.ownerUserId, { ...nov, open: { table, column, row } });
+        const listed = await report(p.ownerUserId, {
+          ...nov,
+          report: where?.report ?? 'stores',
+          open: { table, column, row },
+        });
         expect(listed.status, `${table}.${column} ${row}`).toBe(200);
+        const shownTable = where?.body.tables.find((one) => one.id === table);
+        if (shownTable === undefined || listed.body.cut) continue;
+        const index = shownTable.columns.findIndex((one) => one.id === column) - 1;
+        const figureRow =
+          row === '' ? shownTable.total : shownTable.rows.find((one) => one.key === row);
+        const figure = figureRow?.values[index];
+        if (figure === undefined || figure === null) continue;
+        const records = listed.body.tables[0]!;
+        const at = records.columns.findIndex((one) => one.id === column) - 1;
+        const sum =
+          at < 0
+            ? records.rows.length
+            : records.rows.reduce((total, one) => total + (one.values[at] ?? 0), 0);
+        expect(sum, `${table}.${column} ${row || 'total'}`).toBe(figure);
+        checked += 1;
       }
     }
   }
+  expect(checked).toBeGreaterThan(10);
 
   // A row that is no record's id is refused, as is a figure with no records (a margin), and a
   // store not the person's.
@@ -1105,6 +1191,19 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
     ['acct.opening', [0, 1_000_000]],
   ]);
   expect(accounts!.total!.values).toStrictEqual([1_600_000, 1_600_000]);
+
+  // The reports agree where they meet: Arus kas ends with the money Neraca holds, and Perbandingan
+  // toko's profit is Laba rugi's laba bersih.
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const flows = (await report(p.ownerUserId, { report: 'cashflow', ...november })).body.tables[0];
+  expect(flows!.total!.values[0]).toBe(250_000);
+  const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
+  const stores = (await report(p.ownerUserId, { report: 'stores', ...november })).body.tables[0]!;
+  const profitAt = stores.columns.findIndex((column) => column.id === 'profit') - 1;
+  expect(stores.rows[0]!.values[profitAt]).toBe(profit!.total!.values[0]);
+  expect(stores.total?.values[profitAt] ?? stores.rows[0]!.values[profitAt]).toBe(
+    profit!.total!.values[0],
+  );
 
   // Worth needs the buy prices: a Manajer reads no Neraca.
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });

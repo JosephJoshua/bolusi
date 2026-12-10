@@ -178,7 +178,8 @@ function cashflowTables(scale: number, share: number): ReportTable[] {
     ['flow.opening', 16_200_000 * share, 14_900_000 * share],
     ['flow.customers', 76_600_000 * scale, 74_100_000 * scale],
     ['flow.otherIncome', 1_900_000 * scale, 1_900_000 * scale],
-    ['flow.owner', -12_000_000 * scale, -15_000_000 * scale],
+    ['flow.ownerIn', 2_000_000 * scale, 1_000_000 * scale],
+    ['flow.ownerOut', -14_000_000 * scale, -16_000_000 * scale],
     ['flow.costs', -9_662_000 * scale, -5_520_000 * scale],
     ['flow.salaries', -15_200_000 * scale, -15_200_000 * scale],
     ['flow.advances', 250_000 * scale, -300_000 * scale],
@@ -249,9 +250,9 @@ function moneyTables(scale: number): ReportTable[] {
   const methods = [
     ['cash', r(41_200_000), r(43_900_000)],
     ['qris', r(27_450_000), r(22_800_000)],
-    ['edc', r(4_100_000), r(5_300_000)],
     ['transfer', r(5_240_000), r(4_000_000)],
-  ] as const;
+    ['edc', r(4_100_000), r(5_300_000)],
+  ] as const; // largest first, as the server lists them
   const total = methods.reduce((sum, [, now]) => sum + now, 0);
   const totalBefore = methods.reduce((sum, [, , before]) => sum + before, 0);
   const share = (part: number, whole: number) =>
@@ -633,7 +634,10 @@ export function demoRecords(
     open.table === 'suppliers' ||
     open.table === 'stockLosses';
   const people = ['Maria Kaisiepo', 'Ferdinand Rumbiak', 'Yohanis Wenda'];
-  const at = (index: number) => end - index * 5 * 3_600_000 - (index % 3) * 1_140_000;
+  // Inside the period, however short: newest at its end, the rest a few hours apart.
+  const start = Date.parse(`${range.from}T08:00:00+09:00`);
+  const at = (index: number) =>
+    Math.max(start + index * 60_000, end - index * 5 * 3_600_000 - (index % 3) * 1_140_000);
   const where = (index: number, what: string | null) =>
     [what, several ? STORES[index % 2]!.name : null, onePerson ? null : people[index % 3]!]
       .filter((part): part is string => part !== null)
@@ -732,14 +736,21 @@ export function demoRecords(
       break;
     default:
       if (open.table === 'profit') {
+        // The records add up to the line they open, as the server's do.
         columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        const line = base.tables
+          .find((table) => table.id === 'profit')
+          ?.rows.find((one) => one.key === open.row)?.values[0];
+        const whole = line ?? -405_000;
+        const first = Math.round((whole * 0.45) / 1000) * 1000;
+        const second = Math.round((whole * 0.3) / 1000) * 1000;
         rows = (
           [
-            ['K-01290', -185_000, 'LCD Samsung A10 OLED', undefined],
-            ['K-01288', -120_000, 'Baterai iPhone 11', undefined],
-            ['', -100_000, 'Flexible on/off Oppo A3s', 'line.parts'],
+            ['K-01290', first, 'LCD Samsung A10 OLED'],
+            ['K-01288', second, 'Baterai iPhone 11'],
+            ['K-01286', whole - first - second, 'Flexible on/off Oppo A3s'],
           ] as const
-        ).map(([label, value, what, term], i) => record(i, label, [value], what, term));
+        ).map(([label, value, what], i) => record(i, label, [value], what));
         break;
       }
       columns.push({
