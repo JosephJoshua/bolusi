@@ -1031,14 +1031,20 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
   const { p, storeA, report } = await setup();
   let n = 0;
   /** One Kas record: `amount` into `to`, out of `from`. */
-  const entry = async (at: number, to: string, from: string, amount: number) => {
+  const entry = async (
+    at: number,
+    to: string,
+    from: string,
+    amount: number,
+    book: 'moneyLines' | 'moneyOwnerLines' = 'moneyLines',
+  ) => {
     const entryId = uuidv7(at + 500 + (n += 1));
     for (const [account, debit, credit] of [
       [to, amount, 0],
       [from, 0, amount],
     ] as const) {
       await h.idb.db
-        .insertInto('moneyLines')
+        .insertInto(book)
         .values({
           id: uuidv7(at + 900 + (n += 1)),
           tenantId: p.tenantId,
@@ -1060,6 +1066,8 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
   await entry(NOV15, 'expense', 'cash', 80_000);
   // Cash put in the bank is no flow.
   await entry(NOV15, 'account:b', 'cash', 100_000);
+  // An owner paid a supplier from that bank, in the owners' book.
+  await entry(NOV15, 'payable', 'account:b', 70_000, 'moneyOwnerLines');
 
   const owner = await report(p.ownerUserId, {
     report: 'cashflow',
@@ -1074,6 +1082,7 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
     ['flow.customers', 200_000, 300_000],
     ['flow.costs', -80_000, 0],
     ['flow.advances', -50_000, 0],
+    ['flow.suppliers', -70_000, 0],
   ]);
-  expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [370_000] });
+  expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [300_000] });
 });

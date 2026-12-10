@@ -8,6 +8,7 @@ import { CASH_ACCOUNT, PROFIT_LINES, SYSTEM_ACCOUNT } from '@bolusi/modules/mone
 import { sql } from 'kysely';
 
 import { standingAt } from './balance.js';
+import { ledgerLines } from './ledger.js';
 import { profitStores, summed } from './profit.js';
 import { tableOf, type ReportScope } from './tables.js';
 
@@ -22,7 +23,7 @@ interface Line {
 /** Each drawer and account's balance, and the owner's money in and out, at `at`. */
 async function ledgerBalances(db: TenantDb, ids: readonly string[], at: number) {
   const rows = await db
-    .selectFrom('moneyLines as l')
+    .selectFrom(ledgerLines(db))
     .leftJoin('moneyAccounts as a', (join) =>
       join.on(sql<boolean>`l.account = 'account:' || a.id::text`),
     )
