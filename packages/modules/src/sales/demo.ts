@@ -5,6 +5,7 @@ import { DomainError } from '@bolusi/core';
 
 import { SALES_PERMISSION } from './constants.js';
 import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
+import { returnAmount } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -19,7 +20,10 @@ export interface DemoSalesDeps {
   readonly customers?: (() => readonly DemoCustomer[]) | undefined;
   /** A sale's pieces out of stock and its money into the drawer. */
   readonly sell?: ((sale: DemoSale) => void) | undefined;
-  /** A cancelled sale's charge taken off, so its payments read as money to give back. */
+  /**
+   * A cancelled or returned sale's charge taken off by `total`, so its payments read as money to
+   * give back.
+   */
   readonly cancel?: ((sale: { id: string; saleNumber: string; total: number }) => void) | undefined;
   /** An item's name, as a sale line and a customer's purchases on Pelanggan keep it. */
   readonly itemName?: ((itemId: string) => string) | undefined;
@@ -210,6 +214,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               pieces: sale.pieces,
               itemNames: sale.lines.map((line) => line.name),
               cancelled: sale.cancelled !== null,
+              returned: sale.returnedAmount,
             })),
           nextCursor: null,
         });
@@ -379,7 +384,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (sale === undefined || sale.cancelled !== null) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
-        deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: sale.total });
+        deps.cancel?.({
+          id: sale.id,
+          saleNumber: sale.saleNumber,
+          total: sale.total - sale.returnedAmount,
+        });
         recorded.set(sale.id, {
           ...sale,
           cancelled: {
@@ -390,6 +399,42 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
         deps.notify();
         return Promise.resolve({ saleId: sale.id });
+      }
+      if (name === 'returnSale') {
+        const sale = recorded.get(String(input['saleId']));
+        const lines = input['lines'] as readonly { itemId: string; qty: number; damaged: boolean }[];
+        if (sale === undefined || sale.cancelled !== null) {
+          return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        }
+        const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
+        const amount = returnAmount(sale, before, lines);
+        const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
+        deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: amount });
+        recorded.set(sale.id, {
+          ...sale,
+          lines: sale.lines.map((line) => ({
+            ...line,
+            returned:
+              line.returned + (lines.find((one) => one.itemId === line.itemId)?.qty ?? 0),
+          })),
+          returns: [
+            ...sale.returns,
+            {
+              id: returnId,
+              at: (deps.now ?? Date.now)(),
+              byName: deps.sellerName?.() ?? null,
+              reason: String(input['reason']),
+              amount,
+              lines: lines.map((line) => ({
+                ...line,
+                name: sale.lines.find((one) => one.itemId === line.itemId)?.name ?? '',
+              })),
+            },
+          ],
+          returnedAmount: sale.returnedAmount + amount,
+        });
+        deps.notify();
+        return Promise.resolve({ returnId, amount });
       }
       if (name === 'recordSale') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
@@ -437,7 +482,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             qty: line.qty,
             unitPrice:
               pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ?? 0,
+            returned: 0,
           })),
+          returns: [],
+          returnedAmount: 0,
         });
         deps.sell?.(sale);
         if (customerId !== null) {

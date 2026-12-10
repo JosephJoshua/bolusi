@@ -304,6 +304,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   SALES_PERMISSION.setBonLimit,
   // A store's own sell prices: the store owner sets them, Manajer and Kasir never (2026-12-01).
   SALES_PERMISSION.setStorePrices,
+  // Goods back after the 7 return days: an owner allows it (owner decision 2026-11-29).
+  SALES_PERMISSION.returnLate,
 ];
 
 const BY_ID = new Map(ROLE_ABILITIES.map((ability) => [ability.id, ability]));

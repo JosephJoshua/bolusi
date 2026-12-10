@@ -28,6 +28,7 @@ import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
+import type { InventoryDatabase } from '../inventory/schema.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
@@ -35,9 +36,12 @@ import {
   SALE_NUMBER_PREFIX,
   SALES_APPROVAL_KIND,
   SALES_DOCUMENT_KIND,
+  RETURN_DAYS,
   SALES_PERMISSION,
+  SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
 } from './constants.js';
+import { returnAmount, withinReturnDays } from './returns.js';
 import { loadPrices, sellPrice } from './pricing.js';
 
 import type {
@@ -45,6 +49,7 @@ import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
   SaleRecordedPayload,
+  SaleReturnedPayload,
   StorePricesSetPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
@@ -84,6 +89,11 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'drawerClosed',
   'cancelOverLimit',
   'notCancelled',
+  'returnRecordedTwice',
+  'notReturnable',
+  'pastReturnDays',
+  'wrongReturnAmount',
+  'returnOverLimit',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -701,10 +711,117 @@ export const saleCancelledRule: Rule = async (op, ctx) => {
       details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
     });
   }
-  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, sale.total))) {
+  const left = sale.total - (await returnedFrom(db, op, op.entityId)).amount;
+  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, left))) {
     throw refuse('cancelOverLimit', {
       code: 'PERMISSION_DENIED',
-      details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${sale.total}` },
+      details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${left}` },
+    });
+  }
+};
+
+/** What has come back from a sale so far: pieces by item, and what came off the sale for them. */
+export async function returnedFrom(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId'>,
+  saleId: string,
+): Promise<{ readonly pieces: ReadonlyMap<string, number>; readonly amount: number }> {
+  const lines = await db
+    .selectFrom('salesReturnLines')
+    .select((eb) => ['itemId', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', op.tenantId)
+    .groupBy('itemId')
+    .execute();
+  const amount = await db
+    .selectFrom('salesReturns')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('amount'), eb.lit(0)).as('amount'))
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirstOrThrow();
+  return {
+    pieces: new Map(lines.map((line) => [line.itemId, Number(line.qty)])),
+    amount: Number(amount.amount),
+  };
+}
+
+/**
+ * "Retur barang": pieces of a settled, standing sale, no more of an item than it sold less what
+ * already came back, within the return days unless an owner takes them, for exactly their share of
+ * the sale, by an owner or a Manajer within their refund limit.
+ */
+export const saleReturnedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<SaleReturnedPayload>(op);
+  const twice = await db
+    .selectFrom('salesReturns')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (twice !== undefined) {
+    throw refuse('returnRecordedTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_RETURN_ENTITY, entityId: op.entityId },
+    });
+  }
+  const sale = await requireSale(db, op, payload.saleId);
+  if (sale.settledAt === null) {
+    throw refuse('notSettled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
+    });
+  }
+  if (sale.cancelledAt !== null) {
+    throw refuse('alreadyCancelled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: payload.saleId },
+    });
+  }
+  const lines = (
+    await db
+      .selectFrom('salesSaleLines')
+      .select(['itemId', 'qty', 'unitPrice'])
+      .where('saleId', '=', payload.saleId)
+      .where('tenantId', '=', op.tenantId)
+      .execute()
+  ).map((line) => ({ itemId: line.itemId, qty: Number(line.qty), unitPrice: Number(line.unitPrice) }));
+  const before = await returnedFrom(db, op, payload.saleId);
+  const seen = new Set<string>();
+  for (const line of payload.lines) {
+    const sold = lines.find((one) => one.itemId === line.itemId);
+    if (
+      sold === undefined ||
+      seen.has(line.itemId) ||
+      (before.pieces.get(line.itemId) ?? 0) + line.qty > sold.qty
+    ) {
+      throw refuse('notReturnable', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', entityId: line.itemId },
+      });
+    }
+    seen.add(line.itemId);
+  }
+  if (
+    !withinReturnDays(sale.soldAt, op.timestamp, RETURN_DAYS) &&
+    !(await ctx.holdsPermission(op.userId, SALES_PERMISSION.returnLate))
+  ) {
+    throw refuse('pastReturnDays', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: SALES_PERMISSION.returnLate },
+    });
+  }
+  const amount = returnAmount({ total: sale.total, lines }, before.pieces, payload.lines);
+  if (payload.amount !== amount) {
+    throw refuse('wrongReturnAmount', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'amount', issue: `expected ${amount}` },
+    });
+  }
+  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, amount))) {
+    throw refuse('returnOverLimit', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${amount}` },
     });
   }
 };
@@ -732,16 +849,13 @@ export const saleStockSink: StockSourceTarget = {
     }
     return { label: sale.saleNumber };
   },
-  /** A cancelled sale's pieces come back: at most what its line sold; inventory counts the rest. */
+  /**
+   * Pieces come back from a sale that was cancelled (all of its line) or returned (what its returns
+   * list): never more than that, counting the pieces already back.
+   */
   async checkBack(input) {
     const db = input.db as Kysely<SalesDatabase>;
     const sale = await requireSale(db, input.op, input.sourceId);
-    if (sale.cancelledAt === null) {
-      throw refuse('notCancelled', {
-        code: 'VALIDATION_FAILED',
-        details: { entityType: SALES_SALE_ENTITY, entityId: input.sourceId },
-      });
-    }
     const line = await db
       .selectFrom('salesSaleLines')
       .select('qty')
@@ -749,7 +863,32 @@ export const saleStockSink: StockSourceTarget = {
       .where('tenantId', '=', input.op.tenantId)
       .where('itemId', '=', input.itemId)
       .executeTakeFirst();
-    if (line === undefined || input.qty > Number(line.qty)) {
+    if (line === undefined) {
+      throw refuse('notOnSale', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'qty', entityId: input.itemId },
+      });
+    }
+    const allowed =
+      sale.cancelledAt !== null
+        ? Number(line.qty)
+        : ((await returnedFrom(db, input.op, input.sourceId)).pieces.get(input.itemId) ?? 0);
+    if (allowed === 0) {
+      throw refuse('notCancelled', {
+        code: 'VALIDATION_FAILED',
+        details: { entityType: SALES_SALE_ENTITY, entityId: input.sourceId },
+      });
+    }
+    const back = await (db as unknown as Kysely<InventoryDatabase>)
+      .selectFrom('inventoryMovements')
+      .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('qty'), eb.lit(0)).as('qty'))
+      .where('tenantId', '=', input.op.tenantId)
+      .where('useId', '=', input.sourceId)
+      .where('itemId', '=', input.itemId)
+      .where('kind', '=', 'sold')
+      .where('qty', '>', 0)
+      .executeTakeFirstOrThrow();
+    if (Number(back.qty) + input.qty > allowed) {
       throw refuse('notOnSale', {
         code: 'VALIDATION_FAILED',
         details: { field: 'qty', entityId: input.itemId },

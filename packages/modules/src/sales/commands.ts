@@ -20,6 +20,7 @@ import {
   SALE_SINK_KIND,
   SALES_DOCUMENT_KIND,
   SALES_SALE_ENTITY,
+  SALES_RETURN_ENTITY,
   MAX_PRICE_CATEGORIES,
   SALES_CUSTOMER_ENTITY,
   SALES_OP,
@@ -44,6 +45,7 @@ import {
   saleItemsQuery,
   saleQuery,
 } from './queries.js';
+import { returnAmount } from './returns.js';
 
 export const setPriceCategoriesInput = z
   .object({
@@ -469,16 +471,93 @@ export async function cancelSaleHandler(
         entityId: sale.id,
         payload: { reason: input.reason },
       }),
-      ...sale.lines.map((line) =>
+      // What its returns already brought back stays back; the rest comes now.
+      ...sale.lines
+        .filter((line) => line.qty > line.returned)
+        .map((line) =>
+          ctx.op({
+            type: INVENTORY_OP.itemSaleReversed,
+            entityType: INVENTORY_MOVEMENT_ENTITY,
+            entityId: ctx.newId(),
+            payload: { itemId: line.itemId, qty: line.qty - line.returned, sink },
+          }),
+        ),
+      ...(sale.total > sale.returnedAmount
+        ? [reduceChargeOp(ctx, document, sale.total - sale.returnedAmount, input.reason)]
+        : []),
+    ],
+    result: { saleId: sale.id },
+  };
+}
+
+export const returnSaleInput = z
+  .object({
+    saleId: zUuid,
+    reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: zUuid,
+            qty: z.number().int().min(1).max(MAX_SALE_QTY),
+            damaged: z.boolean(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_SALE_LINES),
+  })
+  .strict();
+export type ReturnSaleInput = z.input<typeof returnSaleInput>;
+
+/**
+ * "Retur barang": some of a sale's pieces brought back. Each goes back to stock, or to Rusak when
+ * damaged, and its share of the sale comes off, so what was paid for it waits in Kas to be given
+ * back (or lowers what is still owed on bon). The rules judge when (the return days, or an owner)
+ * and who (a refund within limit).
+ */
+export async function returnSaleHandler(
+  input: z.output<typeof returnSaleInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ returnId: string; amount: number }>> {
+  requireStore(ctx, 'saleId');
+  const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
+  if (sale === undefined) throw invalid('saleId', 'not found');
+  if (sale.cancelled !== null) throw invalid('saleId', 'cancelled');
+  const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
+  for (const line of input.lines) {
+    const sold = sale.lines.find((one) => one.itemId === line.itemId);
+    if (sold === undefined || line.qty > sold.qty - sold.returned) {
+      throw invalid('lines', 'more than is left to return');
+    }
+  }
+  const amount = returnAmount(sale, before, input.lines);
+  const returnId = ctx.newId();
+  const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };
+  const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.saleReturned,
+        entityType: SALES_RETURN_ENTITY,
+        entityId: returnId,
+        payload: { saleId: sale.id, reason: input.reason, lines: input.lines, amount },
+      }),
+      ...input.lines.map((line) =>
         ctx.op({
           type: INVENTORY_OP.itemSaleReversed,
           entityType: INVENTORY_MOVEMENT_ENTITY,
           entityId: ctx.newId(),
-          payload: { itemId: line.itemId, qty: line.qty, sink },
+          payload: {
+            itemId: line.itemId,
+            qty: line.qty,
+            sink,
+            ...(line.damaged ? { damaged: true } : {}),
+          },
         }),
       ),
-      reduceChargeOp(ctx, document, sale.total, input.reason),
+      ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
     ],
-    result: { saleId: sale.id },
+    result: { returnId, amount },
   };
 }

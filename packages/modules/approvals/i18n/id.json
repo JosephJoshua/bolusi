@@ -33,7 +33,8 @@
     "moneyCashOut": "Ambil uang dari laci",
     "payAdvance": "Kasbon",
     "salesDiscount": "Diskon penjualan",
-    "salesCancel": "Batalkan penjualan"
+    "salesCancel": "Batalkan penjualan",
+    "salesReturn": "Retur barang"
   },
   "status": {
     "waiting": "Menunggu",

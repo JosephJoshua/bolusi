@@ -8,7 +8,8 @@
     "saleRecorded": "Sale",
     "saleSettled": "Sale paid in full",
     "saleCancelled": "Sale cancelled",
-    "checkoutOpened": "Cart opened for QRIS"
+    "checkoutOpened": "Cart opened for QRIS",
+    "saleReturned": "Goods returned"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -40,7 +41,12 @@
     "alreadyCancelled": "This sale is already cancelled.",
     "drawerClosed": "The drawer has been closed since this sale. Use a return instead.",
     "cancelOverLimit": "This sale is above your limit. Ask an owner to approve.",
-    "notCancelled": "This sale is not cancelled."
+    "notCancelled": "This item was not returned or cancelled.",
+    "returnRecordedTwice": "This return is already recorded.",
+    "notReturnable": "More is being returned than was sold.",
+    "pastReturnDays": "The 7 return days are over. Only an owner can take this return.",
+    "wrongReturnAmount": "The return amount does not match. Open the sale again.",
+    "returnOverLimit": "This return is above your limit. Ask an owner to approve."
   },
   "category": {
     "umum": "Umum"
@@ -371,5 +377,29 @@
     "refundReason": "Sale cancelled",
     "badge": "Cancelled",
     "reasonHint": "Write why the sale is cancelled."
+  },
+  "return": {
+    "title": "Return goods",
+    "action": "Return goods",
+    "hint": "The items go back into stock, or to Rusak when damaged, and their value goes back to the customer.",
+    "sold": "Sold {count}",
+    "returnedBefore": "Returned already {count}",
+    "damaged": "Damaged",
+    "reason": "Reason",
+    "reasonHint": "Pick the items and write why they came back.",
+    "amount": "Given back",
+    "ask": "Ask for approval",
+    "waiting": "Waiting for the return to be approved.",
+    "rejected": "Return turned down: {note}",
+    "rejectedNoNote": "Return turned down.",
+    "late": "More than 7 days since the sale. Only an owner can take the return.",
+    "byLine": "Returned by {name}",
+    "byLineUnknown": "Returned",
+    "line": "{qty} × {name}",
+    "lineDamaged": "{qty} × {name}, damaged",
+    "approvalTitle": "Return of {count} items",
+    "badge": "Returned {amount}",
+    "refundReason": "Goods returned",
+    "none": "Everything on this sale has been returned."
   }
 }

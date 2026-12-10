@@ -224,7 +224,7 @@
     "rusakChange": "{change} Rusak",
     "receiptVoided": "Penerimaan {source} dibatalkan",
     "sold": "Terjual, {sale}",
-    "unsold": "Penjualan {sale} dibatalkan"
+    "unsold": "Kembali dari penjualan {sale}"
   },
   "stepper": {
     "decrease": "Kurangi",

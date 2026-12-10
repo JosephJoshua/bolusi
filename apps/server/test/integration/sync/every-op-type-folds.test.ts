@@ -1954,6 +1954,37 @@ function journey(world: ChainWorld): OpSpec[] {
       tendered: 800_000,
     }),
     { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x950), payload: {} },
+    // One of the two comes back the next morning (Retur barang): to stock, its price off the sale.
+    {
+      type: 'sales.sale_returned',
+      entityType: 'sales_return',
+      entityId: id(0x95a),
+      payload: {
+        saleId: id(0x950),
+        reason: 'Salah tipe',
+        lines: [{ itemId: part, qty: 1, damaged: false }],
+        amount: 400_000,
+      },
+    },
+    {
+      type: 'inventory.item_sale_reversed',
+      entityType: 'inventory_movement',
+      entityId: id(0x95b),
+      payload: {
+        itemId: part,
+        qty: 1,
+        sink: { kind: 'sale', id: id(0x950), label: `J-${formatTicketNumber(world.deviceId, 1)}` },
+      },
+    },
+    money('money.charge_reduced', 0x95c, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x950),
+        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+      },
+      amount: 400_000,
+      reason: 'Salah tipe',
+    }),
     // A second sale of one more, then taken back the same day (Batalkan penjualan): the piece
     // returns and the charge comes off sales revenue, leaving the cash as money to give back.
     {

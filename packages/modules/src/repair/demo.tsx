@@ -2494,6 +2494,15 @@ export function demoRepairRuntime(
         targetType: SALES_SALE_ENTITY,
         apply: (input) => salesDemo?.run('cancelSale', input as never),
       },
+      // "Retur barang" asked by the counter: approving takes the pieces back.
+      [SALES_APPROVAL_KIND.return]: {
+        permission: MONEY_PERMISSION.refund,
+        commandPermission: MONEY_PERMISSION.refund,
+        amount: () => 0,
+        targetId: (input) => String(input['saleId']),
+        targetType: SALES_SALE_ENTITY,
+        apply: (input) => salesDemo?.run('returnSale', input as never),
+      },
       // A kasbon above the Manajer's limit, asked of an owner.
       [PAY_APPROVAL_KIND.advance]: {
         permission: PAY_PERMISSION.advances,
