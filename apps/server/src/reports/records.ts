@@ -13,7 +13,12 @@ import {
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
-import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import {
+  MONEY_PERMISSION,
+  PROFIT_ACCOUNTS,
+  PROFIT_LINES,
+  type ProfitLine,
+} from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type SelectQueryBuilder } from 'kysely';
@@ -21,6 +26,7 @@ import { sql, type SelectQueryBuilder } from 'kysely';
 import { standingBills } from '../ai/catalog.js';
 import { storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { profitStores } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
@@ -357,8 +363,10 @@ async function stockLosses(db: TenantDb, scope: ReportScope, open: Open): Promis
     (id) => open.row === '' || id === open.row,
   );
   const parts: ProfitPart[] = [];
-  await storeProfits(db, ids, scope.now, (part) => {
-    if (part.line === 'stock' && part.amount !== 0) parts.push(part);
+  await storeProfits(db, ids, scope.now, {
+    sink: (part) => {
+      if (part.line === 'stock' && part.amount !== 0) parts.push(part);
+    },
   });
   const shown = parts.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, LIMIT);
   const itemIds = [...new Set(shown.flatMap((part) => part.itemId ?? []))];
@@ -397,6 +405,118 @@ async function stockLosses(db: TenantDb, scope: ReportScope, open: Open): Promis
       values: [part.amount],
     })),
   };
+}
+
+const STOCK_LINES: ReadonlySet<ProfitLine> = new Set(['parts', 'goods', 'stock', 'shipped']);
+
+/** What one line of Laba rugi counts, or every line's for the total, as the report counts it. */
+async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  if (open.row !== '' && !(PROFIT_LINES as readonly string[]).includes(open.row)) {
+    throw new ApiError('VALIDATION_FAILED');
+  }
+  const { ids, combined } = await profitStores(scope);
+  if (ids.length === 0) throw new ApiError('PERMISSION_DENIED');
+  const asked = (line: ProfitLine) => open.row === '' || open.row === line;
+  const accounts = [...PROFIT_ACCOUNTS].filter(([, line]) => asked(line)).map(([id]) => id);
+
+  // The ledger's lines, one per Kas record, netted over the days (a void reverses in its month).
+  const ledger =
+    accounts.length === 0
+      ? []
+      : await inPeriod(
+          db
+            .selectFrom('moneyLines as l')
+            .leftJoin('moneyEntries as e', 'e.id', 'l.entryId')
+            .leftJoin('users as u', 'u.id', 'e.createdBy')
+            .select([
+              'l.entryId',
+              'l.storeId',
+              'e.documentLabel',
+              'e.reason',
+              'u.name as person',
+              sql<string>`MAX(l.at)`.as('at'),
+              sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
+            ])
+            .where('l.storeId', 'in', ids)
+            .where('l.account', 'in', accounts),
+          'l.at',
+          scope.now,
+        )
+          .groupBy(['l.entryId', 'l.storeId', 'e.documentLabel', 'e.reason', 'u.name'])
+          .having(sql<boolean>`SUM(l.credit) - SUM(l.debit) <> 0`)
+          .orderBy(sql`MAX(l.at)`, 'desc')
+          .orderBy('l.entryId')
+          .limit(LIMIT)
+          .execute();
+
+  // Stock's records at the moving average, as Laba rugi counts them.
+  const parts: ProfitPart[] = [];
+  if ([...STOCK_LINES].some(asked)) {
+    await storeProfits(db, ids, scope.now, {
+      combined,
+      sink: (part) => {
+        if (asked(part.line) && part.amount !== 0) parts.push(part);
+      },
+    });
+  }
+  parts.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
+  const stock = parts.slice(0, LIMIT);
+  const itemIds = [...new Set(stock.flatMap((part) => part.itemId ?? []))];
+  const movementIds = stock.filter((part) => part.kind === 'used' || part.kind === 'sold');
+  const items =
+    itemIds.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryItems')
+          .select(['id', 'name'])
+          .where('id', 'in', itemIds)
+          .execute();
+  const uses =
+    movementIds.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryMovements')
+          .select(['id', 'useLabel'])
+          .where(
+            'id',
+            'in',
+            movementIds.map((part) => part.id),
+          )
+          .execute();
+  const names = new Map(items.map((item) => [item.id, item.name] as const));
+  const labels = new Map(uses.map((use) => [use.id, use.useLabel] as const));
+  const stockTerm = (part: ProfitPart): ReportTerm =>
+    part.kind === 'used' || part.kind === 'sold' || part.kind === 'shipped'
+      ? `line.${part.line}`
+      : STOCK_TERMS[part.kind];
+
+  const found: Found[] = [
+    ...ledger.map((row) => ({
+      key: row.entryId,
+      at: Number(row.at),
+      label: row.documentLabel ?? '',
+      ...(row.documentLabel === null ? { term: 'record.kas' as const } : {}),
+      store: scope.stores.get(row.storeId) ?? '',
+      person: row.person,
+      what: row.reason,
+      values: [Number(row.amount)],
+    })),
+    ...stock.map((part) => {
+      const label = labels.get(part.id) ?? null;
+      return {
+        key: part.itemId === null ? part.id : `${part.id}:${part.itemId}`,
+        at: part.at,
+        label: label ?? '',
+        ...(label === null ? { term: stockTerm(part) } : {}),
+        store: scope.stores.get(part.storeId) ?? '',
+        person: null,
+        what: part.itemId === null ? null : (names.get(part.itemId) ?? null),
+        values: [part.amount],
+      };
+    }),
+  ];
+  found.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
+  return { figures: [rupiah('amount')], found: found.slice(0, LIMIT) };
 }
 
 /** What a technician's servisan were charged in the days, as Servisan counts Pendapatan. */
@@ -554,7 +674,7 @@ function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
   switch (open.column) {
     case 'payments':
     case 'amount':
-      return payments(db, scope, open);
+      return open.table === 'profit' ? profitLines(db, scope, open) : payments(db, scope, open);
     case 'returned':
       return tickets(db, scope, open, 'returned');
     case 'cancelled':

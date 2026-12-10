@@ -335,5 +335,7 @@ export function reportOpenOf(figure: ReportFigure): {
 
 /** "Uang masuk · Toko Abepura"; the total's is the figure's name alone. */
 export function reportFigureTitle(figure: ReportFigure): string {
+  // Laba rugi's lines name their figure themselves ("Modal sparepart").
+  if (figure.table.id === 'profit') return figure.row.label;
   return figure.total ? figure.column.header : `${figure.column.header} · ${figure.row.label}`;
 }

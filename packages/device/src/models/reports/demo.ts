@@ -75,6 +75,48 @@ function storesTable(stores: readonly (typeof STORES)[number][], scale: number):
   };
 }
 
+function profitTables(scale: number): ReportTable[] {
+  const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
+  const lines = [
+    ['revenue', 61_450_000, 59_800_000],
+    ['sales', 18_900_000, 18_400_000],
+    ['otherIncome', 1_900_000, 1_900_000],
+    ['parts', -24_800_000, -23_900_000],
+    ['goods', -11_300_000, -11_000_000],
+    ['costs', -9_662_000, -5_520_000],
+    ['salaries', -15_200_000, -15_200_000],
+    ['stock', -185_000, -90_000],
+    ['cash', -23_000, -20_000],
+  ] as const;
+  const rows = lines.map(([line, now, before]) =>
+    row(line, '', [r(now)], [r(before)], `line.${line}`),
+  );
+  const sum = (pick: 'values' | 'before') =>
+    rows.reduce((total, one) => total + (one[pick][0] ?? 0), 0);
+  return [
+    {
+      id: 'profit',
+      columns: [
+        { id: 'line', unit: 'text', compares: false },
+        { id: 'amount', unit: 'rupiah', compares: true },
+      ],
+      rows,
+      total: row('', 'Total', [sum('values')], [sum('before')], 'netProfit'),
+      snapshot: false,
+    },
+    {
+      id: 'unpriced',
+      columns: [
+        { id: 'item', unit: 'text', compares: false },
+        { id: 'pieces', unit: 'count', compares: false },
+      ],
+      rows: [row('u1', 'Baterai Vivo Y12', [3], [null])],
+      total: null,
+      snapshot: false,
+    },
+  ];
+}
+
 function moneyTables(scale: number): ReportTable[] {
   const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
   const methods = [
@@ -424,15 +466,17 @@ export function demoReport(
     tables:
       report === 'stores'
         ? [storesTable(stores, days / 30)]
-        : report === 'sales'
-          ? salesTables(scale)
-          : report === 'repairs'
-            ? repairTables(scale)
-            : report === 'staff'
-              ? staffTables(scale)
-              : report === 'stock'
-                ? stockTables(stores, scale)
-                : moneyTables(scale),
+        : report === 'profit'
+          ? profitTables(scale)
+          : report === 'sales'
+            ? salesTables(scale)
+            : report === 'repairs'
+              ? repairTables(scale)
+              : report === 'staff'
+                ? staffTables(scale)
+                : report === 'stock'
+                  ? stockTables(stores, scale)
+                  : moneyTables(scale),
   };
 }
 
@@ -554,6 +598,17 @@ export function demoRecords(
       ).map(([value, what, term], i) => record(i, '', [value], what, term));
       break;
     default:
+      if (open.table === 'profit') {
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        rows = (
+          [
+            ['K-01290', -185_000, 'LCD Samsung A10 OLED', undefined],
+            ['K-01288', -120_000, 'Baterai iPhone 11', undefined],
+            ['', -100_000, 'Flexible on/off Oppo A3s', 'line.parts'],
+          ] as const
+        ).map(([label, value, what, term], i) => record(i, label, [value], what, term));
+        break;
+      }
       columns.push({
         id: open.column === 'discounts' || open.column === 'payments' ? open.column : 'amount',
         unit: 'rupiah',

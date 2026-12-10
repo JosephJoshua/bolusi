@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
-export const REPORTS = ['stores', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
+export const REPORTS = ['stores', 'profit', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
@@ -51,6 +51,7 @@ export const REPORT_COLUMNS = [
   'lastMoved',
   'record',
   'when',
+  'line',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -68,6 +69,8 @@ export const REPORT_TABLES = [
   'stockStores',
   'stockLosses',
   'slowItems',
+  'profit',
+  'unpriced',
   'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
@@ -93,6 +96,17 @@ export const REPORT_TERMS = [
   'record.lost',
   'record.found',
   'record.credit',
+  'line.revenue',
+  'line.sales',
+  'line.otherIncome',
+  'line.shipped',
+  'line.parts',
+  'line.goods',
+  'line.costs',
+  'line.salaries',
+  'line.stock',
+  'line.cash',
+  'netProfit',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
@@ -154,6 +168,7 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   owed: ['unpaid', 'records'],
   suppliers: ['owed', 'notDue', 'late30', 'late60', 'lateMore'],
   stockLosses: ['stockLoss'],
+  profit: ['amount'],
 };
 
 /** Whether a table's figure opens its records. */

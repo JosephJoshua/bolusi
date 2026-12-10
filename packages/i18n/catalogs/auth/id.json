@@ -968,6 +968,7 @@
     "title": "Laporan",
     "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
     "tab": {
+      "profit": "Laba rugi",
       "stores": "Toko",
       "money": "Uang",
       "sales": "Penjualan",
@@ -977,6 +978,7 @@
     },
     "summary": "Ringkasan",
     "report": {
+      "profit": "Laba rugi",
       "stores": "Perbandingan toko",
       "money": "Uang",
       "sales": "Penjualan",
@@ -1036,7 +1038,8 @@
       "stockLoss": "Nilai selisih",
       "lastMoved": "Tidak keluar",
       "record": "Catatan",
-      "when": "Waktu"
+      "when": "Waktu",
+      "line": "Pos"
     },
     "table": {
       "stores": "Per toko",
@@ -1051,10 +1054,25 @@
       "stockStores": "Stok per toko",
       "stockLosses": "Selisih stok",
       "slowItems": "Barang lama tidak keluar",
+      "profit": "Laba rugi",
+      "unpriced": "Belum ada harga beli",
       "records": "Catatan"
     },
     "row": {
       "total": "Total",
+      "netProfit": "Laba bersih",
+      "line": {
+        "revenue": "Pendapatan servis",
+        "sales": "Penjualan barang",
+        "otherIncome": "Pendapatan lain",
+        "shipped": "Selisih harga kirim",
+        "parts": "Modal sparepart",
+        "goods": "Modal barang terjual",
+        "costs": "Biaya toko",
+        "salaries": "Gaji dan komisi",
+        "stock": "Selisih stok",
+        "cash": "Selisih kas"
+      },
       "method": {
         "cash": "Tunai",
         "qris": "QRIS",

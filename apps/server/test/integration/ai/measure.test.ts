@@ -7,6 +7,7 @@ import {
   type ConversationRes,
   type MeasureRes,
   type OverviewRes,
+  type ReportRes,
   type SummaryRes,
 } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -2267,6 +2268,51 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     by: 'total',
   });
   expect(managerView.body).toMatchObject({ stores: [], total: 0 });
+
+  // Laba rugi: Sentani used the battery Sorong Kota sent it at 60.000. As one business it cost what
+  // Sorong Kota paid, and the 10.000 margin is no profit; Sentani alone counts the 60.000.
+  await move(storeB, battery, NOV30 - DAY + 2 * HOUR, 'taken', -1, {
+    kind: 'repair_ticket',
+    id: id(NOV30 + 2 * HOUR),
+  });
+  const report = async (body: Record<string, unknown>) => {
+    const reply = await h.app.request('http://srv.test/v1/ai/reports', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerDevice.token}`,
+        ...(await asPerson(h, ownerDevice.token, owner)),
+      },
+      body: JSON.stringify({ report: 'profit', from: '2026-11-01', to: '2026-11-30', ...body }),
+    });
+    expect(reply.status).toBe(200);
+    return ((await reply.json()) as ReportRes).tables;
+  };
+  const [business, waiting] = await report({});
+  expect(business!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([
+    ['revenue', 950_000],
+    ['sales', 70_000],
+    ['parts', -150_000],
+    ['goods', -40_000],
+    ['costs', -100_000],
+    ['salaries', -300_000],
+    ['stock', -160_000],
+    ['cash', -10_000],
+  ]);
+  expect(business!.total).toMatchObject({ term: 'netProfit', values: [260_000] });
+  expect(waiting!.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['Konektor cas Type-C', [1]],
+  ]);
+  const [sentani] = await report({ storeId: storeB });
+  expect(sentani!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([['parts', -60_000]]);
+  // A line opens what it counts: each part used, at the business's cost.
+  const [parts] = await report({ open: { table: 'profit', column: 'amount', row: 'parts' } });
+  expect(parts!.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['X-1', [NOV30, -100_000]],
+    ['X-1', [NOV30 - DAY + 2 * HOUR, -50_000]],
+  ]);
+  const [all] = await report({ open: { table: 'profit', column: 'amount', row: '' } });
+  expect(all!.total!.values).toStrictEqual([null, 260_000]);
 });
 
 test('the nightly look keeps findings that cite what was counted, shown only to who may read them', async () => {

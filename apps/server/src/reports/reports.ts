@@ -20,6 +20,7 @@ import { sql } from 'kysely';
 import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { profitReport } from './profit.js';
 import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
@@ -358,6 +359,7 @@ const REPORTS: Readonly<
   Record<ReportId, (db: TenantDb, scope: ReportScope) => Promise<ReportTable[]>>
 > = {
   stores: storesReport,
+  profit: profitReport,
   sales: salesReport,
   repairs: repairsReport,
   staff: staffReport,

@@ -1249,6 +1249,7 @@ const source = {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
         tab: {
+          profit: 'Laba rugi',
           stores: 'Toko',
           money: 'Uang',
           sales: 'Penjualan',
@@ -1258,6 +1259,7 @@ const source = {
         },
         summary: 'Ringkasan',
         report: {
+          profit: 'Laba rugi',
           stores: 'Perbandingan toko',
           money: 'Uang',
           sales: 'Penjualan',
@@ -1318,6 +1320,7 @@ const source = {
           lastMoved: 'Tidak keluar',
           record: 'Catatan',
           when: 'Waktu',
+          line: 'Pos',
         },
         table: {
           stores: 'Per toko',
@@ -1332,10 +1335,25 @@ const source = {
           stockStores: 'Stok per toko',
           stockLosses: 'Selisih stok',
           slowItems: 'Barang lama tidak keluar',
+          profit: 'Laba rugi',
+          unpriced: 'Belum ada harga beli',
           records: 'Catatan',
         },
         row: {
           total: 'Total',
+          netProfit: 'Laba bersih',
+          line: {
+            revenue: 'Pendapatan servis',
+            sales: 'Penjualan barang',
+            otherIncome: 'Pendapatan lain',
+            shipped: 'Selisih harga kirim',
+            parts: 'Modal sparepart',
+            goods: 'Modal barang terjual',
+            costs: 'Biaya toko',
+            salaries: 'Gaji dan komisi',
+            stock: 'Selisih stok',
+            cash: 'Selisih kas',
+          },
           method: { cash: 'Tunai', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
           age: {
             upTo30: '0⁠–⁠30 hari',
@@ -2843,6 +2861,7 @@ export const resources = {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
           tab: {
+            profit: 'Profit',
             stores: 'Stores',
             money: 'Money',
             sales: 'Sales',
@@ -2852,6 +2871,7 @@ export const resources = {
           },
           summary: 'Summary',
           report: {
+            profit: 'Profit and loss',
             stores: 'Store comparison',
             money: 'Money',
             sales: 'Sales',
@@ -2912,6 +2932,7 @@ export const resources = {
             lastMoved: 'Not out for',
             record: 'Record',
             when: 'Time',
+            line: 'Line',
           },
           table: {
             stores: 'By store',
@@ -2926,10 +2947,25 @@ export const resources = {
             stockStores: 'Stock per store',
             stockLosses: 'Stock differences',
             slowItems: 'Slow parts',
+            profit: 'Profit and loss',
+            unpriced: 'No buy price yet',
             records: 'Records',
           },
           row: {
             total: 'Total',
+            netProfit: 'Net profit',
+            line: {
+              revenue: 'Repair income',
+              sales: 'Goods sold',
+              otherIncome: 'Other income',
+              shipped: 'Shipping price margin',
+              parts: 'Parts cost',
+              goods: 'Cost of goods sold',
+              costs: 'Store costs',
+              salaries: 'Pay and commission',
+              stock: 'Stock differences',
+              cash: 'Cash differences',
+            },
             method: { cash: 'Cash', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
             age: {
               upTo30: '0–30 days',
