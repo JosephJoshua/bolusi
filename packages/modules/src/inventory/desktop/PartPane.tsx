@@ -2,7 +2,7 @@
 // phones and tags) and every movement here. Owners correct its stock, edit it or take it off the
 // list; the history stays either way. Live like the phone's: a sync redraws it.
 import { useDoneNote } from '../../screen-kit/index.js';
-import { opensRecord, type RecordOpener } from '../../screen-kit/record-opener.js';
+import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { formatDateTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
@@ -20,7 +20,7 @@ import { Archive, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import { INVENTORY_PERMISSION } from '../constants.js';
+import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
@@ -356,16 +356,7 @@ export function PartPane({
                   [formatDateTime(movement.at), movement.userName].filter((part) => part !== null),
                 ),
                 ...(movement.note === null ? {} : { detail: movement.note }),
-                ...(opensRecord(movement.useKind, movement.useId, openRecord)
-                  ? {
-                      onPress: () =>
-                        openRecord.open({
-                          kind: movement.useKind!,
-                          id: movement.useId!,
-                          at: movement.at,
-                        }),
-                    }
-                  : {}),
+                onPress: recordPress(movementRecord(movement), movement.at, openRecord),
               }))}
               testId="inventory.desk.part.timeline"
             />

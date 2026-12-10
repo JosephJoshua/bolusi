@@ -475,7 +475,46 @@ export function opensPriceCheck(
  * The records a stock movement can open from an item's history, by the movement's use kind: the
  * servisan a part went into and the sale it left with. Apps map each to their own page.
  */
-export const MOVEMENT_RECORD = { ticket: 'repair_ticket', sale: 'sale' } as const satisfies {
+export const MOVEMENT_RECORD = {
+  ticket: 'repair_ticket',
+  sale: 'sale',
+  transfer: 'transfer',
+  receipt: 'purchase_receipt',
+  supplierReturn: 'supplier_return',
+} as const satisfies {
   readonly ticket: PartUseKind;
   readonly sale: OutsideStockSinkKind;
+  readonly transfer: StockSinkKind;
+  readonly receipt: OutsideStockSourceKind;
+  readonly supplierReturn: OutsideStockSinkKind;
 };
+
+/**
+ * The record a movement opens: its servisan, sale, delivery, supplier return, or the Kiriman it
+ * was sent, cancelled, received or settled on. Null for a count, a correction or anything else.
+ */
+export function movementRecord(movement: {
+  readonly useKind: string | null;
+  readonly useId: string | null;
+  readonly transferId?: string | null | undefined;
+}): { readonly kind: string; readonly id: string } | null {
+  const { useKind, useId } = movement;
+  if (useKind === null || useId === null) return null;
+  switch (useKind) {
+    case MOVEMENT_RECORD.ticket:
+    case MOVEMENT_RECORD.sale:
+    case MOVEMENT_RECORD.receipt:
+    case MOVEMENT_RECORD.supplierReturn:
+      return { kind: useKind, id: useId };
+    case 'transfer':
+    case 'transfer_cancel':
+      return { kind: MOVEMENT_RECORD.transfer, id: useId };
+    case 'transfer_arrival':
+    case 'transfer_settlement':
+      return movement.transferId == null
+        ? null
+        : { kind: MOVEMENT_RECORD.transfer, id: movement.transferId };
+    default:
+      return null;
+  }
+}
