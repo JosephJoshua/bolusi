@@ -6,20 +6,31 @@ import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/as
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   REPORT_PERIODS,
+  openableFigures,
+  reportFigureTitle,
   reportMonths,
+  reportOpenOf,
   reportPeriodKey,
   reportPeriodLabel,
   reportPeriodOf,
+  type ReportFigure,
   type ReportModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
 import { formatTime, t } from '@bolusi/i18n';
-import { reportDownload, useListDownload, useReport } from '@bolusi/modules/screen-kit';
-import { REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import {
+  reportDownload,
+  useListDownload,
+  useReport,
+  useReportRecords,
+  type ReportRecords,
+} from '@bolusi/modules/screen-kit';
+import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
   Button,
+  Dialog,
   Menu,
   PageHeader,
   Section,
@@ -30,7 +41,7 @@ import {
 } from '@bolusi/ui-web';
 import { CalendarDays, ChartColumn, CircleAlert, FileDown, WifiOff } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 const TEST_ID = 'desktop.reports';
 
@@ -53,6 +64,12 @@ export function ReportsPage({
     report.state.kind === 'listed' || report.state.kind === 'loading' ? null : report.state.kind;
   const months = reportMonths(storeDayOf(Date.now()));
   const period = reportPeriodOf(report.period);
+  const loadRecords = useCallback(
+    (figure: ReportFigure) =>
+      load(report.report, report.period, report.storeId, reportOpenOf(figure)),
+    [load, report.report, report.period, report.storeId],
+  );
+  const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={t('auth.reports.title')} />
@@ -161,6 +178,7 @@ export function ReportsPage({
                 <ReportTable
                   key={`${shown.report}.${table.id}`}
                   table={table}
+                  onOpen={records.open}
                   fileTitle={`${t(`auth.reports.report.${shown.report}`)} ${table.title} ${shown.range}`}
                 />
               ))}
@@ -168,16 +186,185 @@ export function ReportsPage({
           )}
         </div>
       </div>
+      {records.figure === null || shown === null ? null : (
+        <RecordsDialog figure={records.figure} records={records} range={shown.range} />
+      )}
     </div>
+  );
+}
+
+/**
+ * The records behind one figure, newest first: each one's number or name, when, where and who, and
+ * its own figures. The row's other figures that open sit above to switch to.
+ */
+function RecordsDialog({
+  figure,
+  records,
+  range,
+}: {
+  readonly figure: ReportFigure;
+  readonly records: ReportRecords<ReportFigure, ReportModel, ChartsFailure>;
+  readonly range: string;
+}): React.JSX.Element {
+  const others = openableFigures(figure.table, figure.row);
+  const listed = records.state?.kind === 'listed' ? records.state.records : null;
+  const table = listed?.tables[0] ?? null;
+  const title = reportFigureTitle(figure);
+  const download = useListDownload(
+    table === null ? null : reportDownload(table, `${title} ${range}`),
+    false,
+  );
+  const testId = `${TEST_ID}.records`;
+  return (
+    <Dialog
+      open
+      onRequestClose={records.close}
+      title={title}
+      description={range}
+      closeLabel={t('core.action.close')}
+      size="lg"
+      testId={testId}
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {others.length > 1 ? (
+            <Segmented
+              options={others.map((column) => ({ value: column.id, label: column.header }))}
+              value={figure.column.id}
+              onChange={(id) => {
+                const column = others.find((one) => one.id === id);
+                if (column !== undefined) records.open({ ...figure, column });
+              }}
+              label={title}
+              testId={`${testId}.figures`}
+            />
+          ) : (
+            <span />
+          )}
+          {download === null || table === null || table.rows.length === 0 ? null : (
+            <Button
+              variant="text"
+              icon={FileDown}
+              label={download.label}
+              disabled={download.busy}
+              onClick={download.start}
+              data-testid={`${testId}.download`}
+            />
+          )}
+        </div>
+        {records.state === null || records.state.kind === 'loading' ? (
+          <Skeleton className="h-48" />
+        ) : records.state.kind !== 'listed' ? (
+          <Banner
+            tone={records.state.kind === 'offline' ? 'warning' : 'danger'}
+            icon={records.state.kind === 'offline' ? WifiOff : CircleAlert}
+            message={t(`auth.reports.failure.${records.state.kind}`)}
+            action={
+              <Button
+                variant="text"
+                label={t('auth.charts.retry')}
+                onClick={records.reload}
+                data-testid={`${testId}.retry`}
+              />
+            }
+          />
+        ) : table === null || table.rows.length === 0 ? (
+          <p className="text-body text-text-muted">{t('auth.reports.recordsEmpty')}</p>
+        ) : (
+          <div className="rounded-sm border border-border bg-surface">
+            <table className="w-full border-collapse text-body">
+              <thead className="sticky top-0">
+                <tr className="border-b border-border bg-surface-alt">
+                  {[table.label, table.columns[0]!].map((column) => (
+                    <th
+                      key={column.id}
+                      scope="col"
+                      className="px-3 py-2 text-left text-small font-semibold text-text-muted"
+                    >
+                      {column.header}
+                    </th>
+                  ))}
+                  <th
+                    scope="col"
+                    className="px-3 py-2 text-left text-small font-semibold text-text-muted"
+                  >
+                    {table.detailHeader}
+                  </th>
+                  {table.columns.slice(1).map((column) => (
+                    <th
+                      key={column.id}
+                      scope="col"
+                      className="px-3 py-2 text-right text-small font-semibold text-text-muted"
+                    >
+                      {column.header}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map((row, index) => (
+                  <tr
+                    key={row.key}
+                    className={clsx(index < table.rows.length - 1 && 'border-b border-border')}
+                    data-testid={`${testId}.${row.key}`}
+                  >
+                    <th scope="row" className="px-3 py-2 text-left align-top font-normal">
+                      {row.label}
+                    </th>
+                    <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums text-text-muted">
+                      {row.cells[0]?.text}
+                    </td>
+                    <td className="px-3 py-2 align-top text-text-muted">{row.detail}</td>
+                    {row.cells.slice(1).map((cell, cellIndex) => (
+                      <td
+                        key={cellIndex}
+                        className="px-3 py-2 text-right align-top whitespace-nowrap tabular-nums"
+                      >
+                        {cell.text}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+              {table.total === null ? null : (
+                <tfoot>
+                  <tr className="border-t-2 border-border bg-surface-alt">
+                    <th scope="row" colSpan={3} className="px-3 py-2 text-left font-semibold">
+                      {t('auth.reports.recordsCount', { count: table.rows.length })}
+                    </th>
+                    {table.total.cells.slice(1).map((cell, cellIndex) => (
+                      <td
+                        key={cellIndex}
+                        className="px-3 py-2 text-right align-top font-semibold whitespace-nowrap tabular-nums"
+                      >
+                        {cell.text}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        )}
+        {listed?.cut === true ? (
+          <p className="text-small text-text-muted">
+            {t('auth.reports.recordsCut', { count: REPORT_MAX_RECORDS })}
+          </p>
+        ) : null}
+      </div>
+    </Dialog>
   );
 }
 
 function ReportTable({
   table,
   fileTitle,
+  onOpen,
 }: {
   readonly table: ReportTableModel;
   readonly fileTitle: string;
+  /** Opens the records behind a figure. */
+  readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
   const download = useListDownload(reportDownload(table, fileTitle), false);
   const testId = `${TEST_ID}.table.${table.id}`;
@@ -232,12 +419,18 @@ function ReportTable({
               </thead>
               <tbody>
                 {table.rows.map((row, index) => (
-                  <Row key={row.key} row={row} last={index === table.rows.length - 1} />
+                  <Row
+                    key={row.key}
+                    table={table}
+                    row={row}
+                    onOpen={onOpen}
+                    last={index === table.rows.length - 1}
+                  />
                 ))}
               </tbody>
               {table.total === null ? null : (
                 <tfoot>
-                  <Row row={table.total} total last />
+                  <Row table={table} row={table.total} onOpen={onOpen} total last />
                 </tfoot>
               )}
             </table>
@@ -252,11 +445,15 @@ function ReportTable({
 }
 
 function Row({
+  table,
   row,
+  onOpen,
   total = false,
   last,
 }: {
+  readonly table: ReportTableModel;
   readonly row: ReportRowModel;
+  readonly onOpen: (figure: ReportFigure) => void;
   readonly total?: boolean;
   readonly last: boolean;
 }): React.JSX.Element {
@@ -277,15 +474,31 @@ function Row({
       </th>
       {row.cells.map((cell, index) => (
         <td key={index} className="px-3 py-2 text-right align-top whitespace-nowrap">
-          <span
-            className={clsx(
-              'block tabular-nums',
-              total ? 'font-semibold text-text' : 'text-text',
-              cell.value === null && 'text-text-muted',
-            )}
-          >
-            {cell.text}
-          </span>
+          {table.columns[index]!.opens && row.opens && cell.value !== null ? (
+            // A figure that opens its records reads as a link to them.
+            <button
+              type="button"
+              onClick={() => onOpen({ table, column: table.columns[index]!, row, total })}
+              title={t('auth.reports.openRecords')}
+              className={clsx(
+                '-my-0.5 block w-full py-0.5 text-right tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary',
+                total ? 'font-semibold text-text' : 'text-text',
+              )}
+              data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.${table.columns[index]!.id}`}
+            >
+              {cell.text}
+            </button>
+          ) : (
+            <span
+              className={clsx(
+                'block tabular-nums',
+                total ? 'font-semibold text-text' : 'text-text',
+                cell.value === null && 'text-text-muted',
+              )}
+            >
+              {cell.text}
+            </span>
+          )}
           {cell.change === null ? null : (
             <span className="block text-small text-text-muted tabular-nums">{cell.change}</span>
           )}
