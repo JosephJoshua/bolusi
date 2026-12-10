@@ -232,6 +232,9 @@ const OPENING_COST: Readonly<Record<string, number>> = {
 };
 
 /** A store's shelf: screens, batteries, small parts and goods, a couple below zero to sort out. */
+/** The part a demo servisan waits for: out of stock, on no order yet. */
+export const DEMO_WAITED_PART = 'item-demo-ic-power';
+
 const SEED: readonly Seed[] = [
   {
     category: 'cat-lcd',
@@ -341,7 +344,7 @@ const SEED: readonly Seed[] = [
   })),
   // A servisan waits for it (repair demo t-3), and none is on the shelf.
   {
-    id: 'item-demo-ic-power',
+    id: DEMO_WAITED_PART,
     category: null,
     name: 'IC power Redmi Note 12',
     phones: 'Xiaomi Redmi Note 12',

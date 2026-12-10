@@ -29,7 +29,7 @@ import { markFresh } from '@bolusi/ui/fresh';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
-import { demoInventoryRuntime } from '../inventory/demo.js';
+import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import {
   CASH_ACCOUNT,
@@ -614,7 +614,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             at: t.createdAt + 3 * HOUR,
             detail: {
               note: t.outcomeNote ?? '',
-              part: { itemId: 'item-demo-ic-power', name: 'IC power Redmi Note 12' },
+              part: { itemId: DEMO_WAITED_PART, name: 'IC power Redmi Note 12' },
             },
           },
         ],
