@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { zUuidV7 } from '@bolusi/schemas';
 
 import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
+import { cancelSaleHandler, cancelSaleInput } from './commands.js';
 import {
   MAX_SELL_PRICE,
   SALES_APPROVAL_KIND,
@@ -62,4 +64,33 @@ export const salesApprovalKinds: ApprovalKinds = {
     basis: async (db, scope, input) =>
       (await saleRecorded(db, scope, input.saleId)) ? null : `${input.saleId}|open`,
   }),
+  /**
+   * "Batalkan penjualan" asked by the counter: approving cancels the sale, as the approver, an owner
+   * or a Manajer within their refund limit. Worth the sale's total.
+   */
+  [SALES_APPROVAL_KIND.cancel]: approvalKind({
+    id: SALES_APPROVAL_KIND.cancel,
+    input: cancelSaleInput,
+    handler: cancelSaleHandler,
+    commandPermission: MONEY_PERMISSION.refund,
+    permission: MONEY_PERMISSION.refund,
+    askPermission: SALES_PERMISSION.sell,
+    fits: () => true,
+    target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
+    amount: async (db, scope, input) => (await standingSale(db, scope, input.saleId))?.total ?? null,
+    basis: async (db, scope, input) =>
+      (await standingSale(db, scope, input.saleId)) === null ? null : `${input.saleId}|standing`,
+  }),
 };
+
+/** A sale of this store not cancelled yet, with its total; null once cancelled or unknown. */
+async function standingSale(db: Kysely<never>, scope: ApprovalScope, saleId: string) {
+  const row = await (db as unknown as Kysely<SalesDatabase>)
+    .selectFrom('salesSales')
+    .select(['total', 'cancelledAt'])
+    .where('id', '=', saleId)
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .executeTakeFirst();
+  return row === undefined || row.cancelledAt !== null ? null : { total: Number(row.total) };
+}

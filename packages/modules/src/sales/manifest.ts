@@ -14,6 +14,7 @@ import {
   salesPricesTable,
   salesStorePricesTable,
 } from './applier.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { customerQuery, customerSalesQuery, customersQuery } from './customers.js';
 import {
@@ -23,6 +24,8 @@ import {
   openCheckoutInput,
   recordSaleHandler,
   recordSaleInput,
+  cancelSaleHandler,
+  cancelSaleInput,
   setCustomerBonLimitHandler,
   setCustomerBonLimitInput,
   setCustomerCategoryHandler,
@@ -171,6 +174,12 @@ export const salesModuleManifest = {
       permission: P.sell,
       input: recordSaleInput,
       handler: recordSaleHandler,
+    },
+    // "Batalkan penjualan": giving a sale's money back, as a refund is.
+    cancelSale: {
+      permission: MONEY_PERMISSION.refund,
+      input: cancelSaleInput,
+      handler: cancelSaleHandler,
     },
   },
 

@@ -9,10 +9,17 @@ import { SALES_APPROVAL_KIND } from './constants.js';
 import { tsales } from './i18n.js';
 
 export function isSalesApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
-  return row.kind === SALES_APPROVAL_KIND.discount;
+  return row.kind === SALES_APPROVAL_KIND.discount || row.kind === SALES_APPROVAL_KIND.cancel;
 }
 
 export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
+  if (row.kind === SALES_APPROVAL_KIND.cancel) {
+    return {
+      title: tsales('sales.discount.cancelTitle', { total: formatMoney(row.amount) }),
+      amount: formatMoney(row.amount),
+      notes: [],
+    };
+  }
   const total = Number(row.input['total'] ?? 0);
   return {
     title: tsales('sales.discount.approvalTitle', { total: formatMoney(total) }),

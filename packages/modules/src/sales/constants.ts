@@ -65,6 +65,11 @@ export const SALES_OP = {
   saleRecorded: 'sales.sale_recorded',
   /** The sale is paid in full: recorded after its charge and payments, which it checks. */
   saleSettled: 'sales.sale_settled',
+  /**
+   * "Batalkan penjualan": a sale taken back whole, before its drawer's Tutup kas. Its pieces return
+   * to stock and what was paid waits in Kas to be given back.
+   */
+  saleCancelled: 'sales.sale_cancelled',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -93,6 +98,8 @@ export const SALES_PERMISSION = {
 export const SALES_APPROVAL_KIND = {
   /** A discount on one cart, beyond the asker: a permit the sale uses when it is rung up. */
   discount: 'sales.discount',
+  /** "Batalkan penjualan" asked by the counter: the approver's decision cancels the sale. */
+  cancel: 'sales.cancel',
 } as const;
 
 /** Umum plus at most this many: "2 to 3 categories" with room for one more. */

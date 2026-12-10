@@ -26,7 +26,9 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
 
 import type { StockSourceTarget } from '../inventory/stock-source.js';
-import { documentBalance, documentTotal } from '../money/rules.js';
+import { MONEY_PERMISSION } from '../money/constants.js';
+import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
+import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
 import {
@@ -77,6 +79,11 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'discountOverLimit',
   'bonNeedsCustomer',
   'bonOverLimit',
+  'notSettled',
+  'alreadyCancelled',
+  'drawerClosed',
+  'cancelOverLimit',
+  'notCancelled',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -576,14 +583,16 @@ interface SaleRow {
   readonly saleNumber: string;
   readonly total: number;
   readonly soldBy: string;
+  readonly soldAt: number;
   readonly settledAt: number | null;
+  readonly cancelledAt: number | null;
   readonly bon: number;
 }
 
 async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise<SaleRow> {
   const sale = await db
     .selectFrom('salesSales')
-    .select(['saleNumber', 'total', 'soldBy', 'settledAt', 'bon'])
+    .select(['saleNumber', 'total', 'soldBy', 'soldAt', 'settledAt', 'cancelledAt', 'bon'])
     .where('id', '=', saleId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -593,7 +602,9 @@ async function requireSale(db: Db, op: SignedOperation, saleId: string): Promise
       saleNumber: sale.saleNumber,
       total: Number(sale.total),
       soldBy: sale.soldBy,
+      soldAt: Number(sale.soldAt),
       settledAt: sale.settledAt === null ? null : Number(sale.settledAt),
+      cancelledAt: sale.cancelledAt === null ? null : Number(sale.cancelledAt),
       bon: Number(sale.bon),
     };
   }
@@ -638,6 +649,67 @@ export const saleSettledRule: Rule = async (op, { db }) => {
 };
 
 /**
+ * "Batalkan penjualan": a settled sale, not cancelled yet, taken back before any drawer it was paid
+ * into is counted again (Tutup kas); a sale paid without cash waits on the store's next count.
+ * Giving its money back is a refund: an owner, or a Manajer within their refund limit.
+ */
+export const saleCancelledRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const sale = await requireSale(db, op, op.entityId);
+  if (sale.settledAt === null) {
+    throw refuse('notSettled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (sale.cancelledAt !== null) {
+    throw refuse('alreadyCancelled', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
+    });
+  }
+  const money = db as unknown as Kysely<MoneyDatabase>;
+  const store = op.storeId ?? '';
+  const accounts = await money
+    .selectFrom('moneyEntries')
+    .select('account')
+    .distinct()
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', store)
+    .where('kind', '=', 'payment_received')
+    .where('documentKind', '=', SALES_DOCUMENT_KIND)
+    .where('documentId', '=', op.entityId)
+    .where('voidedAt', 'is', null)
+    .execute();
+  const drawers: string[] = [];
+  for (const { account } of accounts) {
+    if (account !== null && (await isDrawerAccount(money as never, op, account))) {
+      drawers.push(account);
+    }
+  }
+  let counts = money
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', store)
+    .where('kind', '=', 'cash_counted')
+    .where('createdAt', '>', sale.soldAt);
+  if (drawers.length > 0) counts = counts.where('drawer', 'in', drawers);
+  if ((await counts.executeTakeFirst()) !== undefined) {
+    throw refuse('drawerClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, sale.total))) {
+    throw refuse('cancelOverLimit', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${sale.total}` },
+    });
+  }
+};
+
+/**
  * Stock leaves for a sale as the sale lists it: this item, in this quantity, sold by the same
  * person. Wired into inventory's outside sinks at the composition root.
  */
@@ -653,6 +725,31 @@ export const saleStockSink: StockSourceTarget = {
       .where('itemId', '=', input.itemId)
       .executeTakeFirst();
     if (line === undefined || Number(line.qty) !== input.qty || sale.soldBy !== input.op.userId) {
+      throw refuse('notOnSale', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'qty', entityId: input.itemId },
+      });
+    }
+    return { label: sale.saleNumber };
+  },
+  /** A cancelled sale's pieces come back: at most what its line sold; inventory counts the rest. */
+  async checkBack(input) {
+    const db = input.db as Kysely<SalesDatabase>;
+    const sale = await requireSale(db, input.op, input.sourceId);
+    if (sale.cancelledAt === null) {
+      throw refuse('notCancelled', {
+        code: 'VALIDATION_FAILED',
+        details: { entityType: SALES_SALE_ENTITY, entityId: input.sourceId },
+      });
+    }
+    const line = await db
+      .selectFrom('salesSaleLines')
+      .select('qty')
+      .where('saleId', '=', input.sourceId)
+      .where('tenantId', '=', input.op.tenantId)
+      .where('itemId', '=', input.itemId)
+      .executeTakeFirst();
+    if (line === undefined || input.qty > Number(line.qty)) {
       throw refuse('notOnSale', {
         code: 'VALIDATION_FAILED',
         details: { field: 'qty', entityId: input.itemId },

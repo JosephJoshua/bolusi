@@ -391,6 +391,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           sellerName: deps.sellerName?.() ?? null,
           soldAt: (deps.now ?? Date.now)(),
           settled: true,
+          cancelled: null,
           lines: lines.map((line) => ({
             itemId: line.itemId,
             name: deps.itemName?.(line.itemId) ?? line.itemId,

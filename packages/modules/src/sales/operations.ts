@@ -6,10 +6,13 @@ import { z } from 'zod';
 import type { OperationDeclaration } from '@bolusi/core';
 import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
+import { MONEY_PERMISSION } from '../money/constants.js';
+
 import {
   checkoutOpenedApplier,
   saleRecordedApplier,
   saleSettledApplier,
+  saleCancelledApplier,
   customerBonLimitSetApplier,
   customerCategorySetApplier,
   priceCategoriesSetApplier,
@@ -39,6 +42,7 @@ import {
   checkoutOpenedRule,
   saleRecordedRule,
   saleSettledRule,
+  saleCancelledRule,
   customerBonLimitSetRule,
   customerCategorySetRule,
   priceCategoriesSetRule,
@@ -165,6 +169,12 @@ export type SaleRecordedPayload = z.infer<typeof saleRecordedPayload>;
 
 export const saleSettledPayload = z.object({}).strict();
 
+/** "Batalkan penjualan": the whole sale taken back, with why. */
+export const saleCancelledPayload = z
+  .object({ reason: z.string().trim().min(1).max(MAX_DISCOUNT_REASON) })
+  .strict();
+export type SaleCancelledPayload = z.infer<typeof saleCancelledPayload>;
+
 /**
  * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
  * the QR may take for it. Opened again, with the same number, when the cart's total changes.
@@ -261,6 +271,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     apply: saleSettledApplier,
     rule: saleSettledRule,
     permission: P.sell,
+    read: P.read,
+    entityType: SALES_SALE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.saleCancelled]: {
+    schemaVersion: 1,
+    payload: saleCancelledPayload,
+    reversal: 'Not reversible: the sale was taken back. Selling it again is a new sale.',
+    apply: saleCancelledApplier,
+    rule: saleCancelledRule,
+    // Taking a sale back gives its money back: an owner, or a Manajer within their refund limit.
+    permission: MONEY_PERMISSION.refund,
     read: P.read,
     entityType: SALES_SALE_ENTITY,
     places: SALE_PLACES,

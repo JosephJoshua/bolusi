@@ -461,3 +461,14 @@ export const saleSettledApplier: Applier = async (db, op) => {
     .where('tenantId', '=', op.tenantId)
     .execute();
 };
+
+/** "Batalkan penjualan": who took the sale back, when and why. */
+export const saleCancelledApplier: Applier = async (db, op) => {
+  const { reason } = op.payload as { reason: string };
+  await db
+    .updateTable('salesSales')
+    .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+};

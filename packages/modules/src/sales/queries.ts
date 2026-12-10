@@ -416,6 +416,12 @@ export interface SaleRow {
   readonly sellerName: string | null;
   readonly soldAt: number;
   readonly settled: boolean;
+  /** "Batalkan penjualan": when, by whom (null when this device does not know them) and why. */
+  readonly cancelled: {
+    readonly at: number;
+    readonly byName: string | null;
+    readonly reason: string;
+  } | null;
   readonly lines: readonly SaleLineRow[];
 }
 
@@ -450,7 +456,10 @@ async function saleHandler(
           .where('id', '=', sale.customerId)
           .where('tenantId', '=', qctx.tenantId)
           .executeTakeFirst();
-  const names = await userNames(qctx.db, [sale.soldBy]);
+  const names = await userNames(qctx.db, [
+    sale.soldBy,
+    ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
+  ]);
   return {
     rows: [
       {
@@ -469,6 +478,14 @@ async function saleHandler(
         soldBy: sale.soldBy,
         soldAt: Number(sale.soldAt),
         settled: sale.settledAt !== null,
+        cancelled:
+          sale.cancelledAt === null
+            ? null
+            : {
+                at: Number(sale.cancelledAt),
+                byName: names.get(sale.cancelledBy ?? '') ?? null,
+                reason: sale.cancelReason ?? '',
+              },
         lines: lines.map((line) => ({
           itemId: line.itemId,
           name: line.name,

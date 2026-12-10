@@ -37,6 +37,7 @@
     "stockRequestDeclined": "Request declined",
     "stockRequestWithdrawn": "Request withdrawn",
     "itemSold": "Item sold",
+    "itemSaleReversed": "Sale cancelled, item back",
     "barcodeAssigned": "Shop barcode given"
   },
   "refusal": {
@@ -222,7 +223,8 @@
     "putBackRusak": "Put back damaged from {use}",
     "rusakChange": "{change} Rusak",
     "receiptVoided": "Receipt on {source} voided",
-    "sold": "Sold, {sale}"
+    "sold": "Sold, {sale}",
+    "unsold": "Sale {sale} cancelled"
   },
   "stepper": {
     "decrease": "Fewer",
