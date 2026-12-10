@@ -291,6 +291,21 @@ export interface InventoryMarkupsTable {
   updatedAt: number;
 }
 
+/**
+ * Every markup a Gudang set or took off a category, keyed by the op, with the time it took effect:
+ * a Kiriman is priced at the markup in force when it was sent (`markupsAt`).
+ */
+export interface InventoryMarkupHistoryTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  categoryId: string;
+  /** Null: the markup was taken off. */
+  percent: number | null;
+  setBy: string;
+  setAt: number;
+}
+
 /** An owner's harga kirim for one part on one Kiriman, kept at the sending Gudang (`storeId`). */
 export interface InventoryTransferPricesTable {
   transferId: string;
@@ -345,6 +360,7 @@ export interface InventoryDatabase {
   inventoryOpnameCounts: InventoryOpnameCountsTable;
   inventoryMinimums: InventoryMinimumsTable;
   inventoryMarkups: InventoryMarkupsTable;
+  inventoryMarkupHistory: InventoryMarkupHistoryTable;
   inventoryTransferPrices: InventoryTransferPricesTable;
   inventoryTransferTracking: InventoryTransferTrackingTable;
   inventoryStockRequests: InventoryStockRequestsTable;

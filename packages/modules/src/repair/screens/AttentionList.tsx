@@ -64,7 +64,7 @@ import {
   type FlaggedRow,
 } from '../attention.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
-import { heldChangeText, heldLine, useHeldWork, type HeldWorkPort } from '../held-work.js';
+import { heldLine, heldSections, useHeldWork, type HeldWorkPort } from '../held-work.js';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
@@ -199,35 +199,38 @@ export function AttentionList({
             })}
             closeLabel={t('core.action.close')}
             onClose={() => setHeldOpen(null)}
+            footer={
+              // One question, two equal answers, kept in view however long the list: turning down
+              // asks again, taking in does not.
+              <View style={styles.answers}>
+                <Text style={styles.question}>{tn('repair.attention.heldWork.ask')}</Text>
+                <ButtonRow>
+                  <Button
+                    label={tn('repair.attention.heldWork.decline')}
+                    variant="secondary"
+                    onPress={() => {
+                      setDeclining(heldOpen);
+                      setHeldOpen(null);
+                    }}
+                    disabled={held.busy}
+                    testID={`${testID}.heldWork.decline`}
+                  />
+                  <Button
+                    label={tn('repair.attention.heldWork.accept')}
+                    onPress={() => {
+                      const group = heldOpen;
+                      setHeldOpen(null);
+                      void held.decide(group, 'accept');
+                    }}
+                    disabled={held.busy}
+                    testID={`${testID}.heldWork.accept`}
+                  />
+                </ButtonRow>
+              </View>
+            }
             testID={`${testID}.heldWork.open`}
           >
             <HeldDetail group={heldOpen} readAt={readAt} testID={`${testID}.heldWork.open`} />
-            {/* One question, two equal answers: turning down asks again, taking in does not. */}
-            <View style={styles.answers}>
-              <Text style={styles.question}>{tn('repair.attention.heldWork.ask')}</Text>
-              <ButtonRow>
-                <Button
-                  label={tn('repair.attention.heldWork.decline')}
-                  variant="secondary"
-                  onPress={() => {
-                    setDeclining(heldOpen);
-                    setHeldOpen(null);
-                  }}
-                  disabled={held.busy}
-                  testID={`${testID}.heldWork.decline`}
-                />
-                <Button
-                  label={tn('repair.attention.heldWork.accept')}
-                  onPress={() => {
-                    const group = heldOpen;
-                    setHeldOpen(null);
-                    void held.decide(group, 'accept');
-                  }}
-                  disabled={held.busy}
-                  testID={`${testID}.heldWork.accept`}
-                />
-              </ButtonRow>
-            </View>
           </Sheet>
         ) : askingAll !== null ? (
           // Marking many at once cannot be taken back, so it asks; one at a time is a step of its own.
@@ -625,15 +628,24 @@ function HeldDetail({
 }): React.JSX.Element {
   return (
     <View style={styles.heldList} testID={`${testID}.changes`}>
-      {group.changes.map((change) => {
-        const text = heldChangeText(change, readAt);
-        return (
-          <View key={change.id} style={styles.heldChange}>
-            <Text style={styles.heldWhat}>{text.what}</Text>
-            <Text style={styles.heldWhen}>{text.when}</Text>
-          </View>
-        );
-      })}
+      {heldSections(group, readAt).map((section) => (
+        <View key={section.subject ?? ''} style={styles.heldSection}>
+          {section.heading === null ? null : (
+            <Text style={styles.heldSubject}>{section.heading}</Text>
+          )}
+          {section.rows.map((row) => (
+            <View key={row.id} style={styles.heldChange}>
+              <View style={styles.heldText}>
+                <Text style={styles.heldWhat}>{row.what}</Text>
+                <Text style={styles.heldWhen}>
+                  {[...(row.part === null ? [] : [row.part]), row.when].join(' · ')}
+                </Text>
+              </View>
+              {row.amount === null ? null : <Text style={styles.heldAmount}>{row.amount}</Text>}
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -841,11 +853,15 @@ const styles = StyleSheet.create({
   },
   end: { marginLeft: 'auto' },
   detail: { gap: space.lg, marginBottom: space.lg },
-  answers: { gap: space.sm, marginBottom: space.sm },
-  heldList: { gap: space.sm, marginBottom: space.lg },
+  answers: { gap: space.sm },
+  heldList: { gap: space.xl, paddingTop: space.sm },
+  heldSection: { gap: space.sm },
+  heldSubject: { ...type.bodySm, color: color.text, fontWeight: '600' },
   heldChange: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  heldWhat: { ...type.bodySm, color: color.text, flex: 1 },
-  heldWhen: { ...type.caption, color: color.textMuted, paddingTop: space.xs },
+  heldText: { flex: 1, gap: space.xs },
+  heldWhat: { ...type.bodySm, color: color.text },
+  heldWhen: { ...type.caption, color: color.textMuted },
+  heldAmount: { ...type.bodySm, color: color.text, fontWeight: '600', ...numeric },
   question: { ...type.bodySm, color: color.text },
   part: { ...type.bodyBold, color: color.text },
   detailLines: { gap: space.xs },

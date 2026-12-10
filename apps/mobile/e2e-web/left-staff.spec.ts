@@ -42,7 +42,7 @@ test('the owner reads a former cashier’s changes and takes them in', async ({ 
   await openHeld(page);
   const row = page.getByTestId('attention.heldWork.00000000-0000-4000-8000-0000000000a1');
   await expect(row).toContainText('Selfina Ayomi');
-  await expect(row).toContainText('4 catatan');
+  await expect(row).toContainText('5 catatan');
   await shoot(page, 'attention-held');
 
   await row.click();
@@ -50,6 +50,9 @@ test('the owner reads a former cashier’s changes and takes them in', async ({ 
   const changes = page.getByTestId('attention.heldWork.open.changes');
   await expect(changes).toContainText('Servisan diterima');
   await expect(changes).toContainText('Pembayaran');
+  await expect(changes).toContainText('K7Q-0031');
+  await expect(changes).toContainText('LCD Samsung A14\u00A0×\u00A01');
+  await expect(changes).toContainText('150.000');
   await shoot(page, 'attention-held-open');
 
   await page.getByTestId('attention.heldWork.accept').click();
