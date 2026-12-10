@@ -23,6 +23,7 @@ import {
   provisionLaneOwner,
   seedLaneCatalog,
   startHarnessServer,
+  systemSignerKeyStore,
 } from '../packages/harness/dist/index.js';
 
 registerTsLoader();
@@ -58,9 +59,19 @@ async function main() {
   // of rejecting`. Restore before trusting any of this.
   // Real time: the app stamps its changes with the phone's clock, and the server refuses a change
   // dated more than 10 minutes ahead of its own.
-  running = await startHarnessServer({ productionAuth: true, wallClock: true, port });
+  // With the tenant's system key, as production runs: the server writes its own records after a
+  // push (an arrival priced at harga kirim, a delivery at its bill's price, a closed charge).
+  const systemSecrets = new Map();
+  running = await startHarnessServer({
+    productionAuth: true,
+    wallClock: true,
+    port,
+    systemKeyStore: systemSignerKeyStore(systemSecrets),
+  });
 
-  const credentials = await provisionLaneOwner(running.server);
+  const credentials = await provisionLaneOwner(running.server, (tenantId, seed) =>
+    systemSecrets.set(tenantId, seed),
+  );
   // A few catalog phones, so model search, the brand fill and the photo preview have something to show.
   await seedLaneCatalog(running.server);
   console.log(
