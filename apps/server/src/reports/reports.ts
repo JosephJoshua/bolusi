@@ -40,8 +40,11 @@ import {
   type ReportScope,
 } from './tables.js';
 
-/** The parts of Laba rugi that are money coming in rather than costs. */
-const INCOME_LINES: readonly ProfitLine[] = ['revenue', 'sales', 'otherIncome', 'shipped'];
+/**
+ * The parts of Laba rugi that are money coming in rather than costs. The harga kirim margin is
+ * profit only: stock moved to another store of the business is not a sale.
+ */
+const INCOME_LINES: readonly ProfitLine[] = ['revenue', 'sales', 'otherIncome'];
 
 /** Cash short (negative) or over at the stores' counts, as the ledger booked it. */
 async function cashDifferences(
