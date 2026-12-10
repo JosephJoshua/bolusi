@@ -1206,6 +1206,12 @@ server from what the stores already record, never kept on a device.
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca
   saldo) with its Excel file; there are no free-form journal entries.
+  Built in the owners' book (store devices never hold it): equipment bought from a bank account,
+  the owner's own money or owned before Bolusi, worn down evenly over its months of use (an average
+  month, read on demand, never posted); a loan into a bank account or still owed from before
+  Bolusi, and payments split into what pays it down and interest; one starting balance per bank
+  account. Each is cancelled, not edited; a loan only once its payments are cancelled. Owner money
+  in and out already comes from Kas and the owner's own payments.
 - Tutup bulan: from the 5th of the next month the owner closes a month with the approval PIN and its
   figures stay fixed. A later record for a closed month lands in the next open month as "Koreksi
   bulan lalu". Reopening needs the PIN and is logged.

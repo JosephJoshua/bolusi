@@ -449,7 +449,11 @@ export interface MoneyOwnerEntries {
   createdAt: number;
   createdBy: string;
   id: string | null;
+  interest: number | null;
   kind: string;
+  lifeMonths: number | null;
+  loanId: string | null;
+  name: string | null;
   storeId: string;
   tenantId: string;
   voidedAt: number | null;

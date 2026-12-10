@@ -12,6 +12,7 @@ import {
 } from '@bolusi/core';
 import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
+import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
@@ -245,7 +246,8 @@ function entryRow(
     id: row['id'] as string,
     kind: row['kind'] as EntryKind,
     account: (row['account'] as string | null) ?? null,
-    amount: Number(row['amount']),
+    // A loan payment in the owners' book moved its interest too (books.ts).
+    amount: Number(row['amount']) + Number(row['interest'] ?? 0),
     amountHidden: false,
     subKind: (row['subKind'] as CashMoveKind | null) ?? null,
     reference: (row['reference'] as string | null) ?? null,
@@ -253,7 +255,8 @@ function entryRow(
     tendered: num(row['tendered']),
     documentKind: (row['documentKind'] as string | null) ?? null,
     documentId: (row['documentId'] as string | null) ?? null,
-    documentLabel: (row['documentLabel'] as string | null) ?? null,
+    // A guided entry's name (books.ts) reads as a document's would.
+    documentLabel: ((row['documentLabel'] ?? row['name']) as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
@@ -844,6 +847,10 @@ async function moneyEntriesHandler(
         .selectFrom('moneyOwnerEntries')
         .selectAll()
         .where('storeId', '=', storeOf(qctx))
+        // A guided entry moved store money only through a bank account (books.ts).
+        .where((eb) =>
+          eb.or([eb('kind', 'not in', [...BOOK_KINDS]), eb('account', 'like', 'account:%')]),
+        )
         .where('createdAt', '>=', input.from)
         .where('createdAt', '<', input.to)
         .orderBy('createdAt', 'desc')

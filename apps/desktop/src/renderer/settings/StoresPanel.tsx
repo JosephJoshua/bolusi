@@ -136,7 +136,7 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
                 {store.id === business.homeStoreId ? (
                   <Chip label={t('auth.stores.here')} icon={MapPin} />
                 ) : null}
-                <span className="w-28 shrink-0 text-small text-text-muted">
+                <span className="w-48 shrink-0 text-small text-text-muted">
                   {storeKindLabel(storeKindOf(store))}
                 </span>
               </button>
@@ -229,7 +229,7 @@ function StoreDialog({
       }
     >
       <form
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           save();
@@ -251,8 +251,11 @@ function StoreDialog({
         />
         {store === null ? (
           <div className="flex flex-col gap-2">
-            <span className="text-small font-semibold text-text">{t('auth.stores.kindTitle')}</span>
-            <span className="-mt-1 text-small text-text-muted">{t('auth.stores.kindFixed')}</span>
+            {/* Name and rule on one line, so the dialog fits a 520 px window with Nama in view. */}
+            <p className="flex flex-wrap items-baseline gap-x-2 text-small">
+              <span className="font-semibold text-text">{t('auth.stores.kindTitle')}</span>
+              <span className="text-text-muted">{t('auth.stores.kindFixed')}</span>
+            </p>
             <ChoiceList
               options={STORE_KINDS.map((option) => ({
                 value: option,
@@ -268,7 +271,10 @@ function StoreDialog({
             />
           </div>
         ) : (
-          <Fact label={t('auth.stores.kindTitle')} value={storeKindLabel(kind)} />
+          <div className="flex flex-col gap-1">
+            <Fact label={t('auth.stores.kindTitle')} value={storeKindLabel(kind)} />
+            <span className="text-small text-text-muted">{t('auth.stores.kindLocked')}</span>
+          </div>
         )}
       </form>
     </Dialog>

@@ -863,10 +863,25 @@ for (const [width, height] of [
     await check(`stores-${size}`);
     await page.getByTestId('desktop.settings.stores.add').click();
     await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
-    await page.getByText('Gudang saja', { exact: true }).click();
+    await page.getByText('Stok saja, tanpa penjualan dan kas.', { exact: true }).click();
     await check(`store-add-${size}`);
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
+
+    // Kategori harga: one row per category; a row opens its own edit, saved at once.
+    await page.getByRole('button', { name: 'Kategori harga', exact: true }).first().click();
+    await expect(page.getByTestId('sales.desk.categories.rows')).toContainText('Tidak boleh bon');
+    await check(`price-categories-${size}`);
+    await page
+      .getByTestId('sales.desk.categories.rows')
+      .getByText('Reseller', { exact: true })
+      .click();
+    await expect(page.getByTestId('sales.desk.categories.edit.remove')).toBeVisible();
+    await check(`price-category-edit-${size}`);
+    await page
+      .getByTestId('sales.desk.categories.edit')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page

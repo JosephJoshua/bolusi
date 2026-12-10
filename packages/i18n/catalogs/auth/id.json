@@ -503,10 +503,11 @@
     "name": "Nama",
     "kind": {
       "store": "Toko",
-      "warehouse": "Gudang",
-      "warehouseOnly": "Gudang saja"
+      "warehouse": "Gudang dengan penjualan",
+      "warehouseOnly": "Gudang"
     },
-    "kindFixed": "Jenis tidak dapat diubah setelah toko dibuat.",
+    "kindFixed": "Tidak dapat diubah setelah disimpan.",
+    "kindLocked": "Jenis tidak dapat diubah.",
     "create": "Tambah",
     "created": "{store} ditambahkan.",
     "renameTitle": "Ubah nama",
@@ -514,9 +515,9 @@
     "saved": "Nama toko diubah menjadi {store}.",
     "kindTitle": "Jenis",
     "kindHint": {
-      "store": "Servisan, penjualan, kas, dan stok barang.",
-      "warehouse": "Menyimpan dan mengirim barang ke toko. Dapat berjualan, tanpa servisan.",
-      "warehouseOnly": "Hanya menyimpan dan mengirim barang. Tanpa penjualan dan kas."
+      "store": "Servisan, penjualan, kas, dan stok.",
+      "warehouse": "Penjualan, kas, dan stok, tanpa servisan.",
+      "warehouseOnly": "Stok saja, tanpa penjualan dan kas."
     },
     "problem": {
       "missing": "Isi nama toko.",
@@ -1093,7 +1094,9 @@
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
         "deposits": "DP pelanggan",
-        "gudang": "Utang ke Gudang"
+        "gudang": "Utang ke Gudang",
+        "equipment": "Peralatan",
+        "loans": "Pinjaman"
       },
       "flow": {
         "opening": "Uang di awal",
@@ -1107,19 +1110,24 @@
         "gudang": "Ke Gudang",
         "cash": "Selisih kas",
         "other": "Lainnya",
-        "closing": "Uang di akhir"
+        "closing": "Uang di akhir",
+        "equipment": "Beli peralatan",
+        "loans": "Pinjaman dan bunga",
+        "started": "Saldo awal rekening dicatat"
       },
       "asset": {
         "money": "Uang di laci dan rekening",
         "receivable": "Bayar nanti belum lunas",
         "advances": "Kasbon karyawan",
         "stock": "Nilai stok",
-        "gudang": "Piutang dari toko"
+        "gudang": "Piutang dari toko",
+        "equipment": "Peralatan (setelah penyusutan)"
       },
       "debt": {
         "suppliers": "Utang ke supplier",
         "deposits": "DP pelanggan belum terpakai",
-        "gudang": "Utang ke Gudang"
+        "gudang": "Utang ke Gudang",
+        "loans": "Pinjaman"
       },
       "equity": {
         "owner": "Harta dikurangi utang"
@@ -1137,7 +1145,9 @@
         "costs": "Biaya toko",
         "salaries": "Gaji dan komisi",
         "stock": "Selisih stok",
-        "cash": "Selisih kas"
+        "cash": "Selisih kas",
+        "depreciation": "Penyusutan peralatan",
+        "interest": "Bunga pinjaman"
       },
       "method": {
         "cash": "Tunai",

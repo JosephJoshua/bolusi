@@ -1,16 +1,16 @@
 // Pembukuan › Neraca ("Harta, utang dan modal"): what the stores held and owed at the end of the
 // days, beside the end of the days before, read from what they already record. Harta: money in
-// the drawers and accounts, Bayar nanti still owed, kasbon still out, stock at its moving average.
-// Utang: supplier bills, DP paid ahead. What is left is the owner's. A store and its Gudang owe
+// the drawers and accounts, Bayar nanti still owed, kasbon still out, stock at its moving average,
+// equipment less what it has worn down. Utang: supplier bills, loans, DP paid ahead. What is left is the owner's. A store and its Gudang owe
 // each other harga kirim; several stores read together are one business, so that is left out.
 // Needs the buy prices (`inventory.read_cost`), as Laba rugi does.
 import type { ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
-import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
+import { CASH_ACCOUNT, SYSTEM_ACCOUNT, wornDown } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
 import { measureRows, paidAheadToGudangs, standingBills } from '../ai/catalog.js';
-import { heldParts } from '../ai/profit.js';
+import { equipmentOf, heldParts } from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -34,7 +34,11 @@ async function ledgerAt(db: TenantDb, ids: readonly string[], at: number) {
       eb.or([
         eb('account', '=', CASH_ACCOUNT),
         eb('account', 'like', 'account:%'),
-        eb('account', '=', SYSTEM_ACCOUNT.staffAdvances),
+        eb('account', 'in', [
+          SYSTEM_ACCOUNT.staffAdvances,
+          SYSTEM_ACCOUNT.equipment,
+          SYSTEM_ACCOUNT.loanPayable,
+        ]),
       ]),
     )
     .where('at', '<', String(at))
@@ -79,6 +83,10 @@ export async function standingAt(
     0,
   );
   const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
+  const worn = (await equipmentOf(db, ids, at)).reduce(
+    (sum, equipment) => sum + wornDown(equipment, at),
+    0,
+  );
   const internal = async (measure: 'purchasing.gudangOwed' | 'inventory.owedToGudang') =>
     combined
       ? 0
@@ -98,6 +106,8 @@ export async function standingAt(
       ['asset.receivable', customers.owed],
       ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
       ['asset.stock', stock],
+      // Equipment at what it cost, less what it has worn down so far.
+      ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
       // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
       [
         'asset.gudang',
@@ -107,6 +117,7 @@ export async function standingAt(
     ]),
     debts: new Map<ReportTerm, number>([
       ['debt.suppliers', bills],
+      ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
       ['debt.deposits', customers.ahead],
       ['debt.gudang', await internal('purchasing.gudangOwed')],
     ]),

@@ -93,10 +93,18 @@ export interface MoneyOwnerEntriesTable {
   id: string;
   tenantId: string;
   storeId: string;
-  /** The `PayoutKind`. */
+  /** The `PayoutKind`, or a guided entry's `BookKind` (books.ts). */
   kind: string;
   account: string;
   amount: number;
+  /** A guided entry's name: the equipment or the loan. */
+  name: string | null;
+  /** Equipment's months of use, over which it is written down. */
+  lifeMonths: number | null;
+  /** A loan payment's interest, beside `amount` which pays the loan down. */
+  interest: number | null;
+  /** The loan a payment pays. */
+  loanId: string | null;
   createdBy: string;
   createdAt: number;
   voidedBy: string | null;

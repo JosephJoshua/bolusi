@@ -18,6 +18,7 @@ import { defineRefusals, OWNER_POWER_PERMISSIONS, type OpRule } from '@bolusi/co
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
+import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
@@ -25,6 +26,7 @@ import {
   DRAWER_KIND,
   MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
+  MONEY_OWNER_ENTRY_ENTITY,
   MONEY_PERMISSION,
   SYSTEM_ACCOUNT,
   drawerAccountId,
@@ -104,6 +106,12 @@ export const MONEY_REFUSALS = defineRefusals(
     'depositMismatch',
     'depositOwnersOnly',
     'notDepositor',
+    // The owners' guided entries (books.ts).
+    'bookEntryNotFound',
+    'loanNotFound',
+    'aboveLoan',
+    'openingRecorded',
+    'loanHasPayments',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -2159,4 +2167,113 @@ export const accountSavedRule: Rule = async (op, { db }) => {
 
 export const centralAccountSavedRule: Rule = async (op, { db }) => {
   await requireSameAccount(db, op, payloadOf<{ kind: string }>(op).kind);
+};
+
+// ── the owners' guided entries (books.ts) ───────────────────────────────────────────────────────
+
+/** What is still owed on a loan of this store: its lines on the loan account. */
+export async function loanOwed(db: Db, storeId: string, loanId: string): Promise<number> {
+  const row = await db
+    .selectFrom('moneyOwnerLines')
+    .select(sql<string | number>`COALESCE(SUM(credit), 0) - COALESCE(SUM(debit), 0)`.as('owed'))
+    .where('storeId', '=', storeId)
+    .where('account', '=', SYSTEM_ACCOUNT.loanPayable)
+    .where('documentKind', '=', LOAN_DOCUMENT)
+    .where('documentId', '=', loanId)
+    .executeTakeFirst();
+  return Number(row?.owed ?? 0);
+}
+
+/**
+ * A guided entry, once: through a bank account this store uses, a payment on a live loan of this
+ * store for no more than is still owed on it, and one balance at the start per bank account.
+ */
+export const bookRecordedRule: Rule = async (op, { db }) => {
+  await requireFreshEntry(db, op);
+  const payload = payloadOf<BookRecorded>(op);
+  const account = bookAccountOf(payload.source);
+  if (
+    paymentAccountIdOf(account) !== null &&
+    (await requireAccount(db, op, account)) !== 'transfer'
+  ) {
+    throw refuse('accountNotUsable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'source', issue: 'a bank account', account },
+    });
+  }
+  if (payload.kind === 'loan_paid' && payload.loanId !== undefined) {
+    const loan = await db
+      .selectFrom('moneyOwnerEntries')
+      .select(['kind', 'voidedBy'])
+      .where('id', '=', payload.loanId)
+      .where('storeId', '=', storeOf(op))
+      .executeTakeFirst();
+    if (loan === undefined || loan.kind !== 'loan_received' || loan.voidedBy !== null) {
+      throw refuse('loanNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: payload.loanId },
+      });
+    }
+    if (payload.amount > (await loanOwed(db, storeOf(op), payload.loanId))) {
+      throw refuse('aboveLoan', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'amount', issue: 'more than is still owed on the loan' },
+      });
+    }
+  }
+  if (payload.kind === 'opening_balance') {
+    const recorded = await db
+      .selectFrom('moneyOwnerEntries')
+      .select('id')
+      .where('storeId', '=', storeOf(op))
+      .where('kind', '=', 'opening_balance')
+      .where('account', '=', account)
+      .where('voidedBy', 'is', null)
+      .executeTakeFirst();
+    if (recorded !== undefined) {
+      throw refuse('openingRecorded', {
+        code: 'INVALID_TRANSITION',
+        details: {
+          field: 'source',
+          issue: 'this account already has its starting balance',
+          account,
+        },
+      });
+    }
+  }
+};
+
+/** A guided entry cancelled as a mistake: once, and a loan only while nothing was paid on it. */
+export const bookVoidedRule: Rule = async (op, { db }) => {
+  const entry = await db
+    .selectFrom('moneyOwnerEntries')
+    .select(['kind', 'voidedBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (entry === undefined || !isBookKind(entry.kind)) {
+    throw refuse('bookEntryNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (entry.voidedBy !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  if (entry.kind === 'loan_received') {
+    const paid = await db
+      .selectFrom('moneyOwnerEntries')
+      .select('id')
+      .where('storeId', '=', storeOf(op))
+      .where('kind', '=', 'loan_paid')
+      .where('loanId', '=', op.entityId)
+      .where('voidedBy', 'is', null)
+      .executeTakeFirst();
+    if (paid !== undefined) {
+      throw refuse('loanHasPayments', {
+        code: 'INVALID_TRANSITION',
+        details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: op.entityId },
+      });
+    }
+  }
 };

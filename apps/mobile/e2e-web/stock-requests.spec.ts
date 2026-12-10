@@ -44,10 +44,15 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   await openRequests(page);
   await rowWith(page, 'Perlu dikirim').click();
   await expect(page.getByText(/kurang/).first()).toBeVisible();
+  await expect(page.getByTestId('inventory.request.summary')).toContainText('Dari Toko Manokwari');
   await shoot(page, 'phone-02-incoming');
   await tap(page, 'inventory.request.send');
   await expect(page.getByTestId('inventory.send.answers')).toContainText(
-    'Untuk permintaan Toko Manokwari',
+    'Permintaan Toko Manokwari, 20/07',
+  );
+  // Fewer than asked because this store has no more: the line says so.
+  await expect(page.getByTestId('inventory.send')).toContainText(
+    'Diminta 2 · Stok di sini hanya 1',
   );
   await expect(page.locator('[data-testid^="inventory.send.line."]').first()).toBeVisible();
   await shoot(page, 'phone-03-send');

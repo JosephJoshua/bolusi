@@ -43,6 +43,13 @@ import {
   voidCashMoveHandler,
   voidCashMoveInput,
 } from './commands.js';
+import {
+  bookEntriesQuery,
+  recordBookEntryHandler,
+  recordBookEntryInput,
+  voidBookEntryHandler,
+  voidBookEntryInput,
+} from './book-entries.js';
 import { MONEY_MODULE_ID, MONEY_PERMISSION, MONEY_TABLE } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { createMoneyOperations } from './operations.js';
@@ -247,6 +254,16 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         input: voidCashMoveInput,
         handler: voidCashMoveHandler,
       },
+      recordBookEntry: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: recordBookEntryInput,
+        handler: recordBookEntryHandler,
+      },
+      voidBookEntry: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: voidBookEntryInput,
+        handler: voidBookEntryHandler,
+      },
     },
 
     queries: {
@@ -261,6 +278,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       paymentChecks: paymentChecksQuery,
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
+      bookEntries: bookEntriesQuery,
     },
   } as const satisfies ModuleManifest<MoneyDatabase>;
 }

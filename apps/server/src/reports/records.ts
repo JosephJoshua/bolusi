@@ -17,6 +17,7 @@ import {
   MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
+  wornDown,
   type ProfitLine,
 } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
@@ -24,7 +25,7 @@ import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
 import { standingBills } from '../ai/catalog.js';
-import { storeProfits, type ProfitPart } from '../ai/profit.js';
+import { equipmentOf, storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { profitStores } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
@@ -449,6 +450,44 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
           .limit(LIMIT)
           .execute();
 
+  // The owners' book: interest paid on a loan, named by the loan (money books.ts).
+  const owners =
+    accounts.length === 0
+      ? []
+      : await inPeriod(
+          db
+            .selectFrom('moneyOwnerLines as l')
+            .innerJoin('moneyOwnerEntries as e', 'e.id', 'l.entryId')
+            .leftJoin('moneyOwnerEntries as loan', 'loan.id', 'e.loanId')
+            .leftJoin('users as u', 'u.id', 'e.createdBy')
+            .select([
+              'l.entryId',
+              'l.storeId',
+              sql<string | null>`COALESCE(loan.name, e.name)`.as('name'),
+              'u.name as person',
+              sql<string>`MAX(l.at)`.as('at'),
+              sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
+            ])
+            .where('l.storeId', 'in', ids)
+            .where('l.account', 'in', accounts),
+          'l.at',
+          scope.now,
+        )
+          .groupBy(['l.entryId', 'l.storeId', 'loan.name', 'e.name', 'u.name'])
+          .having(sql<boolean>`SUM(l.credit) - SUM(l.debit) <> 0`)
+          .orderBy(sql`MAX(l.at)`, 'desc')
+          .limit(LIMIT)
+          .execute();
+
+  // Equipment worn down over the days, each piece on its own.
+  const worn = asked('depreciation')
+    ? (await equipmentOf(db, ids, scope.now.beforeMs)).flatMap((equipment) => {
+        const amount =
+          wornDown(equipment, scope.now.fromMs) - wornDown(equipment, scope.now.beforeMs);
+        return amount === 0 ? [] : [{ equipment, amount }];
+      })
+    : [];
+
   // Stock's records at the moving average, as Laba rugi counts them.
   const parts: ProfitPart[] = [];
   if ([...STOCK_LINES].some(asked)) {
@@ -500,6 +539,26 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
       person: row.person,
       what: row.reason,
       values: [Number(row.amount)],
+    })),
+    ...owners.map((row) => ({
+      key: row.entryId,
+      at: Number(row.at),
+      label: row.name ?? '',
+      ...(row.name === null ? { term: 'line.interest' as const } : {}),
+      store: scope.stores.get(row.storeId) ?? '',
+      person: row.person,
+      what: null,
+      values: [Number(row.amount)],
+    })),
+    ...worn.map(({ equipment, amount }) => ({
+      key: equipment.id,
+      // Worn down through the days: dated at their end, or now while they run.
+      at: Math.min(scope.now.beforeMs, scope.nowMs),
+      label: equipment.name,
+      store: scope.stores.get(equipment.storeId) ?? '',
+      person: null,
+      what: null,
+      values: [amount],
     })),
     ...stock.map((part) => {
       const label = labels.get(part.id) ?? null;

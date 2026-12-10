@@ -503,10 +503,11 @@
     "name": "Name",
     "kind": {
       "store": "Store",
-      "warehouse": "Gudang",
-      "warehouseOnly": "Gudang only"
+      "warehouse": "Warehouse with sales",
+      "warehouseOnly": "Warehouse"
     },
-    "kindFixed": "The type cannot be changed once the store is made.",
+    "kindFixed": "Cannot be changed after saving.",
+    "kindLocked": "The kind cannot be changed.",
     "create": "Add",
     "created": "{store} created.",
     "renameTitle": "Rename",
@@ -515,8 +516,8 @@
     "kindTitle": "Type",
     "kindHint": {
       "store": "Repairs, sales, cash and stock.",
-      "warehouse": "Keeps and sends stock to stores. Can sell, no repairs.",
-      "warehouseOnly": "Only keeps and sends stock. No sales and no cash."
+      "warehouse": "Sales, cash and stock, no repairs.",
+      "warehouseOnly": "Stock only, no sales or cash."
     },
     "problem": {
       "missing": "Enter the store name.",
@@ -1093,7 +1094,9 @@
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
         "deposits": "Customer deposits",
-        "gudang": "Owed to the Gudang"
+        "gudang": "Owed to the Gudang",
+        "equipment": "Equipment",
+        "loans": "Loans"
       },
       "flow": {
         "opening": "Money at the start",
@@ -1107,19 +1110,24 @@
         "gudang": "To the Gudang",
         "cash": "Cash differences",
         "other": "Other",
-        "closing": "Money at the end"
+        "closing": "Money at the end",
+        "equipment": "Equipment bought",
+        "loans": "Loans and interest",
+        "started": "Starting bank balances entered"
       },
       "asset": {
         "money": "Money in drawers and accounts",
         "receivable": "Pay later still owed",
         "advances": "Staff advances",
         "stock": "Stock value",
-        "gudang": "Owed by stores"
+        "gudang": "Owed by stores",
+        "equipment": "Equipment (after depreciation)"
       },
       "debt": {
         "suppliers": "Owed to suppliers",
         "deposits": "Customer down payments not yet used",
-        "gudang": "Owed to the Gudang"
+        "gudang": "Owed to the Gudang",
+        "loans": "Loans"
       },
       "equity": {
         "owner": "Assets less liabilities"
@@ -1137,7 +1145,9 @@
         "costs": "Store costs",
         "salaries": "Pay and commission",
         "stock": "Stock differences",
-        "cash": "Cash differences"
+        "cash": "Cash differences",
+        "depreciation": "Equipment depreciation",
+        "interest": "Loan interest"
       },
       "method": {
         "cash": "Cash",

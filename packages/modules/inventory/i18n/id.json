@@ -1040,7 +1040,7 @@
   },
   "request": {
     "section": "Permintaan",
-    "new": "Minta barang",
+    "new": "Minta sparepart",
     "qty": "{count} pcs",
     "asked": "Diminta {date} oleh {name}",
     "closed": {
@@ -1055,11 +1055,11 @@
       "declined": "Ditolak",
       "withdrawn": "Dibatalkan"
     },
-    "emptyList": "Belum ada permintaan barang.",
+    "emptyList": "Belum ada permintaan sparepart.",
     "searchShort": "Cari permintaan",
     "pick": "Pilih permintaan untuk melihat detailnya.",
     "form": {
-      "title": "Minta barang",
+      "title": "Minta sparepart",
       "store": "Minta dari",
       "pickStore": "Pilih toko",
       "fillLow": "Isi dari Hampir habis",
@@ -1069,16 +1069,19 @@
       "send": "Kirim permintaan",
       "pickStoreFirst": "Pilih toko terlebih dahulu.",
       "addPartFirst": "Tambah sparepart terlebih dahulu.",
-      "nothingMoves": "Stok berpindah setelah {store} mengirimnya."
+      "nothingMoves": "Stok berpindah setelah {store} mengirimnya.",
+      "onlyHere": "Stok di sini hanya {count}"
     },
     "detail": {
       "lines": "Sparepart",
-      "line": "Diminta {qty} · stok di sini {onHand}",
+      "line": "Stok di sini {onHand}",
       "lineOut": "Diminta {qty}",
       "reason": "Alasan: {reason}",
       "transfer": "Lihat kiriman",
       "short": "kurang {count}",
-      "forRequest": "Untuk permintaan {store} · {date}"
+      "forRequest": "Permintaan {store}, {date}",
+      "title": "Permintaan stok",
+      "asked": "Diminta {qty}"
     },
     "action": {
       "send": "Kirim sparepart",
@@ -1087,7 +1090,7 @@
     },
     "withdraw": {
       "title": "Batalkan permintaan ini?",
-      "message": "{store} tidak lagi diminta mengirim barang ini."
+      "message": "{store} tidak lagi diminta mengirim sparepart ini."
     },
     "decline": {
       "title": "Tolak permintaan",

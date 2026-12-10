@@ -499,7 +499,6 @@ const styles = StyleSheet.create({
   lead: { ...type.heading, color: color.text },
   drawers: { marginBottom: space.md },
   links: { marginTop: space.md },
-  visitPositions: { marginTop: space.lg },
 });
 
 /** The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas. */
@@ -602,8 +601,8 @@ export interface KasVisitBoardProps {
 }
 
 /**
- * Kas of another store opened from this device (a store visit): the payments its owner still has
- * to find on the statement, then where its money sits, shown in place. No drawer: counting and
+ * Kas of another store opened from this device (a store visit): where its money sits, shown in
+ * place, then the payments its owner still has to find on the statement. No drawer: counting and
  * moving that store's cash is done on its own devices.
  */
 export function KasVisitBoard({
@@ -626,21 +625,20 @@ export function KasVisitBoard({
       banner={chrome.banner}
       testID={testID}
     >
+      {/* Where the money sits leads, as the drawer figure leads the home Kas; the payments still
+          to find on the statement follow. */}
+      {mayRead ? (
+        <KasPositionsBody now={now} onBack={() => undefined} testID={`${testID}.positions`} />
+      ) : null}
       <KasLinks
         onMove={undefined}
         onHistory={undefined}
         onPositions={undefined}
         checks={open}
         onChecks={onChecks}
-        leading
+        leading={!mayRead}
         testID={testID}
       />
-      {mayRead ? (
-        <View style={open === null ? undefined : styles.visitPositions}>
-          {/* Drawn only for readers of money, so its refused state (and its way back) never shows. */}
-          <KasPositionsBody now={now} onBack={() => undefined} testID={`${testID}.positions`} />
-        </View>
-      ) : null}
     </AppShell>
   );
 }
