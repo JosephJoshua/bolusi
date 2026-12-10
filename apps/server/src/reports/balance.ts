@@ -83,8 +83,9 @@ export async function standingAt(
     0,
   );
   const bills = (await standingBills(db, ids, at)).reduce((sum, bill) => sum + bill.owed, 0);
+  // Worn down to the end of the last day shown, as Laba rugi counts it, so the two agree all day.
   const worn = (await equipmentOf(db, ids, at)).reduce(
-    (sum, equipment) => sum + wornDown(equipment, at),
+    (sum, equipment) => sum + wornDown(equipment, period.beforeMs),
     0,
   );
   const internal = async (measure: 'purchasing.gudangOwed' | 'inventory.owedToGudang') =>

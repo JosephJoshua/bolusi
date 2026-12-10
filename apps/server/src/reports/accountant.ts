@@ -90,9 +90,10 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'draw', label: '', term: 'acct.draw', balance: owner(SYSTEM_ACCOUNT.ownerDraw) },
   );
   // Income is a credit, a cost a debit: a line's profit, the other way round.
+  // Keyed apart from the accounts: Selisih stok is not the stock held, Selisih kas not the drawer.
   for (const line of PROFIT_LINES) {
     lines.push({
-      key: line,
+      key: `line.${line}`,
       label: '',
       term: `line.${line}`,
       balance: -(profit.lines.get(line) ?? 0),
