@@ -20,6 +20,7 @@ import { sql } from 'kysely';
 import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { balanceReport } from './balance.js';
 import { profitReport } from './profit.js';
 import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
@@ -360,6 +361,7 @@ const REPORTS: Readonly<
 > = {
   stores: storesReport,
   profit: profitReport,
+  balance: balanceReport,
   sales: salesReport,
   repairs: repairsReport,
   staff: staffReport,

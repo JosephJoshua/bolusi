@@ -1186,6 +1186,8 @@ server from what the stores already record, never kept on a device.
   modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim
   margin: parts one store sent another count at the sender's average until used or sold. Laba rugi
   is a tab of Laporan for whoever reads buy prices; each line opens its records.
+  Neraca is the next tab: money in drawers and accounts, Bayar nanti owed, kasbon and stock value
+  against supplier bills and DP; until opening balances are entered, what is left is the owner's.
 - What the stores do not record is entered through guided forms, never debit or credit: opening
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca
