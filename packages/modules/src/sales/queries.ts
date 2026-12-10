@@ -26,6 +26,7 @@ import {
 } from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SalesDatabase } from './schema.js';
+import { NOW, warrantyDaysAt } from './warranty-days.js';
 
 type Qctx = QueryContext<SalesDatabase>;
 
@@ -516,25 +517,32 @@ async function saleHandler(
     .orderBy('claimedAt')
     .orderBy('id')
     .execute();
-  const warranties =
+  // Each line's warranty as it stood when it sold.
+  const itemCategories =
     lines.length === 0
       ? []
       : await qctx.db
           .selectFrom('inventoryItems')
-          .innerJoin('salesWarranties', (join) =>
-            join
-              .onRef('salesWarranties.categoryId', '=', 'inventoryItems.categoryId')
-              .onRef('salesWarranties.tenantId', '=', 'inventoryItems.tenantId'),
-          )
-          .select(['inventoryItems.id', 'salesWarranties.days'])
-          .where('inventoryItems.tenantId', '=', qctx.tenantId)
+          .select(['id', 'categoryId'])
+          .where('tenantId', '=', qctx.tenantId)
           .where(
-            'inventoryItems.id',
+            'id',
             'in',
             lines.map((line) => line.itemId),
           )
           .execute();
-  const daysOf = new Map(warranties.map((row) => [row.id, Number(row.days)]));
+  const categoryDays = await warrantyDaysAt(
+    qctx.db,
+    qctx.tenantId,
+    itemCategories.flatMap((row) => (row.categoryId === null ? [] : [row.categoryId])),
+    Number(sale.soldAt),
+  );
+  const daysOf = new Map(
+    itemCategories.map((row) => [
+      row.id,
+      row.categoryId === null ? 0 : (categoryDays.get(row.categoryId) ?? 0),
+    ]),
+  );
   const names = await userNames(qctx.db, [
     sale.soldBy,
     ...(sale.cancelledBy === null ? [] : [sale.cancelledBy]),
@@ -803,21 +811,22 @@ async function warrantiesHandler(
 ): Promise<QueryPage<WarrantyRow>> {
   const rows = await qctx.db
     .selectFrom('inventoryCategories')
-    .leftJoin('salesWarranties', (join) =>
-      join
-        .onRef('salesWarranties.categoryId', '=', 'inventoryCategories.id')
-        .onRef('salesWarranties.tenantId', '=', 'inventoryCategories.tenantId'),
-    )
-    .select(['inventoryCategories.id', 'inventoryCategories.name', 'salesWarranties.days'])
-    .where('inventoryCategories.tenantId', '=', qctx.tenantId)
-    .where('inventoryCategories.archived', '=', 0)
-    .orderBy('inventoryCategories.name')
+    .select(['id', 'name'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('archived', '=', 0)
+    .orderBy('name')
     .execute();
+  const days = await warrantyDaysAt(
+    qctx.db,
+    qctx.tenantId,
+    rows.map((row) => row.id),
+    NOW,
+  );
   return {
     rows: rows.map((row) => ({
       categoryId: row.id,
       name: row.name,
-      days: row.days === null ? 0 : Number(row.days),
+      days: days.get(row.id) ?? 0,
     })),
     nextCursor: null,
   };

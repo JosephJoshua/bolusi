@@ -1600,6 +1600,7 @@ export interface SalesStorePrices {
 export interface SalesWarranties {
   categoryId: string;
   days: number;
+  id: string;
   setAt: Int8;
   setBy: string;
   tenantId: string;

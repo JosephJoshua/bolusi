@@ -170,11 +170,16 @@ export interface SalesReturnLinesTable {
   damaged: number;
 }
 
-/** How long one item category's warranty lasts, business-wide ("Garansi"). No row: none. */
+/**
+ * How long one item category's warranty lasts, business-wide ("Garansi"): every setting, keyed by
+ * its op, so a sale reads the days in force when it was made. None yet: no warranty.
+ */
 export interface SalesWarrantiesTable {
+  id: string;
   tenantId: string;
   /** `inventory_categories.id`. */
   categoryId: string;
+  /** 0: none from then on. */
   days: number;
   setBy: string;
   setAt: number;

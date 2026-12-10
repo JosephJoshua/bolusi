@@ -214,6 +214,7 @@ const SPEC_INDEXES = [
   'idx_sales_sales_store',
   'idx_sales_store_price_history_item',
   'idx_sales_store_prices_store',
+  'idx_sales_warranties_category',
   'idx_sales_warranty_claims_sale',
 ];
 

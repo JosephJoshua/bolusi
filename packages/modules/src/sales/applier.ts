@@ -218,13 +218,14 @@ export const salesReturnLinesTable: ProjectionTableManifest = {
 
 export const salesWarrantiesTable: ProjectionTableManifest = {
   columns: {
+    id: 'text',
     tenant_id: 'text',
     category_id: 'text',
     days: 'integer',
     set_by: 'text',
     set_at: 'integer',
   },
-  primaryKey: ['tenant_id', 'category_id'],
+  primaryKey: ['id'],
   entityType: SALES_WARRANTY_ENTITY,
   entityIdColumn: 'category_id',
   projectionVersion: 1,
@@ -582,21 +583,10 @@ export const saleCancelledApplier: Applier = async (db, op) => {
  */
 export const warrantySetApplier: Applier = async (db, op) => {
   const { days } = payloadOf<WarrantySetPayload>(op);
-  const was = await db
-    .selectFrom('salesWarranties')
-    .select('setAt')
-    .where('tenantId', '=', op.tenantId)
-    .where('categoryId', '=', op.entityId)
-    .executeTakeFirst();
-  if (was !== undefined && Number(was.setAt) > op.timestamp) return;
-  await db
-    .deleteFrom('salesWarranties')
-    .where('tenantId', '=', op.tenantId)
-    .where('categoryId', '=', op.entityId)
-    .execute();
   await db
     .insertInto('salesWarranties')
     .values({
+      id: op.id,
       tenantId: op.tenantId,
       categoryId: op.entityId,
       days: days ?? 0,

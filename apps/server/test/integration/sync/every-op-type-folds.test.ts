@@ -1911,6 +1911,14 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(6),
       payload: { reason: 'manual_lock' },
     },
+    // A month of warranty on accessories, in force when the sale below is made.
+    {
+      type: 'sales.warranty_set',
+      entityType: 'sales_warranty',
+      entityId: goods,
+      storeId: null,
+      payload: { days: 30 },
+    },
     // sales: the Reseller customer buys two at the Reseller price, paid in cash after the drawer's
     // count, so the count's difference stays as counted. The cart was opened for a QR first, which
     // the customer did not use.
@@ -1996,13 +2004,6 @@ function journey(world: ChainWorld): OpSpec[] {
     },
     // The other piece fails within its category's month of warranty (Klaim garansi): the same
     // part swapped, the faulty one into Rusak, no money.
-    {
-      type: 'sales.warranty_set',
-      entityType: 'sales_warranty',
-      entityId: goods,
-      storeId: null,
-      payload: { days: 30 },
-    },
     {
       type: 'sales.warranty_claimed',
       entityType: 'sales_warranty_claim',

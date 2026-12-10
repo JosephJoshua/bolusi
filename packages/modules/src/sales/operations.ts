@@ -52,6 +52,7 @@ import {
   saleCancelledRule,
   saleReturnedRule,
   warrantyClaimedRule,
+  warrantyClaimWhole,
   warrantySetRule,
   saleCancelWhole,
   saleReturnWhole,
@@ -380,6 +381,8 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
   },
   [SALES_OP.warrantyClaimed]: {
     schemaVersion: 1,
+    // Stands only with its pieces swapped into Rusak (core op-units.ts).
+    unit: { ...entityUnit('close'), whole: warrantyClaimWhole },
     payload: warrantyClaimedPayload,
     reversal:
       'Not reversible: the pieces were swapped. A wrong swap is set right with stock moves.',

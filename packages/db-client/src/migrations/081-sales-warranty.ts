@@ -7,13 +7,14 @@ export const salesWarrantyMigration: ClientMigration = {
   name: 'sales_warranty',
   statements: [
     `CREATE TABLE sales_warranties (
+  id          TEXT PRIMARY KEY,
   tenant_id   TEXT NOT NULL,
   category_id TEXT NOT NULL,
   days        INTEGER NOT NULL,
   set_by      TEXT NOT NULL,
-  set_at      INTEGER NOT NULL,
-  PRIMARY KEY (tenant_id, category_id)
+  set_at      INTEGER NOT NULL
 )`,
+    `CREATE INDEX idx_sales_warranties_category ON sales_warranties (tenant_id, category_id, set_at)`,
     `CREATE TABLE sales_warranty_claims (
   id         TEXT PRIMARY KEY,
   tenant_id  TEXT NOT NULL,

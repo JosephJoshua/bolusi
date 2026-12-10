@@ -99,6 +99,12 @@ const saleOfReversal: OperationUnit['key'] = (op) => {
   return typeof id === 'string' ? id : null;
 };
 
+/** The warranty claim a swap is made under: their unit closes with the claim. */
+const claimOfSwap: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly sink?: { readonly id?: unknown } }).sink?.id;
+  return typeof id === 'string' ? id : null;
+};
+
 /**
  * The record parts come into stock with, when it stands only with them (a delivery, an arrival, a
  * cancelled Kiriman): their unit closes with it. Parts from any other source stand on their own.
@@ -449,6 +455,8 @@ export function inventoryOperations(
     },
     [INVENTORY_OP.itemWarrantySwapped]: {
       schemaVersion: 1,
+      // Moves only beside the claim it names (core op-units.ts).
+      unit: { key: claimOfSwap, role: 'part' },
       payload: itemWarrantySwappedPayload,
       reversal: 'Not reversible: the customer has the new piece. An owner moves Rusak back.',
       apply: itemWarrantySwappedApplier,

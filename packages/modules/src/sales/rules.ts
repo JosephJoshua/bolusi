@@ -55,6 +55,7 @@ import type {
   WarrantyClaimedPayload,
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
+import { warrantyDaysAt } from './warranty-days.js';
 
 type Rule = OpRule<SalesDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -762,6 +763,35 @@ export function saleReturnWhole(
   return goodsBackWhole(op, db, (op.payload as { readonly saleId: string }).saleId);
 }
 
+/** A warranty claim's unit: the claimed pieces moved from stock into Rusak under it. */
+export async function warrantyClaimWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  const payload = op.payload as WarrantyClaimedPayload;
+  const moved = await (db as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select((eb) => eb.fn.sum<number | string>('qty').as('qty'))
+    .where('tenantId', '=', op.tenantId)
+    .where('useId', '=', op.entityId)
+    .where('itemId', '=', payload.itemId)
+    .where('kind', '=', 'sold')
+    .where('place', '=', 'rusak')
+    .executeTakeFirst();
+  const swapped = Number(moved?.qty ?? 0);
+  if (swapped !== payload.qty) {
+    throw refuse('notThisClaim', {
+      code: 'VALIDATION_FAILED',
+      details: {
+        entityType: SALES_WARRANTY_CLAIM_ENTITY,
+        entityId: op.entityId,
+        issue: `${String(swapped)} swapped of ${String(payload.qty)}`,
+      },
+    });
+  }
+}
+
 /**
  * "Batalkan penjualan": a settled sale, not cancelled yet, taken back before any drawer it was paid
  * into is counted again (Tutup kas); a sale paid without cash waits on the store's next count.
@@ -1037,22 +1067,23 @@ async function heldPieces(db: Db, op: SignedOperation, saleId: string, itemId: s
 }
 
 /**
- * The warranty days of the item's category, as they stand now: 0 when it has none (no category,
- * or none set).
+ * The warranty days of the item's category in force when it sold: 0 when it has none (no
+ * category, or none set then).
  */
-export async function warrantyDaysOf(db: Db, tenantId: string, itemId: string): Promise<number> {
-  const row = await db
+async function warrantyDaysOf(
+  db: Db,
+  tenantId: string,
+  itemId: string,
+  soldAt: number,
+): Promise<number> {
+  const item = await db
     .selectFrom('inventoryItems')
-    .innerJoin('salesWarranties', (join) =>
-      join
-        .onRef('salesWarranties.categoryId', '=', 'inventoryItems.categoryId')
-        .onRef('salesWarranties.tenantId', '=', 'inventoryItems.tenantId'),
-    )
-    .select('salesWarranties.days')
-    .where('inventoryItems.id', '=', itemId)
-    .where('inventoryItems.tenantId', '=', tenantId)
+    .select('categoryId')
+    .where('id', '=', itemId)
+    .where('tenantId', '=', tenantId)
     .executeTakeFirst();
-  return row === undefined ? 0 : Number(row.days);
+  if (item?.categoryId == null) return 0;
+  return (await warrantyDaysAt(db, tenantId, [item.categoryId], soldAt)).get(item.categoryId) ?? 0;
 }
 
 /**
@@ -1093,7 +1124,7 @@ export const warrantyClaimedRule: Rule = async (op, ctx) => {
       details: { field: 'qty', entityId: payload.itemId },
     });
   }
-  const days = await warrantyDaysOf(db, op.tenantId, payload.itemId);
+  const days = await warrantyDaysOf(db, op.tenantId, payload.itemId, Number(sale.soldAt));
   if (days === 0) {
     throw refuse('noWarranty', {
       code: 'VALIDATION_FAILED',
