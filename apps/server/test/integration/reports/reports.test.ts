@@ -912,6 +912,47 @@ test('a figure opens the records it counts, newest first, as the person may read
   ).toBe(403);
 });
 
+test('Neraca counts a store paying a Gudang ahead of its goods as Harta', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const gudang = uuidv7(OCT15 + 7);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: gudang,
+      tenantId: p.tenantId,
+      name: 'Gudang Jayapura',
+      kind: 'warehouse_only',
+      createdAt: String(OCT15),
+    })
+    .execute();
+  // Paid 70.000 before any Kiriman came: the Gudang owes the store goods, not the other way round.
+  await h.idb.db
+    .insertInto('purchasingGudangPayments')
+    .values({
+      id: uuidv7(NOV15 + 9),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      gudangId: gudang,
+      amount: '70000',
+      source: 'owner',
+      createdBy: p.ownerUserId,
+      createdAt: String(NOV15),
+      voidedAt: null,
+      voidedBy: null,
+    })
+    .execute();
+  const owner = await report(p.ownerUserId, {
+    report: 'balance',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [assets, debts] = owner.body.tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.gudang')?.values[0]).toBe(70_000);
+  expect(debts!.rows.find((row) => row.term === 'debt.gudang')?.values[0] ?? 0).toBe(0);
+});
+
 test('Neraca holds money, what customers owe, kasbon and stock against bills and DP', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, manager, line, report } = await setup();

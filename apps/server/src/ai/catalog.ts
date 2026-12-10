@@ -643,8 +643,9 @@ async function gudangIdsOf(db: TenantDb): Promise<readonly string[]> {
  * kirim it took them in at (never the Gudang's own cost), less what it paid them back (Bayar ke
  * Gudang). Voided arrivals and cancelled payments count nothing; a part that came in with no price
  * yet adds nothing until the server prices it. Each Gudang's account stands alone (as Bayar ke
- * Gudang shows it): with `owedOnly`, an account paid ahead counts nothing, since that Gudang owes the
- * store goods, not less debt to another; without it, a store that paid ahead reads below zero. Only
+ * Gudang shows it): `owed` counts only the accounts a store owes on, since a Gudang paid ahead owes
+ * the store goods, not less debt to another; `ahead` counts only what stores paid ahead, as a
+ * positive figure; `net` nets them, so a store that paid ahead reads below zero. Only
  * the stores in `debtors` when given, only what is owed to `gudangs`; a store that owes nothing is
  * left out.
  */
@@ -654,7 +655,7 @@ async function owedByStore(
     readonly debtors: readonly string[] | null;
     readonly gudangs: readonly string[];
     readonly beforeMs: number;
-    readonly owedOnly: boolean;
+    readonly side: 'owed' | 'ahead' | 'net';
   },
 ): Promise<ReadonlyMap<string, number>> {
   if (args.gudangs.length === 0 || args.debtors?.length === 0) return new Map();
@@ -700,10 +701,27 @@ async function owedByStore(
   for (const row of await paid.execute()) add(row.storeId, row.gudangId, -Number(row.amount));
   const owed = new Map<string, number>();
   for (const { storeId, owed: value } of accounts.values()) {
-    if (args.owedOnly && value <= 0) continue;
-    owed.set(storeId, (owed.get(storeId) ?? 0) + value);
+    if (args.side === 'owed' && value <= 0) continue;
+    if (args.side === 'ahead' && value >= 0) continue;
+    const counted = args.side === 'ahead' ? -value : value;
+    owed.set(storeId, (owed.get(storeId) ?? 0) + counted);
   }
   return new Map([...owed].filter(([, value]) => value !== 0));
+}
+
+/** What the stores in `storeIds` paid Gudangs ahead of the Kiriman they took: goods owed to them. */
+export async function paidAheadToGudangs(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<number> {
+  const ahead = await owedByStore(db, {
+    debtors: storeIds,
+    gudangs: await gudangIdsOf(db),
+    beforeMs,
+    side: 'ahead',
+  });
+  return [...ahead.values()].reduce((sum, value) => sum + value, 0);
 }
 
 /** What the stores the person reads owe the business's Gudangs, by store or in one figure. */
@@ -712,7 +730,7 @@ async function owedToGudangs(db: TenantDb, args: MeasureArgs): Promise<readonly 
     debtors: args.storeIds,
     gudangs: await gudangIdsOf(db),
     beforeMs: args.beforeMs,
-    owedOnly: true,
+    side: 'owed',
   });
   const sums = new Map<string, number>();
   for (const [storeId, value] of owed) {
@@ -734,7 +752,7 @@ async function owedToTheGudang(db: TenantDb, args: MeasureArgs): Promise<readonl
     debtors: null,
     gudangs,
     beforeMs: args.beforeMs,
-    owedOnly: false,
+    side: 'net',
   });
   if (args.by !== 'store') {
     const total = [...owed.values()].reduce((sum, value) => sum + value, 0);
