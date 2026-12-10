@@ -28,7 +28,7 @@ import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
-import { profitReport } from './profit.js';
+import { payInCosts, profitReport, seesPay } from './profit.js';
 import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
@@ -455,6 +455,12 @@ async function tablesOf(
     : withCorrection(db, report, tables, scope, key, closes);
 }
 
+/** A report's tables as the person reads them: pay counted in Biaya toko where they do not see it. */
+async function readTables(...args: Parameters<typeof tablesOf>): Promise<ReportTable[]> {
+  const tables = await tablesOf(...args);
+  return (await seesPay(args[2])) ? tables : payInCosts(tables);
+}
+
 /**
  * Closes a month for the whole business: every frozen report kept for each store and for all of
  * them, as they read now. The caller has checked the person and their approval PIN.
@@ -576,7 +582,7 @@ export async function runReport(
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
     today,
     ...(req.open === undefined
-      ? { tables: await tablesOf(db, req.report, scope, key, closes, firstOpen) }
+      ? { tables: await readTables(db, req.report, scope, key, closes, firstOpen) }
       : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
     ...(req.report === 'tax'
       ? {

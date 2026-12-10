@@ -82,6 +82,8 @@ const source = {
         ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.',
         CLOCK_AHEAD:
           'Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
+        CLOCK_BEHIND:
+          'Jam di perangkat ini tertinggal lebih dari sehari. Aktifkan tanggal & jam otomatis, lalu coba lagi.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
         PIN_REFUSED: 'PIN Anda tidak diterima server.',
         HOME_STORE_ONLY: 'Ini hanya dapat dilakukan di perangkat toko itu sendiri.',
@@ -1852,6 +1854,8 @@ export const resources = {
             'This role is still assigned to users, so it can’t be removed yet. Unassign it from everyone first.',
           CLOCK_AHEAD:
             'This device’s clock is ahead. Turn on automatic date and time in settings, then try again.',
+          CLOCK_BEHIND:
+            'This device’s clock is more than a day behind. Turn on automatic date and time in settings, then try again.',
           NOT_ON_DEVICE: 'Needs internet to open this.',
           PIN_REFUSED: 'The server did not accept your PIN.',
           HOME_STORE_ONLY: 'This can only be done on that store’s own devices.',

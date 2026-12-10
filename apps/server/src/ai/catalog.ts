@@ -31,6 +31,7 @@ import {
 } from '@bolusi/modules/money';
 // The business's language is Indonesian: a built-in category is named as Kas names it there.
 import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION, allocate, type BillToPay } from '@bolusi/modules/purchasing';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { ALL_MODULES } from '@bolusi/modules';
@@ -38,6 +39,7 @@ import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
 import { ApiError } from '../errors.js';
+import { linesWithPayInCosts } from '../reports/profit.js';
 import { storeProfits } from './profit.js';
 
 /** The kinds of store each module works in, for those that do not work in every kind. */
@@ -215,6 +217,9 @@ function ticketCount(
  * Money entries of one kind added up, voided ones left out; a `subKind` picks a store cost or
  * other income among cash moves.
  */
+/** The prefix of a configured account's ref in records (`paymentAccountRef`). */
+const PAYMENT_ACCOUNT_REF_PREFIX = paymentAccountRef('');
+
 function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKind?: CategoryKind) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
     const key = keyOf(args.by, {
@@ -231,6 +236,23 @@ function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKi
       .where('e.createdAt', '>=', String(args.fromMs))
       .where('e.createdAt', '<', String(args.beforeMs));
     if (subKind !== undefined) query = query.where('e.subKind', '=', subKind);
+    if (kind === 'cash_moved') {
+      // A cost or other income through a bank, QRIS or EDC account is the owners' own business, as
+      // Kas keeps it: where the person may not record one, only the drawers' moves count.
+      const owners = await args.readable(MONEY_PERMISSION.recordAccountMoney);
+      const drawers = db
+        .selectFrom('moneyAccounts')
+        .select(sql<string>`${PAYMENT_ACCOUNT_REF_PREFIX} || id`.as('ref'))
+        .where('kind', '=', DRAWER_KIND);
+      query = query.where((eb) =>
+        eb.or([
+          ...(owners.length > 0 ? [eb('e.storeId', 'in', [...owners])] : []),
+          eb('e.drawer', 'is', null),
+          eb('e.drawer', '=', CASH_ACCOUNT),
+          eb('e.drawer', 'in', drawers),
+        ]),
+      );
+    }
     const rows = await query.groupBy(sql`1`).execute();
     return rows.map((row) => ({ key: row.key, value: Number(row.value) }));
   };
@@ -778,11 +800,14 @@ const PROFIT_BREAKDOWNS = ['total', 'store', 'line'] as const;
 /** Each store's Laba rugi over the days (profit.ts), by store, by line, or in one figure. */
 async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
   const profits = await storeProfits(db, args.storeIds, args);
+  // Where the person does not see pay, it is counted in Biaya toko (reports/profit.ts).
+  const pay = new Set(await args.readable(PAY_PERMISSION.read));
   const sums = new Map<string, number>();
   for (const [storeId, one] of profits) {
+    const lines = pay.has(storeId) ? one.lines : linesWithPayInCosts(one.lines);
     for (const line of PROFIT_LINES) {
       const key = args.by === 'store' ? storeId : args.by === 'line' ? line : '';
-      sums.set(key, (sums.get(key) ?? 0) + one.lines[line]);
+      sums.set(key, (sums.get(key) ?? 0) + lines[line]);
     }
   }
   // A line nothing moved is left out; a store keeps its row, even at nothing.

@@ -101,7 +101,9 @@ behind adapters. Node tests do not establish native performance or correctness.
   `StockSourceTargets` for stock received from a purchase order.
 - A change stamped more than 10 minutes ahead of the server clock is refused, so
   a wrong clock cannot win last-writer-wins. A device whose last sync found its
-  clock that far ahead saves nothing until the clock is fixed.
+  clock that far ahead saves nothing until the clock is fixed. Nor does a device
+  whose clock reads more than a day before the server time it last saw, so work
+  cannot land silently on the wrong day.
 - Old and new app versions share one tenant. A pulled change this build cannot fold
   (an unknown type, or a newer `schemaVersion`) stops the pull before its batch with
   `APP_UPDATE_REQUIRED`; the device keeps working and pushing, sync status asks for an
