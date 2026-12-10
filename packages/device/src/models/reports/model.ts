@@ -1,8 +1,9 @@
 // Laporan (docs/product-scope.md, "Laporan and Pembukuan"): a fixed report as both apps draw it,
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
-import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatNumber, t } from '@bolusi/i18n';
 import { builtInLabel } from '@bolusi/modules/repair';
+import { drillable, drillList } from '@bolusi/schemas';
 import type {
   ReportColumn,
   ReportColumnId,
@@ -106,6 +107,10 @@ export interface ReportCell {
 export interface ReportRowModel {
   readonly key: string;
   readonly label: string;
+  /** A record's where and who ("Toko Abepura · Maria"); null on a report's rows. */
+  readonly detail: string | null;
+  /** Whether its figures open their records: not a row grouping others ("Barang lainnya"). */
+  readonly opens: boolean;
   /** One per figure column. */
   readonly cells: readonly ReportCell[];
 }
@@ -114,6 +119,8 @@ export interface ReportColumnModel {
   readonly id: ReportColumnId;
   readonly header: string;
   readonly unit: ReportUnit;
+  /** Whether its figures open the records they count (`REPORT_DRILLS`). */
+  readonly opens: boolean;
 }
 
 export interface ReportTableModel {
@@ -133,6 +140,8 @@ export interface ReportTableModel {
    * figure, each with its name, never as one amount with the rest under it.
    */
   readonly apart: boolean;
+  /** For records: the heading of each one's where and who; null for a report's tables. */
+  readonly detailHeader: string | null;
 }
 
 /** Tables whose figures stand apart: none of them is the row's amount. */
@@ -145,6 +154,8 @@ export interface ReportModel {
   readonly compared: string;
   readonly stores: readonly { readonly id: string; readonly name: string }[];
   readonly tables: readonly ReportTableModel[];
+  /** Records asked: more there than listed, the oldest left out. */
+  readonly cut: boolean;
 }
 
 /** A rupiah figure with the sign it carries: a Kas shortfall reads "−Rp 10.000". */
@@ -167,6 +178,8 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
       return percent(value);
     case 'days':
       return t('auth.reports.days', { count: value });
+    case 'time':
+      return formatDateTime(value);
     case 'count':
     case 'text':
       return formatNumber(value);
@@ -214,6 +227,8 @@ function rowModel(
   return {
     key: row.key,
     label: rowLabel(table, row),
+    detail: row.detail ?? null,
+    opens: row.term !== 'others',
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
       return {
@@ -255,6 +270,7 @@ export function reportModel(res: ReportRes): ReportModel {
         id: column.id,
         header: t(`auth.reports.column.${column.id}`),
         unit: column.unit,
+        opens: drillable(table.id, column.id),
       }));
       return {
         id: table.id,
@@ -266,7 +282,56 @@ export function reportModel(res: ReportRes): ReportModel {
         total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
         note: unpricedTotal(table) ? t('auth.reports.unpriced') : null,
         apart: APART_TABLES.has(table.id),
+        detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
       };
     }),
+    cut: res.cut === true,
   };
+}
+
+/** A figure whose records can be opened: its table, its column, and the row it is in. */
+export interface ReportFigure {
+  readonly table: ReportTableModel;
+  readonly column: ReportColumnModel;
+  readonly row: ReportRowModel;
+  /** Whether it is the total's: every row's records. */
+  readonly total: boolean;
+}
+
+/** The figures of a row that open their records, those with something to list first. */
+export function openableFigures(
+  table: ReportTableModel,
+  row: ReportRowModel,
+): readonly ReportColumnModel[] {
+  if (!row.opens) return [];
+  const opening = table.columns
+    .map((column, index) => ({ column, cell: row.cells[index]! }))
+    .filter(({ column }) => column.opens);
+  const ordered = [
+    ...opening.filter(({ cell }) => cell.value !== 0 && cell.value !== null),
+    ...opening.filter(({ cell }) => cell.value === 0),
+  ].map(({ column }) => column);
+  // Figures counted from the same records open one list, offered once.
+  return ordered.filter(
+    (column, index) =>
+      ordered.findIndex((other) => drillList(other.id) === drillList(column.id)) === index,
+  );
+}
+
+/** What the server is asked for a figure's records. */
+export function reportOpenOf(figure: ReportFigure): {
+  readonly table: ReportTableId;
+  readonly column: ReportColumnId;
+  readonly row: string;
+} {
+  return {
+    table: figure.table.id,
+    column: figure.column.id,
+    row: figure.total ? '' : figure.row.key,
+  };
+}
+
+/** "Uang masuk · Toko Abepura"; the total's is the figure's name alone. */
+export function reportFigureTitle(figure: ReportFigure): string {
+  return figure.total ? figure.column.header : `${figure.column.header} · ${figure.row.label}`;
 }

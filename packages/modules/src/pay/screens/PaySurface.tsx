@@ -251,6 +251,7 @@ export function PaySurface({
             terms={view.statement.terms}
             storePercent={view.statement.storePercent}
             bpjs={{ on: view.statement.bpjsOn, terms: view.statement.bpjsTerms }}
+            tax={{ on: view.statement.taxOn, ptkp: view.statement.ptkp }}
             onDone={() =>
               done(home(view.userId), tpay('pay.terms.done', { name: name(view.userId) }))
             }

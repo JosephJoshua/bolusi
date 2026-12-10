@@ -1034,7 +1034,9 @@
       "stockValue": "Nilai stok",
       "rusakPieces": "Stok rusak",
       "stockLoss": "Nilai selisih",
-      "lastMoved": "Tidak keluar"
+      "lastMoved": "Tidak keluar",
+      "record": "Catatan",
+      "when": "Waktu"
     },
     "table": {
       "stores": "Per toko",
@@ -1048,7 +1050,8 @@
       "staff": "Per karyawan",
       "stockStores": "Stok per toko",
       "stockLosses": "Selisih stok",
-      "slowItems": "Barang lama tidak keluar"
+      "slowItems": "Barang lama tidak keluar",
+      "records": "Catatan"
     },
     "row": {
       "total": "Total",
@@ -1066,7 +1069,12 @@
       },
       "others": "Barang lainnya",
       "noTechnician": "Belum ada teknisi",
-      "noCategory": "Tanpa kategori"
+      "noCategory": "Tanpa kategori",
+      "record": {
+        "payment": "Pembayaran",
+        "cashCount": "Hitung kas",
+        "kas": "Catatan Kas"
+      }
     },
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
@@ -1075,6 +1083,11 @@
       "denied": "Anda tidak dapat membuka Laporan.",
       "unavailable": "Laporan belum dapat dibuka. Coba lagi."
     },
-    "noFigure": "Tidak dapat Anda lihat"
+    "noFigure": "Tidak dapat Anda lihat",
+    "detail": "Keterangan",
+    "recordsCount": "{count} catatan",
+    "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
+    "recordsEmpty": "Tidak ada catatan.",
+    "openRecords": "Lihat catatan"
   }
 }

@@ -15,6 +15,16 @@ import {
   type BpjsTerms,
 } from './bpjs.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
+import {
+  DEFAULT_PTKP,
+  NO_TAX_CONTEXT,
+  NO_TAX_YEAR,
+  taxMethodOf,
+  taxYear,
+  type PtkpStatus,
+  type TaxContext,
+  type TaxYearSoFar,
+} from './pph21.js';
 import { commissionOn, type EarnedSale, type EarnedServisan } from './commission.js';
 import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
 import type {
@@ -83,10 +93,41 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       bpjsTerms.get(id) ?? null,
       terms.get(id)?.salary ?? 0,
     );
+  /** PPh 21: off, as every business starts; Siti is married with one child. */
+  let taxOn = false;
+  const ptkps = new Map<string, PtkpStatus>([['u-siti', 'K/1']]);
+  const taxSoFar = (id: string, month: string, through: boolean): TaxYearSoFar =>
+    payouts
+      .filter(
+        (row) =>
+          row.userId === id &&
+          row.voidedAt === null &&
+          row.taxGross > 0 &&
+          row.month.slice(0, 4) === month.slice(0, 4) &&
+          (through ? row.month <= month : row.month < month),
+      )
+      .reduce<TaxYearSoFar>(
+        (sum, row) => ({
+          months: sum.months + 1,
+          gross: sum.gross + row.taxGross,
+          pension: sum.pension + row.taxPension,
+          withheld: sum.withheld + row.pph21,
+        }),
+        NO_TAX_YEAR,
+      );
+  const taxOf = (id: string, month: string): TaxContext =>
+    taxOn
+      ? {
+          on: true,
+          ptkp: ptkps.get(id) ?? null,
+          method: taxMethodOf(month, false),
+          sofar: taxSoFar(id, month, false),
+        }
+      : NO_TAX_CONTEXT;
   const terms = new Map<string, PayTerms>([
     ['u-siti', { salary: 2_500_000, commissionPercent: null }],
     ['u-budi', { salary: 2_000_000, commissionPercent: 15 }],
-    ['u-maria', { salary: 3_500_000, commissionPercent: null }],
+    ['u-maria', { salary: 6_500_000, commissionPercent: null }],
     ['u-yohan', { salary: 2_000_000, commissionPercent: null }],
   ]);
   const advances: Mutable<AdvanceRow & { userId: string }>[] = [
@@ -133,7 +174,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   // The calendar month before now's: 28 days back is still this month on its last days.
   const today = new Date(now);
   const lastMonth = monthOf(new Date(today.getFullYear(), today.getMonth(), 0).getTime());
-  const payouts: Mutable<PayoutRow & { userId: string }>[] = [
+  const payouts: Mutable<PayoutRow & { userId: string; taxGross: number; taxPension: number }>[] = [
     {
       id: 'po-1',
       userId: 'u-siti',
@@ -142,6 +183,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       commission: 0,
       bpjs: 0,
       bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
       deduction: 500_000,
       paid: 2_000_000,
       account: 'cash',
@@ -159,6 +203,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       commission: 180_000,
       bpjs: 0,
       bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
       deduction: 0,
       paid: 2_180_000,
       account: 'cash',
@@ -317,6 +364,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       bpjsOn: bpjs.on,
       bpjsTerms: bpjsTerms.get(id) ?? null,
       bpjs: paidBpjs(id, at) ?? bpjsOf(id),
+      taxOn,
+      ptkp: ptkps.get(id) ?? null,
+      tax: taxOf(id, month),
+      taxYear: (() => {
+        const sofar = taxSoFar(id, month, true);
+        return sofar.months === 0 ? null : taxYear(ptkps.get(id) ?? DEFAULT_PTKP, sofar);
+      })(),
       month,
       paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
     };
@@ -336,6 +390,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           commission: row.commission,
           bpjs: row.bpjs,
           bpjsStore: row.bpjsStore,
+          pph21: row.pph21,
+          taxGross: row.taxGross,
+          taxPension: row.taxPension,
+          taxMethod: taxMethodOf(row.month, false),
           deduction: row.deduction,
           paid: row.paid,
         };
@@ -380,6 +438,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           paidThisMonth: statement(id, at).paidThisMonth,
           paid: paidFigures(id, at),
           bpjs: paidBpjs(id, at) ?? bpjsOf(id),
+          tax: taxOf(id, monthOf(at)),
           lastPayRecord: lastRecord(id),
         };
       });
@@ -387,6 +446,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         storeCommission: storeRate,
         salesCommission: salesRate,
         bpjsOn: bpjs.on,
+        taxOn,
         month: monthOf(at),
         people,
       };
@@ -402,7 +462,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     bpjsSetting: () => {
       require(PAY_PERMISSION.read);
-      return [{ on: bpjs.on, rates: bpjs.rates }];
+      return [{ on: bpjs.on, rates: bpjs.rates, taxOn }];
     },
     kasbonBalances: (input) => {
       require(PAY_PERMISSION.advances);
@@ -440,6 +500,17 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     setBpjs: (input) => {
       require(PAY_PERMISSION.managePayroll);
       bpjs = { on: Boolean(input['on']), rates: input['rates'] as BpjsRates };
+      return done(null);
+    },
+    setTax: (input) => {
+      require(PAY_PERMISSION.managePayroll);
+      taxOn = Boolean(input['on']);
+      return done(null);
+    },
+    setTaxTerms: (input) => {
+      require(PAY_PERMISSION.manage);
+      requireStaff(userId(input));
+      ptkps.set(userId(input), input['ptkp'] as PtkpStatus);
       return done(null);
     },
     setBpjsTerms: (input) => {
@@ -566,6 +637,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         deduction: Number(input['deduction']),
         kasbon: kasbon(id).balance,
         bpjs: bpjsOf(id),
+        tax: {
+          ...taxOf(id, String(input['month'])),
+          method: taxMethodOf(String(input['month']), Boolean(input['leaving'])),
+        },
       });
       const payoutId = newId('po');
       const createdAt = clock();

@@ -20,6 +20,17 @@ export {
   type BpjsRates,
   type BpjsTerms,
 } from './bpjs.js';
+export {
+  NO_TAX_CONTEXT,
+  pasal17,
+  PTKP_STATUSES,
+  ptkpAmount,
+  taxYear,
+  terRate,
+  type PtkpStatus,
+  type TaxContext,
+  type TaxYear,
+} from './pph21.js';
 export type {
   AdjustCommissionInput,
   GiveAdvanceInput,
@@ -27,6 +38,8 @@ export type {
   RepayAdvanceInput,
   SetBpjsInput,
   SetBpjsTermsInput,
+  SetTaxInput,
+  SetTaxTermsInput,
   SetStoreCommissionInput,
   SetTermsInput,
   VoidInput,

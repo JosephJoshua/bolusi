@@ -1,6 +1,6 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
-import type { ReportRes } from '@bolusi/schemas';
+import { REPORT_DRILLS, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -729,4 +729,103 @@ test('Stok holds each store at its moving average, counts what went missing, and
     'pieces',
     'rusakPieces',
   ]);
+});
+
+test('a figure opens the records it counts, newest first, as the person may read them', async () => {
+  const { p, storeA, storeB, manager, payment, report } = await setup();
+  await payment(storeA, NOV15, 600_000);
+  await payment(storeA, NOV15 + HOUR, 400_000);
+  await payment(storeB, NOV15, 300_000);
+  await payment(storeA, OCT15, 100_000);
+  const nov = { report: 'stores', from: '2026-11-01', to: '2026-11-30' } as const;
+
+  // Sorong Kota's Uang masuk: its two payments in November, the latest first.
+  const one = await report(p.ownerUserId, {
+    ...nov,
+    open: { table: 'stores', column: 'payments', row: storeA },
+  });
+  expect(one.status).toBe(200);
+  const [records] = one.body.tables;
+  expect(records!.id).toBe('records');
+  expect(records!.columns.map((column) => column.id)).toStrictEqual(['record', 'when', 'payments']);
+  // Added up, they give back the figure.
+  expect(records!.total!.values).toStrictEqual([null, 1_000_000]);
+  expect(records!.rows.map((row) => [row.term, row.values, row.detail])).toStrictEqual([
+    ['record.payment', [NOV15 + HOUR, 400_000], 'O'],
+    ['record.payment', [NOV15, 600_000], 'O'],
+  ]);
+  expect(one.body.cut).toBe(false);
+  // The total's figure lists every store's.
+  const all = await report(p.ownerUserId, {
+    ...nov,
+    open: { table: 'stores', column: 'payments', row: '' },
+  });
+  expect(all.body.tables[0]!.rows).toHaveLength(3);
+
+  // Rusak by person, from Kontrol staf.
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + 7),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'moved',
+      qty: 2,
+      place: 'rusak',
+      fromPlace: 'stock',
+      at: String(NOV15),
+      userId: manager,
+    })
+    .execute();
+  const damaged = await report(p.ownerUserId, {
+    ...nov,
+    report: 'staff',
+    open: { table: 'staff', column: 'damaged', row: manager },
+  });
+  expect(damaged.body.tables[0]!.rows.map((row) => [row.label, row.values])).toStrictEqual([
+    ['LCD Oppo A3s', [NOV15, 2]],
+  ]);
+
+  // Every figure that opens reads, for the total and for a row.
+  for (const [table, columns] of Object.entries(REPORT_DRILLS)) {
+    for (const column of columns) {
+      const named = {
+        repairTypes: 'lcd',
+        methods: 'cash',
+        categories: 'none',
+        technicians: 'none',
+      };
+      for (const row of ['', named[table as keyof typeof named] ?? storeA]) {
+        const listed = await report(p.ownerUserId, { ...nov, open: { table, column, row } });
+        expect(listed.status, `${table}.${column} ${row}`).toBe(200);
+      }
+    }
+  }
+
+  // A row that is no record's id is refused, as is a figure with no records (a margin), and a
+  // store not the person's.
+  expect(
+    (await report(p.ownerUserId, { ...nov, open: { table: 'items', column: 'sold', row: 'x' } }))
+      .status,
+  ).toBe(422);
+  expect(
+    (await report(p.ownerUserId, { ...nov, open: { table: 'stores', column: 'margin', row: '' } }))
+      .status,
+  ).toBe(422);
+  const theirs = await report(manager, {
+    ...nov,
+    open: { table: 'stores', column: 'payments', row: '' },
+  });
+  expect(theirs.body.tables[0]!.rows.map((row) => row.values[1])).toStrictEqual([400_000, 600_000]);
+  expect(
+    (
+      await report(manager, {
+        ...nov,
+        storeId: storeB,
+        open: { table: 'stores', column: 'payments', row: storeB },
+      })
+    ).status,
+  ).toBe(403);
 });

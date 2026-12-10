@@ -527,9 +527,9 @@ function LiveCounter({
               client
                 .call<OverviewOutcome>('assistant.overview', userId, period, storeId)
                 .catch((): OverviewOutcome => ({ kind: 'unavailable' })),
-            report: (report, range, storeId) =>
+            report: (report, range, storeId, open) =>
               client
-                .call<ReportOutcome>('assistant.report', userId, report, range, storeId)
+                .call<ReportOutcome>('assistant.report', userId, report, range, storeId, open)
                 .catch((): ReportOutcome => ({ kind: 'unavailable' })),
           }
         : undefined,

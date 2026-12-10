@@ -563,9 +563,12 @@ export interface PayPayouts {
   month: string;
   note: string | null;
   paid: number;
+  pph21: Generated<number>;
   repaymentId: string | null;
   salary: number;
   storeId: string;
+  taxGross: Generated<number>;
+  taxPension: Generated<number>;
   tenantId: string;
   userId: string;
   voidedAt: number | null;
@@ -605,6 +608,24 @@ export interface PayStoreSalesRates {
   setBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface PayTaxSettings {
+  enabled: number;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface PayTaxTerms {
+  id: string | null;
+  ptkp: string;
+  setAt: number;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
 }
 
 export interface PayTerms {
@@ -1345,6 +1366,8 @@ export interface DB {
   payRepayments: PayRepayments;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;
+  payTaxSettings: PayTaxSettings;
+  payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;
   pendingPinVerifiers: PendingPinVerifiers;
   phoneModels: PhoneModels;

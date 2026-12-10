@@ -12,6 +12,8 @@ import {
   advanceSettledApplier,
   advanceVoidedApplier,
   bpjsSetApplier,
+  taxSetApplier,
+  taxTermsSetApplier,
   bpjsTermsSetApplier,
   commissionAdjustedApplier,
   paidApplier,
@@ -43,6 +45,8 @@ import {
   advanceSettledRule,
   advanceVoidedRule,
   bpjsSetRule,
+  taxSetRule,
+  taxTermsSetRule,
   bpjsTermsSetRule,
   commissionAdjustedRule,
   paidRule,
@@ -53,6 +57,7 @@ import {
 } from './rules.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
+import { zPtkpStatus } from './pph21.js';
 
 /** The drawer, or a store account. */
 export const zPayAccount = z.union([
@@ -81,6 +86,11 @@ export const bpjsSetPayload = z.object({ on: z.boolean(), rates: zBpjsRates }).s
 export const bpjsTermsSetPayload = z
   .object({ programmes: zBpjsProgrammes, wage: zBpjsWage })
   .strict();
+
+/** PPh 21 on for the business, or off. */
+export const taxSetPayload = z.object({ on: z.boolean() }).strict();
+
+export const taxTermsSetPayload = z.object({ ptkp: zPtkpStatus }).strict();
 
 export const advanceGrantedPayload = z
   .object({
@@ -118,10 +128,23 @@ export const paidPayloadV1 = z
   .strict();
 
 /** Version 2: the worker's BPJS share held back, and the store's share for the month. */
-export const paidPayload = paidPayloadV1
+export const paidPayloadV2 = paidPayloadV1
   .extend({
     bpjs: z.number().int().min(0).max(MAX_PAY_AMOUNT),
     bpjsStore: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+  })
+  .strict();
+
+/**
+ * Version 3: PPh 21 held back (negative: paid back), the gross and the worker's JHT and JP it was
+ * counted on, and how: the TER rate, or the year settled.
+ */
+export const paidPayload = paidPayloadV2
+  .extend({
+    pph21: z.number().int().min(-MAX_PAY_AMOUNT).max(MAX_PAY_AMOUNT),
+    taxGross: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    taxPension: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    taxMethod: z.enum(['ter', 'year']),
   })
   .strict();
 
@@ -247,12 +270,34 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     read: P.read,
     entityType: PAY_EMPLOYEE_ENTITY,
   },
+  [PAY_OP.taxSet]: {
+    schemaVersion: 1,
+    payload: taxSetPayload,
+    // The whole business has one setting; every store's devices read it to work out pay.
+    scope: 'tenant',
+    reversal: 'Superseded by the next pay.tax_set.',
+    apply: taxSetApplier,
+    rule: taxSetRule,
+    permission: P.managePayroll,
+    read: P.read,
+    entityType: PAY_BUSINESS_ENTITY,
+  },
+  [PAY_OP.taxTermsSet]: {
+    schemaVersion: 1,
+    payload: taxTermsSetPayload,
+    reversal: 'Superseded by the next pay.tax_terms_set for the same person.',
+    apply: taxTermsSetApplier,
+    rule: taxTermsSetRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_EMPLOYEE_ENTITY,
+  },
   [PAY_OP.salaryPaid]: {
-    schemaVersion: 2,
+    schemaVersion: 3,
     payload: paidPayload,
-    payloadByVersion: { 1: paidPayloadV1 },
-    // The rule holds the BPJS held back to the business's setting, which version 1 cannot carry.
-    minPushVersion: 2,
+    payloadByVersion: { 1: paidPayloadV1, 2: paidPayloadV2 },
+    // The rule holds BPJS and PPh 21 to the business's settings, which earlier versions cannot carry.
+    minPushVersion: 3,
     reversal: 'Cancelled by pay.payout_voided.',
     apply: paidApplier,
     rule: paidRule,

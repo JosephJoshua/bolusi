@@ -1495,6 +1495,19 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { programmes: ['jkk'], wage: null },
     },
     {
+      type: 'pay.tax_set',
+      entityType: 'pay_business',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: { on: true },
+    },
+    {
+      type: 'pay.tax_terms_set',
+      entityType: 'pay_employee',
+      entityId: ASKER,
+      payload: { ptkp: 'TK/0' },
+    },
+    {
       type: 'money.kasbon_granted',
       entityType: 'money_entry',
       schemaVersion: 2,
@@ -1580,7 +1593,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'pay.salary_paid',
       entityType: 'pay_payout',
       entityId: id(0x802),
-      schemaVersion: 2,
+      schemaVersion: 3,
       payload: {
         userId: ASKER,
         month: '2024-09',
@@ -1593,6 +1606,11 @@ function journey(world: ChainWorld): OpSpec[] {
         note: null,
         bpjs: 0,
         bpjsStore: 4_800,
+        // TER category A is 0% on Rp 2.004.800 (the salary and the store's JKK).
+        pph21: 0,
+        taxGross: 2_004_800,
+        taxPension: 0,
+        taxMethod: 'ter',
       },
     },
     {

@@ -18,6 +18,13 @@ import {
   type BpjsProgramme,
   type BpjsTerms,
 } from './bpjs.js';
+import {
+  DEFAULT_PTKP,
+  NO_TAX_CONTEXT,
+  taxMethodOf,
+  type PtkpStatus,
+  type TaxContext,
+} from './pph21.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import {
   MAX_COMMISSION_PERCENT,
@@ -161,6 +168,8 @@ export interface PayRow {
   readonly paid: PayoutFigures | null;
   /** The month's BPJS (nothing while it is off, or for a reader of kasbon only). */
   readonly bpjs: BpjsFigures;
+  /** The month's PPh 21 context (`NO_TAX_CONTEXT` while it is off, or for a reader of kasbon only). */
+  readonly tax: TaxContext;
   /** Kasbon asked of an owner for this person and still waiting, in total. */
   readonly asked: number;
   /** No longer active: listed only while something is owed or they left recently ("Tidak aktif"). */
@@ -173,6 +182,8 @@ export interface PayBoard {
   readonly salesCommission: number | null;
   /** The business's BPJS now (its rates for the main owner's form); null for kasbon readers. */
   readonly bpjs: BpjsSettingRow | null;
+  /** Whether the business holds PPh 21 back now. */
+  readonly taxOn: boolean;
   readonly rows: readonly PayRow[];
 }
 
@@ -246,6 +257,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       storeCommission: board.storeCommission,
       salesCommission: board.salesCommission,
       bpjs: (await rt.query('bpjsSetting', { at })).rows[0]!,
+      taxOn: board.taxOn,
       rows: [...people, ...listed].map((person) => {
         const row = byId.get(person.id);
         return {
@@ -258,6 +270,11 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
           paidThisMonth: row?.paidThisMonth ?? false,
           paid: row?.paid ?? null,
           bpjs: row?.bpjs ?? NO_BPJS,
+          // Someone who left is paid their last month: PPh 21 settles their year with it.
+          tax:
+            row === undefined
+              ? NO_TAX_CONTEXT
+              : { ...row.tax, method: taxMethodOf(board.month, leftIds.has(person.id)) },
           asked: askedFor(waiting, person.id),
           former: leftIds.has(person.id),
         };
@@ -273,6 +290,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
     storeCommission: null,
     salesCommission: null,
     bpjs: null,
+    taxOn: false,
     rows: [...people, ...listed].map((person) => ({
       person,
       terms: null,
@@ -283,6 +301,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       paidThisMonth: false,
       paid: null,
       bpjs: NO_BPJS,
+      tax: NO_TAX_CONTEXT,
       asked: askedFor(waiting, person.id),
       former: leftIds.has(person.id),
     })),
@@ -569,12 +588,20 @@ export function usePayMonthForm(
   const accounts = usePayAccounts('out');
   const salary = statement.terms?.salary ?? 0;
   const kasbon = statement.kasbon ?? { balance: 0, installment: 0 };
+  // Someone who left is paid their last month: PPh 21 settles their year with it.
+  const left = usePayQuery(
+    async (rt) => (await rt.formerStaff()).some((person) => person.id === statement.userId),
+    `payLeft:${statement.userId}`,
+  );
+  const leaving = left.status === 'ready' && left.data;
+  const tax = { ...statement.tax, method: taxMethodOf(statement.month, leaving) };
   const usual = payoutFigures({
     salary,
     owed: statement.commission.owed,
     deduction: kasbon.installment,
     kasbon: kasbon.balance,
     bpjs: statement.bpjs,
+    tax,
   });
   const [deductionDigits, setDeductionDigits] = useState<string | null>(null);
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
@@ -586,6 +613,7 @@ export function usePayMonthForm(
     deduction: typed,
     kasbon: kasbon.balance,
     bpjs: statement.bpjs,
+    tax,
   });
   const changed = figures.deduction !== usual.deduction;
   const missing: MissingKey | null =
@@ -599,7 +627,8 @@ export function usePayMonthForm(
             ? 'pay.payout.missingNote'
             : null;
   const submit = (): void => {
-    if (missing !== null) return;
+    // Whether they left decides how PPh 21 is counted, so nothing is paid before that is read.
+    if (missing !== null || left.status !== 'ready') return;
     void runner
       .run(() =>
         runtime.run('payMonth', {
@@ -610,6 +639,7 @@ export function usePayMonthForm(
           account,
           note: note.trim() === '' ? null : note.trim(),
           at,
+          leaving,
         }),
       )
       .then((result) => {
@@ -681,11 +711,15 @@ export function useTermsForm(
   userId: string,
   terms: PayTerms | null,
   bpjs: { readonly on: boolean; readonly terms: BpjsTerms | null },
+  tax: { readonly on: boolean; readonly ptkp: PtkpStatus | null },
   onDone: () => void,
 ) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const bpjsFields = useBpjsTermsFields(bpjs.terms);
+  // None set counts as TK/0, so that is what shows until an owner picks one.
+  const [ptkp, setPtkp] = useState<PtkpStatus>(tax.ptkp ?? DEFAULT_PTKP);
+  const ptkpChanged = tax.on && ptkp !== (tax.ptkp ?? DEFAULT_PTKP);
   const [salaryDigits, setSalaryDigits] = useState(terms === null ? '' : String(terms.salary));
   const [own, setOwn] = useState(terms?.commissionPercent !== null && terms !== null);
   const [percentDigits, setPercentDigits] = useState(
@@ -707,6 +741,7 @@ export function useTermsForm(
         if (bpjs.on && bpjsFields.changed) {
           await runtime.run('setBpjsTerms', { userId, ...bpjsFields.value });
         }
+        if (ptkpChanged) await runtime.run('setTaxTerms', { userId, ptkp });
         return true;
       })
       .then((result) => {
@@ -716,6 +751,8 @@ export function useTermsForm(
   return {
     runner,
     bpjs: bpjs.on ? bpjsFields : null,
+    /** The PTKP status, while PPh 21 is on. */
+    tax: tax.on ? { ptkp, setPtkp } : null,
     salaryDigits,
     setSalaryDigits,
     own,
@@ -726,7 +763,8 @@ export function useTermsForm(
     dirty:
       salaryDigits !== (terms === null ? '' : String(terms.salary)) ||
       own !== (terms?.commissionPercent !== null && terms !== null) ||
-      (bpjs.on && bpjsFields.changed),
+      (bpjs.on && bpjsFields.changed) ||
+      ptkpChanged,
     submit,
   };
 }

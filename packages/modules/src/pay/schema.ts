@@ -67,6 +67,28 @@ export interface PayBpjsTermsTable {
   setAt: number;
 }
 
+/** One change to the business's PPh 21 setting. Keyed by the op; the entity is the tenant. */
+export interface PayTaxSettingsTable {
+  id: string;
+  tenantId: string;
+  /** 1 on, 0 off. */
+  enabled: number;
+  setBy: string;
+  setAt: number;
+}
+
+/** One change to someone's PTKP status at a store. Keyed by the op; the entity is the employee. */
+export interface PayTaxTermsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `PtkpStatus` (pph21.ts), such as `K/1`. */
+  ptkp: string;
+  setBy: string;
+  setAt: number;
+}
+
 export interface PayAdvancesTable {
   id: string;
   tenantId: string;
@@ -129,6 +151,12 @@ export interface PayPayoutsTable {
   bpjs: number;
   /** The store's BPJS share for the month, owed with the worker's to BPJS. */
   bpjsStore: number;
+  /** PPh 21 held back (negative: paid back when the year was held back too much); 0 while off. */
+  pph21: number;
+  /** The gross PPh 21 was counted on: pay plus the store's Kesehatan, JKK and JKM; 0 while off. */
+  taxGross: number;
+  /** The worker's own JHT and JP held back, which the year's tax is counted after. */
+  taxPension: number;
 }
 
 export interface PayAdjustmentsTable {
@@ -149,6 +177,8 @@ export interface PayDatabase {
   payStoreSalesRates: PayStoreSalesRatesTable;
   payBpjsSettings: PayBpjsSettingsTable;
   payBpjsTerms: PayBpjsTermsTable;
+  payTaxSettings: PayTaxSettingsTable;
+  payTaxTerms: PayTaxTermsTable;
   payAdvances: PayAdvancesTable;
   payRepayments: PayRepaymentsTable;
   payPayouts: PayPayoutsTable;
