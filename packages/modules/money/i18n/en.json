@@ -246,7 +246,7 @@
   },
   "history": {
     "openHint": "Money records by day",
-    "open": "Open",
+    "open": "History",
     "title": "Cash history",
     "today": "Today",
     "previousDay": "Previous",
@@ -285,7 +285,8 @@
       "largest": "Largest amount"
     },
     "openDocument": "Open {label}",
-    "bill": "Bill"
+    "bill": "Bill",
+    "openBill": "Open"
   },
   "void": {
     "title": "Payment cancellation",

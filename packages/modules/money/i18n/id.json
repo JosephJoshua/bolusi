@@ -246,7 +246,7 @@
   },
   "history": {
     "openHint": "Catatan uang per hari",
-    "open": "Buka",
+    "open": "Riwayat",
     "title": "Riwayat kas",
     "today": "Hari ini",
     "previousDay": "Sebelumnya",
@@ -285,7 +285,8 @@
       "largest": "Jumlah terbesar"
     },
     "openDocument": "Buka {label}",
-    "bill": "Tagihan"
+    "bill": "Tagihan",
+    "openBill": "Buka"
   },
   "void": {
     "title": "Pembatalan pembayaran",

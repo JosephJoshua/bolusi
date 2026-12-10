@@ -488,7 +488,7 @@ export function VoidPaymentStep({
             value={entry.documentLabel ?? ''}
             action={
               <TextButton
-                label={tm('money.history.open')}
+                label={tm('money.history.openBill')}
                 accessibilityLabel={tm('money.history.openDocument', {
                   label: entry.documentLabel ?? '',
                 })}
