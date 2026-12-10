@@ -407,6 +407,27 @@ for (const [width, height] of [
     await check(`pelanggan-customer-${size}`);
     await customerPane.getByTestId('sales.desk.customers.pane.close').click();
 
+    // The glass's stock history names the sale it left with, and opens it in Riwayat penjualan.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Stok', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('inventory.desk.search').fill('tempered a14');
+    await page
+      .getByTestId('inventory.desk.parts')
+      .getByRole('row', { name: /Tempered glass/ })
+      .first()
+      .click();
+    const soldLine = page
+      .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
+      .filter({ hasText: 'Terjual' })
+      .first();
+    await soldLine.scrollIntoViewIfNeeded();
+    await check(`part-history-links-${size}`);
+    await soldLine.click();
+    await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
+
     // The counter counts a delivery in: no new order, no prices, no nota reading.
     await page
       .getByRole('navigation')
@@ -453,7 +474,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.bon')).toContainText('750.000');
     // What they still owe on bon sits under their limit.
-    await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText('Tidak ada');
+    await expect(page.getByTestId('sales.desk.customers.pane.owes')).toHaveCount(0);
     await check(`pelanggan-owner-${size}`);
     await page.getByTestId('sales.desk.customers.pane.edit').click();
     await page.getByTestId('sales.desk.customers.edit.name').fill('Yakobus Mandowen Rumbiak');
@@ -469,9 +490,25 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.bon.amount').fill('300000');
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText(
-      'Rp\u00a0350.000, melebihi batas',
+      'Melebihi batas bon Rp\u00a0300.000.',
     );
     await check(`pelanggan-over-${size}`);
+    // Everything they owe here, paid at once from their page.
+    await page.getByTestId('sales.desk.customers.pane.pay').click();
+    await expect(page.getByTestId('money.desk.receive.owed')).toContainText('350.000');
+    await page.getByRole('radio', { name: 'Tunai' }).first().click();
+    await check(`pelanggan-pay-${size}`);
+    await page.getByTestId('money.desk.receive.submit').click();
+    await expect(page.getByTestId('sales.desk.customers.pane.owed')).toHaveCount(0);
+    // A purchase opens its sale in Riwayat penjualan, and the sale opens its buyer again.
+    await page
+      .getByTestId(/^sales\.desk\.customers\.pane\.sales\.row\./)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.history.sale.facts')).toContainText('Pelanggan');
+    await check(`pelanggan-sale-${size}`);
+    await page.getByTestId('sales.desk.history.sale.customer').click();
+    await expect(page.getByTestId('sales.desk.customers.pane')).toBeVisible();
     // Laporan beside Beranda: each store beside the period before, then money by method and age.
     await page.getByTestId('nav.reports').click();
     await page.getByTestId('desktop.reports.table.stores').waitFor();

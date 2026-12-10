@@ -50,7 +50,7 @@ export function categoryLabel(
   return row === undefined || row.isUmum ? null : categoryName(row);
 }
 
-export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'bonOwed';
+export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'owed';
 
 /** Searched by name or number; a number matches by its digits too ("0812 3" finds 0812-3...). */
 export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>, CustomerColumn> {
@@ -70,51 +70,51 @@ export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>
           return row.purchases;
         case 'lastAt':
           return row.lastAt;
-        case 'bonOwed':
-          return row.bonOwed;
+        case 'owed':
+          return row.owed;
       }
     },
   };
 }
 
 /** "3 servisan · 2 pembelian"; nothing when they have neither yet. */
-export function customerVisits(row: Pick<CustomerListRow, 'repairs' | 'purchases'>): string {
-  return joinFactsWhole([
+function visitFacts(row: Pick<CustomerListRow, 'repairs' | 'purchases'>): string[] {
+  return [
     ...(row.repairs > 0 ? [tsales('sales.customerList.repairs', { count: row.repairs })] : []),
     ...(row.purchases > 0
       ? [tsales('sales.customerList.purchases', { count: row.purchases })]
       : []),
-  ]);
+  ];
 }
 
-/** The number, the category and any bon still owed, as a row shows them under the name. */
-export function customerDetails(
-  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'bonOwed'>,
+/** A list row's line under the name: each fact kept whole, the line wrapping between them. */
+export function customerRowDetails(
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'owed' | 'repairs' | 'purchases'>,
   categories: readonly PriceCategoryRow[],
 ): string {
-  const category = categoryLabel(categories, row.categoryId);
-  return joinFactsWhole([
-    ...(row.phone === null ? [] : [formatPhone(row.phone)]),
-    ...(category === null ? [] : [category]),
-    ...(row.bonOwed > 0
-      ? [tsales('sales.customerList.owesShort', { amount: formatMoney(row.bonOwed) })]
-      : []),
-  ]);
+  return joinFactsWhole([...detailFacts(row, categories), ...visitFacts(row)]);
 }
 
-/** What they still owe on bon here: "Rp 150.000", past their limit said so; "Tidak ada" at none. */
-export function bonOwedText(row: Pick<CustomerListRow, 'bonOwed' | 'bonLimit'>): {
-  readonly text: string;
-  readonly over: boolean;
-} {
-  if (row.bonOwed === 0) return { text: tsales('sales.customerList.owesNone'), over: false };
-  const over = row.bonOwed > row.bonLimit;
-  return {
-    text: over
-      ? tsales('sales.customerList.owesOver', { amount: formatMoney(row.bonOwed) })
-      : formatMoney(row.bonOwed),
-    over,
-  };
+/** The number, the category and anything still owed, as a row shows them under the name. */
+export function customerDetails(
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'owed'>,
+  categories: readonly PriceCategoryRow[],
+): string {
+  return joinFactsWhole(detailFacts(row, categories));
+}
+
+function detailFacts(
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'owed'>,
+  categories: readonly PriceCategoryRow[],
+): string[] {
+  const category = categoryLabel(categories, row.categoryId);
+  return [
+    ...(row.phone === null ? [] : [formatPhone(row.phone)]),
+    ...(category === null ? [] : [category]),
+    ...(row.owed > 0
+      ? [tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })]
+      : []),
+  ];
 }
 
 /** "Unduh Excel" of the list: what an owner keeps of their customers. */
@@ -146,7 +146,7 @@ export function customerSheet(
         value: (row) => row.purchases,
       },
       { kind: 'date', header: tsales('sales.customerList.col.lastAt'), value: (row) => row.lastAt },
-      { kind: 'rp', header: tsales('sales.customerList.col.bonOwed'), value: (row) => row.bonOwed },
+      { kind: 'rp', header: tsales('sales.customerList.col.owed'), value: (row) => row.owed },
     ],
   };
 }

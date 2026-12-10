@@ -42,7 +42,6 @@ import { categoryName, usePriceCategories } from '../category-settings.js';
 import { MAX_BON_LIMIT } from '../constants.js';
 import {
   bonLimitText,
-  bonOwedText,
   categoryBonOption,
   categoryBonText,
   customerSaleLine,
@@ -56,10 +55,27 @@ import {
   type CustomerColumn,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
+import {
+  bonOver,
+  owedLine,
+  owedTotal,
+  takesPayments,
+  useCustomerMoneyRuntime,
+  useCustomerOwed,
+} from '../customer-owed.js';
+import type { NamedBalance } from '../../money/kas.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
+import { useRepairRuntime } from '../../repair/runtime.js';
+
 import { tsales, type SalesKey } from '../i18n.js';
 import type { PriceCategoryRow } from '../queries.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
+/** A pane row that opens what it names: the whole line is the target. */
+const ROW_BUTTON =
+  '-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none';
+const NO_DEBTS: readonly NamedBalance[] = [];
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
 const testId = 'sales.desk.customers';
 
@@ -67,6 +83,10 @@ export interface CustomersPageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
   /** Opens one of the customer's servisan on the board. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  /** Opens one of their purchases in Riwayat penjualan, on its day. */
+  readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
+  /** The customer shown as the page opens (a sale's buyer). */
+  readonly openCustomerId?: string | undefined;
 }
 
 function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
@@ -74,7 +94,12 @@ function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): st
   return category === undefined ? tsales('sales.category.umum') : categoryName(category);
 }
 
-export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): React.JSX.Element {
+export function CustomersPage({
+  place,
+  onOpenTicket,
+  onOpenSale,
+  openCustomerId,
+}: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
   const query = useCustomers(retry);
@@ -83,7 +108,7 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
   const [view, setView] = useTableView('sales.customers', () =>
     tableView<Readonly<Record<string, never>>, CustomerColumn>(NO_FACETS),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
   const how = useMemo(() => customerSearch(), []);
   const all = query.status === 'ready' ? query.data : null;
   const shown = useMemo(
@@ -119,7 +144,7 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
         id: 'repairs',
         header: tsales('sales.customerList.col.repairs'),
         enableSorting: true,
-        meta: { track: '104px', align: 'end' },
+        meta: { track: '104px', align: 'end', fold: 3 },
         cell: ({ row }) => <span className="tabular">{row.original.repairs}</span>,
       },
       {
@@ -130,22 +155,22 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
         cell: ({ row }) => <span className="tabular">{row.original.purchases}</span>,
       },
       {
-        id: 'bonOwed',
-        header: tsales('sales.customerList.col.bonOwed'),
+        id: 'owed',
+        header: tsales('sales.customerList.col.owed'),
         enableSorting: true,
-        meta: { track: '136px', align: 'end', fold: 3 },
+        meta: { track: '136px', align: 'end' },
         cell: ({ row }) =>
-          row.original.bonOwed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
-            // Over the limit reads in the tooltip and to screen readers, not by colour alone.
+          row.original.owed === 0 ? null : row.original.bonOwed > row.original.bonLimit ? (
+            // Bon over the limit reads in the tooltip and to screen readers, not by colour alone.
             <span
               className="tabular font-semibold text-warning"
-              title={bonOwedText(row.original).text}
+              title={bonOver(row.original) ?? ''}
             >
-              <span aria-hidden>{formatMoney(row.original.bonOwed)}</span>
-              <span className="sr-only">{bonOwedText(row.original).text}</span>
+              <span aria-hidden>{formatMoney(row.original.owed)}</span>
+              <span className="sr-only">{bonOver(row.original)}</span>
             </span>
           ) : (
-            <span className="tabular">{formatMoney(row.original.bonOwed)}</span>
+            <span className="tabular">{formatMoney(row.original.owed)}</span>
           ),
       },
       {
@@ -232,6 +257,7 @@ export function CustomersPage({ place, onOpenTicket }: CustomersPageProps): Reac
                 categories={categories}
                 onClose={() => setSelectedId(null)}
                 onOpenTicket={onOpenTicket}
+                onOpenSale={onOpenSale}
               />
             </div>
           )}
@@ -246,17 +272,26 @@ function CustomerPane({
   categories,
   onClose,
   onOpenTicket,
+  onOpenSale,
 }: {
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
   readonly onClose: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
+  readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
   const form = useCustomerTermsForm(customerId);
   const edit = useCustomerEditForm();
   const sales = useCustomerSales(customerId);
+  const name = query.status === 'ready' && query.data !== null ? query.data.name : '';
+  const owed = useCustomerOwed(customerId, name);
+  const owedRows = owed.status === 'ready' ? owed.data : NO_DEBTS;
+  const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const money = useCustomerMoneyRuntime();
+  // The debts as the payment opened on them: a payment saved drops what it paid off the list.
+  const [paying, setPaying] = useState<readonly NamedBalance[] | null>(null);
   const [task, setTask] = useState<'none' | 'category' | 'bon' | 'edit'>('none');
   const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
   const pane = `${testId}.pane`;
@@ -364,21 +399,87 @@ function CustomerPane({
                       wide
                       testId={`${pane}.bon`}
                     />
-                    <Fact
-                      label={tsales('sales.customerList.owes')}
-                      value={
-                        <span
-                          className={
-                            bonOwedText(row).over ? 'tabular font-semibold text-warning' : 'tabular'
-                          }
-                        >
-                          {bonOwedText(row).text}
-                        </span>
-                      }
-                      wide
-                      testId={`${pane}.owes`}
-                    />
                   </FactGrid>
+                  {owedRows.length === 0 ? null : (
+                    <Section
+                      title={tsales('sales.customerList.owed')}
+                      action={
+                        canTake ? (
+                          <Button
+                            label={tsales('sales.customerList.pay')}
+                            onClick={() => {
+                              say(null);
+                              setPaying(owedRows);
+                            }}
+                            data-testid={`${pane}.pay`}
+                          />
+                        ) : undefined
+                      }
+                      testId={`${pane}.owed`}
+                    >
+                      <ul className="divide-y divide-border">
+                        {owedRows.length > 1 ? (
+                          <li className="flex items-start gap-4 py-2">
+                            <span className="flex-1 text-body font-semibold text-text">
+                              {tsales('sales.customerList.owedTotal')}
+                            </span>
+                            <span
+                              className="tabular whitespace-nowrap text-body font-semibold text-text"
+                              data-testid={`${pane}.owed.total`}
+                            >
+                              {formatMoney(owedTotal(owedRows))}
+                            </span>
+                          </li>
+                        ) : null}
+                        {owedRows.map((debt) => {
+                          const line = owedLine(debt);
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {line.label}
+                                </span>
+                                <span className="text-small text-text-muted">{line.detail}</span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body text-text">
+                                {formatMoney(debt.balance)}
+                              </span>
+                            </>
+                          );
+                          const ticketId = line.ticketId;
+                          const saleId = line.saleId;
+                          const opens =
+                            saleId !== null && onOpenSale !== undefined
+                              ? () => onOpenSale(saleId, debt.since)
+                              : ticketId !== null && onOpenTicket !== undefined
+                                ? () => onOpenTicket(ticketId)
+                                : null;
+                          return (
+                            <li
+                              key={debt.documentId}
+                              data-testid={`${pane}.owed.row.${debt.documentId}`}
+                            >
+                              {opens === null ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button type="button" onClick={opens} className={ROW_BUTTON}>
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {bonOver(row) === null ? null : (
+                        <p
+                          className="text-small font-semibold text-warning"
+                          data-testid={`${pane}.owes`}
+                        >
+                          {bonOver(row)}
+                        </p>
+                      )}
+                    </Section>
+                  )}
                   <PastRepairs
                     customerId={row.id}
                     ticketId=""
@@ -391,12 +492,8 @@ function CustomerPane({
                       <ul className="divide-y divide-border">
                         {sales.data.map((sale) => {
                           const line = customerSaleLine(sale);
-                          return (
-                            <li
-                              key={line.id}
-                              className="flex items-start gap-4 py-2"
-                              data-testid={`${pane}.sales.row.${line.id}`}
-                            >
+                          const body = (
+                            <>
                               <span className="flex min-w-0 flex-1 flex-col">
                                 <span className="break-words text-body text-text">
                                   {line.label}
@@ -406,6 +503,21 @@ function CustomerPane({
                               <span className="tabular whitespace-nowrap text-body font-semibold text-text">
                                 {formatMoney(line.amount)}
                               </span>
+                            </>
+                          );
+                          return (
+                            <li key={line.id} data-testid={`${pane}.sales.row.${line.id}`}>
+                              {onOpenSale === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenSale(sale.id, sale.soldAt)}
+                                  className={ROW_BUTTON}
+                                >
+                                  {body}
+                                </button>
+                              )}
                             </li>
                           );
                         })}
@@ -426,6 +538,18 @@ function CustomerPane({
                   }}
                 />
               ) : null}
+              {paying === null ? null : (
+                <MoneyRuntimeProvider runtime={money}>
+                  <ReceiveDebtDialog
+                    balances={paying}
+                    onDone={() => {
+                      setPaying(null);
+                      say('sales.customerList.paid');
+                    }}
+                    onClose={() => setPaying(null)}
+                  />
+                </MoneyRuntimeProvider>
+              )}
               {task === 'edit' ? (
                 <EditDialog
                   row={row}

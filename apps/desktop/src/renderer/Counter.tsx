@@ -12,6 +12,7 @@ import {
   NO_FILTER,
   PART_SORTABLE,
   PartsSection,
+  MOVEMENT_RECORD,
   PriceCheckPage,
   OpnamePage,
   partsView,
@@ -45,7 +46,13 @@ import {
   opensPay,
   tpay,
 } from '@bolusi/modules/pay/desktop';
-import { keptIntakeDraft, placesAt, startedByOther } from '@bolusi/modules/repair';
+import {
+  keptIntakeDraft,
+  placesAt,
+  REPAIR_DOCUMENT_KIND,
+  startedByOther,
+} from '@bolusi/modules/repair';
+import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import type { StoreKind } from '@bolusi/schemas';
 import {
   changeView,
@@ -146,8 +153,12 @@ type Page =
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
   | { readonly kind: 'sell' }
-  | { readonly kind: 'salesHistory' }
-  | { readonly kind: 'customers' }
+  | {
+      readonly kind: 'salesHistory';
+      /** A sale opened from a customer's page, shown on its day. */
+      readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
+    }
+  | { readonly kind: 'customers'; readonly customerId?: string | undefined }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -592,6 +603,12 @@ function CounterPages({
       onRegisterLeaveGuard={registerLeaveGuard}
     />
   );
+  const openTicket = (ticketId: string): void => {
+    setSelectedTicketId(ticketId);
+    go({ kind: 'board' });
+  };
+  const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
+    go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   const partsPage =
     showsParts && inventory !== undefined ? (
       <InventoryRuntimeProvider runtime={inventory}>
@@ -601,6 +618,16 @@ function CounterPages({
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
             openPart={openPart}
+            openRecord={{
+              kinds: [
+                ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
+                ...(showsSale ? [MOVEMENT_RECORD.sale] : []),
+              ],
+              open: (record) =>
+                record.kind === MOVEMENT_RECORD.sale
+                  ? openSaleRecord(record)
+                  : openTicket(record.id),
+            }}
             place={
               itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
             }
@@ -978,16 +1005,22 @@ function CounterPages({
       ) : page.kind === 'salesHistory' && showsSale && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage
+            key={page.open?.saleId ?? 'day'}
             place={{ title: tsales('sales.history.title'), trail: sellTrail }}
             now={Date.now}
             receiptPrinter={saleReceipts}
             onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            open={page.open}
+            onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
           />
         </SalesRuntimeProvider>
       ) : page.kind === 'customers' && showsSale && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <CustomersPage
+            key={page.customerId ?? 'list'}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
+            openCustomerId={page.customerId}
+            onOpenSale={(saleId, soldAt) => go({ kind: 'salesHistory', open: { saleId, soldAt } })}
             onOpenTicket={(ticketId) => {
               setSelectedTicketId(ticketId);
               go({ kind: 'board' });
@@ -1060,7 +1093,25 @@ function CounterPages({
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
-        <KasPage now={Date.now} open={page.open} visiting={visiting} onPositions={landsOnKas} />
+        <KasPage
+          now={Date.now}
+          open={page.open}
+          visiting={visiting}
+          onPositions={landsOnKas}
+          openDocument={
+            visiting
+              ? undefined
+              : {
+                  kinds: showsSale
+                    ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
+                    : [REPAIR_DOCUMENT_KIND],
+                  open: (document) =>
+                    document.kind === REPAIR_DOCUMENT_KIND
+                      ? openTicket(document.id)
+                      : openSaleRecord(document),
+                }
+          }
+        />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage

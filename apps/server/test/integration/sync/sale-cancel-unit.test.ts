@@ -379,7 +379,10 @@ test('a piece back with no return, or put in stock when the return says damaged,
 const CLAIM = id(0x50);
 
 /** One of the two fails under warranty, as the app sends it: the claim, then the piece swapped. */
-function claimedOne(world: ChainWorld, { swapped = 1 }: { swapped?: number | null } = {}): OpSpec[] {
+function claimedOne(
+  world: ChainWorld,
+  { swapped = 1 }: { swapped?: number | null } = {},
+): OpSpec[] {
   const label = `J-${formatTicketNumber(world.deviceId, 1)}`;
   const at = T0 + 30;
   return [

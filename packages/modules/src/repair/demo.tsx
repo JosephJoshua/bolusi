@@ -2893,6 +2893,18 @@ export function demoRepairRuntime(
             reason: 'Penjualan dibatalkan',
           });
         },
+        owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        repairOwed: (customerId) =>
+          tickets
+            .filter((t) => t.customerId === customerId)
+            .reduce((sum, t) => sum + Math.max(0, ledger.documentMoney(t.id)?.balance ?? 0), 0),
+        openBon: (bon) => {
+          ledger.recordCharge({
+            document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },
+            amount: bon.total,
+            at: bon.soldAt,
+          });
+        },
         sell: (sale) => {
           for (const line of sale.lines) {
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });

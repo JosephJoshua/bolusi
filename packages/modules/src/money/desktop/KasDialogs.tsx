@@ -35,7 +35,7 @@ import {
   useReduceCharge,
   useRefund,
 } from '../refund.js';
-import { targetOf, type MoneyTarget } from '../kas.js';
+import { debtsHeading, targetOf, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 
@@ -449,18 +449,21 @@ export function SettleCountDialog({
 
 /** The whole debt is filled in; the counter lowers it when the customer pays only part. */
 export function ReceiveDebtDialog({
-  balance,
+  balances,
   onDone,
   onAsked,
   onClose,
 }: TaskProps & {
-  readonly balance: NamedBalance;
+  /** One debt, or several of one customer paid together, oldest first. */
+  readonly balances: readonly NamedBalance[];
   /** Lowering the bill beyond a manager's limit asked an owner instead. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balance, onDone);
-  const { entry, input, qris } = receipt;
+  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { entry, inputs, qris } = receipt;
+  const balance = balances[0]!;
+  const heading = debtsHeading(balances);
   // An owner lowers the bill over this dialog, so what was typed here waits underneath.
   const [reducing, setReducing] = useState(false);
   const testId = 'money.desk.receive';
@@ -469,7 +472,7 @@ export function ReceiveDebtDialog({
     <>
       <MoneyDialog
         title={tm('money.receive.title')}
-        description={[balance.customer, balance.documentLabel].filter(Boolean).join(' · ')}
+        description={[heading.title, heading.detail].filter(Boolean).join(' · ')}
         runner={runner}
         dirty={receipt.dirty && !receipt.paidByQr}
         onClose={onClose}
@@ -481,7 +484,7 @@ export function ReceiveDebtDialog({
               : tm('money.receive.saveEmpty')
         }
         onSubmit={submit}
-        submitDisabled={!receipt.paidByQr && input === null}
+        submitDisabled={!receipt.paidByQr && inputs === null}
         hint={receipt.hint}
         size="md"
         testId={testId}
@@ -503,7 +506,7 @@ export function ReceiveDebtDialog({
           qris={qris}
           testId={`${testId}.pay`}
         />
-        {runtime.hasPermission(MONEY_PERMISSION.refund) ? (
+        {balances.length === 1 && runtime.hasPermission(MONEY_PERMISSION.refund) ? (
           <Button
             label={tm('money.reduce.action')}
             variant="text"

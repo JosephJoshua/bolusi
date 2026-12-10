@@ -17,6 +17,8 @@ import {
   recordsCosts,
   settleSum,
   WHOLE_FACT_MAX,
+  allocatePayments,
+  debtsHeading,
 } from '../src/money/kas.js';
 import { cashMoveHint, cashOutLine } from '../src/money/cash-out.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
@@ -1186,5 +1188,59 @@ describe('a cash-out request as a line', () => {
     expect(waiting.replace(/\u2060/g, '').replace(/\u00A0/g, ' ')).toContain(
       formatDateTime(request.requestedAt),
     );
+  });
+});
+
+describe('one payment for several bills', () => {
+  const doc = (id: string) => ({ kind: 'repair_ticket', id, label: id.toUpperCase() });
+  test('pays the oldest first and keeps the cash handed over only on an unsplit line', () => {
+    const split = allocatePayments(
+      [
+        { account: 'cash', amount: 150_000, tendered: 200_000 },
+        { account: 'qris-manual', amount: 100_000 },
+      ],
+      [
+        { document: doc('a'), owed: 100_000 },
+        { document: doc('b'), owed: 120_000 },
+        { document: doc('c'), owed: 30_000 },
+      ],
+    );
+    expect(split.map((one) => [one.document.id, one.payments])).toEqual([
+      ['a', [{ account: 'cash', amount: 100_000, tendered: null }]],
+      [
+        'b',
+        [
+          { account: 'cash', amount: 50_000, tendered: null },
+          { account: 'qris-manual', amount: 70_000, tendered: null },
+        ],
+      ],
+      ['c', [{ account: 'qris-manual', amount: 30_000, tendered: null }]],
+    ]);
+    const whole = allocatePayments(
+      [{ account: 'cash', amount: 50_000, tendered: 100_000 }],
+      [
+        { document: doc('a'), owed: 50_000 },
+        { document: doc('b'), owed: 20_000 },
+      ],
+    );
+    expect(whole).toEqual([
+      { document: doc('a'), payments: [{ account: 'cash', amount: 50_000, tendered: 100_000 }] },
+    ]);
+  });
+
+  test('names the customer and every bill', () => {
+    const debt = (id: string) => ({
+      documentKind: 'repair_ticket',
+      documentId: id,
+      documentLabel: id.toUpperCase(),
+      balance: 10_000,
+      since: 0,
+      customer: 'Elias',
+    });
+    expect(debtsHeading([debt('a')])).toEqual({ title: 'Elias', detail: 'A' });
+    expect(debtsHeading([debt('a'), debt('b')])).toEqual({
+      title: 'Elias',
+      detail: '2 tagihan: A, B',
+    });
   });
 });

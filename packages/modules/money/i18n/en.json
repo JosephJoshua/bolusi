@@ -235,7 +235,8 @@
     "save": "Take {amount}",
     "saveEmpty": "Take payment",
     "hint": "Enter what was paid, up to what is left.",
-    "waitQr": "Wait for the customer to pay the QR."
+    "waitQr": "Wait for the customer to pay the QR.",
+    "several": "{count} bills: {labels}"
   },
   "discard": {
     "title": "Leave without saving?",
@@ -282,7 +283,10 @@
       "newest": "Newest",
       "oldest": "Oldest",
       "largest": "Largest amount"
-    }
+    },
+    "openDocument": "Open {label}",
+    "bill": "Bill",
+    "openBill": "Open"
   },
   "void": {
     "title": "Payment cancellation",

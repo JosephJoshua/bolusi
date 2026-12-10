@@ -59,7 +59,7 @@ import {
   useReduceCharge,
   useRefund,
 } from '../refund.js';
-import type { MoneyTarget } from '../kas.js';
+import { debtsHeading, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
@@ -569,21 +569,23 @@ export function SettleCountStep({
  */
 export function ReceiveDebtStep({
   chrome,
-  balance,
+  balances,
   onDone,
   onCancel,
   testID = 'money.receive',
   onRegisterDiscardGuard,
   onReduce,
 }: StepProps & {
-  readonly balance: NamedBalance;
+  /** One debt, or several of one customer paid together, oldest first. */
+  readonly balances: readonly NamedBalance[];
   /** An owner lowers the bill instead (absent: not offered). */
   readonly onReduce?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balance, onDone);
-  const { entry, input, qris } = receipt;
+  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { entry, inputs, qris } = receipt;
+  const heading = debtsHeading(balances);
   const leave = useStepLeave(
     receipt.dirty && !receipt.paidByQr,
     {
@@ -631,15 +633,15 @@ export function ReceiveDebtStep({
             : tm('money.receive.saveEmpty')
       }
       onPrimary={submit}
-      primaryDisabled={!receipt.paidByQr && input === null}
+      primaryDisabled={!receipt.paidByQr && inputs === null}
       primaryHint={receipt.hint ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={styles.heading}>{balance.customer ?? balance.documentLabel}</Text>
-      {balance.customer === null ? null : <Text style={styles.muted}>{balance.documentLabel}</Text>}
+      <Text style={styles.heading}>{heading.title}</Text>
+      {heading.detail === null ? null : <Text style={styles.muted}>{heading.detail}</Text>}
       <View style={styles.sum}>
         <Line
           label={tm('money.receive.owed')}
@@ -659,7 +661,9 @@ export function ReceiveDebtStep({
           testID={`${testID}.pay`}
         />
       </View>
-      {onReduce === undefined || !runtime.hasPermission(MONEY_PERMISSION.refund) ? null : (
+      {onReduce === undefined ||
+      balances.length > 1 ||
+      !runtime.hasPermission(MONEY_PERMISSION.refund) ? null : (
         <View style={[styles.gap, styles.textAction]}>
           <TextButton
             label={tm('money.reduce.action')}

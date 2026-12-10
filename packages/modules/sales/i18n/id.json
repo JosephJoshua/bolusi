@@ -234,7 +234,7 @@
       "repairs": "Servisan",
       "purchases": "Pembelian",
       "lastAt": "Terakhir datang",
-      "bonOwed": "Bon belum lunas"
+      "owed": "Belum lunas"
     },
     "since": "Sejak {date}",
     "category": "Kategori harga",
@@ -268,10 +268,15 @@
     "editTitle": "Nama dan nomor HP",
     "editSaved": "Data pelanggan diubah.",
     "phoneKept": "Nomor HP wajib diisi.",
-    "owes": "Bon belum lunas",
-    "owesNone": "Tidak ada",
-    "owesOver": "{amount}, melebihi batas",
-    "owesShort": "Bon {amount}"
+    "owed": "Belum lunas",
+    "owedTotal": "Total",
+    "pay": "Terima pembayaran",
+    "paid": "Pembayaran diterima.",
+    "owedRepair": "Servisan {number}",
+    "owedSale": "Bon {number}",
+    "nothingOwed": "Semua sudah lunas.",
+    "bonOver": "Melebihi batas bon {limit}.",
+    "owedShort": "Belum lunas {amount}"
   },
   "receipt": {
     "bon": "Bon",
@@ -357,7 +362,9 @@
     "detail": {
       "title": "Penjualan {number}",
       "items": "Barang",
-      "payments": "Pembayaran"
+      "payments": "Pembayaran",
+      "customer": "Lihat pelanggan",
+      "open": "Lihat"
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",

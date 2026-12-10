@@ -4,6 +4,7 @@
 // pages, so thousands of items stay quick. Headers sort by name or stock across every page. A USB scanner types a code and presses Enter, which
 // opens the item it names. Owners get the "Stok minus" and archived views to sort out.
 import { t } from '@bolusi/i18n';
+import type { RecordOpener } from '../../screen-kit/record-opener.js';
 import {
   Banner,
   BulkBar,
@@ -87,6 +88,8 @@ export interface PartsPageProps {
   readonly onImportOlsera?: (() => void) | undefined;
   /** A part to open in the side pane; a new object opens it again. */
   readonly openPart?: { readonly itemId: string } | undefined;
+  /** Opens the servisan or sale a stock movement was for. */
+  readonly openRecord?: RecordOpener | undefined;
 }
 
 /** The columns the parts table sorts by. */
@@ -117,6 +120,7 @@ export function PartsPage({
   onBulkAdd,
   onImportOlsera,
   openPart,
+  openRecord,
 }: PartsPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const canManage = runtime.hasPermission(INVENTORY_PERMISSION.manageItems);
@@ -581,6 +585,7 @@ export function PartsPage({
                 onClose={closePane}
                 notice={notice}
                 onClearNotice={() => setNotice(null)}
+                openRecord={openRecord}
                 onOpenPart={(itemId, done) => {
                   setSelectedId(itemId);
                   setNotice(done ?? null);
