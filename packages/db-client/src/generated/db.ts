@@ -1195,6 +1195,7 @@ export interface SalesCustomerCategories {
 
 export interface SalesPriceCategories {
   archived: number;
+  bonDays: Generated<number>;
   bonLimit: number;
   id: string | null;
   name: string;
