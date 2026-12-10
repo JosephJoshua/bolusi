@@ -67,6 +67,8 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
             customerName: null,
             lines: [{ name: tsales('sales.receipt.sampleItem'), qty: 2, unitPrice: 25_000 }],
             total: 50_000,
+            discount: 0,
+            discountReason: null,
             payments: [
               { method: tsales('sales.receipt.sampleMethod'), amount: 50_000, tendered: null },
             ],

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
-export const REPORTS = ['stores', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
+export const REPORTS = ['stores', 'profit', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
@@ -51,6 +51,7 @@ export const REPORT_COLUMNS = [
   'lastMoved',
   'record',
   'when',
+  'line',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -68,6 +69,8 @@ export const REPORT_TABLES = [
   'stockStores',
   'stockLosses',
   'slowItems',
+  'profit',
+  'unpriced',
   'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
@@ -89,6 +92,21 @@ export const REPORT_TERMS = [
   'record.payment',
   'record.cashCount',
   'record.kas',
+  'record.count',
+  'record.lost',
+  'record.found',
+  'record.credit',
+  'line.revenue',
+  'line.sales',
+  'line.otherIncome',
+  'line.shipped',
+  'line.parts',
+  'line.goods',
+  'line.costs',
+  'line.salaries',
+  'line.stock',
+  'line.cash',
+  'netProfit',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 
@@ -144,9 +162,13 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   methods: ['amount'],
   items: ['sold', 'income'],
   categories: ['sold', 'income'],
-  technicians: ['returned', 'cancelled'],
+  technicians: ['returned', 'income', 'cancelled'],
   repairTypes: ['returned'],
   staff: ['cashDifference', 'discounts', 'voided', 'cancelled', 'damaged', 'countedShort'],
+  owed: ['unpaid', 'records'],
+  suppliers: ['owed', 'notDue', 'late30', 'late60', 'lateMore'],
+  stockLosses: ['stockLoss'],
+  profit: ['amount'],
 };
 
 /** Whether a table's figure opens its records. */
@@ -158,8 +180,9 @@ export function drillable(table: ReportTableId, column: ReportColumnId): boolean
  * The list a figure opens: figures counted from the same records (a part's pieces sold and money
  * taken) open the same list.
  */
-export function drillList(column: ReportColumnId): string {
-  return column === 'sold' || column === 'income' ? 'sales' : column;
+export function drillList(table: ReportTableId, column: ReportColumnId): string {
+  if (table === 'items' || table === 'categories') return 'sales';
+  return column === 'records' ? 'unpaid' : column;
 }
 
 /** The most records one figure lists, newest first. */

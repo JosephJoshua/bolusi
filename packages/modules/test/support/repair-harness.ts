@@ -398,6 +398,7 @@ export async function openRepairHarness(
                   S.sell,
                   S.setCustomerCategory,
                   P.editCustomer,
+                  S.discount,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),
               },

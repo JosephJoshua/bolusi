@@ -109,8 +109,12 @@ export interface SalesSalesTable {
   customerId: string | null;
   /** The category its prices came from; Umum's is the tenant id. */
   categoryId: string;
-  /** Integer IDR: the sum of its lines. */
+  /** Integer IDR: what was charged, the sum of its lines less the discount. */
   total: number;
+  /** Integer IDR taken off the lines; 0 when sold at the list. */
+  discount: number;
+  /** Why it was discounted; null without a discount. */
+  discountReason: string | null;
   /** Pieces sold, across its lines. */
   pieces: number;
   soldBy: string;

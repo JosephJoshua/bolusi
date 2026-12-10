@@ -482,6 +482,8 @@ async function cashInDrawers(db: TenantDb, args: MeasureArgs): Promise<readonly 
 
 /** A supplier bill still owed at a moment: what is left of it after payments and credit notes. */
 export interface StandingBill {
+  readonly id: string;
+  readonly billNumber: string;
   readonly storeId: string;
   readonly supplierId: string;
   /** Epoch ms. */
@@ -578,6 +580,8 @@ export async function standingBills(
       const owed = bill.total - (settled.get(bill.id) ?? 0);
       if (owed <= 0) continue;
       standing.push({
+        id: bill.id,
+        billNumber: bill.billNumber,
         storeId,
         supplierId: bill.supplierId,
         billedOn: bill.billedOn,

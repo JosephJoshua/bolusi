@@ -14,6 +14,7 @@
 //   less this store's average when they left. Between stores at average cost it is nothing.
 import {
   costedItems,
+  foldCost,
   heldBefore,
   NO_STOCK_PROFIT,
   stockProfitOfItem,
@@ -37,6 +38,21 @@ export interface ProfitRange {
   readonly fromMs: number;
   /** Epoch ms, the first instant after the last day. */
   readonly beforeMs: number;
+}
+
+/** One record counted into a store's profit from its stock, beside the line it went to. */
+export interface ProfitPart {
+  readonly storeId: string;
+  readonly line: ProfitLine;
+  /** Rupiah: income positive, costs and losses negative. */
+  readonly amount: number;
+  /** A part used, sold or counted; parts lost or found on the way; a supplier's credit. */
+  readonly kind: 'used' | 'sold' | 'counted' | 'lost' | 'found' | 'credit' | 'shipped';
+  /** The movement's, settlement's or credit's id. */
+  readonly id: string;
+  readonly at: number;
+  /** Null for a credit, which covers a whole return. */
+  readonly itemId: string | null;
 }
 
 function emptyLines(): Record<ProfitLine, number> {
@@ -74,12 +90,79 @@ function need(map: Map<string, Set<string>>, storeId: string, itemId: string): v
   map.set(storeId, items);
 }
 
+/**
+ * Refolds each store's parts with what came from another of `stores` at the sender's average when
+ * it left, in place of the price the sender asked (a Gudang's harga kirim).
+ */
+async function atSenderCost(
+  db: TenantDb,
+  tenantId: string,
+  stores: readonly string[],
+  folds: Folded,
+): Promise<void> {
+  const itemIds = [...new Set([...folds.values()].flatMap((items) => [...items.keys()]))];
+  if (itemIds.length === 0) return;
+  const arrivals = await db
+    .selectFrom('inventoryMovements as r')
+    .innerJoin('inventoryTransferArrivals as a', 'a.id', 'r.useId')
+    .innerJoin('inventoryTransfers as t', 't.id', 'a.transferId')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.storeId', '=', 't.storeId')
+        .onRef('m.useId', '=', 't.id')
+        .onRef('m.itemId', '=', 'r.itemId')
+        .on('m.kind', '=', 'sent')
+        .on('m.useKind', '=', 'transfer'),
+    )
+    .select(['r.id', 'r.storeId', 'r.itemId', 't.storeId as senderId', 'm.id as sentId'])
+    .where('r.storeId', 'in', stores)
+    .where('t.storeId', 'in', stores)
+    .where('r.kind', '=', 'received')
+    .where('r.useKind', '=', 'transfer_arrival')
+    .where('r.itemId', 'in', itemIds)
+    .execute();
+  const mine = arrivals.filter((row) => folds.get(row.storeId)?.has(row.itemId) === true);
+  if (mine.length === 0) return;
+  const missing = new Map<string, Set<string>>();
+  for (const row of mine) {
+    if (folds.get(row.senderId)?.has(row.itemId) !== true) need(missing, row.senderId, row.itemId);
+  }
+  const senders = await foldsOf(db, tenantId, missing);
+  const senderAverage = (storeId: string, itemId: string, movementId: string) =>
+    (folds.get(storeId)?.get(itemId) ?? senders.get(storeId)?.get(itemId))?.fold.at.get(
+      movementId,
+    ) ?? null;
+  // Every sender's average first, from its own receipts, before any receiver is refolded.
+  const prices = new Map(
+    mine.map((row) => [row.id, senderAverage(row.senderId, row.itemId, row.sentId)] as const),
+  );
+  for (const row of mine) {
+    const items = folds.get(row.storeId)!;
+    const { rows } = items.get(row.itemId)!;
+    if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
+    const repriced = rows.map((one) =>
+      prices.has(one.id) ? { ...one, unitCost: prices.get(one.id)! } : one,
+    );
+    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced) });
+  }
+}
+
 /** Every store's profit over the range, for the stores asked; a store with nothing has all zeros. */
 export async function storeProfits(
   db: TenantDb,
   storeIds: readonly string[],
   range: ProfitRange,
+  options: {
+    /** Hears every priced record counted from stock (not the ledger's lines). */
+    readonly sink?: (part: ProfitPart) => void;
+    /**
+     * The stores as one business: parts one of them sent another count at the sender's average,
+     * so a Gudang's harga kirim margin is no profit until the parts are used or sold.
+     */
+    readonly combined?: boolean;
+  } = {},
 ): Promise<Map<string, StoreProfit>> {
+  const { sink, combined = false } = options;
   const profits = new Map<
     string,
     { lines: Record<ProfitLine, number>; unpriced: number; unpricedItems: Map<string, number> }
@@ -151,7 +234,7 @@ export async function storeProfits(
         .on('m.kind', '=', 'sent')
         .on('m.useKind', '=', 'transfer'),
     )
-    .select(['t.storeId', 'l.itemId', 'l.outcome', 'l.qty', 'm.id as movementId'])
+    .select(['s.id', 's.at', 't.storeId', 'l.itemId', 'l.outcome', 'l.qty', 'm.id as movementId'])
     .where('t.storeId', 'in', stores)
     .where('l.outcome', 'in', ['lost', 'found'])
     .where('s.at', '>=', from)
@@ -163,7 +246,7 @@ export async function storeProfits(
   const credited = await db
     .selectFrom('purchasingReturnSettlements as s')
     .innerJoin('purchasingCredits as c', 'c.id', 's.id')
-    .select(['s.id', 's.storeId', 's.returnId', 'c.amount'])
+    .select(['s.id', 's.at', 's.storeId', 's.returnId', 'c.amount'])
     .where('s.storeId', 'in', stores)
     .where('s.outcome', '=', 'credited')
     .where('s.at', '>=', from)
@@ -207,7 +290,15 @@ export async function storeProfits(
         .on('m.useKind', '=', 'transfer'),
     )
     .leftJoin('inventoryCosts as c', 'c.movementId', 'r.id')
-    .select(['t.storeId as senderId', 'r.itemId', 'r.qty', 'c.unitCost', 'm.id as sentId'])
+    .select([
+      'r.id',
+      'r.at',
+      't.storeId as senderId',
+      'r.itemId',
+      'r.qty',
+      'c.unitCost',
+      'm.id as sentId',
+    ])
     .where('t.storeId', 'in', stores)
     .where('r.kind', '=', 'received')
     .where('r.useKind', '=', 'transfer_arrival')
@@ -218,10 +309,29 @@ export async function storeProfits(
   for (const row of arrived) need(needed, row.senderId, row.itemId);
 
   const folds = await foldsOf(db, tenantId, needed);
+  if (combined) await atSenderCost(db, tenantId, stores, folds);
 
   for (const [storeId, items] of folds) {
     for (const [itemId, { rows, fold }] of items) {
-      const stock = rows.length === 0 ? NO_STOCK_PROFIT : stockProfitOfItem(rows, fold, range);
+      const stock =
+        rows.length === 0
+          ? NO_STOCK_PROFIT
+          : stockProfitOfItem(
+              rows,
+              fold,
+              range,
+              sink &&
+                ((movement, line, amount) =>
+                  sink({
+                    storeId,
+                    line: line === 'used' ? 'parts' : line === 'sold' ? 'goods' : 'stock',
+                    amount,
+                    kind: line,
+                    id: movement.id,
+                    at: movement.at,
+                    itemId,
+                  })),
+            );
       add(storeId, 'parts', stock.used);
       add(storeId, 'goods', stock.sold);
       add(storeId, 'stock', stock.counted);
@@ -233,11 +343,24 @@ export async function storeProfits(
     const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
     const qty = Number(row.qty);
     if (average === null) unpriced(row.storeId, row.itemId, qty);
-    else add(row.storeId, 'stock', (row.outcome === 'lost' ? -qty : qty) * average);
+    else {
+      const amount = (row.outcome === 'lost' ? -qty : qty) * average;
+      add(row.storeId, 'stock', amount);
+      sink?.({
+        storeId: row.storeId,
+        line: 'stock',
+        amount,
+        kind: row.outcome === 'lost' ? 'lost' : 'found',
+        id: row.id,
+        at: Number(row.at),
+        itemId: row.itemId,
+      });
+    }
   }
 
   const creditOf = new Map(credited.map((row) => [row.id, Number(row.amount)]));
   const creditStore = new Map(credited.map((row) => [row.id, row.storeId]));
+  const creditAt = new Map(credited.map((row) => [row.id, Number(row.at)]));
   const creditCost = new Map<string, number | null>();
   for (const row of creditLines) {
     const average = averageAt(folds, row.storeId, row.itemId, row.movementId);
@@ -250,14 +373,36 @@ export async function storeProfits(
   }
   for (const [id, amount] of creditOf) {
     const cost = creditCost.get(id) ?? 0;
-    if (cost !== null) add(creditStore.get(id)!, 'stock', amount - cost);
+    if (cost === null) continue;
+    add(creditStore.get(id)!, 'stock', amount - cost);
+    sink?.({
+      storeId: creditStore.get(id)!,
+      line: 'stock',
+      amount: amount - cost,
+      kind: 'credit',
+      id,
+      at: creditAt.get(id)!,
+      itemId: null,
+    });
   }
 
-  for (const row of arrived) {
+  for (const row of combined ? [] : arrived) {
     const average = averageAt(folds, row.senderId, row.itemId, row.sentId);
     const qty = Number(row.qty);
     if (average === null || row.unitCost === null) unpriced(row.senderId, row.itemId, qty);
-    else add(row.senderId, 'shipped', qty * (Number(row.unitCost) - average));
+    else {
+      const amount = qty * (Number(row.unitCost) - average);
+      add(row.senderId, 'shipped', amount);
+      sink?.({
+        storeId: row.senderId,
+        line: 'shipped',
+        amount,
+        kind: 'shipped',
+        id: row.id,
+        at: Number(row.at),
+        itemId: row.itemId,
+      });
+    }
   }
 
   return profits;
