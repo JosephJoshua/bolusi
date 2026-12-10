@@ -15,6 +15,7 @@ import { useBottomInset } from '../platform-insets.js';
 import { useDismissKeyboard } from '../use-dismiss-keyboard.js';
 import { color, overlayOpacity, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
+import { useViewport } from '../viewport.js';
 
 export interface SheetProps {
   /** Already-localized. */
@@ -79,7 +80,6 @@ const styles = StyleSheet.create({
     height: touch.min,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: space.sm + type.heading.lineHeight / 2 - touch.min / 2,
   },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   footer: {
@@ -101,6 +101,7 @@ export function Sheet({
   testID = 'ui.sheet',
 }: SheetProps): React.JSX.Element {
   const bottomInset = useBottomInset();
+  const { textScale } = useViewport();
   // Like ConfirmSheet, it never opens under the keyboard.
   useDismissKeyboard();
   const entrance = useSheetEntrance();
@@ -136,7 +137,11 @@ export function Sheet({
             accessibilityRole="button"
             accessibilityLabel={closeLabel}
             onPress={onClose}
-            style={styles.close}
+            // Centred on the title's first line, which grows with the system font.
+            style={[
+              styles.close,
+              { marginTop: space.sm + (type.heading.lineHeight * textScale) / 2 - touch.min / 2 },
+            ]}
           >
             <Icon name="close" size={size.iconInline} color={color.textMuted} />
           </Pressable>
