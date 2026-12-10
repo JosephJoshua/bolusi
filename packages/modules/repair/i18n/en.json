@@ -1131,7 +1131,7 @@
       "title": "Records from deactivated staff",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
-      "part": "{name} × {qty}",
+      "part": "{name}\u00a0×\u00a0{qty}",
       "otherChanges": "Other",
       "left": "Deactivated {time}",
       "kind": {

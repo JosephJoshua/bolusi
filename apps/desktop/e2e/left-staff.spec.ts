@@ -67,7 +67,7 @@ test('the owner reads a former cashier’s changes and takes them in', async () 
   await expect(changes).toContainText('Servisan diterima');
   await expect(changes).toContainText('Pembayaran');
   await expect(changes).toContainText('K7Q-0031');
-  await expect(changes).toContainText('LCD Samsung A14 × 1');
+  await expect(changes).toContainText('LCD Samsung A14\u00A0×\u00A01');
   await expect(changes).toContainText('150.000');
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held-open.png') });

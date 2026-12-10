@@ -8,6 +8,8 @@ import { formatMoney, formatNumber, translateOpType } from '@bolusi/i18n';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { CASH_MOVE_KINDS, movesOut, type CashMoveKind } from '../money/constants.js';
+import { tm } from '../money/i18n.js';
 import { useDoneNote } from '../screen-kit/toast.js';
 import { attentionDateTime, attentionTime, daysBefore, type AttentionLine } from './attention.js';
 import { tn } from './i18n.js';
@@ -82,6 +84,14 @@ export interface HeldChangeSection {
   readonly rows: readonly HeldChangeRow[];
 }
 
+/** A cash move names its own kind ("Biaya toko", "Tambah kembalian"), never "Kas keluar/masuk". */
+function cashMoveOf(change: HeldWorkGroup['changes'][number]): CashMoveKind | null {
+  return change.type === 'money.cash_moved' &&
+    (CASH_MOVE_KINDS as readonly string[]).includes(change.kind ?? '')
+    ? (change.kind as CashMoveKind)
+    : null;
+}
+
 /**
  * A group's changes as the owner judges them: by servisan, in the order each first appears, with
  * the changes about no servisan last. Times share one form across the list: "Hari ini" and
@@ -93,9 +103,10 @@ export function heldSections(group: HeldWorkGroup, readAt: number): HeldChangeSe
   for (const change of group.changes) {
     const subject = change.subject ?? null;
     const rows = bySubject.get(subject) ?? [];
+    const move = cashMoveOf(change);
     rows.push({
       id: change.id,
-      what: translateOpType(change.type),
+      what: move === null ? translateOpType(change.type) : tm(`money.moveKind.${move}`),
       part:
         change.part == null
           ? null
@@ -103,7 +114,10 @@ export function heldSections(group: HeldWorkGroup, readAt: number): HeldChangeSe
               name: change.part.name,
               qty: formatNumber(change.part.qty),
             }),
-      amount: change.amount == null ? null : formatMoney(change.amount),
+      amount:
+        change.amount == null
+          ? null
+          : formatMoney(move !== null && movesOut(move) ? -change.amount : change.amount),
       when: relative ? attentionTime(change.at, readAt) : attentionDateTime(change.at, readAt),
     });
     bySubject.set(subject, rows);

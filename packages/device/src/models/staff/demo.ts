@@ -38,6 +38,7 @@ export function createDemoHeldWork(
           amount: 150_000,
         }),
         change(5, 'money.cash_moved', 'money_move', leftAt - 20 * MINUTE, {
+          kind: 'expense',
           amount: 25_000,
         }),
       ],
@@ -65,7 +66,7 @@ function change(
   type: string,
   entityType: string,
   at: number,
-  details: Pick<HeldWorkGroup['changes'][number], 'subject' | 'part' | 'amount'> = {},
+  details: Pick<HeldWorkGroup['changes'][number], 'subject' | 'part' | 'amount' | 'kind'> = {},
 ): HeldWorkGroup['changes'][number] {
   const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   return { id, type, entityType, entityId: id, at, ...details };

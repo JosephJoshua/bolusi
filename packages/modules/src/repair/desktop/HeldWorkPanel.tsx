@@ -90,6 +90,8 @@ export function HeldWorkPanel({
         footer={
           open === null ? null : (
             <>
+              {/* The question beside its two answers. */}
+              <p className="mr-auto text-body text-text">{tn('repair.attention.heldWork.ask')}</p>
               <Button
                 label={tn('repair.attention.heldWork.decline')}
                 variant="secondary"
@@ -117,37 +119,32 @@ export function HeldWorkPanel({
         testId={`${id}.open`}
       >
         {open === null ? null : (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-4" data-testid={`${id}.open.changes`}>
-              {heldSections(open, readAt).map((section) => (
-                <section key={section.subject ?? ''} className="flex flex-col gap-2">
-                  {section.heading === null ? null : (
-                    <h3 className="text-small font-semibold text-text-muted">{section.heading}</h3>
-                  )}
-                  <ul className="flex flex-col gap-2">
-                    {section.rows.map((row) => (
-                      <li key={row.id} className="flex items-baseline gap-4">
-                        <span className="min-w-0 flex-1 text-body text-text">
-                          {row.what}
-                          {row.part === null ? null : (
-                            <span className="text-text-muted"> · {row.part}</span>
-                          )}
-                        </span>
-                        {row.amount === null ? null : (
-                          <span className="tabular shrink-0 text-body font-semibold text-text">
-                            {row.amount}
-                          </span>
+          <div className="flex flex-col gap-5" data-testid={`${id}.open.changes`}>
+            {heldSections(open, readAt).map((section) => (
+              <section key={section.subject ?? ''} className="flex flex-col gap-2">
+                {section.heading === null ? null : (
+                  <h3 className="text-body font-semibold text-text">{section.heading}</h3>
+                )}
+                <ul className="flex flex-col gap-2">
+                  {section.rows.map((row) => (
+                    <li key={row.id} className="flex items-baseline gap-4">
+                      <span className="min-w-0 flex-1 text-body text-text">
+                        {row.what}
+                        {row.part === null ? null : (
+                          <span className="text-text-muted"> · {row.part}</span>
                         )}
-                        <span className="tabular w-28 shrink-0 text-right text-small text-text-muted">
-                          {row.when}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-            <p className="text-body text-text">{tn('repair.attention.heldWork.ask')}</p>
+                      </span>
+                      <span className="tabular shrink-0 text-small text-text-muted">
+                        {row.when}
+                      </span>
+                      <span className="tabular w-28 shrink-0 text-right text-body font-semibold text-text">
+                        {row.amount}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
         )}
       </Dialog>

@@ -186,6 +186,7 @@ describe('changes by someone who left, synced after they left', () => {
         .execute();
     };
     await rewrite(morning[0]!.id, {
+      kind: 'payment',
       amount: 150_000,
       document: { kind: 'repair_ticket', id: 't1', label: 'SRV-0042' },
     });
@@ -195,9 +196,11 @@ describe('changes by someone who left, synced after they left', () => {
       use: { kind: 'repair_ticket', id: 't1', label: 'SRV-0042' },
     });
     const [group] = await heldFor(owner);
-    expect(group!.changes.map(({ subject, part, amount }) => ({ subject, part, amount }))).toEqual([
-      { subject: 'SRV-0042', part: null, amount: 150_000 },
-      { subject: 'SRV-0042', part: { name: 'LCD Oppo A5s', qty: 2 }, amount: null },
+    expect(
+      group!.changes.map(({ subject, part, amount, kind }) => ({ subject, part, amount, kind })),
+    ).toEqual([
+      { subject: 'SRV-0042', part: null, amount: 150_000, kind: 'payment' },
+      { subject: 'SRV-0042', part: { name: 'LCD Oppo A5s', qty: 2 }, amount: null, kind: null },
     ]);
   });
 
@@ -205,9 +208,11 @@ describe('changes by someone who left, synced after they left', () => {
     const { pc, owner, morning } = await kasirLeft(9211);
     await push(pc, morning);
     const [group] = await heldFor(owner);
-    expect(group!.changes.map(({ subject, part, amount }) => ({ subject, part, amount }))).toEqual([
-      { subject: null, part: null, amount: null },
-      { subject: null, part: null, amount: null },
+    expect(
+      group!.changes.map(({ subject, part, amount, kind }) => ({ subject, part, amount, kind })),
+    ).toEqual([
+      { subject: null, part: null, amount: null, kind: null },
+      { subject: null, part: null, amount: null, kind: null },
     ]);
   });
 

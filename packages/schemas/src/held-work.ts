@@ -21,6 +21,8 @@ export const zHeldChange = z.object({
   part: z.object({ name: z.string(), qty: z.number() }).nullable().optional(),
   /** Rupiah, as recorded. */
   amount: z.number().nullable().optional(),
+  /** The op's own kind word where it has one, such as a cash move's `expense` or `float`. */
+  kind: z.string().nullable().optional(),
 });
 export type HeldChange = z.infer<typeof zHeldChange>;
 

@@ -103,7 +103,7 @@ async function claimGroup(
   return rows.map(heldRow).sort((a, b) => a.seq - b.seq);
 }
 
-type HeldDetails = Pick<HeldChange, 'subject' | 'part' | 'amount'>;
+type HeldDetails = Pick<HeldChange, 'subject' | 'part' | 'amount' | 'kind'>;
 
 function payloadOf(op: unknown): Record<string, unknown> {
   const parsed: unknown = typeof op === 'string' ? JSON.parse(op) : op;
@@ -186,6 +186,7 @@ async function heldDetails(
         (row.entityType === 'repair_ticket' ? (numberOf.get(row.entityId) ?? null) : null),
       part: itemName !== undefined && typeof qty === 'number' ? { name: itemName, qty } : null,
       amount: typeof payload['amount'] === 'number' ? payload['amount'] : null,
+      kind: typeof payload['kind'] === 'string' ? payload['kind'] : null,
     });
   }
   return out;
