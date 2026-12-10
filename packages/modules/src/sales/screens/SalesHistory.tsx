@@ -4,7 +4,19 @@
  * comes back for the receipt. The day and the search live in `useSalesHistory`.
  */
 import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
-import { AmountRow, AppShell, color, EmptyState, Rows, space, Text, type } from '@bolusi/ui';
+import {
+  AmountRow,
+  AppShell,
+  color,
+  ConfirmSheet,
+  EmptyState,
+  Rows,
+  space,
+  Text,
+  TextButton,
+  TextInput,
+  type,
+} from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -28,6 +40,7 @@ import {
 import { tsales } from '../i18n.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
+import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
 export interface SalesHistorySurfaceProps {
@@ -51,13 +64,21 @@ export function SalesHistorySurface({
 }: SalesHistorySurfaceProps): React.JSX.Element {
   const [day, setDay] = useState<number | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const rows = useSearchedSales(history.all, text);
 
   useEffect(() => {
-    onRegisterStep?.(opened === null ? null : { back: () => setOpened(null), listBeside: false });
-  }, [opened, onRegisterStep]);
+    onRegisterStep?.(
+      opened === null
+        ? null
+        : {
+            back: () => (cancelling ? setCancelling(false) : setOpened(null)),
+            listBeside: false,
+          },
+    );
+  }, [opened, cancelling, onRegisterStep]);
 
   if (opened !== null) {
     return (
@@ -65,6 +86,8 @@ export function SalesHistorySurface({
         chrome={chrome}
         saleId={opened}
         printer={receiptPrinter}
+        cancelling={cancelling}
+        onCancelling={setCancelling}
         onBack={() => setOpened(null)}
         testID={`${testID}.sale`}
       />
@@ -143,27 +166,52 @@ function SaleDetailStep({
   chrome,
   saleId,
   printer,
+  cancelling,
+  onCancelling,
   onBack,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
+  /** "Batalkan penjualan" open over the sale. */
+  readonly cancelling: boolean;
+  readonly onCancelling: (open: boolean) => void;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer);
+  const cancel = useSaleCancel(saleId);
   const sale = receipt.sale;
   const change = sale === null ? 0 : receiptChange(sale);
+  if (cancelling && sale !== null && cancel.status !== 'cancelled') {
+    return (
+      <CancelSaleStep
+        chrome={chrome}
+        cancel={cancel}
+        saleNumber={sale.saleNumber}
+        onBack={() => onCancelling(false)}
+        testID={`${testID}.cancel`}
+      />
+    );
+  }
+  const giveBack = cancel.giveBack;
+  const cashBack = giveBack !== null && giveBack.cashTotal > 0;
   return (
     <FlowScreen
       chrome={chrome}
       // The number alone: a long title would split it at a large font.
       title={sale === null ? tsales('sales.history.title') : sale.saleNumber}
       onBack={onBack}
-      busy={false}
-      errorCode={null}
-      onClearError={() => undefined}
+      primaryLabel={
+        cashBack
+          ? tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })
+          : undefined
+      }
+      onPrimary={cashBack ? cancel.giveCashBack : undefined}
+      busy={cancel.runner.busy}
+      errorCode={cancel.runner.errorCode}
+      onClearError={cancel.runner.clearError}
       testID={testID}
     >
       {sale === null ? null : (
@@ -171,6 +219,24 @@ function SaleDetailStep({
           <Text style={styles.facts} testID={`${testID}.facts`}>
             {`${formatDateTime(sale.soldAt)}\n${saleWhoLine(sale)}`}
           </Text>
+          {cancel.cancelled === null ? null : (
+            <View style={styles.cancelled} testID={`${testID}.cancelled`}>
+              <Text style={styles.cancelledTitle}>
+                {cancel.cancelled.byName === null
+                  ? tsales('sales.cancel.cancelled', { time: formatDateTime(cancel.cancelled.at) })
+                  : tsales('sales.cancel.cancelledBy', {
+                      name: cancel.cancelled.byName,
+                      time: formatDateTime(cancel.cancelled.at),
+                    })}
+              </Text>
+              <Text style={styles.cancelledReason}>{cancel.cancelled.reason}</Text>
+              {giveBack !== null && giveBack.other > 0 ? (
+                <Text style={styles.cancelledReason} testID={`${testID}.giveBackOther`}>
+                  {tsales('sales.cancel.giveBackOther', { amount: formatMoney(giveBack.other) })}
+                </Text>
+              ) : null}
+            </View>
+          )}
           <ReceiptActions receipt={receipt} testID={testID} />
           <Section title={tsales('sales.history.detail.items')} testID={`${testID}.items`}>
             <Rows>
@@ -237,7 +303,103 @@ function SaleDetailStep({
               ) : null}
             </Rows>
           </Section>
+          {cancel.status === 'unavailable' || cancel.status === 'cancelled' ? null : (
+            <View style={styles.cancelOpen}>
+              <TextButton
+                label={tsales('sales.cancel.action')}
+                tone="danger"
+                onPress={() => onCancelling(true)}
+                edge="start"
+                testID={`${testID}.cancelOpen`}
+              />
+            </View>
+          )}
         </>
+      )}
+    </FlowScreen>
+  );
+}
+
+/**
+ * "Batalkan penjualan": why, then the sale taken back at once (an owner, or a Manajer within their
+ * limit, after a confirm) or asked of one of them.
+ */
+function CancelSaleStep({
+  chrome,
+  cancel,
+  saleNumber,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly cancel: SaleCancel;
+  readonly saleNumber: string;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const [confirming, setConfirming] = useState(false);
+  const own = cancel.status === 'own';
+  const waiting = cancel.status === 'waiting';
+  const empty = cancel.reason.trim() === '';
+  const line =
+    cancel.status === 'waiting'
+      ? tsales('sales.cancel.waiting')
+      : cancel.status === 'rejected'
+        ? cancel.note === null
+          ? tsales('sales.cancel.rejectedNoNote')
+          : tsales('sales.cancel.rejected', { note: cancel.note })
+        : own
+          ? null
+          : tsales('sales.cancel.askHint');
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.cancel.title')}
+      onBack={onBack}
+      primaryLabel={own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')}
+      primaryVariant={own ? 'destructive' : 'primary'}
+      onPrimary={own ? () => setConfirming(true) : cancel.run}
+      primaryDisabled={empty || waiting}
+      primaryHint={waiting ? tsales('sales.cancel.waiting') : tsales('sales.cancel.reasonHint')}
+      busy={cancel.runner.busy}
+      errorCode={cancel.runner.errorCode}
+      onClearError={cancel.runner.clearError}
+      overlay={
+        confirming ? (
+          <ConfirmSheet
+            title={tsales('sales.cancel.confirm', { number: saleNumber })}
+            message={tsales('sales.cancel.confirmBody')}
+            confirmLabel={tsales('sales.cancel.action')}
+            tone="destructive"
+            onConfirm={() => {
+              setConfirming(false);
+              cancel.run();
+            }}
+            cancelLabel={tsales('sales.discard.saleKeep')}
+            onCancel={() => setConfirming(false)}
+            testID={`${testID}.confirm`}
+          />
+        ) : null
+      }
+      testID={testID}
+    >
+      <Text style={styles.facts}>{tsales('sales.cancel.hint')}</Text>
+      <View style={styles.reason}>
+        <TextInput
+          label={tsales('sales.cancel.reason')}
+          value={cancel.reason}
+          onChangeText={cancel.setReason}
+          readOnly={waiting}
+          testID={`${testID}.reason`}
+        />
+      </View>
+      {line === null ? null : (
+        <Text
+          style={[styles.facts, cancel.status === 'rejected' ? styles.warning : null]}
+          testID={`${testID}.status`}
+        >
+          {line}
+        </Text>
       )}
     </FlowScreen>
   );
@@ -247,5 +409,17 @@ const styles = StyleSheet.create({
   tools: { marginBottom: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   facts: { ...type.bodySm, color: color.textMuted },
+  warning: { color: color.warning, fontWeight: '600' },
+  reason: { marginTop: space.md, marginBottom: space.sm },
+  cancelOpen: { marginTop: space.lg, alignItems: 'flex-start' },
+  cancelled: {
+    marginTop: space.md,
+    padding: space.md,
+    gap: space.xs,
+    borderRadius: 8,
+    backgroundColor: color.dangerBg,
+  },
+  cancelledTitle: { ...type.body, color: color.onDangerBg, fontWeight: '600' },
+  cancelledReason: { ...type.bodySm, color: color.onDangerBg },
   summary: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginBottom: space.sm },
 });

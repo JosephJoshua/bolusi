@@ -340,5 +340,25 @@
     "approvalTitle": "Belanja {total}",
     "approvalAfter": "Pelanggan membayar {amount}.",
     "cancelTitle": "Penjualan {total} dibatalkan"
+  },
+  "cancel": {
+    "title": "Batalkan penjualan",
+    "action": "Batalkan penjualan",
+    "reason": "Alasan",
+    "hint": "Barang kembali ke stok dan uangnya dikembalikan ke pelanggan. Hanya bisa sebelum Tutup kas.",
+    "ask": "Minta persetujuan",
+    "askHint": "Pembatalan perlu disetujui pemilik atau Manajer.",
+    "waiting": "Menunggu persetujuan pembatalan.",
+    "rejected": "Pembatalan ditolak: {note}",
+    "rejectedNoNote": "Pembatalan ditolak.",
+    "confirm": "Batalkan penjualan {number}?",
+    "confirmBody": "Barang kembali ke stok. Langkah ini tidak dapat dibatalkan.",
+    "cancelled": "Dibatalkan {time}",
+    "cancelledBy": "Dibatalkan oleh {name}, {time}",
+    "giveBack": "Kembalikan tunai {amount}",
+    "giveBackOther": "{amount} lewat QRIS, EDC atau transfer dikembalikan pemilik dari Kas.",
+    "refundReason": "Penjualan dibatalkan",
+    "badge": "Dibatalkan",
+    "reasonHint": "Tulis alasan pembatalan."
   }
 }

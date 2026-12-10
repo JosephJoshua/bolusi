@@ -81,10 +81,12 @@ export function useSalesDay(
     query,
     all: query.status === 'ready' ? query.data.rows : [],
     summary:
-      query.status === 'ready' && query.data.rows.length > 0
+      query.status === 'ready' && query.data.rows.some((row) => !row.cancelled)
         ? tsales('sales.history.summary', {
-            count: query.data.rows.length,
-            amount: formatMoney(query.data.rows.reduce((sum, row) => sum + row.total, 0)),
+            count: query.data.rows.filter((row) => !row.cancelled).length,
+            amount: formatMoney(
+              query.data.rows.reduce((sum, row) => sum + (row.cancelled ? 0 : row.total), 0),
+            ),
           })
         : null,
     emptyTitle: tsales(isToday ? 'sales.history.noneToday' : 'sales.history.noneDay'),
@@ -107,6 +109,7 @@ export function useSearchedSales(all: readonly DaySaleRow[], text: string): read
 /** A row's second line: when, who bought, and what. */
 export function saleRowDetail(row: DaySaleRow, time: string): string {
   return [
+    ...(row.cancelled ? [tsales('sales.cancel.badge')] : []),
     time,
     row.customerName ?? tsales('sales.customers.anyone'),
     tsales('sales.history.pieces', { count: row.pieces }),

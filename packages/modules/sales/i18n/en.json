@@ -340,5 +340,25 @@
     "approvalTitle": "Purchase of {total}",
     "approvalAfter": "The customer pays {amount}.",
     "cancelTitle": "Cancel a sale of {total}"
+  },
+  "cancel": {
+    "title": "Cancel sale",
+    "action": "Cancel sale",
+    "reason": "Reason",
+    "hint": "The items go back to stock and the money goes back to the customer. Only before the drawer is closed.",
+    "ask": "Ask for approval",
+    "askHint": "Cancelling needs an owner or Manajer to approve.",
+    "waiting": "Waiting for the cancel to be approved.",
+    "rejected": "Cancel turned down: {note}",
+    "rejectedNoNote": "Cancel turned down.",
+    "confirm": "Cancel sale {number}?",
+    "confirmBody": "The items go back to stock. A cancel cannot be undone.",
+    "cancelled": "Cancelled {time}",
+    "cancelledBy": "Cancelled by {name}, {time}",
+    "giveBack": "Give back {amount} in cash",
+    "giveBackOther": "{amount} paid by QRIS, EDC or transfer is given back by an owner from Kas.",
+    "refundReason": "Sale cancelled",
+    "badge": "Cancelled",
+    "reasonHint": "Write why the sale is cancelled."
   }
 }
