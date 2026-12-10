@@ -5,6 +5,7 @@
  * there after a look at another one. While a section has something
  * open it publishes its back to the shell, so hardware back closes it and the tabs step aside.
  */
+import type { RecordOpener } from '@bolusi/modules/screen-kit';
 import {
   InventoryRuntimeProvider,
   OpnameSurface,
@@ -60,6 +61,8 @@ export type ItemsOpenTarget =
 
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
+  /** Opens the servisan or sale a stock movement was for, in its own place. */
+  readonly openRecord?: RecordOpener | undefined;
   /** Belanja's runtime; its section shows only for whoever may buy. */
   readonly purchasing?: PurchasingRuntime | undefined;
   /** Selling's runtime: an item then shows its sell prices. */
@@ -85,6 +88,7 @@ export function ItemsHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
   open = null,
+  openRecord,
 }: ItemsHomeProps): React.JSX.Element {
   const buys = opensPurchasing(inventory, purchasing);
   const moves = opensTransfers(inventory);
@@ -249,6 +253,7 @@ export function ItemsHome({
             onRegisterPlaceStep={registerStockStep}
             onRegisterDiscardGuard={registerStockGuard}
             showStock={showStock}
+            openRecord={openRecord}
           />
         </SalesRuntimeProvider>
       </View>

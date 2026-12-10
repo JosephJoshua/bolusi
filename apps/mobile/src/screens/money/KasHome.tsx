@@ -26,6 +26,7 @@ import {
   type MoneyTarget,
   type NamedBalance,
 } from '@bolusi/modules/money/screens';
+import type { DocumentOpener } from '@bolusi/modules/money';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -86,6 +87,8 @@ export interface KasHomeProps {
   readonly visiting?: boolean | undefined;
   /** The place's lasting banner (another store open). */
   readonly banner?: ReactNode;
+  /** Opens the servisan or sale a Riwayat record was for, in its own place. */
+  readonly openDocument?: DocumentOpener | undefined;
 }
 
 type Section = 'kas' | 'pay';
@@ -102,6 +105,7 @@ export function KasHome({
   open,
   visiting = false,
   banner,
+  openDocument,
 }: KasHomeProps): React.JSX.Element {
   const paid = pay !== null && opensPay(pay);
   const [picked, setPicked] = useState<Section>('kas');
@@ -276,7 +280,7 @@ export function KasHome({
         return (
           <ReceiveDebtStep
             chrome={stepChrome}
-            balance={view.balance}
+            balances={[view.balance]}
             onReduce={() =>
               leave(() => setView({ kind: 'reduce', target: targetOf(view.balance) }))
             }
@@ -316,6 +320,7 @@ export function KasHome({
             onDay={setHistoryDay}
             onBack={toBoard}
             onFilterStep={historyFilter.onStep}
+            openDocument={openDocument}
             onVoid={(entry) => {
               setNotice(null);
               setView({ kind: 'void', entry });
@@ -329,6 +334,7 @@ export function KasHome({
         return (
           <VoidPaymentStep
             chrome={stepChrome}
+            openDocument={openDocument}
             entry={view.entry}
             onRegisterDiscardGuard={registerGuard}
             onDone={toHistory}

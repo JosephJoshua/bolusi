@@ -470,3 +470,12 @@ export function opensPriceCheck(
     sales.hasPermission(SALES_PERMISSION.read)
   );
 }
+
+/**
+ * The records a stock movement can open from an item's history, by the movement's use kind: the
+ * servisan a part went into and the sale it left with. Apps map each to their own page.
+ */
+export const MOVEMENT_RECORD = { ticket: 'repair_ticket', sale: 'sale' } as const satisfies {
+  readonly ticket: PartUseKind;
+  readonly sale: OutsideStockSinkKind;
+};

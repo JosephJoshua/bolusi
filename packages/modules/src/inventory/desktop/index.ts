@@ -10,6 +10,7 @@ export {
 } from '../runtime.js';
 export {
   INVENTORY_PERMISSION,
+  MOVEMENT_RECORD,
   opensOpname,
   opensParts,
   opensPriceCheck,

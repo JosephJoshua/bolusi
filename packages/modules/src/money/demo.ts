@@ -214,8 +214,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       .reduce((left, row) => left - row.amount, loan.amount);
   };
   const edc = accounts.find((row) => row.kind === 'edc');
+  // Servisan the repair demo does not hold: their records name them but open nothing.
   const document = (id: string, label: string) => ({
-    documentKind: 'repair.ticket',
+    documentKind: 'demo.ticket',
     documentId: id,
     documentLabel: label,
   });
@@ -337,7 +338,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         kind: 'charge_recorded',
         amount: options.debt.amount,
         createdAt: now - 26 * HOUR,
-        ...document(options.debt.id, options.debt.label),
+        documentKind: 'repair.ticket',
+        documentId: options.debt.id,
+        documentLabel: options.debt.label,
       }),
     );
   }

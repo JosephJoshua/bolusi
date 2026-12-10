@@ -3,8 +3,9 @@
  * and tags), and every movement here (counts, takes and put-backs, with who and for which
  * servisan). Owners count it, edit it, or take it off the list; the history stays either way.
  */
+import { opensRecord, type RecordOpener } from '../../screen-kit/record-opener.js';
 import { useDoneNote } from '../../screen-kit/index.js';
-import { formatDateTime, t } from '@bolusi/i18n';
+import { formatDateTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -67,6 +68,8 @@ export interface PartDetailProps {
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
   /** Adds options to the item's product ("Tambah pilihan"). */
   readonly onAddOption?: ((part: ItemDetailRow) => void) | undefined;
+  /** Opens the servisan or sale a movement was for; other movements stay plain. */
+  readonly openRecord?: RecordOpener | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -86,6 +89,7 @@ export function PartDetail({
   onEditPrices,
   onOpenPart,
   onAddOption,
+  openRecord,
   notice,
   onClearNotice,
   hideBack = false,
@@ -358,10 +362,22 @@ export function PartDetail({
                   entries={row.movements.map((movement) => ({
                     key: movement.id,
                     title: movementLine(movement),
-                    meta: [formatDateTime(movement.at), movement.userName]
-                      .filter((part) => part !== null)
-                      .join(' · '),
+                    meta: joinFactsWhole(
+                      [formatDateTime(movement.at), movement.userName].filter(
+                        (part) => part !== null,
+                      ),
+                    ),
                     ...(movement.note === null ? {} : { detail: movement.note }),
+                    ...(opensRecord(movement.useKind, movement.useId, openRecord)
+                      ? {
+                          onPress: () =>
+                            openRecord.open({
+                              kind: movement.useKind!,
+                              id: movement.useId!,
+                              at: movement.at,
+                            }),
+                        }
+                      : {}),
                   }))}
                   testID={`${testID}.timeline`}
                 />

@@ -444,24 +444,28 @@ function receivedText(row: OrderRow): string | null {
 
 interface OrderListRowProps {
   readonly row: OrderRow;
+  /** On a supplier's own page: the record's number leads, as the supplier is the page. */
+  readonly bySupplier?: boolean | undefined;
   /** Open beside the list on a wide screen. */
   readonly selected: boolean;
   readonly onOpen: (orderId: string) => void;
   readonly testID: string;
 }
 
-const OrderListRow = memo(function OrderListRow({
+export const OrderListRow = memo(function OrderListRow({
   row,
+  bySupplier = false,
   selected,
   onOpen,
   testID,
 }: OrderListRowProps): React.JSX.Element {
   const stage = STAGE_CHIP[row.stage];
-  const meta = `${row.orderNumber} · ${formatDate(row.orderedAt ?? row.createdAt)}`;
+  const date = formatDate(row.orderedAt ?? row.createdAt);
+  const meta = bySupplier ? date : `${row.orderNumber} · ${date}`;
   const received = receivedText(row);
   return (
     <RecordRow
-      title={row.supplierName}
+      title={bySupplier ? row.orderNumber : row.supplierName}
       chip={{ label: tp(`purchasing.stage.${row.stage}`), icon: stage.icon, tone: stage.tone }}
       details={tp('purchasing.list.parts', { count: row.lineCount })}
       progress={
@@ -484,6 +488,7 @@ const OrderListRow = memo(function OrderListRow({
 
 interface BillListRowProps {
   readonly row: BillRow;
+  readonly bySupplier?: boolean | undefined;
   /** The view it is listed in: its chip is left out where the view already says it. */
   readonly view: BillListFilter;
   readonly selected: boolean;
@@ -494,8 +499,9 @@ interface BillListRowProps {
 }
 
 /** A bill in the list: whose, its total, what is left to pay and by when, and its nota. */
-const BillListRow = memo(function BillListRow({
+export const BillListRow = memo(function BillListRow({
   row,
+  bySupplier = false,
   view,
   selected,
   today,
@@ -507,14 +513,14 @@ const BillListRow = memo(function BillListRow({
   const { amount, spoken, details, meta } = billRowLines(row, notaText(row), today);
   return (
     <RecordRow
-      title={row.supplierName}
+      title={bySupplier ? row.billNumber : row.supplierName}
       trailing={
         <Amount value={amount} tone={voided ? 'struck' : row.balance === 0 ? 'muted' : 'text'} />
       }
       spoken={spoken}
       chip={chip === null ? null : { label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
       details={details}
-      meta={meta}
+      meta={bySupplier ? notaText(row) : meta}
       selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}
@@ -556,26 +562,28 @@ function GudangRow({
 
 interface ReturnListRowProps {
   readonly row: ReturnRow;
+  readonly bySupplier?: boolean | undefined;
   readonly selected: boolean;
   readonly onOpen: (returnId: string) => void;
   readonly testID: string;
 }
 
 /** A return in the list: to whom, whether parts are still with the supplier, and when it went. */
-const ReturnListRow = memo(function ReturnListRow({
+export const ReturnListRow = memo(function ReturnListRow({
   row,
+  bySupplier = false,
   selected,
   onOpen,
   testID,
 }: ReturnListRowProps): React.JSX.Element {
   const chip = returnChip(row);
   const meta = wholeParts([
-    row.returnNumber,
+    bySupplier ? null : row.returnNumber,
     tp('purchasing.return.sent', { date: formatDate(row.sentAt) }),
   ]);
   return (
     <RecordRow
-      title={row.supplierName}
+      title={bySupplier ? row.returnNumber : row.supplierName}
       chip={{ label: tp(chip.key), icon: chip.icon, tone: chip.tone }}
       details={returnProgress(row)}
       meta={meta}

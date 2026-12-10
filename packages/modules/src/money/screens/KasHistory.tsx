@@ -11,8 +11,10 @@ import {
   Button,
   color,
   EmptyState,
+  Fact,
   space,
   Text,
+  TextButton,
   TextInput,
   type,
   PhotoViewer,
@@ -55,8 +57,10 @@ import {
   historyLine,
   historyPlaceOptions,
   historyPlaces,
+  opensDocument,
   voidAbilities,
   voidable,
+  type DocumentOpener,
   type HistoryLine,
 } from '../kas.js';
 import type { MoneyEntryRow } from '../queries.js';
@@ -82,6 +86,8 @@ export interface KasHistoryProps {
   readonly onClearNotice?: (() => void) | undefined;
   /** Told while the filter step is open, so back closes it and the place hides its tabs. */
   readonly onFilterStep?: OnFilterStep | undefined;
+  /** Opens the servisan or sale a record was for: a record with nothing else to do opens it. */
+  readonly openDocument?: DocumentOpener | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -96,6 +102,7 @@ export function KasHistory({
   noticeEntryId = null,
   onClearNotice,
   onFilterStep,
+  openDocument,
   testID = 'money.history',
 }: KasHistoryProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
@@ -358,7 +365,14 @@ export function KasHistory({
                             }
                           : !asked && voidable(entry, can)
                             ? () => onVoid(entry)
-                            : undefined
+                            : opensDocument(entry, openDocument)
+                              ? () =>
+                                  openDocument.open({
+                                    kind: entry.documentKind!,
+                                    id: entry.documentId!,
+                                    at: entry.createdAt,
+                                  })
+                              : undefined
                       }
                       freshId={entry.id}
                       testID={`${testID}.entry.${entry.id}`}
@@ -394,6 +408,8 @@ export interface VoidPaymentStepProps {
   readonly onAsked: () => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  /** Opens the servisan or sale the payment was for, to check it before cancelling. */
+  readonly openDocument?: DocumentOpener | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -408,6 +424,7 @@ export function VoidPaymentStep({
   onAsked,
   onCancel,
   onRegisterDiscardGuard,
+  openDocument,
   testID = 'money.void',
 }: VoidPaymentStepProps): React.JSX.Element {
   const { runner, reason, setReason, kind, ask, customer, blocked, submit } = useVoidPayment(
@@ -454,10 +471,43 @@ export function VoidPaymentStep({
     >
       <Amount value={entry.amount} size="title" testID={`${testID}.amount`} />
       <Text style={styles.muted}>
-        {[customer, method, entry.documentLabel, formatDateTime(entry.createdAt)]
+        {[
+          customer,
+          method,
+          // The servisan or sale has its own line below when it opens from here.
+          opensDocument(entry, openDocument) ? null : entry.documentLabel,
+          formatDateTime(entry.createdAt),
+        ]
           .filter((part) => part !== null && part !== '')
           .join(' · ')}
       </Text>
+      {!opensDocument(entry, openDocument) ? null : (
+        <View style={styles.gap}>
+          <Fact
+            label={tm('money.history.bill')}
+            value={entry.documentLabel ?? ''}
+            action={
+              <TextButton
+                label={tm('money.history.openBill')}
+                accessibilityLabel={tm('money.history.openDocument', {
+                  label: entry.documentLabel ?? '',
+                })}
+                onPress={() =>
+                  openDocument.open({
+                    kind: entry.documentKind!,
+                    id: entry.documentId!,
+                    at: entry.createdAt,
+                  })
+                }
+                edge="end"
+                testID={`${testID}.document`}
+              />
+            }
+            wide
+            testID={`${testID}.bill`}
+          />
+        </View>
+      )}
       <Text style={styles.body}>{tm(kind.explain)}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>

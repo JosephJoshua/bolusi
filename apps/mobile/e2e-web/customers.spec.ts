@@ -48,7 +48,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
     'Rp\u00a0750.000 (batas khusus)',
   );
   // A new limit changes nothing he owes.
-  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText('Tidak ada');
+  await expect(page.getByTestId('sales.customers.page.owes')).toHaveCount(0);
   await shoot(page, 'page-changed');
 
   // A name typed wrong at intake is fixed here, whatever servisan they have.
@@ -62,17 +62,17 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await expect(page.getByText('Yohanis Wenda Kogoya').first()).toBeVisible();
 });
 
-test('an owner sees bon still owed and when it is over the limit', async ({ page }) => {
+test('an owner sees what a customer still owes and takes it from their page', async ({ page }) => {
   await openList(page, 'owner');
   // A demo reseller still owes Rp 350.000 on bon from before.
   const row = page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: 'Bon Rp\u00a0350.000' })
+    .filter({ hasText: 'Belum lunas Rp\u00a0350.000' })
     .first();
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'list-owes');
   await row.click();
-  await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
+  await expect(page.getByTestId('sales.customers.page.owed').first()).toContainText(
     'Rp\u00a0350.000',
   );
 
@@ -80,9 +80,20 @@ test('an owner sees bon still owed and when it is over the limit', async ({ page
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
-    'Rp\u00a0350.000, melebihi batas',
+    'Melebihi batas bon Rp\u00a0300.000.',
   );
   await shoot(page, 'page-over');
+
+  await tap(page, 'sales.customers.page.pay');
+  await expect(page.getByTestId('sales.customers.pay.owed').first()).toContainText('350.000');
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await shoot(page, 'pay');
+  await tap(page, 'sales.customers.pay.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pembayaran diterima.',
+  );
+  await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
+  await shoot(page, 'paid');
 });
 
 test('a Kasir reads customers but changes no terms', async ({ page }) => {
@@ -95,4 +106,37 @@ test('a Kasir reads customers but changes no terms', async ({ page }) => {
   await expect(page.getByTestId('sales.customers.page.bon.change')).toHaveCount(0);
   await expect(page.getByTestId('sales.customers.page.edit')).toHaveCount(0);
   await shoot(page, 'page-kasir');
+});
+
+test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async ({ page }) => {
+  await openList(page, 'owner');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .filter({ hasText: 'Belum lunas Rp 350.000' })
+    .first()
+    .click();
+  const purchase = page.getByTestId(/^sales\.customers\.page\.sales\.row\./).first();
+  await purchase.scrollIntoViewIfNeeded();
+  await purchase.click();
+  await expect(page.getByTestId('sales.customers.sale.facts').first()).toContainText('Pelanggan');
+  // Opened from the buyer's own page: no way back to it but back.
+  await expect(page.getByTestId('sales.customers.sale.customer')).toHaveCount(0);
+  await shoot(page, 'purchase-sale');
+  const back = page.getByRole('button', { name: 'Kembali' }).first();
+  await back.click();
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await back.click();
+
+  // The same sale from Riwayat, twelve days back, links to whoever bought it.
+  await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
+  const bonSale = page.getByTestId(/^sales\.history\.row\./).filter({ hasText: 'J-DEMO-B' });
+  for (let day = 0; day < 20 && (await bonSale.count()) === 0; day += 1) {
+    await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
+  }
+  await bonSale.first().click();
+  await tap(page, 'sales.history.sale.customer');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await shoot(page, 'sale-customer');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('sales.history.sale.facts').first()).toBeVisible();
 });

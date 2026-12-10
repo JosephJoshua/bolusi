@@ -16,6 +16,8 @@ import { useSalesQuery } from './runtime.js';
 export interface SaleReceipt {
   /** Null until the sale and its payments are read. */
   readonly sale: ReceiptSale | null;
+  /** Who bought, for their page; null for an anonymous sale or until it is read. */
+  readonly customerId: string | null;
   /** This device prints receipts. */
   readonly canPrint: boolean;
   readonly printing: boolean;
@@ -114,6 +116,7 @@ export function useSaleReceipt(saleId: string | null, printer: ReceiptPrinter | 
 
   return {
     sale,
+    customerId: read?.customerId ?? null,
     canPrint: printer !== null,
     printing,
     printed,

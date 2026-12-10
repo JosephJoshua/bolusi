@@ -1,27 +1,16 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
-import { formatMoney, formatPhone, t } from '@bolusi/i18n';
-import {
-  Button,
-  ChoiceList,
-  ConfirmDialog,
-  Dialog,
-  IconButton,
-  Tabs,
-  TextArea,
-  TextField,
-} from '@bolusi/ui-web';
-import { Camera, ChevronRight, Plus, X } from 'lucide-react';
+import { formatMoney, t } from '@bolusi/i18n';
+import { Button, ChoiceList, ConfirmDialog, IconButton, TextArea, TextField } from '@bolusi/ui-web';
+import { Camera, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
-import { useDoneNote } from '../../screen-kit/index.js';
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaReview } from './nota-review.js';
-import { SupplierRefundDialog } from './payments.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
 import {
@@ -35,6 +24,7 @@ import {
   EMPTY_ORDER,
   addLine,
   canSave,
+  orderMissing,
   draftChanged,
   draftOf,
   receiptChoiceLabel,
@@ -49,7 +39,6 @@ import {
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
 import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
-import { useSupplierCredit } from '../refund.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 
 export function discardCopy(): DiscardCopy {
@@ -94,6 +83,7 @@ export function OrderDialog({
 
   const save = (place: boolean): void => saveOrder(draft, place);
   const ready = canSave(draft);
+  const missing = orderMissing(draft);
 
   return (
     <>
@@ -107,7 +97,7 @@ export function OrderDialog({
         submitLabel={tp('purchasing.action.place')}
         onSubmit={() => save(true)}
         submitDisabled={!ready}
-        hint={ready ? null : tp('purchasing.form.pickFirst')}
+        hint={missing === null ? null : tp(missing)}
         secondary={{
           label: tp('purchasing.action.saveDraft'),
           onClick: () => save(false),
@@ -340,7 +330,7 @@ export interface SupplierDialogProps {
   readonly supplier?: SupplierRow | undefined;
   readonly onClose: () => void;
   /** Gets what happened in words: saved, archived or back in use. */
-  readonly onDone: (supplierId: string, notice: string) => void;
+  readonly onDone: (supplierId: string, notice: string, archived: boolean) => void;
 }
 
 /** Add a supplier or change one: a name and the WhatsApp number orders go to. */
@@ -363,8 +353,6 @@ export function SupplierDialog({
     archiveCopy,
   } = useSupplierForm(supplier, onDone);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const [refunding, setRefunding] = useState(false);
-  const credit = useSupplierCredit(supplier?.id ?? null);
   const testId = 'purchasing.desk.supplierForm';
 
   return (
@@ -429,33 +417,7 @@ export function SupplierDialog({
           rows={2}
           data-testid={`${testId}.note`}
         />
-        {credit !== null && credit > 0 ? (
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-body text-text" data-testid={`${testId}.credit`}>
-              {tp('purchasing.refund.credit', { amount: formatMoney(credit) })}
-            </p>
-            <Button
-              label={tp('purchasing.refund.action')}
-              variant="secondary"
-              size="sm"
-              onClick={() => setRefunding(true)}
-              disabled={runner.busy}
-              data-testid={`${testId}.refund`}
-            />
-          </div>
-        ) : null}
       </TaskDialog>
-      {refunding && supplier !== undefined && credit !== null ? (
-        <SupplierRefundDialog
-          supplier={supplier}
-          credit={credit}
-          onClose={() => setRefunding(false)}
-          onDone={() => {
-            setRefunding(false);
-            onDone(supplier.id, tp('purchasing.done.supplierRefunded'));
-          }}
-        />
-      ) : null}
       <ConfirmDialog
         open={confirmArchive}
         // Over the form it belongs to, as every confirm of a task dialog (TaskDialog's own "leave?").
@@ -472,112 +434,6 @@ export function SupplierDialog({
         onCancel={() => setConfirmArchive(false)}
         testId={`${testId}.archiveConfirm`}
       />
-    </>
-  );
-}
-
-type SupplierView = 'active' | 'archived';
-
-/** The business's suppliers, the same for every store: open one to change it, or add one. */
-export function SuppliersDialog({ onClose }: { readonly onClose: () => void }): React.JSX.Element {
-  const [view, setView] = useState<SupplierView>('active');
-  const [editing, setEditing] = useState<SupplierRow | 'new' | null>(null);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const done = useDoneNote();
-  const testId = 'purchasing.desk.suppliers';
-  const query = usePurchasingQuery(
-    async (rt) =>
-      (
-        await rt.query('listSuppliers', { text: '', includeArchived: view === 'archived' })
-      ).rows.filter((row) => row.archived === (view === 'archived')),
-    `desk.suppliers:${view}:${String(reloadNonce)}`,
-  );
-  return (
-    <>
-      <Dialog
-        open={editing === null}
-        onRequestClose={onClose}
-        title={tp('purchasing.supplier.listTitle')}
-        description={tp('purchasing.desk.suppliersHint')}
-        closeLabel={t('core.action.close')}
-        size="md"
-        testId={testId}
-        footer={
-          <>
-            <Button label={t('core.action.close')} onClick={onClose} />
-            <Button
-              label={tp('purchasing.supplier.add')}
-              variant="primary"
-              icon={Plus}
-              onClick={() => setEditing('new')}
-              data-testid={`${testId}.add`}
-            />
-          </>
-        }
-      >
-        <Tabs<SupplierView>
-          items={[
-            { value: 'active', label: tp('purchasing.supplier.active') },
-            { value: 'archived', label: tp('purchasing.supplier.archived') },
-          ]}
-          value={view}
-          onChange={setView}
-          label={tp('purchasing.supplier.listTitle')}
-          testId={`${testId}.views`}
-        />
-        <div className="mt-2 min-h-40">
-          <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-            {(rows) =>
-              rows.length === 0 ? (
-                <p className="py-6 text-center text-body text-text-muted">
-                  {tp(
-                    view === 'active'
-                      ? 'purchasing.supplier.empty'
-                      : 'purchasing.supplier.noArchived',
-                  )}
-                </p>
-              ) : (
-                <ul>
-                  {rows.map((row) => (
-                    <li key={row.id}>
-                      <button
-                        type="button"
-                        onClick={() => setEditing(row)}
-                        className="flex w-full cursor-pointer items-center gap-3 border-b border-border px-1 py-3 text-left last:border-b-0 hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
-                        data-testid={`${testId}.row.${row.id}`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-body font-semibold text-text">
-                            {row.name}
-                          </span>
-                          {row.phone === null && row.note === null ? null : (
-                            <span className="block text-small text-text-muted">
-                              {[row.phone === null ? null : formatPhone(row.phone), row.note]
-                                .filter((part) => part !== null)
-                                .join(' · ')}
-                            </span>
-                          )}
-                        </span>
-                        <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )
-            }
-          </QueryPanel>
-        </div>
-      </Dialog>
-      {editing === null ? null : (
-        <SupplierDialog
-          supplier={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(null)}
-          onDone={(_supplierId, notice) => {
-            setEditing(null);
-            done.say(notice);
-          }}
-        />
-      )}
     </>
   );
 }

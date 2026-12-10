@@ -285,7 +285,8 @@ export interface SupplierForm {
  */
 export function useSupplierForm(
   supplier: SupplierRow | undefined,
-  onDone: (supplierId: string, notice: string) => void,
+  /** `archived`: the supplier was just taken off the list, so its page is no place to stay. */
+  onDone: (supplierId: string, notice: string, archived: boolean) => void,
 ): SupplierForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
@@ -328,6 +329,7 @@ export function useSupplierForm(
                   ? 'purchasing.done.supplierArchived'
                   : 'purchasing.done.supplierRestored',
             ),
+            archived && !was,
           );
         });
     },

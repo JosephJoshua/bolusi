@@ -39,7 +39,7 @@ import {
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { buysParts, opensBills } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { STAGE_CHIP, type OrderDraft } from '../order-form.js';
+import { EMPTY_ORDER, STAGE_CHIP, type OrderDraft } from '../order-form.js';
 import { ORDER_COLUMNS, ORDER_FILTERS, type OrderColumn, type OrderRow } from '../queries.js';
 import { ORDER_STAGES, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
@@ -61,7 +61,8 @@ import { useGudangAccounts } from '../gudang/account.js';
 
 /** The pane's id for a Gudang's account, beside the bills' own ids. */
 const GUDANG_PANE = 'gudang:';
-import { OrderDialog, SuppliersDialog } from './dialogs.js';
+import { OrderDialog } from './dialogs.js';
+import { SuppliersDialog } from './supplier.js';
 import { OrderPane } from './OrderPane.js';
 import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
 import { STAGE_ICON } from './stage.js';
@@ -141,6 +142,8 @@ export function OrdersPage({
     'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers' | 'restock'
   >(newOrder === undefined ? 'none' : 'new');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
+  // The order the form starts from: Tanya AI's, or one to a supplier picked on their page.
+  const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
@@ -611,9 +614,13 @@ export function OrdersPage({
       </div>
       {task === 'new' ? (
         <OrderDialog
-          start={newOrder}
-          onClose={() => setTask('none')}
+          start={orderStart}
+          onClose={() => {
+            setOrderStart(undefined);
+            setTask('none');
+          }}
           onDone={(orderId, placed) => {
+            setOrderStart(undefined);
             setTask('none');
             // A new order is a running one: show it there, open beside the list.
             onFilterChange('open');
@@ -641,7 +648,22 @@ export function OrdersPage({
           }}
         />
       ) : task === 'suppliers' ? (
-        <SuppliersDialog onClose={() => setTask('none')} />
+        <SuppliersDialog
+          onClose={() => setTask('none')}
+          onOpenRecord={(record) => {
+            setTask('none');
+            // A bill lives on Tagihan (the unpaid ones), a return on Retur, an order on Berjalan.
+            if (record.kind === 'bill') setBillFilter('unpaid');
+            onFilterChange(
+              record.kind === 'bill' ? 'bills' : record.kind === 'return' ? 'returns' : 'open',
+            );
+            open(record.id);
+          }}
+          onNewOrder={(supplierId) => {
+            setOrderStart({ ...EMPTY_ORDER, supplierId });
+            setTask('new');
+          }}
+        />
       ) : task === 'restock' ? (
         <RestockDialog
           onClose={() => setTask('none')}

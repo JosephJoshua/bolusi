@@ -203,6 +203,8 @@ describe('Belanja on the PC', () => {
     await openBuying();
     fireEvent.click(await screen.findByTestId('purchasing.desk.openSuppliers'));
     fireEvent.click(await screen.findByTestId('purchasing.desk.suppliers.row.sup-2'));
+    // The supplier's page opens first; its details are one press further.
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplier.edit'));
     fireEvent.click(await screen.findByTestId('purchasing.desk.supplierForm.archive'));
     const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
     // It names the supplier and what archiving keeps.

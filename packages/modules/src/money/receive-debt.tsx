@@ -8,7 +8,7 @@ import { useActionRunner } from '../screen-kit/index.js';
 
 import { useChangeCheck } from './change-check.js';
 import type { NamedBalance } from './kas.js';
-import { debtPayment, type DebtPayment } from './kas.js';
+import { allocatePayments, debtPayment, type DebtPayment } from './kas.js';
 import { tm } from './i18n.js';
 import { newPaymentLine, type PaymentLine } from './payment-entry.js';
 import { pendingQrPayments, useQrisCheckout, type QrisCheckout } from './qris-hooks.js';
@@ -31,14 +31,22 @@ export interface DebtReceipt extends DebtPayment {
   readonly ready: boolean;
   /** Paid by QR with nothing else to record: the step is finished. */
   readonly paidByQr: boolean;
-  readonly input: ReceivePaymentsInput | null;
+  /** One per debt the payment reaches, oldest first; null while it cannot be taken. */
+  readonly inputs: readonly ReceivePaymentsInput[] | null;
   /** Why it cannot be taken yet, under the button: a QR still unpaid, or the amounts. */
   readonly hint: string | null;
 }
 
-export function useDebtReceipt(balance: NamedBalance): DebtReceipt {
+/**
+ * Several debts of one customer are paid together, oldest first (`allocatePayments`). A QR from
+ * Xendit pays one document, so over several a QRIS line is recorded by hand, as Cocokkan mutasi
+ * then checks it; one debt keeps its QR.
+ */
+export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
   const runtime = useMoneyRuntime();
   const cash = useCashDrawer();
+  const balance = balances[0]!;
+  const several = balances.length > 1;
   const document = useMemo(
     () => ({ kind: balance.documentKind, id: balance.documentId, label: balance.documentLabel }),
     [balance.documentKind, balance.documentId, balance.documentLabel],
@@ -62,9 +70,11 @@ export function useDebtReceipt(balance: NamedBalance): DebtReceipt {
   // Null until the counter touches the lines: the first follows what is owed as it loads.
   const [typed, setLines] = useState<readonly PaymentLine[] | null>(null);
   const ledgerBalance = ledger?.balance ?? balance.balance;
-  const owed = Math.max(0, ledgerBalance - pendingQrPayments(document.id, recorded));
+  const owed = several
+    ? balances.reduce((sum, one) => sum + Math.max(0, one.balance), 0)
+    : Math.max(0, ledgerBalance - pendingQrPayments(document.id, recorded));
   const qris = useQrisCheckout({
-    port: runtime.qris,
+    port: several ? undefined : runtime.qris,
     document,
     lines: typed ?? (owed > 0 ? [newPaymentLine('line0', owed)] : []),
     setLines,
@@ -84,8 +94,18 @@ export function useDebtReceipt(balance: NamedBalance): DebtReceipt {
   );
   const ready = accounts.status === 'ready' && payment.taken !== null && payment.taken.complete;
   const paidByQr = qris.received > 0 && qris.lines.length === 0;
-  const input =
-    ready && payment.taken !== null ? { document, payments: [...payment.taken.payments] } : null;
+  const inputs =
+    !ready || payment.taken === null
+      ? null
+      : several
+        ? allocatePayments(
+            payment.taken.payments,
+            balances.map((one) => ({
+              document: { kind: one.documentKind, id: one.documentId, label: one.documentLabel },
+              owed: Math.max(0, one.balance),
+            })),
+          )
+        : [{ document, payments: [...payment.taken.payments] }];
   return {
     ...payment,
     accounts: accountRows,
@@ -97,10 +117,10 @@ export function useDebtReceipt(balance: NamedBalance): DebtReceipt {
     dirty: typed !== null,
     ready,
     paidByQr,
-    input,
+    inputs,
     hint:
       // Too much is said once, under the payment; a method still to pick, here.
-      paidByQr || input !== null || payment.entry.overpaid > 0
+      paidByQr || inputs !== null || payment.entry.overpaid > 0
         ? null
         : Object.values(payment.entry.problems).includes('pick')
           ? tm('money.pay.problem.pick')
@@ -116,21 +136,25 @@ export function useDebtReceipt(balance: NamedBalance): DebtReceipt {
  * Taking the payment: the lines are recorded, with a large change checked first. Paid by QR with
  * nothing else to record, the step is simply done.
  */
-export function useReceiveDebt(balance: NamedBalance, onDone: () => void) {
+export function useReceiveDebt(balances: readonly NamedBalance[], onDone: () => void) {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
-  const receipt = useDebtReceipt(balance);
+  const receipt = useDebtReceipt(balances);
   const changeCheck = useChangeCheck();
   const submit = (): void => {
     if (receipt.paidByQr) {
       onDone();
       return;
     }
-    const { input } = receipt;
-    if (input === null) return;
-    changeCheck.guard(input.payments, () => {
+    const { inputs } = receipt;
+    if (inputs === null) return;
+    // The change is checked on the lines as typed, before they are split over the debts.
+    changeCheck.guard(receipt.taken?.payments ?? [], () => {
       void runner
-        .run(() => runtime.run('receivePayments', input))
+        .run(async () => {
+          for (const input of inputs) await runtime.run('receivePayments', input);
+          return inputs.length;
+        })
         .then((result) => {
           if (result !== undefined) onDone();
         });

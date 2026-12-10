@@ -13,6 +13,7 @@ export {
   type StepBack,
 } from './action.js';
 export { createRuntimeContext, type RuntimeContext } from './context.js';
+export { opensRecord, type RecordOpener } from './record-opener.js';
 export {
   moduleTranslator,
   registerModuleCatalog,

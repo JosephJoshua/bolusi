@@ -1,5 +1,6 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
+import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
 import { formatDate, formatDateTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
@@ -19,6 +20,7 @@ import {
 } from './constants.js';
 import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
+import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -360,6 +362,25 @@ export function owedDetail(row: NamedBalance): string {
     row.customer === null ? '' : row.documentLabel,
     tm('money.kas.since', { date: formatDate(row.since) }),
   ]);
+}
+
+/**
+ * Over a customer's payment: whose debts and which ("Petrus Yikwa", "K7Q-0010"); several name how
+ * many and their numbers ("2 tagihan: K7Q-0010, S-0042").
+ */
+export function debtsHeading(balances: readonly NamedBalance[]): {
+  readonly title: string;
+  readonly detail: string | null;
+} {
+  const first = balances[0];
+  if (first === undefined) return { title: '', detail: null };
+  const labels = balances.map((one) => one.documentLabel);
+  const detail =
+    balances.length === 1
+      ? first.documentLabel
+      : tm('money.receive.several', { count: balances.length, labels: labels.join(', ') });
+  if (first.customer !== null) return { title: first.customer, detail };
+  return { title: detail, detail: null };
 }
 
 /** What money goes back for, and whose it is. */
@@ -865,6 +886,43 @@ export function debtPayment(
 }
 
 /**
+ * One payment over several debts of a customer, oldest first: each line's amount fills the oldest
+ * debt still open, then the next, so a lump sum settles whole bills before it starts a new one. The
+ * cash handed over (`tendered`) stays on a line that lands whole on one debt; a line split over
+ * several keeps none, since no piece of it was handed over alone. What goes past every debt is left
+ * out; the screen refuses an overpayment before this runs.
+ */
+export function allocatePayments(
+  payments: readonly PaymentInput[],
+  debts: readonly { readonly document: MoneyDocument; readonly owed: number }[],
+): { readonly document: MoneyDocument; readonly payments: PaymentInput[] }[] {
+  const left = debts.map((debt) => debt.owed);
+  const out = debts.map((debt) => ({ document: debt.document, payments: [] as PaymentInput[] }));
+  let at = 0;
+  for (const payment of payments) {
+    let rest = payment.amount;
+    const pieces: { at: number; amount: number }[] = [];
+    while (rest > 0 && at < debts.length) {
+      const piece = Math.min(rest, left[at]!);
+      if (piece > 0) {
+        pieces.push({ at, amount: piece });
+        left[at]! -= piece;
+        rest -= piece;
+      }
+      if (left[at]! <= 0) at += 1;
+    }
+    for (const piece of pieces) {
+      out[piece.at]!.payments.push({
+        ...payment,
+        amount: piece.amount,
+        tendered: pieces.length === 1 ? (payment.tendered ?? null) : null,
+      });
+    }
+  }
+  return out.filter((one) => one.payments.length > 0);
+}
+
+/**
  * Whether this person sees what should be in the drawer before they count it. Whoever checks the
  * drawer does: an owner, who settles a difference, or a manager, who cancels payments. Everyone
  * else counts blind, so a count is what was in the drawer, not the figure on the screen (Joseph,
@@ -1061,4 +1119,15 @@ export interface CostPrefill {
   readonly categoryId: string | null;
   /** The Tanya AI answer that drafted it, so the saved record carries the AI mark; else null. */
   readonly aiTurnId?: string | null;
+}
+
+/** Which documents the host app opens, and how: a record's code becomes a link to it. */
+export type DocumentOpener = RecordOpener;
+
+/** Whether a record's code opens its servisan or sale here. */
+export function opensDocument(
+  entry: { readonly documentKind: string | null; readonly documentId: string | null },
+  opener: DocumentOpener | undefined,
+): opener is DocumentOpener {
+  return opensRecord(entry.documentKind, entry.documentId, opener);
 }

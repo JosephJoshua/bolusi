@@ -1,4 +1,4 @@
-import { Ban } from 'lucide-react';
+import { Ban, ChevronRight } from 'lucide-react';
 
 import { Chip } from './Chip.js';
 
@@ -11,6 +11,8 @@ export interface TimelineEntry {
   readonly badge?: string | undefined;
   /** `danger`: an event that undid an earlier one (a receipt voided), its dot in red. */
   readonly tone?: 'danger' | undefined;
+  /** Opens the record behind the event (the servisan or sale it came from). */
+  readonly onPress?: (() => void) | undefined;
 }
 
 /** What happened, newest first, as a line of dots. */
@@ -40,22 +42,42 @@ export function Timeline({
                   : 'relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-border bg-surface'
             }
           />
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold text-text">
-              {entry.title}
-              {entry.badge === undefined ? null : (
-                <Chip label={entry.badge} icon={Ban} tone="neutral" />
-              )}
-            </p>
-            <p className="text-small text-text-muted">{entry.meta}</p>
-            {entry.detail === undefined ? null : (
-              <p className="mt-1 whitespace-pre-line break-words text-body text-text">
-                {entry.detail}
-              </p>
-            )}
-          </div>
+          {entry.onPress === undefined ? (
+            <div className="min-w-0">
+              <EntryText entry={entry} />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={entry.onPress}
+              data-testid={testId === undefined ? undefined : `${testId}.entry.${entry.key}.open`}
+              className="-mx-2 -my-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span className="min-w-0 flex-1">
+                <EntryText entry={entry} />
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-text-muted" />
+            </button>
+          )}
         </li>
       ))}
     </ol>
+  );
+}
+
+function EntryText({ entry }: { readonly entry: TimelineEntry }): React.JSX.Element {
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold text-text">
+        {entry.title}
+        {entry.badge === undefined ? null : <Chip label={entry.badge} icon={Ban} tone="neutral" />}
+      </span>
+      <span className="block text-small text-text-muted">{entry.meta}</span>
+      {entry.detail === undefined ? null : (
+        <span className="mt-1 block whitespace-pre-line break-words text-body text-text">
+          {entry.detail}
+        </span>
+      )}
+    </>
   );
 }
