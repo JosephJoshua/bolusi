@@ -1464,5 +1464,9 @@
     "complaint": "Complaint",
     "cancelFee": "Cancel fee",
     "note": "Note"
+  },
+  "everywhere": {
+    "tickets": "Servisan",
+    "customers": "Customers"
   }
 }

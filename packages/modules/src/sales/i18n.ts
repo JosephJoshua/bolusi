@@ -421,6 +421,7 @@ export const SALES_KEYS = [
   'sales.customerList.notFound',
   'sales.customerList.nothingYet',
   'sales.customerList.bonOf',
+  'sales.everywhere.sales',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

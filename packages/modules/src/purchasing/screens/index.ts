@@ -6,3 +6,4 @@ export {
   type PurchasingRuntime,
 } from '../runtime.js';
 export { PURCHASING_KEYS, registerPurchasingCatalog, tp } from '../i18n.js';
+export { ORDER_RECORD_KIND, SUPPLIER_RECORD_KIND, purchasingSearchSources } from '../everywhere.js';

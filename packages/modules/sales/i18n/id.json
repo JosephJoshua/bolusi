@@ -466,5 +466,8 @@
     "qty": "Jumlah",
     "section": "Garansi diklaim",
     "reasonLine": "Kerusakan: {reason}"
+  },
+  "everywhere": {
+    "sales": "Penjualan"
   }
 }

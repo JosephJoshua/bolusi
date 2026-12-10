@@ -1238,6 +1238,8 @@ export const REPAIR_KEYS = [
   'repair.check.foundIt',
   'repair.check.foundSaved',
   'repair.check.found',
+  'repair.everywhere.tickets',
+  'repair.everywhere.customers',
 ] as const;
 
 export type RepairKey = (typeof REPAIR_KEYS)[number];

@@ -587,5 +587,9 @@
     "notFound": "Supplier not found.",
     "credit": "Credit with supplier",
     "take": "Take back"
+  },
+  "everywhere": {
+    "suppliers": "Suppliers",
+    "orders": "Orders"
   }
 }
