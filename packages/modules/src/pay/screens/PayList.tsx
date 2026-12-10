@@ -36,7 +36,7 @@ import {
 } from '../forms.js';
 import { tpay } from '../i18n.js';
 import {
-  bpjsMonthLine,
+  monthDuesLine,
   monthText,
   payLine,
   payParts,
@@ -211,7 +211,10 @@ export function PayList({
   );
 }
 
-/** The month's BPJS to pay, and the main owner's way to set it up; nothing for anyone else while off. */
+/**
+ * The month's BPJS and PPh 21 to pay over, and the main owner's way to set them up; nothing for
+ * anyone else while both are off.
+ */
 function BpjsLine({
   board,
   onSet,
@@ -221,20 +224,20 @@ function BpjsLine({
   readonly onSet: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
-  const line = bpjsMonthLine(board);
+  const line = monthDuesLine(board);
   if (line === null && onSet === undefined) return null;
   return (
     <InlineAction
       action={
         onSet === undefined ? null : (
           <View style={styles.rateAction}>
-            <TextButton label={tpay('pay.bpjs.set')} onPress={onSet} testID={`${testID}.set`} />
+            <TextButton label={tpay('pay.bpjs.setLink')} onPress={onSet} testID={`${testID}.set`} />
           </View>
         )
       }
     >
       <Text style={styles.rateText} testID={testID}>
-        {line ?? tpay('pay.board.bpjsOff')}
+        {line ?? tpay('pay.board.duesOff')}
       </Text>
     </InlineAction>
   );

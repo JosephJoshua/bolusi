@@ -51,13 +51,14 @@ function fieldsOf(rates: BpjsRates): Record<BpjsProgramme, RateFields> {
 }
 
 /**
- * BPJS for the whole business: on or off, and each programme's shares and cap. The official rates
- * come filled in; whatever is typed is checked here before it is sent.
+ * BPJS and PPh 21 for the whole business: each on or off, and each BPJS programme's shares and cap.
+ * The official rates come filled in; whatever is typed is checked here before it is sent.
  */
 export function useBpjsForm(current: BpjsSettingRow, onDone: () => void) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
   const [on, setOn] = useState(current.on);
+  const [taxOn, setTaxOn] = useState(current.taxOn);
   const start = fieldsOf(current.rates);
   const [fields, setFields] = useState(start);
   const set = (programme: BpjsProgramme, part: keyof RateFields, text: string): void => {
@@ -75,7 +76,7 @@ export function useBpjsForm(current: BpjsSettingRow, onDone: () => void) {
       missing ??= 'pay.bpjs.missingCap';
     } else rates[programme] = { worker, store, cap };
   }
-  const dirty =
+  const bpjsDirty =
     on !== current.on ||
     BPJS_PROGRAMMES.some(
       (programme) =>
@@ -83,20 +84,33 @@ export function useBpjsForm(current: BpjsSettingRow, onDone: () => void) {
         fields[programme].store !== start[programme].store ||
         fields[programme].cap !== start[programme].cap,
     );
+  const taxDirty = taxOn !== current.taxOn;
   // Off keeps the rates as they were saved, ready for when it is turned on again.
   const checked = on ? missing : null;
   const submit = (): void => {
     if (checked !== null) return;
     void runner
-      .run(() =>
-        runtime.run('setBpjs', {
-          on,
-          rates: on ? (rates as BpjsRates) : current.rates,
-        }),
-      )
+      .run(async () => {
+        if (bpjsDirty) {
+          await runtime.run('setBpjs', { on, rates: on ? (rates as BpjsRates) : current.rates });
+        }
+        if (taxDirty) await runtime.run('setTax', { on: taxOn });
+        return true;
+      })
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
-  return { runner, on, setOn, fields, set, missing: checked, dirty, submit };
+  return {
+    runner,
+    on,
+    setOn,
+    taxOn,
+    setTaxOn,
+    fields,
+    set,
+    missing: checked,
+    dirty: bpjsDirty || taxDirty,
+    submit,
+  };
 }

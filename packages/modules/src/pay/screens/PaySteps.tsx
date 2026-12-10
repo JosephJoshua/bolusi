@@ -39,10 +39,11 @@ import {
   type StoreRates,
 } from '../forms.js';
 import { usePayRuntime } from '../runtime.js';
-import { monthText, nameWhole, undoCopy } from '../statement-view.js';
+import { monthText, nameWhole, taxHowLine, undoCopy } from '../statement-view.js';
 import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement, PayTerms } from '../queries.js';
 import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
+import { PTKP_STATUSES, type PtkpStatus } from '../pph21.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 
 interface StepProps {
@@ -376,6 +377,7 @@ export function PayMonthStep({
   const month = monthText(statement.month);
   const carried = statement.commission.owed - figures.commission;
   const pending = statement.commission.pending;
+  const taxHow = taxHowLine(statement, figures);
 
   return (
     <FlowScreen
@@ -407,6 +409,19 @@ export function PayMonthStep({
             testID={`${testID}.bpjs`}
           />
         ) : null}
+        {figures.pph21 === 0 && !(statement.taxOn && figures.taxMethod === 'year') ? null : (
+          <Line
+            label={tpay(
+              figures.pph21 < 0
+                ? 'pay.payout.pph21Refund'
+                : figures.taxMethod === 'year'
+                  ? 'pay.payout.pph21Settled'
+                  : 'pay.payout.pph21',
+            )}
+            value={formatMoney(-figures.pph21)}
+            testID={`${testID}.pph21`}
+          />
+        )}
         {kasbon.balance > 0 ? (
           <Line
             label={tpay('pay.payout.deduction')}
@@ -427,6 +442,11 @@ export function PayMonthStep({
           {tpay('pay.payout.bpjsStore', { amount: formatMoney(figures.bpjsStore) })}
         </Text>
       ) : null}
+      {taxHow === null ? null : (
+        <Text style={styles.hint} testID={`${testID}.pph21How`}>
+          {taxHow}
+        </Text>
+      )}
       {carried < 0 ? (
         <Text style={styles.hint}>
           {tpay('pay.payout.carry', { amount: formatMoney(-carried) })}
@@ -482,6 +502,7 @@ export function TermsStep({
   terms,
   storePercent,
   bpjs,
+  tax,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -494,9 +515,11 @@ export function TermsStep({
   readonly storePercent: number | null;
   /** Whether the business holds BPJS back, and this person's programmes. */
   readonly bpjs: { readonly on: boolean; readonly terms: BpjsTerms | null };
+  /** Whether the business holds PPh 21 back, and this person's PTKP status. */
+  readonly tax: { readonly on: boolean; readonly ptkp: PtkpStatus | null };
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useTermsForm(userId, terms, bpjs, onDone);
+  const form = useTermsForm(userId, terms, bpjs, tax, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
   const { runner, missing } = form;
 
@@ -577,6 +600,22 @@ export function TermsStep({
               <Text style={styles.hint}>{tpay('pay.terms.bpjsWageHint')}</Text>
             </View>
           )}
+        </View>
+      )}
+      {form.tax === null ? null : (
+        <View style={styles.apart}>
+          <Text style={styles.fieldLabel}>{tpay('pay.terms.ptkp')}</Text>
+          <SegmentedControl
+            options={PTKP_STATUSES.map((status) => ({ value: status, label: status }))}
+            value={form.tax.ptkp}
+            onChange={form.tax.setPtkp}
+            testID={`${testID}.ptkp`}
+          />
+          <Text style={styles.hint}>
+            {tax.ptkp === null
+              ? `${tpay('pay.terms.ptkpUnset')} ${tpay('pay.terms.ptkpHint')}`
+              : tpay('pay.terms.ptkpHint')}
+          </Text>
         </View>
       )}
     </FlowScreen>
@@ -683,6 +722,15 @@ export function BpjsStep({
           ))}
         </>
       ) : null}
+      <View style={styles.apart}>
+        <SwitchRow
+          label={tpay('pay.bpjs.taxOn')}
+          caption={tpay('pay.bpjs.taxOnHint')}
+          value={form.taxOn}
+          onValueChange={form.setTaxOn}
+          testID={`${testID}.taxOn`}
+        />
+      </View>
     </FlowScreen>
   );
 }
