@@ -70,6 +70,7 @@ import { pph21Migration } from './074-pph21.js';
 import { salesDiscountMigration } from './075-sales-discount.js';
 import { salesBonMigration } from './076-sales-bon.js';
 import { markupHistoryMigration } from './077-markup-history.js';
+import { moneyBooksMigration } from './078-money-books.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -144,6 +145,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesDiscountMigration,
   salesBonMigration,
   markupHistoryMigration,
+  moneyBooksMigration,
 ];
 
 export interface RunMigrationsOptions {

@@ -1261,6 +1261,61 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { kind: 'transfer', name: 'BCA pusat', active: true, storeIds: [] },
     },
+    // The owners' guided entries: equipment, a loan paid on, a bank's balance at the start.
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x640),
+      payload: { kind: 'opening_balance', amount: 12_000_000, source: `account:${id(0x401)}` },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x641),
+      payload: {
+        kind: 'equipment_bought',
+        name: 'Mesin solder',
+        amount: 3_600_000,
+        source: `account:${id(0x401)}`,
+        lifeMonths: 36,
+      },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x642),
+      payload: { kind: 'loan_received', name: 'KUR BRI', amount: 20_000_000, source: 'opening' },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x643),
+      payload: {
+        kind: 'loan_paid',
+        loanId: id(0x642),
+        amount: 1_000_000,
+        interest: 150_000,
+        source: 'owner',
+      },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x644),
+      payload: {
+        kind: 'equipment_bought',
+        name: 'Etalase',
+        amount: 900_000,
+        source: 'opening',
+        lifeMonths: 60,
+      },
+    },
+    {
+      type: 'money.book_voided',
+      entityType: 'money_owner_entry',
+      entityId: id(0x644),
+      payload: { reason: 'Salah ketik' },
+    },
     // More of the supplier's credit (purchasing above) back by transfer: the owners' book.
     {
       type: 'money.owner_supplier_refunded',

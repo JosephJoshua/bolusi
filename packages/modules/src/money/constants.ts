@@ -104,6 +104,13 @@ export const MONEY_OP = {
   salaryPaid: 'money.salary_paid',
   /** That payout cancelled with pay's. */
   salaryPaidVoided: 'money.salary_paid_voided',
+  /**
+   * A guided bookkeeping entry in the owners' book (books.ts): equipment bought, a loan taken or
+   * paid, or a bank account's balance when Bolusi started.
+   */
+  bookRecorded: 'money.book_recorded',
+  /** That entry cancelled, as a mistake. */
+  bookVoided: 'money.book_voided',
 } as const;
 export type MoneyOpType = (typeof MONEY_OP)[keyof typeof MONEY_OP];
 
@@ -260,6 +267,15 @@ export const SYSTEM_ACCOUNT = {
   /** What a store owes its Gudang for parts sent at harga kirim. */
   gudangPayable: 'gudang_payable',
   purchaseReturns: 'purchase_returns',
+  // The owners' guided entries (books.ts).
+  /** Equipment at what it cost; what it has worn down is read from its months of use. */
+  equipment: 'equipment',
+  /** What is still owed on loans. */
+  loanPayable: 'loan_payable',
+  /** Interest paid on loans. */
+  interest: 'interest',
+  /** What the business held and owed when Bolusi started: the other side of an opening entry. */
+  openingBalance: 'opening_balance',
 } as const;
 
 /** The revenue accounts a charge may credit. */

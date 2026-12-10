@@ -1111,6 +1111,137 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   expect(theirs.body.tables).toStrictEqual([]);
 });
 
+test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  let n = 0;
+  /** One guided entry in the owners' book, with its lines as the money module posts them. */
+  const book = async (
+    at: number,
+    kind: string,
+    fields: { account: string; amount: number; name?: string; lifeMonths?: number },
+    lines: readonly (readonly [string, number, number])[],
+    loanId: string | null = null,
+  ) => {
+    const id = uuidv7(at + 700 + (n += 1));
+    await h.idb.db
+      .insertInto('moneyOwnerEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind,
+        account: fields.account,
+        amount: String(fields.amount),
+        name: fields.name ?? null,
+        lifeMonths: fields.lifeMonths ?? null,
+        loanId,
+        createdBy: p.ownerUserId,
+        createdAt: String(at),
+      })
+      .execute();
+    for (const [account, debit, credit] of lines) {
+      await h.idb.db
+        .insertInto('moneyOwnerLines')
+        .values({
+          id: uuidv7(at + 900 + (n += 1)),
+          tenantId: p.tenantId,
+          storeId: storeA,
+          entryId: id,
+          account,
+          at: String(at),
+          debit: String(debit),
+          credit: String(credit),
+          documentId: account === 'loan_payable' ? (loanId ?? id) : null,
+          documentKind: account === 'loan_payable' ? 'loan' : null,
+        })
+        .execute();
+    }
+    return id;
+  };
+  const bank = 'account:b';
+  await book(OCT15 - DAY, 'opening_balance', { account: bank, amount: 10_000_000 }, [
+    [bank, 10_000_000, 0],
+    ['opening_balance', 0, 10_000_000],
+  ]);
+  const solder = { account: bank, amount: 3_600_000, name: 'Mesin solder', lifeMonths: 36 };
+  await book(OCT15, 'equipment_bought', solder, [
+    ['equipment', 3_600_000, 0],
+    [bank, 0, 3_600_000],
+  ]);
+  const loan = await book(
+    OCT15,
+    'loan_received',
+    { account: 'opening_balance', amount: 6_000_000, name: 'KUR BRI' },
+    [
+      ['opening_balance', 6_000_000, 0],
+      ['loan_payable', 0, 6_000_000],
+    ],
+  );
+  await book(
+    NOV15,
+    'loan_paid',
+    { account: bank, amount: 500_000 },
+    [
+      ['loan_payable', 500_000, 0],
+      ['interest', 50_000, 0],
+      [bank, 0, 550_000],
+    ],
+    loan,
+  );
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
+  /** 30 days of 36 average months, from a cost of 3.600.000. */
+  const month = 98_565;
+  const near = (value: number | null | undefined, expected: number) =>
+    expect(Math.abs((value ?? 0) - expected)).toBeLessThanOrEqual(1);
+
+  const profit = await report(p.ownerUserId, { report: 'profit', ...november });
+  const [lines] = profit.body.tables;
+  const lineOf = (term: string) => lines!.rows.find((row) => row.term === term)?.values[0];
+  near(lineOf('line.depreciation'), -month);
+  expect(lineOf('line.interest')).toBe(-50_000);
+  // Each figure opens what it counts: the equipment by name, the interest by its loan.
+  const drill = async (row: string) =>
+    (
+      await report(p.ownerUserId, {
+        report: 'profit',
+        ...november,
+        open: { table: 'profit', column: 'amount', row },
+      })
+    ).body.tables[0]!.rows.map((one) => one.label);
+  expect(await drill('depreciation')).toStrictEqual(['Mesin solder']);
+  expect(await drill('interest')).toStrictEqual(['KUR BRI']);
+
+  const balance = await report(p.ownerUserId, { report: 'balance', ...november });
+  const [assets, debts] = balance.body.tables;
+  const termOf = (table: typeof assets, term: string) =>
+    table!.rows.find((row) => row.term === term)?.values[0];
+  expect(termOf(assets, 'asset.money')).toBe(10_000_000 - 3_600_000 - 550_000);
+  // Bought 15 Oct: worn down until the end of November, about a month and a half.
+  const worn = Math.round(
+    (3_600_000 * (Date.UTC(2026, 10, 30, 15) - OCT15)) / (36 * 2_629_746_000),
+  );
+  near(termOf(assets, 'asset.equipment'), 3_600_000 - worn);
+  expect(termOf(debts, 'debt.loans')).toBe(5_500_000);
+
+  const cash = await report(p.ownerUserId, { report: 'cashflow', ...november });
+  const [flows] = cash.body.tables;
+  expect(flows!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['flow.opening', 6_400_000, 0],
+    ['flow.equipment', 0, -3_600_000],
+    ['flow.loans', -550_000, 0],
+    ['flow.started', 0, 10_000_000],
+  ]);
+
+  const trial = await report(p.ownerUserId, { report: 'accountant', ...november });
+  const [accounts] = trial.body.tables;
+  const [debit, credit] = accounts!.total!.values;
+  expect(debit).toBe(credit);
+  expect(accounts!.rows.map((row) => row.term ?? row.label)).toEqual(
+    expect.arrayContaining(['acct.equipment', 'acct.loans', 'line.depreciation', 'line.interest']),
+  );
+});
+
 test('Arus kas starts from the money there was, puts each record to its flow, and ends with what was left', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
