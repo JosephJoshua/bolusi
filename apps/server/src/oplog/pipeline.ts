@@ -59,6 +59,7 @@ import {
   createDecisionProofs,
   isDecisionPermission,
   sealDecisionSessions,
+  type DecisionProofs,
 } from './steps/decision.js';
 import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
@@ -150,6 +151,13 @@ type JudgeMode =
   | { readonly kind: 'push' }
   | { readonly kind: 'held'; readonly departures: ReadonlyMap<string, Departure> };
 
+/**
+ * Proves every held op's decision: the owner who takes the work in has just proved themselves with
+ * their own approval PIN (or on their own phone), which stands for the decision session a held op no
+ * longer carries (Joseph 2026-12-10).
+ */
+const OWNER_TOOK_IN: DecisionProofs = { proves: async () => true };
+
 export function processPushBatch(
   deps: OplogPipelineDeps,
   identity: PushIdentity,
@@ -161,8 +169,9 @@ export function processPushBatch(
 /**
  * Judge again held ops of one device (all refused there as `departed`, in seq order) that the owner
  * takes in: every step of a push except the chain and the clock, which they passed on arrival, with
- * their author as they were at the store. Accepted ones enter the log as ever; refused ones keep
- * their refusal, and their answer says why.
+ * their author as they were at the store. A decision among them is the owner's to vouch for: they
+ * take it in only after proving themselves (held-work.ts). Accepted ones enter the log as ever;
+ * refused ones keep their refusal, and their answer says why.
  */
 export function judgeHeldOps(
   deps: OplogPipelineDeps,
@@ -302,7 +311,10 @@ async function judgeBatch(
       reject(op, code, reason);
     };
     const authors = createAuthorLookup(db, identity.tenantId);
-    const proofs = createDecisionProofs(db, device, identity.personSessions ?? []);
+    const proofs =
+      held === null
+        ? createDecisionProofs(db, device, identity.personSessions ?? [])
+        : OWNER_TOOK_IN;
     const scopeLookup = createScopeLookup(db, identity.tenantId);
     const anomaly = async (
       op: SignedOperation,
@@ -656,7 +668,9 @@ async function judgeBatch(
       const failed = rejected?.status === 'rejected' ? rejected.reason : short;
       if (took && (failed !== null || !unit.complete)) {
         await sql`ROLLBACK TO SAVEPOINT push_unit`.execute(db);
-        for (const answer of answers) {
+        // Every op the savepoint undid, carried ones too: one left marked would be answered as a
+        // duplicate when judged again, so its device would drop it as synced.
+        for (const answer of results.slice(before.results)) {
           if (answer.status === 'accepted') verdicts.accepted.delete(answer.id);
         }
         results.length = before.results;

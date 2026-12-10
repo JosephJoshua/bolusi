@@ -28,7 +28,7 @@ export type RuleOutcome = null | { readonly reason: string };
 export async function checkRules(
   db: TenantDb,
   op: SignedOperation,
-  device: Pick<DeviceRecord, 'storeId'>,
+  device: Pick<DeviceRecord, 'storeId'> & Partial<Pick<DeviceRecord, 'lastSyncAt'>>,
   registry: OpRegistry,
   lookup: AuthorLookup,
   crypto: CryptoPort,
@@ -47,6 +47,8 @@ export async function checkRules(
       db,
       // The server's clock, for a rule that must not take the author's clock on trust.
       receivedAt,
+      // When the device last heard from the server: what it may have known offline.
+      deviceSyncedAt: device.lastSyncAt ?? null,
       // Someone the op names (an assigned technician) must work at this store and hold the
       // permission there, by the server's directory: the same test the author passed.
       holdsPermission: async (userId, permissionId, options) => {
