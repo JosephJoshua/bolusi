@@ -219,7 +219,10 @@ export function sendLineCaption(
   // Fewer than asked because there are no more here: say so, so the lower count is not a slip.
   if (line.qty < line.asked && line.onHand < line.asked) {
     return {
-      text: ti('inventory.request.form.onlyHere', { count: Math.max(0, line.onHand) }),
+      text: joinFactsWhole([
+        ti('inventory.request.detail.asked', { qty: line.asked }),
+        ti('inventory.request.form.onlyHere', { count: Math.max(0, line.onHand) }),
+      ]),
       warning: true,
     };
   }

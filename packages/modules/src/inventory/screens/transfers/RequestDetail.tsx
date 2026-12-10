@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
     marginTop: space.sm,
   },
-  size: { ...type.bodySm, fontWeight: '600', color: color.text, ...numeric },
+  size: { ...type.bodySm, color: color.textMuted, ...numeric },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   note: { ...type.body, color: color.text, marginTop: space.sm },
   link: { marginTop: space.sm, alignItems: 'flex-start' },

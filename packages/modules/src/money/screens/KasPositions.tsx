@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingVertical: space.md,
   },
-  place: { ...type.body, color: color.text, flex: 1 },
+  place: { ...type.bodySm, color: color.text, flex: 1 },
   amounts: { alignItems: 'flex-end', gap: space.xs },
   amount: { ...type.bodySm, color: color.text, ...numeric },
   still: { ...type.bodySm, color: color.textMuted },

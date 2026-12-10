@@ -78,7 +78,7 @@ export function KasPositions({ now }: { readonly now: () => number }): React.JSX
                       aria-hidden
                       className={`${FLOW_GRID} border-b border-border py-2 text-small font-semibold text-text-muted`}
                     >
-                      <span>{tm('money.methods.name')}</span>
+                      <span>{tm('money.positions.place')}</span>
                       <span className="text-right">{tm('money.positions.inHeader')}</span>
                       <span className="text-right">{tm('money.positions.outHeader')}</span>
                     </div>
@@ -93,12 +93,8 @@ export function KasPositions({ now }: { readonly now: () => number }): React.JSX
                             {flow.name}
                           </span>
                           {/* Under labelled columns the figure needs no sign. */}
-                          <span className="tabular text-right text-body text-text">
-                            {formatMoney(flow.inAmount)}
-                          </span>
-                          <span className="tabular text-right text-body text-text">
-                            {formatMoney(flow.outAmount)}
-                          </span>
+                          <Cell amount={flow.inAmount} />
+                          <Cell amount={flow.outAmount} />
                         </li>
                       ))}
                     </ul>
@@ -115,5 +111,16 @@ export function KasPositions({ now }: { readonly now: () => number }): React.JSX
         </QueryPanel>
       </div>
     </div>
+  );
+}
+
+/** A Masuk or Keluar figure; nothing moved is a quiet dash, never a column of "Rp 0". */
+function Cell({ amount }: { readonly amount: number }): React.JSX.Element {
+  return amount === 0 ? (
+    <span className="text-right text-body text-text-muted" aria-label={formatMoney(0)}>
+      —
+    </span>
+  ) : (
+    <span className="tabular text-right text-body text-text">{formatMoney(amount)}</span>
   );
 }
