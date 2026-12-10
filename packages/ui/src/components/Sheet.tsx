@@ -62,9 +62,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.border,
     marginTop: space.sm,
   },
+  // The close button sits level with the title, not centred on a title and its subtitle.
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingLeft: space.lg,
     paddingRight: space.xs,
     minHeight: size.header,
@@ -73,7 +74,13 @@ const styles = StyleSheet.create({
   titles: { flex: 1, paddingVertical: space.sm },
   title: { ...type.heading, color: color.text },
   subtitle: { ...type.bodySm, color: color.textMuted },
-  close: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  close: {
+    width: touch.min,
+    height: touch.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: space.sm + type.heading.lineHeight / 2 - touch.min / 2,
+  },
   content: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   footer: {
     paddingHorizontal: space.lg,
