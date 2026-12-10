@@ -1366,7 +1366,7 @@ const source = {
             stock: 'Persediaan barang',
             gudangOwed: 'Piutang ke toko',
             suppliers: 'Utang usaha (supplier)',
-            deposits: 'Uang muka pelanggan (DP)',
+            deposits: 'DP pelanggan',
             gudang: 'Utang ke Gudang',
           },
           flow: {
