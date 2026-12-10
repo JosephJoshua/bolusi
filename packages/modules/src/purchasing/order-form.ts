@@ -6,7 +6,7 @@ import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../inventory/constants.js';
 import type { PickOption } from '../screen-kit/pick-options.js';
 import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './constants.js';
-import { tp } from './i18n.js';
+import { tp, type PurchasingKey } from './i18n.js';
 import {
   stillToCome,
   type OrderDetailRow,
@@ -78,6 +78,13 @@ export function removeLine(draft: OrderDraft, itemId: string): OrderDraft {
 /** Ready to save: a supplier and at least one part. */
 export function canSave(draft: OrderDraft): boolean {
   return draft.supplierId !== null && draft.lines.length > 0;
+}
+
+/** What the order still lacks before it can be saved, or null when it has both. */
+export function orderMissing(draft: OrderDraft): PurchasingKey | null {
+  if (draft.supplierId === null && draft.lines.length === 0) return 'purchasing.form.pickFirst';
+  if (draft.supplierId === null) return 'purchasing.form.supplierFirst';
+  return draft.lines.length === 0 ? 'purchasing.form.partsFirst' : null;
 }
 
 /** Whether the form holds anything a back press would lose. */

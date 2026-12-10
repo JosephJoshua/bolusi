@@ -1700,6 +1700,8 @@ for (const [width, height] of [
     await expect(supplierRow).toBeVisible();
     await check(`supplier-archive-before-${size}`);
     await supplierRow.click();
+    // The supplier's page first; its details are one press further.
+    await page.getByTestId('purchasing.desk.supplier.edit').click();
     await expect(page.getByTestId('purchasing.desk.supplierForm.archive')).toBeVisible();
     await check(`supplier-form-before-${size}`);
     await page.getByTestId('purchasing.desk.supplierForm.archive').click();
@@ -1715,13 +1717,24 @@ for (const [width, height] of [
 
     // Paid ahead to a supplier with no bill to take it: the owner takes that credit back as money.
     await page.getByTestId('purchasing.desk.suppliers.row.sup-6').click();
-    await expect(page.getByTestId('purchasing.desk.supplierForm.credit')).toContainText('250.000');
+    await expect(page.getByTestId('purchasing.desk.supplier.credit')).toContainText('250.000');
     await check(`supplier-credit-${size}`);
-    await page.getByTestId('purchasing.desk.supplierForm.refund').click();
+    await page.getByTestId('purchasing.desk.supplier.refund').click();
     const refund = page.getByTestId('purchasing.desk.refund');
     await expect(refund).toBeVisible();
     await check(`supplier-refund-${size}`);
     await refund.getByRole('button', { name: /^Terima Rp/ }).click();
     await expect(page.getByText('Uang dari supplier dicatat.')).toBeVisible();
+
+    // A supplier's page shows what is still running with them; a bill opens beside Tagihan.
+    await page.keyboard.press('Escape');
+    await page.getByTestId('purchasing.desk.suppliers.row.sup-1').click();
+    const supplierPage = page.getByTestId('purchasing.desk.supplier');
+    await expect(supplierPage.getByTestId('purchasing.desk.supplier.orders')).toBeVisible();
+    await check(`supplier-page-${size}`);
+    await supplierPage.locator('[data-testid^="purchasing.desk.supplier.bill."]').first().click();
+    await expect(supplierPage).toHaveCount(0);
+    await expect(page.getByTestId('purchasing.desk.bill')).toBeVisible();
+    await check(`supplier-page-bill-${size}`);
   });
 }

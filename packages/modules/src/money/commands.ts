@@ -530,9 +530,12 @@ export async function adjustCashHandler(
   input: z.output<typeof adjustCashInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ entryId: string }>> {
-  // A count not on this device is refused by the rule; the drawer named here is then moot.
-  const drawer =
-    (await ctx.query(countDrawerQuery, { countId: input.countId })).rows[0]?.drawer ?? CASH_ACCOUNT;
-  const op = entryOp(ctx, MONEY_OP.cashAdjusted, { ...input, drawer });
+  // A count not on this device is refused by the rule; the drawer and time named here are then moot.
+  const count = (await ctx.query(countDrawerQuery, { countId: input.countId })).rows[0];
+  const op = entryOp(ctx, MONEY_OP.cashAdjusted, {
+    ...input,
+    drawer: count?.drawer ?? CASH_ACCOUNT,
+    countedAt: count?.countedAt ?? 1,
+  });
   return { ops: [op], result: { entryId: op.entityId } };
 }

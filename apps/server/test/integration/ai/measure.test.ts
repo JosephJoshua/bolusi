@@ -15,7 +15,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { AskPlan } from '../../../src/ai/ask.js';
 import type { AiGateway, AiRequest } from '../../../src/ai/gateway.js';
 import { runNightlyLook } from '../../../src/ai/look.js';
+import { permissionRegistry } from '../../../src/identity/permissions.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
+import { grantRole } from '../oplog/helpers.js';
 import {
   asPerson,
   makeIdentityHarness,
@@ -447,6 +449,7 @@ async function cashMove(
   amount: number,
   subKind: 'expense' | 'income',
   category: string | null,
+  drawer: string | null = null,
 ) {
   await h.idb.db
     .insertInto('moneyEntries')
@@ -457,6 +460,7 @@ async function cashMove(
       kind: 'cash_moved',
       subKind,
       category,
+      drawer,
       amount: String(amount),
       createdAt: String(at),
       createdBy: by,
@@ -512,6 +516,48 @@ test('store costs and other income add up by category, named as Kas names them',
     by: 'total',
   });
   expect(payments.body.total).toBe(0);
+});
+
+test('a cost or income through a bank account counts only for those who may record one', async () => {
+  const { p, storeA, device, manager, cashier } = await setup();
+  await cashMove(p.tenantId, storeA, cashier, NOV30, 20_000, 'expense', 'transport', 'cash');
+  await cashMove(
+    p.tenantId,
+    storeA,
+    p.ownerUserId,
+    NOV30 + HOUR,
+    70_000,
+    'expense',
+    null,
+    'account:bank-bca',
+  );
+  await cashMove(
+    p.tenantId,
+    storeA,
+    p.ownerUserId,
+    NOV30 + 2 * HOUR,
+    9_000,
+    'income',
+    null,
+    'account:bank-bca',
+  );
+  const body = { from: '2026-11-30', to: '2026-11-30', by: 'total' } as const;
+
+  const managerCosts = await measure(device.token, manager, { measure: 'money.costs', ...body });
+  expect(managerCosts.body.total).toBe(20_000);
+  const managerIncome = await measure(device.token, manager, { measure: 'money.income', ...body });
+  expect(managerIncome.body.total).toBe(0);
+
+  const ownerCosts = await measure(device.token, p.ownerUserId, {
+    measure: 'money.costs',
+    ...body,
+  });
+  expect(ownerCosts.body.total).toBe(90_000);
+  const ownerIncome = await measure(device.token, p.ownerUserId, {
+    measure: 'money.income',
+    ...body,
+  });
+  expect(ownerIncome.body.total).toBe(9_000);
 });
 
 test('parts used count what was taken less what came back, by part', async () => {
@@ -2330,6 +2376,80 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   ]);
   const [all] = await report({ open: { table: 'profit', column: 'amount', row: '' } });
   expect(all!.total!.values).toStrictEqual([null, 260_000]);
+
+  // Someone who reads buy prices but not Gaji: pay is counted in Biaya toko, never on its own.
+  const bookkeeper = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'B',
+    storeIds: [storeA, storeB],
+    roleKeys: [],
+  });
+  await grantRole(h.idb.db, {
+    tenantId: p.tenantId,
+    userId: bookkeeper,
+    roleId: `${p.tenantId.slice(0, 24)}${bookkeeper.slice(24)}`,
+    roleName: 'test_books_no_pay',
+    permissionIds: permissionRegistry.ids().filter((id) => !id.startsWith('pay.')),
+  });
+  const asBookkeeper = async (path: string, body: Record<string, unknown>) => {
+    const reply = await h.app.request(`http://srv.test/v1/ai/${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ownerDevice.token}`,
+        ...(await asPerson(h, ownerDevice.token, bookkeeper)),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: reply.status, body: (await reply.json()) as unknown };
+  };
+  const books = await asBookkeeper('measure', {
+    measure: 'money.profit',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    by: 'line',
+    storeIds: [storeA],
+  });
+  expect(books.status).toBe(200);
+  const bookRows = (books.body as { rows: { key: string; value: number }[] }).rows;
+  expect(bookRows.find((row) => row.key === 'salaries')).toBeUndefined();
+  expect(bookRows.find((row) => row.key === 'costs')?.value).toBe(-400_000);
+  const period = { report: 'profit', from: '2026-11-01', to: '2026-11-30' };
+  const bookReport = await asBookkeeper('reports', period);
+  expect(bookReport.status).toBe(200);
+  const [bookProfit] = (bookReport.body as ReportRes).tables;
+  expect(bookProfit!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([
+    ['revenue', 950_000],
+    ['sales', 70_000],
+    ['parts', -150_000],
+    ['goods', -40_000],
+    ['costs', -400_000],
+    ['stock', -160_000],
+    ['cash', -10_000],
+  ]);
+  expect(bookProfit!.total).toMatchObject({ values: [260_000] });
+  const payOpened = await asBookkeeper('reports', {
+    ...period,
+    open: { table: 'profit', column: 'amount', row: 'salaries' },
+  });
+  expect(payOpened.status).toBe(403);
+  const costsOpened = await asBookkeeper('reports', {
+    ...period,
+    open: { table: 'profit', column: 'amount', row: 'costs' },
+  });
+  expect(costsOpened.status).toBe(200);
+  expect((costsOpened.body as ReportRes).tables[0]!.rows.map((row) => row.values[1])).toStrictEqual(
+    [-100_000],
+  );
+  for (const other of ['cashflow', 'accountant']) {
+    const read = await asBookkeeper('reports', { ...period, report: other });
+    expect(read.status).toBe(200);
+    const terms = (read.body as ReportRes).tables.flatMap((table) =>
+      table.rows.map((row) => row.term),
+    );
+    expect(terms).not.toContain('line.salaries');
+    expect(terms).not.toContain('flow.salaries');
+  }
 });
 
 test('the nightly look keeps findings that cite what was counted, shown only to who may read them', async () => {

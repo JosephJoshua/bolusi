@@ -31,8 +31,33 @@ export function isDeviceClockAhead(reading: ClockReading, now: number): boolean 
   return now >= receivedAt && isAheadOfServer(receivedAt, lastServerTime);
 }
 
-/** Refuse a command on a device whose clock is known to run ahead (DomainError `CLOCK_AHEAD`). */
+/**
+ * How far behind a device's clock may read. Work saved on a clock further back lands silently on
+ * the wrong day in Kas and the reports (Joseph 2026-12-10).
+ */
+export const CLOCK_BEHIND_MARGIN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * True when this device's clock reads more than a day before a time the server already gave it.
+ * Real time never runs back, so the clock is at least that far behind; once it is set right, it
+ * reads past that time again.
+ */
+export function isDeviceClockBehind(reading: ClockReading, now: number): boolean {
+  return reading.lastServerTime !== null && now < reading.lastServerTime - CLOCK_BEHIND_MARGIN_MS;
+}
+
+/**
+ * Refuse a command on a device whose clock is known to run ahead (DomainError `CLOCK_AHEAD`) or to
+ * be more than a day behind (`CLOCK_BEHIND`).
+ */
 export function assertDeviceClockTrusted(reading: ClockReading, now: number): void {
+  if (isDeviceClockBehind(reading, now)) {
+    throw new DomainError(
+      'CLOCK_BEHIND',
+      { behindMs: (reading.lastServerTime ?? 0) - now },
+      'this device clock reads more than a day before the server time it last saw',
+    );
+  }
   if (!isDeviceClockAhead(reading, now)) return;
   throw new DomainError(
     'CLOCK_AHEAD',
