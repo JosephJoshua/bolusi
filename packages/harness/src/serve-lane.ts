@@ -72,10 +72,19 @@ export interface LaneCredentials {
  * argon2id) so the enroll bundle carries it. The server MUST have been booted with `productionAuth`
  * (so login resolves via the D14 definer path) — this only provisions; it does not boot or listen.
  */
-export async function provisionLaneOwner(server: ProvisionableServer): Promise<LaneCredentials> {
+export async function provisionLaneOwner(
+  server: ProvisionableServer,
+  /**
+   * Given the tenant's system device seed, for a server booted with a `systemKeyStore` that signs
+   * the server's own records (pricing, closed charges) as production does. Never part of the
+   * credentials, which are printed.
+   */
+  onSystemKey?: (tenantId: string, seed: Uint8Array) => void,
+): Promise<LaneCredentials> {
   const provisioned: ProvisionResult = await provisionHarnessOwner(server, {
     oneTimePassword: LANE_OTP,
   });
+  onSystemKey?.(provisioned.tenantId, Buffer.from(provisioned.systemDevicePrivateKeyB64, 'base64'));
   await seedOwnerPin(server, {
     tenantId: provisioned.tenantId,
     userId: provisioned.ownerUserId,

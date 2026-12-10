@@ -1654,6 +1654,16 @@ export function demoRepairRuntime(
         ],
       });
       tickets = [created, ...tickets];
+      // As the real intake: a DP comes into Kas through the method the counter picked.
+      if (created.downPayment !== null) {
+        ledger.recordPayment({
+          id: `m-${id}-dp`,
+          document: { kind: REPAIR_DOCUMENT_KIND, id, label: number },
+          account: String(input['downPaymentAccount'] ?? CASH_ACCOUNT),
+          amount: created.downPayment,
+          at: HARNESS_NOW,
+        });
+      }
       notify();
       return { ticketId: id, ticketNumber: number, customerId: created.customerId };
     },
@@ -1871,10 +1881,20 @@ export function demoRepairRuntime(
       notify();
       return { list };
     },
-    recordDownPayment: (input) =>
-      update(String(input['ticketId']), 'repair.down_payment_received', {
-        downPayment: Number(input['amount']),
-      }),
+    recordDownPayment: (input) => {
+      const t = find(String(input['ticketId']));
+      const amount = Number(input['amount']);
+      ledger.recordPayment({
+        id: `m-${t.id}-dp-${String(Date.now())}`,
+        document: { kind: REPAIR_DOCUMENT_KIND, id: t.id, label: t.ticketNumber },
+        account: String(input['account'] ?? CASH_ACCOUNT),
+        amount,
+        at: HARNESS_NOW,
+      });
+      return update(t.id, 'repair.down_payment_received', {
+        downPayment: (t.downPayment ?? 0) + amount,
+      });
+    },
     correctDownPayment: (input) =>
       update(String(input['ticketId']), 'repair.down_payment_corrected', {
         downPayment: Number(input['amount']) > 0 ? Number(input['amount']) : null,

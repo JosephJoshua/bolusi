@@ -10,6 +10,7 @@ import { Worker } from 'node:worker_threads';
 import {
   provisionLaneOwner,
   startHarnessServer,
+  systemSignerKeyStore,
   type LaneCredentials,
   type RunningHarnessServer,
 } from '@bolusi/harness';
@@ -84,8 +85,18 @@ export class JourneyRig {
   }
 
   async start(): Promise<void> {
-    this.#running = await startHarnessServer({ productionAuth: true, wallClock: true, port: 0 });
-    this.#lane = await provisionLaneOwner(this.#running.server);
+    // With the tenant's system key, as production runs: the server writes its own records after a
+    // push (an arrival priced at harga kirim, a delivery at its bill's price).
+    const systemSecrets = new Map<string, Uint8Array>();
+    this.#running = await startHarnessServer({
+      productionAuth: true,
+      wallClock: true,
+      port: 0,
+      systemKeyStore: systemSignerKeyStore(systemSecrets),
+    });
+    this.#lane = await provisionLaneOwner(this.#running.server, (tenantId, seed) =>
+      systemSecrets.set(tenantId, seed),
+    );
   }
 
   async close(): Promise<void> {
@@ -145,14 +156,14 @@ export class JourneyRig {
     return device;
   }
 
-  /** A new device, registered to the store by the owner. */
-  async openDevice(name: string): Promise<Device> {
+  /** A new device, registered by the owner to the lane's store or to another of theirs. */
+  async openDevice(name: string, storeId: string = this.lane.storeId): Promise<Device> {
     const device = await this.startDevice(name, mkdtempSync(join(tmpdir(), 'bolusi-journey-')));
     await device.call('enrollment.login', {
       loginIdentifier: this.lane.ownerLogin,
       password: this.lane.oneTimePassword,
     });
-    await device.call('enrollment.enroll', { storeId: this.lane.storeId, deviceName: name });
+    await device.call('enrollment.enroll', { storeId, deviceName: name });
     await device.call('enrollment.finish');
     await waitForPeople(device);
     return device;
