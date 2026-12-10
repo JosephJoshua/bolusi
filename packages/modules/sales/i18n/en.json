@@ -343,7 +343,8 @@
       "title": "Sale {number}",
       "items": "Items",
       "payments": "Payments",
-      "customer": "View customer"
+      "customer": "View customer",
+      "open": "View"
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}"

@@ -15,6 +15,7 @@ import {
   space,
   SwitchRow,
   Text,
+  Fact,
   TextButton,
   TextInput,
   type,
@@ -23,6 +24,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
+import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ti } from '../../inventory/i18n.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
@@ -58,6 +60,9 @@ export interface SalesHistorySurfaceProps {
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Opens a sale's buyer in Pelanggan. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
+  /** A sale to show from another place (a Kas record), on its own day. */
+  readonly open?:
+    { readonly nonce: number; readonly saleId: string; readonly soldAt: number } | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -68,10 +73,17 @@ export function SalesHistorySurface({
   receiptPrinter = null,
   onRegisterStep,
   onOpenCustomer,
+  open = null,
   testID = 'sales.history',
 }: SalesHistorySurfaceProps): React.JSX.Element {
   const [day, setDay] = useState<number | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  const [openedNonce, setOpenedNonce] = useState<number | null>(null);
+  if (open !== null && open.nonce !== openedNonce) {
+    setOpenedNonce(open.nonce);
+    setDay(dayStart(open.soldAt));
+    setOpened(open.saleId);
+  }
   // "Batalkan penjualan" or "Retur barang" open over the sale.
   const [over, setOver] = useState<SaleStep | null>(null);
   const [text, setText] = useState('');
@@ -257,17 +269,36 @@ export function SaleDetailStep({
     >
       {sale === null ? null : (
         <>
-          <Text style={styles.facts} testID={`${testID}.facts`}>
-            {`${formatDateTime(sale.soldAt)}\n${saleWhoLine(sale)}`}
-          </Text>
-          {receipt.customerId === null || onOpenCustomer === undefined ? null : (
-            <View style={styles.customer}>
-              <TextButton
-                label={tsales('sales.history.detail.customer')}
-                onPress={() => onOpenCustomer(receipt.customerId!)}
-                testID={`${testID}.customer`}
-              />
-            </View>
+          {receipt.customerId === null || onOpenCustomer === undefined ? (
+            <Text style={styles.facts} testID={`${testID}.facts`}>
+              {`${formatDateTime(sale.soldAt)}\n${saleWhoLine(sale)}`}
+            </Text>
+          ) : (
+            <>
+              <Text style={styles.facts} testID={`${testID}.facts`}>
+                {sale.sellerName === null
+                  ? formatDateTime(sale.soldAt)
+                  : `${formatDateTime(sale.soldAt)}\n${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
+              </Text>
+              {/* The buyer on a line of their own, opening their page in Pelanggan. */}
+              <View style={styles.customer}>
+                <Fact
+                  label={tsales('sales.receipt.customer')}
+                  value={sale.customerName ?? ''}
+                  action={
+                    <TextButton
+                      label={tsales('sales.history.detail.open')}
+                      accessibilityLabel={tsales('sales.history.detail.customer')}
+                      onPress={() => onOpenCustomer(receipt.customerId!)}
+                      edge="end"
+                      testID={`${testID}.customer`}
+                    />
+                  }
+                  wide
+                  testID={`${testID}.buyer`}
+                />
+              </View>
+            </>
           )}
           {cancel.cancelled === null ? null : (
             <View style={styles.cancelled} testID={`${testID}.cancelled`}>
@@ -661,7 +692,7 @@ const styles = StyleSheet.create({
   tools: { marginBottom: space.sm },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   facts: { ...type.bodySm, color: color.textMuted },
-  customer: { alignItems: 'flex-start', marginTop: space.xs },
+  customer: { marginTop: space.md },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   banner: { marginBottom: space.md },

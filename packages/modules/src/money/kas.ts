@@ -1119,3 +1119,26 @@ export interface CostPrefill {
   /** The Tanya AI answer that drafted it, so the saved record carries the AI mark; else null. */
   readonly aiTurnId?: string | null;
 }
+
+/** Which documents the host app opens, and how: a record's code becomes a link to it. */
+export interface DocumentOpener {
+  readonly kinds: readonly string[];
+  readonly open: (document: {
+    readonly kind: string;
+    readonly id: string;
+    readonly at: number;
+  }) => void;
+}
+
+/** Whether a record's code opens its servisan or sale here. */
+export function opensDocument(
+  entry: { readonly documentKind: string | null; readonly documentId: string | null },
+  opener: DocumentOpener | undefined,
+): opener is DocumentOpener {
+  return (
+    opener !== undefined &&
+    entry.documentId !== null &&
+    entry.documentKind !== null &&
+    opener.kinds.includes(entry.documentKind)
+  );
+}

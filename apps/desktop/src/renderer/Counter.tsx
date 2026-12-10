@@ -45,7 +45,13 @@ import {
   opensPay,
   tpay,
 } from '@bolusi/modules/pay/desktop';
-import { keptIntakeDraft, placesAt, startedByOther } from '@bolusi/modules/repair';
+import {
+  keptIntakeDraft,
+  placesAt,
+  REPAIR_DOCUMENT_KIND,
+  startedByOther,
+} from '@bolusi/modules/repair';
+import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import type { StoreKind } from '@bolusi/schemas';
 import {
   changeView,
@@ -1062,7 +1068,32 @@ function CounterPages({
       ) : page.kind === 'prices' ? (
         <PricesPage trail={repairTrail} onRegisterLeaveGuard={registerLeaveGuard} now={Date.now} />
       ) : page.kind === 'kas' && showsKas ? (
-        <KasPage now={Date.now} open={page.open} visiting={visiting} onPositions={landsOnKas} />
+        <KasPage
+          now={Date.now}
+          open={page.open}
+          visiting={visiting}
+          onPositions={landsOnKas}
+          openDocument={
+            visiting
+              ? undefined
+              : {
+                  kinds: showsSale
+                    ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
+                    : [REPAIR_DOCUMENT_KIND],
+                  open: (document) => {
+                    if (document.kind === REPAIR_DOCUMENT_KIND) {
+                      setSelectedTicketId(document.id);
+                      go({ kind: 'board' });
+                    } else {
+                      go({
+                        kind: 'salesHistory',
+                        open: { saleId: document.id, soldAt: document.at },
+                      });
+                    }
+                  },
+                }
+          }
+        />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
           <GajiPage

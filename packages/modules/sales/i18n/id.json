@@ -343,7 +343,8 @@
       "title": "Penjualan {number}",
       "items": "Barang",
       "payments": "Pembayaran",
-      "customer": "Lihat pelanggan"
+      "customer": "Lihat pelanggan",
+      "open": "Lihat"
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}"

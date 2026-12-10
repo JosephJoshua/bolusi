@@ -48,6 +48,7 @@ import {
   tsales,
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/screens';
+import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { SellHome } from './src/screens/sales/SellHome.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import {
@@ -163,6 +164,7 @@ import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
 import {
+  REPAIR_DOCUMENT_KIND,
   REPAIR_MODULE_ID,
   keptIntakeDraft,
   landsOnBeranda,
@@ -1256,6 +1258,34 @@ export default function App(props: AppProps): React.JSX.Element {
       setRepairOpen({ nonce: askNonce.current, target: { kind: 'ticket', ticketId } });
       selectTab('repair', 'sell');
     },
+    [homeTabs, selectTab],
+  );
+  // A Kas record's servisan or sale, opened in its own place; back returns to Kas.
+  const [saleOpen, setSaleOpen] = useState<{
+    readonly nonce: number;
+    readonly saleId: string;
+    readonly soldAt: number;
+  } | null>(null);
+  const kasDocuments = useMemo(
+    () => ({
+      kinds: [
+        ...(homeTabs.includes('repair') ? [REPAIR_DOCUMENT_KIND] : []),
+        ...(homeTabs.includes('sell') ? [SALES_DOCUMENT_KIND] : []),
+      ],
+      open: (document: { kind: string; id: string; at: number }) => {
+        askNonce.current += 1;
+        if (document.kind === REPAIR_DOCUMENT_KIND) {
+          setRepairOpen({
+            nonce: askNonce.current,
+            target: { kind: 'ticket', ticketId: document.id },
+          });
+          selectTab('repair', 'kas');
+        } else {
+          setSaleOpen({ nonce: askNonce.current, saleId: document.id, soldAt: document.at });
+          selectTab('sell', 'kas');
+        }
+      },
+    }),
     [homeTabs, selectTab],
   );
   useEffect(() => {
@@ -2534,6 +2564,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     now={props.clock ?? systemClock.now}
                                     repair={props.repair}
                                     onOpenTicket={openTicketFromSell}
+                                    openSale={saleOpen}
                                     syncChip={homeSyncChip}
                                     avatar={homeAvatar}
                                     onOpenSyncStatus={openSyncStatus}
@@ -2566,6 +2597,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     showsDrawer={showsDrawer}
                                     onOpenSyncStatus={openSyncStatus}
                                     open={kasOpen}
+                                    openDocument={visiting ? undefined : kasDocuments}
                                   />
                                 </ShellTabsProvider>
                               </View>

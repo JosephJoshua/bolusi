@@ -78,7 +78,14 @@ import { useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
-import { BUILT_IN_CATEGORY_LISTS, owedDetail, targetOf, type MoneyTarget } from '../kas.js';
+import {
+  BUILT_IN_CATEGORY_LISTS,
+  opensDocument,
+  owedDetail,
+  targetOf,
+  type DocumentOpener,
+  type MoneyTarget,
+} from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { checksCount, useMayCheckPayments, usePaymentChecks } from '../payment-checks.js';
 
@@ -118,6 +125,8 @@ export interface KasPageProps {
   readonly visiting?: boolean | undefined;
   /** Opens on where the money sits (a Beranda money card), not the day of a drawer. */
   readonly onPositions?: boolean | undefined;
+  /** Opens the servisan or sale a Riwayat record was for, where this PC can show it. */
+  readonly openDocument?: DocumentOpener | undefined;
 }
 
 export function KasPage({
@@ -125,6 +134,7 @@ export function KasPage({
   open,
   visiting = false,
   onPositions = false,
+  openDocument,
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
@@ -254,6 +264,7 @@ export function KasPage({
           day={historyDay}
           onDay={setHistoryDay}
           onVoid={(entry, accounts) => setTask({ kind: 'void', entry, accounts })}
+          openDocument={openDocument}
         />
       ) : (
         <Today
@@ -627,11 +638,13 @@ function History({
   day: chosen,
   onDay,
   onVoid,
+  openDocument,
 }: {
   readonly now: () => number;
   readonly day: number | null;
   readonly onDay: (day: number | null) => void;
   readonly onVoid: (entry: MoneyEntryRow, accounts: readonly PaymentAccountRow[]) => void;
+  readonly openDocument: DocumentOpener | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
   const asks = useVoidRequests();
@@ -777,6 +790,25 @@ function History({
                       setReceipt(entry.receipt);
                     }}
                     data-testid={`${testId}.receipt.${entry.id}`}
+                  />
+                )}
+                {!opensDocument(entry, openDocument) ? null : (
+                  <Button
+                    label={entry.documentLabel ?? ''}
+                    aria-label={tm('money.history.openDocument', {
+                      label: entry.documentLabel ?? '',
+                    })}
+                    variant="text"
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openDocument.open({
+                        kind: entry.documentKind!,
+                        id: entry.documentId!,
+                        at: entry.createdAt,
+                      });
+                    }}
+                    data-testid={`${testId}.document.${entry.id}`}
                   />
                 )}
               </span>
