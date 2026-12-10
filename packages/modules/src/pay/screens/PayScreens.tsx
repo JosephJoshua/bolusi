@@ -721,7 +721,7 @@ function TaxYearSection({
         {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
       </Text>
       <Rows testID={`${testID}.lines`}>
-        {taxYearLines(statement.taxYear, statement.ptkp).map((line) => (
+        {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
           <AmountRow
             key={line.key}
             label={line.label}
