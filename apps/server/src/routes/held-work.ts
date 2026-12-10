@@ -7,7 +7,8 @@
 //
 // Only who may deactivate staff at that store decides, as an owner's decision: on a shared device
 // with the approval PIN (DECISION_PIN_REQUIRED otherwise), and for work by an owner only the main
-// owner, as for deactivating one. Taking work in judges it again in full (pipeline.ts
+// owner, as for deactivating one. That proof also stands for the decision sessions the held changes
+// no longer carry (a discount, a refund): the owner vouches for them by taking them in. Taking work in judges it again in full (pipeline.ts
 // `judgeHeldOps`) with its author as they were at the store; a change a rule still refuses keeps
 // its refusal.
 import type { TenantDb } from '@bolusi/db-server';

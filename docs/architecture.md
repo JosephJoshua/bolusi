@@ -329,8 +329,8 @@ key.
   scope step lets through someone who worked there when they made it, so it is
   refused as theirs who left rather than as tamper. Taking in judges them again through the push pipeline
   (`judgeHeldOps`) with the author as they were at the store: every other rule
-  still applies, a decision needs its own proof and is refused, and the device's
-  chain head does not move. The device that made them pulls them back and marks
+  still applies, a decision's lost session is stood for by the owner's own proof
+  in taking it in (Joseph 2026-12-10), and the device's chain head does not move. The device that made them pulls them back and marks
   them synced again (core pull `reinstate`). Before deactivating someone the
   owner is told which of their stores' shared devices are not connected now,
   with when each last synced (`GET /v1/users/:id/unsynced-devices`): the server
