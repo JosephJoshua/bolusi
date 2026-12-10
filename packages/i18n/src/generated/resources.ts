@@ -1256,6 +1256,7 @@ const source = {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
         tab: {
+          accountant: 'Untuk akuntan',
           cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
@@ -1268,6 +1269,7 @@ const source = {
         },
         summary: 'Ringkasan',
         report: {
+          accountant: 'Untuk akuntan',
           cashflow: 'Arus kas',
           balance: 'Neraca',
           profit: 'Laba rugi',
@@ -1292,6 +1294,9 @@ const source = {
         points: '{points} poin',
         new: 'Dari 0',
         column: {
+          account: 'Akun',
+          debit: 'Debit',
+          credit: 'Kredit',
           store: 'Toko',
           payments: 'Pembayaran masuk',
           income: 'Pendapatan',
@@ -1334,6 +1339,7 @@ const source = {
           line: 'Pos',
         },
         table: {
+          trial: 'Neraca saldo',
           stores: 'Per toko',
           methods: 'Cara pelanggan membayar',
           owed: 'Bayar nanti yang belum lunas',
@@ -1356,6 +1362,19 @@ const source = {
         },
         row: {
           total: 'Total',
+          acct: {
+            cash: 'Kas',
+            capital: 'Modal disetor',
+            draw: 'Prive (ambilan pemilik)',
+            opening: 'Modal awal dan laba sebelumnya',
+            receivable: 'Piutang pelanggan',
+            advances: 'Piutang karyawan (kasbon)',
+            stock: 'Persediaan barang',
+            gudangOwed: 'Piutang ke toko',
+            suppliers: 'Utang usaha (supplier)',
+            deposits: 'DP pelanggan',
+            gudang: 'Utang ke Gudang',
+          },
           flow: {
             opening: 'Uang di awal',
             customers: 'Dari pelanggan',
@@ -2913,6 +2932,7 @@ export const resources = {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
           tab: {
+            accountant: 'For the accountant',
             cashflow: 'Cash flow',
             balance: 'Balance',
             profit: 'Profit',
@@ -2925,6 +2945,7 @@ export const resources = {
           },
           summary: 'Summary',
           report: {
+            accountant: 'For the accountant',
             cashflow: 'Cash flow',
             balance: 'Balance sheet',
             profit: 'Profit and loss',
@@ -2949,6 +2970,9 @@ export const resources = {
           points: '{points} pts',
           new: 'New',
           column: {
+            account: 'Account',
+            debit: 'Debit',
+            credit: 'Credit',
             store: 'Store',
             payments: 'Payments received',
             income: 'Income',
@@ -2991,6 +3015,7 @@ export const resources = {
             line: 'Line',
           },
           table: {
+            trial: 'Trial balance',
             stores: 'By store',
             methods: 'How customers paid',
             owed: 'Unpaid pay-later',
@@ -3013,6 +3038,19 @@ export const resources = {
           },
           row: {
             total: 'Total',
+            acct: {
+              cash: 'Cash',
+              capital: 'Owner capital',
+              draw: 'Owner drawings',
+              opening: 'Opening equity and earlier profit',
+              receivable: 'Accounts receivable',
+              advances: 'Staff advances',
+              stock: 'Inventory',
+              gudangOwed: 'Owed by stores',
+              suppliers: 'Accounts payable',
+              deposits: 'Customer deposits',
+              gudang: 'Owed to the Gudang',
+            },
             flow: {
               opening: 'Money at the start',
               customers: 'From customers',

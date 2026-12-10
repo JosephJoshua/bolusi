@@ -7,6 +7,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
+import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
 
@@ -45,7 +46,7 @@ const isMoney = sql<boolean>`(account = ${CASH_ACCOUNT} OR account LIKE 'account
 
 async function moneyBefore(db: TenantDb, ids: readonly string[], at: number): Promise<number> {
   const row = await db
-    .selectFrom('moneyLines')
+    .selectFrom(ledgerLines(db))
     .select(sql<string>`COALESCE(SUM(debit - credit), 0)`.as('balance'))
     .where('storeId', 'in', [...ids])
     .where(isMoney)
@@ -58,7 +59,7 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
   const rows = await db
     .with('m', (q) =>
       q
-        .selectFrom('moneyLines')
+        .selectFrom(ledgerLines(db))
         .select(['entryId', sql<string>`SUM(debit - credit)`.as('amount')])
         .where('storeId', 'in', [...ids])
         .where(isMoney)
@@ -69,7 +70,7 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
     )
     .with('c', (q) =>
       q
-        .selectFrom('moneyLines')
+        .selectFrom(ledgerLines(db))
         .select(['entryId', sql<string>`MIN(account)`.as('other')])
         .where(sql<boolean>`NOT ${isMoney}`)
         .where('entryId', 'in', (sub) => sub.selectFrom('m').select('entryId'))

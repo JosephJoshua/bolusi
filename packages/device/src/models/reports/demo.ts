@@ -202,6 +202,48 @@ function cashflowTables(scale: number, share: number): ReportTable[] {
   ];
 }
 
+function accountantTables(scale: number, share: number): ReportTable[] {
+  const r = (n: number) => Math.round(n / 1000) * 1000;
+  // Debit positive, credit negative: balances at the end, income and costs of the days.
+  const lines: (readonly [string, string, ReportTerm | undefined, number])[] = [
+    ['cash', '', 'acct.cash', r(12_450_000 * share)],
+    ['account:bca', 'BCA Toko', undefined, r(6_000_000 * share)],
+    ['receivable', '', 'acct.receivable', r(3_600_000 * share)],
+    ['advances', '', 'acct.advances', r(1_250_000 * share)],
+    ['stock', '', 'acct.stock', r(96_400_000 * share)],
+    ['suppliers', '', 'acct.suppliers', -r(17_130_000 * share)],
+    ['deposits', '', 'acct.deposits', -r(2_150_000 * share)],
+    ['draw', '', 'acct.draw', r(12_000_000 * scale)],
+    ['revenue', '', 'line.revenue', -r(61_450_000 * scale)],
+    ['sales', '', 'line.sales', -r(18_900_000 * scale)],
+    ['otherIncome', '', 'line.otherIncome', -r(1_900_000 * scale)],
+    ['parts', '', 'line.parts', r(24_800_000 * scale)],
+    ['goods', '', 'line.goods', r(11_300_000 * scale)],
+    ['costs', '', 'line.costs', r(9_662_000 * scale)],
+    ['salaries', '', 'line.salaries', r(15_200_000 * scale)],
+    ['stock-loss', '', 'line.stock', r(185_000 * scale)],
+    ['cash-diff', '', 'line.cash', r(23_000 * scale)],
+  ];
+  lines.push(['opening', '', 'acct.opening', -lines.reduce((sum, line) => sum + line[3], 0)]);
+  const rows = lines.map(([key, label, term, balance]) =>
+    row(key, label, [Math.max(balance, 0), Math.max(-balance, 0)], [null, null], term),
+  );
+  const debit = rows.reduce((sum, one) => sum + (one.values[0] ?? 0), 0);
+  return [
+    {
+      id: 'trial',
+      columns: [
+        { id: 'account', unit: 'text', compares: false },
+        { id: 'debit', unit: 'rupiah', compares: false },
+        { id: 'credit', unit: 'rupiah', compares: false },
+      ],
+      rows,
+      total: row('', 'Total', [debit, debit], [null, null], 'total'),
+      snapshot: true,
+    },
+  ];
+}
+
 function moneyTables(scale: number): ReportTable[] {
   const r = (n: number) => Math.round((n * scale) / 1000) * 1000;
   const methods = [
@@ -557,15 +599,17 @@ export function demoReport(
             ? balanceTables(stores.length / STORES.length)
             : report === 'cashflow'
               ? cashflowTables(scale, stores.length / STORES.length)
-              : report === 'sales'
-                ? salesTables(scale)
-                : report === 'repairs'
-                  ? repairTables(scale)
-                  : report === 'staff'
-                    ? staffTables(scale)
-                    : report === 'stock'
-                      ? stockTables(stores, scale)
-                      : moneyTables(scale),
+              : report === 'accountant'
+                ? accountantTables(scale, stores.length / STORES.length)
+                : report === 'sales'
+                  ? salesTables(scale)
+                  : report === 'repairs'
+                    ? repairTables(scale)
+                    : report === 'staff'
+                      ? staffTables(scale)
+                      : report === 'stock'
+                        ? stockTables(stores, scale)
+                        : moneyTables(scale),
   };
 }
 
