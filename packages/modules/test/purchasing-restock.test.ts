@@ -188,8 +188,15 @@ describe('adding to a draft already started', () => {
         supplierName: 'Sumber Jaya',
         draft: { orderId, orderNumber: 'PO-1' },
         lines: [
-          { itemId: lcd, name: 'LCD Redmi Note 10', qty: 2, onHand: 0, coming: 1 },
-          { itemId: battery, name: 'Baterai Redmi Note 10', qty: 3, onHand: 0, coming: 0 },
+          { itemId: lcd, name: 'LCD Redmi Note 10', qty: 2, onHand: 0, coming: 1, waiting: [] },
+          {
+            itemId: battery,
+            name: 'Baterai Redmi Note 10',
+            qty: 3,
+            onHand: 0,
+            coming: 0,
+            waiting: [],
+          },
         ],
       },
     ]);
