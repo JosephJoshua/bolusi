@@ -6,6 +6,7 @@ import { DomainError } from '@bolusi/core';
 import { APPROVAL_REFUSALS } from './rules.js';
 import type { ApprovalRow } from './queries.js';
 import type { ApprovalStatus } from './constants.js';
+import type { ApprovalSubject } from './kinds.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
@@ -20,6 +21,8 @@ export interface DemoApprovalKind {
   /** The target's kind when not a servisan, and its name when it is a person. */
   readonly targetType?: string;
   readonly targetName?: (input: Input) => string | null;
+  /** What it is about by name, as the real kind's `subject`. */
+  readonly subject?: (input: Input) => ApprovalSubject | null;
   readonly apply: (input: Input) => unknown;
   /**
    * What the request depends on, as the real kind's `basis`: once it moves (the servisan cancelled,
@@ -118,6 +121,7 @@ export function demoApprovals(options: {
       targetType: kind.targetType ?? 'repair_ticket',
       targetId: kind.targetId(request.input),
       targetName: kind.targetName?.(request.input) ?? null,
+      subject: kind.subject?.(request.input) ?? null,
       input: request.input,
       amount: request.amount,
       reason: request.reason,

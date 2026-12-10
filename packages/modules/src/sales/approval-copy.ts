@@ -1,6 +1,6 @@
-// How a sale's discount request reads to whoever decides it (approvals' `ApprovalDescription`):
-// the cart's total, the amount off, and what the customer would pay. The counter's reason shows
-// with every request.
+// How a sale's requests read to whoever decides them (approvals' `ApprovalDescription`): a
+// discount by the cart's total and what the customer would pay; a cancel or a return by the sale's
+// number, a return with each piece by name. The counter's reason shows with every request.
 import { formatMoney } from '@bolusi/i18n';
 
 import type { ApprovalDescription } from '../approvals/copy.js';
@@ -19,7 +19,10 @@ export function isSalesApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
 export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
   if (row.kind === SALES_APPROVAL_KIND.cancel) {
     return {
-      title: tsales('sales.discount.cancelTitle', { total: formatMoney(row.amount) }),
+      title:
+        row.subject === null
+          ? tsales('sales.discount.cancelTitle', { total: formatMoney(row.amount) })
+          : tsales('sales.discount.cancelTitleOf', { number: row.subject.label }),
       amount: formatMoney(row.amount),
       notes: [],
     };
@@ -30,10 +33,20 @@ export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
       (sum: number, line: unknown) => sum + Number((line as { qty?: unknown } | null)?.qty ?? 0),
       0,
     );
+    // The sale by its number and each piece by name, so the approver knows what comes back.
+    const subject = row.subject;
     return {
-      title: tsales('sales.return.approvalTitle', { count: pieces }),
+      title:
+        subject === null
+          ? tsales('sales.return.approvalTitle', { count: pieces })
+          : tsales('sales.return.approvalTitleOf', { count: pieces, number: subject.label }),
       amount: formatMoney(row.amount),
-      notes: [],
+      notes: (subject?.lines ?? []).map((line) =>
+        tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
+          qty: line.qty,
+          name: line.name,
+        }),
+      ),
     };
   }
   const total = Number(row.input['total'] ?? 0);

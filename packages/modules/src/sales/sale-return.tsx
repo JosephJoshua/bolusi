@@ -4,7 +4,7 @@
 // with "Minta persetujuan" and the approval takes them. The server judges both the same way
 // (rules.ts, `saleReturnedRule`). What was paid for them then waits to be given back, as after a
 // cancel (sale-cancel.tsx).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { ApprovalRow } from '../approvals/queries.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -19,6 +19,7 @@ import {
 } from './constants.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { returnAmount, withinReturnDays } from './returns.js';
+import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /**
@@ -53,11 +54,21 @@ export interface SaleReturn {
   /** Some pieces and a reason. */
   readonly ready: boolean;
   readonly runner: ActionRunner;
-  /** Takes the pieces back (own) or asks for it (ask, rejected); `onDone` after a return. */
+  /**
+   * Takes the pieces back (own) or asks for it (ask, rejected); `onDone` after a return, and once
+   * an ask sent from here is approved.
+   */
   readonly run: (onDone?: () => void) => void;
   readonly note: string | null;
   /** The returns already taken off the sale, oldest first. */
   readonly done: readonly SaleReturnRow[];
+}
+
+/** Who took a return, and who asked for it when an approver took it: the same on every screen. */
+export function returnByLine(row: Pick<SaleReturnRow, 'byName' | 'askedByName'>): string {
+  if (row.byName === null) return tsales('sales.return.byLineUnknown');
+  if (row.askedByName === null) return tsales('sales.return.byLine', { name: row.byName });
+  return tsales('sales.return.byAsked', { asker: row.askedByName, name: row.byName });
 }
 
 export function saleReturnStatus(
@@ -107,10 +118,33 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
         : (await rt.approvals.query('approvalRequests', { targetId: saleId })).rows,
     `saleReturnAsks:${saleId}`,
   );
-  const request =
-    (requests.status === 'ready' ? requests.data : []).find(
-      (row) => row.mine && row.kind === SALES_APPROVAL_KIND.return && row.status !== 'approved',
-    ) ?? null;
+  const loaded = requests.status === 'ready';
+  // Newest first: the latest ask stands for this person, until it is approved.
+  const asks = (loaded ? requests.data : []).filter(
+    (row) => row.mine && row.kind === SALES_APPROVAL_KIND.return,
+  );
+  const latest = asks[0] ?? null;
+  const request = latest?.status === 'approved' ? null : latest;
+  // Once the ask this screen sent is approved, the pieces are back: the form starts over and the
+  // step that asked closes, as after taking them at once.
+  const watched = useRef<string | null>(null);
+  const afterAsk = useRef<(() => void) | undefined>(undefined);
+  const waitingId = request?.status === 'waiting' ? request.id : null;
+  const watchedStatus = asks.find((row) => row.id === watched.current)?.status ?? null;
+  useEffect(() => {
+    if (waitingId !== null) {
+      watched.current = waitingId;
+      return;
+    }
+    if (!loaded || watched.current === null || watchedStatus === 'waiting') return;
+    watched.current = null;
+    const done = afterAsk.current;
+    afterAsk.current = undefined;
+    if (watchedStatus !== 'approved') return;
+    setPicked(new Map());
+    setReason('');
+    done?.();
+  }, [loaded, waitingId, watchedStatus]);
   const lines: ReturnPickLine[] = (sale?.lines ?? []).map((line) => {
     const pick = picked.get(line.itemId);
     const left = Math.max(0, line.qty - line.returned);
@@ -168,6 +202,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           onDone?.();
         });
       } else if (status === 'ask' || status === 'rejected') {
+        afterAsk.current = onDone;
         void runner.run(() =>
           money.approvals.run('requestApproval', {
             kind: SALES_APPROVAL_KIND.return,

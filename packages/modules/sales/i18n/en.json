@@ -370,7 +370,8 @@
     "asked": "Discount request sent.",
     "approvalTitle": "Sale of {total}",
     "approvalAfter": "The customer pays {amount}.",
-    "cancelTitle": "Cancel a sale of {total}"
+    "cancelTitle": "Cancel a sale of {total}",
+    "cancelTitleOf": "Cancel sale {number}"
   },
   "cancel": {
     "title": "Cancel sale",
@@ -411,7 +412,9 @@
     "approvalTitle": "Return of {count} items",
     "badge": "Returned {amount}",
     "refundReason": "Goods returned",
-    "none": "Everything on this sale has been returned."
+    "none": "Everything on this sale has been returned.",
+    "approvalTitleOf": "Return of {count} items from {number}",
+    "byAsked": "Asked by {asker}, approved by {name}"
   },
   "warranty": {
     "title": "Warranty",

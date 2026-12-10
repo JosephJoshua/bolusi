@@ -46,7 +46,7 @@ import { tsales } from '../i18n.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
-import { useSaleReturn, type SaleReturn } from '../sale-return.js';
+import { returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
 import type { SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
@@ -574,11 +574,7 @@ function SaleReturns({
         {returns.map((row, index) => (
           <AmountRow
             key={row.id}
-            label={
-              row.byName === null
-                ? tsales('sales.return.byLineUnknown')
-                : tsales('sales.return.byLine', { name: row.byName })
-            }
+            label={returnByLine(row)}
             detail={[
               formatDateTime(row.at),
               row.reason,

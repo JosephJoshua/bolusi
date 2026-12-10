@@ -1242,6 +1242,13 @@ describe('Retur barang', () => {
       payments: [{ account: 'cash', amount: 70_000 }],
     });
     const one = [{ itemId: softcase, qty: 1, damaged: false }];
+    await h.db
+      .insertInto('usersDirectory')
+      .values([
+        { id: h.cashierId, name: 'Maria', status: 'active', photoMediaId: null },
+        { id: h.storeOwnerId, name: 'Yohana', status: 'active', photoMediaId: null },
+      ])
+      .execute();
     await expectRefused(giveBack(h, sale.saleId, one, h.cashierId), 'PERMISSION_DENIED');
     const { requestId } = (await h.approvals(
       'requestApproval',
@@ -1252,8 +1259,22 @@ describe('Retur barang', () => {
       },
       h.cashierId,
     )) as { requestId: string };
+    // The approver reads the sale by its number and each piece by name.
+    const asked = (await h.approvalsQuery('approvalRequest', { requestId }, h.storeOwnerId))
+      .rows[0];
+    expect(asked).toMatchObject({
+      subject: {
+        label: sale.saleNumber,
+        lines: [{ name: 'Softcase iPhone 13', qty: 1, damaged: false }],
+      },
+    });
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     expect(await onHand(h, softcase)).toBe(4);
+    // The return names who asked as well as who took it.
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
+      returns: { byName: string | null; askedByName: string | null }[];
+    };
+    expect(row.returns).toMatchObject([{ byName: 'Yohana', askedByName: 'Maria' }]);
     expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
 
     h.advance(8 * 24 * 60 * 60 * 1000);
@@ -1265,6 +1286,11 @@ describe('Retur barang', () => {
     );
     await giveBack(h, sale.saleId, one, h.storeOwnerId);
     expect(await onHand(h, softcase)).toBe(5);
+    // Taken at once, nobody else asked.
+    const after = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
+      returns: { askedByName: string | null }[];
+    };
+    expect(after.returns[1]!.askedByName).toBeNull();
   });
 });
 

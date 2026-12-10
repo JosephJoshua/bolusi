@@ -1114,7 +1114,11 @@ checked by the server, and the whole sale works offline.
   return. Returns refund or exchange with approval, within 7 days unless an owner
   allows later; warranty days are set per category, and an anonymous warranty is
   found by receipt number. A warranty claim swaps the same item: the new one leaves
-  stock, the faulty one goes to Rusak, no money moves.
+  stock, the faulty one goes to Rusak, no money moves. Owners set the days in
+  Pengaturan > Garansi; a sale keeps the days in force when it was made, so a
+  later change covers only later sales. Riwayat penjualan opens any sale by its
+  number. An approval for a return or cancel names the sale and its items, and the
+  return shows who asked and who approved.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
   device matches them with Bolusi's search and learns each buyer's words. The cart is

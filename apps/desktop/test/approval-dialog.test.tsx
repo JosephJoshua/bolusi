@@ -36,6 +36,7 @@ const REQUEST: ApprovalRow = {
   counted: 60_000,
   limitedBy: 'money.void_payment',
   openPermit: false,
+  subject: null,
 };
 
 function open(limit: number | null) {
