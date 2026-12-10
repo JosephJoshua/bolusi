@@ -13,6 +13,7 @@ import {
   saleRecordedApplier,
   saleSettledApplier,
   saleCancelledApplier,
+  serviceTakenBackApplier,
   saleReturnedApplier,
   warrantyClaimedApplier,
   warrantySetApplier,
@@ -54,6 +55,7 @@ import {
   saleRecordedRule,
   saleSettledRule,
   saleCancelledRule,
+  serviceTakenBackRule,
   saleReturnedRule,
   warrantyClaimedRule,
   warrantyClaimWhole,
@@ -269,6 +271,11 @@ export type CheckoutOpenedPayload = z.infer<typeof checkoutOpenedPayload>;
 const P = SALES_PERMISSION;
 
 /** The sale a return brings pieces back from: its pieces' unit closes with it. */
+/** A Jasa line of the sale (the op's entity) taken back by its cancel or return. */
+export const serviceTakenBackPayload = z
+  .object({ itemId: zUuid, qty: z.number().int().min(1).max(MAX_SALE_QTY) })
+  .strict();
+
 const saleOfReturn: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly saleId?: unknown }).saleId;
   return typeof id === 'string' ? id : null;
@@ -390,6 +397,19 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: MONEY_PERMISSION.refund,
     read: P.read,
     entityType: SALES_RETURN_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.serviceTakenBack]: {
+    schemaVersion: 1,
+    // In its cancel's or return's unit, where a piece back in stock would be (core op-units.ts).
+    unit: entityUnit('part'),
+    payload: serviceTakenBackPayload,
+    reversal: 'Not reversible, as the cancel or return it belongs to.',
+    apply: serviceTakenBackApplier,
+    rule: serviceTakenBackRule,
+    permission: MONEY_PERMISSION.refund,
+    read: P.read,
+    entityType: SALES_SALE_ENTITY,
     places: SALE_PLACES,
   },
   [SALES_OP.warrantySet]: {

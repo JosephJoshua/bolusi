@@ -255,6 +255,8 @@ interface PricedSale {
   }[];
   /** What it comes to, the discount taken off. */
   readonly total: number;
+  /** Its Jasa items, which leave no stock. */
+  readonly services: ReadonlySet<string>;
 }
 
 /** The cart at the customer's category price here, one line per item. */
@@ -282,9 +284,9 @@ async function priceSale(
       row.prices.find((price) => price.categoryId === categoryId)?.price ?? null,
     ]),
   );
-  const names = new Map(
-    (await ctx.query(saleItemsQuery, { itemIds })).rows.map((row) => [row.id, row.name]),
-  );
+  const items = (await ctx.query(saleItemsQuery, { itemIds })).rows;
+  const names = new Map(items.map((row) => [row.id, row.name]));
+  const services = new Set(items.filter((row) => row.service).map((row) => row.id));
   const lines = itemIds.map((itemId) => {
     const name = names.get(itemId);
     const unitPrice = prices.get(itemId) ?? null;
@@ -297,7 +299,7 @@ async function priceSale(
   const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
   const off = input.discount?.amount ?? 0;
   if (off >= gross) throw invalid('discount', 'the discount is the whole sale');
-  return { categoryId, lines, total: gross - off };
+  return { categoryId, lines, total: gross - off, services };
 }
 
 /** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
@@ -359,7 +361,7 @@ export async function recordSaleHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
   requireStore(ctx, 'lines');
-  const { categoryId, lines, total } = await priceSale(input, ctx);
+  const { categoryId, lines, total, services } = await priceSale(input, ctx);
   const checkout =
     input.checkoutId === null
       ? undefined
@@ -400,14 +402,17 @@ export async function recordSaleHandler(
         total,
         bon: input.bon,
       }),
-      ...lines.map((line) =>
-        ctx.op({
-          type: INVENTORY_OP.itemSold,
-          entityType: INVENTORY_MOVEMENT_ENTITY,
-          entityId: ctx.newId(),
-          payload: { itemId: line.itemId, qty: line.qty, sink },
-        }),
-      ),
+      // Jasa leaves no stock.
+      ...lines
+        .filter((line) => !services.has(line.itemId))
+        .map((line) =>
+          ctx.op({
+            type: INVENTORY_OP.itemSold,
+            entityType: INVENTORY_MOVEMENT_ENTITY,
+            entityId: ctx.newId(),
+            payload: { itemId: line.itemId, qty: line.qty, sink },
+          }),
+        ),
       chargeOp(ctx, document, total, SYSTEM_ACCOUNT.salesRevenue),
       ...input.payments.map((payment) =>
         paymentOp(ctx, document, {
@@ -499,17 +504,44 @@ export async function cancelSaleHandler(
       // What its returns already brought back stays back; the rest comes now.
       ...sale.lines
         .filter((line) => line.qty > line.returned)
-        .map((line) =>
-          ctx.op({
-            type: INVENTORY_OP.itemSaleReversed,
-            entityType: INVENTORY_MOVEMENT_ENTITY,
-            entityId: ctx.newId(),
-            payload: { itemId: line.itemId, qty: line.qty - line.returned, sink },
-          }),
-        ),
+        .map((line) => takeBackOp(ctx, sink, { ...line, qty: line.qty - line.returned })),
     ],
     result: { saleId: sale.id },
   };
+}
+
+/**
+ * One line of a sale taken back by its cancel or return: a piece back to stock (or Rusak), or a Jasa
+ * line, which brings nothing back.
+ */
+function takeBackOp(
+  ctx: CommandContext,
+  sink: { readonly kind: typeof SALE_SINK_KIND; readonly id: string; readonly label: string },
+  line: {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly service: boolean;
+    readonly damaged?: boolean;
+  },
+) {
+  return line.service
+    ? ctx.op({
+        type: SALES_OP.serviceTakenBack,
+        entityType: SALES_SALE_ENTITY,
+        entityId: sink.id,
+        payload: { itemId: line.itemId, qty: line.qty },
+      })
+    : ctx.op({
+        type: INVENTORY_OP.itemSaleReversed,
+        entityType: INVENTORY_MOVEMENT_ENTITY,
+        entityId: ctx.newId(),
+        payload: {
+          itemId: line.itemId,
+          qty: line.qty,
+          sink,
+          ...(line.damaged === true ? { damaged: true } : {}),
+        },
+      });
 }
 
 export const returnSaleInput = z
@@ -554,6 +586,7 @@ export async function returnSaleHandler(
     }
   }
   const amount = returnAmount(sale, before, input.lines);
+  const services = new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId));
   const returnId = ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
@@ -568,17 +601,7 @@ export async function returnSaleHandler(
       // Between the return and its pieces, so the return's unit finds its share off.
       ...(amount > 0 ? [reduceChargeOp(ctx, document, amount, input.reason)] : []),
       ...input.lines.map((line) =>
-        ctx.op({
-          type: INVENTORY_OP.itemSaleReversed,
-          entityType: INVENTORY_MOVEMENT_ENTITY,
-          entityId: ctx.newId(),
-          payload: {
-            itemId: line.itemId,
-            qty: line.qty,
-            sink,
-            ...(line.damaged ? { damaged: true } : {}),
-          },
-        }),
+        takeBackOp(ctx, sink, { ...line, service: services.has(line.itemId) }),
       ),
     ],
     result: { returnId, amount },
@@ -636,6 +659,7 @@ export async function claimWarrantyHandler(
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
   const line = sale.lines.find((one) => one.itemId === input.itemId);
+  if (line?.service === true) throw invalid('itemId', 'Jasa has no warranty swap');
   if (line === undefined || input.qty > line.qty - line.returned) {
     throw invalid('qty', 'more than the customer holds');
   }

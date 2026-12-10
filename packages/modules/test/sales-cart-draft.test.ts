@@ -2,7 +2,7 @@
 // version cannot read is dropped on its own, never half-read, and never takes the others with it.
 import { describe, expect, test } from 'vitest';
 
-import { MAX_HELD_CARTS, parseSalesDraft } from '../src/sales/cart-draft.js';
+import { cartsLeft, MAX_HELD_CARTS, parseSalesDraft } from '../src/sales/cart-draft.js';
 
 const cart = (key: string, heldAt: number | null) => ({
   key,
@@ -70,5 +70,24 @@ describe('parseSalesDraft', () => {
     ).toBeNull();
     const many = Array.from({ length: MAX_HELD_CARTS + 1 }, (_, i) => cart(`held-${String(i)}`, i));
     expect(parseSalesDraft({ current: null, held: many })).toBeNull();
+  });
+});
+
+describe('cartsLeft, for Tutup kas', () => {
+  test('counts the held carts and the one in hand when it holds anything', () => {
+    expect(cartsLeft(null)).toBe(0);
+    expect(
+      cartsLeft(parseSalesDraft({ current: cart('current', null), held: [cart('held-1', 1)] })),
+    ).toBe(2);
+    const empty = { ...cart('current', null), lines: [] };
+    expect(cartsLeft(parseSalesDraft({ current: empty, held: [cart('held-1', 1)] }))).toBe(1);
+  });
+
+  test('a Jasa line, with no stock, is read back from a kept cart', () => {
+    const jasa = {
+      ...cart('current', null),
+      lines: [{ itemId: 'jasa-1', name: 'Ongkir', qty: 1, onHand: null }],
+    };
+    expect(parseSalesDraft({ current: jasa, held: [] })?.current?.lines[0]?.onHand).toBeNull();
   });
 });

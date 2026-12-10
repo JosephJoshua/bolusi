@@ -183,98 +183,108 @@ export function PartPane({
             data-testid="inventory.desk.part.close"
           />
         </div>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-small text-text-muted">{ti('inventory.detail.stockHere')}</p>
-            <p
-              className={
-                below
-                  ? 'tabular text-display font-bold text-danger'
-                  : 'tabular text-display font-bold text-text'
-              }
-              data-testid="inventory.desk.part.stock"
-            >
-              {stockText(row.onHand)}
+        {row.service ? (
+          // Jasa keeps no stock: nothing to count, label, set aside or run low.
+          <div data-testid="inventory.desk.part.service">
+            <p className="text-heading font-semibold text-text">
+              {ti('inventory.category.service')}
             </p>
-            {row.rusak !== 0 ? (
+            <p className="text-small text-text-muted">{ti('inventory.detail.serviceNoStock')}</p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-small text-text-muted">{ti('inventory.detail.stockHere')}</p>
               <p
-                className="tabular text-body text-text-muted"
-                data-testid="inventory.desk.part.rusak"
+                className={
+                  below
+                    ? 'tabular text-display font-bold text-danger'
+                    : 'tabular text-display font-bold text-text'
+                }
+                data-testid="inventory.desk.part.stock"
               >
-                {ti('inventory.detail.rusak', { count: row.rusak })}
+                {stockText(row.onHand)}
               </p>
-            ) : null}
-            {minimum === null ? null : (
-              <div
-                className="mt-2 flex items-start gap-3"
-                data-testid="inventory.desk.part.minimum"
-              >
-                <div>
-                  <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
-                  <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
+              {row.rusak !== 0 ? (
+                <p
+                  className="tabular text-body text-text-muted"
+                  data-testid="inventory.desk.part.rusak"
+                >
+                  {ti('inventory.detail.rusak', { count: row.rusak })}
+                </p>
+              ) : null}
+              {minimum === null ? null : (
+                <div
+                  className="mt-2 flex items-start gap-3"
+                  data-testid="inventory.desk.part.minimum"
+                >
+                  <div>
+                    <p className="tabular text-body text-text">{minimumLines(minimum).value}</p>
+                    <p className="text-small text-text-muted">{minimumLines(minimum).source}</p>
+                  </div>
+                  {canManage && !row.archived ? (
+                    <Button
+                      label={ti('inventory.minimum.edit')}
+                      variant="text"
+                      onClick={() => {
+                        say(null);
+                        setTask('minimum');
+                      }}
+                      disabled={runner.busy}
+                      data-testid="inventory.desk.part.minimum.edit"
+                    />
+                  ) : null}
                 </div>
-                {canManage && !row.archived ? (
-                  <Button
-                    label={ti('inventory.minimum.edit')}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('minimum');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.minimum.edit"
-                  />
-                ) : null}
-              </div>
-            )}
-            {below || low || row.archived ? (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {below ? (
-                  <Chip
-                    label={ti('inventory.list.belowZero')}
-                    icon={TriangleAlert}
-                    tone="warning"
-                  />
-                ) : low ? (
-                  <span data-testid="inventory.desk.part.low">
+              )}
+              {below || low || row.archived ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {below ? (
                     <Chip
-                      label={lowLabel(row, minimum) ?? ''}
+                      label={ti('inventory.list.belowZero')}
                       icon={TriangleAlert}
                       tone="warning"
                     />
-                  </span>
-                ) : null}
-                {row.archived ? (
-                  <Chip label={ti('inventory.list.archived')} icon={Archive} />
-                ) : null}
-              </div>
-            ) : null}
+                  ) : low ? (
+                    <span data-testid="inventory.desk.part.low">
+                      <Chip
+                        label={lowLabel(row, minimum) ?? ''}
+                        icon={TriangleAlert}
+                        tone="warning"
+                      />
+                    </span>
+                  ) : null}
+                  {row.archived ? (
+                    <Chip label={ti('inventory.list.archived')} icon={Archive} />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {labels !== null && !row.archived ? (
+                <Button
+                  label={ti('inventory.label.action')}
+                  onClick={() => {
+                    say(null);
+                    setTask('labels');
+                  }}
+                  disabled={runner.busy}
+                  data-testid="inventory.desk.part.labels"
+                />
+              ) : null}
+              {canCount && !row.archived ? (
+                <Button
+                  label={ti('inventory.action.count')}
+                  onClick={() => {
+                    say(null);
+                    setTask('count');
+                  }}
+                  disabled={runner.busy}
+                  data-testid="inventory.desk.part.count"
+                />
+              ) : null}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {labels !== null && !row.archived ? (
-              <Button
-                label={ti('inventory.label.action')}
-                onClick={() => {
-                  say(null);
-                  setTask('labels');
-                }}
-                disabled={runner.busy}
-                data-testid="inventory.desk.part.labels"
-              />
-            ) : null}
-            {canCount && !row.archived ? (
-              <Button
-                label={ti('inventory.action.count')}
-                onClick={() => {
-                  say(null);
-                  setTask('count');
-                }}
-                disabled={runner.busy}
-                data-testid="inventory.desk.part.count"
-              />
-            ) : null}
-          </div>
-        </div>
+        )}
       </header>
     );
   }
@@ -310,7 +320,7 @@ export function PartPane({
             cost={cost}
           />
         ) : null}
-        {seesCosts ? (
+        {seesCosts && !row.service ? (
           <PartCostSection
             itemId={row.id}
             onSetOpening={() => {
@@ -355,26 +365,30 @@ export function PartPane({
           </Section>
         )}
 
-        {renderRusak(row)}
+        {row.service ? null : renderRusak(row)}
 
-        <Section title={ti('inventory.detail.history')} testId="inventory.desk.part.history">
-          {row.movements.length === 0 ? (
-            <p className="text-body text-text-muted">{ti('inventory.detail.noHistory')}</p>
-          ) : (
-            <Timeline
-              entries={row.movements.map((movement) => ({
-                key: movement.id,
-                title: movementLine(movement),
-                meta: joinFactsWhole(
-                  [formatDateTime(movement.at), movement.userName].filter((part) => part !== null),
-                ),
-                ...(movement.note === null ? {} : { detail: movement.note }),
-                onPress: recordPress(movementRecord(movement), movement.at, openRecord),
-              }))}
-              testId="inventory.desk.part.timeline"
-            />
-          )}
-        </Section>
+        {row.service ? null : (
+          <Section title={ti('inventory.detail.history')} testId="inventory.desk.part.history">
+            {row.movements.length === 0 ? (
+              <p className="text-body text-text-muted">{ti('inventory.detail.noHistory')}</p>
+            ) : (
+              <Timeline
+                entries={row.movements.map((movement) => ({
+                  key: movement.id,
+                  title: movementLine(movement),
+                  meta: joinFactsWhole(
+                    [formatDateTime(movement.at), movement.userName].filter(
+                      (part) => part !== null,
+                    ),
+                  ),
+                  ...(movement.note === null ? {} : { detail: movement.note }),
+                  onPress: recordPress(movementRecord(movement), movement.at, openRecord),
+                }))}
+                testId="inventory.desk.part.timeline"
+              />
+            )}
+          </Section>
+        )}
 
         {canManage ? (
           // The last move on a part, centred at the end like every pane's final action.

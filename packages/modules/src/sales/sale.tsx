@@ -57,8 +57,11 @@ export interface CartLine {
   /** The product's name, with the option (the colour) after it. */
   readonly name: string;
   readonly qty: number;
-  /** The stock here when it was picked: selling more than that warns, never stops. */
-  readonly onHand: number;
+  /**
+   * The stock here when it was picked: selling more than that warns, never stops. Null for Jasa,
+   * which keeps no stock.
+   */
+  readonly onHand: number | null;
 }
 
 /** A cart line with what it sells for. */

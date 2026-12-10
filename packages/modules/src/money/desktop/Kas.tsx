@@ -127,6 +127,8 @@ export interface KasPageProps {
   readonly onPositions?: boolean | undefined;
   /** Opens the servisan or sale a Riwayat record was for, where this PC can show it. */
   readonly openDocument?: DocumentOpener | undefined;
+  /** Carts still at Jual on this PC, named at Tutup kas. */
+  readonly cartsLeft?: number | undefined;
 }
 
 export function KasPage({
@@ -135,6 +137,7 @@ export function KasPage({
   visiting = false,
   onPositions = false,
   openDocument,
+  cartsLeft = 0,
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
@@ -275,7 +278,9 @@ export function KasPage({
         />
       )}
 
-      {task?.kind === 'count' ? <CountCashDialog onDone={close} onClose={close} now={now} /> : null}
+      {task?.kind === 'count' ? (
+        <CountCashDialog onDone={close} onClose={close} now={now} cartsLeft={cartsLeft} />
+      ) : null}
       {task?.kind === 'move' ? (
         <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />
       ) : null}
