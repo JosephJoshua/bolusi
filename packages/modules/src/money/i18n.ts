@@ -193,6 +193,7 @@ export const MONEY_KEYS = [
   'money.checks.settle.confirmKasbon',
   'money.checks.settle.confirmLoss',
   'money.checks.settle.confirmMessage',
+  'money.checks.settle.keep',
   'money.checks.settle.doneKasbon',
   'money.checks.settle.doneLoss',
   'money.checks.doneMatched',

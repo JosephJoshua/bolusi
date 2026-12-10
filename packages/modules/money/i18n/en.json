@@ -547,6 +547,7 @@
       "confirmKasbon": "Make {amount} a kasbon for {name}?",
       "confirmLoss": "Record {amount} as a loss?",
       "confirmMessage": "This deposit is settled and leaves Check statement.",
+      "keep": "Check again",
       "doneKasbon": "Deposit made a kasbon for {name}.",
       "doneLoss": "Deposit recorded as a loss."
     }

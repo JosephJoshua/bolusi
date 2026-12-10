@@ -1048,10 +1048,10 @@ describe('taking a request back', () => {
 
   test('an approved one says what is undone with it; a request with no amount reads as before', () => {
     expect(withdrawCopy('money.cashOut', { status: 'approved', amount: 750_000 }).message).toBe(
-      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
+      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
     );
     expect(withdrawCopy('pay.advance', { status: 'approved', amount: 1 }).message).toBe(
-      'Kasbon tidak jadi diberikan dan persetujuan pemilik batal.',
+      'Kasbon tidak jadi diberikan dan persetujuan pemilik tidak berlaku lagi.',
     );
     const none = withdrawCopy('repair.cancel', { status: 'waiting', amount: 0 });
     expect(none.title).toBe('Tarik permintaan ini?');

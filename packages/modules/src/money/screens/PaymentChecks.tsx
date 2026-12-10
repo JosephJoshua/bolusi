@@ -313,7 +313,7 @@ function SettleDepositStep({
             message={form.confirm.message}
             confirmLabel={form.confirm.label}
             onConfirm={form.save}
-            cancelLabel={t('core.action.back')}
+            cancelLabel={tm('money.checks.settle.keep')}
             onCancel={form.cancelAsk}
             testID={`${testID}.confirm`}
           />

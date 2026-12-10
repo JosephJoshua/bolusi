@@ -1447,7 +1447,7 @@ for (const [width, height] of [
     const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
     await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
     await expect(withdrawConfirm).toContainText(
-      'Uang tidak jadi diambil dan persetujuan pemilik batal.',
+      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();

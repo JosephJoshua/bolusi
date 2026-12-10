@@ -547,6 +547,7 @@
       "confirmKasbon": "Jadikan kasbon {name} {amount}?",
       "confirmLoss": "Catat {amount} sebagai kerugian?",
       "confirmMessage": "Setoran ini selesai dan keluar dari Cocokkan mutasi.",
+      "keep": "Periksa lagi",
       "doneKasbon": "Setoran dijadikan kasbon {name}.",
       "doneLoss": "Setoran dicatat sebagai kerugian."
     }
