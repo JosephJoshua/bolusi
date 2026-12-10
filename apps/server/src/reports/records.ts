@@ -286,7 +286,8 @@ async function saleLines(db: TenantDb, scope: ReportScope, open: Open): Promise<
       sql<string>`l.qty * l.unit_price`.as('income'),
       'u.name as person',
     ])
-    .where('s.storeId', 'in', ids);
+    .where('s.storeId', 'in', ids)
+    .where('s.cancelledAt', 'is', null);
   query = inPeriod(query, 's.sold_at', scope.now);
   if (open.row !== '') {
     if (open.table === 'items') query = query.where('l.itemId', '=', open.row);

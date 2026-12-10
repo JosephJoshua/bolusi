@@ -345,6 +345,16 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
     await check(`jual-history-sale-${size}`);
+    // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
+    await page.getByTestId('sales.desk.history.sale.cancelOpen').click();
+    await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
+    await check(`jual-cancel-ask-${size}`);
+    await page.getByTestId('sales.desk.history.sale.cancel.primary').click();
+    await expect(page.getByTestId('sales.desk.history.sale.cancel.status')).toContainText(
+      'Menunggu',
+    );
+    await check(`jual-cancel-waiting-${size}`);
+    await page.getByTestId('sales.desk.history.sale.cancel.close').click();
     await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his

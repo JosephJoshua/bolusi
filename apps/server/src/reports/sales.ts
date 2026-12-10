@@ -43,6 +43,7 @@ async function soldBy(
         sql<string>`SUM(l.qty * l.unit_price)`.as('revenue'),
       ])
       .where('s.storeId', 'in', [...moneyIds])
+      .where('s.cancelledAt', 'is', null)
       .where('s.soldAt', '>=', String(period.fromMs))
       .where('s.soldAt', '<', String(period.beforeMs))
       .groupBy('l.itemId')

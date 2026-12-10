@@ -345,7 +345,7 @@
     "title": "Batalkan penjualan",
     "action": "Batalkan penjualan",
     "reason": "Alasan",
-    "hint": "Barang kembali ke stok dan uangnya dikembalikan ke pelanggan. Hanya bisa sebelum Tutup kas.",
+    "hint": "Barang kembali ke stok dan uangnya dikembalikan ke pelanggan. Hanya dapat dilakukan sebelum Tutup kas.",
     "ask": "Minta persetujuan",
     "askHint": "Pembatalan perlu disetujui pemilik atau Manajer.",
     "waiting": "Menunggu persetujuan pembatalan.",

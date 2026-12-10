@@ -1890,6 +1890,33 @@ function journey(world: ChainWorld): OpSpec[] {
       tendered: 800_000,
     }),
     { type: 'sales.sale_settled', entityType: 'sales_sale', entityId: id(0x950), payload: {} },
+    // Then taken back the same day (Batalkan penjualan): the pieces return and the charge comes off,
+    // leaving the cash as money to give back.
+    {
+      type: 'sales.sale_cancelled',
+      entityType: 'sales_sale',
+      entityId: id(0x950),
+      payload: { reason: 'Salah barang' },
+    },
+    {
+      type: 'inventory.item_sale_reversed',
+      entityType: 'inventory_movement',
+      entityId: id(0x954),
+      payload: {
+        itemId: part,
+        qty: 2,
+        sink: { kind: 'sale', id: id(0x950), label: `J-${formatTicketNumber(world.deviceId, 1)}` },
+      },
+    },
+    money('money.charge_reduced', 0x955, {
+      document: {
+        kind: 'sales.sale',
+        id: id(0x950),
+        label: `J-${formatTicketNumber(world.deviceId, 1)}`,
+      },
+      amount: 800_000,
+      reason: 'Salah barang',
+    }),
     // Harga kirim, a Gudang's, pushed while the test makes this store one (GUDANG_OPS): a markup
     // on the LCD category, and an owner's price on the settled transfer's line.
     {
