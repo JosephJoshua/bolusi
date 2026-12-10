@@ -2206,6 +2206,8 @@ export function demoRepairRuntime(
 
   // The browser stand-in for the print dialog: the slip opens in a new tab, ready for Ctrl+P, so a
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
+  let receiptPrinterId: string | null = null;
+  let receiptWidth: 58 | 80 = 58;
   const printing: RepairPrinting = {
     storeName: () => Promise.resolve('Bolusi Wamena'),
     readPaper: () => Promise.resolve(paper),
@@ -2231,14 +2233,32 @@ export function demoRepairRuntime(
       return Promise.resolve('done');
     },
     imageDataUri: (ref) => Promise.resolve(placeholderUri(ref.mediaId)),
-    // A receipt opens as the page a 58 mm roll would print, like a slip.
+    // A receipt opens as the page a 58 mm roll would print, like a slip; once a Bluetooth printer
+    // is picked in Settings (two stand in nearby), it is "sent" there.
     receipt: {
-      width: () => Promise.resolve(58),
+      width: () => Promise.resolve(receiptWidth),
       print: (job) => {
+        if (receiptPrinterId !== null) return Promise.resolve('done');
         const { window, Blob: PageBlob } = browser;
         if (window === undefined || PageBlob === undefined) return Promise.resolve('done');
         window.open(URL.createObjectURL(new PageBlob([job.html], { type: 'text/html' })), '_blank');
         return Promise.resolve('unconfirmed');
+      },
+      printers: {
+        list: () =>
+          Promise.resolve([
+            { name: '66:22:A1:0F:3C:91', label: 'RPP02N' },
+            { name: 'DC:0D:30:12:7B:44', label: 'Xprinter XP-P300' },
+          ]),
+        chosen: () => Promise.resolve(receiptPrinterId),
+        choose: (id) => {
+          receiptPrinterId = id;
+          return Promise.resolve();
+        },
+        setWidth: (width) => {
+          receiptWidth = width;
+          return Promise.resolve();
+        },
       },
     },
   };

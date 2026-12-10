@@ -479,6 +479,29 @@ test('an owner sets each item category’s warranty in Pengaturan', async ({ pag
   await expect(save).toBeDisabled();
 });
 
+test('the counter picks this phone’s Bluetooth receipt printer and prints a sample on it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-receipt-printer');
+  const sample = page.getByTestId('sales.receiptPrinter.test').first();
+  await expect(sample).toBeDisabled();
+  await expect(page.getByTestId('sales.receiptPrinter.sent').first()).toContainText(
+    'Pilih printer',
+  );
+  await shoot(page, 'receipt-printer');
+  await page.getByText('Xprinter XP-P300').first().click();
+  await page.getByText('80 mm').first().click();
+  await sample.click();
+  await expect(page.getByTestId('sales.receiptPrinter.sent').first()).toContainText(
+    'Contoh struk terkirim ke printer.',
+  );
+  await shoot(page, 'receipt-printer-picked');
+});
+
 test('the counter swaps a faulty tempered glass under warranty, and finds a past sale by its number', async ({
   page,
 }) => {

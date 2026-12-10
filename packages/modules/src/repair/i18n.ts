@@ -682,6 +682,7 @@ export const REPAIR_KEYS = [
   'repair.print.problem.printerMissing',
   'repair.print.problem.failed',
   'repair.print.problem.stuck',
+  'repair.print.problem.bluetoothOff',
   'repair.downPayment.recordTitle',
   'repair.downPayment.correctTitle',
   'repair.downPayment.askTitle',
