@@ -52,7 +52,7 @@ import {
   REPAIR_DOCUMENT_KIND,
   startedByOther,
 } from '@bolusi/modules/repair';
-import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
+import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { salesSearchSources } from '@bolusi/modules/sales/desktop';
 import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/desktop';
 import {
@@ -1177,6 +1177,7 @@ function CounterPages({
       ) : page.kind === 'kas' && showsKas ? (
         <KasPage
           now={Date.now}
+          cartsLeft={cartsLeft(salesKeeping?.restored ?? null)}
           open={page.open}
           visiting={visiting}
           onPositions={landsOnKas}

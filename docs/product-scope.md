@@ -1126,6 +1126,14 @@ checked by the server, and the whole sale works offline.
   permission and limit; the counter asks. Past 7 days only an owner takes it.
   An exchange is a return and then a new sale. A cancel after a
   return takes back only what is left.
+  As built (gaps from the Olsera audit, 2026-12-10): a category is made "Kategori jasa" when
+  it is created (fixed after); its items keep no stock, so they sell, cancel and return with
+  no stock movement, never count in stock lists, opname, low stock or orders, and take no
+  warranty claim; the server refuses every stock op on them. Tutup kas names the carts still at
+  Jual on that device (held and in hand). Whoever may add items sees "Tambah
+  barang baru" when a Jual search finds nothing: the item form with the name typed, then the
+  price list they may set, then the cart; without a price list to set, it goes in unpriced and
+  the sale waits for an owner's price.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

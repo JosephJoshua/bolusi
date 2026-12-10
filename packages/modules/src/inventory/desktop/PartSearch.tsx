@@ -45,8 +45,14 @@ export function PartSearch({
     async (rt) =>
       searchText === ''
         ? []
-        : (await rt.query('listItems', { text: searchText, filter: 'active', limit: PICK_LIMIT }))
-            .rows,
+        : (
+            await rt.query('listItems', {
+              text: searchText,
+              filter: 'active',
+              stockOnly: true,
+              limit: PICK_LIMIT,
+            })
+          ).rows,
     `desk.pick:${searchText}:${String(reloadNonce)}`,
   );
   const pick = (item: ItemRow): void => {

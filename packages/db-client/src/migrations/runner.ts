@@ -78,7 +78,8 @@ import { inventoryCostTotalsMigration } from './082-inventory-cost-totals.js';
 import { salesOrderWordsMigration } from './083-sales-order-words.js';
 import { inventoryCostReplacedMigration } from './084-inventory-cost-replaced.js';
 import { salesBonDaysMigration } from './085-sales-bon-days.js';
-import { salesCheckoutCartMigration } from './086-sales-checkout-cart.js';
+import { inventoryServiceCategoriesMigration } from './086-inventory-service-categories.js';
+import { salesCheckoutCartMigration } from './087-sales-checkout-cart.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -161,6 +162,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesOrderWordsMigration,
   inventoryCostReplacedMigration,
   salesBonDaysMigration,
+  inventoryServiceCategoriesMigration,
   salesCheckoutCartMigration,
 ];
 

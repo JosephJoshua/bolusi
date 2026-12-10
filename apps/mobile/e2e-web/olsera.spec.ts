@@ -49,7 +49,10 @@ test('an Olsera export is previewed, then imported into Barang', async ({ page }
   await tap(page, 'inventory.olsera.categories.edit');
   await expect(page.getByTestId('inventory.olsera.categoriesStep').first()).toBeVisible();
   await shoot('categories');
-  const jasa = page.getByTestId(/^inventory\.olsera\.category\.\d+$/).filter({ hasText: 'Jasa' });
+  // The row is Olsera's "Jasa"; Barang's own Jasa category is a choice on every row.
+  const jasa = page
+    .getByTestId(/^inventory\.olsera\.category\.\d+$/)
+    .filter({ hasText: /^Jasa · / });
   await jasa.getByText('Tanpa kategori').click();
   await tap(page, 'inventory.olsera.categoriesStep.primary');
   await expect(page.getByTestId('inventory.olsera.categories.summary').first()).toContainText(

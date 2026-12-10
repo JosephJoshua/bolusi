@@ -15,7 +15,7 @@ const zCartLine = z
     itemId: z.string().min(1).max(64),
     name: z.string().max(400),
     qty: z.number().int().min(1).max(MAX_SALE_QTY),
-    onHand: z.number().int(),
+    onHand: z.number().int().nullable(),
   })
   .strict();
 
@@ -95,6 +95,15 @@ export function parseSalesDraft(value: unknown): SalesDraft | null {
   const current = parseCart(parsed.data.current);
   const held = parsed.data.held.map(parseCart).filter((cart) => cart !== null);
   return current === null && held.length === 0 ? null : { current, held };
+}
+
+/**
+ * Carts left at Jual on the device: those held, and the one in hand when it has anything in it.
+ * Tutup kas names them, since a sale left there is money the drawer does not hold yet.
+ */
+export function cartsLeft(draft: SalesDraft | null): number {
+  if (draft === null) return 0;
+  return draft.held.length + ((draft.current?.lines.length ?? 0) > 0 ? 1 : 0);
 }
 
 /** What a held cart says in the list: how many pieces, of what. */

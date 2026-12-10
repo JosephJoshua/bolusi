@@ -604,6 +604,9 @@ export const saleReturnedApplier: Applier = async (db, op) => {
     .execute();
 };
 
+/** A Jasa line taken back moves nothing: its share comes off the sale in Kas, its return lines say which. */
+export const serviceTakenBackApplier: Applier = () => Promise.resolve();
+
 export const saleCancelledApplier: Applier = async (db, op) => {
   const { reason } = op.payload as { reason: string };
   await db

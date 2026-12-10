@@ -31,6 +31,8 @@ export const FIELD_KIND_KEY: Readonly<Record<FieldKind, InventoryKey>> = {
 export interface CategoryDraft {
   readonly name: string;
   readonly isPart: boolean;
+  /** Jasa, sold with no stock: picked when the category is made, never changed after. */
+  readonly service: boolean;
   readonly fields: readonly CategoryField[];
   readonly nameFormat: string;
   /** False while a new category's format still follows its name and fields by itself. */
@@ -43,6 +45,7 @@ function draftOf(category: CategoryRow | undefined): CategoryDraft {
   return {
     name: category?.name ?? '',
     isPart: category?.isPart ?? true,
+    service: category?.service ?? false,
     fields: category?.fields ?? [],
     nameFormat: category?.nameFormat ?? '',
     formatTouched: category !== undefined,
@@ -152,7 +155,9 @@ export interface CategoryForm {
   /** The format filled in with sample values, or empty. */
   readonly example: string;
   readonly runner: ActionRunner;
-  readonly set: (patch: Partial<Pick<CategoryDraft, 'name' | 'isPart'>>) => void;
+  readonly set: (patch: Partial<Pick<CategoryDraft, 'name' | 'isPart' | 'service'>>) => void;
+  /** Whether "Jasa" can still be picked: only while the category is being made. */
+  readonly serviceOpen: boolean;
   readonly setFormat: (format: string) => void;
   readonly updateField: (id: string, patch: Partial<Omit<CategoryField, 'id'>>) => void;
   /** Adds an empty field and says its id, for the screen to open it. */
@@ -180,6 +185,7 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
   const dirty =
     draft.name !== base.name ||
     draft.isPart !== base.isPart ||
+    draft.service !== base.service ||
     JSON.stringify(draft.fields) !== JSON.stringify(base.fields) ||
     format !== formatOf(base);
   const found = categoryProblems(draft);
@@ -269,7 +275,7 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
     const archiving = category !== undefined && archived !== category.archived;
     const renamed = await runner.run(async () => {
       if (category === undefined) {
-        await runtime.run('addCategory', shape());
+        await runtime.run('addCategory', { ...shape(), service: draft.service });
         return 0;
       }
       const result = await runtime.run('editCategory', {
@@ -319,7 +325,13 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
     blocked,
     example: exampleName(draft),
     runner,
-    set: (patch) => setDraft((current) => ({ ...current, ...patch })),
+    // Jasa holds no spareparts: picking it turns that off.
+    set: (patch) =>
+      setDraft((current) => {
+        const next = { ...current, ...patch };
+        return next.service ? { ...next, isPart: false } : next;
+      }),
+    serviceOpen: category === undefined,
     setFormat: (nameFormat) =>
       setDraft((current) => ({ ...current, nameFormat, formatTouched: true })),
     updateField,

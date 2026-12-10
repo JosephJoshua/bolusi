@@ -51,7 +51,7 @@ import {
   tsales,
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/screens';
-import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
+import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { salesSearchSources } from '@bolusi/modules/sales/screens';
 import { SellHome } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
@@ -2770,6 +2770,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       <KasHome
                                         runtime={moneyRuntime}
                                         now={props.clock ?? systemClock.now}
+                                        cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
                                         syncChip={homeSyncChip}
                                         avatar={storeAvatar}
                                         visiting={visiting}

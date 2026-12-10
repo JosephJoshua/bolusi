@@ -2925,6 +2925,8 @@ export function demoRepairRuntime(
           });
         },
         categoryOf: inventory.demoCategoryOf,
+        isService: inventory.demoIsService,
+        isNew: inventory.demoIsNew,
         categories: inventory.demoCategories,
         swap: inventory.swapDemoStock,
         sellerName: () => actor.name,

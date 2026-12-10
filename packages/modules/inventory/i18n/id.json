@@ -45,6 +45,9 @@
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
     "itemNotFound": "Barang ini tidak ada di daftar.",
     "itemArchived": "Barang ini sudah diarsipkan.",
+    "serviceNoStock": "Jasa tidak memiliki stok.",
+    "serviceKindFixed": "Barang tidak dapat dipindah antara Jasa dan barang berstok.",
+    "servicePart": "Kategori Jasa tidak dapat berisi sparepart.",
     "rusakNeedsProof": "Sparepart rusak perlu catatan atau foto.",
     "moreThanTaken": "Jumlah melebihi yang diambil untuk servisan ini.",
     "wrongUse": "Data servisan tidak cocok. Coba lagi.",
@@ -194,6 +197,7 @@
   },
   "detail": {
     "stockHere": "Stok di toko ini",
+    "serviceNoStock": "Dijual tanpa stok.",
     "code": "Kode",
     "fits": "Cocok untuk",
     "history": "Riwayat",
@@ -310,6 +314,10 @@
     "nameRequired": "Tulis nama kategori terlebih dahulu.",
     "isPart": "Sparepart",
     "isPartCaption": "Dapat diambil untuk servisan.",
+    "service": "Jasa",
+    "serviceSwitch": "Kategori jasa",
+    "serviceCaption": "Dijual tanpa stok, misalnya Pasang tempered glass atau Ongkir. Tidak dapat diubah setelah disimpan.",
+    "serviceFixedCaption": "Kategori Jasa: dijual tanpa stok. Tidak dapat diubah.",
     "fields": "Kolom",
     "fieldsHint": "Diisi untuk setiap barang di kategori ini.",
     "addField": "Tambah kolom",
@@ -364,6 +372,7 @@
     "shown": {
       "part": "Sparepart",
       "other": "Bukan sparepart",
+      "service": "Jasa",
       "archived": "Diarsipkan"
     },
     "stocked": "Stok per pilihan",

@@ -4,6 +4,7 @@
  * rules (rules.ts, commands.ts and repair/part-use.ts) closely enough that a reviewer sees the same
  * names, filters and refusals.
  */
+import { DEMO_SERVICE_CATEGORY } from './demo-services.js';
 import { DomainError, FuzzyIndex } from '@bolusi/core';
 import { StoreKindSchema, type MediaRef, type StoreKind } from '@bolusi/schemas';
 
@@ -142,12 +143,13 @@ const field = (
   stocked?: boolean,
 ): CategoryField => ({ id, label, kind, options, ...(stocked === true ? { stocked } : {}) });
 
-/** A franchise's categories: spareparts with the fields their names are built from, and goods. */
+/** A franchise's categories: spareparts with the fields their names are built from, goods, and Jasa. */
 const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
   {
     id: 'cat-lcd',
     name: 'LCD',
     isPart: true,
+    service: false,
     fields: [
       field('hp', 'HP', 'phones'),
       field('q', 'Kualitas', 'one', ['Original', 'OEM', 'KW']),
@@ -159,6 +161,7 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
     id: 'cat-bat',
     name: 'Baterai',
     isPart: true,
+    service: false,
     fields: [
       field('hp', 'HP', 'phones'),
       field('q', 'Kualitas', 'one', ['Original', 'Double power']),
@@ -169,6 +172,7 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
     id: 'cat-con',
     name: 'Konektor cas',
     isPart: true,
+    service: false,
     fields: [
       field('hp', 'HP', 'phones'),
       field('t', 'Jenis', 'one', ['Type-C', 'Micro USB', 'Lightning']),
@@ -179,6 +183,7 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
     id: 'cat-tg',
     name: 'Tempered glass',
     isPart: false,
+    service: false,
     fields: [
       field('hp', 'HP', 'phones'),
       field('t', 'Jenis', 'one', ['9D', 'Privacy', 'Anti-glare']),
@@ -189,6 +194,7 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
     id: 'cat-chg',
     name: 'Charger',
     isPart: false,
+    service: false,
     fields: [
       field('m', 'Merek', 'one', ['Samsung', 'Xiaomi', 'Oppo', 'Robot']),
       field('w', 'Watt', 'one', ['10W', '18W', '33W', '65W']),
@@ -200,11 +206,20 @@ const CATEGORIES: readonly Omit<CategoryRow, 'archived'>[] = [
     id: 'cat-case',
     name: 'Softcase',
     isPart: false,
+    service: false,
     fields: [
       field('hp', 'HP', 'phones'),
       field('w', 'Warna', 'one', ['Hitam', 'Biru', 'Merah', 'Bening'], true),
     ],
     nameFormat: 'Softcase {HP} {Warna}',
+  },
+  {
+    id: DEMO_SERVICE_CATEGORY,
+    name: 'Jasa',
+    isPart: false,
+    service: true,
+    fields: [],
+    nameFormat: 'Jasa',
   },
 ];
 
@@ -342,6 +357,13 @@ const SEED: readonly Seed[] = [
     productId: 'prod-case-a14',
     stock: [4, 3][i]!,
   })),
+  {
+    id: 'item-jasa-pasang-tg',
+    category: DEMO_SERVICE_CATEGORY,
+    name: 'Pasang tempered glass',
+    stock: 0,
+  },
+  { id: 'item-jasa-ongkir', category: DEMO_SERVICE_CATEGORY, name: 'Ongkir', stock: 0 },
   // A servisan waits for it (repair demo t-3), and none is on the shelf.
   {
     id: DEMO_WAITED_PART,
@@ -388,6 +410,10 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoItemNamed: (
     prefix: string,
   ) => { readonly id: string; readonly name: string; readonly onHand: number } | null;
+  /** Whether an item is Jasa, sold with no stock. */
+  readonly demoIsService: (itemId: string) => boolean;
+  /** Whether an item was added during the preview, so it has no made-up prices. */
+  readonly demoIsNew: (itemId: string) => boolean;
   /** An item's category, for its warranty; null when it has none. */
   readonly demoCategoryOf: (itemId: string) => string | null;
   /** The categories in use, for Garansi. */
@@ -404,6 +430,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const { now, actor, checkUse } = options;
   let ids = 0;
   const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
+  const addedItems = new Set<string>();
   const categories: CategoryRow[] = CATEGORIES.map((category) => ({
     ...category,
     archived: false,
@@ -559,6 +586,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     productId: item.productId,
     onHand: onHand(item.id),
     rusak: inPlace(item.id, 'rusak'),
+    service: categoryOf(item.categoryId)?.service === true,
   });
   const find = (itemId: string): DemoItem => {
     const item = items.find((p) => p.id === itemId);
@@ -610,6 +638,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         ),
       )
       .map((p) => ({ item: p, row: row(p) }))
+      // As the query: Jasa keeps no stock, so no stock filter lists it.
+      .filter(
+        ({ row: r }) =>
+          !r.service ||
+          (input['stockOnly'] !== true && (filter === 'active' || filter === 'archived')),
+      )
       .filter(({ row: r }) => filter !== 'belowZero' || r.onHand < 0)
       .filter(({ row: r }) => {
         if (filter !== 'low') return true;
@@ -905,7 +939,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     addCategory: (input) => {
       require(I.manageCategories);
       const id = newId('cat');
-      categories.push({ id, ...categoryDetails(input), archived: false });
+      const service = input['service'] === true;
+      if (service && input['isPart'] === true) {
+        throw INVENTORY_REFUSALS.refuse('servicePart', { code: 'VALIDATION_FAILED' });
+      }
+      categories.push({ id, ...categoryDetails(input), service, archived: false });
       return { categoryId: id };
     },
     editCategory: (input) => {
@@ -928,6 +966,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     addItem: (input) => {
       require(I.manageItems);
       const id = newId('item');
+      addedItems.add(id);
       items.push({
         id,
         ...details(input),
@@ -945,6 +984,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const built = list.map(details);
       const itemIds = built.map((item, i) => {
         const id = newId('item');
+        addedItems.add(id);
         items.push({ id, ...item, archived: false, productId: null });
         if (counted[i]! > 0)
           record(id, 'counted', counted[i]!, { counted: counted[i]!, note: null });
@@ -1353,6 +1393,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     demoIntoRusak: intoRusak,
     demoProductOf: (itemId: string) => items.find((p) => p.id === itemId)?.productId ?? null,
     sellDemoStock: (itemId: string, qty: number, sale: { id: string; label: string }) => {
+      // As the sale: Jasa leaves no stock.
+      if (categoryOf(find(itemId).categoryId)?.service === true) return;
       record(itemId, 'sold', -qty, { useKind: 'sale', useId: sale.id, useLabel: sale.label });
     },
     demoItemName: (itemId: string) => find(itemId).name,
@@ -1360,6 +1402,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const item = items.find((p) => p.name.startsWith(prefix));
       return item === undefined ? null : { id: item.id, name: item.name, onHand: onHand(item.id) };
     },
+    demoIsService: (itemId: string) =>
+      categoryOf(items.find((p) => p.id === itemId)?.categoryId ?? null)?.service === true,
+    demoIsNew: (itemId: string) => addedItems.has(itemId),
     demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
     demoCategories: () =>
       categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })),

@@ -68,7 +68,7 @@ function payloadOf<T>(op: SignedOperation): T {
 async function findPart(db: Db, op: SignedOperation, itemId: string) {
   return db
     .selectFrom('inventoryItems')
-    .select(['id', 'archived', 'updatedAt'])
+    .select(['id', 'archived', 'updatedAt', 'categoryId'])
     .where('id', '=', itemId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -79,6 +79,30 @@ async function requirePart(db: Db, op: SignedOperation, itemId: string) {
   if (part === undefined) {
     throw refuse('itemNotFound', {
       code: 'ENTITY_NOT_FOUND',
+      details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
+    });
+  }
+  return part;
+}
+
+/** Whether a category is Jasa; no category keeps stock. */
+async function isServiceCategory(db: Db, tenantId: string, categoryId: string | null) {
+  if (categoryId === null) return false;
+  const row = await db
+    .selectFrom('inventoryCategories')
+    .select('service')
+    .where('id', '=', categoryId)
+    .where('tenantId', '=', tenantId)
+    .executeTakeFirst();
+  return Number(row?.service ?? 0) === 1;
+}
+
+/** An item stock moves for: on the list, and not Jasa, which is sold with no stock. */
+async function requireStocked(db: Db, op: SignedOperation, itemId: string) {
+  const part = await requirePart(db, op, itemId);
+  if (await isServiceCategory(db, op.tenantId, part.categoryId)) {
+    throw refuse('serviceNoStock', {
+      code: 'VALIDATION_FAILED',
       details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
     });
   }
@@ -291,8 +315,19 @@ export const itemAddedRule: Rule = async (op, { db }) => {
 };
 
 export const itemEditedRule: Rule = async (op, { db }) => {
-  await requirePart(db, op, op.entityId);
+  const part = await requirePart(db, op, op.entityId);
   await requireCategoryOf(db, op);
+  // Stock never turns into a service or back: its pieces would drop out of every count.
+  const { categoryId } = payloadOf<{ categoryId: string | null }>(op);
+  if (
+    (await isServiceCategory(db, op.tenantId, part.categoryId)) !==
+    (await isServiceCategory(db, op.tenantId, categoryId))
+  ) {
+    throw refuse('serviceKindFixed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'categoryId', entityId: op.entityId },
+    });
+  }
   // Taking an option off the list frees its value for another; an archived option is not checked.
   if (!payloadOf<{ archived: boolean }>(op).archived) await requireSoundOption(db, op);
 };
@@ -321,12 +356,22 @@ export const categoryAddedRule: Rule = async (op, { db }) => {
     });
   }
   requireSoundCategory(op);
+  const { service, isPart } = payloadOf<{ service?: boolean; isPart: boolean }>(op);
+  if (service === true && isPart) throw servicePart();
 };
+
+/** A Jasa category holds no spareparts: a servisan takes its parts from stock. */
+function servicePart() {
+  return refuse('servicePart', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'isPart', issue: 'a Jasa category keeps no stock' },
+  });
+}
 
 export const categoryEditedRule: Rule = async (op, { db }) => {
   const row = await db
     .selectFrom('inventoryCategories')
-    .select('id')
+    .select(['id', 'service'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -337,6 +382,7 @@ export const categoryEditedRule: Rule = async (op, { db }) => {
     });
   }
   requireSoundCategory(op);
+  if (Number(row.service) === 1 && payloadOf<{ isPart: boolean }>(op).isPart) throw servicePart();
 };
 
 export const stockCountedRule: Rule = async (op, { db }) => {
@@ -347,7 +393,7 @@ export const stockCountedRule: Rule = async (op, { db }) => {
     expected: number;
     note: string | null;
   }>(op);
-  await requirePart(db, op, payload.itemId);
+  await requireStocked(db, op, payload.itemId);
   // Lowering stock writes parts off: whoever does it says why, as a lost transfer line does.
   if (countNeedsReason(payload.counted, payload.expected) && (payload.note ?? '').trim() === '') {
     throw refuse('reasonRequired', {
@@ -359,7 +405,7 @@ export const stockCountedRule: Rule = async (op, { db }) => {
 
 /** A minimum is for a part of this business (a store op: the store is the op's own). */
 export const minimumSetRule: Rule = async (op, { db }) => {
-  await requirePart(db, op, op.entityId);
+  await requireStocked(db, op, op.entityId);
 };
 
 /** A part of this business moving between its stock and Rusak, in a fresh movement. */
@@ -367,7 +413,7 @@ async function requireMove(db: Db, op: SignedOperation): Promise<{ itemId: strin
   await requireFreshMovement(db, op);
   const payload = payloadOf<{ itemId: string; qty: number }>(op);
   // An archived part can still be set aside or brought back: it is still on the shelf.
-  await requirePart(db, op, payload.itemId);
+  await requireStocked(db, op, payload.itemId);
   return payload;
 }
 
@@ -412,7 +458,7 @@ export function itemTakenRule(targets: PartUseTargets): Rule {
   return async (op, ctx) => {
     await requireFreshMovement(ctx.db, op);
     const payload = payloadOf<UsePayload>(op);
-    const part = await requirePart(ctx.db, op, payload.itemId);
+    const part = await requireStocked(ctx.db, op, payload.itemId);
     // A take the phone recorded before the part was archived (by phone time) still counts: the
     // part left the shelf, so refusing it would only leave the stock wrong.
     if (Number(part.archived) === 1 && Number(part.updatedAt) <= op.timestamp) {
@@ -446,7 +492,7 @@ export function itemPutBackRule(targets: PartUseTargets): Rule {
     requireRusakProof(payloadOf<RusakProof>(op));
     const payload = payloadOf<UsePayload>(op);
     // An archived part can still come back: it was taken before it left the list.
-    await requirePart(ctx.db, op, payload.itemId);
+    await requireStocked(ctx.db, op, payload.itemId);
     await checkUse(targets, op, ctx, 'putBack');
     // Only what this use took can go back, so a put-back never invents stock.
     const out = await outOnUse(ctx.db, op, payload.itemId, payload.use.id);
@@ -478,7 +524,7 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
   return async (op, ctx) => {
     await requireFreshMovement(ctx.db, op);
     const payload = payloadOf<ReceivedPayload>(op);
-    await requirePart(ctx.db, op, payload.itemId);
+    await requireStocked(ctx.db, op, payload.itemId);
     // Only parts a supplier refused go back to Rusak; that source checks it is where they left.
     if (payload.place === 'rusak' && payload.source.kind !== 'return_refused') {
       throw refuse('wrongSource', {
@@ -963,7 +1009,7 @@ interface SentPayload {
 export const stockSentRule: Rule = async (op, ctx) => {
   await requireFreshMovement(ctx.db, op);
   const payload = payloadOf<SentPayload>(op);
-  await requirePart(ctx.db, op, payload.itemId);
+  await requireStocked(ctx.db, op, payload.itemId);
   const { label } = await STOCK_SINKS[payload.sink.kind].check({
     op,
     sourceId: payload.sink.id,
@@ -1010,7 +1056,7 @@ export function itemSaleReversedRule(sinks: StockSinkTargets): Rule {
       readonly qty: number;
       readonly sink: { readonly kind: 'sale'; readonly id: string; readonly label: string };
     }>(op);
-    await requirePart(ctx.db, op, payload.itemId);
+    await requireStocked(ctx.db, op, payload.itemId);
     const sink = sinks[payload.sink.kind];
     if (sink.checkBack === undefined) {
       throw refuse('wrongSource', {
@@ -1060,7 +1106,7 @@ export function itemWarrantySwappedRule(sinks: StockSinkTargets): Rule {
       readonly qty: number;
       readonly sink: { readonly kind: 'warranty'; readonly id: string; readonly label: string };
     }>(op);
-    await requirePart(ctx.db, op, payload.itemId);
+    await requireStocked(ctx.db, op, payload.itemId);
     const { label } = await sinks[payload.sink.kind].check({
       op,
       sourceId: payload.sink.id,
@@ -1099,7 +1145,7 @@ export function itemSoldRule(sinks: StockSinkTargets): Rule {
       readonly qty: number;
       readonly sink: { readonly kind: 'sale'; readonly id: string; readonly label: string };
     }>(op);
-    await requirePart(ctx.db, op, payload.itemId);
+    await requireStocked(ctx.db, op, payload.itemId);
     const { label } = await sinks[payload.sink.kind].check({
       op,
       sourceId: payload.sink.id,
@@ -1150,7 +1196,7 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
         readonly label: string;
       };
     }>(op);
-    await requirePart(ctx.db, op, payload.itemId);
+    await requireStocked(ctx.db, op, payload.itemId);
     const { label } = await sinks[payload.sink.kind].check({
       op,
       sourceId: payload.sink.id,
