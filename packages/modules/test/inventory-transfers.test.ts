@@ -754,6 +754,43 @@ describe('what an arrival cost', () => {
   });
 });
 
+describe('a Gudang’s arrival', () => {
+  test('the receiving store cannot price it: the Gudang’s harga kirim is what it owes', async () => {
+    const { a, b, sync } = await twoStores(7393);
+    // The Gudang has no cost for it yet: it arrives with no price.
+    const lcd = await addItem(a, 'LCD Redmi Note 10 + frame', 10);
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }] },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 4 }], note: null },
+      b.storeOwnerId,
+    );
+    const arrived = await lastOp(b, 'inventory.stock_received');
+    const typed = {
+      ...arrived,
+      type: 'inventory.stock_costed',
+      entityType: 'inventory_cost',
+      userId: b.storeOwnerId,
+      payload: { itemId: lcd, unitCost: 1 },
+    } as SignedOperation;
+    const kindOfA = (kind: 'store' | 'warehouse') => ({
+      storeKind: (storeId: string) => Promise.resolve(storeId === a.storeId ? kind : 'store'),
+    });
+    await expectRefused(
+      b.checkRule(typed, undefined, kindOfA('warehouse')),
+      'VALIDATION_FAILED',
+      'inventory.refusal.costFromSender',
+    );
+    // From a shop with no cost for it, the store that bought it may price it.
+    await expect(b.checkRule(typed, undefined, kindOfA('store'))).resolves.toBe(undefined);
+  });
+});
+
 describe('tracking', () => {
   test('the sender notes how it travels; the receiving store sees it, and it is late after its day', async () => {
     const { a, b, sync, transferId } = await sent(7391);

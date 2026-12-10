@@ -9,7 +9,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
-import { measureRows, standingBills } from '../ai/catalog.js';
+import { measureRows, paidAheadToGudangs, standingBills } from '../ai/catalog.js';
 import { heldParts } from '../ai/profit.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -97,7 +97,12 @@ async function standingAt(
       ['asset.receivable', customers.owed],
       ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
       ['asset.stock', stock],
-      ['asset.gudang', await internal('inventory.owedToGudang')],
+      // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
+      [
+        'asset.gudang',
+        (await internal('inventory.owedToGudang')) +
+          (combined ? 0 : await paidAheadToGudangs(db, ids, at)),
+      ],
     ]),
     debts: new Map<ReportTerm, number>([
       ['debt.suppliers', bills],

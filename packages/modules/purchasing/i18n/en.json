@@ -569,6 +569,7 @@
     "toDraft": "Goes onto draft {number}",
     "saveInto": "Save to {count} draft orders",
     "saveOne": "Add to the order draft",
-    "doneInto": "{count} draft orders saved."
+    "doneInto": "{count} draft orders saved.",
+    "archivedRemoved": "{count} archived parts were taken off the drafts."
   }
 }

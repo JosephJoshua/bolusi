@@ -499,6 +499,7 @@ export const PURCHASING_KEYS = [
   'purchasing.restock.saveInto',
   'purchasing.restock.saveOne',
   'purchasing.restock.doneInto',
+  'purchasing.restock.archivedRemoved',
 ] as const;
 
 export type PurchasingKey = (typeof PURCHASING_KEYS)[number];
