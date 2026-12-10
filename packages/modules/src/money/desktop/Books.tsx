@@ -1,0 +1,395 @@
+/**
+ * Peralatan dan pinjaman in the PC's Settings: the owners' equipment, loans and starting bank
+ * balances, as the phone lists them (money/screens/Books), over the same lists and forms
+ * (book-forms.tsx). An entry opens in a dialog with its details; it is cancelled, never edited.
+ */
+import { t } from '@bolusi/i18n';
+import {
+  Banner,
+  Button,
+  Fact,
+  FactGrid,
+  Section,
+  Segmented,
+  SettingsPanel,
+  TextField,
+} from '@bolusi/ui-web';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+
+import type { BookEntryRow } from '../book-entries.js';
+import {
+  bookFacts,
+  bookHeadline,
+  bookSections,
+  bookVoidLabel,
+  loanPayments,
+  sourceLabel,
+  useBookForm,
+  useBooks,
+  useBookVoid,
+} from '../book-forms.js';
+import type { BookKind } from '../books.js';
+import { MAX_DOCUMENT_LABEL } from '../constants.js';
+import { tm } from '../i18n.js';
+import { useActionRunner, useDoneNote } from '../../screen-kit/index.js';
+
+import { AmountField, MoneyDialog } from './parts.js';
+
+type Open =
+  | { readonly kind: 'detail'; readonly id: string }
+  | { readonly kind: 'form'; readonly entry: BookKind; readonly loanId?: string | undefined }
+  | { readonly kind: 'void'; readonly id: string };
+
+type Books = NonNullable<ReturnType<typeof useBooks>>;
+
+export function BooksSettings({
+  now = Date.now,
+}: {
+  /** The time worn-down equipment is read at. */
+  readonly now?: (() => number) | undefined;
+}): React.JSX.Element {
+  const books = useBooks();
+  const [open, setOpen] = useState<Open | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
+  const testId = 'money.desk.books';
+  const show = (next: Open | null): void => {
+    setNotice(null);
+    setOpen(next);
+  };
+  const done = (next: Open | null) => (saved: string) => {
+    setNotice(saved);
+    setOpen(next);
+  };
+  const entryOf = (id: string) => books?.entries.find((entry) => entry.id === id);
+  return (
+    <SettingsPanel title={tm('money.book.title')} testId={testId}>
+      {notice === null ? null : (
+        <Banner
+          tone="success"
+          message={notice}
+          onDismiss={() => setNotice(null)}
+          dismissLabel={t('core.action.close')}
+        />
+      )}
+      {books === null
+        ? null
+        : bookSections(books.entries, books.banks, now()).map((section) => (
+            <section
+              key={section.id}
+              className="flex flex-col gap-3"
+              data-testid={`${testId}.${section.id}`}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="text-heading font-semibold text-text">{section.title}</h2>
+                <Button
+                  label={section.addLabel}
+                  icon={Plus}
+                  variant="secondary"
+                  onClick={() => show({ kind: 'form', entry: section.add })}
+                  data-testid={`${testId}.${section.id}.add`}
+                />
+              </div>
+              {section.rows.length === 0 ? (
+                <p className="text-body text-text-muted">{section.empty}</p>
+              ) : (
+                <ul
+                  aria-label={section.title}
+                  className="rounded-md border border-border bg-surface"
+                >
+                  {section.rows.map((row) => (
+                    <li
+                      key={row.entry.id}
+                      className="border-b border-border last:border-b-0"
+                      data-testid={`${testId}.row.${row.entry.id}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => show({ kind: 'detail', id: row.entry.id })}
+                        className="flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                      >
+                        <span className="flex min-w-0 flex-col">
+                          <span className="break-words text-body font-semibold text-text">
+                            {row.title}
+                          </span>
+                          <span className="text-caption text-text-muted">{row.facts}</span>
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end">
+                          <span className="tabular text-body font-semibold text-text">
+                            {row.figure}
+                          </span>
+                          <span className="text-caption text-text-muted">{row.figureLabel}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+      {books === null || open === null ? null : open.kind === 'form' ? (
+        <BookFormDialog
+          key={`${open.entry}:${open.loanId ?? ''}`}
+          kind={open.entry}
+          books={books}
+          loan={open.loanId === undefined ? undefined : entryOf(open.loanId)}
+          onDone={done(open.loanId === undefined ? null : { kind: 'detail', id: open.loanId })}
+          onClose={() =>
+            setOpen(open.loanId === undefined ? null : { kind: 'detail', id: open.loanId })
+          }
+        />
+      ) : open.kind === 'void' ? (
+        <VoidDialog
+          entry={entryOf(open.id)!}
+          onDone={(saved) => {
+            const entry = entryOf(open.id);
+            done(
+              entry?.kind === 'loan_paid' && entry.loanId !== null
+                ? { kind: 'detail', id: entry.loanId }
+                : null,
+            )(saved);
+          }}
+          onClose={() => {
+            const entry = entryOf(open.id);
+            setOpen(
+              entry?.kind === 'loan_paid' && entry.loanId !== null
+                ? { kind: 'detail', id: entry.loanId }
+                : { kind: 'detail', id: open.id },
+            );
+          }}
+        />
+      ) : entryOf(open.id) === undefined ? null : (
+        <DetailDialog
+          entry={entryOf(open.id)!}
+          books={books}
+          now={now()}
+          onClose={() => setOpen(null)}
+          onPay={() => show({ kind: 'form', entry: 'loan_paid', loanId: open.id })}
+          onVoid={(id) => show({ kind: 'void', id })}
+        />
+      )}
+    </SettingsPanel>
+  );
+}
+
+function DetailDialog({
+  entry,
+  books,
+  now,
+  onClose,
+  onPay,
+  onVoid,
+}: {
+  readonly entry: BookEntryRow;
+  readonly books: Books;
+  readonly now: number;
+  readonly onClose: () => void;
+  readonly onPay: () => void;
+  readonly onVoid: (id: string) => void;
+}): React.JSX.Element {
+  const runner = useActionRunner();
+  const testId = 'money.desk.bookDetail';
+  const loan = entry.kind === 'loan_received';
+  const payments = loan
+    ? loanPayments(books.entries, entry.id).filter((payment) => payment.entry.voidedAt === null)
+    : [];
+  const canPay = loan && (entry.owed ?? 0) > 0;
+  const headline = bookHeadline(entry, now);
+  const voidLabel = bookVoidLabel(entry, books.entries);
+  return (
+    <MoneyDialog
+      title={entry.name ?? sourceLabel(entry.account, books.banks)}
+      runner={runner}
+      dirty={false}
+      onClose={onClose}
+      submitLabel={canPay ? tm('money.book.pay') : t('core.action.close')}
+      onSubmit={canPay ? onPay : onClose}
+      {...(voidLabel === null
+        ? {}
+        : {
+            remove: {
+              label: voidLabel,
+              onClick: () => onVoid(entry.id),
+              testId: `${testId}.void`,
+            },
+          })}
+      size="md"
+      testId={testId}
+    >
+      <div className="flex flex-col" data-testid={`${testId}.headline`}>
+        <span className="text-small text-text-muted">{headline.label}</span>
+        <span className="tabular text-title font-bold text-text">{headline.value}</span>
+      </div>
+      <FactGrid>
+        {bookFacts(entry, books.banks, now).map((fact, index) => (
+          <Fact
+            key={fact.label}
+            label={fact.label}
+            value={fact.value}
+            testId={`${testId}.fact.${index}`}
+          />
+        ))}
+      </FactGrid>
+      {loan ? (
+        <Section title={tm('money.book.payments')} className="mt-4" testId={`${testId}.payments`}>
+          {payments.length === 0 ? (
+            <p className="text-body text-text-muted">{tm('money.book.noPayments')}</p>
+          ) : (
+            <ul className="rounded-md border border-border">
+              {payments.map((payment) => (
+                <li
+                  key={payment.entry.id}
+                  className="flex items-center justify-between gap-4 border-b border-border px-4 py-2 last:border-b-0"
+                  data-testid={`${testId}.payment.${payment.entry.id}`}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-body text-text">{payment.date}</span>
+                    {payment.split === null ? null : (
+                      <span className="text-caption text-text-muted">{payment.split}</span>
+                    )}
+                  </span>
+                  <span className="tabular ml-auto text-body font-semibold text-text">
+                    {payment.total}
+                  </span>
+                  <Button
+                    label={tm('money.book.voidKind.payment')}
+                    variant="dangerText"
+                    onClick={() => onVoid(payment.entry.id)}
+                    data-testid={`${testId}.payment.${payment.entry.id}.void`}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      ) : null}
+    </MoneyDialog>
+  );
+}
+
+function BookFormDialog({
+  kind,
+  books,
+  loan,
+  onDone,
+  onClose,
+}: {
+  readonly kind: BookKind;
+  readonly books: Books;
+  readonly loan: BookEntryRow | undefined;
+  readonly onDone: (notice: string) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const form = useBookForm(kind, books, loan);
+  const testId = 'money.desk.bookForm';
+  const { noBank } = form;
+  return (
+    <MoneyDialog
+      title={form.title}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={form.saveLabel}
+      onSubmit={() => form.save(onDone)}
+      submitDisabled={noBank}
+      hint={noBank ? tm('money.book.noBank') : (form.summary ?? null)}
+      size="sm"
+      testId={testId}
+    >
+      {form.named ? (
+        <TextField
+          label={form.nameLabel}
+          placeholder={tm(
+            kind === 'loan_received'
+              ? 'money.book.name.loanExample'
+              : 'money.book.name.equipmentExample',
+          )}
+          value={form.name}
+          onChange={(event) => form.setName(event.target.value)}
+          maxLength={MAX_DOCUMENT_LABEL}
+          error={form.nameError ?? undefined}
+          autoComplete="off"
+          data-testid={`${testId}.name`}
+        />
+      ) : null}
+      {form.sources.length === 0 ? null : (
+        <div className="flex flex-col gap-1">
+          <span className="text-small font-semibold text-text">{form.sourceLabel}</span>
+          <Segmented
+            label={form.sourceLabel}
+            options={form.sources}
+            value={form.source}
+            onChange={form.setSource}
+            testId={`${testId}.source`}
+          />
+          {form.sourceError === null ? null : (
+            <span className="text-caption text-danger">{form.sourceError}</span>
+          )}
+        </div>
+      )}
+      <AmountField
+        label={form.amountLabel}
+        digits={form.amount}
+        onChange={form.setAmount}
+        error={form.amountError ?? undefined}
+        testId={`${testId}.amount`}
+      />
+      {form.interest === null ? null : (
+        <AmountField
+          label={tm('money.book.amount.interest')}
+          digits={form.interest}
+          onChange={form.setInterest}
+          testId={`${testId}.interest`}
+        />
+      )}
+      {form.months === null ? null : (
+        <TextField
+          label={form.monthsLabel}
+          value={form.months}
+          onChange={(event) => form.setMonths(event.target.value.replace(/\D/g, '').slice(0, 3))}
+          inputMode="numeric"
+          error={form.monthsError ?? undefined}
+          data-testid={`${testId}.months`}
+        />
+      )}
+    </MoneyDialog>
+  );
+}
+
+function VoidDialog({
+  entry,
+  onDone,
+  onClose,
+}: {
+  readonly entry: BookEntryRow;
+  readonly onDone: (notice: string) => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const form = useBookVoid(entry);
+  const testId = 'money.desk.bookVoid';
+  const label = bookVoidLabel(entry, []) ?? '';
+  return (
+    <MoneyDialog
+      title={label}
+      description={tm('money.book.voidExplain')}
+      runner={form.runner}
+      dirty={form.reason !== ''}
+      onClose={onClose}
+      submitLabel={label}
+      destructive
+      onSubmit={() => form.save(onDone)}
+      size="sm"
+      testId={testId}
+    >
+      <TextField
+        label={tm('money.book.voidReason')}
+        value={form.reason}
+        onChange={(event) => form.setReason(event.target.value)}
+        maxLength={form.maxReason}
+        error={form.reasonError ?? undefined}
+        autoComplete="off"
+        data-testid={`${testId}.reason`}
+      />
+    </MoneyDialog>
+  );
+}

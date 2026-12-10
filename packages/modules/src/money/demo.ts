@@ -18,6 +18,8 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
+import type { BookEntryRow } from './book-entries.js';
+import { bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
@@ -26,6 +28,7 @@ import {
   DEPOSIT_SETTLING_KINDS,
   MONEY_CONFLICT_KEY,
   movesOut,
+  paymentAccountRef,
   type CashMoveKind,
   type CategoryKind,
   type EntryKind,
@@ -150,6 +153,65 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   });
   const qris = accounts.find((row) => row.kind === 'qris');
   const transfer = accounts.find((row) => row.kind === 'transfer');
+  // The owners' book: equipment bought from the bank, a loan with a payment, the bank's balance.
+  const MONTH = 30 * 24 * HOUR;
+  const book = (fields: Partial<BookEntryRow> & Pick<BookEntryRow, 'id' | 'kind' | 'amount'>) => ({
+    name: null,
+    account: transfer === undefined ? 'owner_capital' : paymentAccountRef(transfer.id),
+    interest: 0,
+    lifeMonths: null,
+    loanId: null,
+    owed: null,
+    createdAt: now - 3 * MONTH,
+    createdBy: 'u-owner',
+    voidedAt: null,
+    voidReason: null,
+    ...fields,
+  });
+  const books: BookEntryRow[] = [
+    book({ id: 'b-1', kind: 'opening_balance', amount: 18_500_000, createdAt: now - 6 * MONTH }),
+    book({
+      id: 'b-2',
+      kind: 'equipment_bought',
+      name: 'Mesin solder uap Quick 861DW',
+      amount: 3_600_000,
+      lifeMonths: 36,
+      createdAt: now - 5 * MONTH,
+    }),
+    book({
+      id: 'b-3',
+      kind: 'equipment_bought',
+      name: 'Etalase kaca 2 meter',
+      amount: 4_200_000,
+      lifeMonths: 60,
+      account: 'opening_balance',
+      createdAt: now - 6 * MONTH,
+    }),
+    book({
+      id: 'b-4',
+      kind: 'loan_received',
+      name: 'KUR BRI',
+      amount: 25_000_000,
+      owed: 22_500_000,
+      createdAt: now - 4 * MONTH,
+    }),
+    book({
+      id: 'b-5',
+      kind: 'loan_paid',
+      name: 'KUR BRI',
+      loanId: 'b-4',
+      amount: 2_500_000,
+      interest: 312_500,
+      createdAt: now - MONTH,
+    }),
+  ];
+  const owedOn = (loanId: string): number => {
+    const loan = books.find((row) => row.id === loanId);
+    if (loan === undefined) return 0;
+    return books
+      .filter((row) => row.kind === 'loan_paid' && row.loanId === loanId && row.voidedAt === null)
+      .reduce((left, row) => left - row.amount, loan.amount);
+  };
   const edc = accounts.find((row) => row.kind === 'edc');
   const document = (id: string, label: string) => ({
     documentKind: 'repair.ticket',
@@ -484,6 +546,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
         case 'moneyCategories':
           return page([{ ...categories }]);
+        case 'bookEntries':
+          return page(
+            books
+              .filter((row) => input['includeVoided'] === true || row.voidedAt === null)
+              .map((row) => (row.kind === 'loan_received' ? { ...row, owed: owedOn(row.id) } : row))
+              .sort((a, b) => b.createdAt - a.createdAt),
+          );
         case 'moneyPositions': {
           // Roughly as the query reads the books: each drawer's cash now and what moved over the
           // period; an account only what came in and went out.
@@ -614,6 +683,38 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             aiDrafted: from !== undefined,
           });
           return Promise.resolve({ entryId });
+        }
+        case 'recordBookEntry': {
+          const typed = input['entry'] as Record<string, unknown>;
+          const id = `b-${String((ids += 1))}`;
+          const source = String(typed['source']);
+          const loanId = (typed['loanId'] as string | undefined) ?? null;
+          books.push(
+            book({
+              id,
+              kind: typed['kind'] as BookKind,
+              amount: Number(typed['amount']),
+              name:
+                (typed['name'] as string | undefined) ??
+                books.find((row) => row.id === loanId)?.name ??
+                null,
+              account: bookAccountOf(source),
+              interest: Number(typed['interest'] ?? 0),
+              lifeMonths: (typed['lifeMonths'] as number | undefined) ?? null,
+              loanId,
+              createdAt: now,
+            }),
+          );
+          notify();
+          return Promise.resolve({ id });
+        }
+        case 'voidBookEntry': {
+          const at = books.findIndex((row) => row.id === input['entryId']);
+          if (at >= 0) {
+            books[at] = { ...books[at]!, voidedAt: now, voidReason: String(input['reason']) };
+          }
+          notify();
+          return Promise.resolve(null);
         }
         case 'saveCategory': {
           const kind = input['kind'] as CategoryKind;
