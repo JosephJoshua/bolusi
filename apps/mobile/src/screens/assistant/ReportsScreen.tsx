@@ -46,6 +46,7 @@ import {
   TextButton,
   color,
   space,
+  numeric,
   type,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -194,12 +195,20 @@ export function ReportsScreen({
         {shown === null ? null : (
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
-            <Text style={styles.compared}>{shown.compared}</Text>
-            {report.state.kind === 'listed' ? (
-              <Text style={styles.compared}>
-                {t('auth.overview.updated', { time: formatTime(report.state.at) })}
-              </Text>
-            ) : null}
+            <Text style={styles.compared}>
+              {report.state.kind === 'listed'
+                ? `${shown.compared} · ${t('auth.overview.updated', { time: formatTime(report.state.at) })}`
+                : shown.compared}
+            </Text>
+          </View>
+        )}
+        {shown?.headline == null ? null : (
+          <View testID="reports-headline">
+            <Text style={styles.compared}>{shown.headline.label}</Text>
+            <Text style={styles.headline}>{shown.headline.cell.text}</Text>
+            {shown.headline.cell.change === null ? null : (
+              <Text style={styles.compared}>{shown.headline.cell.change}</Text>
+            )}
           </View>
         )}
         {shown === null ? (
@@ -554,6 +563,7 @@ export function BerandaSections({
       value={value}
       onChange={onChange}
       layout={options.length > 3 ? 'scroll' : 'fill'}
+      size={options.length > 3 ? 'compact' : 'regular'}
       testID="beranda-sections"
     />
   );
@@ -567,6 +577,7 @@ const styles = StyleSheet.create({
   // All three in sight: wrapped to a second line rather than scrolled past the edge.
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   rangeBlock: { gap: space.xs },
+  headline: { ...type.title, ...numeric, color: color.text },
   tables: { gap: space.xl },
   // The last report stays, quieter, until the new one arrives.
   stale: { opacity: 0.5 },

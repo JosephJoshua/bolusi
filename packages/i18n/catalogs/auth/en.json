@@ -1012,6 +1012,13 @@
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
     "days": "{count} days",
+    "up": "up {change}",
+    "down": "down {change}",
+    "explain": {
+      "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
+      "methods": "All money received from customers, DP included, before refunds.",
+      "cashflow": "Money from customers is after refunds."
+    },
     "points": "{points}\u00a0pts",
     "new": "New",
     "column": {
@@ -1057,7 +1064,7 @@
       "lastMoved": "Not out for",
       "record": "Record",
       "when": "Time",
-      "line": "Line"
+      "line": "Description"
     },
     "table": {
       "trial": "Trial balance",
@@ -1077,7 +1084,7 @@
       "unpriced": "No buy price yet",
       "assets": "Assets",
       "debts": "Liabilities",
-      "equity": "Equity",
+      "equity": "Owner’s share",
       "cashflow": "Money in and out",
       "records": "Records"
     },
@@ -1102,7 +1109,8 @@
         "opening": "Money at the start",
         "customers": "From customers",
         "otherIncome": "Other money in",
-        "owner": "Owner money in and out",
+        "ownerIn": "Owner put in",
+        "ownerOut": "Owner took out",
         "costs": "Store costs",
         "salaries": "Pay and commission",
         "advances": "Staff advances",
@@ -1144,7 +1152,7 @@
         "goods": "Cost of goods sold",
         "costs": "Store costs",
         "salaries": "Pay and commission",
-        "stock": "Stock differences",
+        "stock": "Stock differences and losses",
         "cash": "Cash differences",
         "depreciation": "Equipment depreciation",
         "interest": "Loan interest"

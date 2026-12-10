@@ -249,11 +249,14 @@ async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTabl
       tableOf({
         id: 'methods',
         label: { id: 'method', unit: 'text', compares: false },
-        rows: METHODS.map((method) => ({
-          key: method,
-          label: method,
-          term: `method.${method}` as const,
-        })),
+        // Largest first, as the owner reads them; a tie keeps the methods' own order.
+        rows: [...METHODS]
+          .sort((a, b) => (now.get(b) ?? 0) - (now.get(a) ?? 0))
+          .map((method) => ({
+            key: method,
+            label: method,
+            term: `method.${method}` as const,
+          })),
         total: true,
         columns: [
           { column: { id: 'amount', unit: 'rupiah', compares: true }, now, before },
