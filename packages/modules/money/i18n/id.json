@@ -502,7 +502,10 @@
     "fromNamed": "Laci: {drawer}",
     "fromCash": "Dari laci kas",
     "fromMain": "Dari laci utama",
-    "toAccount": "Ke rekening {account}"
+    "toAccount": "Ke rekening {account}",
+    "category": "Kategori: {category}",
+    "dayOut": "Sudah keluar hari ini: {amount}",
+    "dayOutNone": "Belum ada uang keluar hari ini."
   },
   "positions": {
     "title": "Posisi kas",

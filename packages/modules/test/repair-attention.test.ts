@@ -16,7 +16,8 @@ import { DEMO_COST_ENTRY_ID, DEMO_COST_NOTA_ID } from '../src/money/demo.js';
 import { DEMO_OVER_RECEIPT_ID } from '../src/purchasing/demo.js';
 import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from '../src/money/constants.js';
 import { tm } from '../src/money/i18n.js';
-import { answersInPlace } from '../src/repair/approval-copy.js';
+import { answersInPlace, describeRepairApproval } from '../src/repair/approval-copy.js';
+import type { ApprovalRow } from '../src/approvals/queries.js';
 import {
   attentionCount,
   attentionGroups,
@@ -258,12 +259,30 @@ describe('a cash-out asked of a store owner', () => {
     const kind = tm('money.moveKind.expense');
     expect(described.title).toBe(kind);
     expect(described.amount).toBe(formatMoney(800_000));
-    expect(described.notes).toEqual([from]);
+    // What it is for, and what already left that drawer on the store day it was asked.
+    expect(item.places?.category).toBe('other');
+    expect(described.notes).toEqual([
+      tm('money.cashOut.category', { category: tm('money.category.other') }),
+      from,
+      tm('money.cashOut.dayOut', { amount: formatMoney(item.places?.dayOut ?? -1) }),
+    ]);
     const line = attentionGroups(attention, DEMO_NOW)
       .find((group) => group.section === 'requests')!
       .items.find((row) => row.id === item.request.id)!.line;
     // On a drawer, not on a servisan the device cannot find.
-    expect(line.on).toBe(`${kind} · ${from}`);
+    expect(line.on).toBe(`${kind} · ${tm('money.category.other')} · ${from}`);
+  });
+
+  test('says so when nothing left the drawer yet that day', () => {
+    const row = {
+      kind: MONEY_APPROVAL_KIND.cashOut,
+      amount: 600_000,
+      input: { kind: 'withdrawal', amount: 600_000, drawer: CASH_ACCOUNT },
+    } as unknown as ApprovalRow;
+    const notes = (dayOut: number) =>
+      describeRepairApproval(row, { from: null, to: null, category: null, dayOut }).notes;
+    expect(notes(0)).toEqual([tm('money.cashOut.dayOutNone')]);
+    expect(notes(150_000)).toEqual([tm('money.cashOut.dayOut', { amount: formatMoney(150_000) })]);
   });
 
   test('a kasbon is answered in place too; a servisan request opens its servisan', () => {

@@ -1681,6 +1681,9 @@ for (const [width, height] of [
     await expect(answer.getByRole('heading', { name: 'Ambil uang dari laci' })).toBeVisible();
     await expect(answer).toContainText('Dari laci kas');
     await expect(answer).toContainText('800.000');
+    // What it is for, and what already left the drawer that day.
+    await expect(answer).toContainText('Kategori:');
+    await expect(answer).toContainText(/Sudah keluar hari ini|Belum ada uang keluar hari ini/);
     // Seeded 90 minutes before the clock, so just after midnight it is yesterday's.
     await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.
