@@ -502,7 +502,10 @@
     "fromNamed": "Drawer: {drawer}",
     "fromCash": "From the cash drawer",
     "fromMain": "From the main drawer",
-    "toAccount": "Into {account}"
+    "toAccount": "Into {account}",
+    "category": "Category: {category}",
+    "dayOut": "Already out today: {amount}",
+    "dayOutNone": "Nothing out yet today."
   },
   "positions": {
     "title": "Money position",
