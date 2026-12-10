@@ -275,6 +275,7 @@ test('an owner archives a supplier after a confirm that names it', async ({ page
   await expect(row).toBeVisible();
   await shoot(page, 'supplier-archive-before');
   await row.click();
+  await tap(page, 'purchasing.supplierPage.edit');
   await expect(page.getByTestId('purchasing.supplierForm.archive')).toBeVisible();
   await shoot(page, 'supplier-form-before');
   await tap(page, 'purchasing.supplierForm.archive');
@@ -290,4 +291,25 @@ test('an owner archives a supplier after a confirm that names it', async ({ page
   );
   await expect(row).toHaveCount(0);
   await shoot(page, 'supplier-archive-after');
+});
+
+test('a supplier’s page shows what is still running with them, and each record opens from it', async ({
+  page,
+}) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.suppliers');
+  await tap(page, 'purchasing.suppliers.row.sup-1');
+  const supplierPage = page.getByTestId('purchasing.supplierPage').first();
+  await expect(page.getByTestId('purchasing.supplierPage.orders').first()).toBeVisible();
+  await shoot(page, 'supplier-page');
+  await page.locator('[data-testid^="purchasing.supplierPage.order."]').first().click();
+  await expect(page.getByTestId('purchasing.order.stage').first()).toBeVisible();
+  // Back from the order is back on the supplier's page, not the list.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(supplierPage).toBeVisible();
+  await expect(page.getByTestId('purchasing.supplierPage.bills').first()).toContainText('TG-');
+  // An order to them starts with the supplier already picked.
+  await tap(page, 'purchasing.supplierPage.primary');
+  await expect(page.getByTestId('purchasing.form').first()).toBeVisible();
+  await shoot(page, 'supplier-new-order');
 });

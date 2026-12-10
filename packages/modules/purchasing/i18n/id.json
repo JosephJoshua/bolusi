@@ -149,7 +149,9 @@
     "decrease": "Kurangi",
     "increase": "Tambah",
     "note": "Catatan untuk supplier",
-    "pickFirst": "Pilih supplier dan sparepart terlebih dahulu."
+    "pickFirst": "Pilih supplier dan sparepart terlebih dahulu.",
+    "supplierFirst": "Pilih supplier terlebih dahulu.",
+    "partsFirst": "Tambah sparepart terlebih dahulu."
   },
   "pick": {
     "title": "Pilih sparepart"
@@ -572,5 +574,18 @@
     "saveOne": "Tambahkan ke draf pesanan",
     "doneInto": "{count} draf pesanan disimpan.",
     "archivedRemoved": "{count} sparepart yang sudah diarsipkan dihapus dari draf."
+  },
+  "supplierPage": {
+    "owed": "Belum dibayar",
+    "owedTotal": "Total",
+    "overdue": "{count} tagihan lewat jatuh tempo.",
+    "orders": "Pesanan berjalan",
+    "returns": "Retur berjalan",
+    "more": "{count} lainnya ada di Belanja.",
+    "newOrder": "Pesan barang",
+    "nothing": "Tidak ada pesanan, tagihan, atau retur yang berjalan.",
+    "notFound": "Supplier tidak ditemukan.",
+    "credit": "Kredit di supplier",
+    "take": "Terima"
   }
 }
