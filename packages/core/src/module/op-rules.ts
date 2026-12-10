@@ -86,6 +86,12 @@ export interface OpRuleContext<DB> {
    */
   readonly receivedAt?: number;
   /**
+   * When the op's device last synced before the push that carries it (ms epoch, server clock), or
+   * null if never; absent on a device. A rule weighing what the author could have known offline
+   * (a price changed since the phone last heard) may accept what stood any time since then.
+   */
+  readonly deviceSyncedAt?: number | null;
+  /**
    * Whether the judging side holds the ops read with `permissionId`: a device holds only what its
    * people may read (least-privilege sync). Absent on the server, which holds everything. A rule
    * that weighs records a device may not hold (part costs) leaves that judgement to the server.

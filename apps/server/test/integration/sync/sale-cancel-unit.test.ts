@@ -360,6 +360,47 @@ test('a sale sent whole stands', async () => {
   expect(await onHand()).toBe(1);
 });
 
+/** The owner moved the price to 450.000 at `at`, from another device. */
+async function repriced(world: ChainWorld, at: number): Promise<void> {
+  await db
+    .insertInto('salesPriceHistory')
+    .values({
+      id: id(0x30),
+      tenantId: world.tenantId,
+      itemId: SCREEN,
+      categoryId: world.tenantId,
+      price: 450_000,
+      setBy: world.userId,
+      setAt: at,
+    } as never)
+    .execute();
+}
+
+async function lastSynced(world: ChainWorld, at: number): Promise<void> {
+  await db
+    .updateTable('devices')
+    .set({ lastSyncAt: at } as never)
+    .where('id', '=', world.deviceId)
+    .execute();
+}
+
+test('a phone offline since before a price change still sells at the price it knew', async () => {
+  const { s, ops } = await shelf(7714);
+  // It last synced at T0 + 5; the owner changed the price at T0 + 7; it sold at T0 + 10.
+  await lastSynced(s.pc, T0 + 5);
+  await repriced(s.pc, T0 + 7);
+  expect(await s.push(ops)).toEqual(Array(ops.length).fill(accepted));
+});
+
+test('a phone that synced after a price change sells at the new price only', async () => {
+  const { s, ops } = await shelf(7715);
+  await repriced(s.pc, T0 + 4);
+  await lastSynced(s.pc, T0 + 5);
+  const [recorded] = await s.push(ops);
+  expect(recorded).toMatchObject({ status: 'rejected' });
+  expect(JSON.stringify(recorded)).toContain('wrongPrice');
+});
+
 test('the cancel, its charge off and its pieces back are accepted together', async () => {
   const s = await store(7701);
   expect(await s.push(soldTwo(s.pc))).toEqual(Array(8).fill(accepted));

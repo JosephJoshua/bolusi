@@ -43,7 +43,7 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
 } from './constants.js';
 import { returnAmount, withinReturnDays } from './returns.js';
-import { loadPrices, sellPrice } from './pricing.js';
+import { pricesSince, sellPrice } from './pricing.js';
 
 import type {
   CheckoutOpenedPayload,
@@ -469,22 +469,27 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   }
 
   // Each item at its category's price here as it stood when the sale was made: a price changed
-  // since does not refuse it, and a sale stamped earlier only finds the prices of that time.
-  const prices = await loadPrices(
+  // since does not refuse it, and a sale stamped earlier only finds the prices of that time. A
+  // phone offline since it last synced may still sell at any price that stood since then, as it
+  // had not heard of the change (Joseph 2026-12-10).
+  const readings = await pricesSince(
     db,
     { tenantId: op.tenantId, storeId: op.storeId },
     itemIds,
+    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
     op.timestamp,
   );
   for (const line of payload.lines) {
-    const price = sellPrice(prices, line.itemId, payload.categoryId, op.tenantId);
-    if (price === null) {
+    const known = readings.flatMap(
+      (prices) => sellPrice(prices, line.itemId, payload.categoryId, op.tenantId) ?? [],
+    );
+    if (known.length === 0) {
       throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
     }
-    if (line.unitPrice !== price) {
+    if (!known.includes(line.unitPrice)) {
       throw refuse('wrongPrice', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(price)}` },
+        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(known[0])}` },
       });
     }
   }
