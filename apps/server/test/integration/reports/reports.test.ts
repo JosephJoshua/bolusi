@@ -927,3 +927,55 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables).toStrictEqual([]);
 });
+
+test('Arus kas starts from the money there was, puts each record to its flow, and ends with what was left', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  let n = 0;
+  /** One Kas record: `amount` into `to`, out of `from`. */
+  const entry = async (at: number, to: string, from: string, amount: number) => {
+    const entryId = uuidv7(at + 500 + (n += 1));
+    for (const [account, debit, credit] of [
+      [to, amount, 0],
+      [from, 0, amount],
+    ] as const) {
+      await h.idb.db
+        .insertInto('moneyLines')
+        .values({
+          id: uuidv7(at + 900 + (n += 1)),
+          tenantId: p.tenantId,
+          storeId: storeA,
+          entryId,
+          account,
+          at: String(at),
+          debit: String(debit),
+          credit: String(credit),
+          documentId: null,
+          documentKind: null,
+        })
+        .execute();
+    }
+  };
+  await entry(OCT15, 'cash', 'receivable', 300_000);
+  await entry(NOV15, 'cash', 'receivable', 200_000);
+  await entry(NOV15, 'staff_advances', 'cash', 50_000);
+  await entry(NOV15, 'expense', 'cash', 80_000);
+  // Cash put in the bank is no flow.
+  await entry(NOV15, 'account:b', 'cash', 100_000);
+
+  const owner = await report(p.ownerUserId, {
+    report: 'cashflow',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  expect(owner.status).toBe(200);
+  const [flows] = owner.body.tables;
+  expect(flows!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['flow.opening', 300_000, 0],
+    ['flow.customers', 200_000, 300_000],
+    ['flow.costs', -80_000, 0],
+    ['flow.advances', -50_000, 0],
+  ]);
+  expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [370_000] });
+});

@@ -970,6 +970,7 @@
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
     "tab": {
+      "cashflow": "Cash flow",
       "balance": "Balance",
       "profit": "Profit",
       "stores": "Stores",
@@ -981,6 +982,7 @@
     },
     "summary": "Summary",
     "report": {
+      "cashflow": "Cash flow",
       "balance": "Balance sheet",
       "profit": "Profit and loss",
       "stores": "Store comparison",
@@ -1063,10 +1065,25 @@
       "assets": "Assets",
       "debts": "Liabilities",
       "equity": "Equity",
+      "cashflow": "Money in and out",
       "records": "Records"
     },
     "row": {
       "total": "Total",
+      "flow": {
+        "opening": "Money at the start",
+        "customers": "From customers",
+        "otherIncome": "Other money in",
+        "owner": "Owner money in and out",
+        "costs": "Store costs",
+        "salaries": "Pay and commission",
+        "advances": "Staff advances",
+        "suppliers": "To suppliers",
+        "gudang": "To the Gudang",
+        "cash": "Cash differences",
+        "other": "Other",
+        "closing": "Money at the end"
+      },
       "asset": {
         "money": "Money in drawers and accounts",
         "receivable": "Pay later still owed",
