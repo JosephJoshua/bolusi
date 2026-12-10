@@ -247,6 +247,7 @@
     "customer": "Customer",
     "total": "Total",
     "change": "Change",
+    "refund": "Refunded",
     "lineDetail": "{qty} x {price}",
     "thanks": "Thank you.",
     "messageTitle": "Receipt {number} from {store}",

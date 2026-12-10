@@ -58,6 +58,25 @@ describe('receiptDocument', () => {
     ]);
   });
 
+  test('a QR paid twice shows both payments and the extra given back', () => {
+    const twice: ReceiptSale = {
+      ...sale,
+      total: 150_000,
+      lines: [{ name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000 }],
+      payments: [
+        { method: 'QRIS', amount: 150_000, tendered: null },
+        { method: 'QRIS', amount: 150_000, tendered: null },
+      ],
+    };
+    expect(receiptDocument(twice, header).totals.map((row) => [row.label, row.amount])).toEqual([
+      ['Total', 'Rp\u00A0150.000'],
+      ['QRIS', 'Rp\u00A0150.000'],
+      ['QRIS', 'Rp\u00A0150.000'],
+      ['Dikembalikan', 'Rp\u00A0150.000'],
+    ]);
+    expect(receiptMessage(twice, 'Toko Sorong Kota')).toContain('Dikembalikan: Rp\u00A0150.000');
+  });
+
   test('names the customer when the sale has one, and leaves the change out when there is none', () => {
     const doc = receiptDocument(
       {
