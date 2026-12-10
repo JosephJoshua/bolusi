@@ -54,7 +54,11 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
 
 const isMoney = sql<boolean>`(account = ${CASH_ACCOUNT} OR account LIKE 'account:%')`;
 
-async function moneyBefore(db: TenantDb, ids: readonly string[], at: number): Promise<number> {
+export async function moneyBefore(
+  db: TenantDb,
+  ids: readonly string[],
+  at: number,
+): Promise<number> {
   const row = await db
     .selectFrom(ledgerLines(db))
     .select(sql<string>`COALESCE(SUM(debit - credit), 0)`.as('balance'))

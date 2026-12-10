@@ -709,6 +709,49 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await expect(page.getByTestId(removing ?? '')).toHaveCount(0);
 });
 
+test('Tutup bulan: an owner closes the first open month, and opens it again with a reason', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'profit');
+  // Part of a month is not a month to close.
+  await expect(page.getByTestId('reports-table-profit')).toBeVisible();
+  await expect(page.getByTestId('reports-month')).toHaveCount(0);
+  // The demo's today is 30 November: November cannot close before 5 December.
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-month:2026-11').click();
+  await expect(page.getByTestId('reports-month')).toContainText('Dapat ditutup mulai 5');
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-month:2026-10').click();
+  // October, the first open month, carries the closed months' late change on a line of its own.
+  await expect(page.getByTestId('reports-month')).toContainText('Belum ditutup');
+  await expect(page.getByTestId('reports-table-profit')).toContainText('Koreksi bulan lalu');
+  await check(page, 'screens', 'reports-month-open');
+  await page.getByTestId('reports-table-profit-correction').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-month-correction');
+  await page.getByTestId('reports-month').scrollIntoViewIfNeeded();
+  const profit = await page.getByTestId('reports-headline').textContent();
+  await page.getByTestId('reports-month-close').click();
+  await expect(page.getByTestId('reports-month-sheet')).toContainText('Tutup Oktober 2026?');
+  await check(page, 'screens', 'reports-month-close');
+  await page.getByTestId('reports-month-submit').click();
+  await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('reports-month')).toContainText('Ditutup');
+  // Closed as it was shown.
+  await expect(page.getByTestId('reports-headline')).toHaveText(profit ?? '');
+  await check(page, 'screens', 'reports-month-closed');
+  // Opening it again asks why; nothing goes without one.
+  await page.getByTestId('reports-month-reopen').click();
+  await expect(page.getByTestId('reports-month-submit')).toBeDisabled();
+  await page
+    .getByTestId('reports-month-reason')
+    .locator('input')
+    .fill('Nota supplier datang telat');
+  await check(page, 'screens', 'reports-month-reopen');
+  await page.getByTestId('reports-month-submit').click();
+  await expect(page.getByText('Oktober 2026 dibuka lagi', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('reports-month')).toContainText('Belum ditutup');
+});
+
 test('Laporan: a report for a period and a store, each figure beside the period before', async ({
   page,
 }) => {

@@ -1,10 +1,12 @@
 // The nota reader's wire: asked as the signed-in person on the device bearer, and every answer the
 // server can give turned into the outcome the receive form explains. `fetch` is injected.
+import { needsApprovalPin } from '@bolusi/core';
 import { describe, expect, test, vi } from 'vitest';
 
 import {
   createFetchAiLimits,
   createFetchAssistant,
+  createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchNotaReader,
@@ -326,5 +328,40 @@ describe('a question asked out loud', () => {
     expect(await transcriber(() => Promise.reject(new Error('down')))(clip)).toStrictEqual({
       kind: 'offline',
     });
+  });
+});
+
+describe('Tutup bulan', () => {
+  const charts = (fetchImpl: typeof fetch) =>
+    createFetchCharts({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      personSession: () => Promise.resolve('bps_proof'),
+      fetchImpl,
+    });
+  const req = { month: '2026-10', action: 'close' } as const;
+  const run = (answer: () => Promise<Response>) =>
+    charts(answer as unknown as typeof fetch).month({ actingUserId: 'u-owner', req });
+
+  test('closing is posted as the person, and each answer says what came of it', async () => {
+    const doFetch = vi.fn(async () => jsonResponse(200, { month: '2026-10', closed: true }));
+    expect(await run(doFetch)).toBe('done');
+    const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.example.com/v1/ai/reports/month');
+    expect(JSON.parse(init.body as string)).toStrictEqual(req);
+    expect(await run(async () => jsonResponse(422, { error: { code: 'VALIDATION_FAILED' } }))).toBe(
+      'refused',
+    );
+    expect(await run(async () => jsonResponse(403, { error: { code: 'PERMISSION_DENIED' } }))).toBe(
+      'denied',
+    );
+    expect(await run(async () => jsonResponse(503, {}))).toBe('offline');
+  });
+
+  test('the server asking for the approval PIN rejects as the refusal the app prompts on', async () => {
+    const failure = await run(async () =>
+      jsonResponse(403, { error: { code: 'DECISION_PIN_REQUIRED' } }),
+    ).catch((error: unknown) => error);
+    expect(needsApprovalPin(failure)).toBe(true);
   });
 });

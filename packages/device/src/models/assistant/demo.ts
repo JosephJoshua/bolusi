@@ -14,7 +14,7 @@ import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 import { savedCharts } from './charts.js';
 import { DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { overviewModel } from './overview.js';
-import { demoRecords, demoReport } from '../reports/demo.js';
+import { DEMO_CLOSED_MONTHS, demoRecords, demoReport } from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
@@ -465,6 +465,8 @@ export function createDemoAssistantControls({
           spec: chartSpec(res.results[0] as MeasureRes, DEMO_TODAY),
         }));
   let turns = 0;
+  // Tutup bulan: the months closed, oldest first, changed as the owner closes or reopens one.
+  let closed = DEMO_CLOSED_MONTHS;
   const demoTurnId = () =>
     `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
   // Conversations live in memory, newest first, two kept from earlier days.
@@ -614,6 +616,12 @@ export function createDemoAssistantControls({
         summary: summaryView(DEMO_SUMMARY),
       };
     },
+    month: async (req) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      closed =
+        req.action === 'close' ? [...closed, req.month] : closed.filter((one) => one !== req.month);
+      return 'done';
+    },
     overview: async (period, storeId) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
       return {
@@ -628,7 +636,7 @@ export function createDemoAssistantControls({
         kind: 'listed',
         overview: reportModel(
           open === null
-            ? demoReport(report, range, storeId, DEMO_TODAY)
+            ? demoReport(report, range, storeId, DEMO_TODAY, closed)
             : demoRecords(report, range, storeId, open, DEMO_TODAY),
         ),
         at: Date.now(),

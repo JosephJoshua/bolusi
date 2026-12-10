@@ -3,6 +3,10 @@
 // permission store by store: a store where the person may not read a column shows no figure there,
 // never 0, and a column nobody may read is left out.
 import {
+  monthEnd,
+  monthRule,
+  monthStart,
+  wholeMonth,
   type ReportColumn,
   type ReportColumnId,
   type ReportId,
@@ -20,6 +24,7 @@ import { sql } from 'kysely';
 import { measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
+import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
@@ -28,6 +33,20 @@ import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
 import { staffReport } from './staff.js';
+import {
+  ALL_STORES,
+  FROZEN_REPORTS,
+  figuresKey,
+  firstOpenMonth,
+  isFrozen,
+  standingCloses,
+  withCorrection,
+  type MonthClose,
+  type MonthFigures,
+} from './months.js';
+
+/** The months closed, oldest first, as the month rule takes them. */
+const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
 import {
   DAY_MS,
@@ -383,6 +402,151 @@ const REPORTS: Readonly<
  * One report as the person: the stores they may open reports in (`storeIds`), or only the one
  * asked, which must be one of them.
  */
+/** The stores of the business, every one. */
+async function allStoreIds(db: TenantDb): Promise<string[]> {
+  return (await db.selectFrom('stores').select('id').execute()).map((store) => store.id);
+}
+
+/** Whether the person keeps the books of every store: only then may they close a month. */
+async function keepsAllBooks(
+  readable: (permission: string) => Promise<readonly string[]>,
+  stores: readonly string[],
+): Promise<boolean> {
+  for (const permission of [INVENTORY_PERMISSION.readCost, MONEY_PERMISSION.recordAccountMoney]) {
+    const set = new Set(await readable(permission));
+    if (!stores.every((id) => set.has(id))) return false;
+  }
+  return true;
+}
+
+function scopeOf(
+  stores: readonly { readonly id: string; readonly name: string }[],
+  periods: { now: Period; before: Period },
+  readable: (permission: string) => Promise<readonly string[]>,
+  nowMs: number,
+): ReportScope {
+  return {
+    storeIds: stores.map((store) => store.id),
+    stores: new Map(stores.map((store) => [store.id, store.name] as const)),
+    now: periods.now,
+    before: periods.before,
+    nowMs,
+    readable: async (permission) => {
+      const set = new Set(await readable(permission));
+      return new Set(stores.map((store) => store.id).filter((id) => set.has(id)));
+    },
+  };
+}
+
+/**
+ * A report's tables as counted now: a closed month's as they were kept, and the first open month's
+ * Laba rugi and Arus kas with what changed in the closed ones since (months.ts).
+ */
+async function tablesOf(
+  db: TenantDb,
+  report: ReportId,
+  scope: ReportScope,
+  key: string | null,
+  closes: readonly MonthClose[],
+  firstOpen: string,
+): Promise<ReportTable[]> {
+  const month = wholeMonth(scope.now.from, scope.now.to);
+  const kept =
+    month === null || key === null || !isFrozen(report)
+      ? undefined
+      : closes.find((close) => close.month === month)?.figures[key]?.[report];
+  if (kept !== undefined) return kept;
+  const tables = await REPORTS[report](db, scope);
+  const opensBooks =
+    scope.now.from === monthStart(firstOpen) && scope.now.to <= monthEnd(firstOpen);
+  return key === null || !opensBooks
+    ? tables
+    : withCorrection(db, report, tables, scope, key, closes);
+}
+
+/**
+ * Closes a month for the whole business: every frozen report kept for each store and for all of
+ * them, as they read now. The caller has checked the person and their approval PIN.
+ */
+export async function closeMonth(
+  db: TenantDb,
+  args: {
+    readonly tenantId: string;
+    readonly month: string;
+    readonly userId: string;
+    readonly readable: (permission: string) => Promise<readonly string[]>;
+    readonly nowMs: number;
+    readonly today: string;
+  },
+): Promise<void> {
+  const stores = await db.selectFrom('stores').select(['id', 'name']).orderBy('name').execute();
+  const ids = stores.map((store) => store.id);
+  if (!(await keepsAllBooks(args.readable, ids))) throw new ApiError('PERMISSION_DENIED');
+  const closes = await standingCloses(db);
+  const firstOpen = await firstOpenMonth(db, closes);
+  const rule = monthRule(args.month, monthsOf(closes), firstOpen, args.today);
+  if (!('can' in rule) || rule.can !== 'close') {
+    throw new ApiError('VALIDATION_FAILED', { cannot: 'cannot' in rule ? rule.cannot : 'closed' });
+  }
+  const periods = periodsOf(monthStart(args.month), monthEnd(args.month));
+  const figures: MonthFigures = {};
+  for (const [key, set] of [
+    ...stores.map((store) => [store.id, [store]] as const),
+    [ALL_STORES, stores] as const,
+  ]) {
+    const scope = scopeOf(set, periods, args.readable, args.nowMs);
+    const kept: MonthFigures[string] = {};
+    for (const report of FROZEN_REPORTS) {
+      kept[report] = await tablesOf(db, report, scope, key, closes, firstOpen);
+    }
+    figures[key] = kept;
+  }
+  await db
+    .insertInto('reportMonthCloses')
+    .values({
+      id: uuidv7(args.nowMs),
+      tenantId: args.tenantId,
+      month: args.month,
+      closedAt: String(args.nowMs),
+      closedBy: args.userId,
+      figures: JSON.stringify(figures),
+    })
+    .execute();
+}
+
+/** Opens the last closed month again, keeping who did it and why beside the close. */
+export async function reopenMonth(
+  db: TenantDb,
+  args: {
+    readonly month: string;
+    readonly userId: string;
+    readonly reason: string;
+    readonly readable: (permission: string) => Promise<readonly string[]>;
+    readonly nowMs: number;
+    readonly today: string;
+  },
+): Promise<void> {
+  if (!(await keepsAllBooks(args.readable, await allStoreIds(db)))) {
+    throw new ApiError('PERMISSION_DENIED');
+  }
+  const closes = await standingCloses(db);
+  const rule = monthRule(
+    args.month,
+    monthsOf(closes),
+    await firstOpenMonth(db, closes),
+    args.today,
+  );
+  if (!('can' in rule) || rule.can !== 'reopen') {
+    throw new ApiError('VALIDATION_FAILED', { cannot: 'cannot' in rule ? rule.cannot : 'open' });
+  }
+  await db
+    .updateTable('reportMonthCloses')
+    .set({ reopenedAt: String(args.nowMs), reopenedBy: args.userId, reopenReason: args.reason })
+    .where('month', '=', args.month)
+    .where('reopenedAt', 'is', null)
+    .execute();
+}
+
 export async function runReport(
   db: TenantDb,
   req: ReportReq,
@@ -405,17 +569,12 @@ export async function runReport(
           .where('id', 'in', [...asked])
           .orderBy('name')
           .execute();
-  const scope: ReportScope = {
-    storeIds: stores.map((store) => store.id),
-    stores: new Map(stores.map((store) => [store.id, store.name] as const)),
-    now,
-    before,
-    nowMs,
-    readable: async (permission) => {
-      const set = new Set(await readable(permission));
-      return new Set(stores.map((store) => store.id).filter((id) => set.has(id)));
-    },
-  };
+  const scope = scopeOf(stores, { now, before }, readable, nowMs);
+  const all = await allStoreIds(db);
+  const closes = await standingCloses(db);
+  const firstOpen = await firstOpenMonth(db, closes);
+  const key = figuresKey(scope, req.storeId, all);
+  const month = wholeMonth(now.from, now.to);
   return {
     report: req.report,
     from: now.from,
@@ -425,7 +584,42 @@ export async function runReport(
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
     today,
     ...(req.open === undefined
-      ? { tables: await REPORTS[req.report](db, scope) }
+      ? { tables: await tablesOf(db, req.report, scope, key, closes, firstOpen) }
       : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
+    // A closed month keeps only these reports, so only they say whether it is closed.
+    ...(month === null || req.open !== undefined || !isFrozen(req.report)
+      ? {}
+      : { month: await monthState(db, month, closes, firstOpen, today, readable, all) }),
+  };
+}
+
+/** A whole month's books: closed or not, by whom, and what the person may do with it. */
+async function monthState(
+  db: TenantDb,
+  month: string,
+  closes: readonly MonthClose[],
+  firstOpen: string,
+  today: string,
+  readable: (permission: string) => Promise<readonly string[]>,
+  all: readonly string[],
+): Promise<NonNullable<ReportRes['month']>> {
+  const close = closes.find((one) => one.month === month);
+  const by =
+    close === undefined
+      ? undefined
+      : ((
+          await db
+            .selectFrom('users')
+            .select('name')
+            .where('id', '=', close.closedBy)
+            .executeTakeFirst()
+        )?.name ?? '');
+  const rule = (await keepsAllBooks(readable, all))
+    ? monthRule(month, monthsOf(closes), firstOpen, today)
+    : { cannot: 'notOwner' as const };
+  return {
+    month,
+    ...(close === undefined ? {} : { closed: { at: close.closedAt, by: by ?? '' } }),
+    ...rule,
   };
 }

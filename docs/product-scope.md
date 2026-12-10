@@ -1215,6 +1215,11 @@ server from what the stores already record, never kept on a device.
 - Tutup bulan: from the 5th of the next month the owner closes a month with the approval PIN and its
   figures stay fixed. A later record for a closed month lands in the next open month as "Koreksi
   bulan lalu". Reopening needs the PIN and is logged.
+  Built: only someone who keeps every store's books (cost and account money everywhere) closes;
+  months close in order from the business's first month, and only the last closed one reopens,
+  with a reason. Laba rugi, Neraca, Arus kas and Untuk akuntan are kept per store and for all
+  stores together. "The approval PIN" is the decision PIN: asked on shared devices, not on the
+  owner's own phone, as for money through an account.
 - Tax is optional and off by default. The owner sets the business form (perorangan, CV or PT) and
   whether it is PKP. Omzet dan PPh final gives the month's 0.5% (PP 20/2026 made it permanent for
   individuals) with an Excel file; PPN and e-Faktur only when PKP. Sales commission and BPJS stay

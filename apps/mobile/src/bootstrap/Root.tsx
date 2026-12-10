@@ -1004,10 +1004,13 @@ export function Root({
   const canSeeOverview = sessionSnapshot?.canSeeOverview === true;
   const overview = useMemo(
     () =>
-      session === null || charts === undefined || !canSeeOverview
+      session === null || sessionUserId === null || charts === undefined || !canSeeOverview
         ? undefined
-        : createOverviewControls({ charts, session }),
-    [session, charts, canSeeOverview],
+        : // Tutup bulan asks for the approval PIN on this shared phone, then is sent once more.
+          askingDecision(createOverviewControls({ charts, session }), (about) =>
+            approvalAskRef.current(sessionUserId, about),
+          ),
+    [session, sessionUserId, charts, canSeeOverview],
   );
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */

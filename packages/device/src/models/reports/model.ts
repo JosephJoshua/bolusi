@@ -3,8 +3,9 @@
 // report offers, counted in store days. NODE-SAFE.
 import { formatDateTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
 import { builtInLabel } from '@bolusi/modules/repair';
-import { drillable, drillList } from '@bolusi/schemas';
+import { drillable, drillList, monthAfter, MONTH_CLOSE_DAY, storeDayOf } from '@bolusi/schemas';
 import type {
+  MonthAction,
   ReportColumn,
   ReportColumnId,
   ReportId,
@@ -161,6 +162,25 @@ export interface ReportModel {
    * what the owner holds net. Null for reports read table by table.
    */
   readonly headline: ReportHeadline | null;
+  /** Tutup bulan, on a whole month of a report a close keeps; null otherwise. */
+  readonly month: ReportMonthModel | null;
+}
+
+/** A month's books: closed or not, and what the person may do with them now. */
+export interface ReportMonthModel {
+  /** `2026-10`, as the server takes it. */
+  readonly month: string;
+  /** "Oktober 2026". */
+  readonly name: string;
+  /** "November 2026": where later records count once it is closed. */
+  readonly nextName: string;
+  readonly closed: boolean;
+  /** "Ditutup 5 November 2026 oleh Joseph", or "Belum ditutup". */
+  readonly status: string;
+  /** What the person may do now, with its button's words; null when nothing. */
+  readonly action: { readonly kind: MonthAction; readonly label: string } | null;
+  /** Why it cannot be closed yet, when that is worth saying; else null. */
+  readonly hint: string | null;
 }
 
 export interface ReportHeadline {
@@ -177,6 +197,9 @@ const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
   methods: 'auth.reports.explain.methods',
   cashflow: 'auth.reports.explain.cashflow',
 };
+
+/** Rows with no records of their own to open. */
+const NOT_OPENED: ReadonlySet<string> = new Set(['others', 'line.correction', 'flow.correction']);
 
 /** Reports of what stood at the end of the period, not of what happened in it. */
 const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
@@ -263,16 +286,22 @@ function rowModel(
     key: row.key,
     label: rowLabel(table, row),
     detail: row.detail ?? null,
-    opens: row.term !== 'others',
+    // A correction is the closed months' change as one sum: there is no one record behind it.
+    opens: row.term === undefined || !NOT_OPENED.has(row.term),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
       return {
         value,
         // An account sits on one side: the other is left blank, as an accountant writes it.
         text: table === 'trial' && value === 0 ? '' : reportValueText(column.unit, value),
-        // Where the period started is no move of its own: comparing two starts tells nothing.
+        // Where the period started, or the closed months' late change, is no move of its own:
+        // comparing it with the period before tells nothing.
         change:
-          row.term === 'flow.opening' ? null : changeOf(column, value, row.before[index] ?? null),
+          row.term === 'flow.opening' ||
+          row.term === 'line.correction' ||
+          row.term === 'flow.correction'
+            ? null
+            : changeOf(column, value, row.before[index] ?? null),
       };
     }),
   };
@@ -339,6 +368,42 @@ export function reportModel(res: ReportRes): ReportModel {
     }),
     cut: res.cut === true,
     headline: headlineOf(res),
+    month: res.month === undefined ? null : monthModel(res.month),
+  };
+}
+
+function monthModel(month: NonNullable<ReportRes['month']>): ReportMonthModel {
+  const name = aiMonthName(month.month);
+  const closed = month.closed ?? null;
+  return {
+    month: month.month,
+    name,
+    nextName: aiMonthName(monthAfter(month.month)),
+    closed: closed !== null,
+    status:
+      closed === null
+        ? t('auth.reports.month.open')
+        : closed.by === ''
+          ? t('auth.reports.month.closedOn', { day: aiDayName(storeDayOf(closed.at)) })
+          : t('auth.reports.month.closed', {
+              day: aiDayName(storeDayOf(closed.at)),
+              name: closed.by,
+            }),
+    action:
+      month.can === undefined
+        ? null
+        : { kind: month.can, label: t(`auth.reports.month.action.${month.can}`) },
+    // A later month closed, or not the person's to close: nothing for them to do about it.
+    hint:
+      month.cannot === 'tooEarly'
+        ? t('auth.reports.month.tooEarly', {
+            day: aiDayName(
+              `${monthAfter(month.month)}-${String(MONTH_CLOSE_DAY).padStart(2, '0')}`,
+            ),
+          })
+        : month.cannot === 'earlierOpen'
+          ? t('auth.reports.month.earlierOpen')
+          : null,
   };
 }
 

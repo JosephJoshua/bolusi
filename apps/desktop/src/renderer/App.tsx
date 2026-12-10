@@ -9,6 +9,7 @@ import {
 } from '@bolusi/modules/screen-kit';
 import {
   derivePinAuthState,
+  needsApprovalPin,
   retryAfterDecision,
   type DecisionAbout,
   type HeldPhone,
@@ -32,7 +33,11 @@ import type {
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
-import type { ChartsFailure, TranscribeOutcome } from '@bolusi/device/bootstrap/ai-transport';
+import type {
+  ChartsFailure,
+  MonthOutcome,
+  TranscribeOutcome,
+} from '@bolusi/device/bootstrap/ai-transport';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import type { AssistantOutcome } from '@bolusi/device/models/assistant/model';
 import type { DeviceList } from '@bolusi/device/models/devices/model';
@@ -531,6 +536,15 @@ function LiveCounter({
               client
                 .call<ReportOutcome>('assistant.report', userId, report, range, storeId, open)
                 .catch((): ReportOutcome => ({ kind: 'unavailable' })),
+            // Tutup bulan asks for the approval PIN on this shared PC, then is sent once more.
+            month: (req) =>
+              retryAfterDecision(
+                () => client.call<MonthOutcome>('assistant.month', userId, req),
+                (about) => askDecision.current(about),
+              ).catch((error: unknown): MonthOutcome => {
+                if (needsApprovalPin(error)) throw error;
+                return 'unavailable';
+              }),
           }
         : undefined,
     [canSeeOverview, client, userId],

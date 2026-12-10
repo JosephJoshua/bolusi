@@ -475,6 +475,26 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Oktober 2026' }).click();
     await expect(page.getByTestId('desktop.reports.range')).toContainText('Oktober');
     await check(`reports-month-${size}`);
+    // Tutup bulan: October, the first open month, closes as shown, and opens again with a reason.
+    await page.getByRole('tab', { name: 'Laba rugi' }).click();
+    await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
+    await expect(page.getByTestId('desktop.reports.table.profit')).toContainText(
+      'Koreksi bulan lalu',
+    );
+    await check(`reports-month-open-${size}`);
+    await page.getByText('Koreksi bulan lalu').scrollIntoViewIfNeeded();
+    await check(`reports-month-correction-${size}`);
+    await page.getByTestId('desktop.reports.monthBar.close').click();
+    await page.getByTestId('desktop.reports.monthDialog').waitFor();
+    await check(`reports-month-close-${size}`);
+    await page.getByTestId('desktop.reports.monthDialog.submit').click();
+    await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+    await check(`reports-month-closed-${size}`);
+    await page.getByTestId('desktop.reports.monthBar.reopen').click();
+    await page.getByTestId('desktop.reports.monthDialog.reason').fill('Nota supplier datang telat');
+    await check(`reports-month-reopen-${size}`);
+    await page.getByTestId('desktop.reports.monthDialog.submit').click();
+    await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();

@@ -35,6 +35,7 @@ import {
   SummaryOpenReq,
   type SummaryRes,
   OverviewReq,
+  MonthCloseReq,
   ReportReq,
   type OverviewRes,
   type MeasureRes,
@@ -64,7 +65,7 @@ import { activeSuppliers, plannedOrder } from '../ai/order-draft.js';
 import { plannedMessage, type PlannedMessage } from '../ai/message-draft.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
-import { runReport } from '../reports/reports.js';
+import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
 import {
   conversationHistory,
   deleteConversation,
@@ -89,6 +90,7 @@ import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
+  requireDecisionProof,
   requirePermission,
   requirePermissionInStores,
   storesGranting,
@@ -161,7 +163,12 @@ export function createAiRouter(deps: ServerDeps) {
       (await storesGranting(db, { userId: acting.userId, tenantId, permissionId })).storeIds.filter(
         (id) => asking.storeIds.includes(id),
       );
-    return { userId: acting.userId, storeIds: asking.storeIds, readable };
+    return {
+      userId: acting.userId,
+      storeIds: asking.storeIds,
+      readable,
+      actor: { userId: acting.userId, tenantId, provesDecisions: acting.provesDecisions },
+    };
   }
 
   /** A store day's summary as the person may read it: the counted figures and the AI's findings. */
@@ -518,6 +525,41 @@ export function createAiRouter(deps: ServerDeps) {
                 storeDay(now),
               ),
             );
+          }),
+        ),
+      )
+      // Tutup bulan (reports/months.ts): an owner who keeps every store's books closes a month, or
+      // opens the last closed one again, proving it with the approval PIN on a shared device (as
+      // for money through an account); both are kept in the audit.
+      .post('/reports/month', zJson(MonthCloseReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const tenantId = tenantIdFromContext(c);
+            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const body = c.req.valid('json');
+            requireDecisionProof(scope.actor, MONEY_PERMISSION.recordAccountMoney);
+            const now = deps.now();
+            const args = {
+              month: body.month,
+              userId: scope.userId,
+              readable: scope.readable,
+              nowMs: now,
+              today: storeDay(now),
+            };
+            if (body.action === 'close') await closeMonth(db, { ...args, tenantId });
+            else await reopenMonth(db, { ...args, reason: body.reason ?? '' });
+            await appendAudit(db, tenantId, {
+              actorUserId: scope.userId,
+              action: body.action === 'close' ? 'month.closed' : 'month.reopened',
+              entityType: 'report_month',
+              entityId: null,
+              after: {
+                month: body.month,
+                ...(body.reason === undefined ? {} : { reason: body.reason }),
+              },
+              at: now,
+            });
+            return c.json({ month: body.month, closed: body.action === 'close' });
           }),
         ),
       )

@@ -19,6 +19,7 @@ import {
   reportPeriodLabel,
   type ReportFigure,
   type ReportModel,
+  type ReportMonthModel,
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
@@ -26,8 +27,10 @@ import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
   useListDownload,
+  useMonthForm,
   useReport,
   useReportRecords,
+  type MonthForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { REPORT_MAX_RECORDS, REPORTS, storeDayOf, type ReportId } from '@bolusi/schemas';
@@ -36,7 +39,9 @@ import {
   AmountRow,
   AppShell,
   Banner,
+  Button,
   EmptyState,
+  Icon,
   ListRow,
   LoadingState,
   Rows,
@@ -44,7 +49,9 @@ import {
   Text,
   SegmentedControl,
   TextButton,
+  TextInput,
   color,
+  radius,
   space,
   numeric,
   type,
@@ -90,6 +97,7 @@ export function ReportsScreen({
     [load, report.report, report.period, report.storeId],
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  const monthForm = useMonthForm(controls.month, report.reload);
   return (
     <AppShell
       scrollable
@@ -108,7 +116,9 @@ export function ReportsScreen({
         )
       }
       overlay={
-        records.figure !== null && shown !== null ? (
+        monthForm.asking !== null ? (
+          <MonthSheet form={monthForm} />
+        ) : records.figure !== null && shown !== null ? (
           <RecordsSheet
             figure={records.figure}
             records={records}
@@ -197,11 +207,20 @@ export function ReportsScreen({
             <Text style={styles.range}>{shown.range}</Text>
             <Text style={styles.compared}>
               {report.state.kind === 'listed'
-                ? `${shown.compared} · ${t('auth.overview.updated', { time: formatTime(report.state.at) })}`
+                ? // "Diperbarui 04.54" never splits.
+                  `${shown.compared} · ${t('auth.overview.updated', { time: formatTime(report.state.at) }).replace(' ', '\u00a0')}`
                 : shown.compared}
             </Text>
           </View>
         )}
+        {monthForm.notice === null ? null : (
+          <Banner
+            variant={monthForm.notice.done ? 'info' : 'warning'}
+            message={monthForm.notice.text}
+            testID="reports-month-notice"
+          />
+        )}
+        {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
         {shown?.headline == null ? null : (
           <View testID="reports-headline">
             <Text style={styles.compared}>{shown.headline.label}</Text>
@@ -231,6 +250,79 @@ export function ReportsScreen({
         )}
       </View>
     </AppShell>
+  );
+}
+
+/** Tutup bulan: whether the month shown is closed, and closing or opening it again. */
+function MonthBar({
+  month,
+  form,
+}: {
+  readonly month: ReportMonthModel;
+  readonly form: MonthForm;
+}): React.JSX.Element {
+  return (
+    <View style={styles.monthBar} testID="reports-month">
+      <Icon name={month.closed ? 'lock' : 'unlocked'} size={20} color={color.textMuted} />
+      <Text style={styles.monthText}>
+        {month.hint === null ? month.status : `${month.status} · ${month.hint}`}
+      </Text>
+      {month.action === null ? null : (
+        <TextButton
+          label={month.action.label}
+          onPress={() => form.ask(month)}
+          edge="end"
+          testID={`reports-month-${month.action.kind}`}
+        />
+      )}
+    </View>
+  );
+}
+
+function MonthSheet({ form }: { readonly form: MonthForm }): React.JSX.Element {
+  return (
+    <Sheet
+      title={form.title}
+      closeLabel={t('core.action.back')}
+      onClose={form.dismiss}
+      footer={
+        // The safe answer last, where the thumb rests (as ConfirmSheet).
+        <View style={styles.monthActions}>
+          <Button
+            label={form.submitLabel}
+            variant="primary"
+            busy={form.busy}
+            disabled={!form.canSubmit}
+            onPress={form.submit}
+            fill
+            testID="reports-month-submit"
+          />
+          <Button
+            label={t('core.action.back')}
+            variant="secondary"
+            disabled={form.busy}
+            onPress={form.dismiss}
+            fill
+            testID="reports-month-back"
+          />
+        </View>
+      }
+      testID="reports-month-sheet"
+    >
+      <View style={styles.recordsBody}>
+        {form.error === null ? null : <Banner variant="danger" message={form.error} />}
+        <Text style={styles.monthBody}>{form.body}</Text>
+        {form.reason === null ? null : (
+          <TextInput
+            label={t('auth.reports.month.reason')}
+            placeholder={t('auth.reports.month.reasonHint')}
+            value={form.reason.value}
+            onChangeText={form.reason.set}
+            testID="reports-month-reason"
+          />
+        )}
+      </View>
+    </Sheet>
   );
 }
 
@@ -596,4 +688,16 @@ const styles = StyleSheet.create({
   totalBlock: { paddingBottom: space.md },
   totalTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   recordsBody: { gap: space.md },
+  monthBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    backgroundColor: color.surfaceAlt,
+  },
+  monthText: { ...type.bodySm, flex: 1, color: color.text },
+  monthActions: { gap: space.sm },
+  monthBody: { ...type.body, color: color.text },
 });

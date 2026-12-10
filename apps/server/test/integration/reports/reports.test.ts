@@ -52,6 +52,7 @@ async function setup() {
     debit: number,
     credit = 0,
     documentId: string | null = null,
+    entryId?: string,
   ) =>
     h.idb.db
       .insertInto('moneyLines')
@@ -59,7 +60,7 @@ async function setup() {
         id: uuidv7(at + (n += 1)),
         tenantId: p.tenantId,
         storeId,
-        entryId: uuidv7(at + n),
+        entryId: entryId ?? uuidv7(at + n),
         account,
         at: String(at),
         debit: String(debit),
@@ -1400,4 +1401,114 @@ test('Arus kas starts from the money there was, puts each record to its flow, an
     ['flow.suppliers', -70_000, 0],
   ]);
   expect(flows!.total).toMatchObject({ term: 'flow.closing', values: [300_000] });
+});
+
+test('Tutup bulan keeps a month as it was closed, and the first open month shows what changed since', async () => {
+  // The business started in October.
+  h.clock.set(Date.UTC(2026, 9, 1, 1));
+  const { p, storeA, manager, line, report } = await setup();
+  const sold = async (at: number, amount: number) => {
+    const entryId = uuidv7(at + 7);
+    await line(storeA, 'cash', at, amount, 0, null, entryId);
+    await line(storeA, 'service_revenue', at, 0, amount, null, entryId);
+  };
+  await sold(OCT15, 300_000);
+  await sold(NOV15, 500_000);
+  const october = { from: '2026-10-01', to: '2026-10-31', storeId: storeA } as const;
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  /** Asked from the shared store device, proven with the approval PIN (a decision session). */
+  const month = async (body: Record<string, unknown>, decides = true) => {
+    const res = await h.app.request('http://srv.test/v1/ai/reports/month', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, p.ownerUserId, { decides })),
+      },
+      body: JSON.stringify(body),
+    });
+    return res.status;
+  };
+  const netProfit = async (body: Record<string, unknown>) =>
+    (await report(p.ownerUserId, { report: 'profit', ...body })).body.tables[0]!.total!.values[0];
+
+  // 3 December: October may close, November not before the 5th.
+  h.clock.set(Date.UTC(2026, 11, 3, 1));
+  expect((await report(p.ownerUserId, { report: 'profit', ...october })).body.month).toEqual({
+    month: '2026-10',
+    can: 'close',
+  });
+  expect((await report(p.ownerUserId, { report: 'profit', ...november })).body.month).toEqual({
+    month: '2026-11',
+    cannot: 'tooEarly',
+  });
+  // Only someone who keeps every store's books closes a month.
+  expect((await report(manager, { report: 'profit', ...october })).body.month).toEqual({
+    month: '2026-10',
+    cannot: 'notOwner',
+  });
+  // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
+  expect(await month({ month: '2026-10', action: 'close' }, false)).toBe(403);
+  expect(await month({ month: '2026-10', action: 'close' })).toBe(200);
+  // The reports a close does not keep say nothing of it.
+  expect(
+    (await report(p.ownerUserId, { report: 'stores', ...october })).body.month,
+  ).toBeUndefined();
+  const closed = (await report(p.ownerUserId, { report: 'profit', ...october })).body.month;
+  expect(closed).toMatchObject({ month: '2026-10', closed: { by: 'O' }, can: 'reopen' });
+
+  // A servisan paid in October reaches the server late: October stays as it was closed, and
+  // November, the first open month, carries it as Koreksi bulan lalu.
+  await sold(OCT15 + HOUR, 50_000);
+  expect(await netProfit(october)).toBe(300_000);
+  const nov = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0]!;
+  expect(nov.rows.find((row) => row.term === 'line.correction')!.values).toEqual([50_000]);
+  expect(nov.total!.values[0]).toBe(550_000);
+  // Arus kas starts November with the money October closed with, then the correction.
+  const flows = (await report(p.ownerUserId, { report: 'cashflow', ...november })).body.tables[0]!;
+  expect(flows.rows.slice(0, 2).map((row) => [row.term, row.values[0]])).toEqual([
+    ['flow.opening', 300_000],
+    ['flow.correction', 50_000],
+  ]);
+  expect(flows.total!.values[0]).toBe(850_000);
+  // Every store together is kept too.
+  expect(await netProfit({ from: '2026-10-01', to: '2026-10-31' })).toBe(300_000);
+
+  // 10 December: November closes with its correction; October can no longer open, November can.
+  h.clock.set(Date.UTC(2026, 11, 10, 1));
+  expect(await month({ month: '2026-11', action: 'close' })).toBe(200);
+  expect(await netProfit(november)).toBe(550_000);
+  // December has nothing new to correct: no Koreksi bulan lalu row.
+  const december = await report(p.ownerUserId, {
+    report: 'profit',
+    from: '2026-12-01',
+    to: '2026-12-10',
+    storeId: storeA,
+  });
+  expect(december.body.tables[0]!.rows.map((row) => row.term)).not.toContain('line.correction');
+  expect(await month({ month: '2026-10', action: 'reopen', reason: 'Salah' })).toBe(422);
+  expect(await month({ month: '2026-11', action: 'reopen' })).toBe(422);
+  expect(
+    await month({
+      month: '2026-11',
+      action: 'reopen',
+      reason: 'Nota telat',
+    }),
+  ).toBe(200);
+  expect((await report(p.ownerUserId, { report: 'profit', ...november })).body.month).toEqual({
+    month: '2026-11',
+    can: 'close',
+  });
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select(['action', 'after'])
+    .where('entityType', '=', 'report_month')
+    .orderBy('at')
+    .execute();
+  expect(audit.map((row) => row.action)).toEqual([
+    'month.closed',
+    'month.closed',
+    'month.reopened',
+  ]);
 });
