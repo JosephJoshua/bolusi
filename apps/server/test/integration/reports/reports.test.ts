@@ -913,9 +913,15 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills and
     ['debt.suppliers', 0],
     ['debt.deposits', 100_000],
   ]);
-  expect(equity!.rows.map((row) => [row.term, row.values, row.before])).toStrictEqual([
-    ['equity.owner', [1_500_000], [1_000_000]],
+  expect(equity!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
+    ['assetsTotal', 1_600_000],
+    ['debtsTotal', -100_000],
   ]);
+  expect(equity!.total).toMatchObject({
+    term: 'equity.owner',
+    values: [1_500_000],
+    before: [1_000_000],
+  });
 
   // Worth needs the buy prices: a Manajer reads no Neraca.
   const theirs = await report(manager, { report: 'balance', from: '2026-11-01', to: '2026-11-30' });

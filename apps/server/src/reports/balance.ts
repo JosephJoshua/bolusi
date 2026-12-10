@@ -140,24 +140,32 @@ export async function balanceReport(db: TenantDb, scope: ReportScope): Promise<R
     const total = id === 'assets' ? 'assetsTotal' : 'debtsTotal';
     return { ...table, total: table.total === null ? null : { ...table.total, term: total } };
   };
-  const owners = (standing: Standing) =>
-    new Map([['equity.owner', sum(standing.assets) - sum(standing.debts)]]);
+  // What is the owner's, worked out where it can be seen: Harta less Utang.
+  const equity = (standing: Standing) =>
+    new Map([
+      ['assetsTotal', sum(standing.assets)],
+      ['debtsTotal', -sum(standing.debts)],
+    ]);
+  const owners = tableOf({
+    id: 'equity',
+    label: { id: 'line', unit: 'text', compares: false },
+    rows: [
+      { key: 'assetsTotal', label: '', term: 'assetsTotal' },
+      { key: 'debtsTotal', label: '', term: 'debtsTotal' },
+    ],
+    total: true,
+    snapshot: true,
+    columns: [
+      {
+        column: { id: 'amount', unit: 'rupiah', compares: true },
+        now: equity(now),
+        before: equity(before),
+      },
+    ],
+  });
   return [
     section('assets', (standing) => standing.assets),
     section('debts', (standing) => standing.debts),
-    tableOf({
-      id: 'equity',
-      label: { id: 'line', unit: 'text', compares: false },
-      rows: [{ key: 'equity.owner', label: '', term: 'equity.owner' }],
-      total: false,
-      snapshot: true,
-      columns: [
-        {
-          column: { id: 'amount', unit: 'rupiah', compares: true },
-          now: owners(now),
-          before: owners(before),
-        },
-      ],
-    }),
+    { ...owners, total: owners.total === null ? null : { ...owners.total, term: 'equity.owner' } },
   ];
 }

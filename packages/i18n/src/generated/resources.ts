@@ -1355,7 +1355,7 @@ const source = {
           },
           debt: {
             suppliers: 'Utang ke supplier',
-            deposits: 'DP pelanggan',
+            deposits: 'DP pelanggan belum terpakai',
             gudang: 'Utang ke Gudang',
           },
           equity: { owner: 'Harta dikurangi utang' },
@@ -2987,7 +2987,7 @@ export const resources = {
             },
             debt: {
               suppliers: 'Owed to suppliers',
-              deposits: 'Customer down payments',
+              deposits: 'Customer down payments not yet used',
               gudang: 'Owed to the Gudang',
             },
             equity: { owner: 'Assets less liabilities' },

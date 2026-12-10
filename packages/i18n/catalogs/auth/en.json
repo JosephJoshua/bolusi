@@ -1074,7 +1074,7 @@
       },
       "debt": {
         "suppliers": "Owed to suppliers",
-        "deposits": "Customer down payments",
+        "deposits": "Customer down payments not yet used",
         "gudang": "Owed to the Gudang"
       },
       "equity": {

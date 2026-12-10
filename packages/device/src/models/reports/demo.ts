@@ -156,8 +156,17 @@ function balanceTables(share: number): ReportTable[] {
     {
       id: 'equity',
       columns: assets.columns,
-      rows: [row('equity.owner', '', [owner('values')], [owner('before')], 'equity.owner')],
-      total: null,
+      rows: [
+        row('assetsTotal', '', assets.total!.values, assets.total!.before, 'assetsTotal'),
+        row(
+          'debtsTotal',
+          '',
+          [-(debts.total!.values[0] ?? 0)],
+          [-(debts.total!.before[0] ?? 0)],
+          'debtsTotal',
+        ),
+      ],
+      total: row('', 'Total', [owner('values')], [owner('before')], 'equity.owner'),
       snapshot: true,
     },
   ];

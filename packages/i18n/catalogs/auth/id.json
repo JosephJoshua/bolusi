@@ -1074,7 +1074,7 @@
       },
       "debt": {
         "suppliers": "Utang ke supplier",
-        "deposits": "DP pelanggan",
+        "deposits": "DP pelanggan belum terpakai",
         "gudang": "Utang ke Gudang"
       },
       "equity": {
