@@ -8,7 +8,8 @@ import type { ApprovalDescription } from '../approvals/copy.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { tn } from './i18n.js';
 import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, type CashMoveKind } from '../money/constants.js';
-import { CASH_MOVE_LABEL } from '../money/kas.js';
+import { CASH_MOVE_LABEL, categoryName } from '../money/kas.js';
+import type { MoneyCategory } from '../money/categories.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
@@ -33,6 +34,20 @@ export interface CashOutPlaces {
   readonly from: string | null;
   /** The bank account a deposit goes into; null for any other kind. */
   readonly to: string | null;
+  /** A store cost's category ('other' for Lainnya); null for any other kind, or unread. */
+  readonly category?: MoneyCategory | 'other' | null;
+  /**
+   * Cash already taken out of the same drawer that store day, as costs or for the owner, before
+   * this request; null when the device can't read it.
+   */
+  readonly dayOut?: number | null;
+}
+
+/** A cash-out's category as it reads ("Lainnya" for none); null when it has none to name. */
+export function cashOutCategoryName(places: CashOutPlaces | null | undefined): string | null {
+  const category = places?.category ?? null;
+  if (category === null) return null;
+  return category === 'other' ? tm('money.category.other') : categoryName('expense', category);
 }
 
 export function describeRepairApproval(
@@ -89,11 +104,20 @@ export function describeRepairApproval(
   }
   if (row.kind === MONEY_APPROVAL_KIND.cashOut) {
     const kind = String(input['kind'] ?? '');
+    const category = cashOutCategoryName(places);
     return {
       title: kind in CASH_MOVE_LABEL ? tm(CASH_MOVE_LABEL[kind as CashMoveKind]) : '',
       amount: formatMoney(Number(input['amount'] ?? 0)),
       notes: [
+        ...(category === null ? [] : [tm('money.cashOut.category', { category })]),
         ...(places?.from == null ? [] : [places.from]),
+        ...(places?.dayOut == null
+          ? []
+          : [
+              places.dayOut === 0
+                ? tm('money.cashOut.dayOutNone')
+                : tm('money.cashOut.dayOut', { amount: formatMoney(places.dayOut) }),
+            ]),
         ...(places?.to == null ? [] : [tm('money.cashOut.toAccount', { account: places.to })]),
       ],
     };

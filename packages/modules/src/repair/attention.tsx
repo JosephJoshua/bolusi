@@ -18,10 +18,14 @@ import {
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { approvalKindKey, ta } from '../approvals/i18n.js';
-import { describeRepairApproval, type CashOutPlaces } from './approval-copy.js';
+import {
+  cashOutCategoryName,
+  describeRepairApproval,
+  type CashOutPlaces,
+} from './approval-copy.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
-import { differenceToSettle, drawerSourceLine } from '../money/kas.js';
+import { dayStart as storeDayStart, differenceToSettle, drawerSourceLine } from '../money/kas.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -32,6 +36,7 @@ import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import {
   CASH_ACCOUNT,
+  isCashOut,
   MONEY_APPROVAL_KIND,
   MONEY_CONFLICT_KEY,
   MONEY_PERMISSION,
@@ -129,12 +134,48 @@ async function cashOutPlaces(
     ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
     : [];
   const several = drawers.filter((row) => row.active).length > 1;
+  const reads = rt.money.hasPermission(MONEY_PERMISSION.read);
+  const categories = reads
+    ? ((await rt.money.query('moneyCategories', {})).rows[0]?.expense ?? null)
+    : null;
+  // The cash already out on the earliest asked day through the latest: one read for them all.
+  const days = asked.map((row) => storeDayStart(row.requestedAt));
+  const entries = reads
+    ? (
+        await rt.money.query('moneyEntries', {
+          from: Math.min(...days),
+          to: Math.max(...asked.map((row) => row.requestedAt)) + 1,
+          limit: 500,
+        })
+      ).rows
+    : null;
+  const dayOut = (request: ApprovalRow, drawerRef: string): number | null => {
+    if (entries === null) return null;
+    const start = storeDayStart(request.requestedAt);
+    return entries
+      .filter(
+        (entry) =>
+          entry.kind === 'cash_moved' &&
+          entry.voidedBy === null &&
+          entry.subKind !== null &&
+          isCashOut(entry.subKind) &&
+          (entry.drawer ?? CASH_ACCOUNT) === drawerRef &&
+          entry.createdAt >= start &&
+          entry.createdAt < request.requestedAt,
+      )
+      .reduce((sum, entry) => sum + entry.amount, 0);
+  };
   return (request) => {
     if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
     const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
     const drawer = drawers.find((row) => row.ref === drawerRef) ?? null;
     const account = request.input['account'];
+    const categoryId = request.input['category'];
+    const item = categories?.find((row) => row.id === categoryId);
     return {
+      category:
+        request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
+      dayOut: dayOut(request, drawerRef),
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
@@ -1111,7 +1152,14 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
     // is about, with its lines.
     on:
       places !== null
-        ? [description.title, ...description.notes].join(' · ')
+        ? [
+            description.title,
+            cashOutCategoryName(places),
+            places.from,
+            places.to === null ? null : tm('money.cashOut.toAccount', { account: places.to }),
+          ]
+            .filter((part) => part !== null)
+            .join(' · ')
         : ticket !== null
           ? ticketLine(ticket)
           : (request.targetName ??
