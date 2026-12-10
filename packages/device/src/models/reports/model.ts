@@ -314,7 +314,9 @@ export function openableFigures(
   // Figures counted from the same records open one list, offered once.
   return ordered.filter(
     (column, index) =>
-      ordered.findIndex((other) => drillList(other.id) === drillList(column.id)) === index,
+      ordered.findIndex(
+        (other) => drillList(table.id, other.id) === drillList(table.id, column.id),
+      ) === index,
   );
 }
 

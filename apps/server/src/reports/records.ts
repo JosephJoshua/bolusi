@@ -14,11 +14,16 @@ import {
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
+import { standingBills } from '../ai/catalog.js';
+import { storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
-import { sumOf, type Period, type ReportScope } from './tables.js';
+import { AGES, ageOf, customersOwing } from './reports.js';
+import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
+import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
 type Open = NonNullable<ReportReq['open']>;
 
@@ -339,6 +344,191 @@ async function stockBy(
   };
 }
 
+const STOCK_TERMS = {
+  counted: 'record.count',
+  lost: 'record.lost',
+  found: 'record.found',
+  credit: 'record.credit',
+} as const satisfies Partial<Record<ProfitPart['kind'], ReportTerm>>;
+
+/** What Stok counts as lost or found: each count, lost or found Kiriman part and supplier credit. */
+async function stockLosses(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = (await storesWith(scope, INVENTORY_PERMISSION.readCost)).filter(
+    (id) => open.row === '' || id === open.row,
+  );
+  const parts: ProfitPart[] = [];
+  await storeProfits(db, ids, scope.now, (part) => {
+    if (part.line === 'stock' && part.amount !== 0) parts.push(part);
+  });
+  const shown = parts.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, LIMIT);
+  const itemIds = [...new Set(shown.flatMap((part) => part.itemId ?? []))];
+  const creditIds = shown.filter((part) => part.kind === 'credit').map((part) => part.id);
+  const items =
+    itemIds.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryItems')
+          .select(['id', 'name'])
+          .where('id', 'in', itemIds)
+          .execute();
+  const returns =
+    creditIds.length === 0
+      ? []
+      : await db
+          .selectFrom('purchasingReturnSettlements as s')
+          .innerJoin('purchasingReturns as r', 'r.id', 's.returnId')
+          .select(['s.id', 'r.returnNumber'])
+          .where('s.id', 'in', creditIds)
+          .execute();
+  const names = new Map(items.map((item) => [item.id, item.name] as const));
+  const numbers = new Map(returns.map((one) => [one.id, one.returnNumber] as const));
+  return {
+    figures: [rupiah('stockLoss')],
+    found: shown.map((part) => ({
+      // A settlement or count covers several parts: each part is its own record.
+      key: part.itemId === null ? part.id : `${part.id}:${part.itemId}`,
+      at: part.at,
+      label: '',
+      term: STOCK_TERMS[part.kind as keyof typeof STOCK_TERMS],
+      store: scope.stores.get(part.storeId) ?? '',
+      person: null,
+      what:
+        part.itemId === null ? (numbers.get(part.id) ?? null) : (names.get(part.itemId) ?? null),
+      values: [part.amount],
+    })),
+  };
+}
+
+/** What a technician's servisan were charged in the days, as Servisan counts Pendapatan. */
+async function repairIncome(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = await storesWith(scope, MONEY_PERMISSION.read);
+  let query = db
+    .selectFrom('moneyLines as m')
+    .innerJoin('repairTickets as t', 't.id', 'm.documentId')
+    .leftJoin('users as u', 'u.id', 't.technicianId')
+    .select([
+      't.id',
+      't.storeId',
+      't.ticketNumber',
+      't.deviceBrand',
+      't.deviceModel',
+      'u.name as person',
+      sql<string>`MAX(m.at)`.as('at'),
+      sql<string>`SUM(m.credit - m.debit)`.as('income'),
+    ])
+    .where('m.storeId', 'in', ids)
+    .where('m.account', 'in', REPAIR_INCOME_ACCOUNTS);
+  query = inPeriod(query, 'm.at', scope.now);
+  if (open.row !== '') {
+    query =
+      open.row === NONE
+        ? query.where('t.technicianId', 'is', null)
+        : query.where('t.technicianId', '=', open.row);
+  }
+  const rows = await query
+    .groupBy(['t.id', 't.storeId', 't.ticketNumber', 't.deviceBrand', 't.deviceModel', 'u.name'])
+    .orderBy(sql`MAX(m.at)`, 'desc')
+    .orderBy('t.id')
+    .limit(LIMIT)
+    .execute();
+  return {
+    figures: [rupiah('income')],
+    found: rows.map((row) => ({
+      key: row.id,
+      at: Number(row.at),
+      label: row.ticketNumber,
+      store: scope.stores.get(row.storeId) ?? '',
+      person: row.person,
+      what: `${row.deviceBrand} ${row.deviceModel}`.trim(),
+      values: [Number(row.income)],
+    })),
+  };
+}
+
+/** Servisan and sales still owed at the end of the days, of an age or all, the oldest first. */
+async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = await storesWith(scope, MONEY_PERMISSION.read);
+  const at = Math.min(scope.now.beforeMs, scope.nowMs);
+  if (open.row !== '' && !AGES.some((age) => age.term === open.row)) {
+    throw new ApiError('VALIDATION_FAILED');
+  }
+  const owing = (await customersOwing(db, ids, scope.now.beforeMs))
+    .filter((one) => open.row === '' || ageOf(one.firstAt, at) === open.row)
+    .sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1))
+    .slice(0, LIMIT);
+  const keys = owing.map((one) => one.key);
+  const names = new Map<string, string>();
+  if (keys.length > 0) {
+    for (const ticket of await db
+      .selectFrom('repairTickets')
+      .select(['id', 'ticketNumber'])
+      .where('id', 'in', keys)
+      .execute()) {
+      names.set(ticket.id, ticket.ticketNumber);
+    }
+    for (const sale of await db
+      .selectFrom('salesSales')
+      .select(['id', 'saleNumber'])
+      .where('id', 'in', keys)
+      .execute()) {
+      names.set(sale.id, sale.saleNumber);
+    }
+  }
+  return {
+    figures: [rupiah('unpaid')],
+    found: owing.map((one) => ({
+      key: one.key,
+      at: one.firstAt,
+      label: names.get(one.key) ?? '',
+      ...(names.has(one.key) ? {} : { term: 'record.kas' as const }),
+      store: scope.stores.get(one.storeId) ?? '',
+      person: null,
+      values: [one.owed],
+    })),
+  };
+}
+
+/** Supplier bills still owed at the end of the days: a supplier's or all, of one lateness or all. */
+async function bills(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const ids = await storesWith(scope, PURCHASING_PERMISSION.bills);
+  const at = Math.min(scope.now.beforeMs, scope.nowMs);
+  const lateness = (bill: { readonly dueOn: number | null }) => {
+    const late =
+      bill.dueOn === null || bill.dueOn + DAY_MS > at ? 0 : Math.floor((at - bill.dueOn) / DAY_MS);
+    return late === 0 ? 'notDue' : late <= 30 ? 'late30' : late <= 60 ? 'late60' : 'lateMore';
+  };
+  const standing = (await standingBills(db, ids, scope.now.beforeMs))
+    .filter((bill) => open.row === '' || bill.supplierId === open.row)
+    .filter((bill) => open.column === 'owed' || lateness(bill) === open.column)
+    .sort((a, b) => a.billedOn - b.billedOn || (a.id < b.id ? -1 : 1))
+    .slice(0, LIMIT);
+  const supplierIds = [...new Set(standing.map((bill) => bill.supplierId))];
+  const suppliers =
+    supplierIds.length === 0
+      ? new Map<string, string>()
+      : new Map(
+          (
+            await db
+              .selectFrom('purchasingSuppliers')
+              .select(['id', 'name'])
+              .where('id', 'in', supplierIds)
+              .execute()
+          ).map((one) => [one.id, one.name] as const),
+        );
+  return {
+    figures: [rupiah(open.column)],
+    found: standing.map((bill) => ({
+      key: bill.id,
+      at: bill.billedOn,
+      label: bill.billNumber,
+      store: scope.stores.get(bill.storeId) ?? '',
+      person: null,
+      what: open.row === '' ? (suppliers.get(bill.supplierId) ?? null) : null,
+      values: [bill.owed],
+    })),
+  };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Rows keyed by a record's id: a store, a part, a person; some have a row for none. */
@@ -348,6 +538,8 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'categories',
   'technicians',
   'staff',
+  'suppliers',
+  'stockLosses',
 ]);
 
 function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
@@ -374,11 +566,25 @@ function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
     case 'voided':
       return kasBy(db, scope, open, 'voided');
     case 'sold':
-    case 'income':
       return saleLines(db, scope, open);
+    case 'income':
+      return open.table === 'technicians'
+        ? repairIncome(db, scope, open)
+        : saleLines(db, scope, open);
+    case 'unpaid':
+    case 'records':
+      return owed(db, scope, open);
+    case 'owed':
+    case 'notDue':
+    case 'late30':
+    case 'late60':
+    case 'lateMore':
+      return bills(db, scope, open);
     case 'damaged':
     case 'countedShort':
       return stockBy(db, scope, open, open.column);
+    case 'stockLoss':
+      return stockLosses(db, scope, open);
     default:
       throw new ApiError('VALIDATION_FAILED');
   }
@@ -398,7 +604,9 @@ export async function recordsOf(
   const shown = listed.found.slice(0, REPORT_MAX_RECORDS);
   const cut = listed.found.length > REPORT_MAX_RECORDS;
   // What the figure's row already names (its store, its person) is not repeated on each record.
-  const oneStore = scope.storeIds.length === 1 || (open.table === 'stores' && open.row !== '');
+  const oneStore =
+    scope.storeIds.length === 1 ||
+    ((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
   const onePerson = (open.table === 'staff' || open.table === 'technicians') && open.row !== '';
   const oneThing = open.table === 'items' && open.row !== '';
   const rows: ReportRow[] = shown.map((found) => {

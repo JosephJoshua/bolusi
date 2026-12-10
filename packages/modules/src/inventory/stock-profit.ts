@@ -30,14 +30,22 @@ function byTime(a: CostMovement, b: CostMovement): number {
   return a.at === b.at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.at - b.at;
 }
 
+/** One priced movement as counted: its line and its rupiah (negative a cost or loss). */
+export type StockProfitEach = (
+  movement: CostMovement,
+  line: 'used' | 'sold' | 'counted',
+  amount: number,
+) => void;
+
 /**
  * One part's movements in one store, folded (`foldCost`), counted for the movements made from
- * `fromMs` up to (not including) `beforeMs`.
+ * `fromMs` up to (not including) `beforeMs`; `each` hears every priced movement counted.
  */
 export function stockProfitOfItem(
   movements: readonly CostMovement[],
   fold: CostFold,
   range: { readonly fromMs: number; readonly beforeMs: number },
+  each?: StockProfitEach,
 ): StockProfit {
   const first = [...movements].sort(byTime)[0];
   let used = 0;
@@ -57,12 +65,13 @@ export function stockProfitOfItem(
     const average = fold.at.get(movement.id) ?? null;
     if (average === null) {
       unpriced += Math.abs(qty);
-    } else if (isUse) {
-      used += qty * average;
-    } else if (isSale) {
-      sold += qty * average;
     } else {
-      counted += qty * average;
+      const line = isUse ? 'used' : isSale ? 'sold' : 'counted';
+      const amount = qty * average;
+      if (line === 'used') used += amount;
+      else if (line === 'sold') sold += amount;
+      else counted += amount;
+      each?.(movement, line, amount);
     }
   }
   return { used, sold, counted, unpriced };
