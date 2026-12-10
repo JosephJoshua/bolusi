@@ -7,7 +7,7 @@
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { border, color, radius, size, space, type } from '../tokens.js';
+import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Chip } from './Chip.js';
 import { Icon } from './Icon.js';
 
@@ -62,7 +62,18 @@ const styles = StyleSheet.create({
   title: { ...type.bodySm, fontWeight: '600', color: color.text },
   meta: { ...type.caption, color: color.textMuted },
   detail: { ...type.caption, color: color.text, marginTop: space.xs },
-  pressable: { flexDirection: 'row', alignItems: 'flex-start', columnGap: space.sm },
+  // The pressed tint reaches a little past the text on every side, as the PC row's does.
+  pressable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    columnGap: space.sm,
+    minHeight: touch.min,
+    marginHorizontal: -space.sm,
+    marginVertical: -space.xs,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    borderRadius: radius.sm,
+  },
   pressText: { flex: 1 },
   pressed: { backgroundColor: color.surfaceAlt },
 });
@@ -106,38 +117,35 @@ export function Timeline({ entries, testID = 'ui.timeline' }: TimelineProps): Re
                 )}
               </View>
             ) : (
-              <Pressable
-                onPress={entry.onPress}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.body,
-                  styles.pressable,
-                  last ? { paddingBottom: 0 } : null,
-                  pressed ? styles.pressed : null,
-                ]}
-                testID={`${testID}.entry.${entry.key}.open`}
-              >
-                <View style={styles.pressText}>
-                  {entry.badge === undefined ? (
-                    <Text style={styles.title}>{entry.title}</Text>
-                  ) : (
-                    <View style={styles.titleRow}>
+              <View style={[styles.body, last ? { paddingBottom: 0 } : null]}>
+                <Pressable
+                  onPress={entry.onPress}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.pressable, pressed ? styles.pressed : null]}
+                  testID={`${testID}.entry.${entry.key}.open`}
+                >
+                  <View style={styles.pressText}>
+                    {entry.badge === undefined ? (
                       <Text style={styles.title}>{entry.title}</Text>
-                      <Chip
-                        label={entry.badge}
-                        icon="remove"
-                        tone="neutral"
-                        testID={`${testID}.entry.${entry.key}.badge`}
-                      />
-                    </View>
-                  )}
-                  <Text style={styles.meta}>{entry.meta}</Text>
-                  {entry.detail === undefined ? null : (
-                    <Text style={styles.detail}>{entry.detail}</Text>
-                  )}
-                </View>
-                <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
-              </Pressable>
+                    ) : (
+                      <View style={styles.titleRow}>
+                        <Text style={styles.title}>{entry.title}</Text>
+                        <Chip
+                          label={entry.badge}
+                          icon="remove"
+                          tone="neutral"
+                          testID={`${testID}.entry.${entry.key}.badge`}
+                        />
+                      </View>
+                    )}
+                    <Text style={styles.meta}>{entry.meta}</Text>
+                    {entry.detail === undefined ? null : (
+                      <Text style={styles.detail}>{entry.detail}</Text>
+                    )}
+                  </View>
+                  <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                </Pressable>
+              </View>
             )}
           </View>
         );
