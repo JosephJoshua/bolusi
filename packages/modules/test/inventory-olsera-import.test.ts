@@ -371,6 +371,46 @@ describe('saving the import', () => {
     expect(again.counts).toMatchObject({ add: 0, here: 0, skip: 3 });
   });
 
+  test('an item imported into a Jasa category comes in with its price and no stock', async () => {
+    const h = await harness(93);
+    const { categoryId } = (await h.runInventory(
+      'addCategory',
+      { name: 'Jasa', isPart: false, service: true, fields: [], nameFormat: 'Jasa' },
+      h.ownerId,
+    )) as { categoryId: string };
+    const { itemIds } = (await h.runInventory(
+      'importItems',
+      {
+        lines: [
+          {
+            categoryId,
+            asOptions: false,
+            joinProductId: null,
+            productPrice: null,
+            units: [
+              {
+                itemId: null,
+                name: 'Pasang tempered glass',
+                code: null,
+                barcode: null,
+                label: null,
+                counted: 5,
+                unitCost: null,
+                listPrice: 10000,
+                storePrice: null,
+              },
+            ],
+          },
+        ],
+      },
+      h.ownerId,
+    )) as { itemIds: string[] };
+    const item = (await h.queryInventory('getItem', { itemId: itemIds[0]! }, h.ownerId)).rows[0]!;
+    expect([item['service'], item['onHand']]).toEqual([true, 0]);
+    const prices = (await h.salesQuery('itemPrices', { itemIds }, h.ownerId)).rows[0]!.prices;
+    expect(prices[0]!.price).toBe(10000);
+  });
+
   test('a store owner, who may not set list prices, cannot slip one in', async () => {
     const h = await harness(92);
     const err = await h

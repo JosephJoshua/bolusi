@@ -934,6 +934,8 @@ export async function importItemsHandler(
         });
       }
     }
+    // A Jasa category keeps no stock: its items come in with their prices only.
+    const service = categoryId !== null && (await load(categoryId)).service;
     for (const unit of line.units) {
       let itemId = unit.itemId;
       if (itemId === null) {
@@ -963,7 +965,7 @@ export async function importItemsHandler(
         );
       }
       itemIds.push(itemId);
-      if (unit.counted > 0) {
+      if (unit.counted > 0 && !service) {
         // Only a store that never held the item takes the file's stock, so it starts from 0.
         const movementId = ctx.newId();
         ops.push(
