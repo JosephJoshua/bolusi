@@ -1067,7 +1067,7 @@
       "pickStore": "Pick a store",
       "fillLow": "Fill from Running low",
       "noneLow": "No parts are running low.",
-      "filled": "{count} parts running low added.",
+      "filled": "{count} parts added.",
       "onHand": "{count} in stock here",
       "send": "Send request",
       "pickStoreFirst": "Pick a store first.",
@@ -1075,7 +1075,9 @@
       "notAsked": "{name} is not on the request. Remove it from this Kiriman.",
       "overAsked": "{name}: {count} were asked for. Send at most {count}.",
       "nothingMoves": "Stock moves once {store} sends it.",
-      "onlyHere": "Only {count} in stock here"
+      "onlyHere": "Only {count} in stock here",
+      "waiting": "Waited for by {tickets}",
+      "waitingMany": "Waited for by {count} servisan"
     },
     "detail": {
       "lines": "Parts",

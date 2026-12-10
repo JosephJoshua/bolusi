@@ -207,6 +207,17 @@ export function sendFromRequest(request: StockRequestDetailRow): SendDraft {
 }
 
 /**
+ * The servisan a part is fetched for, by number ("Ditunggu SRV-0012, SRV-0015"), or how many when
+ * more than two wait; null when none does.
+ */
+export function waitingCaption(tickets: readonly string[] | undefined): string | null {
+  if (tickets === undefined || tickets.length === 0) return null;
+  return tickets.length > 2
+    ? ti('inventory.request.form.waitingMany', { count: tickets.length })
+    : ti('inventory.request.form.waiting', { tickets: tickets.join(', ') });
+}
+
+/**
  * Under a line's count: asking, this store's own stock; sending, a warning past the stock, or how
  * many the other store asked for.
  */
@@ -214,8 +225,11 @@ export function sendLineCaption(
   line: SendLine,
   asking: boolean,
 ): { readonly text: string; readonly warning: boolean } | undefined {
-  if (asking)
-    return { text: ti('inventory.request.form.onHand', { count: line.onHand }), warning: false };
+  if (asking) {
+    const onHand = ti('inventory.request.form.onHand', { count: line.onHand });
+    const waiting = waitingCaption(line.waiting);
+    return { text: waiting === null ? onHand : joinFactsWhole([waiting, onHand]), warning: false };
+  }
   const over = overStockHint(line, line.qty);
   if (over !== null) return { text: over, warning: true };
   if (line.asked === undefined) return undefined;
@@ -313,9 +327,10 @@ export function requestedFact(qty: number): string {
 }
 
 /**
- * Every part below this store's minimum but those in `skip`, each at what brings it back to the
- * minimum, counting what is already on its way from another store and what this store asked for and
- * still waits on. Shared by "Minta barang" and Belanja's "Pesan dari Hampir habis".
+ * What this store should get in, but the parts in `skip`: first the parts its servisan wait for
+ * (enough for each waiting servisan and the minimum after them), then every part below its
+ * minimum, each less what is already on its way from another store and what this store asked for
+ * and still waits on. Shared by "Minta barang" and Belanja's "Pesan dari Hampir habis".
  */
 export async function lowStockLines(
   runtime: Pick<InventoryRuntime, 'query' | 'now'>,
@@ -323,13 +338,37 @@ export async function lowStockLines(
   room: number = MAX_TRANSFER_LINES,
 ): Promise<readonly SendLine[]> {
   const usedSince = minimumUsedSince(runtime.now?.() ?? Date.now());
+  const minimumOf = async (itemId: string) =>
+    (await runtime.query('itemMinimum', { itemId, usedSince })).rows[0];
+  const lines: SendLine[] = [];
+  const taken = new Set(skip);
+  const requested = await requestedParts(runtime);
+  const waited = (await runtime.query('waitedItems', {})).rows;
+  for (const item of waited) {
+    if (lines.length >= room || taken.has(item.id)) continue;
+    taken.add(item.id);
+    const minimum = (await minimumOf(item.id))?.minimum ?? 0;
+    const short =
+      item.tickets.length +
+      minimum -
+      Math.max(0, item.onHand) -
+      item.onTheWay -
+      (requested.get(item.id) ?? 0);
+    if (short > 0) {
+      lines.push({
+        itemId: item.id,
+        name: item.name,
+        onHand: item.onHand,
+        qty: short,
+        waiting: item.tickets.map((ticket) => ticket.ticketNumber),
+      });
+    }
+  }
   const low = (
     await runtime.query('listItems', { filter: 'low', usedSince, limit: 200 })
-  ).rows.filter((item: ItemRow) => !skip.has(item.id));
-  const requested = await requestedParts(runtime);
-  const lines: SendLine[] = [];
-  for (const item of low.slice(0, Math.max(0, room))) {
-    const minimum = (await runtime.query('itemMinimum', { itemId: item.id, usedSince })).rows[0];
+  ).rows.filter((item: ItemRow) => !taken.has(item.id));
+  for (const item of low.slice(0, Math.max(0, room - lines.length))) {
+    const minimum = await minimumOf(item.id);
     if (minimum === undefined) continue;
     const short =
       minimum.minimum - Math.max(0, item.onHand) - minimum.onTheWay - (requested.get(item.id) ?? 0);

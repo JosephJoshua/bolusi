@@ -27,8 +27,7 @@ export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
   if (row.kind === SALES_APPROVAL_KIND.return) {
     const lines = Array.isArray(row.input['lines']) ? row.input['lines'] : [];
     const pieces = lines.reduce(
-      (sum: number, line: unknown) =>
-        sum + Number((line as { qty?: unknown } | null)?.qty ?? 0),
+      (sum: number, line: unknown) => sum + Number((line as { qty?: unknown } | null)?.qty ?? 0),
       0,
     );
     return {

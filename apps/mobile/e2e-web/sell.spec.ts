@@ -306,7 +306,9 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await tap(page, 'sales.sell.cart.pay');
   await tap(page, 'sales.sell.checkout.bon.toggle');
   // The bon starts at what is left to pay, within the customer's room.
-  await expect(page.getByTestId('sales.sell.checkout.bon.amount.field').first()).not.toHaveValue('');
+  await expect(page.getByTestId('sales.sell.checkout.bon.amount.field').first()).not.toHaveValue(
+    '',
+  );
   await fill(page, 'sales.sell.checkout.bon.amount', '20000');
   await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
   await shoot(page, 'bon');
@@ -414,7 +416,10 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner');
   await tap(page, 'shell-tabs.sell');
-  await page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first().click();
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
   await tap(page, 'sales.sell.cart.pay');
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   await tap(page, 'sales.sell.checkout.primary');
@@ -439,9 +444,7 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
     .first()
     .click();
   await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
-  await expect(page.getByTestId('sales.history.sale.return.amount').first()).not.toHaveText(
-    'Rp 0',
-  );
+  await expect(page.getByTestId('sales.history.sale.return.amount').first()).not.toHaveText('Rp 0');
   await shoot(page, 'return');
   await primary.click();
   // Back on the sale: the return is listed and its cash waits to be handed back.

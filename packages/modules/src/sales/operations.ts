@@ -3,7 +3,7 @@
 // with `sales.read`, held by everyone who sells, because the counter prices from it.
 import { z } from 'zod';
 
-import type { OperationDeclaration } from '@bolusi/core';
+import { entityUnit, type OperationDeclaration, type OperationUnit } from '@bolusi/core';
 import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -46,6 +46,8 @@ import {
   saleSettledRule,
   saleCancelledRule,
   saleReturnedRule,
+  saleCancelWhole,
+  saleReturnWhole,
   customerBonLimitSetRule,
   customerCategorySetRule,
   priceCategoriesSetRule,
@@ -217,6 +219,12 @@ export type CheckoutOpenedPayload = z.infer<typeof checkoutOpenedPayload>;
 
 const P = SALES_PERMISSION;
 
+/** The sale a return brings pieces back from: its pieces' unit closes with it. */
+const saleOfReturn: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly saleId?: unknown }).saleId;
+  return typeof id === 'string' ? id : null;
+};
+
 export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<SalesDatabase>>> = {
   [SALES_OP.priceCategoriesSet]: {
     schemaVersion: 1,
@@ -305,6 +313,8 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
   },
   [SALES_OP.saleCancelled]: {
     schemaVersion: 1,
+    // Stands only with every piece back in stock and its charge off (core op-units.ts).
+    unit: { ...entityUnit('close'), whole: saleCancelWhole },
     payload: saleCancelledPayload,
     reversal: 'Not reversible: the sale was taken back. Selling it again is a new sale.',
     apply: saleCancelledApplier,
@@ -317,6 +327,8 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
   },
   [SALES_OP.saleReturned]: {
     schemaVersion: 1,
+    // Stands only with its pieces back and its share off the sale (core op-units.ts).
+    unit: { key: saleOfReturn, role: 'close', whole: saleReturnWhole },
     payload: saleReturnedPayload,
     reversal: 'Not reversible: the goods came back. Selling them again is a new sale.',
     apply: saleReturnedApplier,

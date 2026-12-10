@@ -85,7 +85,10 @@ export function useSalesDay(
         ? tsales('sales.history.summary', {
             count: query.data.rows.filter((row) => !row.cancelled).length,
             amount: formatMoney(
-              query.data.rows.reduce((sum, row) => sum + (row.cancelled ? 0 : row.total - row.returned), 0),
+              query.data.rows.reduce(
+                (sum, row) => sum + (row.cancelled ? 0 : row.total - row.returned),
+                0,
+              ),
             ),
           })
         : null,

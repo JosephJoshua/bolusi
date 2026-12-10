@@ -46,7 +46,8 @@
     "notReturnable": "More is being returned than was sold.",
     "pastReturnDays": "The 7 return days are over. Only an owner can take this return.",
     "wrongReturnAmount": "The return amount does not match. Open the sale again.",
-    "returnOverLimit": "This return is above your limit. Ask an owner to approve."
+    "returnOverLimit": "This return is above your limit. Ask an owner to approve.",
+    "notTakenBack": "A return or cancel must bring its items back and take their charge off."
   },
   "category": {
     "umum": "Umum"

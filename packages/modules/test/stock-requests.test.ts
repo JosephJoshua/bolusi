@@ -282,6 +282,7 @@ describe('filling from Hampir habis', () => {
       listItems: { rows: [{ id: 'lcd', name: 'LCD', onHand: 1 }], nextCursor: null },
       itemMinimum: { rows: [{ minimum: 10, onTheWay: 2 }], nextCursor: null },
       requestedParts: { rows: [{ itemId: 'lcd', qty: 3 }], nextCursor: null },
+      waitedItems: { rows: [], nextCursor: null },
     };
     const runtime = {
       query: (name: string) => Promise.resolve(answers[name]),
