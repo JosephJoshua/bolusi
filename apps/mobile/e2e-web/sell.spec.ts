@@ -302,7 +302,8 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await rows.first().click();
   await rows.first().click();
   await tap(page, 'sales.sell.customer');
-  await page.getByText('Reseller', { exact: true }).first().click();
+  // Yulianus's bon is past its 30 days (the test below): Agustina, also at Reseller, buys.
+  await page.getByText('Agustina Rumbiak', { exact: true }).first().click();
   await tap(page, 'sales.sell.cart.pay');
   await tap(page, 'sales.sell.checkout.bon.toggle');
   // The bon starts at what is left to pay, within the customer's room.
@@ -330,6 +331,26 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
     .click();
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
   await shoot(page, 'history-bon');
+});
+
+test('a customer whose bon is past due gets no new bon until it is paid', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  // The longest-standing demo reseller took Rp 350.000 on bon forty days ago.
+  await page.getByText('Yulianus Wenda', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await expect(page.getByTestId('sales.sell.checkout.bon.overdue').first()).toContainText(
+    'lewat jatuh tempo',
+  );
+  await expect(page.getByTestId('sales.sell.checkout.bon.toggle')).toHaveCount(0);
+  await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-overdue');
 });
 
 test('an owner cancels a sale from Riwayat, its cash is given back, and the day no longer counts it', async ({

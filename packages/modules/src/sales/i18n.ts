@@ -417,6 +417,15 @@ export const SALES_KEYS = [
   'sales.customerList.col.purchases',
   'sales.customerList.col.lastAt',
   'sales.customerList.since',
+  'sales.customerList.due',
+  'sales.customerList.overdue',
+  'sales.customerList.sendBill',
+  'sales.bill.greeting',
+  'sales.bill.greetingAt',
+  'sales.bill.bonLine',
+  'sales.bill.repairLine',
+  'sales.bill.total',
+  'sales.bill.thanks',
   'sales.customerList.category',
   'sales.customerList.bon',
   'sales.customerList.change',
@@ -457,6 +466,12 @@ export const SALES_KEYS = [
   'sales.customerList.nothingYet',
   'sales.customerList.bonOf',
   'sales.everywhere.sales',
+  'sales.categories.bonDaysShort',
+  'sales.categories.bonDaysInvalid',
+  'sales.categories.bonDaysHint',
+  'sales.categories.bonDaysUnit',
+  'sales.categories.bonDays',
+  'sales.bon.overdue',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

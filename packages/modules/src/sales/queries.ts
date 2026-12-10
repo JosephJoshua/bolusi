@@ -19,6 +19,8 @@ import { userNames } from '../shared/user-names.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import {
+  DAY_MS,
+  DEFAULT_BON_DAYS,
   MAX_ORDER_WORDS,
   MAX_SALE_LINES,
   SALE_NUMBER_PREFIX,
@@ -38,12 +40,14 @@ export interface PriceCategoryRow {
   readonly name: string | null;
   readonly isUmum: boolean;
   readonly bonLimit: number;
+  /** Days a sale's bon may stay unpaid before it is overdue. */
+  readonly bonDays: number;
 }
 
 async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
   const rows = await qctx.db
     .selectFrom('salesPriceCategories')
-    .select(['id', 'name', 'bonLimit'])
+    .select(['id', 'name', 'bonLimit', 'bonDays'])
     .where('tenantId', '=', qctx.tenantId)
     .where('archived', '=', 0)
     .orderBy('position')
@@ -53,9 +57,13 @@ async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
     name: row.name,
     isUmum: row.id === qctx.tenantId,
     bonLimit: Number(row.bonLimit),
+    bonDays: Number(row.bonDays),
   }));
   if (listed.some((row) => row.isUmum)) return listed;
-  return [{ id: qctx.tenantId, name: null, isUmum: true, bonLimit: 0 }, ...listed];
+  return [
+    { id: qctx.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    ...listed,
+  ];
 }
 
 export const priceCategoriesInput = z.object({}).strict();
@@ -83,9 +91,21 @@ export interface CustomerTermsRow {
   readonly bonLimit: number;
   /** What they still owe on bon at this store: their sales' open balances. */
   readonly bonOwed: number;
+  /** Days their category gives a sale's bon before it is overdue. */
+  readonly bonDays: number;
+  /** Of `bonOwed`, what is past its due date at `now`; 0 when `now` was not asked. */
+  readonly bonOverdue: number;
+  /** When the oldest bon still open falls due; null when nothing is owed. */
+  readonly bonDueAt: number | null;
 }
 
-export const customerTermsInput = z.object({ customerIds: z.array(zUuid).max(500) }).strict();
+export const customerTermsInput = z
+  .object({
+    customerIds: z.array(zUuid).max(500),
+    /** The moment overdue is judged at (the device's clock). */
+    now: zMsEpoch.optional(),
+  })
+  .strict();
 
 export async function customerTermsHandler(
   input: z.output<typeof customerTermsInput>,
@@ -120,37 +140,55 @@ export async function customerTermsHandler(
     .execute()) {
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
-  const owed = await bonOwedOf(qctx, storeId, input.customerIds);
+  const open = await bonOpenOf(qctx, storeId, input.customerIds);
   const rows = input.customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
     const ownBonLimit = limitOf.get(customerId) ?? null;
+    const sales = open.get(customerId) ?? [];
+    const dueAt = (sale: OpenBon): number => sale.soldAt + category.bonDays * DAY_MS;
     return {
       customerId,
       categoryId: category.id,
       ownBonLimit,
       bonLimit: ownBonLimit ?? category.bonLimit,
-      bonOwed: owed.get(customerId) ?? 0,
+      bonOwed: sales.reduce((sum, sale) => sum + sale.owed, 0),
+      bonDays: category.bonDays,
+      bonOverdue:
+        input.now === undefined
+          ? 0
+          : sales
+              .filter((sale) => dueAt(sale) <= input.now!)
+              .reduce((sum, sale) => sum + sale.owed, 0),
+      bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
     };
   });
   return { rows, nextCursor: null };
 }
 
+interface OpenBon {
+  readonly saleId: string;
+  readonly soldAt: number;
+  readonly owed: number;
+}
+
 /**
- * What each customer still owes on their sales here: the receivable left on each sale's money
- * document (bon not yet paid back from Kas). Read from the ledger, so a payment counts at once.
+ * Each customer's sales here still owing: the receivable left on each sale's money document (bon
+ * not yet paid back from Kas). Read from the ledger, so a payment counts at once.
  */
-async function bonOwedOf(
+async function bonOpenOf(
   qctx: Qctx,
   storeId: string,
   customerIds: readonly string[] | null,
-): Promise<ReadonlyMap<string, number>> {
+): Promise<ReadonlyMap<string, readonly OpenBon[]>> {
   const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
   let query = db
     .selectFrom('moneyLines')
     .innerJoin('salesSales', 'salesSales.id', 'moneyLines.documentId')
     .select([
+      'salesSales.id as saleId',
       'salesSales.customerId as customerId',
+      'salesSales.soldAt as soldAt',
       sql<string | number>`COALESCE(SUM(money_lines.debit - money_lines.credit), 0)`.as('owed'),
     ])
     .where('moneyLines.storeId', '=', storeId)
@@ -158,14 +196,17 @@ async function bonOwedOf(
     .where('moneyLines.documentKind', '=', SALES_DOCUMENT_KIND)
     .where('salesSales.tenantId', '=', qctx.tenantId)
     .where('salesSales.customerId', 'is not', null)
-    .groupBy('salesSales.customerId');
+    .groupBy(['salesSales.id', 'salesSales.customerId', 'salesSales.soldAt']);
   if (customerIds !== null) query = query.where('salesSales.customerId', 'in', [...customerIds]);
-  const rows = await query.execute();
-  return new Map(
-    rows
-      .filter((row) => row.customerId !== null)
-      .map((row) => [row.customerId!, Math.max(0, Number(row.owed))]),
-  );
+  const open = new Map<string, OpenBon[]>();
+  for (const row of await query.execute()) {
+    const owed = Number(row.owed);
+    if (row.customerId === null || owed <= 0) continue;
+    const list = open.get(row.customerId) ?? [];
+    list.push({ saleId: row.saleId, soldAt: Number(row.soldAt), owed });
+    open.set(row.customerId, list);
+  }
+  return open;
 }
 
 // ── bonOverLimit (customers of this store owing more on bon than their limit) ───────────────────
@@ -184,8 +225,7 @@ export async function bonOverLimitHandler(
   _input: z.output<typeof bonOverLimitInput>,
   qctx: Qctx,
 ): Promise<QueryPage<BonOverLimitRow>> {
-  const owed = await bonOwedOf(qctx, qctx.storeId ?? '', null);
-  const owing = [...owed].filter(([, amount]) => amount > 0).map(([id]) => id);
+  const owing = [...(await bonOpenOf(qctx, qctx.storeId ?? '', null)).keys()];
   const rows: BonOverLimitRow[] = [];
   for (let at = 0; at < owing.length; at += 500) {
     const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);
@@ -203,6 +243,50 @@ export const bonOverLimitQuery = {
   permission: SALES_PERMISSION.setCustomerCategory,
   input: bonOverLimitInput,
   handler: bonOverLimitHandler,
+} as const;
+
+// ── bonOverdue (customers of this store with bon past its due date) ──────────────────────────────
+// The sale screen offers no new bon to them, but a payment made on another phone offline may not be
+// here yet, so nothing is refused on the server: an owner or Manajer sees them in Perlu dicek.
+
+export interface BonOverdueRow {
+  readonly customerId: string;
+  readonly bonOverdue: number;
+  readonly bonDueAt: number;
+}
+
+export const bonOverdueInput = z.object({ now: zMsEpoch }).strict();
+
+export async function bonOverdueHandler(
+  input: z.output<typeof bonOverdueInput>,
+  qctx: Qctx,
+): Promise<QueryPage<BonOverdueRow>> {
+  const owing = [...(await bonOpenOf(qctx, qctx.storeId ?? '', null)).keys()];
+  const rows: BonOverdueRow[] = [];
+  for (let at = 0; at < owing.length; at += 500) {
+    const page = await customerTermsHandler(
+      { customerIds: owing.slice(at, at + 500), now: input.now },
+      qctx,
+    );
+    for (const row of page.rows) {
+      if (row.bonOverdue > 0 && row.bonDueAt !== null) {
+        rows.push({
+          customerId: row.customerId,
+          bonOverdue: row.bonOverdue,
+          bonDueAt: row.bonDueAt,
+        });
+      }
+    }
+  }
+  rows.sort((a, b) => a.bonDueAt - b.bonDueAt);
+  return { rows, nextCursor: null };
+}
+
+export const bonOverdueQuery = {
+  name: 'bonOverdue',
+  permission: SALES_PERMISSION.setCustomerCategory,
+  input: bonOverdueInput,
+  handler: bonOverdueHandler,
 } as const;
 
 export const customerTermsQuery = {

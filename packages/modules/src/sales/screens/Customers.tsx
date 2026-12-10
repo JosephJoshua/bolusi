@@ -8,6 +8,7 @@ import { formatDate, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AmountRow,
   AppShell,
+  Button,
   Fact,
   FactGrid,
   InlineAction,
@@ -23,7 +24,7 @@ import {
   type ListState,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
 import { useDoneNote, type PlaceStep } from '../../screen-kit/index.js';
@@ -40,6 +41,7 @@ import { listDownload } from '../../screen-kit/sheet.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { everyRow, tableView, viewRows } from '../../screen-kit/table-view.js';
 import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
+import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 
 import { categoryName, usePriceCategories } from '../category-settings.js';
 import { MAX_BON_LIMIT } from '../constants.js';
@@ -66,6 +68,7 @@ import {
   owedTotal,
   takesPayments,
   useCustomerMoneyRuntime,
+  useCustomerBill,
   useCustomerOwed,
 } from '../customer-owed.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
@@ -182,6 +185,7 @@ export function CustomersSurface({
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
+          now={now}
           testID={`${testID}.page`}
         />
       );
@@ -387,6 +391,7 @@ function CustomerPage({
   onPay,
   onOpenTicket,
   onOpenSale,
+  now,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -399,6 +404,7 @@ function CustomerPage({
   readonly onPay: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
+  readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
@@ -441,6 +447,7 @@ function CustomerPage({
               onPay={onPay}
               onOpenTicket={onOpenTicket}
               onOpenSale={onOpenSale}
+              now={now}
               testID={testID}
             />
           )
@@ -461,6 +468,7 @@ function CustomerBody({
   onPay,
   onOpenTicket,
   onOpenSale,
+  now: clock,
   testID,
 }: {
   readonly row: CustomerRow;
@@ -474,12 +482,23 @@ function CustomerBody({
   readonly onPay: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
+  readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
   const owed = useCustomerOwed(row.id, row.name);
   const owedRows = owed.status === 'ready' ? owed.data : [];
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const bill = useCustomerBill(row, owedRows);
+  const [billFailed, setBillFailed] = useState(false);
+  const sendBill = (): void => {
+    if (bill === null) return;
+    setBillFailed(false);
+    Linking.openURL(
+      (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(bill.number, bill.text),
+    ).catch(() => setBillFailed(true));
+  };
+  const now = clock();
   const change = (onPress: () => void, id: string) => (
     <TextButton
       label={tsales('sales.customerList.change')}
@@ -532,15 +551,6 @@ function CustomerBody({
         <Section
           title={tsales('sales.customerList.owed')}
           count={owedRows.length}
-          action={
-            canTake ? (
-              <TextButton
-                label={tsales('sales.customerList.pay')}
-                onPress={onPay}
-                testID={`${testID}.pay`}
-              />
-            ) : undefined
-          }
           testID={`${testID}.owed`}
         >
           <Rows>
@@ -553,12 +563,13 @@ function CustomerBody({
               />
             ) : null}
             {owedRows.map((debt) => {
-              const line = owedLine(debt);
+              const line = owedLine(debt, row.bonDays, now);
               return (
                 <AmountRow
                   key={debt.documentId}
                   label={line.label}
                   detail={line.detail}
+                  detailTone={line.overdue ? 'danger' : 'muted'}
                   value={debt.balance}
                   onPress={
                     line.saleId !== null
@@ -577,6 +588,35 @@ function CustomerBody({
               {bonOver(row)}
             </Text>
           )}
+          {/* Sending the bill and taking the money, side by side under what is owed. */}
+          {bill === null && !canTake ? null : (
+            <View style={styles.owedActions}>
+              {bill === null ? null : (
+                <Button
+                  label={tsales('sales.customerList.sendBill')}
+                  variant="secondary"
+                  onPress={sendBill}
+                  size="compact"
+                  fill
+                  testID={`${testID}.sendBill`}
+                />
+              )}
+              {canTake ? (
+                <Button
+                  label={tsales('sales.customerList.pay')}
+                  onPress={onPay}
+                  size="compact"
+                  fill
+                  testID={`${testID}.pay`}
+                />
+              ) : null}
+            </View>
+          )}
+          {billFailed ? (
+            <Text style={styles.billProblem} testID={`${testID}.sendBillFailed`}>
+              {tsales('sales.receipt.sendFailed')}
+            </Text>
+          ) : null}
         </Section>
       )}
       <PastRepairs
@@ -857,4 +897,6 @@ const styles = StyleSheet.create({
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
+  owedActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
+  billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });
