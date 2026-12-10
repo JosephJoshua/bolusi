@@ -14,7 +14,11 @@ import {
   inventoryItemsTable,
   inventoryMovementsTable,
 } from './applier.js';
-import { inventoryMarkupsTable, inventoryTransferPricesTable } from './transfers/shipping-price.js';
+import {
+  inventoryMarkupHistoryTable,
+  inventoryMarkupsTable,
+  inventoryTransferPricesTable,
+} from './transfers/shipping-price.js';
 import { inventoryTransferTrackingTable } from './transfers/tracking.js';
 import {
   declineStockRequestHandler,
@@ -299,6 +303,7 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.opnameCounts]: inventoryOpnameCountsTable,
         [INVENTORY_TABLE.minimums]: inventoryMinimumsTable,
         [INVENTORY_TABLE.markups]: inventoryMarkupsTable,
+        [INVENTORY_TABLE.markupHistory]: inventoryMarkupHistoryTable,
         [INVENTORY_TABLE.transferPrices]: inventoryTransferPricesTable,
         [INVENTORY_TABLE.transferTracking]: inventoryTransferTrackingTable,
         [INVENTORY_TABLE.stockRequests]: inventoryStockRequestsTable,

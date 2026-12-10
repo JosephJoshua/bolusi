@@ -8,6 +8,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { INVENTORY_PERMISSION, shippingPrice } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
 import { costedItems } from '../use-costs.js';
+import { markupsAt } from './markups-at.js';
 import { loadTransferState } from './state.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
@@ -61,7 +62,7 @@ export interface ShippingPriceRow {
   readonly qty: number;
   /** The Gudang's average per piece when it sent the part, or null with no cost. */
   readonly average: number | null;
-  /** The part's category markup, whole percent, or null with none. */
+  /** The part's category markup when it was sent, whole percent, or null with none. */
   readonly percent: number | null;
   /** An owner's price for this line, in place of the markup's. */
   readonly setPrice: number | null;
@@ -87,7 +88,7 @@ export async function shippingPricesHandler(
   const costed = await costedItems(qctx.db, scope, itemIds);
   const sent = await qctx.db
     .selectFrom('inventoryMovements')
-    .select(['id', 'itemId'])
+    .select(['id', 'itemId', 'at'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', state.fromStoreId)
     .where('kind', '=', 'sent')
@@ -95,18 +96,17 @@ export async function shippingPricesHandler(
     .where('useId', '=', state.id)
     .execute();
   const sentMovement = new Map(sent.map((row) => [row.itemId, row.id]));
-  const items = await qctx.db
-    .selectFrom('inventoryItems as i')
-    .leftJoin('inventoryMarkups as m', (join) =>
-      join.onRef('m.categoryId', '=', 'i.categoryId').on('m.storeId', '=', state.fromStoreId),
-    )
-    .select(['i.id', 'm.percent'])
-    .where('i.tenantId', '=', qctx.tenantId)
-    .where('i.id', 'in', itemIds.length === 0 ? [''] : itemIds)
-    .execute();
-  const percentOf = new Map(
-    items.map((row) => [row.id, row.percent === null ? null : Number(row.percent)]),
-  );
+  // Every line left in one send, so one moment prices them all.
+  const sentAt = sent.length === 0 ? null : Math.min(...sent.map((row) => Number(row.at)));
+  const percentOf =
+    sentAt === null
+      ? new Map<string, number>()
+      : await markupsAt(qctx.db, {
+          tenantId: qctx.tenantId,
+          storeId: state.fromStoreId,
+          itemIds,
+          at: sentAt,
+        });
   const set = await qctx.db
     .selectFrom('inventoryTransferPrices')
     .select(['itemId', 'unitPrice'])
