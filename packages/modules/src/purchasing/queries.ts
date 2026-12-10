@@ -232,6 +232,20 @@ export const listSuppliersInput = z
   .strict();
 export type ListSuppliersInput = z.input<typeof listSuppliersInput>;
 
+/** A supplier `text` names: part of their name, or digits of their number. */
+export function supplierMatches(
+  supplier: { readonly name: string; readonly phone: string | null },
+  text: string,
+): boolean {
+  const wanted = normalizeText(text);
+  const digits = text.replace(/\D/g, '');
+  return (
+    wanted === '' ||
+    normalizeText(supplier.name).includes(wanted) ||
+    (digits !== '' && (supplier.phone ?? '').replace(/\D/g, '').includes(digits))
+  );
+}
+
 /** The business's suppliers by name; `text` narrows by name or number. */
 export async function listSuppliersHandler(
   input: z.output<typeof listSuppliersInput>,
@@ -249,16 +263,9 @@ export async function listSuppliersHandler(
     note: row.note,
     archived: Number(row.archived) === 1,
   }));
-  const wanted = normalizeText(input.text);
-  const digits = input.text.replace(/\D/g, '');
   return {
     rows: rows
-      .filter(
-        (row) =>
-          wanted === '' ||
-          normalizeText(row.name).includes(wanted) ||
-          (digits !== '' && (row.phone ?? '').replace(/\D/g, '').includes(digits)),
-      )
+      .filter((row) => supplierMatches(row, input.text))
       .sort((a, b) => a.name.localeCompare(b.name, 'id')),
     nextCursor: null,
   };

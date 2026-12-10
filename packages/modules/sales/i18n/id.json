@@ -500,5 +500,8 @@
     "start": "Tempel pesan atau pilih tangkapan layar.",
     "qty": "Jumlah",
     "qtyOf": "Jumlah {said}"
+  },
+  "everywhere": {
+    "sales": "Penjualan"
   }
 }

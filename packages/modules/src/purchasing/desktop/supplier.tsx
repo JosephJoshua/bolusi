@@ -343,10 +343,13 @@ type SupplierView = 'active' | 'archived';
 
 /** The business's suppliers, the same for every store: open one to change it, or add one. */
 export function SuppliersDialog({
+  openSupplierId,
   onClose,
   onOpenRecord,
   onNewOrder,
 }: {
+  /** The supplier whose page opens first. */
+  readonly openSupplierId?: string | undefined;
   readonly onClose: () => void;
   /** A record from a supplier's page, to open beside the Belanja table. */
   readonly onOpenRecord: (record: SupplierRecord) => void;
@@ -354,7 +357,7 @@ export function SuppliersDialog({
 }): React.JSX.Element {
   const [view, setView] = useState<SupplierView>('active');
   const [editing, setEditing] = useState<'new' | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string | null>(openSupplierId ?? null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const done = useDoneNote();
   const testId = 'purchasing.desk.suppliers';

@@ -500,5 +500,8 @@
     "start": "Paste the message or pick a screenshot.",
     "qty": "Quantity",
     "qtyOf": "How many {said}"
+  },
+  "everywhere": {
+    "sales": "Sales"
   }
 }

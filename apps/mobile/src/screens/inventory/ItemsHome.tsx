@@ -55,6 +55,8 @@ export type ItemsOpenTarget =
       readonly orderId?: string | undefined;
       /** A new order Tanya AI filled in, opened in the order form. */
       readonly newOrder?: OrderDraft | undefined;
+      /** One supplier's page (from the search across places). */
+      readonly supplierId?: string | undefined;
     }
   | { readonly section: 'opname'; readonly show: OpnameShow }
   | { readonly section: 'transfers' };
@@ -181,6 +183,13 @@ export function ItemsHome({
     [open],
   );
 
+  const showSupplier = useMemo(
+    () =>
+      open !== null && open.target.section === 'orders' && open.target.supplierId !== undefined
+        ? { nonce: open.nonce, target: open.target.supplierId }
+        : null,
+    [open],
+  );
   const showNewOrder = useMemo(
     () =>
       open !== null && open.target.section === 'orders' && open.target.newOrder !== undefined
@@ -275,6 +284,7 @@ export function ItemsHome({
               showOrders={showOrders}
               showOrder={showOrder}
               showNewOrder={showNewOrder}
+              showSupplier={showSupplier}
             />
           </View>
         </PurchasingRuntimeProvider>

@@ -15,3 +15,4 @@ export { CustomersPage, type CustomersPageProps } from './CustomersPage.js';
 export { ReceiptPrintSettings } from './ReceiptPrintSettings.js';
 export { receiptPrinter } from '../receipt-printer.js';
 export { SalesHistoryPage, type SalesHistoryPageProps } from './SalesHistoryPage.js';
+export { salesSearchSources } from '../everywhere.js';

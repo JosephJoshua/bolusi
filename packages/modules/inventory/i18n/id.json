@@ -576,7 +576,8 @@
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
     "stock": "Stok {count}",
     "rusak": "Rusak {count}",
-    "onList": "Sudah dipilih"
+    "onList": "Sudah dipilih",
+    "addNew": "Tambah barang baru “{name}”"
   },
   "useCost": {
     "missing": "Belum ada harga",
@@ -1149,5 +1150,9 @@
       "message": "Barang yang dipilih tidak disimpan."
     },
     "printNone": "Cetak label"
+  },
+  "everywhere": {
+    "items": "Barang",
+    "stock": "Stok {count}"
   }
 }

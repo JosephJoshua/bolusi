@@ -587,5 +587,9 @@
     "notFound": "Supplier tidak ditemukan.",
     "credit": "Kredit di supplier",
     "take": "Terima"
+  },
+  "everywhere": {
+    "suppliers": "Supplier",
+    "orders": "Pesanan"
   }
 }

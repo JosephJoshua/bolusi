@@ -790,6 +790,15 @@ for (const [width, height] of [
       .getByRole('button', { name: 'Belanja', exact: true })
       .first()
       .click();
+    // A part not on the list yet is added from the order itself, under the search.
+    await page.keyboard.press('F2');
+    await page.getByTestId('purchasing.desk.form.part.search').fill('Flexible volume Oppo A78');
+    await expect(page.getByTestId('purchasing.desk.form.part.addNew')).toContainText(
+      'Tambah barang baru',
+    );
+    await check(`order-add-new-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('purchasing.desk.form')).toHaveCount(0);
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
@@ -964,8 +973,14 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.person.pay').click();
     await expect(page.getByTestId('pay.desk.payout')).toBeVisible();
     await check(`gaji-payout-tax-${size}`);
-    // A month's salary is more than the drawer holds: the dialog says so, and the bank pays it.
-    await expect(page.getByTestId('pay.desk.payout')).toContainText('Uang di laci tidak cukup.');
+    // A month's salary is more than the drawer holds: the dialog points to the bank or the owner's
+    // own money, and the bank pays it.
+    await expect(page.getByTestId('pay.desk.payout')).toContainText(
+      'Uang di laci tidak cukup. Pilih sumber lain.',
+    );
+    await expect(page.getByTestId('pay.desk.payout.accounts')).toContainText(
+      'Uang pribadi pemilik',
+    );
     await page.getByTestId('pay.desk.payout.accounts').getByText('Transfer BRI').click();
     await page.getByTestId('pay.desk.payout.submit').click();
     await expect(page.getByTestId('pay.desk.payout')).toHaveCount(0);
@@ -1772,5 +1787,26 @@ for (const [width, height] of [
     await expect(supplierPage).toHaveCount(0);
     await expect(page.getByTestId('purchasing.desk.bill')).toBeVisible();
     await check(`supplier-page-bill-${size}`);
+
+    // One search over every place (Ctrl+K): Enter opens the first hit, a click any other.
+    await page.keyboard.press('Control+k');
+    const everywhere = page.getByTestId('everywhere');
+    await page.getByTestId('everywhere.field').fill('samsung');
+    const firstHit = everywhere.locator('[data-testid^="everywhere.hit."]').first();
+    await expect(firstHit).toContainText('K7Q-');
+    await check(`everywhere-${size}`);
+    const ticketNumber = (await firstHit.locator('span').first().innerText()).trim();
+    await page.getByTestId('everywhere.field').press('Enter');
+    await expect(everywhere).toHaveCount(0);
+    await expect(page.getByText(ticketNumber).first()).toBeVisible();
+    await page.getByTestId('desktop.everywhere').click();
+    await page.getByTestId('everywhere.field').fill('cahaya');
+    await page
+      .getByTestId('everywhere.group.purchasing.suppliers')
+      .locator('[data-testid^="everywhere.hit."]')
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.supplier')).toContainText('Cahaya Cell Sorong');
+    await check(`everywhere-supplier-${size}`);
   });
 }

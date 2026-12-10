@@ -198,6 +198,26 @@ describe('Belanja on the PC', () => {
     expect(picked.getAttribute('aria-checked')).toBe('true');
   });
 
+  it('adds a part that is not on the list yet, from the order itself', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    fireEvent.keyDown(window, { key: 'F2' });
+    await screen.findByTestId('purchasing.desk.form');
+    fireEvent.change(byTestId('purchasing.desk.form.part.search'), {
+      target: { value: 'Flexible volume Oppo A78' },
+    });
+    fireEvent.click(await screen.findByTestId('purchasing.desk.form.part.addNew'));
+    await screen.findByTestId('inventory.desk.form');
+    // The typed words become the name, and the form saves one item and goes back.
+    expect((byTestId('inventory.desk.form.name') as HTMLInputElement).value).toBe(
+      'Flexible volume Oppo A78',
+    );
+    expect(screen.queryByTestId('inventory.desk.form.another')).toBeNull();
+    fireEvent.click(byTestId('inventory.desk.form.submit'));
+    await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
+    expect(await screen.findByLabelText('Flexible volume Oppo A78')).toBeTruthy();
+  });
+
   it('asks before archiving a supplier', async () => {
     await renderApp(OWNER);
     await openBuying();

@@ -111,6 +111,8 @@ export interface OrdersPageProps {
   readonly openOrderId?: string | undefined;
   /** A new order filled in by Tanya AI: the order form opens on it, to check and place. */
   readonly newOrder?: OrderDraft | undefined;
+  /** A supplier to open on their page, over the suppliers (from the search across places). */
+  readonly openSupplierId?: string | undefined;
 }
 
 export function OrdersPage({
@@ -119,6 +121,7 @@ export function OrdersPage({
   place,
   openOrderId,
   newOrder,
+  openSupplierId,
 }: OrdersPageProps): React.JSX.Element {
   const [ordersView, setOrdersView] = useTableView(
     'purchasing.orders',
@@ -140,7 +143,7 @@ export function OrdersPage({
   useToastScope(selectedId);
   const [task, setTask] = useState<
     'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers' | 'restock'
-  >(newOrder === undefined ? 'none' : 'new');
+  >(newOrder !== undefined ? 'new' : openSupplierId !== undefined ? 'suppliers' : 'none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The order the form starts from: Tanya AI's, or one to a supplier picked on their page.
   const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);
@@ -649,6 +652,7 @@ export function OrdersPage({
         />
       ) : task === 'suppliers' ? (
         <SuppliersDialog
+          openSupplierId={openSupplierId}
           onClose={() => setTask('none')}
           onOpenRecord={(record) => {
             setTask('none');

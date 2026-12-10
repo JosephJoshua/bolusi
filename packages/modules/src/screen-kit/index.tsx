@@ -15,6 +15,14 @@ export {
 export { createRuntimeContext, type RuntimeContext } from './context.js';
 export { opensRecord, type RecordOpener } from './record-opener.js';
 export {
+  EVERYWHERE_MIN,
+  useEverywhereSearch,
+  type EverywhereState,
+  type SearchGroup,
+  type SearchHit,
+  type SearchSource,
+} from './everywhere.js';
+export {
   moduleTranslator,
   registerModuleCatalog,
   type ModuleCatalogs,

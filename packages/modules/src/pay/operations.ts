@@ -7,6 +7,7 @@ import { entityUnit, type OperationDeclaration } from '@bolusi/core';
 import { zUuid } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../shared/optional-text.js';
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
   advanceGrantedApplier,
   advanceSettledApplier,
@@ -64,6 +65,8 @@ export const zPayAccount = z.union([
   z.literal('cash'),
   z.string().regex(/^account:[0-9a-f-]{36}$/),
 ]);
+/** Money paid out: also the owner's own money, when an owner pays from their pocket. */
+export const zPayOutAccount = z.union([zPayAccount, z.literal(SYSTEM_ACCOUNT.ownerCapital)]);
 const zAmount = z.number().int().min(1).max(MAX_PAY_AMOUNT);
 const zPercent = z.number().int().min(1).max(MAX_COMMISSION_PERCENT);
 const zReason = z.string().trim().min(1).max(MAX_PAY_NOTE);
@@ -92,7 +95,8 @@ export const taxSetPayload = z.object({ on: z.boolean() }).strict();
 
 export const taxTermsSetPayload = z.object({ ptkp: zPtkpStatus }).strict();
 
-export const advanceGrantedPayload = z
+/** Version 2: through a drawer or a bank account only. */
+export const advanceGrantedPayloadV2 = z
   .object({
     userId: zUuid,
     amount: zAmount,
@@ -100,6 +104,11 @@ export const advanceGrantedPayload = z
     reason: zReason,
     installment: zAmount,
   })
+  .strict();
+
+/** Version 3: also from the owner's own money. */
+export const advanceGrantedPayload = advanceGrantedPayloadV2
+  .extend({ account: zPayOutAccount })
   .strict();
 
 export const advanceSettledPayload = z
@@ -139,7 +148,7 @@ export const paidPayloadV2 = paidPayloadV1
  * Version 3: PPh 21 held back (negative: paid back), the gross and the worker's JHT and JP it was
  * counted on, and how: the TER rate, or the year settled.
  */
-export const paidPayload = paidPayloadV2
+export const paidPayloadV3 = paidPayloadV2
   .extend({
     pph21: z.number().int().min(-MAX_PAY_AMOUNT).max(MAX_PAY_AMOUNT),
     taxGross: z.number().int().min(0).max(MAX_PAY_AMOUNT),
@@ -147,6 +156,9 @@ export const paidPayload = paidPayloadV2
     taxMethod: z.enum(['ter', 'year']),
   })
   .strict();
+
+/** Version 4: also paid from the owner's own money. */
+export const paidPayload = paidPayloadV3.extend({ account: zPayOutAccount }).strict();
 
 export const commissionAdjustedPayload = z
   .object({
@@ -194,10 +206,11 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
   },
   [PAY_OP.advanceGranted]: {
     // v2: follows its money, recorded first (rules.ts `requireMoney`), and stands only with it.
-    schemaVersion: 2,
+    // v3: may come from the owner's own money.
+    schemaVersion: 3,
     unit: entityUnit('close'),
     payload: advanceGrantedPayload,
-    payloadByVersion: { 1: advanceGrantedPayload },
+    payloadByVersion: { 1: advanceGrantedPayloadV2, 2: advanceGrantedPayloadV2 },
     minPushVersion: 2,
     reversal: 'Cancelled by pay.advance_voided.',
     apply: advanceGrantedApplier,
@@ -293,9 +306,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_EMPLOYEE_ENTITY,
   },
   [PAY_OP.salaryPaid]: {
-    schemaVersion: 3,
+    // v4: may be paid from the owner's own money.
+    schemaVersion: 4,
     payload: paidPayload,
-    payloadByVersion: { 1: paidPayloadV1, 2: paidPayloadV2 },
+    payloadByVersion: { 1: paidPayloadV1, 2: paidPayloadV2, 3: paidPayloadV3 },
     // The rule holds BPJS and PPh 21 to the business's settings, which earlier versions cannot carry.
     minPushVersion: 3,
     reversal: 'Cancelled by pay.payout_voided.',

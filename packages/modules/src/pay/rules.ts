@@ -27,6 +27,7 @@ import {
   MONEY_ENTRY_ENTITY,
   MONEY_PERMISSION,
   paymentAccountIdOf,
+  SYSTEM_ACCOUNT,
 } from '../money/constants.js';
 import type { PayoutKind } from '../money/payouts.js';
 import {
@@ -85,6 +86,7 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'otherStore',
   'overLimit',
   'bankOwners',
+  'ownerFundsOwners',
   'moneyNotRecorded',
   'otherBusiness',
   'bpjsNotAsSet',
@@ -138,7 +140,8 @@ function requireOther(op: SignedOperation, userId: string): void {
 /**
  * A drawer of this store the author may use, or a bank (transfer) account this store uses. Money
  * said to have come into a bank is the owners' to record (`money.record_account_money`): no count
- * checks an account, so a repayment "by transfer" would otherwise clear a kasbon unseen.
+ * checks an account, so a repayment "by transfer" would otherwise clear a kasbon unseen. Paying out
+ * of the owner's own money is the owners' too: nobody else says the owner paid.
  */
 export async function requirePayAccount(
   ctx: Parameters<Rule>[1],
@@ -146,6 +149,18 @@ export async function requirePayAccount(
   account: string,
   direction: 'out' | 'in',
 ): Promise<void> {
+  if (account === SYSTEM_ACCOUNT.ownerCapital) {
+    if (
+      direction === 'out' &&
+      (await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))
+    ) {
+      return;
+    }
+    throw refuse('ownerFundsOwners', {
+      code: 'PERMISSION_DENIED',
+      details: { permissionId: MONEY_PERMISSION.recordAccountMoney, field: 'account' },
+    });
+  }
   const moneyCtx = { ...ctx, db: ctx.db as unknown as Kysely<MoneyDatabase> };
   const accountId = paymentAccountIdOf(account);
   const found =
