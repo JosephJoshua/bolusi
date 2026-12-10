@@ -1512,3 +1512,69 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
     'month.reopened',
   ]);
 });
+
+test('Pajak counts each month’s omzet and its PPh final once tax is on, for the whole business', async () => {
+  h.clock.set(Date.UTC(2026, 2, 3, 1));
+  const { p, storeA, storeB, manager, line, report } = await setup();
+  const sold = async (storeId: string, at: number, amount: number) => {
+    const entryId = uuidv7(at + 11);
+    await line(storeId, 'cash', at, amount, 0, null, entryId);
+    await line(storeId, 'service_revenue', at, 0, amount, null, entryId);
+  };
+  await sold(storeA, Date.UTC(2026, 0, 15, 2), 300_000_000);
+  await sold(storeB, Date.UTC(2026, 1, 10, 2), 250_000_000);
+  await sold(storeA, Date.UTC(2026, 1, 20, 2), 50_000_000);
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const set = async (userId: string, settings: unknown) =>
+    (
+      await h.app.request('http://srv.test/v1/ai/reports/tax', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${device.token}`,
+          ...(await asPerson(h, device.token, userId)),
+        },
+        body: JSON.stringify({ settings }),
+      })
+    ).status;
+  const year = { report: 'tax', from: '2026-01-01', to: '2026-02-28' } as const;
+
+  // Off by default: nothing counted, and the owner may turn it on.
+  const off = await report(p.ownerUserId, year);
+  expect(off.body.tables).toEqual([]);
+  expect(off.body.tax).toEqual({ settings: null, canChange: true });
+  // A Manajer does not keep every store's books.
+  expect(await set(manager, { form: 'person', pkp: false })).toBe(403);
+  expect((await report(manager, year)).body.tax?.canChange).toBe(false);
+
+  // An individual: the year's first Rp 500 juta is free, counted from January, every store together.
+  expect(await set(p.ownerUserId, { form: 'person', pkp: false })).toBe(200);
+  const person = await report(p.ownerUserId, { ...year, storeId: storeA });
+  const [table] = person.body.tables;
+  expect(table!.columns.map((column) => column.id)).toEqual(['month', 'omzet', 'taxable', 'pph']);
+  expect(table!.rows.map((row) => [row.key, ...row.values])).toEqual([
+    ['2026-01', 300_000_000, 0, 0],
+    ['2026-02', 300_000_000, 100_000_000, 500_000],
+  ]);
+  expect(table!.total!.values).toEqual([600_000_000, 100_000_000, 500_000]);
+
+  // A CV whose PPh final ended in 2025 pays the general rate: its omzet only.
+  expect(await set(p.ownerUserId, { form: 'cv', pkp: false, finalUntil: 2025 })).toBe(200);
+  const cv = (await report(p.ownerUserId, year)).body;
+  expect(cv.tables[0]!.columns.map((column) => column.id)).toEqual(['month', 'omzet']);
+  // A PT perorangan pays on all of it.
+  expect(await set(p.ownerUserId, { form: 'personalPt', pkp: true, finalUntil: 2030 })).toBe(200);
+  const pt = (await report(p.ownerUserId, year)).body;
+  expect(pt.tax?.settings).toEqual({ form: 'personalPt', pkp: true });
+  expect(pt.tables[0]!.total!.values).toEqual([600_000_000, 600_000_000, 3_000_000]);
+
+  // Off again: nothing counted; every change is in the audit.
+  expect(await set(p.ownerUserId, null)).toBe(200);
+  expect((await report(p.ownerUserId, year)).body.tables).toEqual([]);
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select('action')
+    .where('entityType', '=', 'tax_settings')
+    .execute();
+  expect(audit).toHaveLength(4);
+});

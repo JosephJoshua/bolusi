@@ -1605,6 +1605,15 @@ export interface SystemDeviceChainState {
   tenantId: string;
 }
 
+export interface TaxSettings {
+  finalUntil: number | null;
+  form: string;
+  pkp: boolean;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface TenantOpCounters {
   nextServerSeq: Generated<Int8>;
   tenantId: string;
@@ -1804,6 +1813,7 @@ export interface DB {
   staffDepartures: StaffDepartures;
   stores: Stores;
   systemDeviceChainState: SystemDeviceChainState;
+  taxSettings: TaxSettings;
   tenantOpCounters: TenantOpCounters;
   tenants: Tenants;
   userApprovalPins: UserApprovalPins;
