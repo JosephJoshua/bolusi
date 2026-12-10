@@ -759,7 +759,9 @@ function History({
         id: 'record',
         header: tm('money.history.col.record'),
         enableSorting: false,
-        meta: { track: 'minmax(240px, 1fr)' },
+        // The only flexible column, and its facts are a sentence: it takes the row's room before
+        // a fact is cut short.
+        meta: { track: 'minmax(240px, 6fr)' },
         cell: ({ row: { original: entry } }) => {
           const line = lineOf(entry);
           return (
@@ -815,7 +817,10 @@ function History({
               {line.details.length === 0 ? null : (
                 <OverflowText
                   text={[
-                    ...line.details,
+                    // The servisan or sale is named once, on its link above.
+                    ...(opensDocument(entry, openDocument)
+                      ? line.details.filter((fact) => fact !== entry.documentLabel)
+                      : line.details),
                     ...(turnedDownOf(entry) === undefined
                       ? []
                       : [approvalByLine(turnedDownOf(entry)!)]),

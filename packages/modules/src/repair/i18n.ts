@@ -183,6 +183,7 @@ export const REPAIR_KEYS = [
   'repair.board.view.mine',
   'repair.board.view.pickup',
   'repair.board.pickupWaiting',
+  'repair.board.unassignedWaiting',
   'repair.board.view.returned',
   'repair.board.view.unassigned',
   'repair.board.view.late',

@@ -456,6 +456,11 @@ export interface SaleRow {
   readonly sellerName: string | null;
   readonly soldAt: number;
   readonly settled: boolean;
+  /**
+   * When it was settled: its own payments are the ones recorded up to then. A bon paid later is
+   * recorded after it. Null for a sale not settled.
+   */
+  readonly settledAt: number | null;
   /** "Batalkan penjualan": when, by whom (null when this device does not know them) and why. */
   readonly cancelled: {
     readonly at: number;
@@ -595,6 +600,7 @@ async function saleHandler(
         soldBy: sale.soldBy,
         soldAt: Number(sale.soldAt),
         settled: sale.settledAt !== null,
+        settledAt: sale.settledAt === null ? null : Number(sale.settledAt),
         cancelled:
           sale.cancelledAt === null
             ? null
