@@ -915,6 +915,20 @@ describe('a sale on bon', () => {
     const terms = (await h.salesQuery('customerTerms', { customerIds: [customerId] }, h.cashierId))
       .rows[0] as { bonLimit: number; bonOwed: number };
     expect(terms).toMatchObject({ bonLimit: 500_000, bonOwed: 60_000 });
+    // Pelanggan's list and the customer's page say it too.
+    const listed = (await h.salesQuery('customers', {}, h.cashierId)).rows as {
+      id: string;
+      bonOwed: number;
+      bonLimit: number;
+    }[];
+    expect(listed.find((one) => one.id === customerId)).toMatchObject({
+      bonOwed: 60_000,
+      bonLimit: 500_000,
+    });
+    const page = (await h.salesQuery('customer', { customerId }, h.cashierId)).rows[0] as {
+      bonOwed: number;
+    };
+    expect(page.bonOwed).toBe(60_000);
     const open = (await h.moneyQuery('openBalances', {}, h.ownerId)).rows as {
       documentId: string;
       balance: number;
@@ -956,7 +970,12 @@ describe('a sale on bon', () => {
     // Umum allows no bon here (limit 0).
     const walkIn = await customerAt(h, null);
     await expectRefused(
-      onBon(h, { customerId: walkIn, lines: [{ itemId: softcase, qty: 1 }], payments: [], bon: 35_000 }),
+      onBon(h, {
+        customerId: walkIn,
+        lines: [{ itemId: softcase, qty: 1 }],
+        payments: [],
+        bon: 35_000,
+      }),
       'VALIDATION_FAILED',
       'sales.refusal.bonOverLimit',
     );
