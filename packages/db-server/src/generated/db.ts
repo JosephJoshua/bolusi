@@ -640,7 +640,11 @@ export interface MoneyOwnerEntries {
   createdAt: Int8;
   createdBy: string;
   id: string;
+  interest: Int8 | null;
   kind: string;
+  lifeMonths: number | null;
+  loanId: string | null;
+  name: string | null;
   storeId: string;
   tenantId: string;
   voidedAt: Int8 | null;

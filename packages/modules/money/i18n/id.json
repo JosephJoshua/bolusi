@@ -30,7 +30,9 @@
     "ownerGudangPaymentVoided": "Pembayaran ke Gudang dibatalkan (pemilik)",
     "ownerSupplierRefunded": "Uang dari supplier diterima (pemilik)",
     "depositLossRecorded": "Setoran hilang dicatat sebagai kerugian",
-    "depositKasbonRecorded": "Setoran hilang dijadikan kasbon"
+    "depositKasbonRecorded": "Setoran hilang dijadikan kasbon",
+    "bookRecorded": "Catatan pembukuan dicatat",
+    "bookVoided": "Catatan pembukuan dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -85,7 +87,12 @@
     "depositSettled": "Setoran ini sudah diselesaikan.",
     "depositMismatch": "Jumlah atau rekening tidak sama dengan setoran.",
     "depositOwnersOnly": "Hanya pemilik yang dapat menyelesaikan setoran yang hilang.",
-    "notDepositor": "Kasbon ini harus untuk orang yang menyetor."
+    "notDepositor": "Kasbon ini harus untuk orang yang menyetor.",
+    "bookEntryNotFound": "Catatan pembukuan ini tidak ada di toko ini.",
+    "loanNotFound": "Pinjaman ini tidak ada atau sudah dibatalkan.",
+    "aboveLoan": "Cicilan pokok lebih besar dari sisa pinjaman.",
+    "openingRecorded": "Saldo awal rekening ini sudah dicatat. Batalkan dulu yang lama.",
+    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu."
   },
   "method": {
     "cash": "Tunai",
@@ -577,6 +584,16 @@
     "costs": "Biaya toko",
     "salaries": "Gaji dan komisi",
     "stock": "Selisih stok",
-    "cash": "Selisih kas"
+    "cash": "Selisih kas",
+    "depreciation": "Penyusutan peralatan",
+    "interest": "Bunga pinjaman"
+  },
+  "book": {
+    "kind": {
+      "equipmentBought": "Beli peralatan",
+      "loanReceived": "Pinjaman masuk",
+      "loanPaid": "Bayar pinjaman",
+      "openingBalance": "Saldo awal rekening"
+    }
   }
 }

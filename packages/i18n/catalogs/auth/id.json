@@ -1093,7 +1093,9 @@
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
         "deposits": "DP pelanggan",
-        "gudang": "Utang ke Gudang"
+        "gudang": "Utang ke Gudang",
+        "equipment": "Peralatan",
+        "loans": "Pinjaman"
       },
       "flow": {
         "opening": "Uang di awal",
@@ -1107,19 +1109,24 @@
         "gudang": "Ke Gudang",
         "cash": "Selisih kas",
         "other": "Lainnya",
-        "closing": "Uang di akhir"
+        "closing": "Uang di akhir",
+        "equipment": "Beli peralatan",
+        "loans": "Pinjaman dan bunga",
+        "started": "Saldo awal rekening dicatat"
       },
       "asset": {
         "money": "Uang di laci dan rekening",
         "receivable": "Bayar nanti belum lunas",
         "advances": "Kasbon karyawan",
         "stock": "Nilai stok",
-        "gudang": "Piutang dari toko"
+        "gudang": "Piutang dari toko",
+        "equipment": "Peralatan (setelah penyusutan)"
       },
       "debt": {
         "suppliers": "Utang ke supplier",
         "deposits": "DP pelanggan belum terpakai",
-        "gudang": "Utang ke Gudang"
+        "gudang": "Utang ke Gudang",
+        "loans": "Pinjaman"
       },
       "equity": {
         "owner": "Harta dikurangi utang"
@@ -1137,7 +1144,9 @@
         "costs": "Biaya toko",
         "salaries": "Gaji dan komisi",
         "stock": "Selisih stok",
-        "cash": "Selisih kas"
+        "cash": "Selisih kas",
+        "depreciation": "Penyusutan peralatan",
+        "interest": "Bunga pinjaman"
       },
       "method": {
         "cash": "Tunai",

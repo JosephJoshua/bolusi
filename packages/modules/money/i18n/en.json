@@ -30,7 +30,9 @@
     "ownerGudangPaymentVoided": "Payment to Gudang cancelled (owner)",
     "ownerSupplierRefunded": "Money from supplier received (owner)",
     "depositLossRecorded": "Missing deposit recorded as a loss",
-    "depositKasbonRecorded": "Missing deposit made a kasbon"
+    "depositKasbonRecorded": "Missing deposit made a kasbon",
+    "bookRecorded": "Bookkeeping entry recorded",
+    "bookVoided": "Bookkeeping entry cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -85,7 +87,12 @@
     "depositSettled": "This deposit is already settled.",
     "depositMismatch": "The amount or account is not the deposit’s.",
     "depositOwnersOnly": "Only an owner settles a missing deposit.",
-    "notDepositor": "This kasbon must be for whoever made the deposit."
+    "notDepositor": "This kasbon must be for whoever made the deposit.",
+    "bookEntryNotFound": "This bookkeeping entry is not in this store.",
+    "loanNotFound": "This loan does not exist or was cancelled.",
+    "aboveLoan": "The principal paid is more than what is left on the loan.",
+    "openingRecorded": "This account’s starting balance is already recorded. Cancel the old one first.",
+    "loanHasPayments": "This loan already has payments. Cancel them first."
   },
   "method": {
     "cash": "Cash",
@@ -577,6 +584,16 @@
     "costs": "Store costs",
     "salaries": "Pay and commission",
     "stock": "Stock difference",
-    "cash": "Cash difference"
+    "cash": "Cash difference",
+    "depreciation": "Equipment depreciation",
+    "interest": "Loan interest"
+  },
+  "book": {
+    "kind": {
+      "equipmentBought": "Equipment bought",
+      "loanReceived": "Loan received",
+      "loanPaid": "Loan payment",
+      "openingBalance": "Starting bank balance"
+    }
   }
 }

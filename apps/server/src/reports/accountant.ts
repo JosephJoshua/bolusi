@@ -1,7 +1,7 @@
 // Pembukuan › Untuk akuntan: the neraca saldo an accountant asks for, read only, from the same
 // figures as Neraca and Laba rugi. Harta, utang and the owner's money in and out stand at the end
 // of the days; income and costs are those of the days. What is left balances it: the owner's
-// opening money and the profit of earlier days, until opening balances are entered.
+// opening money, the profit of earlier days, and the balances entered as Bolusi started.
 import type { ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { CASH_ACCOUNT, PROFIT_LINES, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
@@ -72,8 +72,10 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'receivable', label: '', term: 'acct.receivable', balance: asset('asset.receivable') },
     { key: 'advances', label: '', term: 'acct.advances', balance: asset('asset.advances') },
     { key: 'stock', label: '', term: 'acct.stock', balance: asset('asset.stock') },
+    { key: 'equipment', label: '', term: 'acct.equipment', balance: asset('asset.equipment') },
     { key: 'gudangOwed', label: '', term: 'acct.gudangOwed', balance: asset('asset.gudang') },
     { key: 'suppliers', label: '', term: 'acct.suppliers', balance: -debt('debt.suppliers') },
+    { key: 'loans', label: '', term: 'acct.loans', balance: -debt('debt.loans') },
     { key: 'deposits', label: '', term: 'acct.deposits', balance: -debt('debt.deposits') },
     { key: 'gudang', label: '', term: 'acct.gudang', balance: -debt('debt.gudang') },
   );

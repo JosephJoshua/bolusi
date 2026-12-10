@@ -1374,6 +1374,8 @@ const source = {
             suppliers: 'Utang usaha (supplier)',
             deposits: 'DP pelanggan',
             gudang: 'Utang ke Gudang',
+            equipment: 'Peralatan',
+            loans: 'Pinjaman',
           },
           flow: {
             opening: 'Uang di awal',
@@ -1388,6 +1390,9 @@ const source = {
             cash: 'Selisih kas',
             other: 'Lainnya',
             closing: 'Uang di akhir',
+            equipment: 'Beli peralatan',
+            loans: 'Pinjaman dan bunga',
+            started: 'Saldo awal rekening dicatat',
           },
           asset: {
             money: 'Uang di laci dan rekening',
@@ -1395,11 +1400,13 @@ const source = {
             advances: 'Kasbon karyawan',
             stock: 'Nilai stok',
             gudang: 'Piutang dari toko',
+            equipment: 'Peralatan (setelah penyusutan)',
           },
           debt: {
             suppliers: 'Utang ke supplier',
             deposits: 'DP pelanggan belum terpakai',
             gudang: 'Utang ke Gudang',
+            loans: 'Pinjaman',
           },
           equity: { owner: 'Harta dikurangi utang' },
           assetsTotal: 'Total harta',
@@ -1416,6 +1423,8 @@ const source = {
             salaries: 'Gaji dan komisi',
             stock: 'Selisih stok',
             cash: 'Selisih kas',
+            depreciation: 'Penyusutan peralatan',
+            interest: 'Bunga pinjaman',
           },
           method: { cash: 'Tunai', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
           age: {
@@ -3050,6 +3059,8 @@ export const resources = {
               suppliers: 'Accounts payable',
               deposits: 'Customer deposits',
               gudang: 'Owed to the Gudang',
+              equipment: 'Equipment',
+              loans: 'Loans',
             },
             flow: {
               opening: 'Money at the start',
@@ -3064,6 +3075,9 @@ export const resources = {
               cash: 'Cash differences',
               other: 'Other',
               closing: 'Money at the end',
+              equipment: 'Equipment bought',
+              loans: 'Loans and interest',
+              started: 'Starting bank balances entered',
             },
             asset: {
               money: 'Money in drawers and accounts',
@@ -3071,11 +3085,13 @@ export const resources = {
               advances: 'Staff advances',
               stock: 'Stock value',
               gudang: 'Owed by stores',
+              equipment: 'Equipment (after depreciation)',
             },
             debt: {
               suppliers: 'Owed to suppliers',
               deposits: 'Customer down payments not yet used',
               gudang: 'Owed to the Gudang',
+              loans: 'Loans',
             },
             equity: { owner: 'Assets less liabilities' },
             assetsTotal: 'Total assets',
@@ -3092,6 +3108,8 @@ export const resources = {
               salaries: 'Pay and commission',
               stock: 'Stock differences',
               cash: 'Cash differences',
+              depreciation: 'Equipment depreciation',
+              interest: 'Loan interest',
             },
             method: { cash: 'Cash', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
             age: {

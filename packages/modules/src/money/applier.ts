@@ -19,6 +19,13 @@ import {
   type EntryKind,
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
+import {
+  bookAccountOf,
+  bookPostings,
+  isBookKind,
+  LOAN_DOCUMENT,
+  type BookRecorded,
+} from './books.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
 import type { PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
@@ -112,6 +119,10 @@ export const moneyOwnerEntriesTable: ProjectionTableManifest = {
     kind: 'text',
     account: 'text',
     amount: 'integer',
+    name: 'text',
+    life_months: 'integer',
+    interest: 'integer',
+    loan_id: 'text',
     created_by: 'text',
     created_at: 'integer',
     voided_by: 'text',
@@ -410,6 +421,92 @@ export const ownerPayoutVoidedApplier =
       'moneyOwnerLines',
     );
   };
+
+/** A loan's lines name it, so what is still owed on it is a sum (books.ts). */
+function loanDocument(entry: {
+  kind: string;
+  id: string;
+  loanId: string | null;
+  name: string | null;
+}) {
+  const id = entry.kind === 'loan_received' ? entry.id : entry.loanId;
+  return id === null ? null : { kind: LOAN_DOCUMENT, id, label: entry.name ?? '' };
+}
+
+/** A guided entry into the owners' book (books.ts): the entry and its lines. */
+export const bookRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  const payload = payloadOf<BookRecorded>(op);
+  const account = bookAccountOf(payload.source);
+  const entry = {
+    id: op.entityId,
+    kind: payload.kind,
+    name: payload.name ?? null,
+    loanId: payload.loanId ?? null,
+  };
+  const interest = payload.interest ?? 0;
+  await db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      kind: payload.kind,
+      account,
+      amount: payload.amount,
+      name: entry.name,
+      lifeMonths: payload.lifeMonths ?? null,
+      interest: payload.interest ?? null,
+      loanId: entry.loanId,
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+      voidReason: null,
+    })
+    .execute();
+  const postings = bookPostings({ kind: payload.kind, account, amount: payload.amount, interest });
+  await insertLines(
+    db,
+    op,
+    postings,
+    loanDocument(entry),
+    op.entityId,
+    op.timestamp,
+    'moneyOwnerLines',
+  );
+};
+
+/** That entry cancelled as a mistake: marked, and its lines reversed as of the entry. */
+export const bookVoidedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  const { reason } = payloadOf<{ reason: string }>(op);
+  const entry = await db
+    .selectFrom('moneyOwnerEntries')
+    .selectAll()
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .executeTakeFirst();
+  if (entry === undefined || entry.voidedBy !== null || !isBookKind(entry.kind)) return;
+  await db
+    .updateTable('moneyOwnerEntries')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
+    .where('id', '=', op.entityId)
+    .execute();
+  const postings = bookPostings({
+    kind: entry.kind,
+    account: entry.account,
+    amount: Number(entry.amount),
+    interest: Number(entry.interest ?? 0),
+  });
+  await insertLines(
+    db,
+    op,
+    reversalOf(postings),
+    loanDocument(entry),
+    `${op.entityId}:void`,
+    Number(entry.createdAt),
+    'moneyOwnerLines',
+  );
+};
 
 /**
  * A payment or a bank deposit ticked off against the statement: the latest check stands, and a

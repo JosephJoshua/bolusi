@@ -21,7 +21,10 @@ const FLOWS = [
   'flow.advances',
   'flow.suppliers',
   'flow.gudang',
+  'flow.equipment',
+  'flow.loans',
   'flow.cash',
+  'flow.started',
   'flow.other',
 ] as const satisfies readonly ReportTerm[];
 type Flow = (typeof FLOWS)[number];
@@ -40,6 +43,12 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.payable]: 'flow.suppliers',
   [SYSTEM_ACCOUNT.gudangPayable]: 'flow.gudang',
   [SYSTEM_ACCOUNT.cashOverShort]: 'flow.cash',
+  // The owners' guided entries (money books.ts).
+  [SYSTEM_ACCOUNT.equipment]: 'flow.equipment',
+  [SYSTEM_ACCOUNT.loanPayable]: 'flow.loans',
+  [SYSTEM_ACCOUNT.interest]: 'flow.loans',
+  // A bank account's balance when Bolusi started, entered later: money already there.
+  [SYSTEM_ACCOUNT.openingBalance]: 'flow.started',
 };
 
 const isMoney = sql<boolean>`(account = ${CASH_ACCOUNT} OR account LIKE 'account:%')`;
