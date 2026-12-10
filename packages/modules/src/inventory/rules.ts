@@ -1129,5 +1129,9 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
  */
 export function movesIntoRusak(op: Pick<SignedOperation, 'type' | 'payload'>): boolean {
   if (op.type === INVENTORY_OP.movedToRusak) return true;
+  // A sold piece that came back damaged (a return, a warranty claim) lands in Rusak too.
+  if (op.type === INVENTORY_OP.itemSaleReversed) {
+    return (op.payload as { readonly damaged?: boolean }).damaged === true;
+  }
   return op.type === INVENTORY_OP.itemPutBack && (op.payload as RusakProof).rusak === true;
 }
