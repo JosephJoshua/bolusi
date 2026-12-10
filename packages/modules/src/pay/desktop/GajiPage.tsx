@@ -1246,16 +1246,17 @@ function TaxYear({
   readonly testId: string;
 }): React.JSX.Element | null {
   if (statement.taxYear === null) return null;
+  const settled = taxYearSettled(statement);
   return (
     <Section
       title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
       testId={testId}
     >
       <p className="mb-2 text-small text-text-muted">
-        {tpay(taxYearSettled(statement) ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
+        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
       </p>
       <div className="flex flex-col gap-2" data-testid={`${testId}.lines`}>
-        {taxYearLines(statement.taxYear, statement.ptkp).map((line) => (
+        {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
           <AmountLine
             key={line.key}
             label={line.label}

@@ -90,7 +90,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   expect(table!.title).toBe('Per toko');
   expect(table!.label.header).toBe('Toko');
   expect(table!.columns.map((column) => column.header)).toStrictEqual([
-    'Uang masuk',
+    'Pembayaran masuk',
     'Pendapatan',
     'Laba',
     'Margin',

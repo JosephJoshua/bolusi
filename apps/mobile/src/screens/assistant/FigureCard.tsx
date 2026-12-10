@@ -26,6 +26,7 @@ export function FigureCard({
   footer,
   comparison = null,
   aside = null,
+  asideAction = null,
   legend = null,
 }: {
   readonly figure: AssistantFigure;
@@ -33,6 +34,8 @@ export function FigureCard({
   readonly comparison?: string | null;
   /** Beranda: a second figure beside the first; a warning when it needs action. */
   readonly aside?: { readonly text: string; readonly warning: boolean } | null;
+  /** Beranda: right under the second figure, what to do about it (the parts to price). */
+  readonly asideAction?: React.ReactNode;
   /** Beranda: what the blue and the grey of a day chart are. */
   readonly legend?: { readonly value: string; readonly compare: string } | null;
   /** Under the figure: keeping it on Beranda, or taking it off. */
@@ -61,6 +64,7 @@ export function FigureCard({
           <Text style={[styles.asideText, aside.warning && styles.asideWarning]}>{aside.text}</Text>
         </View>
       )}
+      {asideAction}
       {figure.filter === null ? null : <Text style={styles.filter}>{figure.filter}</Text>}
       {/* Its own line, the full width, so the period and stores never squeeze the title. */}
       <Text style={styles.figureMeta}>{figure.meta}</Text>

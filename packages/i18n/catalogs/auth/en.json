@@ -899,7 +899,7 @@
   },
   "overview": {
     "card": {
-      "payments": "Money in",
+      "payments": "Payments received",
       "open": "Repairs in the store",
       "received": "Repairs taken in",
       "cash": "Cash in drawers",
@@ -933,8 +933,7 @@
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what runs low",
-      "bills": "Open supplier bills",
-      "price": "Enter the buy price of {part}"
+      "bills": "Open supplier bills"
     },
     "servisan": "{count} repairs",
     "overdue": "{amount} past due",
@@ -963,7 +962,14 @@
       "lastGain": "{month}: profit {amount}",
       "lastLoss": "{month}: loss {amount}",
       "lastNone": "{month}: {amount}",
-      "unpriced": "Profit not complete: {count} parts have no buy price yet"
+      "unpriced": "Profit not complete: {count} parts have no buy price yet",
+      "priceThese": "Enter the buy price:",
+      "price": "Enter price",
+      "priceOf": "Enter the buy price of {part}",
+      "more": "{count} more",
+      "pick": "Choose {store} to enter the buy price of {parts}.",
+      "named": "Parts: {parts}.",
+      "and": "{first} and {last}"
     }
   },
   "reports": {
@@ -1007,7 +1013,7 @@
     "new": "New",
     "column": {
       "store": "Store",
-      "payments": "Money in",
+      "payments": "Payments received",
       "income": "Income",
       "profit": "Profit",
       "margin": "Margin",

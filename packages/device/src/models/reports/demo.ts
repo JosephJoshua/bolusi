@@ -12,7 +12,7 @@ import {
 
 const STORES = [
   { id: '01920000-0000-7000-8000-00000000d002', name: 'Toko Abepura' },
-  { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sentani' },
+  { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sorong Kota' },
 ] as const;
 
 function daysIn(from: string, to: string): number {

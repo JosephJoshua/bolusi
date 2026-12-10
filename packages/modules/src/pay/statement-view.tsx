@@ -388,12 +388,21 @@ export function taxYearSettled(statement: PayStatement): boolean {
 
 /**
  * The year's PPh 21 as the A1 slip reports it, a label and amount each, ending with what is left
- * between the year's tax and what was held back.
+ * between the year's tax and what was held back. Before the year is settled only the pay and the
+ * tax held so far: the year's tax counts a whole year's PTKP, so set against part of a year it would
+ * call tax still owed "Lebih dipotong".
  */
 export function taxYearLines(
   year: TaxYear,
   ptkp: PtkpStatus | null,
+  settled: boolean,
 ): { readonly key: string; readonly label: string; readonly amount: number }[] {
+  if (!settled) {
+    return [
+      { key: 'gross', label: tpay('pay.taxYear.gross'), amount: year.gross },
+      { key: 'withheld', label: tpay('pay.taxYear.withheld'), amount: year.withheld },
+    ];
+  }
   const left = year.tax - year.withheld;
   return [
     { key: 'gross', label: tpay('pay.taxYear.gross'), amount: year.gross },

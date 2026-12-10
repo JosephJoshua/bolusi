@@ -1,4 +1,5 @@
 // Beranda's cards: each figure said against the period before, in words, with its chart.
+import { AI_REST_ROW_KEY } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { demoOverview } from './demo-overview.js';
@@ -7,7 +8,8 @@ import { overviewModel } from './overview.js';
 test('today is said against the same weekday last week, in words', () => {
   const model = overviewModel(demoOverview('today', null), 'today');
   const payments = model.cards.find((card) => card.id === 'payments')!;
-  expect(payments.figure.title).toBe('Uang masuk');
+  // The same name as the measure, so a chart kept from Tanya AI reads as the same figure.
+  expect(payments.figure.title).toBe('Pembayaran masuk');
   expect(payments.comparison).toMatch(/^Rp [\d.]+ lebih (banyak|sedikit) dari Senin\u00a0lalu$/);
   // Today alone splits by store: no day chart, so no legend.
   expect(payments.figure.days).toBeNull();
@@ -43,8 +45,8 @@ test("this device's store opens its lists, another store only its Kas", () => {
   // Every store: another store's lists are not on this device, so no card opens one.
   const every = overviewModel(demoOverview('today', null), 'today');
   expect(every.cards.map((card) => card.place)).toStrictEqual(every.cards.map(() => null));
-  // Toko Sentani is the demo device's store: late servisan and low parts open their own lists.
-  const sentani = every.stores.find((store) => store.name === 'Toko Sentani');
+  // Toko Sorong Kota is the demo device's store: late servisan and low parts open their own lists.
+  const sentani = every.stores.find((store) => store.name === 'Toko Sorong Kota');
   const here = overviewModel(demoOverview('today', sentani?.id ?? null), 'today');
   expect(Object.fromEntries(here.cards.map((card) => [card.id, card.place]))).toStrictEqual({
     payments: 'kas',
@@ -55,12 +57,17 @@ test("this device's store opens its lists, another store only its Kas", () => {
     used: 'low',
     owed: 'bills',
     gudang: 'bills',
-    // Laba rugi opens the part whose buy price it still waits on.
-    profit: 'price',
+    // Laba rugi opens each part whose buy price it still waits on, not the card.
+    profit: null,
   });
-  expect(here.cards.find((card) => card.id === 'profit')!.part).toStrictEqual({
-    id: 'i-1',
-    name: 'LCD iPhone 11',
+  expect(here.cards.find((card) => card.id === 'profit')!.unpriced).toStrictEqual({
+    parts: [
+      { id: 'i-1', name: 'LCD iPhone 11' },
+      { id: 'i-3', name: 'Konektor cas Type-C' },
+    ],
+    more: 0,
+    opens: true,
+    note: null,
   });
   // Abepura is another store.
   const abepura = every.stores.find((store) => store.name === 'Toko Abepura');
@@ -89,7 +96,7 @@ test("this device's store opens its lists, another store only its Kas", () => {
 
 test("at the Gudang, what the stores owe it opens nothing: it is no bill of the Gudang's", () => {
   const every = demoOverview('today', null);
-  const sentani = overviewModel(every, 'today').stores.find((s) => s.name === 'Toko Sentani')!;
+  const sentani = overviewModel(every, 'today').stores.find((s) => s.name === 'Toko Sorong Kota')!;
   const res = demoOverview('today', sentani.id);
   const gudangSide = {
     ...res,
@@ -112,7 +119,7 @@ test('Laba rugi reads as a result for the month, beside the whole of last month'
   expect(profit.figure.totalText).toBe('Laba Rp\u00a05.735.000');
   expect(profit.figure.bars).toBe(false);
   expect(profit.figure.rows.map((row) => [row.label, row.value])).toStrictEqual([
-    ['Toko Sentani', 'Laba Rp\u00a06.235.000'],
+    ['Toko Sorong Kota', 'Laba Rp\u00a06.235.000'],
     ['Toko Abepura', 'Rugi Rp\u00a0500.000'],
   ]);
   expect(profit.comparison).toBe('Oktober 2026: laba Rp\u00a05.162.000');
@@ -122,13 +129,68 @@ test('Laba rugi reads as a result for the month, beside the whole of last month'
     text: 'Laba belum lengkap: 2 sparepart belum ada harga beli',
     warning: true,
   });
-  // Every store together: the parts are not all on this device, so nothing opens.
+  // Every store together: the parts are named, and this device's store is the one to choose.
   expect(profit.place).toBeNull();
-  expect(profit.part).toBeNull();
+  expect(profit.unpriced).toStrictEqual({
+    parts: [
+      { id: 'i-1', name: 'LCD iPhone 11' },
+      { id: 'i-3', name: 'Konektor cas Type-C' },
+    ],
+    more: 0,
+    opens: false,
+    note: 'Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan Konektor cas Type-C.',
+  });
   // One store reads line by line, costs with their sign.
-  const sentani = every.stores.find((store) => store.name === 'Toko Sentani')!;
+  const sentani = every.stores.find((store) => store.name === 'Toko Sorong Kota')!;
   const one = overviewModel(demoOverview('week', sentani.id), 'week');
   const lines = one.cards.find((card) => card.id === 'profit')!.figure.rows;
   expect(lines[0]).toMatchObject({ label: 'Pendapatan servis', value: 'Rp\u00a021.450.000' });
   expect(lines[2]).toMatchObject({ label: 'Modal sparepart', value: '−Rp\u00a08.920.000' });
+});
+
+test('Laba rugi names the first few unpriced parts and counts the rest, a folded row too', () => {
+  const res = demoOverview('month', '01920000-0000-7000-8000-00000000d001');
+  const many = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'profit' && card.aside !== null
+        ? {
+            ...card,
+            aside: {
+              ...card.aside,
+              rows: [
+                { key: 'i-1', label: 'LCD iPhone 11', value: 3 },
+                { key: 'i-2', label: 'Baterai Samsung A55', value: 2 },
+                { key: 'i-3', label: 'Konektor cas Type-C', value: 1 },
+                { key: 'i-4', label: 'Tempered glass A15', value: 1 },
+                { key: AI_REST_ROW_KEY, label: 'Lainnya', value: 4 },
+              ],
+              total: 11,
+            },
+          }
+        : card,
+    ),
+  };
+  const profit = overviewModel(many, 'month').cards.find((card) => card.id === 'profit')!;
+  expect(profit.unpriced?.parts.map((part) => part.name)).toStrictEqual([
+    'LCD iPhone 11',
+    'Baterai Samsung A55',
+    'Konektor cas Type-C',
+  ]);
+  expect(profit.unpriced?.more).toBe(2);
+  // Not this device's store alone: one sentence, the rest counted at its end.
+  const every = { ...many, cards: many.cards.map((card) => ({ ...card })) };
+  expect(
+    overviewModel({ ...every, deviceStoreId: null }, 'month').cards.find((c) => c.id === 'profit')!
+      .unpriced?.note,
+  ).toBe('Sparepart: LCD iPhone 11, Baterai Samsung A55, Konektor cas Type-C dan 2 lagi.');
+  // Another store's parts are named only: its own devices price them.
+  const abepura = overviewModel(
+    demoOverview('month', '01920000-0000-7000-8000-00000000d002'),
+    'month',
+  );
+  expect(abepura.cards.find((card) => card.id === 'profit')!.unpriced).toMatchObject({
+    opens: false,
+    note: 'Sparepart: LCD iPhone 11 dan Konektor cas Type-C.',
+  });
 });
