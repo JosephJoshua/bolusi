@@ -108,9 +108,15 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
   const [methods, owed] = money.tables;
   expect(methods!.rows.map((row) => row.label)).toStrictEqual(['Tunai', 'QRIS', 'EDC', 'Transfer']);
   // What is still owed stood at the end of the period, and is not compared.
-  expect(owed!.asOf).toBe('Per 30 November 2026');
-  expect(owed!.rows[0]).toMatchObject({ label: '0–30 hari' });
+  expect(owed!.asOf).toBe('Posisi 30 November 2026');
+  expect(owed!.rows[0]).toMatchObject({ label: '0\u2060–\u206030\u00a0hari' });
   expect(owed!.rows[0]!.cells.every((cell) => cell.change === null)).toBe(true);
+
+  // 2.026 pieces against 2.017 is under half a percent: unchanged, never "▲ 0%".
+  const stock = reportModel(
+    demoReport('stock', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
+  );
+  expect(stock.tables[0]!.total!.cells[0]).toMatchObject({ text: '2.026', change: null });
 });
 
 test('a repair type built into the app is named by it; a part with no price leaves the total open', () => {

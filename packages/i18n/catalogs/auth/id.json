@@ -972,7 +972,7 @@
       "money": "Uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
-      "staff": "Staf",
+      "staff": "Karyawan",
       "stock": "Stok"
     },
     "summary": "Ringkasan",
@@ -981,22 +981,22 @@
       "money": "Uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
-      "staff": "Kontrol staf",
+      "staff": "Kontrol karyawan",
       "stock": "Stok"
     },
     "period": {
       "thisMonth": "Bulan ini",
       "lastMonth": "Bulan lalu",
-      "last7": "7 hari",
+      "last7": "7 hari terakhir",
       "thisYear": "Tahun ini",
       "pickMonth": "Bulan lain",
       "monthsTitle": "Pilih bulan"
     },
     "compared": "Dibandingkan dengan {range}",
-    "asOf": "Per {day}",
+    "asOf": "Posisi {day}",
     "days": "{count} hari",
     "points": "{points}\u00a0poin",
-    "new": "Baru",
+    "new": "Dari 0",
     "column": {
       "store": "Toko",
       "payments": "Uang masuk",
@@ -1014,27 +1014,27 @@
       "records": "Nota",
       "supplier": "Supplier",
       "notDue": "Belum jatuh tempo",
-      "late30": "Telat 1–30 hari",
-      "late60": "Telat 31–60 hari",
-      "lateMore": "Telat > 60 hari",
+      "late30": "Terlambat 1\u2060–\u206030\u00a0hari",
+      "late60": "Terlambat 31\u2060–\u206060\u00a0hari",
+      "lateMore": "Terlambat lebih dari 60 hari",
       "item": "Barang",
       "category": "Kategori",
       "sold": "Terjual",
       "cost": "Modal",
       "technician": "Teknisi",
       "repairType": "Jenis servis",
-      "cancelled": "Batal",
-      "person": "Staf",
+      "cancelled": "Servisan batal",
+      "person": "Karyawan",
       "discounts": "Potongan harga",
       "voided": "Kas dibatalkan",
-      "damaged": "Ke Rusak",
+      "damaged": "Barang rusak",
       "countedShort": "Kurang saat dihitung",
       "refused": "Perubahan ditolak",
       "pieces": "Stok",
       "stockValue": "Nilai stok",
       "rusakPieces": "Stok rusak",
       "stockLoss": "Nilai selisih",
-      "lastMoved": "Lama tidak keluar"
+      "lastMoved": "Tidak keluar"
     },
     "table": {
       "stores": "Per toko",
@@ -1045,7 +1045,7 @@
       "categories": "Per kategori",
       "technicians": "Per teknisi",
       "repairTypes": "Per jenis servis",
-      "staff": "Per staf",
+      "staff": "Per karyawan",
       "stockStores": "Stok per toko",
       "stockLosses": "Selisih stok",
       "slowItems": "Barang lama tidak keluar"
@@ -1059,10 +1059,10 @@
         "transfer": "Transfer"
       },
       "age": {
-        "upTo30": "0–30 hari",
-        "upTo60": "31–60 hari",
-        "upTo90": "61–90 hari",
-        "over90": "> 90 hari"
+        "upTo30": "0\u2060–\u206030\u00a0hari",
+        "upTo60": "31\u2060–\u206060\u00a0hari",
+        "upTo90": "61\u2060–\u206090\u00a0hari",
+        "over90": "Lebih dari 90 hari"
       },
       "others": "Barang lainnya",
       "noTechnician": "Belum ada teknisi",
@@ -1071,7 +1071,7 @@
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
     "failure": {
-      "offline": "Laporan perlu koneksi internet.",
+      "offline": "Perlu internet untuk membuka Laporan.",
       "denied": "Anda tidak dapat membuka Laporan.",
       "unavailable": "Laporan belum dapat dibuka. Coba lagi."
     },
