@@ -1131,6 +1131,8 @@
       "title": "Records from deactivated staff",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
+      "part": "{name} × {qty}",
+      "otherChanges": "Other",
       "left": "Deactivated {time}",
       "kind": {
         "repair": "{count} repairs",

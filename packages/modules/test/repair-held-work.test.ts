@@ -5,11 +5,11 @@
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { initI18n } from '@bolusi/i18n';
+import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
-import { heldKindOf, heldLine, heldSummary } from '../src/repair/held-work.js';
+import { heldKindOf, heldLine, heldSections, heldSummary } from '../src/repair/held-work.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 
 const NOW = new Date(2026, 11, 9, 10, 0).getTime();
@@ -68,5 +68,76 @@ describe('held work', () => {
     expect(line.meta).toContain('Nonaktif');
     expect(line.meta).toContain('08.30');
     expect(heldLine(group(['repair.ticket_opened'], null), NOW).on).toBe('Perangkat tanpa nama');
+  });
+});
+
+// Opened: grouped by servisan, with the part and amount, one time form (review 2026-12-10, 3 and 37).
+const HOUR = 60 * 60 * 1000;
+const READ_AT = new Date(2026, 11, 10, 12, 0).getTime();
+
+function heldGroup(changes: HeldWorkGroup['changes']): HeldWorkGroup {
+  return {
+    deviceId: 'd',
+    deviceName: null,
+    userId: 'u',
+    userName: 'Selfina',
+    storeId: 's',
+    leftAt: READ_AT,
+    changes,
+  };
+}
+
+const change = (
+  n: number,
+  type: string,
+  at: number,
+  details: Partial<HeldWorkGroup['changes'][number]> = {},
+): HeldWorkGroup['changes'][number] => ({
+  id: `c${n}`,
+  type,
+  entityType: 'x',
+  entityId: `e${n}`,
+  at,
+  ...details,
+});
+
+describe('held changes, opened', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('group by servisan, with the part, the amount, and changes about none last', () => {
+    const sections = heldSections(
+      heldGroup([
+        change(1, 'money.cash_moved', READ_AT - 3 * HOUR, { amount: 25_000 }),
+        change(2, 'inventory.item_taken', READ_AT - 2 * HOUR, {
+          subject: 'K7Q-0031',
+          part: { name: 'LCD A14', qty: 1 },
+        }),
+        change(3, 'money.payment_received', READ_AT - HOUR, {
+          subject: 'K7Q-0031',
+          amount: 150_000,
+        }),
+      ]),
+      READ_AT,
+    );
+    expect(sections.map((s) => [s.subject, s.rows.map((r) => r.id)])).toEqual([
+      ['K7Q-0031', ['c2', 'c3']],
+      [null, ['c1']],
+    ]);
+    expect(sections.map((s) => s.heading)).toEqual(['K7Q-0031', 'Lainnya']);
+    expect(sections[0]!.rows[0]).toMatchObject({ part: 'LCD A14 × 1', amount: null });
+    expect(sections[0]!.rows[1]).toMatchObject({ part: null, amount: formatMoney(150_000) });
+  });
+
+  test('times share one form: dates for all once any change is older than yesterday', () => {
+    const recent = heldSections(heldGroup([change(1, 'x.a', READ_AT - HOUR)]), READ_AT);
+    expect(recent[0]!.rows[0]!.when).toMatch(/^Hari ini/);
+    const mixed = heldSections(
+      heldGroup([change(1, 'x.a', READ_AT - 72 * HOUR), change(2, 'x.b', READ_AT - HOUR)]),
+      READ_AT,
+    );
+    expect(mixed[0]!.rows.map((r) => r.when)).toEqual(['07/12 12.00', '10/12 11.00']);
   });
 });

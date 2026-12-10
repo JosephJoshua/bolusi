@@ -4,12 +4,12 @@
 // from one device are taken in ("Terima") or turned down ("Tolak") together, online, so a payment
 // and the servisan it belongs to are never split. Taken in, they are checked again by every rule
 // and reach every device by sync. The phone and the PC lay this out; the state lives here.
-import { translateOpType } from '@bolusi/i18n';
+import { formatMoney, formatNumber, translateOpType } from '@bolusi/i18n';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useDoneNote } from '../screen-kit/toast.js';
-import { attentionTime, type AttentionLine } from './attention.js';
+import { attentionDateTime, attentionTime, daysBefore, type AttentionLine } from './attention.js';
 import { tn } from './i18n.js';
 
 /** The server's held work and the owner's answer (device `StaffControls.heldWork`). */
@@ -63,12 +63,61 @@ export function heldLine(group: HeldWorkGroup, readAt: number): AttentionLine {
   };
 }
 
-/** One held change as the owner reads it: what it was, and when it was made. */
-export function heldChangeText(
-  change: HeldWorkGroup['changes'][number],
-  readAt: number,
-): { readonly what: string; readonly when: string } {
-  return { what: translateOpType(change.type), when: attentionTime(change.at, readAt) };
+/** One held change as the owner reads it: what it was, the part and how many, its amount, when. */
+export interface HeldChangeRow {
+  readonly id: string;
+  readonly what: string;
+  /** "LCD Oppo A5s × 2", for a change that moved a part. */
+  readonly part: string | null;
+  /** "Rp 150.000", for a change that moved money; shown right-aligned. */
+  readonly amount: string | null;
+  readonly when: string;
+}
+
+/** The changes about one servisan (or one document), under its number; `null` for the rest. */
+export interface HeldChangeSection {
+  readonly subject: string | null;
+  /** The servisan number, "Lainnya" for the rest beside servisan, none when the list is one block. */
+  readonly heading: string | null;
+  readonly rows: readonly HeldChangeRow[];
+}
+
+/**
+ * A group's changes as the owner judges them: by servisan, in the order each first appears, with
+ * the changes about no servisan last. Times share one form across the list: "Hari ini" and
+ * "Kemarin" only when every change is that recent, dates for all otherwise.
+ */
+export function heldSections(group: HeldWorkGroup, readAt: number): HeldChangeSection[] {
+  const relative = group.changes.every((change) => daysBefore(change.at, readAt) <= 1);
+  const bySubject = new Map<string | null, HeldChangeRow[]>();
+  for (const change of group.changes) {
+    const subject = change.subject ?? null;
+    const rows = bySubject.get(subject) ?? [];
+    rows.push({
+      id: change.id,
+      what: translateOpType(change.type),
+      part:
+        change.part == null
+          ? null
+          : tn('repair.attention.heldWork.part', {
+              name: change.part.name,
+              qty: formatNumber(change.part.qty),
+            }),
+      amount: change.amount == null ? null : formatMoney(change.amount),
+      when: relative ? attentionTime(change.at, readAt) : attentionDateTime(change.at, readAt),
+    });
+    bySubject.set(subject, rows);
+  }
+  const sections = [...bySubject].map(([subject, rows]) => ({ subject, rows }));
+  const ordered = [
+    ...sections.filter((section) => section.subject !== null),
+    ...sections.filter((section) => section.subject === null),
+  ];
+  return ordered.map((section) => ({
+    ...section,
+    heading:
+      section.subject ?? (ordered.length > 1 ? tn('repair.attention.heldWork.otherChanges') : null),
+  }));
 }
 
 export interface HeldWork {

@@ -5,13 +5,22 @@ import { z } from 'zod';
 
 import { zMsEpoch, zUuid } from './primitives.js';
 
-/** One held change: what it was (its op type names it) and when it was made. */
+/**
+ * One held change: what it was (its op type names it), when it was made, and what the owner needs to
+ * judge it: the servisan or record it is on, the part and how many, and the amount. Each is null
+ * when the change has none; absent from an older server.
+ */
 export const zHeldChange = z.object({
   id: zUuid,
   type: z.string(),
   entityType: z.string(),
   entityId: zUuid,
   at: zMsEpoch,
+  /** The servisan number or the record's own label ("K7Q-0031"). */
+  subject: z.string().nullable().optional(),
+  part: z.object({ name: z.string(), qty: z.number() }).nullable().optional(),
+  /** Rupiah, as recorded. */
+  amount: z.number().nullable().optional(),
 });
 export type HeldChange = z.infer<typeof zHeldChange>;
 

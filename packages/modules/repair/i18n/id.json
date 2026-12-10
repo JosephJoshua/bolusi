@@ -1131,6 +1131,8 @@
       "title": "Catatan karyawan nonaktif",
       "count": "{count} catatan",
       "unnamedDevice": "Perangkat tanpa nama",
+      "part": "{name} × {qty}",
+      "otherChanges": "Lainnya",
       "left": "Nonaktif {time}",
       "kind": {
         "repair": "{count} servisan",

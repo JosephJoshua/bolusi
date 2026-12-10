@@ -280,12 +280,22 @@ function dayStart(at: number): number {
  */
 export function attentionTime(at: number, readAt: number): string {
   const time = formatTime(at);
-  const days = Math.round((dayStart(readAt) - dayStart(at)) / (24 * 60 * 60 * 1000));
+  const days = daysBefore(at, readAt);
   if (days <= 0) return tn('repair.attention.today', { time });
   if (days === 1) return tn('repair.attention.yesterday', { time });
+  return attentionDateTime(at, readAt);
+}
+
+/** Whole days between the day `at` falls on and the day of `readAt`. */
+export function daysBefore(at: number, readAt: number): number {
+  return Math.round((dayStart(readAt) - dayStart(at)) / (24 * 60 * 60 * 1000));
+}
+
+/** "27/11 18.25", with the year only when it is not this one: for a column that must not mix forms. */
+export function attentionDateTime(at: number, readAt: number): string {
   if (new Date(at).getFullYear() !== new Date(readAt).getFullYear()) return wholeDateTime(at);
   // The date without its year (`27/11`), joined to the time so the two never part.
-  return `${formatDate(at).slice(0, 5)}\u00A0${time}`;
+  return `${formatDate(at).slice(0, 5)}\u00A0${formatTime(at)}`;
 }
 
 /** Who and when, the same on every row; someone the device does not know is left out. */

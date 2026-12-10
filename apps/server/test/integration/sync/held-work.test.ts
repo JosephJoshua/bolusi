@@ -157,6 +157,60 @@ describe('changes by someone who left, synced after they left', () => {
     expect(await heldFor(owner)).toEqual([]);
   });
 
+  test('say what each change is about: servisan number, part and amount', async () => {
+    const { pc, tenantId, ownerId, owner, morning } = await kasirLeft(9210);
+    await push(pc, morning);
+    const itemId = '0193a1b2-0000-7000-8000-00000000a1d0';
+    await h.db
+      .insertInto('inventoryItems')
+      .values({
+        id: itemId,
+        tenantId,
+        name: 'LCD Oppo A5s',
+        nameAuto: 0,
+        archived: 0,
+        fieldValues: '{}',
+        createdAt: '0',
+        createdBy: ownerId,
+        updatedAt: '0',
+        updatedBy: ownerId,
+      })
+      .execute();
+    // Rewritten as the modules write them: a payment for a servisan, a part used on one.
+    const rewrite = async (id: string, payload: unknown, entityType = 'note') => {
+      const op = { ...morning.find((o) => o.id === id)!, payload, entityType };
+      await h.db
+        .updateTable('heldOperations')
+        .set({ op: JSON.stringify(op), entityType })
+        .where('id', '=', id)
+        .execute();
+    };
+    await rewrite(morning[0]!.id, {
+      amount: 150_000,
+      document: { kind: 'repair_ticket', id: 't1', label: 'SRV-0042' },
+    });
+    await rewrite(morning[1]!.id, {
+      itemId,
+      qty: 2,
+      use: { kind: 'repair_ticket', id: 't1', label: 'SRV-0042' },
+    });
+    const [group] = await heldFor(owner);
+    expect(group!.changes.map(({ subject, part, amount }) => ({ subject, part, amount }))).toEqual([
+      { subject: 'SRV-0042', part: null, amount: 150_000 },
+      { subject: 'SRV-0042', part: { name: 'LCD Oppo A5s', qty: 2 }, amount: null },
+    ]);
+  });
+
+  test('of plain notes carry no details', async () => {
+    const { pc, owner, morning } = await kasirLeft(9211);
+    await push(pc, morning);
+    const [group] = await heldFor(owner);
+    expect(group!.changes.map(({ subject, part, amount }) => ({ subject, part, amount }))).toEqual([
+      { subject: null, part: null, amount: null },
+      { subject: null, part: null, amount: null },
+    ]);
+  });
+
   test('made after they left are refused and never held', async () => {
     const { pc, owner, kasir, morning } = await kasirLeft(9203);
     h.clock.advance(60_000);
