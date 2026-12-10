@@ -381,6 +381,7 @@
       "payments": "Pembayaran",
       "bonPaid": "Bon dibayar {date} · {method}",
       "bonLeft": "Sisa bon",
+      "refunded": "Dikembalikan {date} · {method}",
       "customer": "Lihat pelanggan",
       "open": "Lihat"
     },

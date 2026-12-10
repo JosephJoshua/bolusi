@@ -42,7 +42,7 @@ import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { MAX_REASON } from '../constants.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
-import { tm } from '../i18n.js';
+import { tm, type MoneyKey } from '../i18n.js';
 import {
   historyEmptyKey,
   readDayRecords,
@@ -50,6 +50,7 @@ import {
   useDayRecords,
   WHOLE_DAY,
 } from '../day-records.js';
+import type { voidKind } from '../kas.js';
 import {
   accountLabel,
   dayStart,
@@ -78,7 +79,11 @@ export interface KasHistoryProps {
   readonly onDay: (day: number) => void;
   readonly onBack: () => void;
   /** An owner opens a payment to cancel it (the counter, to ask an owner to). */
-  readonly onVoid: (entry: MoneyEntryRow) => void;
+  /**
+   * Opens a record that may be cancelled: to read it (a row's tap), or straight at its cancel when
+   * the person already chose that (`cancelling`, the receipt's own cancel).
+   */
+  readonly onVoid: (entry: MoneyEntryRow, cancelling: boolean) => void;
   /** Said back from a record, e.g. that an owner was asked. */
   readonly notice?: string | null | undefined;
   /** The payment that notice asked about: once an owner answers, the notice goes. */
@@ -245,7 +250,7 @@ export function KasHistory({
                   variant="secondary"
                   onPress={() => {
                     setOpened(null);
-                    onVoid(opened);
+                    onVoid(opened, true);
                   }}
                   testID={`${testID}.receiptSheet.void`}
                 />
@@ -364,7 +369,7 @@ export function KasHistory({
                               setOpened(entry);
                             }
                           : !asked && voidable(entry, can)
-                            ? () => onVoid(entry)
+                            ? () => onVoid(entry, false)
                             : opensDocument(entry, openDocument)
                               ? () =>
                                   openDocument.open({
@@ -403,6 +408,8 @@ export function KasHistory({
 export interface VoidPaymentStepProps {
   readonly chrome: ScreenChrome;
   readonly entry: MoneyEntryRow;
+  /** Opened at its cancel (the reason asked), not to read it first. */
+  readonly cancelling?: boolean | undefined;
   readonly onDone: () => void;
   /** An owner was asked to cancel it instead. */
   readonly onAsked: () => void;
@@ -420,6 +427,7 @@ export interface VoidPaymentStepProps {
 export function VoidPaymentStep({
   chrome,
   entry,
+  cancelling: startCancelling = false,
   onDone,
   onAsked,
   onCancel,
@@ -447,6 +455,8 @@ export function VoidPaymentStep({
     testID,
   });
   const drawers = useStoreDrawers();
+  // A tap on a record opens it to read; cancelling it is a choice made here, never the landing.
+  const [cancelling, setCancelling] = useState(startCancelling);
   const method = accountLabel(
     entry.account ?? '',
     accounts.status === 'ready' ? accounts.data : [],
@@ -456,14 +466,18 @@ export function VoidPaymentStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(kind.title)}
+      title={tm(cancelling ? kind.title : recordTitle(entry))}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
-      primaryLabel={ask.asking ? ta('approvals.action.ask') : tm(kind.save)}
-      primaryVariant={ask.asking ? 'primary' : 'destructive'}
-      onPrimary={submit}
-      primaryDisabled={reason.trim() === '' || blocked || ask.pending}
-      primaryHint={tm(blocked ? 'money.refusal.overLimit' : 'money.void.hint')}
+      {...(cancelling
+        ? {
+            primaryLabel: ask.asking ? ta('approvals.action.ask') : tm(kind.save),
+            primaryVariant: ask.asking ? ('primary' as const) : ('destructive' as const),
+            onPrimary: submit,
+            primaryDisabled: reason.trim() === '' || blocked || ask.pending,
+            primaryHint: tm(blocked ? 'money.refusal.overLimit' : 'money.void.hint'),
+          }
+        : {})}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -508,6 +522,43 @@ export function VoidPaymentStep({
           />
         </View>
       )}
+      {!cancelling ? (
+        <View style={styles.gap}>
+          <TextButton
+            label={tm(kind.save)}
+            tone="danger"
+            onPress={() => setCancelling(true)}
+            testID={`${testID}.start`}
+          />
+        </View>
+      ) : (
+        <CancelFields kind={kind} ask={ask} reason={reason} setReason={setReason} testID={testID} />
+      )}
+    </FlowScreen>
+  );
+}
+
+/** The record's own name over it while it is only being read. */
+function recordTitle(entry: Pick<MoneyEntryRow, 'kind'>): MoneyKey {
+  return entry.kind === 'cash_moved' ? 'money.history.cashRecord' : 'money.opType.paymentReceived';
+}
+
+/** What cancelling the record does, the limit it is judged against, and the reason asked. */
+function CancelFields({
+  kind,
+  ask,
+  reason,
+  setReason,
+  testID,
+}: {
+  readonly kind: ReturnType<typeof voidKind>;
+  readonly ask: ReturnType<typeof useVoidPayment>['ask'];
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
       <Text style={styles.body}>{tm(kind.explain)}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
@@ -530,10 +581,11 @@ export function VoidPaymentStep({
           value={reason}
           onChangeText={setReason}
           maxLength={MAX_REASON}
+          autoFocus
           testID={`${testID}.reason`}
         />
       </View>
-    </FlowScreen>
+    </>
   );
 }
 

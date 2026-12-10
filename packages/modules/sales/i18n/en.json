@@ -381,6 +381,7 @@
       "payments": "Payments",
       "bonPaid": "Bon paid {date} · {method}",
       "bonLeft": "Bon left",
+      "refunded": "Given back {date} · {method}",
       "customer": "View customer",
       "open": "View"
     },

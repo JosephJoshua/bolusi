@@ -331,9 +331,14 @@ export function useItemForm({
     name,
     nameMissing,
     usedValues: (facet) => facets.filter((row) => row.facet === facet).map((row) => row.value),
-    // Values of the old category's fields go; a typed name stays typed.
+    // Values of the old category's fields go; a typed name stays typed, also one typed before any
+    // category was picked (the name field is then the typed name, whatever `nameAuto` says).
     pickCategory: (id) =>
-      set({ categoryId: id, values: {}, nameAuto: draft.nameAuto || draft.name.trim() === '' }),
+      set({
+        categoryId: id,
+        values: {},
+        nameAuto: draft.name.trim() === '' || (draft.nameAuto && draft.categoryId !== null),
+      }),
     editName: () => set({ nameAuto: false, name: builtName }),
     runner,
     save,

@@ -214,6 +214,7 @@ export const MONEY_KEYS = [
   'money.kas.receive',
   'money.kas.settle',
   'money.kas.nothingOwed',
+  'money.history.cashRecord',
   'money.history.openHint',
   'money.history.void',
   'money.history.voidLabel',
