@@ -19,7 +19,7 @@ import { attendanceDays, lateTallies } from '../src/pay/attendance-view.js';
 import type { AttendanceRead, ClockRow } from '../src/pay/attendance-queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
-initI18n('id');
+initI18n({ locale: 'id' });
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
