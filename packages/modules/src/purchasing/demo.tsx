@@ -33,6 +33,7 @@ import {
   orderKept,
   orderStage,
   stillToCome,
+  supplierMatches,
   type OrderDetailRow,
   type OrderLineRow,
   type OrderRow,
@@ -547,6 +548,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       Promise.resolve({
         rows: suppliers
           .filter((s) => input['includeArchived'] === true || !s.archived)
+          .filter((s) => supplierMatches(s, String(input['text'] ?? '').trim()))
           .sort((a, b) => a.name.localeCompare(b.name, 'id')),
         nextCursor: null,
       }),

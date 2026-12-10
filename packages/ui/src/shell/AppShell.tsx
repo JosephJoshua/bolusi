@@ -37,6 +37,7 @@ import { ScrollLockContext } from './scroll-lock.js';
 import {
   ShellTabsProvider,
   ShellToastProvider,
+  useShellSearch,
   useShellTabs,
   useShellToast,
 } from './shell-tabs.js';
@@ -289,6 +290,7 @@ export function AppShell({
   const keyboard = useKeyboardLift();
   // Over an open keyboard the tabs would only squeeze the screen: they come back when it closes.
   const placeTabs = useShellTabs();
+  const search = useShellSearch();
   const tabs = keyboard.lift === 0 ? placeTabs : null;
   const toast = useShellToast();
   const titleEdges = [
@@ -366,6 +368,7 @@ export function AppShell({
                   </Pressable>
                 )}
                 {syncChip}
+                {onBack === undefined ? search : null}
                 {avatar}
               </View>
             </View>

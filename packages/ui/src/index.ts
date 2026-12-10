@@ -156,8 +156,10 @@ export type { AppShellProps } from './shell/AppShell.js';
 export { useScrollLock, type ScrollLock } from './shell/scroll-lock.js';
 export { RAIL_WIDTH, RailFrame, railWidth, useTabsAsRail } from './shell/TabBar.js';
 export {
+  ShellSearchProvider,
   ShellTabsProvider,
   ShellToastProvider,
+  useShellSearch,
   useShellTabs,
   useShellToast,
 } from './shell/shell-tabs.js';

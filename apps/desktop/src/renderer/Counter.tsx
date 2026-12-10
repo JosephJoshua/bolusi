@@ -53,6 +53,14 @@ import {
   startedByOther,
 } from '@bolusi/modules/repair';
 import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
+import { salesSearchSources } from '@bolusi/modules/sales/desktop';
+import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/desktop';
+import {
+  ORDER_RECORD_KIND,
+  purchasingSearchSources,
+  SUPPLIER_RECORD_KIND,
+} from '@bolusi/modules/purchasing/desktop';
+import { CUSTOMER_RECORD_KIND, repairSearchSources } from '@bolusi/modules/repair/desktop';
 import type { StoreKind } from '@bolusi/schemas';
 import {
   changeView,
@@ -61,6 +69,7 @@ import {
   useStoreSwitch,
   useTableView,
   type PlaceOpen,
+  type SearchHit,
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
@@ -136,6 +145,7 @@ import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
+import { EverywhereControl } from './Everywhere.js';
 import { AssistantPage } from './assistant/AssistantPage.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
@@ -163,6 +173,8 @@ type Page =
   | {
       readonly kind: 'purchasing';
       readonly orderId?: string | undefined;
+      /** A supplier opened on their page (from the search). */
+      readonly supplierId?: string | undefined;
       /** A new order Tanya AI filled in, with when it was asked, so each opens afresh. */
       readonly newOrder?: { readonly nonce: number; readonly draft: OrderDraft } | undefined;
     }
@@ -609,6 +621,23 @@ function CounterPages({
   };
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
+  // The search over every place shown here, each hit opened where its record lives.
+  const searchSources = [
+    ...(showsRepair ? repairSearchSources(repair, { customers: showsSale }) : []),
+    ...(showsSale && sales !== null ? salesSearchSources(sales) : []),
+    ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
+    ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
+  ];
+  const openHit = (hit: SearchHit): void => {
+    if (hit.kind === REPAIR_DOCUMENT_KIND) openTicket(hit.id);
+    else if (hit.kind === SALES_DOCUMENT_KIND) openSaleRecord(hit);
+    else if (hit.kind === CUSTOMER_RECORD_KIND) go({ kind: 'customers', customerId: hit.id });
+    else if (hit.kind === ITEM_RECORD_KIND) {
+      setOpenPart({ itemId: hit.id });
+      go({ kind: 'parts' });
+    } else if (hit.kind === ORDER_RECORD_KIND) go({ kind: 'purchasing', orderId: hit.id });
+    else if (hit.kind === SUPPLIER_RECORD_KIND) go({ kind: 'purchasing', supplierId: hit.id });
+  };
   const partsPage =
     showsParts && inventory !== undefined ? (
       <InventoryRuntimeProvider runtime={inventory}>
@@ -661,6 +690,9 @@ function CounterPages({
               recheck={page.kind}
               onChoose={() => go({ kind: 'settings', section: 'computer' })}
             />
+          )}
+          {page.kind === 'setup' ? null : (
+            <EverywhereControl sources={searchSources} onOpen={openHit} />
           )}
           {sync}
           <PersonMenu person={person} header={menuHeader} items={personMenu} />
@@ -1046,8 +1078,9 @@ function CounterPages({
           <PurchasingRuntimeProvider runtime={purchasing}>
             <OrdersPage
               // A fresh page per order asked for, so it opens on that order.
-              key={page.orderId ?? String(page.newOrder?.nonce ?? '')}
+              key={page.orderId ?? page.supplierId ?? String(page.newOrder?.nonce ?? '')}
               openOrderId={page.orderId}
+              openSupplierId={page.supplierId}
               newOrder={page.newOrder?.draft}
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}

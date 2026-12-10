@@ -1751,5 +1751,26 @@ for (const [width, height] of [
     await expect(supplierPage).toHaveCount(0);
     await expect(page.getByTestId('purchasing.desk.bill')).toBeVisible();
     await check(`supplier-page-bill-${size}`);
+
+    // One search over every place (Ctrl+K): Enter opens the first hit, a click any other.
+    await page.keyboard.press('Control+k');
+    const everywhere = page.getByTestId('everywhere');
+    await page.getByTestId('everywhere.field').fill('samsung');
+    const firstHit = everywhere.locator('[data-testid^="everywhere.hit."]').first();
+    await expect(firstHit).toContainText('K7Q-');
+    await check(`everywhere-${size}`);
+    const ticketNumber = (await firstHit.locator('span').first().innerText()).trim();
+    await page.getByTestId('everywhere.field').press('Enter');
+    await expect(everywhere).toHaveCount(0);
+    await expect(page.getByText(ticketNumber).first()).toBeVisible();
+    await page.getByTestId('desktop.everywhere').click();
+    await page.getByTestId('everywhere.field').fill('cahaya');
+    await page
+      .getByTestId('everywhere.group.purchasing.suppliers')
+      .locator('[data-testid^="everywhere.hit."]')
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.supplier')).toContainText('Cahaya Cell Sorong');
+    await check(`everywhere-supplier-${size}`);
   });
 }

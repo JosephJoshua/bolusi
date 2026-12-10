@@ -1464,5 +1464,9 @@
     "complaint": "Keluhan",
     "cancelFee": "Biaya pembatalan",
     "note": "Catatan"
+  },
+  "everywhere": {
+    "tickets": "Servisan",
+    "customers": "Pelanggan"
   }
 }

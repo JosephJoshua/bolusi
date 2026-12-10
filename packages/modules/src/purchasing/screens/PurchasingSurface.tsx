@@ -136,6 +136,8 @@ export interface PurchasingSurfaceProps {
   readonly showOrder?: PlaceOpen<string> | null | undefined;
   /** Tanya AI filled in a new order: the form opens on it, to check and place. */
   readonly showNewOrder?: PlaceOpen<OrderDraft> | null | undefined;
+  /** One supplier's page (from the search across places). */
+  readonly showSupplier?: PlaceOpen<string> | null | undefined;
 }
 
 /** The order, bill or return a view is about, which its toasts stay with. */
@@ -173,6 +175,7 @@ export function PurchasingSurface({
   showOrders,
   showOrder,
   showNewOrder,
+  showSupplier,
 }: PurchasingSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
   const filterStep = useListFilterStep();
@@ -217,6 +220,12 @@ export function PurchasingSurface({
   usePlaceOpen(showOrder, (orderId) => {
     if (writing === null && billWriting === null && returnDraft === null) {
       setView({ kind: 'order', orderId });
+    }
+  });
+  usePlaceOpen(showSupplier, (supplierId) => {
+    if (writing === null && billWriting === null && returnDraft === null) {
+      setFromSupplier(null);
+      setView({ kind: 'supplierPage', supplierId });
     }
   });
 

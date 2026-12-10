@@ -467,5 +467,8 @@
     "qty": "Quantity",
     "section": "Warranty claims",
     "reasonLine": "Fault: {reason}"
+  },
+  "everywhere": {
+    "sales": "Sales"
   }
 }

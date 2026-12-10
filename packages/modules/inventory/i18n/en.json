@@ -1150,5 +1150,9 @@
       "message": "The chosen items are not kept."
     },
     "printNone": "Print labels"
+  },
+  "everywhere": {
+    "items": "Items",
+    "stock": "Stock {count}"
   }
 }
