@@ -7,7 +7,16 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** The reports, in the order Laporan lists them. */
-export const REPORTS = ['stores', 'profit', 'sales', 'repairs', 'staff', 'stock', 'money'] as const;
+export const REPORTS = [
+  'stores',
+  'profit',
+  'balance',
+  'sales',
+  'repairs',
+  'staff',
+  'stock',
+  'money',
+] as const;
 export type ReportId = (typeof REPORTS)[number];
 
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
@@ -71,6 +80,9 @@ export const REPORT_TABLES = [
   'slowItems',
   'profit',
   'unpriced',
+  'assets',
+  'debts',
+  'equity',
   'records',
 ] as const;
 export type ReportTableId = (typeof REPORT_TABLES)[number];
@@ -107,6 +119,17 @@ export const REPORT_TERMS = [
   'line.stock',
   'line.cash',
   'netProfit',
+  'asset.money',
+  'asset.receivable',
+  'asset.advances',
+  'asset.stock',
+  'asset.gudang',
+  'debt.suppliers',
+  'debt.deposits',
+  'debt.gudang',
+  'equity.owner',
+  'assetsTotal',
+  'debtsTotal',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];
 

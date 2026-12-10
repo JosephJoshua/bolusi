@@ -141,6 +141,12 @@ const MATRIX: readonly Row[] = [
   { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Laba bersih' },
   {
     screen: 'reports',
+    state: 'balance',
+    testId: 'reports-table-equity',
+    text: 'Harta dikurangi utang',
+  },
+  {
+    screen: 'reports',
     state: 'offline',
     testId: 'reports-screen',
     text: 'Perlu internet untuk membuka Laporan.',
@@ -764,6 +770,13 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-records')).toContainText('LCD Samsung A10 OLED');
   await check(page, 'screens', 'reports-records-profit');
   await page.getByTestId('reports-records.close').click();
+
+  // Neraca: what the business holds and owes at the end of the month, and what is the owner's.
+  await page.getByTestId('beranda-sections').getByText('Neraca').click();
+  await expect(page.getByTestId('reports-table-assets')).toContainText('Total harta');
+  await check(page, 'screens', 'reports-balance');
+  await page.getByTestId('reports-table-equity').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-balance-equity');
 
   // Stok: the parts that sat longest, with how long.
   await page.getByTestId('beranda-sections').getByText('Stok').click();

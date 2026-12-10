@@ -1251,6 +1251,7 @@ const source = {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
         tab: {
+          balance: 'Neraca',
           profit: 'Laba rugi',
           stores: 'Toko',
           money: 'Uang',
@@ -1261,6 +1262,7 @@ const source = {
         },
         summary: 'Ringkasan',
         report: {
+          balance: 'Neraca',
           profit: 'Laba rugi',
           stores: 'Perbandingan toko',
           money: 'Uang',
@@ -1339,10 +1341,28 @@ const source = {
           slowItems: 'Barang lama tidak keluar',
           profit: 'Laba rugi',
           unpriced: 'Belum ada harga beli',
+          assets: 'Harta',
+          debts: 'Utang',
+          equity: 'Modal',
           records: 'Catatan',
         },
         row: {
           total: 'Total',
+          asset: {
+            money: 'Uang di laci dan rekening',
+            receivable: 'Bayar nanti belum lunas',
+            advances: 'Kasbon karyawan',
+            stock: 'Nilai stok',
+            gudang: 'Piutang dari toko',
+          },
+          debt: {
+            suppliers: 'Utang ke supplier',
+            deposits: 'DP pelanggan belum terpakai',
+            gudang: 'Utang ke Gudang',
+          },
+          equity: { owner: 'Harta dikurangi utang' },
+          assetsTotal: 'Total harta',
+          debtsTotal: 'Total utang',
           netProfit: 'Laba bersih',
           line: {
             revenue: 'Pendapatan servis',
@@ -2865,6 +2885,7 @@ export const resources = {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
           tab: {
+            balance: 'Balance',
             profit: 'Profit',
             stores: 'Stores',
             money: 'Money',
@@ -2875,6 +2896,7 @@ export const resources = {
           },
           summary: 'Summary',
           report: {
+            balance: 'Balance sheet',
             profit: 'Profit and loss',
             stores: 'Store comparison',
             money: 'Money',
@@ -2953,10 +2975,28 @@ export const resources = {
             slowItems: 'Slow parts',
             profit: 'Profit and loss',
             unpriced: 'No buy price yet',
+            assets: 'Assets',
+            debts: 'Liabilities',
+            equity: 'Equity',
             records: 'Records',
           },
           row: {
             total: 'Total',
+            asset: {
+              money: 'Money in drawers and accounts',
+              receivable: 'Pay later still owed',
+              advances: 'Staff advances',
+              stock: 'Stock value',
+              gudang: 'Owed by stores',
+            },
+            debt: {
+              suppliers: 'Owed to suppliers',
+              deposits: 'Customer down payments not yet used',
+              gudang: 'Owed to the Gudang',
+            },
+            equity: { owner: 'Assets less liabilities' },
+            assetsTotal: 'Total assets',
+            debtsTotal: 'Total liabilities',
             netProfit: 'Net profit',
             line: {
               revenue: 'Repair income',
