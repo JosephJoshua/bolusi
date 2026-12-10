@@ -238,7 +238,9 @@ export function BerandaScreen({
             {t('auth.overview.updated', { time: formatTime(overview.state.at) })}
           </Text>
         ) : null}
-        {assistant === undefined ? null : (
+        {/* No heading over nothing: when the charts could not be read, the banner says why. */}
+        {assistant === undefined ||
+        (charts.state.kind !== 'loading' && !('charts' in charts.state)) ? null : (
           <Text style={styles.heading} accessibilityRole="header">
             {t('auth.overview.savedCharts')}
           </Text>
