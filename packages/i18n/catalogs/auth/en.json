@@ -503,10 +503,11 @@
     "name": "Name",
     "kind": {
       "store": "Store",
-      "warehouse": "Gudang",
-      "warehouseOnly": "Gudang only"
+      "warehouse": "Warehouse with sales",
+      "warehouseOnly": "Warehouse"
     },
-    "kindFixed": "The type cannot be changed once the store is made.",
+    "kindFixed": "Cannot be changed after saving.",
+    "kindLocked": "The kind cannot be changed.",
     "create": "Add",
     "created": "{store} created.",
     "renameTitle": "Rename",
@@ -515,8 +516,8 @@
     "kindTitle": "Type",
     "kindHint": {
       "store": "Repairs, sales, cash and stock.",
-      "warehouse": "Keeps and sends stock to stores. Can sell, no repairs.",
-      "warehouseOnly": "Only keeps and sends stock. No sales and no cash."
+      "warehouse": "Sales, cash and stock, no repairs.",
+      "warehouseOnly": "Stock only, no sales or cash."
     },
     "problem": {
       "missing": "Enter the store name.",

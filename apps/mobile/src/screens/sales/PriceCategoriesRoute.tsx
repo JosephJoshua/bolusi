@@ -26,12 +26,16 @@ export function PriceCategoriesRoute({
   onClose,
   onRegisterSurfaceNav,
 }: PriceCategoriesRouteProps): React.JSX.Element {
-  const { registerDiscardGuard } = useRouteSurfaceNav(onClose, onRegisterSurfaceNav);
+  const { registerDiscardGuard, registerStepBack } = useRouteSurfaceNav(
+    onClose,
+    onRegisterSurfaceNav,
+  );
   return (
     <SalesRuntimeProvider runtime={runtime}>
       <PriceCategoriesSurface
         chrome={{ syncChip, avatar: null }}
         onClose={onClose}
+        onRegisterStepBack={registerStepBack}
         onRegisterDiscardGuard={registerDiscardGuard}
       />
     </SalesRuntimeProvider>
