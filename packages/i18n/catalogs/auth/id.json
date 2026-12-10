@@ -897,7 +897,7 @@
   },
   "overview": {
     "card": {
-      "payments": "Uang masuk",
+      "payments": "Pembayaran masuk",
       "open": "Servisan di toko",
       "received": "Servisan masuk",
       "cash": "Uang tunai di laci",
@@ -931,8 +931,7 @@
       "late": "Lihat yang terlambat",
       "parts": "Buka Barang",
       "low": "Lihat yang hampir habis",
-      "bills": "Buka Tagihan supplier",
-      "price": "Isi harga beli {part}"
+      "bills": "Buka Tagihan supplier"
     },
     "servisan": "{count} servisan",
     "overdue": "{amount} lewat jatuh tempo",
@@ -961,7 +960,14 @@
       "lastGain": "{month}: laba {amount}",
       "lastLoss": "{month}: rugi {amount}",
       "lastNone": "{month}: {amount}",
-      "unpriced": "Laba belum lengkap: {count} sparepart belum ada harga beli"
+      "unpriced": "Laba belum lengkap: {count} sparepart belum ada harga beli",
+      "priceThese": "Isi harga beli:",
+      "price": "Isi harga",
+      "priceOf": "Isi harga beli {part}",
+      "more": "{count} lagi",
+      "pick": "Pilih {store} untuk mengisi harga beli {parts}.",
+      "named": "Sparepart: {parts}.",
+      "and": "{first} dan {last}"
     }
   },
   "reports": {
@@ -999,7 +1005,7 @@
     "new": "Dari 0",
     "column": {
       "store": "Toko",
-      "payments": "Uang masuk",
+      "payments": "Pembayaran masuk",
       "income": "Pendapatan",
       "profit": "Laba",
       "margin": "Margin",

@@ -90,7 +90,7 @@ const MATRIX: readonly Row[] = [
   },
   // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
   { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
-  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sentani' },
+  { screen: 'ai-limits', state: 'store', testId: 'ai-limits-list', text: 'Toko Sorong Kota' },
   {
     screen: 'ai-limits',
     state: 'offline',
@@ -473,7 +473,7 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   await expect(page.getByTestId('assistant-writing')).toBeVisible();
   await check(page, 'screens', 'assistant-writing');
   const answer = () => page.getByTestId('assistant-answer').last();
-  await expect(answer()).toContainText('Rp\u00A018.450.000');
+  await expect(answer()).toContainText('Rp\u00A05.185.000');
   await check(page, 'screens', 'assistant-answered');
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
@@ -648,6 +648,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   );
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Rugi Rp\u00a0500.000');
   await expect(page.getByTestId('assistant-aside-profit')).toContainText('belum ada harga beli');
+  await expect(page.getByTestId('beranda-unpriced')).toContainText('Pilih Toko Sorong Kota');
   await check(page, 'screens', 'beranda-profit');
   // The month draws money in day by day, with last month in grey.
   await page.getByTestId('beranda-period').getByText('Bulan ini').click();
@@ -655,7 +656,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await page.getByTestId('assistant-figure-payments').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-month');
   // One store's cards only.
-  await page.getByTestId('beranda-store').getByText('Toko Sentani').click();
+  await page.getByTestId('beranda-store').getByText('Toko Sorong Kota').click();
   await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
   // This device's own store: each card opens the list it counts.
   await check(page, 'screens', 'beranda-store');
@@ -663,9 +664,11 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await page.getByTestId('assistant-figure-profit').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-figure-profit')).toContainText('Modal sparepart');
   await check(page, 'screens', 'beranda-profit-store');
-  // Its warning names the part to price first, and opens it in Barang.
-  await expect(page.getByTestId('beranda-open-profit')).toHaveText('Isi harga beli LCD iPhone 11');
-  await page.getByTestId('beranda-open-profit').scrollIntoViewIfNeeded();
+  // Its warning names every part to price, each opening in Barang.
+  await expect(page.getByTestId('beranda-unpriced-part')).toHaveCount(2);
+  await expect(page.getByTestId('beranda-unpriced')).toContainText('LCD iPhone 11');
+  await expect(page.getByTestId('beranda-unpriced')).toContainText('Konektor cas Type-C');
+  await page.getByTestId('beranda-unpriced').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-price');
   await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
   await page.getByTestId('beranda-open-open').scrollIntoViewIfNeeded();
@@ -678,7 +681,9 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // The lower card's rows and its footer, scrolled into view.
   await page.getByText('Lainnya', { exact: true }).scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-lower');
-  await page.locator('[data-testid^="beranda-remove-"]').first().click();
+  const remove = page.locator('[data-testid^="beranda-remove-"]').first();
+  const removing = await remove.getAttribute('data-testid');
+  await remove.click();
   await expect(page.getByTestId('beranda-remove-confirm')).toBeVisible();
   // The sheet slides up; shoot it once its last button has settled inside the screen.
   const cancel = page.getByTestId('beranda-remove-confirm.cancel');
@@ -691,7 +696,8 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
     .toBe(true);
   await check(page, 'screens', 'beranda-remove');
   await page.getByTestId('beranda-remove-confirm.confirm').click();
-  await expect(page.getByText('Pembayaran masuk')).toHaveCount(0);
+  // The saved chart goes; Beranda's own card of the same name stays.
+  await expect(page.getByTestId(removing ?? '')).toHaveCount(0);
 });
 
 test('Laporan: a report for a period and a store, each figure beside the period before', async ({

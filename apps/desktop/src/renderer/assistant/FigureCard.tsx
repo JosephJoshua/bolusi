@@ -17,6 +17,7 @@ export function FigureCard({
   testId,
   comparison = null,
   aside = null,
+  asideAction = null,
   legend = null,
   className,
 }: {
@@ -25,6 +26,8 @@ export function FigureCard({
   readonly comparison?: string | null;
   /** Beranda: a second figure beside the first; a warning when it needs action. */
   readonly aside?: { readonly text: string; readonly warning: boolean } | null;
+  /** Beranda: right under the second figure, what to do about it (the parts to price). */
+  readonly asideAction?: React.ReactNode;
   /** Beranda: what the blue and the grey of a day chart are. */
   readonly legend?: { readonly value: string; readonly compare: string } | null;
   /** Under the figure: keeping it on Beranda, or taking it off. */
@@ -82,6 +85,7 @@ export function FigureCard({
           {aside.text}
         </p>
       )}
+      {asideAction}
       {figure.filter === null ? null : (
         <p className="break-words text-small text-text">{figure.filter}</p>
       )}

@@ -1186,7 +1186,7 @@ const source = {
       },
       overview: {
         card: {
-          payments: 'Uang masuk',
+          payments: 'Pembayaran masuk',
           open: 'Servisan di toko',
           received: 'Servisan masuk',
           cash: 'Uang tunai di laci',
@@ -1213,7 +1213,6 @@ const source = {
           parts: 'Buka Barang',
           low: 'Lihat yang hampir habis',
           bills: 'Buka Tagihan supplier',
-          price: 'Isi harga beli {part}',
         },
         servisan: '{count} servisan',
         overdue: '{amount} lewat jatuh tempo',
@@ -1243,6 +1242,13 @@ const source = {
           lastLoss: '{month}: rugi {amount}',
           lastNone: '{month}: {amount}',
           unpriced: 'Laba belum lengkap: {count} sparepart belum ada harga beli',
+          priceThese: 'Isi harga beli:',
+          price: 'Isi harga',
+          priceOf: 'Isi harga beli {part}',
+          more: '{count} lagi',
+          pick: 'Pilih {store} untuk mengisi harga beli {parts}.',
+          named: 'Sparepart: {parts}.',
+          and: '{first} dan {last}',
         },
       },
       reports: {
@@ -1280,7 +1286,7 @@ const source = {
         new: 'Dari 0',
         column: {
           store: 'Toko',
-          payments: 'Uang masuk',
+          payments: 'Pembayaran masuk',
           income: 'Pendapatan',
           profit: 'Laba',
           margin: 'Margin',
@@ -2772,7 +2778,7 @@ export const resources = {
         },
         overview: {
           card: {
-            payments: 'Money in',
+            payments: 'Payments received',
             open: 'Repairs in the store',
             received: 'Repairs taken in',
             cash: 'Cash in drawers',
@@ -2799,7 +2805,6 @@ export const resources = {
             parts: 'Open Barang',
             low: 'See what runs low',
             bills: 'Open supplier bills',
-            price: 'Enter the buy price of {part}',
           },
           servisan: '{count} repairs',
           overdue: '{amount} past due',
@@ -2829,6 +2834,13 @@ export const resources = {
             lastLoss: '{month}: loss {amount}',
             lastNone: '{month}: {amount}',
             unpriced: 'Profit not complete: {count} parts have no buy price yet',
+            priceThese: 'Enter the buy price:',
+            price: 'Enter price',
+            priceOf: 'Enter the buy price of {part}',
+            more: '{count} more',
+            pick: 'Choose {store} to enter the buy price of {parts}.',
+            named: 'Parts: {parts}.',
+            and: '{first} and {last}',
           },
         },
         reports: {
@@ -2866,7 +2878,7 @@ export const resources = {
           new: 'New',
           column: {
             store: 'Store',
-            payments: 'Money in',
+            payments: 'Payments received',
             income: 'Income',
             profit: 'Profit',
             margin: 'Margin',

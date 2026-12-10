@@ -14,7 +14,11 @@ import {
   type LatestSummary,
   type OverviewControls,
 } from '@bolusi/device/bootstrap/assistant';
-import type { OverviewModel, OverviewPlace } from '@bolusi/device/models/assistant/overview';
+import type {
+  OverviewModel,
+  OverviewPlace,
+  UnpricedParts,
+} from '@bolusi/device/models/assistant/overview';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
@@ -215,13 +219,21 @@ export function BerandaScreen({
                 comparison={card.comparison}
                 aside={card.aside}
                 legend={card.legend}
+                asideAction={
+                  card.unpriced === null ? null : (
+                    <Unpriced
+                      unpriced={card.unpriced}
+                      disabled={visit?.opening != null}
+                      onOpen={(partId) => onOpen('price', partId, null)}
+                    />
+                  )
+                }
                 footer={
                   card.place === null || card.openLabel === null ? null : (
                     <TextButton
                       label={card.openLabel}
                       onPress={() => {
-                        if (card.place !== null)
-                          onOpen(card.place, card.part?.id ?? null, card.store);
+                        if (card.place !== null) onOpen(card.place, null, card.store);
                       }}
                       disabled={visit?.opening != null}
                       edge="start"
@@ -348,7 +360,56 @@ function Chart({
   );
 }
 
+/**
+ * Under Laba rugi's warning, the parts with no buy price: each opens to be priced when they are this
+ * phone's store's; otherwise one sentence names them, with the store to choose when every store is shown.
+ */
+function Unpriced({
+  unpriced: { parts, more, opens, note },
+  disabled,
+  onOpen,
+}: {
+  readonly unpriced: UnpricedParts;
+  readonly disabled: boolean;
+  readonly onOpen: (partId: string) => void;
+}): React.JSX.Element {
+  const moreText = more > 0 ? t('auth.overview.profit.more', { count: more }) : null;
+  return (
+    <View style={styles.unpriced} testID="beranda-unpriced">
+      {opens ? (
+        <>
+          {parts.map((part) => (
+            <InlineAction
+              key={part.id}
+              action={
+                <TextButton
+                  label={t('auth.overview.profit.price')}
+                  accessibilityLabel={t('auth.overview.profit.priceOf', { part: part.name })}
+                  onPress={() => onOpen(part.id)}
+                  disabled={disabled}
+                  edge="end"
+                  testID="beranda-unpriced-part"
+                />
+              }
+            >
+              <Text style={styles.unpricedPart}>{part.name}</Text>
+            </InlineAction>
+          ))}
+          {moreText === null ? null : <Text style={styles.unpricedText}>{moreText}</Text>}
+        </>
+      ) : (
+        <Text style={styles.unpricedPart}>{note}</Text>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // Under the warning's text, past its icon.
+  // Clear of the period under it, which belongs to the figure, not the warning.
+  unpriced: { paddingLeft: size.iconChip + space.xs, marginBottom: space.xs },
+  unpricedPart: { ...type.bodySm, color: color.text },
+  unpricedText: { ...type.bodySm, color: color.textMuted },
   // A readable column on a tablet; the phone fills it.
   page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   cards: { gap: space.md },

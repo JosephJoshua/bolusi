@@ -31,22 +31,44 @@ export interface OverviewCardModel {
    * several stores or has no list (Laba rugi). Another store's Kas opens as a store visit (`store`);
    * its other lists are not on this device, so they do not open.
    */
-  readonly place: OverviewPlace | null;
+  readonly place: CardPlace | null;
   /** The other store whose Kas `place` opens as a visit; null when the list is on this device. */
   readonly store: { readonly id: string; readonly name: string } | null;
   /** What opening it says ("Lihat yang terlambat", "Buka Kas Toko Abepura"); null with no place. */
   readonly openLabel: string | null;
-  /** For `price`: the part with no buy price yet that most pieces wait on, to price first. */
-  readonly part: { readonly id: string; readonly name: string } | null;
+  /**
+   * Laba rugi: the parts used with no buy price yet, by name, most pieces first. `opens` when they
+   * are this device's store's alone, so each opens to be priced; otherwise `note` names them in a
+   * sentence, with the store to choose when every store is shown.
+   */
+  readonly unpriced: UnpricedParts | null;
+}
+
+/** How many unpriced parts the card names before "n lagi". */
+export const UNPRICED_SHOWN = 3;
+
+export interface UnpricedParts {
+  readonly parts: readonly { readonly id: string; readonly name: string }[];
+  /** The named parts past `UNPRICED_SHOWN`, and any the server folded into one row. */
+  readonly more: number;
+  readonly opens: boolean;
+  /**
+   * When they do not open: "Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan
+   * Konektor cas Type-C." with every store shown, else "Sparepart: LCD iPhone 11." for another store.
+   */
+  readonly note: string | null;
 }
 
 /**
  * Where a card opens: Kas, the board (or its Terlambat list), Barang (or Hampir habis), bills, or
- * the part whose buy price Laba rugi still waits on.
+ * (`price`) one of the parts whose buy price Laba rugi still waits on, from its unpriced list.
  */
-export type OverviewPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills' | 'price';
+export type OverviewPlace = CardPlace | 'price';
 
-function placeOf(card: OverviewCard): OverviewPlace | null {
+/** Where a whole card opens; a part to price opens from the card's unpriced list instead. */
+export type CardPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills';
+
+function placeOf(card: OverviewCard): CardPlace | null {
   const warned = (card.aside?.total ?? 0) > 0;
   switch (card.id) {
     case 'payments':
@@ -64,17 +86,39 @@ function placeOf(card: OverviewCard): OverviewPlace | null {
     // A store pays its Gudang from its bills; a Gudang's own Belanja holds no store's debt to it.
     case 'gudang':
       return card.current.measure === 'purchasing.gudangOwed' ? 'bills' : null;
+    // Each unpriced part opens on its own, from the list under the warning.
     case 'profit':
-      return firstPart(card) === null ? null : 'price';
+      return null;
   }
 }
 
-/** The part with no buy price that most pieces wait on (the server lists them largest first). */
-function firstPart(card: OverviewCard): { id: string; name: string } | null {
-  const row = card.aside?.by === 'item' ? card.aside.rows[0] : undefined;
-  return row === undefined || row.key === '' || row.key === AI_REST_ROW_KEY
+/**
+ * The parts with no buy price, most pieces first as the server lists them; a folded row ("Lainnya")
+ * counts toward `more` with the ones past the first few.
+ */
+function unpricedOf(card: OverviewCard, opens: boolean, home: string | null): UnpricedParts | null {
+  if (card.id !== 'profit' || card.aside?.by !== 'item' || card.aside.total === 0) return null;
+  const named = card.aside.rows.filter((row) => row.key !== '' && row.key !== AI_REST_ROW_KEY);
+  const folded = card.aside.rows.length - named.length;
+  const parts = named.slice(0, UNPRICED_SHOWN).map((row) => ({ id: row.key, name: row.label }));
+  const more = named.length - parts.length + folded;
+  const names = [
+    ...parts.map((part) => part.name),
+    ...(more > 0 ? [t('auth.overview.profit.more', { count: more })] : []),
+  ];
+  const list =
+    names.length < 2
+      ? (names[0] ?? '')
+      : t('auth.overview.profit.and', {
+          first: names.slice(0, -1).join(', '),
+          last: names[names.length - 1]!,
+        });
+  const note = opens
     ? null
-    : { id: row.key, name: row.label };
+    : home === null
+      ? t('auth.overview.profit.named', { parts: list })
+      : t('auth.overview.profit.pick', { store: home, parts: list });
+  return { parts, more, opens, note };
 }
 
 /** A month's result in words: "Laba Rp 4.500.000" or "Rugi Rp 300.000". */
@@ -234,6 +278,9 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
   const single = stores.size === 1 ? [...stores][0]! : null;
   const here = single !== null && single[0] === res.deviceStoreId;
   const there = single !== null && !here ? { id: single[0], name: single[1] } : null;
+  // Every store shown, this device's among them: its parts are priced once it is chosen.
+  const home =
+    (single === null && res.deviceStoreId !== null ? stores.get(res.deviceStoreId) : null) ?? null;
   return {
     from: res.from,
     to: res.to,
@@ -250,7 +297,6 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
       );
       const place = here ? placeOf(card) : there !== null && placeOf(card) === 'kas' ? 'kas' : null;
       const store = place === 'kas' ? there : null;
-      const part = here && card.id === 'profit' ? firstPart(card) : null;
       return {
         id: card.id,
         figure: { ...figure, key: card.id },
@@ -270,8 +316,8 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
             ? null
             : store !== null
               ? t('auth.overview.open.kasAt', { store: store.name })
-              : t(`auth.overview.open.${place}`, { part: part?.name ?? '' }),
-        part,
+              : t(`auth.overview.open.${place}`),
+        unpriced: unpricedOf(card, here, home),
       };
     }),
   };
