@@ -7,7 +7,7 @@ export { WarrantiesSettings, type WarrantiesSettingsProps } from './Warranties.j
 export { PriceCategoriesSettings, type PriceCategoriesSettingsProps } from './PriceCategories.js';
 export { SALES_PERMISSION } from '../constants.js';
 export { SalePage, type SalePageProps } from './SalePage.js';
-export { opensSale } from '../sale-access.js';
+export { opensSale, opensSalesRecords } from '../sale-access.js';
 export { parseSalesDraft, type SalesDraft } from '../cart-draft.js';
 export type { SaleDraftKeeping } from '../sale.js';
 export { SALES_MODULE_ID } from '../constants.js';

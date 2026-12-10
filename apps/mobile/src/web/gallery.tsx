@@ -41,6 +41,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { offeredOnVisit } from '@bolusi/modules';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import { StyleSheet, View } from 'react-native';
@@ -455,7 +456,10 @@ function AppMode({
       others: () => Promise.resolve(DEMO_OTHER_STORES),
       visit: (store) => {
         if (store.id === DEMO_UNREACHABLE_STORE) return Promise.resolve('offline');
-        setVisit({ store, repair: demoRepairRuntime(repairRole, { busyAttention: true }) });
+        setVisit({
+          store,
+          repair: demoRepairRuntime(repairRole, { busyAttention: true, offers: offeredOnVisit }),
+        });
         return Promise.resolve('opened');
       },
       leave: () => {

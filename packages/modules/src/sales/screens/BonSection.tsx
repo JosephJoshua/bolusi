@@ -34,6 +34,11 @@ export function BonSection({
   }
   return (
     <Section title={tsales('sales.bon.title')} testID={testID}>
+      {bon.overdue > 0 ? (
+        <Text style={styles.overdue} testID={`${testID}.overdueAllowed`}>
+          {tsales('sales.bon.overdueAllowed', { amount: formatMoney(bon.overdue) })}
+        </Text>
+      ) : null}
       <SwitchRow
         label={tsales('sales.bon.toggle')}
         caption={bonTermsLine(bon)}

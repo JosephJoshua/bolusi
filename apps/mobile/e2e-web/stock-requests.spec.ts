@@ -112,3 +112,28 @@ test('a waiting request is withdrawn after a confirm', async ({ page }) => {
   await expect(page.getByTestId('inventory.request.state')).toContainText('Dibatalkan');
   await expect(page.getByTestId('inventory.request.withdraw')).toHaveCount(0);
 });
+
+test('a part shows what the other stores hold, and Minta asks one of them for it', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.stock');
+  const row = page.locator('[data-testid^="inventory.list.row."]').first();
+  const itemId = ((await row.getAttribute('data-testid')) ?? '').replace('inventory.list.row.', '');
+  await row.click();
+  const section = page.getByTestId('inventory.part.elsewhere').first();
+  await section.scrollIntoViewIfNeeded();
+  await expect(
+    section.locator('[data-testid^="inventory.part.elsewhere.store."]').first(),
+  ).toContainText(/\d/);
+  await shoot(page, 'phone-06-elsewhere');
+  await section.locator('[data-testid^="inventory.part.elsewhere.ask."]').first().click();
+  // Minta barang opens filled: that store picked, the part on it.
+  await expect(page.getByTestId('inventory.ask').first()).toBeVisible();
+  await expect(page.locator(`[data-testid^="inventory.ask.line.${itemId}"]`).first()).toBeVisible();
+  await shoot(page, 'phone-07-ask-from-part');
+  await page.getByText('Kirim permintaan', { exact: true }).last().click();
+  await expect(toast(page)).toContainText('Permintaan dikirim.');
+});

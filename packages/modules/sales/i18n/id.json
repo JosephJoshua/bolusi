@@ -351,7 +351,8 @@
     "limit": "Batas bon {amount}",
     "raise": "Pemilik dapat menaikkan batas bon di halaman pelanggan.",
     "paidNow": "Dibayar sekarang {amount}",
-    "overdue": "Bon {amount} lewat jatuh tempo. Lunasi terlebih dahulu sebelum bon baru."
+    "overdue": "Bon {amount} lewat jatuh tempo. Lunasi terlebih dahulu sebelum bon baru.",
+    "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru tetap dapat diberikan dan masuk Perlu dicek."
   },
   "history": {
     "short": "Riwayat",

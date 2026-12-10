@@ -419,6 +419,15 @@ for (const [width, height] of [
       .getByRole('row', { name: /Tempered glass/ })
       .first()
       .click();
+    // What the other stores hold now; the counter sees it without asking (no Minta here).
+    await expect(
+      page
+        .getByTestId('inventory.desk.part.elsewhere')
+        .locator('[data-testid^="inventory.desk.part.elsewhere.store."]')
+        .first(),
+    ).toContainText(/\d/);
+    await page.getByTestId('inventory.desk.part.elsewhere').scrollIntoViewIfNeeded();
+    await check(`part-elsewhere-${size}`);
     const soldLine = page
       .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
       .filter({ hasText: 'Terjual' })
@@ -652,15 +661,29 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
     await check(`perlu-dicek-bill-repriced-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
-    // Another store opened from here (a store visit): its Perlu dicek and Kas only, a banner with
-    // the way back, and its requests answered in their dialog.
+    // Another store opened from here (a store visit): every place to read, a banner with the way
+    // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();
     await check(`stores-menu-${size}`);
     await page.getByRole('menuitem', { name: 'Servis Ponsel Maju Abepura Kotaraja' }).click();
     await page.getByTestId('desktop.stores.banner').waitFor();
     await page.getByTestId('repair.desk.attention').waitFor();
-    await expect(page.getByTestId('nav.repair')).toHaveCount(0);
     await check(`perlu-dicek-visit-${size}`);
+    await page.getByTestId('nav.repair').click();
+    await page.getByTestId('repair.desk.board').waitFor();
+    await expect(page.getByTestId('repair.desk.board.newIntake')).toHaveCount(0);
+    await check(`servisan-visit-${size}`);
+    await page.getByTestId('nav.parts').first().click();
+    await page.getByTestId('inventory.desk.parts').waitFor();
+    await expect(page.getByTestId('inventory.desk.add')).toHaveCount(0);
+    await check(`stok-visit-${size}`);
+    await expect(page.getByTestId('nav.sell')).toHaveCount(0);
+    await page.getByTestId('nav.salesHistory').click();
+    await page.getByTestId('sales.desk.history.table').waitFor();
+    await check(`riwayat-visit-${size}`);
+    await expect(page.getByTestId('nav.settings')).toHaveCount(0);
+    await page.getByTestId('nav.attention').click();
+    await page.getByTestId('repair.desk.attention').waitFor();
     await page.locator('[data-testid^="repair.desk.attention.requests.row."]').first().click();
     await check(`perlu-dicek-visit-answer-${size}`);
     await page.keyboard.press('Escape');

@@ -1166,5 +1166,15 @@
   "everywhere": {
     "items": "Items",
     "stock": "Stock {count}"
+  },
+  "elsewhere": {
+    "title": "Stock at other stores",
+    "loading": "Checking other stores…",
+    "offline": "Other stores can’t be checked without internet.",
+    "unavailable": "Other stores can’t be checked right now.",
+    "none": "No other store has this item.",
+    "warehouse": "{store} (warehouse)",
+    "ask": "Ask",
+    "retry": "Try again"
   }
 }

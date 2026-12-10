@@ -6,7 +6,7 @@
 // No queue: the photo itself uploads through the media queue when the device is online. Until the
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
-import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
+import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
 import type { OrderReader } from '@bolusi/modules/sales';
 import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
@@ -22,6 +22,7 @@ import {
   ChartsRes,
   OverviewRes,
   ReportRes,
+  StockElsewhereRes,
   type OverviewReq,
   ConversationRes,
   ConversationsRes,
@@ -530,6 +531,22 @@ async function personCall(
     return 'offline';
   }
   return response;
+}
+
+/** Stok di toko lain: every store's pieces of some parts, read live as the person. */
+export function createFetchStockElsewhere(
+  config: AiTransportConfig,
+): (actingUserId: string) => (itemIds: readonly string[]) => Promise<StockElsewhereOutcome> {
+  return (actingUserId) => async (itemIds) => {
+    const response = await personCall(config, actingUserId, '/stock/elsewhere', {
+      method: 'POST',
+      body: JSON.stringify({ itemIds }),
+    });
+    if (typeof response === 'string') return { kind: response };
+    if (!response.ok) return { kind: response.status === 403 ? 'denied' : 'unavailable' };
+    const parsed = StockElsewhereRes.safeParse(await response.json().catch(() => null));
+    return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+  };
 }
 
 export function createFetchCharts(config: AiTransportConfig): ChartsPort {

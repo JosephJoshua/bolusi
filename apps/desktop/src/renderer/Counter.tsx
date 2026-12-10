@@ -31,6 +31,7 @@ import {
 import {
   CustomersPage,
   opensSale,
+  opensSalesRecords,
   receiptPrinter,
   SalePage,
   SalesHistoryPage,
@@ -151,6 +152,21 @@ import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
+
+/**
+ * The pages a store visit never shows: they work the store's own counter (an intake, a sale, the
+ * phones check) or this PC (settings, setup), or read the whole business (Beranda, Tanya AI).
+ */
+const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
+  'intake',
+  'check',
+  'sell',
+  'settings',
+  'setup',
+  'assistant',
+  'beranda',
+  'reports',
+]);
 
 type Page =
   | { readonly kind: 'attention' }
@@ -337,7 +353,9 @@ function CounterPages({
   assistant: assistantHere,
   overview: overviewHere,
 }: CounterProps): React.JSX.Element {
-  // Another store open: its Perlu dicek and Kas only, which hold the decisions made from afar.
+  // Another store open: every place of it to read, and only the decisions made from afar to make
+  // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
+  // drawer; this PC's settings and drafts stay its own.
   const visiting = stores?.visiting != null;
   const storeSwitch = useStoreSwitch(stores ?? NO_STORE_VISITS, NOTHING);
   // A Beranda card of another store asked for its Kas: the visit's pages start there, once.
@@ -359,9 +377,9 @@ function CounterPages({
   const showsAttention = opensAttention(repair);
   // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
   const places = placesAt(storeKind);
-  const showsRepair = places.servisan && !visiting;
+  const showsRepair = places.servisan;
   const inventory = repair.inventory;
-  const showsParts = inventory !== undefined && opensParts(inventory) && !visiting;
+  const showsParts = inventory !== undefined && opensParts(inventory);
   // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
   const firstPlace: Page = showsRepair
     ? { kind: 'board' }
@@ -447,6 +465,8 @@ function CounterPages({
   // Jual, for whoever may sell, wherever the store keeps a counter.
   const showsSale =
     places.counter && !visiting && sales !== null && inventory !== undefined && opensSale(sales);
+  // Riwayat penjualan and Pelanggan, for whoever reads the store's sales.
+  const showsSalesRecords = places.counter && sales !== null && opensSalesRecords(sales);
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
   const [chosen, setPage] = useState<Page>(() =>
@@ -460,14 +480,14 @@ function CounterPages({
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =
-    visiting && chosen.kind !== 'attention' && chosen.kind !== 'kas'
+    visiting && HOME_STORE_PAGES.has(chosen.kind)
       ? home
       : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
         ? chosen
         : firstPlace;
   // Gaji sits under Kas, for whoever reads pay or keeps kasbon; without the drawer it is Kas alone.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
-  const showsPay = pay !== null && opensPay(pay) && !visiting;
+  const showsPay = pay !== null && opensPay(pay);
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
@@ -630,8 +650,8 @@ function CounterPages({
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
   const searchSources = [
-    ...(showsRepair ? repairSearchSources(repair, { customers: showsSale }) : []),
-    ...(showsSale && sales !== null ? salesSearchSources(sales) : []),
+    ...(showsRepair ? repairSearchSources(repair, { customers: showsSalesRecords }) : []),
+    ...(showsSalesRecords && sales !== null ? salesSearchSources(sales) : []),
     ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
     ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
   ];
@@ -688,7 +708,7 @@ function CounterPages({
             openRecord={{
               kinds: [
                 ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
-                ...(showsSale ? [MOVEMENT_RECORD.sale] : []),
+                ...(showsSalesRecords ? [MOVEMENT_RECORD.sale] : []),
                 ...(showsTransfers ? [MOVEMENT_RECORD.transfer] : []),
                 ...(buysHere ? [MOVEMENT_RECORD.receipt, MOVEMENT_RECORD.supplierReturn] : []),
               ],
@@ -791,19 +811,23 @@ function CounterPages({
                 ]
               : []),
             // Jual, with Riwayat (the store's sales by day) and Pelanggan, as on the phone.
-            ...(showsSale
+            ...(showsSale || showsSalesRecords
               ? [
                   {
                     key: 'sellPlace',
                     label: tsales('sales.sell.title'),
                     items: [
-                      {
-                        key: 'sell',
-                        label: tsales('sales.sell.title'),
-                        icon: ShoppingBag,
-                        active: page.kind === 'sell',
-                        onSelect: () => go({ kind: 'sell' }),
-                      },
+                      ...(showsSale
+                        ? [
+                            {
+                              key: 'sell',
+                              label: tsales('sales.sell.title'),
+                              icon: ShoppingBag,
+                              active: page.kind === 'sell',
+                              onSelect: () => go({ kind: 'sell' }),
+                            },
+                          ]
+                        : []),
                       {
                         key: 'salesHistory',
                         label: tsales('sales.history.title'),
@@ -845,8 +869,8 @@ function CounterPages({
                           (page.kind === 'transfers' && !showsTransfers) ||
                           (page.kind === 'priceCheck' && !showsPriceCheck) ||
                           (page.kind === 'sell' && !showsSale) ||
-                          (page.kind === 'salesHistory' && !showsSale) ||
-                          (page.kind === 'customers' && !showsSale) ||
+                          (page.kind === 'salesHistory' && !showsSalesRecords) ||
+                          (page.kind === 'customers' && !showsSalesRecords) ||
                           (page.kind === 'opname' && !showsOpname),
                         onSelect: () => go({ kind: 'board' }),
                       },
@@ -1071,7 +1095,7 @@ function CounterPages({
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
-      ) : page.kind === 'salesHistory' && showsSale && sales !== null ? (
+      ) : page.kind === 'salesHistory' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage
             key={page.open?.saleId ?? 'day'}
@@ -1083,7 +1107,7 @@ function CounterPages({
             onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
           />
         </SalesRuntimeProvider>
-      ) : page.kind === 'customers' && showsSale && sales !== null ? (
+      ) : page.kind === 'customers' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <CustomersPage
             key={page.customerId ?? 'list'}
@@ -1155,14 +1179,10 @@ function CounterPages({
           now={Date.now}
           refused={visiting ? 0 : refused}
           onOpenList={openFromAttention}
-          onOpenOrder={
-            visiting
-              ? undefined
-              : (orderId) => {
-                  setOrdersFilter('done');
-                  go({ kind: 'purchasing', orderId });
-                }
-          }
+          onOpenOrder={(orderId) => {
+            setOrdersFilter('done');
+            go({ kind: 'purchasing', orderId });
+          }}
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
           visiting={visiting}
@@ -1177,19 +1197,15 @@ function CounterPages({
           open={page.open}
           visiting={visiting}
           onPositions={landsOnKas}
-          openDocument={
-            visiting
-              ? undefined
-              : {
-                  kinds: showsSale
-                    ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
-                    : [REPAIR_DOCUMENT_KIND],
-                  open: (document) =>
-                    document.kind === REPAIR_DOCUMENT_KIND
-                      ? openTicket(document.id)
-                      : openSaleRecord(document),
-                }
-          }
+          openDocument={{
+            kinds: showsSalesRecords
+              ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
+              : [REPAIR_DOCUMENT_KIND],
+            open: (document) =>
+              document.kind === REPAIR_DOCUMENT_KIND
+                ? openTicket(document.id)
+                : openSaleRecord(document),
+          }}
         />
       ) : page.kind === 'pay' && showsPay ? (
         <PayRuntimeProvider runtime={pay}>
@@ -1246,7 +1262,11 @@ function CounterPages({
           onFiltersChange={setFilters}
           onNewIntake={() => setPage({ kind: 'intake' })}
           waitingDraft={
-            restoredDraft === null ? null : restoredDraft.claimOf === null ? 'intake' : 'claim'
+            restoredDraft === null || visiting
+              ? null
+              : restoredDraft.claimOf === null
+                ? 'intake'
+                : 'claim'
           }
           onStartClaim={startClaim}
           onOpenSyncStatus={onOpenSyncStatus}
