@@ -250,7 +250,17 @@ test('a whole store day: every module agrees on both devices and the server', as
   await switchTo(counter, owner, lane.pin);
   expect(await approve(counter)).toBe('opened');
   const at = Date.now();
-  const statement = (await read(counter, 'pay', 'payPerson', { userId: technician, at }))[0]!;
+  // As at setup, the owner's pay reads come down on the session the approval opened.
+  const statement = (await until(
+    () =>
+      read(counter, 'pay', 'payPerson', { userId: technician, at }).then(
+        (rows) => rows[0],
+        () => undefined,
+      ),
+    (row) => row !== undefined,
+    "the owner's pay reads to open on the counter PC",
+    10_000,
+  ))!;
   expect(statement['commission']).toMatchObject({ owed: COMMISSION, pending: 0 });
   const payout = await ownerAt('pay')('payMonth', {
     userId: technician,

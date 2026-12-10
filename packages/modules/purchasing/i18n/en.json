@@ -567,6 +567,7 @@
     "done": "{count} order drafts made.",
     "leadShort": "Enough to reach minimum stock, less what is already ordered.",
     "toDraft": "Goes onto draft {number}",
+    "otherDrafts": "{count} more drafts to this supplier in Belanja",
     "saveInto": "Save to {count} draft orders",
     "saveOne": "Add to the order draft",
     "doneInto": "{count} draft orders saved.",
