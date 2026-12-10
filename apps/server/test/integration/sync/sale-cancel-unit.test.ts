@@ -311,6 +311,96 @@ async function cancelledAt(): Promise<unknown> {
   return sale.cancelledAt;
 }
 
+/** The setup ops of `soldTwo` (the part, its stock and its price), then the sale's own ops. */
+function sale(world: ChainWorld): { setup: OpSpec[]; ops: OpSpec[] } {
+  const all = soldTwo(world);
+  const at = all.findIndex((spec) => spec.type === 'sales.sale_recorded');
+  return { setup: all.slice(0, at), ops: all.slice(at) };
+}
+
+const without = (ops: OpSpec[], type: string) => ops.filter((spec) => spec.type !== type);
+
+async function saleStanding(): Promise<boolean> {
+  return (
+    (await db.selectFrom('salesSales').select('id').where('id', '=', SALE).executeTakeFirst()) !==
+    undefined
+  );
+}
+
+async function shelf(seed: number) {
+  const s = await store(seed);
+  const { setup, ops } = sale(s.pc);
+  expect(await s.push(setup)).toEqual(Array(setup.length).fill(accepted));
+  return { s, ops };
+}
+
+test('pieces sold with no sale beside them (a modified app) are refused', async () => {
+  const { s, ops } = await shelf(7711);
+  const [sold] = await s.push(ops.filter((spec) => spec.type === 'inventory.item_sold'));
+  expect(sold).toMatchObject({ status: 'rejected' });
+  expect(await onHand()).toBe(3);
+});
+
+test.each([
+  'money.charge_recorded',
+  'money.payment_received',
+  'inventory.item_sold',
+  'sales.sale_settled',
+])('a sale sent without its %s is refused whole', async (missing) => {
+  const { s, ops } = await shelf(7712);
+  const results = await s.push(without(ops, missing));
+  expect(results.map((result) => result.status)).toEqual(Array(ops.length - 1).fill('rejected'));
+  expect(await onHand()).toBe(3);
+  expect(await saleStanding()).toBe(false);
+});
+
+test('a sale sent whole stands', async () => {
+  const { s, ops } = await shelf(7713);
+  expect(await s.push(ops)).toEqual(Array(ops.length).fill(accepted));
+  expect(await onHand()).toBe(1);
+});
+
+/** The owner moved the price to 450.000 at `at`, from another device. */
+async function repriced(world: ChainWorld, at: number): Promise<void> {
+  await db
+    .insertInto('salesPriceHistory')
+    .values({
+      id: id(0x30),
+      tenantId: world.tenantId,
+      itemId: SCREEN,
+      categoryId: world.tenantId,
+      price: 450_000,
+      setBy: world.userId,
+      setAt: at,
+    } as never)
+    .execute();
+}
+
+async function lastSynced(world: ChainWorld, at: number): Promise<void> {
+  await db
+    .updateTable('devices')
+    .set({ lastSyncAt: at } as never)
+    .where('id', '=', world.deviceId)
+    .execute();
+}
+
+test('a phone offline since before a price change still sells at the price it knew', async () => {
+  const { s, ops } = await shelf(7714);
+  // It last synced at T0 + 5; the owner changed the price at T0 + 7; it sold at T0 + 10.
+  await lastSynced(s.pc, T0 + 5);
+  await repriced(s.pc, T0 + 7);
+  expect(await s.push(ops)).toEqual(Array(ops.length).fill(accepted));
+});
+
+test('a phone that synced after a price change sells at the new price only', async () => {
+  const { s, ops } = await shelf(7715);
+  await repriced(s.pc, T0 + 4);
+  await lastSynced(s.pc, T0 + 5);
+  const [recorded] = await s.push(ops);
+  expect(recorded).toMatchObject({ status: 'rejected' });
+  expect(JSON.stringify(recorded)).toContain('wrongPrice');
+});
+
 test('the cancel, its charge off and its pieces back are accepted together', async () => {
   const s = await store(7701);
   expect(await s.push(soldTwo(s.pc))).toEqual(Array(8).fill(accepted));

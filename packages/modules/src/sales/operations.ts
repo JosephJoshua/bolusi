@@ -59,6 +59,7 @@ import {
   warrantySetRule,
   orderWordLearnedRule,
   saleCancelWhole,
+  saleSoldWhole,
   saleReturnWhole,
   customerBonLimitSetRule,
   customerCategorySetRule,
@@ -333,6 +334,8 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
   },
   [SALES_OP.saleRecorded]: {
     schemaVersion: 1,
+    // Stands only with its pieces out of stock, charged and paid (core op-units.ts): settled closes it.
+    unit: entityUnit('part'),
     payload: saleRecordedPayload,
     reversal: 'Never edited: Batalkan penjualan or a return takes it back.',
     apply: saleRecordedApplier,
@@ -344,6 +347,8 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
   },
   [SALES_OP.saleSettled]: {
     schemaVersion: 1,
+    // Closes the sale's unit: the sale, each of its pieces sold, its charge and payments between.
+    unit: { ...entityUnit('close'), whole: saleSoldWhole },
     payload: saleSettledPayload,
     reversal: 'Not reversible: the sale was paid in full. A return gives money back.',
     apply: saleSettledApplier,

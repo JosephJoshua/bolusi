@@ -43,7 +43,7 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
 } from './constants.js';
 import { returnAmount, withinReturnDays } from './returns.js';
-import { loadPrices, sellPrice } from './pricing.js';
+import { pricesSince, sellPrice } from './pricing.js';
 
 import type {
   CheckoutOpenedPayload,
@@ -105,6 +105,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'pastWarranty',
   'notThisClaim',
   'notTakenBack',
+  'notSold',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -469,22 +470,27 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   }
 
   // Each item at its category's price here as it stood when the sale was made: a price changed
-  // since does not refuse it, and a sale stamped earlier only finds the prices of that time.
-  const prices = await loadPrices(
+  // since does not refuse it, and a sale stamped earlier only finds the prices of that time. A
+  // phone offline since it last synced may still sell at any price that stood since then, as it
+  // had not heard of the change (Joseph 2026-12-10).
+  const readings = await pricesSince(
     db,
     { tenantId: op.tenantId, storeId: op.storeId },
     itemIds,
+    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
     op.timestamp,
   );
   for (const line of payload.lines) {
-    const price = sellPrice(prices, line.itemId, payload.categoryId, op.tenantId);
-    if (price === null) {
+    const known = readings.flatMap(
+      (prices) => sellPrice(prices, line.itemId, payload.categoryId, op.tenantId) ?? [],
+    );
+    if (known.length === 0) {
       throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
     }
-    if (line.unitPrice !== price) {
+    if (!known.includes(line.unitPrice)) {
       throw refuse('wrongPrice', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(price)}` },
+        details: { field: 'lines', entityId: line.itemId, issue: `expected ${String(known[0])}` },
       });
     }
   }
@@ -668,6 +674,47 @@ export const saleSettledRule: Rule = async (op, { db }) => {
     });
   }
 };
+
+/**
+ * A sale's unit stands whole only when each of its lines left stock under it, in full: so no piece
+ * is sold without its sale, charge and payment, and no sale is rung up with its goods still on the
+ * shelf (Joseph 2026-12-10). Its charge and payments are judged by the settle's own rule.
+ */
+export async function saleSoldWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  const sales = db as Kysely<SalesDatabase>;
+  const lines = await sales
+    .selectFrom('salesSaleLines')
+    .select((eb) => ['itemId', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('saleId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .groupBy('itemId')
+    .execute();
+  const moved = await (db as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select((eb) => ['itemId', eb.fn.sum<number | string>('qty').as('qty')])
+    .where('tenantId', '=', op.tenantId)
+    .where('useId', '=', op.entityId)
+    .where('kind', '=', 'sold')
+    .where('place', '=', 'stock')
+    .where('qty', '<', 0)
+    .groupBy('itemId')
+    .execute();
+  const out = new Map(moved.map((row) => [row.itemId, -Number(row.qty)]));
+  const wanted = new Map(lines.map((line) => [line.itemId, Number(line.qty)]));
+  const off = [...new Set([...wanted.keys(), ...out.keys()])].find(
+    (itemId) => (wanted.get(itemId) ?? 0) !== (out.get(itemId) ?? 0),
+  );
+  if (off !== undefined) {
+    throw refuse('notSold', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'lines', issue: `item ${off} did not leave stock as sold` },
+    });
+  }
+}
 
 /**
  * A cancel's or a return's unit stands whole only when the sale's goods and charge agree with what
