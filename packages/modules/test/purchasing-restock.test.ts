@@ -11,7 +11,7 @@ import idCatalog from '../purchasing/i18n/id.json' with { type: 'json' };
 import type { RestockPartRow } from '../src/purchasing/restock.js';
 import type { OrderDetailRow } from '../src/purchasing/queries.js';
 import { MAX_ORDER_LINES } from '../src/purchasing/constants.js';
-import { mergeLines, saveRestock } from '../src/purchasing/restock-form.js';
+import { mergeLines, restockGroupCaption, saveRestock } from '../src/purchasing/restock-form.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import type { PurchasingRuntime } from '../src/purchasing/runtime.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -110,6 +110,23 @@ describe('restockParts', () => {
 });
 
 describe('adding to a draft already started', () => {
+  test('says when other drafts to the same supplier wait in Belanja', () => {
+    const group = { supplierId: 's', supplierName: 'Sumber Jaya', lines: [] };
+    expect(restockGroupCaption({ ...group, draft: null })).toBeNull();
+    expect(
+      restockGroupCaption({ ...group, draft: { orderId: 'o', orderNumber: 'PO-2', others: 0 } }),
+    ).toBe('Masuk ke draf PO-2');
+    // Each fact is kept whole on one line (no-break spaces, word joiners), so compare plain text.
+    expect(
+      restockGroupCaption({
+        ...group,
+        draft: { orderId: 'o', orderNumber: 'PO-2', others: 1 },
+      })
+        ?.replaceAll('\u2060', '')
+        .replaceAll('\u00A0', ' '),
+    ).toBe('Masuk ke draf PO-2 · 1 draf lain ke supplier ini di Belanja');
+  });
+
   test('a part it has gets more; the others go after it', () => {
     expect(
       mergeLines(
@@ -186,7 +203,7 @@ describe('adding to a draft already started', () => {
       {
         supplierId: supplier,
         supplierName: 'Sumber Jaya',
-        draft: { orderId, orderNumber: 'PO-1' },
+        draft: { orderId, orderNumber: 'PO-1', others: 0 },
         lines: [
           { itemId: lcd, name: 'LCD Redmi Note 10', qty: 2, onHand: 0, coming: 1 },
           { itemId: battery, name: 'Baterai Redmi Note 10', qty: 3, onHand: 0, coming: 0 },
