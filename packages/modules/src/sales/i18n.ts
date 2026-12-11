@@ -501,6 +501,7 @@ export const SALES_KEYS = [
   'sales.customerList.owedShort',
   'sales.customerList.owedTotal',
   'sales.customerList.pay',
+  'sales.customerList.sell',
   'sales.customerList.paid',
   'sales.customerList.owedRepair',
   'sales.customerList.owedSale',

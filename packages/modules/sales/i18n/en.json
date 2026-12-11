@@ -293,6 +293,7 @@
     "owed": "Unpaid",
     "owedTotal": "Total",
     "pay": "Take payment",
+    "sell": "Sell to this customer",
     "paid": "Payment taken.",
     "owedRepair": "Servisan {number}",
     "owedSale": "Bon {number}",

@@ -165,3 +165,46 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await expect(page.getByTestId('sales.history.sale.facts').first()).toBeVisible();
 });
+
+test('a customer who owes nothing is sold to straight from their page', async ({ page }) => {
+  await openList(page, 'owner');
+  const row = page
+    .getByTestId(/^sales\.customers\.row\./)
+    .filter({ hasNotText: 'Belum lunas' })
+    .first();
+  const name = (await row.locator('text=/\\S/').first().textContent())?.trim() ?? '';
+  await row.click();
+  const primary = page.getByTestId('sales.customers.page.primary').first();
+  await expect(primary).toHaveText('Jual ke pelanggan ini');
+  await shoot(page, 'page-sell');
+  await primary.click();
+  // Jual opens with them as the buyer.
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText(name);
+  await shoot(page, 'sell-to');
+});
+
+test('selling to a customer holds a cart already filled for someone else', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page.getByTestId('sales.sell.search.field').first().fill('tempered a14');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Reseller', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('1 barang');
+
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.search.field').first().fill('yohanis');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await tap(page, 'sales.customers.page.primary');
+  // Yohanis gets an empty cart; the other customer's waits in the held list.
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText('Yohanis');
+  await expect(page.getByTestId('sales.sell.heldOpen').first()).toBeVisible();
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('Keranjang kosong');
+});

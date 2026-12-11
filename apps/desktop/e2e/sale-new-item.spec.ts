@@ -97,5 +97,20 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.cart')).toContainText('Holder HP motor');
     await expect(page.getByTestId('sales.desk.sell.cart')).toContainText('45.000');
     await check(`cart-${size}`);
+
+    // A customer who owes nothing is sold to from their page: the cart in hand is held, and theirs
+    // starts empty.
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+    await expect(page.getByTestId('sales.desk.customers.pane.sell')).toHaveText(
+      'Jual ke pelanggan ini',
+    );
+    await check(`customer-sell-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.sell').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Yohanis');
+    await expect(page.getByTestId('sales.desk.sell.cart')).not.toContainText('Holder HP motor');
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toBeVisible();
+    await check(`sell-to-${size}`);
   });
 }

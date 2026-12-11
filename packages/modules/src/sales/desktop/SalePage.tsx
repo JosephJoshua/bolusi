@@ -59,11 +59,13 @@ import {
   saleHintKey,
   saleNextStep,
   useSale,
+  useSellTo,
   useNewCustomer,
   useSaleCustomers,
   type CartPick,
   type Sale,
   type SaleDraftKeeping,
+  type SellTo,
 } from '../sale.js';
 
 const testId = 'sales.desk.sell';
@@ -78,6 +80,8 @@ export interface SalePageProps {
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
   readonly onOpenPrinterSettings?: (() => void) | undefined;
+  /** A sale to start for a customer picked on their page (`useSellTo`). */
+  readonly sellTo?: SellTo | null | undefined;
 }
 
 export function SalePage({
@@ -86,8 +90,10 @@ export function SalePage({
   receiptPrinter = null,
   documentPrinter = null,
   onOpenPrinterSettings,
+  sellTo = null,
 }: SalePageProps): React.JSX.Element {
   const sale = useSale(keeping);
+  useSellTo(sale, sellTo);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
   // An item not in Barang yet: its form with the name searched for, then its price.
