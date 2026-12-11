@@ -84,6 +84,27 @@ describe('the label', () => {
     // The code that does not fit prints nothing.
     expect(tspl.match(/CLS/g)).toHaveLength(1);
   });
+
+  test('a shelf label carries the price large and centred, two name lines and a shorter barcode', () => {
+    const layout = labelLayout(
+      'Tempered glass 9D Samsung Galaxy A14 anti gores full lem',
+      shopBarcode('x'),
+      'Rp\u00a035.000',
+    )!;
+    expect(layout.lines).toHaveLength(2);
+    expect(layout.price).toMatchObject({ text: 'Rp 35.000', charHeight: 32 });
+    expect(layout.price!.x * 2 + layout.price!.text.length * layout.price!.charWidth).toBe(
+      layout.width,
+    );
+    // Everything stays on the 30 mm label, the digits under the bars included.
+    expect(layout.barcode.y).toBeGreaterThan(layout.price!.y + layout.price!.charHeight);
+    expect(layout.barcode.textY + layout.charHeight).toBeLessThanOrEqual(layout.height);
+    const tspl = labelsTspl([
+      { name: 'Softcase', barcode: '2012345678901234', copies: 1, price: 'Rp\u00a035.000' },
+    ]);
+    expect(tspl).toMatch(/TEXT \d+,62,"4",0,1,1,"Rp 35.000"/);
+    expect(tspl).toMatch(/BARCODE \d+,110,"128M",80,/);
+  });
 });
 
 describe('giving parts the shop code', () => {
