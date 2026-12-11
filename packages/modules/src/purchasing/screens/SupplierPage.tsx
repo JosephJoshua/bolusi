@@ -58,7 +58,7 @@ export function SupplierPage({
   testID = 'purchasing.supplierPage',
 }: SupplierPageProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
-  const { query, credit, today } = useSupplierPage(supplierId, retry);
+  const { query, credit, today, payFirst } = useSupplierPage(supplierId, retry);
   const buys = buysParts(usePurchasingRuntime());
   const standing = query.status === 'ready' ? query.data : null;
   const orders = standing !== null && buys && !standing.supplier.archived;
@@ -68,8 +68,30 @@ export function SupplierPage({
       account
       title={standing?.supplier.name ?? tp('purchasing.supplier.listTitle')}
       onBack={onBack}
-      primaryLabel={orders ? tp('purchasing.supplierPage.newOrder') : undefined}
-      onPrimary={orders ? () => onNewOrder(supplierId) : undefined}
+      // A bill past its due date comes before ordering more from the same supplier.
+      primaryLabel={
+        payFirst !== null
+          ? tp('purchasing.supplierPage.payOverdue')
+          : orders
+            ? tp('purchasing.supplierPage.newOrder')
+            : undefined
+      }
+      onPrimary={
+        payFirst !== null
+          ? () => onOpenBill(payFirst)
+          : orders
+            ? () => onNewOrder(supplierId)
+            : undefined
+      }
+      secondary={
+        payFirst !== null && orders
+          ? {
+              label: tp('purchasing.supplierPage.newOrder'),
+              onPress: () => onNewOrder(supplierId),
+              testID: `${testID}.newOrder`,
+            }
+          : undefined
+      }
       busy={false}
       errorCode={null}
       onClearError={() => undefined}

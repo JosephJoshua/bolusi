@@ -395,6 +395,34 @@ export function PayMonthStep({
       testID={testID}
     >
       <Text style={styles.heading}>{month}</Text>
+      {/* The kasbon taken this month first: the sum below follows it. */}
+      {kasbon.balance > 0 ? (
+        <View style={styles.gap}>
+          <AmountField
+            label={tpay('pay.payout.deductionField')}
+            digits={form.deductionDigits}
+            onChange={form.setDeductionDigits}
+            testID={`${testID}.deductionField`}
+          />
+          <Text style={styles.hint}>
+            {tpay('pay.payout.deductionHint', {
+              balance: formatMoney(kasbon.balance),
+              usual: formatMoney(form.usual.deduction),
+            })}
+          </Text>
+        </View>
+      ) : null}
+      {form.changed ? (
+        <View style={styles.gap}>
+          <TextInput
+            label={tpay('pay.payout.note')}
+            value={form.note}
+            onChangeText={form.setNote}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.note`}
+          />
+        </View>
+      ) : null}
       <View style={[styles.sum, styles.gap]}>
         <Line label={tpay('pay.payout.salary')} value={formatMoney(figures.salary)} />
         <Line
@@ -454,33 +482,6 @@ export function PayMonthStep({
       ) : null}
       {pending > 0 ? (
         <Text style={styles.hint}>{tpay('pay.payout.pending', { count: pending })}</Text>
-      ) : null}
-      {kasbon.balance > 0 ? (
-        <View style={styles.gap}>
-          <AmountField
-            label={tpay('pay.payout.deductionField')}
-            digits={form.deductionDigits}
-            onChange={form.setDeductionDigits}
-            testID={`${testID}.deductionField`}
-          />
-          <Text style={styles.hint}>
-            {tpay('pay.payout.deductionHint', {
-              balance: formatMoney(kasbon.balance),
-              usual: formatMoney(form.usual.deduction),
-            })}
-          </Text>
-        </View>
-      ) : null}
-      {form.changed ? (
-        <View style={styles.gap}>
-          <TextInput
-            label={tpay('pay.payout.note')}
-            value={form.note}
-            onChangeText={form.setNote}
-            maxLength={MAX_PAY_NOTE}
-            testID={`${testID}.note`}
-          />
-        </View>
       ) : null}
       <AccountChips
         label={tpay('pay.payout.from')}

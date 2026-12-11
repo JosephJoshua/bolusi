@@ -3,7 +3,7 @@
 // credit. A record opens beside the Belanja table; "Pesan barang" starts an order to them.
 import { formatDate, formatMoney, formatPhone, t } from '@bolusi/i18n';
 import { Button, Chip, Dialog, Tabs } from '@bolusi/ui-web';
-import { ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -44,7 +44,7 @@ export function SupplierStandingDialog({
   onArchived,
 }: SupplierStandingDialogProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
-  const { query, credit, today } = useSupplierPage(supplierId, retry);
+  const { query, credit, today, payFirst } = useSupplierPage(supplierId, retry);
   const buys = buysParts(usePurchasingRuntime());
   const [task, setTask] = useState<'none' | 'edit' | 'refund'>('none');
   const done = useDoneNote();
@@ -76,10 +76,18 @@ export function SupplierStandingDialog({
               disabled={supplier === null}
               data-testid={`${testId}.edit`}
             />
+            {payFirst === null ? null : (
+              <Button
+                label={tp('purchasing.supplierPage.payOverdue')}
+                variant="primary"
+                onClick={() => onOpenRecord({ kind: 'bill', id: payFirst })}
+                data-testid={`${testId}.payOverdue`}
+              />
+            )}
             {buys && supplier !== null && !supplier.archived ? (
               <Button
                 label={tp('purchasing.supplierPage.newOrder')}
-                variant="primary"
+                variant={payFirst === null ? 'primary' : 'secondary'}
                 icon={Plus}
                 onClick={() => onNewOrder(supplierId)}
                 data-testid={`${testId}.newOrder`}
@@ -434,7 +442,6 @@ export function SuppliersDialog({
                             </span>
                           )}
                         </span>
-                        <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
                       </button>
                     </li>
                   ))}

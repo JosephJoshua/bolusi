@@ -345,8 +345,16 @@ test('a supplier’s page shows what is still running with them, and each record
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await expect(supplierPage).toBeVisible();
   await expect(page.getByTestId('purchasing.supplierPage.bills').first()).toContainText('TG-');
-  // An order to them starts with the supplier already picked.
+  // A bill past its due date comes first: the primary opens it to pay.
+  await expect(page.getByTestId('purchasing.supplierPage.primary').first()).toHaveText(
+    'Bayar tagihan',
+  );
   await tap(page, 'purchasing.supplierPage.primary');
+  await expect(page.getByTestId('purchasing.bill.pay').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(supplierPage).toBeVisible();
+  // An order to them starts with the supplier already picked.
+  await tap(page, 'purchasing.supplierPage.newOrder');
   await expect(page.getByTestId('purchasing.form').first()).toBeVisible();
   await shoot(page, 'supplier-new-order');
 });
