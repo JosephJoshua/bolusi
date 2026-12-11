@@ -306,7 +306,7 @@ test('anyone clocks in from the account menu, with a photo', async ({ page }) =>
   await expect(page.getByTestId('pay.clock.today')).toBeVisible();
   await shoot(page, '20-clock');
   await tap(page, 'pay.clock.primary');
-  await expect(toast(page)).toContainText('Absen masuk tercatat pukul');
+  await expect(toast(page)).toContainText('Absen masuk tercatat.');
   await expect(page.getByTestId('pay.clock.status')).toContainText('Masuk');
   await expect(page.getByTestId('pay.clock.primary')).toContainText('Absen pulang');
   await shoot(page, '21-clocked-in');

@@ -75,9 +75,8 @@ export function showsServisan(statement: PayStatement): boolean {
 
 /**
  * "Gaji Rp 2.000.000 · Komisi Rp 150.000": what the month is made of, in one line. Each label stays
- * with its amount; a commission of nothing is left out.
+ * with its amount; a piece of nothing (no commission, no BPJS, no PPh 21, no kasbon) is left out.
  */
-/** The salary and, when there is any, the commission owed, each a whole piece of the pay line. */
 export function payParts(row: PayRow): string[] {
   if (row.commissionOwed === null) return [];
   const figures = rowFigures(row);

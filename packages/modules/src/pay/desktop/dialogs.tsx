@@ -325,6 +325,31 @@ export function PayMonthDialog({
       size="md"
       testId={testId}
     >
+      {/* The kasbon taken this month first: the sum below follows it. */}
+      {form.kasbon.balance > 0 ? (
+        <div className="flex flex-col gap-1">
+          <AmountField
+            label={tpay('pay.payout.deductionField')}
+            digits={form.deductionDigits}
+            onChange={form.setDeductionDigits}
+            testId={`${testId}.deductionField`}
+          />
+          <Hint>
+            {tpay('pay.payout.deductionHint', {
+              balance: formatMoney(form.kasbon.balance),
+              usual: formatMoney(form.usual.deduction),
+            })}
+          </Hint>
+        </div>
+      ) : null}
+      {form.changed ? (
+        <NoteField
+          label={tpay('pay.payout.note')}
+          value={form.note}
+          onChange={form.setNote}
+          testId={`${testId}.note`}
+        />
+      ) : null}
       <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
         <AmountLine label={tpay('pay.payout.salary')} value={formatMoney(figures.salary)} />
         <AmountLine
@@ -379,30 +404,6 @@ export function PayMonthDialog({
       ) : null}
       {statement.commission.pending > 0 ? (
         <Hint>{tpay('pay.payout.pending', { count: statement.commission.pending })}</Hint>
-      ) : null}
-      {form.kasbon.balance > 0 ? (
-        <div className="flex flex-col gap-1">
-          <AmountField
-            label={tpay('pay.payout.deductionField')}
-            digits={form.deductionDigits}
-            onChange={form.setDeductionDigits}
-            testId={`${testId}.deductionField`}
-          />
-          <Hint>
-            {tpay('pay.payout.deductionHint', {
-              balance: formatMoney(form.kasbon.balance),
-              usual: formatMoney(form.usual.deduction),
-            })}
-          </Hint>
-        </div>
-      ) : null}
-      {form.changed ? (
-        <NoteField
-          label={tpay('pay.payout.note')}
-          value={form.note}
-          onChange={form.setNote}
-          testId={`${testId}.note`}
-        />
       ) : null}
       <AccountChoice
         label={tpay('pay.payout.from')}
