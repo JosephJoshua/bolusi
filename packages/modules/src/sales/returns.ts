@@ -58,9 +58,12 @@ export function saleSubjectOf(
   saleNumber: string,
   sold: readonly { readonly itemId: string; readonly name: string }[],
   asked: readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[],
+  party: { readonly customer: string | null; readonly owed: number } = { customer: null, owed: 0 },
 ): ApprovalSubject {
   return {
     label: saleNumber,
+    customer: party.customer,
+    owed: party.owed,
     lines: asked.map((line) => ({
       name: sold.find((one) => one.itemId === line.itemId)?.name ?? '',
       qty: line.qty,

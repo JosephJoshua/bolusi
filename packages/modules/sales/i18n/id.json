@@ -553,6 +553,11 @@
     "total": "Total: {amount}",
     "thanks": "Terima kasih."
   },
+  "approval": {
+    "customer": "Pelanggan: {name}",
+    "reduces": "Mengurangi bon {amount}",
+    "refunds": "Dikembalikan ke pelanggan {amount}"
+  },
   "invoice": {
     "print": "Cetak faktur",
     "printed": "Faktur dicetak.",
