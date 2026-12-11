@@ -30,6 +30,7 @@ import { markFresh } from '@bolusi/ui/fresh';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
+import type { ApprovalRow } from '../approvals/queries.js';
 import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
@@ -930,6 +931,23 @@ function seedTickets(): TicketDetailRow[] {
         repairTypes: ['chargingPort'],
         hoursAgo: 5 * 24 + 4,
         extraPhotos: [photoRow('before:m18')],
+      }),
+      // Repaired at Rp 0 for a regular customer: it goes home free only with an owner's yes.
+      ticket({
+        id: 't-13',
+        number: 'K7Q-0010',
+        customer: 'Paulus Rumbiak',
+        phone: '0812-7788-9900',
+        brand: 'Samsung',
+        model: 'Galaxy A14',
+        color: 'Hitam',
+        complaint: 'HP lambat',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines: [line('labour', 'Update software', 0)],
+        repairTypes: ['software'],
+        hoursAgo: 26,
+        extraPhotos: [photoRow('before:m3'), photoRow('after:m5')],
       }),
     ].map(withTotals),
   );
@@ -1969,10 +1987,16 @@ export function demoRepairRuntime(
       notify();
       return printSettings;
     },
-    returnDevice: (input) => {
+    returnDevice: async (input) => {
       const t = find(String(input['ticketId']));
       if (freeHandoverNeedsOwner(t) && !permitted.has(P.warrantyException)) {
-        throw REPAIR_REFUSALS.refuse('freeHandoverOwnerOnly');
+        // Unless an owner approved letting it go free, for the servisan as it stands.
+        const asked = (await approvals.query('approvalRequests', { targetId: t.id })) as {
+          readonly rows: readonly ApprovalRow[];
+        };
+        if (!asked.rows.some((row) => row.kind === 'repair.freeHandover' && row.openPermit)) {
+          throw REPAIR_REFUSALS.refuse('freeHandoverOwnerOnly');
+        }
       }
       const paidNow = ((input['payments'] as { amount: number }[] | undefined) ?? []).reduce(
         (sum, payment) => sum + payment.amount,
@@ -2578,7 +2602,7 @@ export function demoRepairRuntime(
     const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
     return t === undefined
       ? null
-      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length].join('|');
+      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
   };
   const approvals = demoApprovals({
     kinds: {
@@ -2653,6 +2677,18 @@ export function demoRepairRuntime(
         basis: ticketBasis,
         apply: (input) => commands['changeCancelFee']!(input),
       },
+      // A handover taken back beyond a manager's cancel limit: counted as the bill.
+      'repair.undoHandover': {
+        permission: P.cancel,
+        commandPermission: P.cancel,
+        amount: (input) => {
+          const money = ledger.documentMoney(String(input['ticketId']));
+          return money === null ? 0 : money.charged - money.reduced;
+        },
+        targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
+        apply: (input) => commands['undoHandover']!(input),
+      },
       // The same once charged: the bill comes down to the fee, as the ledger takes it off.
       'repair.cancelFeeCharged': {
         permission: P.cancel,
@@ -2682,6 +2718,19 @@ export function demoRepairRuntime(
         },
       },
       // A permit: approving changes nothing until the counter hands the phone over.
+      // A repaired phone at Rp 0 let go free: worth what the list asks for its repairs.
+      'repair.freeHandover': {
+        permission: P.warrantyException,
+        commandPermission: P.warrantyException,
+        amount: (input) => {
+          const t = find(String(input['ticketId']));
+          return prices.listPrice({ brand: t.deviceBrand, model: t.deviceModel }, t.repairTypes);
+        },
+        targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
+        apply: () => null,
+        permit: true,
+      },
       'repair.payLater': {
         permission: MONEY_PERMISSION.extendCredit,
         commandPermission: MONEY_PERMISSION.extendCredit,

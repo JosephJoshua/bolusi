@@ -8,6 +8,7 @@ import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_PERMISSION } from './constants.js';
 import { ticketBalance, type HandoverDraft } from './flows.js';
+import { freeHandoverHintKey, useFreeHandover, type FreeHandover } from './free-handover.js';
 import { useHandoverChecks } from './handover-checks.js';
 import { payLaterHintKey, useHandoverPayment, type HandoverPayment } from './handover-payment.js';
 import type { RepairKey } from './i18n.js';
@@ -35,13 +36,14 @@ export type HandoverTicket = Pick<
  */
 export function handoverHint(state: {
   readonly ownerNeeded: boolean;
+  readonly free: Pick<FreeHandover, 'access' | 'reason'>;
   readonly payment: Pick<HandoverPayment, 'settled' | 'access' | 'unpaid' | 'qris' | 'entry'>;
   readonly checksBlock: boolean;
   readonly photo: MediaRef | null;
   readonly signature: MediaRef | null;
 }): RepairKey {
-  const { ownerNeeded, payment, checksBlock, photo, signature } = state;
-  if (ownerNeeded) return 'repair.hint.handoverFree';
+  const { ownerNeeded, free, payment, checksBlock, photo, signature } = state;
+  if (ownerNeeded) return freeHandoverHintKey(free);
   if (payment.qris.pending > 0) return 'repair.hint.handoverQris';
   if (!payment.settled) return payLaterHintKey(payment);
   if (checksBlock) return 'repair.hint.handoverChecks';
@@ -76,10 +78,13 @@ export function useHandoverForm(
   const qris = useTicketQris(ticketId, ticket?.ticketNumber ?? null);
   const payment = useHandoverPayment(ticketId, due, accounts, qris, restored?.payment);
   const checks = useHandoverChecks(ticket, restored?.ticked);
-  const ownerNeeded =
+  const free = useFreeHandover(ticketId);
+  // A free repair is an owner's call: theirs, or one they approved for it as it stands.
+  const freeAsked =
     ticket !== undefined &&
     freeHandoverNeedsOwner(ticket) &&
     !runtime.hasPermission(REPAIR_PERMISSION.warrantyException);
+  const ownerNeeded = freeAsked && free.access.kind !== 'permitted';
   const ready =
     !ownerNeeded &&
     photo !== null &&
@@ -90,6 +95,7 @@ export function useHandoverForm(
 
   const hint = handoverHint({
     ownerNeeded,
+    free,
     payment,
     checksBlock: checks.loaded && !checks.ready(note),
     photo,
@@ -127,6 +133,8 @@ export function useHandoverForm(
     payment,
     checks,
     ownerNeeded,
+    /** The free handover's asking part, shown while it is an owner's call. */
+    free: freeAsked ? free : null,
     ready,
     /** Why it cannot be handed over yet, for the footer while it is not ready. */
     hint,

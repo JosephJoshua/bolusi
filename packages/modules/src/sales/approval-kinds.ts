@@ -80,7 +80,7 @@ export const salesApprovalKinds: ApprovalKinds = {
   }),
   /**
    * "Batalkan penjualan" asked by the counter: approving cancels the sale, as the approver, an owner
-   * or a Manajer within their refund limit. Worth the sale's total.
+   * or a Manajer within their refund limit. Worth what it still gives back.
    */
   [SALES_APPROVAL_KIND.cancel]: approvalKind({
     id: SALES_APPROVAL_KIND.cancel,
@@ -91,10 +91,21 @@ export const salesApprovalKinds: ApprovalKinds = {
     askPermission: SALES_PERMISSION.sell,
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
-    amount: async (db, scope, input) =>
-      (await standingSale(db, scope, input.saleId))?.total ?? null,
-    basis: async (db, scope, input) =>
-      (await standingSale(db, scope, input.saleId)) === null ? null : `${input.saleId}|standing`,
+    // What the cancel still gives back, as its rule holds the canceller's limit to: the total less
+    // what returns already gave back.
+    amount: async (db, scope, input) => {
+      const sale = await standingSale(db, scope, input.saleId);
+      if (sale === null) return null;
+      const sales = db as unknown as Kysely<SalesDatabase>;
+      return sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+    },
+    // A return since the ask changes what the cancel gives back.
+    basis: async (db, scope, input) => {
+      if ((await standingSale(db, scope, input.saleId)) === null) return null;
+      const sales = db as unknown as Kysely<SalesDatabase>;
+      const returned = (await returnedFrom(sales, scope, input.saleId)).amount;
+      return `${input.saleId}|standing|${String(returned)}`;
+    },
     subject: (db, scope, input) => saleSubject(db, scope, input.saleId, []),
   }),
   /**

@@ -1476,7 +1476,11 @@ export function payLaterAccess(args: {
   readonly requests: readonly ApprovalRow[];
 }): PayLaterAccess {
   const { holds, limit, canAsk, due, requests } = args;
-  const permit = requests.find((row) => row.status === 'approved' && row.amount >= due);
+  // Only a permit whose servisan still stands as approved (`openPermit`): one for another
+  // customer or price has lapsed.
+  const permit = requests.find(
+    (row) => row.status === 'approved' && row.openPermit && row.amount >= due,
+  );
   if (permit !== undefined) return { kind: 'permitted', by: permit.decidedByName };
   if (!asksApproval(holds, limit, due)) return { kind: 'own' };
   if (!canAsk) return { kind: 'none' };

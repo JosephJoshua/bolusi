@@ -436,7 +436,7 @@ test('a cancel naming a store fee the records do not give is flagged; one showin
   // Rp 0 beside the store's Rp 100.000: the owners' list of cancels shows the cut itself.
   await s.pushBudi([cancel(0, 100_000)]);
   expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([]);
-  await s.pushBudi([ticketOp('repair.ticket_reopened', {})]);
+  await s.pushBudi([ticketOp('repair.ticket_reopened', { reason: 'Pelanggan jadi servis' }, 2)]);
   // Rp 0 beside a store fee of Rp 0, after work started at a Rp 100.000 store: nothing would show it.
   const [hidden] = await s.pushBudi([cancel(0, 0)]);
   expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([

@@ -27,6 +27,7 @@ import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
+import { freeHandoverLines } from '../free-handover.js';
 import { payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
@@ -643,9 +644,11 @@ export function UndoHandoverDialog({
   ticketId,
   stale,
   onDone,
+  onAsked,
   onClose,
-}: StepDialogProps): React.JSX.Element {
-  const { runner, reason, setReason, complete, submit } = useUndoHandover(ticketId, onDone);
+}: StepDialogProps & { readonly onAsked: () => void }): React.JSX.Element {
+  const { runner, reason, setReason, complete, submit, asking, askedBecause, submitLabel } =
+    useUndoHandover(ticketId, onDone, onAsked);
   const leave = useLeaveGuard(stale === null && complete, onClose);
   return (
     <>
@@ -661,8 +664,8 @@ export function UndoHandoverDialog({
           <>
             <CancelButton onClick={leave.requestClose} />
             <Button
-              label={tn('repair.action.undoHandover')}
-              variant="danger"
+              label={submitLabel}
+              variant={asking ? 'primary' : 'danger'}
               onClick={submit}
               busy={runner.busy}
               disabled={!complete || stale !== null}
@@ -678,6 +681,14 @@ export function UndoHandoverDialog({
           autoFocus
           data-testid="repair.desk.undoHandover.reason"
         />
+        {askedBecause === null ? null : (
+          <p
+            className="mt-4 text-small text-text-muted"
+            data-testid="repair.desk.undoHandover.asks"
+          >
+            {askedBecause}
+          </p>
+        )}
       </StepDialog>
       {leave.confirm}
     </>
@@ -830,7 +841,7 @@ export function MarkLostDialog({
 
 // ── Buka lagi (owners) ──────────────────────────────────────────────────────────────────────
 
-/** Take a cancel back, once confirmed: the bill it removes and the status it returns to. */
+/** Take a cancel back, with why: the bill it removes and the status it returns to. */
 export function ReopenCancelledDialog({
   ticket,
   stale,
@@ -839,32 +850,48 @@ export function ReopenCancelledDialog({
 }: Omit<StepDialogProps, 'ticketId'> & {
   readonly ticket: TicketDetailRow;
 }): React.JSX.Element {
-  const { runner, explain, submit } = useReopenCancelled(ticket, onDone);
+  const { runner, explain, reason, setReason, complete, submit } = useReopenCancelled(
+    ticket,
+    onDone,
+  );
+  const leave = useLeaveGuard(stale === null && complete, onClose);
   return (
-    <StepDialog
-      title={tn('repair.reopen.title')}
-      description={explain}
-      runner={runner}
-      stale={stale}
-      onRequestClose={onClose}
-      size="sm"
-      testId="repair.desk.reopenCancelled"
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <Button
-            label={tn('repair.action.reopenCancelled')}
-            variant="primary"
-            onClick={submit}
-            busy={runner.busy}
-            disabled={stale !== null}
-            data-testid="repair.desk.reopenCancelled.submit"
-          />
-        </>
-      }
-    >
-      {null}
-    </StepDialog>
+    <>
+      <StepDialog
+        title={tn('repair.reopen.title')}
+        description={explain}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.reopenCancelled"
+        footer={
+          <>
+            {complete ? null : (
+              <p className="mr-auto text-small text-text-muted">{tn('repair.hint.reason')}</p>
+            )}
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.action.reopenCancelled')}
+              variant="primary"
+              onClick={submit}
+              busy={runner.busy}
+              disabled={!complete || stale !== null}
+              data-testid="repair.desk.reopenCancelled.submit"
+            />
+          </>
+        }
+      >
+        <TextArea
+          label={tn('repair.reopen.reason')}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          autoFocus
+          data-testid="repair.desk.reopenCancelled.reason"
+        />
+      </StepDialog>
+      {leave.confirm}
+    </>
   );
 }
 
@@ -1661,6 +1688,43 @@ export function HandoverDialog({
         </div>
         {cancelled ? (
           <p className="mt-2 text-small text-text-muted">{tn('repair.handover.cancelled')}</p>
+        ) : null}
+        {handover.free !== null && handover.free.access.kind !== 'waiting' && stale === null ? (
+          <section className="mt-4" data-testid="repair.desk.handover.free">
+            <h3 className="mb-2 text-body font-semibold text-text">{tn('repair.handover.free')}</h3>
+            {handover.free.access.kind === 'ask' ? (
+              <TextArea
+                label={tn('repair.handover.freeReason')}
+                rows={2}
+                value={handover.free.reason}
+                onChange={(event) => handover.free?.setReason(event.target.value)}
+                data-testid="repair.desk.handover.freeReason"
+              />
+            ) : null}
+            {freeHandoverLines(handover.free.access).map((line) => (
+              <p
+                key={line.id}
+                className="mt-2 text-small text-text-muted"
+                data-testid={`repair.desk.handover.free.${line.id}`}
+              >
+                {line.text}
+              </p>
+            ))}
+            {handover.free.access.kind === 'ask' ? (
+              <Button
+                className="mt-3"
+                label={ta('approvals.action.ask')}
+                variant="secondary"
+                size="sm"
+                disabled={handover.free.reason.trim() === '' || runner.busy}
+                onClick={() => {
+                  const free = handover.free;
+                  if (free !== null) void runner.run(free.ask);
+                }}
+                data-testid="repair.desk.handover.askFree"
+              />
+            ) : null}
+          </section>
         ) : null}
         {checks.lines.length === 0 || stale !== null ? null : (
           <section className="mt-4" data-testid="repair.desk.handover.checks">

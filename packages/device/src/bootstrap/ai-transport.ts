@@ -608,10 +608,13 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       return response.status === 422 ? 'refused' : 'unavailable';
     },
     tax: async ({ actingUserId, settings }) => {
-      const response = await personCall(config, actingUserId, '/reports/tax', {
-        method: 'PUT',
-        body: JSON.stringify({ settings }),
-      });
+      const response = await personCall(
+        config,
+        actingUserId,
+        '/reports/tax',
+        { method: 'PUT', body: JSON.stringify({ settings }) },
+        { decides: true },
+      );
       if (typeof response === 'string') return response;
       return response.ok ? 'saved' : 'unavailable';
     },

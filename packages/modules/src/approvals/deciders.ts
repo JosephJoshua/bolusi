@@ -25,8 +25,9 @@ export interface StoredRequest {
 }
 
 /**
- * Whether the request's record still stands as it was asked: the same basis and amount now. A
- * waiting request that no longer stands reads closed and is never approved.
+ * Whether the request's record still stands as it was asked: the same basis and amount now (for a
+ * permit, an amount no larger). A waiting request that no longer stands reads closed and is never
+ * approved.
  */
 export async function requestStands(
   db: Kysely<never>,
@@ -40,7 +41,9 @@ export async function requestStands(
   if (!parsed.success) return false;
   const basis = await kind.basis(db, scope, parsed.data as never);
   const amount = await kind.amount(db, scope, parsed.data as never);
-  return basis !== null && basis === row.basis && amount === Number(row.amount);
+  if (basis === null || basis !== row.basis || amount === null) return false;
+  // A permit allows up to its amount, so money paid in since (a smaller amount now) keeps it.
+  return kind.handler === undefined ? amount <= Number(row.amount) : amount === Number(row.amount);
 }
 
 /** What deciding a waiting request needs of the decider now. */

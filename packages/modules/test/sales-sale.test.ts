@@ -1248,6 +1248,36 @@ describe('Batalkan penjualan', () => {
     expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
   });
 
+  test('a cancel asked after a return is worth what it still gives back', async () => {
+    const h = await harness(84);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 2 }],
+      payments: [{ account: 'cash', amount: 70_000 }],
+    });
+    await h.sales(
+      'returnSale',
+      {
+        saleId: sale.saleId,
+        reason: 'Salah ukuran',
+        lines: [{ itemId: softcase, qty: 1, damaged: false }],
+      },
+      h.storeOwnerId,
+    );
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.cancel',
+        input: { saleId: sale.saleId, reason: 'Batal' },
+        reason: 'Batal',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    const asked = (await h.approvalsQuery('approvalRequest', { requestId }, h.storeOwnerId))
+      .rows[0] as { amount: number };
+    expect(asked.amount).toBe(35_000);
+  });
+
   test('after the drawer is counted (Tutup kas), the sale stands', async () => {
     const h = await harness(83);
     const { softcase } = await shop(h);

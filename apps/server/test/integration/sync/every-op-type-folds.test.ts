@@ -938,7 +938,7 @@ function journey(world: ChainWorld): OpSpec[] {
         input: line,
         amount: 10_000,
         reason: 'Langganan',
-        basis: 'received|in_store|650000|1',
+        basis: `received|in_store|650000|1|${customer}`,
       },
     });
     const answered = (type: string, n: number, userId = world.userId): OpSpec => ({
@@ -1381,7 +1381,7 @@ function journey(world: ChainWorld): OpSpec[] {
         input: { ticketId: ticket, amount: 80_000, reason: 'Salah ketik', reference: null },
         amount: 20_000,
         reason: 'Salah ketik',
-        basis: `repaired|in_store|600000|3|${id(0x402)}`,
+        basis: `repaired|in_store|600000|3|${customer}|${id(0x402)}`,
       },
     },
     {
@@ -1878,7 +1878,8 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.ticket_reopened',
       entityType: 'repair_ticket',
       entityId: cancelledTicket,
-      payload: {},
+      schemaVersion: 2,
+      payload: { reason: 'Pelanggan jadi servis' },
     },
     {
       type: 'repair.ticket_cancelled',

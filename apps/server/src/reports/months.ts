@@ -1,6 +1,6 @@
 // Tutup bulan (product-scope.md, "Laporan and Pembukuan"): from the 5th of the month after, an
-// owner closes a month with the approval PIN and its Laba rugi, Neraca, Arus kas and neraca saldo
-// stay as they were shown then. A record that reaches a closed month later changes nothing there:
+// owner closes a month with the approval PIN and its Laba rugi, Neraca, Arus kas, neraca saldo and
+// Pajak row stay as they were shown then. A record that reaches a closed month later changes nothing there:
 // the first open month shows it as "Koreksi bulan lalu", so the months still add up to the truth.
 // Months close in order and only the last closed one opens again, so the closed ones are always a
 // run from the business's first month and the first open month is the one after them.
@@ -15,7 +15,7 @@ import { dayStart } from '../ai/catalog.js';
 import { DAY_MS, type ReportScope } from './tables.js';
 
 /** The reports a closed month keeps as they were. */
-export const FROZEN_REPORTS = ['profit', 'balance', 'cashflow', 'accountant'] as const;
+export const FROZEN_REPORTS = ['profit', 'balance', 'cashflow', 'accountant', 'tax'] as const;
 type FrozenReport = (typeof FROZEN_REPORTS)[number];
 
 export function isFrozen(report: ReportId): report is FrozenReport {

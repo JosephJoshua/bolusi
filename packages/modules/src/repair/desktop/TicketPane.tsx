@@ -1143,7 +1143,11 @@ export function TicketPane({
         );
       case 'undoHandover':
         return (
-          <UndoHandoverDialog {...common} onDone={() => finishStep('repair.done.handoverUndone')} />
+          <UndoHandoverDialog
+            {...common}
+            onDone={() => finishStep('repair.done.handoverUndone')}
+            onAsked={asked}
+          />
         );
       case 'release':
         return (

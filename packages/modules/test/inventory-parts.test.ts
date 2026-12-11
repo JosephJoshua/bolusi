@@ -536,7 +536,11 @@ describe('the parts list and counts', () => {
     const lcd = await addItem(h, 'LCD', 5);
     const s = await inWork(h);
     await h.run('cancelTicket', { ticketId: s.ticketId, reason: 'Batal', fee: 0 }, h.storeOwnerId);
-    await h.run('reopenCancelled', { ticketId: s.ticketId }, h.storeOwnerId);
+    await h.run(
+      'reopenCancelled',
+      { ticketId: s.ticketId, reason: 'Pelanggan jadi servis' },
+      h.storeOwnerId,
+    );
     await h.runInventory('takePart', { itemId: lcd, qty: 1, use: s.use }, h.technicianId);
     const [take] = (await h.ownOps()).slice(-1);
     await h.run(
