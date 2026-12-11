@@ -4,11 +4,11 @@
  * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
  * with the PC (customer-page.tsx).
  */
-import { formatDate, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
+import { formatDate, formatMoney, formatPhone, t, translateErrorCode } from '@bolusi/i18n';
 import {
+  Amount,
   AmountRow,
   AppShell,
-  Button,
   Fact,
   FactGrid,
   InlineAction,
@@ -78,6 +78,7 @@ import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
 import type { PriceCategoryRow } from '../queries.js';
+import type { NamedBalance } from '../../money/kas.js';
 
 export interface CustomersSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -112,6 +113,7 @@ type Shown =
     };
 
 const NO_CATEGORIES: readonly PriceCategoryRow[] = [];
+const NO_OWED: readonly NamedBalance[] = [];
 
 export function CustomersSurface({
   chrome,
@@ -370,6 +372,19 @@ const CustomerListRowView = memo(function CustomerListRowView({
   return (
     <RecordRow
       title={row.name}
+      trailing={
+        row.owed > 0 ? (
+          <View style={styles.owedAside}>
+            <Amount value={row.owed} />
+            <Text style={styles.owedLabel}>{tsales('sales.customerList.owed')}</Text>
+          </View>
+        ) : undefined
+      }
+      spoken={
+        row.owed > 0
+          ? tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })
+          : undefined
+      }
       chip={null}
       details={details === '' ? null : details}
       meta={tsales('sales.customerList.lastVisit', { date: formatDate(row.lastAt) })}
@@ -411,16 +426,20 @@ function CustomerPage({
   const customer = useCustomer(customerId, retry);
   const terms = useCustomerTermsForm(customerId);
   const canEdit = useCustomerEditForm().canEdit;
-  const title =
-    customer.status === 'ready' && customer.data !== null
-      ? customer.data.name
-      : tsales('sales.customerList.title');
+  const found = customer.status === 'ready' ? customer.data : null;
+  const title = found !== null ? found.name : tsales('sales.customerList.title');
+  // What they owe is read once here: the page lists it, and taking the money is its one primary.
+  const owed = useCustomerOwed(customerId, found?.name ?? '');
+  const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
+  const canTake = takesPayments(useRepairRuntime().hasPermission);
   return (
     <FlowScreen
       chrome={chrome}
       account
       title={title}
       onBack={onBack}
+      primaryLabel={canTake && owedRows.length > 0 ? tsales('sales.customerList.pay') : undefined}
+      onPrimary={canTake && owedRows.length > 0 ? onPay : undefined}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -444,7 +463,7 @@ function CustomerPage({
               onCategory={onCategory}
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
-              onPay={onPay}
+              owedRows={owedRows}
               onOpenTicket={onOpenTicket}
               onOpenSale={onOpenSale}
               now={now}
@@ -465,7 +484,7 @@ function CustomerBody({
   onCategory,
   onBon,
   onEdit,
-  onPay,
+  owedRows,
   onOpenTicket,
   onOpenSale,
   now: clock,
@@ -479,16 +498,13 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
-  readonly onPay: () => void;
+  readonly owedRows: readonly NamedBalance[];
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
-  const owed = useCustomerOwed(row.id, row.name);
-  const owedRows = owed.status === 'ready' ? owed.data : [];
-  const canTake = takesPayments(useRepairRuntime().hasPermission);
   const bill = useCustomerBill(row, owedRows);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
@@ -551,6 +567,15 @@ function CustomerBody({
         <Section
           title={tsales('sales.customerList.owed')}
           count={owedRows.length}
+          action={
+            bill === null ? undefined : (
+              <TextButton
+                label={tsales('sales.customerList.sendBill')}
+                onPress={sendBill}
+                testID={`${testID}.sendBill`}
+              />
+            )
+          }
           testID={`${testID}.owed`}
         >
           <Rows>
@@ -569,6 +594,8 @@ function CustomerBody({
                   key={debt.documentId}
                   label={line.label}
                   detail={line.detail}
+                  // The detail takes the row's width under the amount, so it reads in one or two lines.
+                  detailWide
                   detailTone={line.overdue ? 'danger' : 'muted'}
                   value={debt.balance}
                   onPress={
@@ -587,30 +614,6 @@ function CustomerBody({
             <Text style={styles.warning} testID={`${testID}.owes`}>
               {bonOver(row)}
             </Text>
-          )}
-          {/* Sending the bill and taking the money, side by side under what is owed. */}
-          {bill === null && !canTake ? null : (
-            <View style={styles.owedActions}>
-              {bill === null ? null : (
-                <Button
-                  label={tsales('sales.customerList.sendBill')}
-                  variant="secondary"
-                  onPress={sendBill}
-                  size="compact"
-                  fill
-                  testID={`${testID}.sendBill`}
-                />
-              )}
-              {canTake ? (
-                <Button
-                  label={tsales('sales.customerList.pay')}
-                  onPress={onPay}
-                  size="compact"
-                  fill
-                  testID={`${testID}.pay`}
-                />
-              ) : null}
-            </View>
           )}
           {billFailed ? (
             <Text style={styles.billProblem} testID={`${testID}.sendBillFailed`}>
@@ -640,6 +643,7 @@ function CustomerBody({
                   key={line.id}
                   label={line.label}
                   detail={line.detail}
+                  detailWide
                   value={line.amount}
                   onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}
@@ -889,6 +893,8 @@ function TermsStep({
 }
 
 const styles = StyleSheet.create({
+  owedAside: { alignItems: 'flex-end' },
+  owedLabel: { ...type.caption, color: color.textMuted },
   body: { gap: space.lg },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
@@ -897,6 +903,5 @@ const styles = StyleSheet.create({
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
-  owedActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.md },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

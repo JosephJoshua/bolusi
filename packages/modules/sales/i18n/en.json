@@ -157,6 +157,7 @@
     "full": "A sale holds at most {max} different items.",
     "noPriceShort": "No price yet",
     "notInBarang": "“{name}” is not in Barang yet.",
+    "addToBarang": "Add to Barang",
     "newItemAdded": "{name} is in the cart.",
     "stock": "Stock {stock}",
     "service": "Jasa",
@@ -353,7 +354,7 @@
     "limit": "Bon limit {amount}",
     "raise": "An owner can raise the bon limit on the customer’s page.",
     "paidNow": "Paid now {amount}",
-    "overdue": "Bon of {amount} is past due. It must be paid before new bon.",
+    "overdue": "Bon of {amount} is past due. Settle it before giving new bon.",
     "overdueAllowed": "Bon of {amount} is past due. A new bon can still be given and goes to Perlu dicek."
   },
   "history": {
@@ -492,7 +493,7 @@
   "order": {
     "open": "Fill from message",
     "title": "Fill from message",
-    "message": "Buyer’s message",
+    "message": "Customer’s message",
     "placeholder": "Paste the WhatsApp message here",
     "read": "Read message",
     "shot": "Screenshot",

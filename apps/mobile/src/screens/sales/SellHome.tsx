@@ -145,6 +145,7 @@ export function SellHome({
         ]}
         value={section}
         onChange={setSection}
+        layout="sections"
         testID="sell.sections"
       />
     </View>
