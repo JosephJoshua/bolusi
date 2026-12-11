@@ -291,7 +291,6 @@ export function OpnameDetail({
                   : ti('inventory.opname.detail.sheetDone')
               }
               onPress={() => onCount(row)}
-              showChevron
               testID={`${testID}.count`}
             />
             {runs ? (
@@ -299,7 +298,6 @@ export function OpnameDetail({
                 primaryText={ti('inventory.opname.detail.review')}
                 secondaryText={ti('inventory.opname.detail.reviewHint')}
                 onPress={() => onReview(row)}
-                showChevron
                 testID={`${testID}.review`}
               />
             ) : null}
@@ -308,7 +306,6 @@ export function OpnameDetail({
                 primaryText={ti('inventory.opname.paper.print')}
                 secondaryText={ti('inventory.opname.paper.hint')}
                 onPress={() => onPrint(row, lines)}
-                showChevron
                 testID={`${testID}.print`}
               />
             ) : null}
@@ -317,7 +314,6 @@ export function OpnameDetail({
                 primaryText={ti('inventory.opname.paper.type')}
                 secondaryText={ti('inventory.opname.paper.typeHint', { count: papers })}
                 onPress={() => onTypePaper(row)}
-                showChevron
                 testID={`${testID}.typePaper`}
               />
             ) : null}

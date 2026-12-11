@@ -394,7 +394,7 @@
     "emptyNotes": "Tidak ada yang terlambat atau absen jauh dari toko.",
     "noStart": "Atur jam masuk agar keterlambatan terhitung.",
     "setup": "Atur jam masuk",
-    "startLine": "Jam masuk {time}, toleransi terlambat {grace} menit",
+    "startLine": "Jam masuk {time}, toleransi terlambat {grace}\u00a0menit",
     "farIn": "Masuk jauh dari toko ({distance})",
     "farOut": "Pulang jauh dari toko ({distance})",
     "near": "{distance} dari toko",
