@@ -14,6 +14,7 @@ import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { mintPersonSession } from '../../../src/auth/person-sessions.js';
+import { HELD_DECIDING_LEASE_MS } from '../../../src/routes/held-work.js';
 import { createTenantQueue, type TenantQueue } from '../../../src/sync/tenant-queue.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
@@ -351,6 +352,37 @@ describe('changes by someone who left, synced after they left', () => {
     expect((await heldFor(owner))[0]!.changes.map((c) => c.id)).toEqual(morning.map((op) => op.id));
     const retried = await post(owner, '/v1/held-work/decide', body);
     expect(((await retried.json()) as HeldWorkDecided).accepted).toBe(2);
+  });
+
+  test('work a decision claimed and never finished waits for the owner again once its lease ends', async () => {
+    const { pc, owner, kasir, morning } = await kasirLeft(9214);
+    await push(pc, morning);
+    // A server stopped mid-decision leaves the rows claimed.
+    const claim = (at: number) =>
+      h.db
+        .updateTable('heldOperations')
+        .set({ status: 'deciding', decidedBy: kasir, decidedAt: String(at) })
+        .where(
+          'id',
+          'in',
+          morning.map((op) => op.id),
+        )
+        .execute();
+    await claim(h.clock.now());
+    const body = {
+      deviceId: pc.world.deviceId,
+      userId: kasir,
+      storeId: pc.world.storeId,
+      decision: 'accept',
+    };
+    // While the claim is fresh it is another decision's: nothing waits.
+    expect(await heldFor(owner)).toEqual([]);
+    expect((await post(owner, '/v1/held-work/decide', body)).status).toBe(404);
+    h.clock.advance(HELD_DECIDING_LEASE_MS + 1);
+    expect((await heldFor(owner))[0]!.changes.map((c) => c.id)).toEqual(morning.map((op) => op.id));
+    const taken = await post(owner, '/v1/held-work/decide', body);
+    expect(((await taken.json()) as HeldWorkDecided).accepted).toBe(2);
+    expect(await heldFor(owner)).toEqual([]);
   });
 
   test('taken in still pass every other rule: a permission her role lost since is refused', async () => {
