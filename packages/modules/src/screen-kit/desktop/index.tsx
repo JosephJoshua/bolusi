@@ -1,6 +1,6 @@
 // Pieces every desktop module screen shares (React DOM, apps/desktop only): a read's states,
 // a refused action's banner and the dialog frame a task is filled in.
-import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
+import { errorAboveRetry, t, translateErrorCode, translateFailure } from '@bolusi/i18n';
 import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
 import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock } from 'lucide-react';
@@ -83,7 +83,7 @@ export function QueryPanel<TData>({
         <StatePanel
           icon={FileQuestion}
           tone="danger"
-          title={translateErrorCode(query.code)}
+          title={errorAboveRetry(translateErrorCode(query.code), t('core.action.retry'))}
           action={
             <button
               type="button"
