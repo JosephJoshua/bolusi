@@ -17,6 +17,7 @@ import {
 import type { MediaRefMime, ThumbnailRef } from '@bolusi/schemas';
 
 import type { InventoryDatabase } from '../inventory/schema.js';
+import { packOf, type ItemPack } from '../inventory/item-pack.js';
 import { deviceCode } from '../shared/device-code.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { userNames } from '../shared/user-names.js';
@@ -55,8 +56,13 @@ export interface OrderRow {
 export interface OrderLineRow {
   readonly itemId: string;
   readonly name: string;
+  /** Always pieces. */
   readonly qty: number;
   readonly received: number;
+  /** The pack it was ordered in (`qty` is a whole number of them); null when ordered by the piece. */
+  readonly inPack: ItemPack | null;
+  /** The part's "Satuan beli" now, so a draft may switch the line to packs. */
+  readonly itemPack: ItemPack | null;
 }
 
 export interface ReceiptRow {
@@ -173,7 +179,7 @@ export async function linesOf(
   if (orderIds.length === 0) return byOrder;
   const lines = await qctx.db
     .selectFrom('purchasingOrderLines')
-    .select(['orderId', 'itemId', 'itemName', 'qty'])
+    .select(['orderId', 'itemId', 'itemName', 'qty', 'packName', 'packSize'])
     .where('tenantId', '=', qctx.tenantId)
     .where('orderId', 'in', orderIds)
     .orderBy('orderId')
@@ -192,6 +198,13 @@ export async function linesOf(
   const arrived = new Map(
     received.map((row) => [`${row.orderId}:${row.itemId}`, Number(row.received)]),
   );
+  // In chunks: SQLite caps how many values one statement binds.
+  const itemIds = [...new Set(lines.map((line) => line.itemId))];
+  const itemPacks = new Map<string, ItemPack | null>();
+  for (let i = 0; i < itemIds.length; i += 500) {
+    const page = await orderItemsHandler({ itemIds: itemIds.slice(i, i + 500) }, qctx);
+    for (const item of page.rows) itemPacks.set(item.id, item.pack);
+  }
   for (const line of lines) {
     const list = byOrder.get(line.orderId) ?? [];
     list.push({
@@ -199,6 +212,8 @@ export async function linesOf(
       name: line.itemName,
       qty: Number(line.qty),
       received: arrived.get(`${line.orderId}:${line.itemId}`) ?? 0,
+      inPack: packOf(line),
+      itemPack: itemPacks.get(line.itemId) ?? null,
     });
     byOrder.set(line.orderId, list);
   }
@@ -660,16 +675,29 @@ export const orderItemsInput = z.object({ itemIds: z.array(z.string().min(1)).ma
 export async function orderItemsHandler(
   input: z.output<typeof orderItemsInput>,
   qctx: Qctx,
-): Promise<QueryPage<{ readonly id: string; readonly name: string; readonly archived: boolean }>> {
+): Promise<
+  QueryPage<{
+    readonly id: string;
+    readonly name: string;
+    readonly archived: boolean;
+    /** Its "Satuan beli", for a line written in packs. */
+    readonly pack: ItemPack | null;
+  }>
+> {
   if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
   const rows = await (qctx.db as unknown as Kysely<InventoryDatabase>)
     .selectFrom('inventoryItems')
-    .select(['id', 'name', 'archived'])
+    .select(['id', 'name', 'archived', 'packName', 'packSize'])
     .where('tenantId', '=', qctx.tenantId)
     .where('id', 'in', input.itemIds)
     .execute();
   return {
-    rows: rows.map((row) => ({ id: row.id, name: row.name, archived: Number(row.archived) === 1 })),
+    rows: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      archived: Number(row.archived) === 1,
+      pack: packOf(row),
+    })),
     nextCursor: null,
   };
 }

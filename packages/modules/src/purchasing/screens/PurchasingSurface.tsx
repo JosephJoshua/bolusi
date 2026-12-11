@@ -812,7 +812,7 @@ export function PurchasingSurface({
             chrome={chrome}
             name={view.name}
             onDone={(itemId, name) => {
-              setDraft((now) => addLine(now, { id: itemId, name }));
+              setDraft((now) => addLine(now, { id: itemId, name, pack: null }));
               setView({ kind: 'form' });
             }}
             onCancel={() => setView({ kind: 'pick' })}

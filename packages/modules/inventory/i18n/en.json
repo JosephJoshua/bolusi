@@ -39,7 +39,8 @@
     "itemSold": "Item sold",
     "itemSaleReversed": "Goods back from a sale",
     "itemWarrantySwapped": "Warranty swap",
-    "barcodeAssigned": "Shop barcode given"
+    "barcodeAssigned": "Shop barcode given",
+    "itemPackSet": "Buying unit set"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -1179,5 +1180,23 @@
     "warehouse": "{store} (warehouse)",
     "ask": "Ask",
     "retry": "Try again"
+  },
+  "pack": {
+    "label": "Buying unit",
+    "none": "Bought by the piece",
+    "value": "{name} of {size}",
+    "source": "Stock and sales stay in pieces.",
+    "edit": "Change",
+    "defaultName": "Box",
+    "name": "Buying unit name",
+    "size": "Pieces in it",
+    "hint": "Stock and sales stay in pieces.",
+    "nameMissing": "Enter the pack name.",
+    "badSize": "At least 2, at most 10,000.",
+    "save": "Save",
+    "remove": "Remove buying unit",
+    "saved": "Buying unit saved.",
+    "removed": "Buying unit removed.",
+    "preview": "1 {name} = {size} pieces"
   }
 }

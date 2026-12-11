@@ -60,6 +60,8 @@ export interface CapturePlatform {
   renderPreview(
     publish: (camera: CameraCapturePort | null) => void,
     facing?: 'back' | 'front',
+    /** The camera asked for cannot open here (no front camera): the screen says so. */
+    unavailable?: () => void,
   ): ReactNode;
   /** The captured still, for the `review` state. `expo-image` on a device (design-system §7). */
   renderStill(uri: string): ReactNode;
@@ -113,6 +115,8 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     readonly media: CapturedMedia;
   } | null>(null);
   const cameraRef = useRef<CameraCapturePort | null>(null);
+  /** The preview reported that no camera opens; cleared when a capture opens again. */
+  const noCameraRef = useRef(false);
   const mediaRef = useRef<MediaClient | null>(deps.media);
   mediaRef.current = deps.media;
 
@@ -155,7 +159,13 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       setState({ kind: 'refused_low_storage' });
       return;
     }
-    setState(cameraRef.current === null ? { kind: 'warming_up' } : { kind: 'ready', band });
+    setState(
+      noCameraRef.current
+        ? { kind: 'failed', code: 'CAMERA_UNAVAILABLE' }
+        : cameraRef.current === null
+          ? { kind: 'warming_up' }
+          : { kind: 'ready', band },
+    );
   }, [deps.platform, isOpen]);
 
   const capturePhoto = useCallback(
@@ -169,6 +179,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       const opened = open();
       setTitle(request?.title ?? null);
       setFacing(request?.facing ?? 'back');
+      noCameraRef.current = false;
       void enterReady();
       return opened;
     },
@@ -190,6 +201,19 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       }
       return current;
     });
+  }, []);
+
+  /** No camera opens (none faces that way): an error to close, never a spinner without end. */
+  const cameraUnavailable = useCallback((): void => {
+    cameraRef.current = null;
+    noCameraRef.current = true;
+    setState((current) =>
+      current === null ||
+      current.kind === 'permission_pending' ||
+      current.kind === 'permission_denied'
+        ? current
+        : { kind: 'failed', code: 'CAMERA_UNAVAILABLE' },
+    );
   }, []);
 
   const onShutter = useCallback((): void => {
@@ -240,7 +264,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       preview:
         state.kind === 'review'
           ? platform.renderStill(state.previewUri)
-          : platform.renderPreview(publishCamera, facing),
+          : platform.renderPreview(publishCamera, facing, cameraUnavailable),
       onShutter,
       onRetake: () => {
         // Back to the viewfinder. The discarded capture's row + file stay until the pruning pass's
@@ -249,7 +273,10 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
         void enterReady();
       },
       onUsePhoto: () => settle(review?.media ?? null),
-      onRetry: () => void enterReady(),
+      onRetry: () => {
+        noCameraRef.current = false;
+        void enterReady();
+      },
       onBack: () => settle(null),
     };
   }, [
@@ -259,6 +286,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
     deps.platform,
     stranded,
     publishCamera,
+    cameraUnavailable,
     onShutter,
     enterReady,
     settle,

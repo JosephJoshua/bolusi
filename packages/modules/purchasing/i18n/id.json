@@ -76,7 +76,8 @@
     "line": "{n}. {name}: {qty} pcs",
     "note": "Catatan: {note}",
     "thanks": "Terima kasih.",
-    "sendFailed": "WhatsApp belum terpasang di perangkat ini."
+    "sendFailed": "WhatsApp belum terpasang di perangkat ini.",
+    "linePack": "{n}. {name}: {packs} {pack} ({qty} pcs)"
   },
   "action": {
     "place": "Pesan",
@@ -125,7 +126,8 @@
     "returnOver": "Retur kelebihan",
     "receiptVoidedTitle": "Penerimaan dibatalkan",
     "voidedBadge": "Dibatalkan",
-    "voidReason": "Alasan: {reason}"
+    "voidReason": "Alasan: {reason}",
+    "packQty": "{packs} {pack} ({qty} pcs)"
   },
   "cancel": {
     "title": "Batalkan pesanan ini?",
@@ -388,7 +390,13 @@
     "listEmptyOverdue": "Tidak ada tagihan yang lewat jatuh tempo.",
     "statusLate": "Lewat jatuh tempo",
     "statusOpen": "Belum lunas",
-    "paidToCredit": "Pembayaran tagihan ini menjadi kredit supplier."
+    "paidToCredit": "Pembayaran tagihan ini menjadi kredit supplier.",
+    "unitPiece": "Satuan",
+    "unitPack": "{pack} isi {size}",
+    "packPrice": "Harga per {pack}",
+    "packPieces": "{qty} {pack} = {pieces} satuan",
+    "linePacked": "{qty} {pack} × {price} · {pieces} satuan",
+    "packQty": "Jumlah {pack}"
   },
   "pay": {
     "title": "Bayar supplier",

@@ -8,6 +8,7 @@ import { zUuidV7 } from '@bolusi/schemas';
 import {
   MAX_BILL_CHARGES,
   MAX_LINE_NAME,
+  MAX_LINE_PIECES,
   MAX_LINE_QTY,
   MAX_ORDER_LINES,
   MAX_PURCHASING_NOTE,
@@ -18,6 +19,7 @@ import {
   PURCHASING_PERMISSION,
 } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
+import { zItemPack } from '../../inventory/item-pack.js';
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
 import { billEditedApplier, billRecordedApplier, billVoidedApplier } from './applier.js';
 import { billEditedRule, billRecordedRule, billVoidedRule } from './rules.js';
@@ -42,10 +44,17 @@ const zBillLines = z
       .object({
         itemId: zUuidV7,
         name: z.string().trim().min(1).max(MAX_LINE_NAME),
+        /** In packs when `packSize` is set, else in pieces. */
         qty: z.number().int().min(1).max(MAX_LINE_QTY),
+        /** Whole rupiah for one of `qty`: a piece, or a pack. */
         unitPrice: z.number().int().min(0).max(MAX_UNIT_PRICE),
+        /** The pack the line was written in ("Satuan beli"), as it was then; absent = pieces. */
+        pack: zItemPack.optional(),
       })
-      .strict(),
+      .strict()
+      .refine((line) => line.qty * (line.pack?.size ?? 1) <= MAX_LINE_PIECES, {
+        message: 'too many pieces',
+      }),
   )
   .min(1)
   .max(MAX_ORDER_LINES)

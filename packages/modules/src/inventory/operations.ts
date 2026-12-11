@@ -75,6 +75,7 @@ import { OPNAME_OPERATIONS } from './opname/operations.js';
 import { TRANSFER_OPERATIONS } from './transfers/operations.js';
 import { REQUEST_OPERATIONS } from './transfers/requests.js';
 import { BARCODE_OPERATIONS } from './barcode-assign.js';
+import { ITEM_PACK_OPERATIONS } from './item-pack.js';
 import { TRACKING_OPERATIONS } from './transfers/tracking.js';
 import { SHIPPING_PRICE_OPERATIONS } from './transfers/shipping-price.js';
 import { TRANSFER_STOCK_SOURCES } from './transfers/sources.js';
@@ -545,6 +546,7 @@ export function inventoryOperations(
     ...TRACKING_OPERATIONS,
     ...REQUEST_OPERATIONS,
     ...BARCODE_OPERATIONS,
+    ...ITEM_PACK_OPERATIONS,
     ...OPNAME_OPERATIONS,
     [INVENTORY_OP.stockCosted]: {
       schemaVersion: 2,

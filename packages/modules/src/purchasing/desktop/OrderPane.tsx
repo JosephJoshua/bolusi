@@ -31,6 +31,7 @@ import {
   orderMoveId,
   orderMoveLabel,
   showsReceived,
+  orderedQtyText,
 } from '../order-form.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from '../queries.js';
@@ -342,7 +343,7 @@ export function OrderPane({
                 >
                   {placed
                     ? tp('purchasing.order.receivedOf', { received: line.received, qty: line.qty })
-                    : tp('purchasing.order.qty', { qty: line.qty })}
+                    : orderedQtyText(line)}
                 </span>
               </li>
             ))}

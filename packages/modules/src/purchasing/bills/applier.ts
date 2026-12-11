@@ -4,6 +4,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 
 import { PURCHASING_BILL_ENTITY } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
+import type { ItemPack } from '../../inventory/item-pack.js';
 
 type Applier = ProjectionApplier<PurchasingDatabase>;
 type Db = Parameters<Applier>[0];
@@ -45,6 +46,8 @@ export const purchasingBillLinesTable: ProjectionTableManifest = {
     item_name: 'text',
     qty: 'integer',
     unit_price: 'integer',
+    pack_name: 'text',
+    pack_size: 'integer',
   },
   primaryKey: ['bill_id', 'position'],
   entityType: PURCHASING_BILL_ENTITY,
@@ -66,6 +69,7 @@ export interface BillDetails {
     readonly name: string;
     readonly qty: number;
     readonly unitPrice: number;
+    readonly pack?: ItemPack;
   }[];
 }
 
@@ -91,6 +95,8 @@ async function writeBillLines(db: Db, op: ProjectionOperation, lines: BillDetail
         itemName: line.name,
         qty: line.qty,
         unitPrice: line.unitPrice,
+        packName: line.pack?.name ?? null,
+        packSize: line.pack?.size ?? 1,
       })),
     )
     .execute();
