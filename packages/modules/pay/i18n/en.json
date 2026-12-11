@@ -339,7 +339,8 @@
     "missingCap": "Type the wage cap.",
     "programmeHeader": "Programme",
     "taxOn": "Count PPh 21 in pay",
-    "taxOnHint": "Applies to every store. Held back from pay each month and counted again for the year in December. You still pay and report it to the tax office yourself.",
+    "taxOnHint": "Held back from pay each month and counted again for the year in December. You still pay and report it to the tax office yourself.",
+    "setShort": "Set up",
     "setLink": "Set up BPJS and PPh 21"
   },
   "taxYear": {
@@ -392,7 +393,7 @@
     "emptyNotes": "Nobody was late or clocked far from the store.",
     "noStart": "Set a start time to count who is late.",
     "setup": "Set start time",
-    "startLine": "Starts {time}, late after {grace} minutes",
+    "startLine": "Starts {time}, {grace} minutes grace",
     "farIn": "Clocked in far from the store ({distance})",
     "farOut": "Clocked out far from the store ({distance})",
     "near": "{distance} from the store",

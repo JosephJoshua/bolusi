@@ -113,6 +113,7 @@ export const SALES_KEYS = [
   'sales.sell.full',
   'sales.sell.noPriceShort',
   'sales.sell.notInBarang',
+  'sales.sell.addToBarang',
   'sales.sell.newItemAdded',
   'sales.checkout.title',
   'sales.checkout.items',

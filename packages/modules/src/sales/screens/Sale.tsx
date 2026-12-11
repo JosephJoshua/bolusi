@@ -341,7 +341,7 @@ function SaleList({
               kind: 'empty',
               empty: {
                 title: tsales('sales.sell.notInBarang', { name: searchText }),
-                createLabel: ti('inventory.pick.addNew', { name: searchText }),
+                createLabel: tsales('sales.sell.addToBarang'),
                 onCreate: () => onAddNew(searchText),
                 ctaVariant: 'secondary',
                 testID: `${testID}.addNew`,

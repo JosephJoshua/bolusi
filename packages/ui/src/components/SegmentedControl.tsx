@@ -11,6 +11,8 @@
  * - `scroll`, a list's views with counts ("Antrean (12)"): one compact row that scrolls sideways in
  *   a `ChipRow`, so a long set keeps one line's height; the edge with more fades, and the picked
  *   option is scrolled into sight.
+ * - `sections`, a place's sections (Jual, Riwayat, Pelanggan): `fill` while they share one row, and
+ *   the `scroll` row once a large font would stack them, so they never take more than one line.
  * - `inline`, a few short options beside a label (a condition check's state): a plain row sized to
  *   its options whose pills never shrink; the caller stacks it under its label when it does not fit.
  *
@@ -41,7 +43,7 @@ export interface SegmentedControlProps<V extends string> {
   readonly options: readonly SegmentedOption<V>[];
   readonly value: V;
   readonly onChange: (value: V) => void;
-  readonly layout?: 'fill' | 'scroll' | 'inline' | undefined;
+  readonly layout?: 'fill' | 'sections' | 'scroll' | 'inline' | undefined;
   readonly size?: 'regular' | 'compact' | undefined;
   /**
    * `scroll` only: run the row through the screen's side padding (AppShell content, `space.lg`) to
@@ -86,7 +88,7 @@ export function SegmentedControl<V extends string>(
   props: SegmentedControlProps<V>,
 ): React.JSX.Element {
   const { layout = 'fill' } = props;
-  if (layout !== 'fill') return <PillRow {...props} layout={layout} />;
+  if (layout === 'scroll' || layout === 'inline') return <PillRow {...props} layout={layout} />;
   const { options, value, onChange, size, testID = 'ui.segmented' } = props;
   return (
     <OptionGrid
@@ -96,6 +98,9 @@ export function SegmentedControl<V extends string>(
       role="radio"
       size={size}
       testID={testID}
+      beyondOneRow={
+        layout === 'sections' ? () => <PillRow {...props} layout="scroll" /> : undefined
+      }
     />
   );
 }

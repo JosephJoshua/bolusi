@@ -250,6 +250,7 @@ export const PAY_KEYS = [
   'pay.refusal.otherBusiness',
   'pay.refusal.bpjsNotAsSet',
   'pay.bpjs.set',
+  'pay.bpjs.setShort',
   'pay.bpjs.setLink',
   'pay.bpjs.title',
   'pay.bpjs.on',

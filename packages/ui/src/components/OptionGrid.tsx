@@ -63,27 +63,57 @@ export interface OptionGridProps<V extends string> {
   /** `compact`: a 36 dp cell for a control that is not the screen's subject. */
   readonly size?: 'regular' | 'compact' | undefined;
   readonly testID: string;
+  /**
+   * Drawn instead once the labels are measured and the set would not share one row: a place's
+   * sections stay one line high at a large font instead of stacking into a column of buttons.
+   */
+  readonly beyondOneRow?: (() => React.JSX.Element) | undefined;
+}
+
+/** A label as its words lay out: each word's width and the width of the space between them. */
+export interface LabelWords {
+  readonly words: readonly number[];
+  readonly space: number;
+}
+
+/** Lines a label takes in a cell `inside` wide, breaking at spaces as text does. */
+function linesIn(label: LabelWords, inside: number): number {
+  let lines = 1;
+  let used = 0;
+  for (const word of label.words) {
+    if (word > inside) return Infinity;
+    if (used === 0) used = word;
+    else if (used + label.space + word <= inside) used += label.space + word;
+    else {
+      lines += 1;
+      used = word;
+    }
+  }
+  return lines;
 }
 
 /**
  * Columns for a set: `gridColumns` on whole labels; and where that stacks the set, as many as fit
- * the widest word (`widestWord`, answers only), provided the whole set then shares one row and no
- * label needs more than two lines. Rows of wrapped labels would read ragged, so such a set stacks.
+ * the widest word (answers only, `labels` gives their words), provided the whole set then shares one
+ * row and every label breaks into at most two lines there. Rows of wrapped labels would read ragged,
+ * so such a set stacks.
  */
 export function pickColumns(
   width: number,
   widestLabel: number,
-  widestWord: number | null,
+  labels: readonly LabelWords[] | null,
   extra: number,
   count: number,
 ): number {
   const whole = gridColumns(width, widestLabel + extra, count, GAP);
-  if (whole > 1 || count === 1 || widestWord === null) return whole;
+  if (whole > 1 || count === 1 || labels === null) return whole;
+  const widestWord = Math.max(...labels.flatMap((label) => label.words));
   const wrapped = gridColumns(width, widestWord + extra, count, GAP);
   if (wrapped === 1 || wrapped < count) return 1;
   const inside = (width - (wrapped - 1) * GAP) / wrapped - extra;
-  // A little short of two full lines: a line rarely breaks exactly at the cell's edge.
-  return widestLabel <= 1.8 * inside ? wrapped : 1;
+  // Where the line breaks, not the label's length: "Uang pribadi pemilik" can need three lines in a
+  // cell twice as wide as its widest word.
+  return labels.every((label) => linesIn(label, inside) <= 2) ? wrapped : 1;
 }
 
 const styles = StyleSheet.create({
@@ -143,6 +173,7 @@ export function OptionGrid<V extends string>({
   role,
   size = 'regular',
   testID,
+  beyondOneRow,
 }: OptionGridProps<V>): React.JSX.Element {
   const compact = size === 'compact';
   const labelStyle = compact ? styles.compactLabel : styles.label;
@@ -160,43 +191,47 @@ export function OptionGrid<V extends string>({
   const labels = options.map((option) => option.label);
   const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
   const widestLabel = Math.max(...labels.map((label) => measured[label] ?? 0));
-  // For answers, the widest word, scaled from its label by its share of the characters (a little
+  // For answers, each word's width, scaled from its label by its share of the characters (a little
   // over, as words differ in width): a set that would stack can keep sharing a row with its labels
-  // on two lines ("Tanggal / lain") when every word still fits.
-  const widestWord =
+  // on two lines ("Tanggal / lain") when they break into two.
+  const labelWords: readonly LabelWords[] | null =
     role === 'radio'
-      ? Math.max(
-          ...labels.flatMap((label) =>
-            label
-              .split(' ')
-              .map((word) =>
-                Math.ceil((1.15 * (measured[label] ?? 0) * word.length) / label.length),
-              ),
-          ),
-        )
+      ? labels.map((label) => {
+          const perChar = (measured[label] ?? 0) / Math.max(1, label.length);
+          return {
+            words: label.split(' ').map((word) => Math.ceil(1.15 * perChar * word.length)),
+            space: perChar,
+          };
+        })
       : null;
   const roomy = ready
-    ? pickColumns(width, widestLabel, widestWord, CELL_EXTRA[role], options.length)
+    ? pickColumns(width, widestLabel, labelWords, CELL_EXTRA[role], options.length)
     : 0;
   // A radio set that would stack tries once more with the least side room before giving each its row.
   const tight =
     roomy === 1 &&
     role === 'radio' &&
     options.length > 1 &&
-    pickColumns(width, widestLabel, widestWord, TIGHT_EXTRA, options.length) > 1;
+    pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length) > 1;
   const columns = tight
-    ? pickColumns(width, widestLabel, widestWord, TIGHT_EXTRA, options.length)
+    ? pickColumns(width, widestLabel, labelWords, TIGHT_EXTRA, options.length)
     : roomy;
   const pad = tight ? TIGHT_PAD : PAD;
   // Whole pixels: a fractional basis can push the last cell of a full row onto the next line.
   const basis = columns > 0 ? Math.floor((width - (columns - 1) * GAP) / columns) : undefined;
+  const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
+
+  // Still measured from the same box, so a wider screen or a smaller font brings the row back.
+  if (beyondOneRow !== undefined && ready && columns < options.length) {
+    return <View onLayout={onLayout}>{beyondOneRow()}</View>;
+  }
 
   return (
     <View
       style={styles.grid}
       accessibilityRole={role === 'radio' ? 'radiogroup' : undefined}
       testID={testID}
-      onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
+      onLayout={onLayout}
     >
       {options.map((option) => {
         const selected = isSelected(option.value);
