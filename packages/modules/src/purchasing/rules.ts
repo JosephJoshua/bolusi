@@ -52,6 +52,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'billNotFound',
     'billVoid',
     'orderOtherSupplier',
+    'wrongPack',
     'orderNotPlaced',
     'billNumberNotThisDevice',
     'billNumberUsed',

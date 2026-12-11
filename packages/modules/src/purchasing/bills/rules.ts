@@ -8,7 +8,7 @@
 // - A void bill stays as history and is never edited or voided again.
 // - A bill number is the recording device's own (shared/device-number.ts).
 import type { SignedOperation } from '@bolusi/schemas';
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 
 import { PURCHASING_BILL_ENTITY, PURCHASING_ORDER_ENTITY } from '../constants.js';
 import {
@@ -22,6 +22,7 @@ import { requireDeviceNumber } from '../../shared/device-number.js';
 import type { BillDetails } from './applier.js';
 import type { OpRule } from '@bolusi/core';
 import type { PurchasingDatabase } from '../schema.js';
+import type { InventoryDatabase } from '../../inventory/schema.js';
 
 type Rule = OpRule<PurchasingDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -80,6 +81,59 @@ async function requireNewNota(db: Db, op: SignedOperation, payload: BillDetails)
   }
 }
 
+/**
+ * A line written in packs names a size the part is bought in: the part's own pack, the pack it was
+ * ordered in on the billed order, or the one this bill already had for it. Any other size would
+ * move what each piece cost while the bill's total still matched the nota.
+ */
+async function requirePacksKnown(db: Db, op: SignedOperation, payload: BillDetails): Promise<void> {
+  const packed = payload.lines.filter((line) => line.pack !== undefined);
+  if (packed.length === 0) return;
+  const itemIds = packed.map((line) => line.itemId);
+  const known = new Map<string, Set<number>>();
+  const add = (itemId: string, size: number | string | null): void => {
+    if (size === null || Number(size) < 2) return;
+    known.set(itemId, (known.get(itemId) ?? new Set()).add(Number(size)));
+  };
+  const db2 = db as unknown as Kysely<PurchasingDatabase & InventoryDatabase>;
+  for (const row of await db2
+    .selectFrom('inventoryItems')
+    .select(['id', 'packSize'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', 'in', itemIds)
+    .execute()) {
+    add(row.id, row.packSize);
+  }
+  if (payload.orderId !== null) {
+    for (const row of await db2
+      .selectFrom('purchasingOrderLines')
+      .select(['itemId', 'packSize'])
+      .where('tenantId', '=', op.tenantId)
+      .where('orderId', '=', payload.orderId)
+      .where('itemId', 'in', itemIds)
+      .execute()) {
+      add(row.itemId, row.packSize);
+    }
+  }
+  for (const row of await db2
+    .selectFrom('purchasingBillLines')
+    .select(['itemId', 'packSize'])
+    .where('tenantId', '=', op.tenantId)
+    .where('billId', '=', op.entityId)
+    .where('itemId', 'in', itemIds)
+    .execute()) {
+    add(row.itemId, row.packSize);
+  }
+  for (const line of packed) {
+    if (!(known.get(line.itemId)?.has(line.pack!.size) ?? false)) {
+      throw refuse('wrongPack', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'lines', entityId: line.itemId, issue: `pack of ${line.pack!.size}` },
+      });
+    }
+  }
+}
+
 async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
   const payload = payloadOf<BillDetails>(op);
   await requireSupplier(db, op, payload.supplierId);
@@ -89,6 +143,7 @@ async function requireDetails(db: Db, op: SignedOperation): Promise<void> {
     op,
     payload.lines.map((line) => line.itemId),
   );
+  await requirePacksKnown(db, op, payload);
   if (payload.orderId === null) return;
   const order = await requireOrder(db, op, payload.orderId);
   if (order.status === 'draft') {

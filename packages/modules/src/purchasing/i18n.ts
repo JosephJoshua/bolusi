@@ -45,6 +45,7 @@ export const PURCHASING_KEYS = [
   'purchasing.refusal.billNotFound',
   'purchasing.refusal.billVoid',
   'purchasing.refusal.orderOtherSupplier',
+  'purchasing.refusal.wrongPack',
   'purchasing.refusal.orderNotPlaced',
   'purchasing.refusal.billNumberNotThisDevice',
   'purchasing.refusal.billNumberUsed',

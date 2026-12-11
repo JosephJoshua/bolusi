@@ -40,6 +40,7 @@
     "partArchived": "A part on this order is archived. Remove it from the order first.",
     "billNotFound": "This bill is not in this store.",
     "billVoid": "This bill has been voided.",
+    "wrongPack": "This pack size does not match the part or its order.",
     "orderOtherSupplier": "This order is from another supplier.",
     "orderNotPlaced": "This order is still a draft, so it cannot be billed yet.",
     "billNumberNotThisDevice": "This bill number is not from this device.",

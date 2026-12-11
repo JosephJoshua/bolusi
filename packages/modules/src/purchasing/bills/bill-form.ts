@@ -3,7 +3,13 @@
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
-import { MAX_BILL_CHARGES, MAX_LINE_QTY, MAX_ORDER_LINES, MAX_UNIT_PRICE } from '../constants.js';
+import {
+  MAX_BILL_CHARGES,
+  MAX_LINE_PIECES,
+  MAX_LINE_QTY,
+  MAX_ORDER_LINES,
+  MAX_UNIT_PRICE,
+} from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderDetailRow, OrderFilter, ReceiptCostRow } from '../queries.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
@@ -149,20 +155,27 @@ export function billDraftFromOrder(
     orderNumber: order.orderNumber,
     lines: order.lines.map((line) => {
       const pieces = line.received > 0 ? line.received : line.qty;
-      const pack = line.inPack ?? packs.get(line.itemId) ?? null;
+      const current = packs.get(line.itemId) ?? null;
+      // A pack the part has since changed from would count the nota's packs at the old size: the
+      // line starts in pieces, offering the part's pack as it is now.
+      const ordered =
+        line.inPack !== null && (current === null || current.size === line.inPack.size)
+          ? line.inPack
+          : null;
+      const pack = ordered ?? current;
       // Ordered in packs, and whole packs came: the nota likely counts them the same way.
-      if (line.inPack !== null && pieces % line.inPack.size === 0) {
+      if (ordered !== null && pieces % ordered.size === 0) {
         const piece = parseRupiah(typedPrice(line.itemId), MAX_UNIT_PRICE);
-        const packPrice = piece === null ? null : piece * line.inPack.size;
+        const packPrice = piece === null ? null : piece * ordered.size;
         return {
           itemId: line.itemId,
           name: line.name,
-          qty: pieces / line.inPack.size,
+          qty: pieces / ordered.size,
           price:
             packPrice === null || packPrice > MAX_UNIT_PRICE
               ? ''
               : groupedRupiah(String(packPrice)),
-          pack: line.inPack,
+          pack: ordered,
           inPacks: true,
         };
       }
@@ -214,7 +227,14 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
   };
 }
 
-const clampQty = (qty: number): number => Math.min(MAX_LINE_QTY, Math.max(1, Math.round(qty)));
+/** A line's count within what a bill holds: MAX_LINE_QTY of its unit, MAX_LINE_PIECES pieces. */
+const clampQty = (qty: number, line: Pick<BillDraftLine, 'pack' | 'inPacks'>): number =>
+  Math.min(
+    line.inPacks && line.pack !== null
+      ? Math.min(MAX_LINE_QTY, Math.floor(MAX_LINE_PIECES / line.pack.size))
+      : MAX_LINE_QTY,
+    Math.max(1, Math.round(qty)),
+  );
 
 /** A part added; one already on the bill gets one more instead of a second line. */
 export function addBillLine(
@@ -263,7 +283,9 @@ export function setBillLineUnit(draft: BillDraft, itemId: string, inPacks: boole
             price === null || qty * size !== line.qty ? '' : groupedRupiah(String(price * size)),
         };
       }
-      const qty = clampQty(line.qty * size);
+      // More pieces than a line of pieces holds stays in packs, never cut short.
+      if (line.qty * size > MAX_LINE_QTY) return line;
+      const qty = line.qty * size;
       return {
         ...line,
         inPacks,
@@ -286,7 +308,7 @@ export function setBillLine(
         ? line
         : {
             ...line,
-            ...(change.qty === undefined ? {} : { qty: clampQty(change.qty) }),
+            ...(change.qty === undefined ? {} : { qty: clampQty(change.qty, line) }),
             ...(change.price === undefined ? {} : { price: change.price }),
           },
     ),

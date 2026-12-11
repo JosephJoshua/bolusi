@@ -40,6 +40,7 @@
     "partArchived": "Ada barang di pesanan ini yang sudah diarsipkan. Hapus terlebih dahulu dari pesanan.",
     "billNotFound": "Tagihan ini tidak ada di toko ini.",
     "billVoid": "Tagihan ini sudah dibatalkan.",
+    "wrongPack": "Isi satuan beli ini tidak sama dengan barangnya atau pesanannya.",
     "orderOtherSupplier": "Pesanan ini dari supplier lain.",
     "orderNotPlaced": "Pesanan ini masih draf, jadi belum dapat ditagih.",
     "billNumberNotThisDevice": "Nomor tagihan ini bukan dari perangkat ini.",
