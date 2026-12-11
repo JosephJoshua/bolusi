@@ -9,6 +9,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { salesModule } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
+import { discountStatus } from '../src/sales/sale-discount.js';
 import type { SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -910,6 +911,35 @@ describe('a discount on a sale', () => {
     // Rung up, the request has nothing left to approve.
     const asked = (await h.approvalsQuery('approvalRequest', { requestId }, h.cashierId)).rows[0];
     expect(asked).toMatchObject({ status: 'approved', openPermit: false });
+  });
+
+  test('an approval weighed against a bigger cart does not cover the cart after goods come off', async () => {
+    const h = await harness(64);
+    await shopOnce(h);
+    const cartId = ids();
+    // Asked on two chargers (Rp 240.000): Rp 60.000 off is a quarter of it.
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.discount',
+        input: { saleId: cartId, total: 240_000, discount: 60_000 },
+        reason: 'Beli dua',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    await h.approvals('approveRequest', { requestId, note: 'Oke' }, h.storeOwnerId);
+    // One charger taken off: the same Rp 60.000 is now half the sale, which nobody approved.
+    await expectRefused(
+      discounted(h, h.cashierId, { amount: 60_000, reason: 'Disetujui' }, cartId),
+      'PERMISSION_DENIED',
+      'sales.refusal.discountOverLimit',
+    );
+    // The phone asks again rather than showing it approved.
+    const approved = { status: 'approved' as const, input: { total: 240_000, discount: 60_000 } };
+    const draft = { amount: 60_000, reason: 'Disetujui' };
+    const own = { holds: false, limit: null };
+    expect(discountStatus(draft, 120_000, own, approved)).toBe('ask');
+    expect(discountStatus(draft, 240_000, own, approved)).toBe('approved');
   });
 
   test('the server checks a discount op again: the total must be the lines less it', async () => {
