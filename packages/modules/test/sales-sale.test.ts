@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { salesModule } from '../src/sales/index.js';
+import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
 import { discountStatus } from '../src/sales/sale-discount.js';
@@ -17,6 +17,13 @@ const open: RepairHarness[] = [];
 afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
+
+/** The list a save edits from, as the screens send it. */
+async function listBasis(h: RepairHarness): Promise<number | null> {
+  return priceCategoriesBasisOf(
+    (await h.salesQuery('priceCategories', {}, h.ownerId)).rows as unknown as PriceCategoryRow[],
+  );
+}
 
 async function harness(seed: number): Promise<RepairHarness> {
   const h = await openRepairHarness(seed);
@@ -55,7 +62,11 @@ interface Shop {
 async function shop(h: RepairHarness): Promise<Shop> {
   const { categoryIds } = (await h.sales(
     'setPriceCategories',
-    { umum: { name: 'Umum', bonLimit: 0 }, others: [{ name: 'Reseller', bonLimit: 500_000 }] },
+    {
+      basis: await listBasis(h),
+      umum: { name: 'Umum', bonLimit: 0 },
+      others: [{ name: 'Reseller', bonLimit: 500_000 }],
+    },
     h.ownerId,
   )) as { categoryIds: string[] };
   const reseller = categoryIds[0]!;
@@ -452,7 +463,7 @@ describe('the server judges each op of a sale again', () => {
     h.advance(60_000);
     await h.sales(
       'setPriceCategories',
-      { umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+      { basis: await listBasis(h), umum: { name: 'Umum', bonLimit: 0 }, others: [] },
       h.ownerId,
     );
     h.advance(60_000);
@@ -1093,6 +1104,7 @@ describe('a sale on bon', () => {
     await h.sales(
       'setPriceCategories',
       {
+        basis: await listBasis(h),
         umum: { name: 'Umum', bonLimit: 0 },
         others: [{ id: reseller, name: 'Reseller', bonLimit: 500_000, bonDays: 7 }],
       },

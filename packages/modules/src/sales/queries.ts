@@ -48,12 +48,19 @@ export interface PriceCategoryRow {
   readonly bonLimit: number;
   /** Days a sale's bon may stay unpaid before it is overdue. */
   readonly bonDays: number;
+  /** When the list holding this row was saved; null for Umum before the list was ever saved. */
+  readonly savedAt: number | null;
+}
+
+/** The list version a save edits from: Umum's `savedAt`, which every save writes. */
+export function priceCategoriesBasisOf(rows: readonly PriceCategoryRow[]): number | null {
+  return rows.find((row) => row.isUmum)?.savedAt ?? null;
 }
 
 async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
   const rows = await qctx.db
     .selectFrom('salesPriceCategories')
-    .select(['id', 'name', 'bonLimit', 'bonDays'])
+    .select(['id', 'name', 'bonLimit', 'bonDays', 'updatedAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('archived', '=', 0)
     .orderBy('position')
@@ -64,10 +71,18 @@ async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
     isUmum: row.id === qctx.tenantId,
     bonLimit: Number(row.bonLimit),
     bonDays: Number(row.bonDays),
+    savedAt: Number(row.updatedAt),
   }));
   if (listed.some((row) => row.isUmum)) return listed;
   return [
-    { id: qctx.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    {
+      id: qctx.tenantId,
+      name: null,
+      isUmum: true,
+      bonLimit: 0,
+      bonDays: DEFAULT_BON_DAYS,
+      savedAt: null,
+    },
     ...listed,
   ];
 }

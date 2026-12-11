@@ -8,7 +8,14 @@ import { DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import { paketSaving, paketsSaving, type SalePaket } from './paket.js';
-import type { CategoryPrice, LostCartRow, PaketRow, PriceCategoryRow, SaleRow } from './queries.js';
+import {
+  priceCategoriesBasisOf,
+  type CategoryPrice,
+  type LostCartRow,
+  type PaketRow,
+  type PriceCategoryRow,
+  type SaleRow,
+} from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
@@ -110,15 +117,30 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   subject: (input: Input) => ApprovalSubject | null;
 } {
   let categories: PriceCategoryRow[] = [
-    { id: deps.tenantId, name: 'Umum', isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    {
+      id: deps.tenantId,
+      name: 'Umum',
+      isUmum: true,
+      bonLimit: 0,
+      bonDays: DEFAULT_BON_DAYS,
+      savedAt: 1,
+    },
     {
       id: 'c-reseller',
       name: 'Reseller',
       isUmum: false,
       bonLimit: 2_000_000,
       bonDays: DEFAULT_BON_DAYS,
+      savedAt: 1,
     },
-    { id: 'c-grosir', name: 'Grosir', isUmum: false, bonLimit: 5_000_000, bonDays: 14 },
+    {
+      id: 'c-grosir',
+      name: 'Grosir',
+      isUmum: false,
+      bonLimit: 5_000_000,
+      bonDays: 14,
+      savedAt: 1,
+    },
   ];
   let minted = 0;
   let sales = 0;
@@ -946,9 +968,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (!deps.hasPermission(SALES_PERMISSION.manageCategories)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED'));
       }
+      if (input['basis'] !== priceCategoriesBasisOf(categories)) {
+        return Promise.reject(new DomainError('INVALID_TRANSITION'));
+      }
       const umum = input['umum'] as DraftRow;
       const others = input['others'] as readonly DraftRow[];
       const ids = others.map((row) => row.id ?? `c-new-${String(++minted)}`);
+      const savedAt = (priceCategoriesBasisOf(categories) ?? 0) + 1;
       categories = [
         {
           id: deps.tenantId,
@@ -956,6 +982,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           isUmum: true,
           bonLimit: umum.bonLimit,
           bonDays: umum.bonDays ?? DEFAULT_BON_DAYS,
+          savedAt,
         },
         ...others.map((row, i) => ({
           id: ids[i]!,
@@ -963,6 +990,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           isUmum: false,
           bonLimit: row.bonLimit,
           bonDays: row.bonDays ?? DEFAULT_BON_DAYS,
+          savedAt,
         })),
       ];
       deps.notify();

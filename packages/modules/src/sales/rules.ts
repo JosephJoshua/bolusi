@@ -120,6 +120,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'notThisClaim',
   'notTakenBack',
   'notSold',
+  'staleCategories',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -127,14 +128,17 @@ function payloadOf<T>(op: SignedOperation): T {
   return op.payload as unknown as T;
 }
 
-export const priceCategoriesSetRule: Rule = async (op) => {
+export const priceCategoriesSetRule: Rule = async (op, { db }) => {
   if (op.entityId !== op.tenantId) {
     throw refuse('otherBusiness', {
       code: 'VALIDATION_FAILED',
       details: { field: 'entityId', issue: 'not this business' },
     });
   }
-  const { umum, others } = payloadOf<PriceCategoriesSetPayload>(op);
+  // A v1 list (before `basis`) is no longer accepted from a push (minPushVersion 2).
+  const { umum, others, basis } = payloadOf<
+    Omit<PriceCategoriesSetPayload, 'basis'> & Partial<Pick<PriceCategoriesSetPayload, 'basis'>>
+  >(op);
   const ids = others.map((category) => category.id);
   if (new Set(ids).size !== ids.length || ids.includes(op.tenantId)) {
     throw refuse('listedTwice', {
@@ -149,7 +153,24 @@ export const priceCategoriesSetRule: Rule = async (op) => {
       details: { field: 'others', issue: 'two categories share a name' },
     });
   }
+  if (basis !== undefined && basis !== (await priceCategoriesBasis(db, op.tenantId))) {
+    throw refuse('staleCategories', {
+      code: 'INVALID_TRANSITION',
+      details: { field: 'basis', issue: 'the list was saved again since this one was read' },
+    });
+  }
 };
+
+/** When the category list was last saved (Umum's row, listed in every save); null if never. */
+export async function priceCategoriesBasis(db: Db, tenantId: string): Promise<number | null> {
+  const umum = await db
+    .selectFrom('salesPriceCategories')
+    .select('updatedAt')
+    .where('id', '=', tenantId)
+    .where('tenantId', '=', tenantId)
+    .executeTakeFirst();
+  return umum === undefined ? null : Number(umum.updatedAt);
+}
 
 interface StoreCustomer {
   readonly id: string;
