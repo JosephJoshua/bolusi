@@ -7,6 +7,7 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
+import { DEMO_LOST_SETTLEMENT_ID, DEMO_VOIDED_ARRIVAL_ID } from '../inventory/transfers/demo.js';
 import { awaitedPart } from './awaited-part.js';
 import {
   cleanShopWords,
@@ -34,6 +35,8 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
+  INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+  INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
   INVENTORY_COST_ENTITY,
   INVENTORY_PERMISSION,
 } from '../inventory/constants.js';
@@ -2508,6 +2511,21 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A glass written off as lost on the boat, and an arrival counted in on the wrong Kiriman.
+      {
+        entryId: DEMO_LOST_SETTLEMENT_ID,
+        detectedAt: now - 8 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.transferLost,
+        entityType: INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
+      {
+        entryId: DEMO_VOIDED_ARRIVAL_ID,
+        detectedAt: now - 29 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.transferArrivalVoided,
+        entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
       // Today's fuel was recorded above what its nota says.
       {
         entryId: DEMO_COST_ENTRY_ID,

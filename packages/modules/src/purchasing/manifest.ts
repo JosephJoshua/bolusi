@@ -89,6 +89,8 @@ import {
   sendReturnInput,
   settleReturnHandler,
   settleReturnInput,
+  voidSupplierCreditHandler,
+  voidSupplierCreditInput,
 } from './returns/commands.js';
 import { RETURN_OPERATIONS } from './returns/operations.js';
 import {
@@ -224,6 +226,11 @@ export const purchasingModuleManifest = {
       permission: INVENTORY_PERMISSION.returnParts,
       input: settleReturnInput,
       handler: settleReturnHandler,
+    },
+    voidSupplierCredit: {
+      permission: P.bills,
+      input: voidSupplierCreditInput,
+      handler: voidSupplierCreditHandler,
     },
   },
 

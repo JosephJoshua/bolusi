@@ -1969,3 +1969,58 @@ for (const [width, height] of [
     await check(`part-history-transfer-${size}`);
   });
 }
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`a wrong supplier credit note is voided at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.views.returns').click();
+    const returns = page.getByTestId('purchasing.desk.returns');
+    await returns.getByRole('row').filter({ hasText: 'Di supplier' }).first().click();
+    await page.getByTestId('purchasing.desk.return.settle').click();
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await page.getByTestId('purchasing.desk.returnSettle.amount').fill('2500000');
+    await page.getByTestId('purchasing.desk.returnSettle.submit').click();
+    const pane = page.getByTestId('purchasing.desk.return');
+    await expect(pane.getByTestId('purchasing.desk.return.stage')).toContainText('Selesai');
+    await pane.getByTestId('purchasing.desk.return.history').scrollIntoViewIfNeeded();
+    await check(`return-credit-${size}`);
+
+    // The credit note was typed ten times too big: voided with why, the parts are out again.
+    await pane.locator('[data-testid^="purchasing.desk.return.voidCredit."]').first().click();
+    await page
+      .getByTestId('purchasing.desk.voidCredit.reason')
+      .fill('Salah ketik, seharusnya 250.000');
+    await check(`return-credit-void-${size}`);
+    await page.getByTestId('purchasing.desk.voidCredit.submit').click();
+    await expect(pane.getByTestId('purchasing.desk.return.stage')).toContainText('Di supplier');
+    await expect(pane.getByTestId('purchasing.desk.return.history')).toContainText(
+      'Alasan: Salah ketik, seharusnya 250.000',
+    );
+    await pane
+      .locator('[data-testid^="purchasing.desk.return.voidedCredit."]')
+      .scrollIntoViewIfNeeded();
+    await check(`return-credit-voided-${size}`);
+  });
+}
