@@ -133,7 +133,7 @@ export function SwitcherScreen({
           ? {
               kind: 'error',
               error: {
-                title: t('core.errors.UNEXPECTED'),
+                title: t('auth.staff.loadFailed'),
                 errorCode: state.code,
                 detailsLabel: t('core.status.supportDetails'),
                 retryLabel: t('core.action.retry'),

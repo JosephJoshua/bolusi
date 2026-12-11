@@ -1,7 +1,7 @@
 // Screen pieces every module's phone screens share: the four read states around a query, the
 // banner for a refused action, a captioned section and the full-screen step of a flow. React Native
 // only, so this lives under a `screens/` path (the platform-free boundary).
-import { t, translateErrorCode, translateFailure } from '@bolusi/i18n';
+import { t, translateFailure, translateLoadError } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -77,7 +77,7 @@ export function QueryView<TData>({
       }
       return (
         <ErrorState
-          title={translateErrorCode(query.code)}
+          title={translateLoadError(query.code, t('core.status.loadFailed'))}
           errorCode={query.code}
           detailsLabel={t('core.status.supportDetails')}
           retryLabel={t('core.action.retry')}

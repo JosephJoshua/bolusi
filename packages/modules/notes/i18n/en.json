@@ -11,6 +11,7 @@
     "archive": "Archive this note? It isn’t deleted — it moves to the archive."
   },
   "editor": {
+    "editTitle": "Edit note",
     "bodyField": "Body",
     "titleField": "Title",
     "titleRequired": "Title is required"

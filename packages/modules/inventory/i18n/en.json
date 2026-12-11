@@ -600,6 +600,7 @@
     "failed": "Part costs could not be read."
   },
   "opname": {
+    "loadFailed": "The item list could not be loaded.",
     "section": "Stock take",
     "scope": {
       "all": "All items",

@@ -272,7 +272,7 @@ export function CustomersPage({
                 query.status === 'error' ? (
                   <StatePanel
                     icon={SearchX}
-                    title={t('core.errors.UNEXPECTED')}
+                    title={tsales('sales.customers.loadFailed')}
                     action={
                       <Button
                         label={t('core.action.retry')}

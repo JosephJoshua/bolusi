@@ -104,7 +104,7 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
         <StatePanel
           icon={CircleAlert}
           tone="danger"
-          title={t('core.errors.UNEXPECTED')}
+          title={t('auth.stores.loadFailed')}
           action={
             <Button
               label={t('core.action.retry')}
