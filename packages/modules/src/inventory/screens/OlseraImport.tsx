@@ -10,6 +10,7 @@ import {
   Chip,
   ChoiceChips,
   ConfirmSheet,
+  OutcomeState,
   SegmentedControl,
   Text,
   TextButton,
@@ -197,11 +198,17 @@ function Done({
 }): React.JSX.Element {
   const result = flow.result!;
   return (
-    <View style={styles.pick} testID={`${testID}.done`}>
-      <Text style={styles.result}>
-        {ti('inventory.olsera.result.saved', { count: formatNumber(result.saved) })}
-      </Text>
-      {result.refused.length === 0 ? <Text style={styles.body}>{flow.consequences}</Text> : null}
+    <View testID={`${testID}.done`}>
+      {/* The shared outcome, as after a payment: what happened, then what it means. */}
+      <OutcomeState
+        tone={result.refused.length === 0 ? 'success' : 'warning'}
+        icon={result.refused.length === 0 ? 'success' : 'warning'}
+        title={ti('inventory.olsera.result.saved', { count: formatNumber(result.saved) })}
+        message={
+          result.refused.length === 0 && flow.afterImport !== '' ? flow.afterImport : undefined
+        }
+        testID={`${testID}.outcome`}
+      />
       {result.refused.length === 0 ? null : (
         <View style={styles.refused} testID={`${testID}.refused`}>
           <Text style={styles.lead}>
@@ -482,8 +489,7 @@ const styles = StyleSheet.create({
   strong: { ...type.bodyBold, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted },
   small: { ...type.bodySm, color: color.textMuted, ...numeric },
-  result: { ...type.heading, color: color.text },
-  refused: { gap: space.xs },
+  refused: { gap: space.xs, marginTop: space.xl },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   grow: { flex: 1 },
   categories: { alignItems: 'flex-start' },
