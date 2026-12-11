@@ -14,6 +14,7 @@ import {
   type ApprovalSubject,
 } from '../approvals/kinds.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
+import { documentBalance } from '../money/rules.js';
 import {
   cancelSaleHandler,
   cancelSaleInput,
@@ -23,6 +24,7 @@ import {
 import {
   MAX_SELL_PRICE,
   SALES_APPROVAL_KIND,
+  SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
@@ -166,19 +168,37 @@ async function saleSubject(
   const sales = db as unknown as Kysely<SalesDatabase>;
   const sale = await sales
     .selectFrom('salesSales')
-    .select('saleNumber')
+    .select(['saleNumber', 'customerId'])
     .where('id', '=', saleId)
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   if (sale === undefined) return null;
-  const lines = await sales
-    .selectFrom('salesSaleLines')
-    .select(['itemId', 'name'])
-    .where('saleId', '=', saleId)
-    .where('tenantId', '=', scope.tenantId)
-    .execute();
-  return saleSubjectOf(sale.saleNumber, lines, asked);
+  const [lines, customer, balance] = await Promise.all([
+    sales
+      .selectFrom('salesSaleLines')
+      .select(['itemId', 'name'])
+      .where('saleId', '=', saleId)
+      .where('tenantId', '=', scope.tenantId)
+      .execute(),
+    sale.customerId === null
+      ? Promise.resolve(undefined)
+      : sales
+          .selectFrom('repairCustomers')
+          .select('name')
+          .where('id', '=', sale.customerId)
+          .where('tenantId', '=', scope.tenantId)
+          .executeTakeFirst(),
+    // What is still owed on bon: the approver reads how much of the amount only lowers it.
+    documentBalance(db as unknown as Parameters<typeof documentBalance>[0], scope.storeId, {
+      kind: SALES_DOCUMENT_KIND,
+      id: saleId,
+    }),
+  ]);
+  return saleSubjectOf(sale.saleNumber, lines, asked, {
+    customer: customer?.name ?? null,
+    owed: Math.max(0, balance),
+  });
 }
 
 async function standingSale(db: Kysely<never>, scope: ApprovalScope, saleId: string) {

@@ -542,5 +542,10 @@
     "repairLine": "Repair {number}: {amount}",
     "total": "Total: {amount}",
     "thanks": "Thank you."
+  },
+  "approval": {
+    "customer": "Customer: {name}",
+    "reduces": "Lowers the bon by {amount}",
+    "refunds": "Given back to the customer {amount}"
   }
 }

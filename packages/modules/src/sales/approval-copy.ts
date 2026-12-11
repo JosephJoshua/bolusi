@@ -1,9 +1,11 @@
 // How a sale's requests read to whoever decides them (approvals' `ApprovalDescription`): a
 // discount by the cart's total and what the customer would pay; a cancel or a return by the sale's
-// number, a return with each piece by name. The counter's reason shows with every request.
+// number, a return with each piece by name, both with the customer and how much only lowers their
+// bon. The counter's reason shows with every request.
 import { formatMoney } from '@bolusi/i18n';
 
 import type { ApprovalDescription } from '../approvals/copy.js';
+import type { ApprovalSubject } from '../approvals/kinds.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { SALES_APPROVAL_KIND } from './constants.js';
 import { tsales } from './i18n.js';
@@ -16,6 +18,24 @@ export function isSalesApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   );
 }
 
+/**
+ * Whom a cancel or return is for, and where its amount goes: first off what the customer still owes
+ * on bon, the rest back to them. The approver sees the split, not just one amount.
+ */
+function moneyNotes(subject: ApprovalSubject | null, amount: number): string[] {
+  if (subject === null) return [];
+  const notes: string[] = [];
+  if (subject.customer !== undefined && subject.customer !== null) {
+    notes.push(tsales('sales.approval.customer', { name: subject.customer }));
+  }
+  const reduces = Math.min(subject.owed ?? 0, amount);
+  if (reduces > 0) notes.push(tsales('sales.approval.reduces', { amount: formatMoney(reduces) }));
+  if (amount - reduces > 0) {
+    notes.push(tsales('sales.approval.refunds', { amount: formatMoney(amount - reduces) }));
+  }
+  return notes;
+}
+
 export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
   if (row.kind === SALES_APPROVAL_KIND.cancel) {
     return {
@@ -24,7 +44,7 @@ export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
           ? tsales('sales.discount.cancelTitle', { total: formatMoney(row.amount) })
           : tsales('sales.discount.cancelTitleOf', { number: row.subject.label }),
       amount: formatMoney(row.amount),
-      notes: [],
+      notes: moneyNotes(row.subject, row.amount),
     };
   }
   if (row.kind === SALES_APPROVAL_KIND.return) {
@@ -41,12 +61,15 @@ export function describeSalesApproval(row: ApprovalRow): ApprovalDescription {
           ? tsales('sales.return.approvalTitle', { count: pieces })
           : tsales('sales.return.approvalTitleOf', { count: pieces, number: subject.label }),
       amount: formatMoney(row.amount),
-      notes: (subject?.lines ?? []).map((line) =>
-        tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
-          qty: line.qty,
-          name: line.name,
-        }),
-      ),
+      notes: [
+        ...(subject?.lines ?? []).map((line) =>
+          tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
+            qty: line.qty,
+            name: line.name,
+          }),
+        ),
+        ...moneyNotes(subject, row.amount),
+      ],
     };
   }
   const total = Number(row.input['total'] ?? 0);

@@ -324,7 +324,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       const asked = Array.isArray(input['lines'])
         ? (input['lines'] as { itemId: string; qty: number; damaged?: boolean }[])
         : [];
-      return saleSubjectOf(sale.saleNumber, sale.lines, asked);
+      return saleSubjectOf(sale.saleNumber, sale.lines, asked, {
+        customer: sale.customerName,
+        owed: sale.bon,
+      });
     },
     query: (name, input) => {
       if (name === 'priceCategories')

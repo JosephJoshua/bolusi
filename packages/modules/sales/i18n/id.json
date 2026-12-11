@@ -542,5 +542,10 @@
     "repairLine": "Servisan {number}: {amount}",
     "total": "Total: {amount}",
     "thanks": "Terima kasih."
+  },
+  "approval": {
+    "customer": "Pelanggan: {name}",
+    "reduces": "Mengurangi bon {amount}",
+    "refunds": "Dikembalikan ke pelanggan {amount}"
   }
 }
