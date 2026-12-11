@@ -441,7 +441,7 @@ function CounterPages({
   const money = useMemo(() => moneyRuntimeOf(repair, nameOf), [repair, nameOf]);
   // Parts, for whoever may read the list; their filter is still there when they come back.
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
-  // Other modules' pages (a stock count sheet) print as the slips do: this PC's printer and paper.
+  // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
   const [openPart, setOpenPart] = useState<{ readonly itemId: string } | undefined>(undefined);
@@ -1122,6 +1122,7 @@ function CounterPages({
               place={{ title: tsales('sales.sell.title'), trail: [] }}
               keeping={salesKeeping}
               receiptPrinter={saleReceipts}
+              documentPrinter={documentPrinter}
               onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
             />
           </SalesRuntimeProvider>
@@ -1133,6 +1134,7 @@ function CounterPages({
             place={{ title: tsales('sales.history.title'), trail: sellTrail }}
             now={Date.now}
             receiptPrinter={saleReceipts}
+            documentPrinter={documentPrinter}
             onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
             open={page.open}
             onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}

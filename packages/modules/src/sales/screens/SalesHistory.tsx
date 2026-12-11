@@ -25,7 +25,7 @@ import {
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
+import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
@@ -62,6 +62,8 @@ export interface SalesHistorySurfaceProps {
   readonly now: () => number;
   /** This device's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Published while a sale is open, so hardware back closes it; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Opens a sale's buyer in Pelanggan. */
@@ -77,6 +79,7 @@ export function SalesHistorySurface({
   place,
   now,
   receiptPrinter = null,
+  documentPrinter = null,
   onRegisterStep,
   onOpenCustomer,
   open = null,
@@ -114,6 +117,7 @@ export function SalesHistorySurface({
         chrome={chrome}
         saleId={opened}
         printer={receiptPrinter}
+        documents={documentPrinter}
         now={now}
         over={over}
         onOver={setOver}
@@ -212,6 +216,7 @@ export function SaleDetailStep({
   chrome,
   saleId,
   printer,
+  documents,
   now,
   over,
   onOver,
@@ -222,6 +227,7 @@ export function SaleDetailStep({
   readonly chrome: ScreenChrome;
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
   readonly now: () => number;
   /** "Batalkan penjualan" or "Retur barang" open over the sale. */
   readonly over: SaleStep | null;
@@ -231,7 +237,7 @@ export function SaleDetailStep({
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const receipt = useSaleReceipt(saleId, printer);
+  const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
