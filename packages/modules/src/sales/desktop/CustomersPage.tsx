@@ -78,7 +78,7 @@ import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 
 import { tsales, type SalesKey } from '../i18n.js';
-import type { PriceCategoryRow } from '../queries.js';
+import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
 /** A pane row that opens what it names: the whole line is the target. */
@@ -96,6 +96,8 @@ export interface CustomersPageProps {
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   /** The customer shown as the page opens (a sale's buyer). */
   readonly openCustomerId?: string | undefined;
+  /** Starts a sale to the customer at Jual; absent where this PC does not sell. */
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
 }
 
 function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
@@ -108,6 +110,7 @@ export function CustomersPage({
   onOpenTicket,
   onOpenSale,
   openCustomerId,
+  onSell,
 }: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
@@ -292,6 +295,7 @@ export function CustomersPage({
                 onClose={() => setSelectedId(null)}
                 onOpenTicket={onOpenTicket}
                 onOpenSale={onOpenSale}
+                onSell={onSell}
               />
             </div>
           )}
@@ -307,12 +311,14 @@ function CustomerPane({
   onClose,
   onOpenTicket,
   onOpenSale,
+  onSell,
 }: {
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
   readonly onClose: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
@@ -360,9 +366,29 @@ function CustomerPane({
                   {row.phone === null ? null : (
                     <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
                   )}
-                  <p className="text-small text-text-muted">
-                    {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
-                  </p>
+                  {/* Money they owe is taken below; otherwise the likeliest next step is selling,
+                      at the end of the line that says how long they have been a customer. */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <p className="text-small text-text-muted">
+                      {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+                    </p>
+                    {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
+                      <Button
+                        variant="primary"
+                        className="ml-auto"
+                        label={tsales('sales.customerList.sell')}
+                        onClick={() =>
+                          onSell({
+                            id: row.id,
+                            name: row.name,
+                            phone: row.phone,
+                            categoryId: row.categoryId,
+                          })
+                        }
+                        data-testid={`${pane}.sell`}
+                      />
+                    ) : null}
+                  </div>
                 </div>
                 {edit.canEdit ? (
                   <Button

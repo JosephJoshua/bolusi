@@ -84,7 +84,7 @@ import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js'
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
-import type { PriceCategoryRow } from '../queries.js';
+import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 import type { NamedBalance } from '../../money/kas.js';
 
 export interface CustomersSurfaceProps {
@@ -104,6 +104,8 @@ export interface CustomersSurfaceProps {
     | undefined;
   /** Published while a customer or one of its steps is open; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  /** Starts a sale to the customer at Jual; absent where this device does not sell. */
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -133,6 +135,7 @@ export function CustomersSurface({
   documentPrinter = null,
   open = null,
   onRegisterStep,
+  onSell,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: 'list' });
@@ -195,6 +198,7 @@ export function CustomersSurface({
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
+          onSell={onSell}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
           now={now}
@@ -438,6 +442,7 @@ function CustomerPage({
   onBon,
   onEdit,
   onPay,
+  onSell,
   onOpenTicket,
   onOpenSale,
   now,
@@ -451,6 +456,7 @@ function CustomerPage({
   readonly onBon: () => void;
   readonly onEdit: () => void;
   readonly onPay: () => void;
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
@@ -472,8 +478,27 @@ function CustomerPage({
       account
       title={title}
       onBack={onBack}
-      primaryLabel={canTake && owedRows.length > 0 ? tsales('sales.customerList.pay') : undefined}
-      onPrimary={canTake && owedRows.length > 0 ? onPay : undefined}
+      // Money they owe is taken first; otherwise the likeliest next step is selling to them.
+      primaryLabel={
+        canTake && owedRows.length > 0
+          ? tsales('sales.customerList.pay')
+          : found !== null && onSell !== undefined
+            ? tsales('sales.customerList.sell')
+            : undefined
+      }
+      onPrimary={
+        canTake && owedRows.length > 0
+          ? onPay
+          : found !== null && onSell !== undefined
+            ? () =>
+                onSell({
+                  id: found.id,
+                  name: found.name,
+                  phone: found.phone,
+                  categoryId: found.categoryId,
+                })
+            : undefined
+      }
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
