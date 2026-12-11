@@ -32,9 +32,9 @@ export function opensClock(runtime: Permissions): boolean {
   return runtime.hasPermission(PAY_PERMISSION.clock);
 }
 
-/** Whether the late list shows in Gaji: for whoever reads everyone's pay. */
+/** Whether "Absensi" shows: for owners and Manajer, who see everyone's clocks. */
 export function opensAttendance(runtime: Permissions): boolean {
-  return runtime.hasPermission(PAY_PERMISSION.read);
+  return runtime.hasPermission(PAY_PERMISSION.attendance);
 }
 
 /** Whether this person sets the start time and the store's spot. */

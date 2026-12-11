@@ -250,6 +250,7 @@ export const DEMO_REPAIR_ROLES = {
       PAY_PERMISSION.own,
       PAY_PERMISSION.clock,
       PAY_PERMISSION.advances,
+      PAY_PERMISSION.attendance,
       SALES_PERMISSION.read,
       SALES_PERMISSION.setCustomerCategory,
       SALES_PERMISSION.sell,

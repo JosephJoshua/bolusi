@@ -143,7 +143,7 @@ export const attendanceTodayQuery = {
 /** A month's clocks for Gaji's late list: the owners', as everyone's pay is. */
 export const attendanceQuery = {
   name: 'attendance',
-  permission: PAY_PERMISSION.read,
+  permission: PAY_PERMISSION.attendance,
   input: attendanceInput,
   handler: attendanceHandler,
 } as const;
@@ -151,7 +151,7 @@ export const attendanceQuery = {
 /** Clocks by id, for the ones the server flagged in Perlu dicek. */
 export const clocksByIdQuery = {
   name: 'clocksById',
-  permission: PAY_PERMISSION.read,
+  permission: PAY_PERMISSION.attendance,
   input: z.object({ ids: z.array(zUuid).max(200) }).strict(),
   handler: (
     input: { readonly ids: readonly string[] },

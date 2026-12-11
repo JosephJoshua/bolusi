@@ -1791,6 +1791,12 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.person.asked')).toHaveCount(0);
     await expect(giveKasbon).toBeVisible();
 
+    // A Manajer reads Absensi too (owner decision 2026-12-11); the start time stays the owners'.
+    await nav('Absensi');
+    await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
+    await expect(page.getByTestId('pay.attendance.desk.set')).toHaveCount(0);
+    await check(`attendance-manager-${size}`);
+
     // An owner answers a cash-out in Perlu dicek itself, with its drawer, kind and amount. Each
     // demo person starts a fresh store, where the counter's waits again.
     await page.getByTestId('desktop.person').click();

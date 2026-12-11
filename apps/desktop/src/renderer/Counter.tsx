@@ -497,10 +497,10 @@ function CounterPages({
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
-  // Absen for whoever works at this store; Absensi beside Gaji for whoever reads everyone's pay.
+  // Absen for whoever works at this store; Absensi under Kas for owners and Manajer.
   const showsClock = pay !== null && opensClock(pay) && !visiting;
   const [clockOpen, setClockOpen] = useState(false);
-  const showsAttendance = showsPay && pay !== null && opensAttendance(pay);
+  const showsAttendance = pay !== null && opensAttendance(pay);
   const kasTrail = [{ key: 'kas', label: tm('money.kas.title') }];
   const sellTrail = [{ key: 'sell', label: tsales('sales.sell.title') }];
   // Settings asks before it is left with unsaved changes.
@@ -523,6 +523,41 @@ function CounterPages({
       });
     }
   };
+  const kasItems = [
+    ...(showsKas
+      ? [
+          {
+            key: 'kas',
+            label: tm('money.kas.title'),
+            icon: Banknote,
+            active: page.kind === 'kas',
+            onSelect: () => go({ kind: 'kas' }),
+          },
+        ]
+      : []),
+    ...(showsPay
+      ? [
+          {
+            key: 'pay',
+            label: tpay('pay.place.title'),
+            icon: HandCoins,
+            active: page.kind === 'pay',
+            onSelect: () => go({ kind: 'pay' }),
+          },
+        ]
+      : []),
+    ...(showsAttendance
+      ? [
+          {
+            key: 'attendance',
+            label: tpay('pay.attendance.title'),
+            icon: UserCheck,
+            active: page.kind === 'attendance',
+            onSelect: () => go({ kind: 'attendance' }),
+          },
+        ]
+      : []),
+  ];
   // The core reads whom the setup waits for just after the session opens; it may land after this.
   useEffect(() => {
     if (setupPending) setPage({ kind: 'setup' });
@@ -907,52 +942,11 @@ function CounterPages({
                   },
                 ]
               : []),
-            // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon.
-            ...(showsKas && showsPay
-              ? [
-                  {
-                    key: 'kasPlace',
-                    label: tm('money.kas.title'),
-                    items: [
-                      {
-                        key: 'kas',
-                        label: tm('money.kas.title'),
-                        icon: Banknote,
-                        active: page.kind === 'kas',
-                        onSelect: () => go({ kind: 'kas' }),
-                      },
-                      {
-                        key: 'pay',
-                        label: tpay('pay.place.title'),
-                        icon: HandCoins,
-                        active: page.kind === 'pay',
-                        onSelect: () => go({ kind: 'pay' }),
-                      },
-                      ...(showsAttendance
-                        ? [
-                            {
-                              key: 'attendance',
-                              label: tpay('pay.attendance.title'),
-                              icon: UserCheck,
-                              active: page.kind === 'attendance',
-                              onSelect: () => go({ kind: 'attendance' }),
-                            },
-                          ]
-                        : []),
-                    ],
-                  },
-                ]
-              : showsKas || showsPay
-                ? [
-                    {
-                      key: showsKas ? 'kas' : 'pay',
-                      label: showsKas ? tm('money.kas.title') : tpay('pay.place.title'),
-                      icon: showsKas ? Banknote : HandCoins,
-                      active: page.kind === (showsKas ? 'kas' : 'pay'),
-                      onSelect: () => go({ kind: showsKas ? 'kas' : 'pay' }),
-                    },
-                  ]
-                : []),
+            // Kas: the drawer, with Gaji for whoever reads pay or keeps kasbon and Absensi for
+            // owners and Manajer. One of them alone is a single item.
+            ...(kasItems.length > 1
+              ? [{ key: 'kasPlace', label: tm('money.kas.title'), items: kasItems }]
+              : kasItems),
             // Barang: the stock, with Belanja for whoever buys from suppliers and Kiriman for
             // whoever sends or receives parts between stores.
             ...(!showsParts
