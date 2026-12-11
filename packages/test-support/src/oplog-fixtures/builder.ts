@@ -112,6 +112,8 @@ export interface OpSpec {
   readonly deviceId?: string;
   readonly timestamp?: number;
   readonly source?: OpSource;
+  /** Where the device was, as its location port signed it; none by default. */
+  readonly location?: SignedCore['location'];
 }
 
 /**
@@ -174,7 +176,7 @@ export class ChainBuilder {
       schemaVersion: spec.schemaVersion ?? 1,
       payload: spec.payload,
       timestamp,
-      location: null,
+      location: spec.location ?? null,
       source: spec.source ?? 'ui',
       agentInitiated: false,
       agentConversationId: null,

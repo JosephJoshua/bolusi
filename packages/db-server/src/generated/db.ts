@@ -750,6 +750,19 @@ export interface PayAdvances {
   voidReason: string | null;
 }
 
+export interface PayAttendance {
+  accuracyM: number | null;
+  at: Int8;
+  id: string;
+  kind: string;
+  latE6: number | null;
+  lngE6: number | null;
+  photoJson: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
 export interface PayBpjsSettings {
   enabled: number;
   id: string;
@@ -809,6 +822,17 @@ export interface PayRepayments {
   voidedAt: Int8 | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface PayStoreAttendance {
+  id: string;
+  latE6: number | null;
+  lngE6: number | null;
+  setAt: Int8;
+  setBy: string;
+  startMinutes: number | null;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface PayStoreRates {
@@ -1801,10 +1825,12 @@ export interface DB {
   operations: Operations;
   payAdjustments: PayAdjustments;
   payAdvances: PayAdvances;
+  payAttendance: PayAttendance;
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
+  payStoreAttendance: PayStoreAttendance;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;
   payTaxSettings: PayTaxSettings;

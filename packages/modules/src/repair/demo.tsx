@@ -88,8 +88,14 @@ import {
   PURCHASING_PERMISSION,
   PURCHASING_RECEIPT_ENTITY,
 } from '../purchasing/constants.js';
-import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from '../pay/constants.js';
-import { demoPayRuntime } from '../pay/demo.js';
+import {
+  PAY_APPROVAL_KIND,
+  PAY_ATTENDANCE_ENTITY,
+  PAY_CONFLICT_KEY,
+  PAY_EMPLOYEE_ENTITY,
+  PAY_PERMISSION,
+} from '../pay/constants.js';
+import { DEMO_FAR_CLOCK_ID, demoPayRuntime } from '../pay/demo.js';
 import {
   SALES_APPROVAL_KIND,
   SALES_DOCUMENT_KIND,
@@ -201,6 +207,7 @@ export const DEMO_REPAIR_ROLES = {
       M.moveCash,
       M.countCash,
       PAY_PERMISSION.own,
+      PAY_PERMISSION.clock,
       SALES_PERMISSION.read,
       SALES_PERMISSION.sell,
     ],
@@ -208,7 +215,7 @@ export const DEMO_REPAIR_ROLES = {
   technician: {
     userId: 'u-budi',
     name: 'Budi Santoso',
-    permissions: [P.read, P.work, I.read, I.useParts, PAY_PERMISSION.own],
+    permissions: [P.read, P.work, I.read, I.useParts, PAY_PERMISSION.own, PAY_PERMISSION.clock],
   },
   /** A manager: counter and repair work, plus the owners' money decisions up to a limit. */
   manager: {
@@ -241,6 +248,7 @@ export const DEMO_REPAIR_ROLES = {
       M.voidPayment,
       M.extendCredit,
       PAY_PERMISSION.own,
+      PAY_PERMISSION.clock,
       PAY_PERMISSION.advances,
       SALES_PERMISSION.read,
       SALES_PERMISSION.setCustomerCategory,
@@ -1161,6 +1169,11 @@ export interface DemoRepairOptions {
   readonly flaggedCash?: readonly string[] | undefined;
   /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
   readonly busyAttention?: boolean | undefined;
+  /**
+   * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
+   * every one when left out.
+   */
+  readonly offers?: ((permission: string) => boolean) | undefined;
 }
 
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
@@ -1181,6 +1194,7 @@ export function demoRepairRuntime(
     tickets: ticketCount = 0,
     flaggedCash = ['m-1'],
     busyAttention = false,
+    offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
@@ -2283,9 +2297,19 @@ export function demoRepairRuntime(
   };
 
   // The parts shelf, with repair's say over which servisan may draw on it (repair/part-use.ts).
+  // The person as the other modules' previews see them: holding only what is offered here.
+  const offeredActor = (): {
+    readonly userId: string;
+    readonly name: string;
+    readonly permissions: readonly string[];
+  } => ({
+    userId: actor.userId,
+    name: actor.name,
+    permissions: actor.permissions.filter((permission) => offers(permission)),
+  });
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
-    actor: () => actor,
+    actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     waited: () =>
       [...tickets]
@@ -2423,7 +2447,9 @@ export function demoRepairRuntime(
     );
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
-  let permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+  const offered = (permissions: readonly string[]): Set<string> =>
+    new Set([...permissions, APPROVAL_PERMISSION.use].filter((permission) => offers(permission)));
+  let permitted = offered(actor.permissions);
   // Pay, beside the ledger: built below, asked for by a kasbon approved here.
   let pay: ReturnType<typeof demoPayRuntime> | null = null;
   // Sales, beside the ledger: built below, asked for by a sale's cancel approved here.
@@ -2466,6 +2492,14 @@ export function demoRepairRuntime(
             String(new Date(now).getDate()).padStart(2, '0'),
           ].join('-'),
         },
+      },
+      // Yosua clocked out yesterday 2,3 km from the store.
+      {
+        entryId: DEMO_FAR_CLOCK_ID,
+        detectedAt: now - 15 * 60 * 60 * 1000,
+        conflictKey: PAY_CONFLICT_KEY.clockFar,
+        entityType: PAY_ATTENDANCE_ENTITY,
+        authors: ['u-yosua'],
       },
       // A delivery that brought a part in over its order.
       {
@@ -2750,7 +2784,7 @@ export function demoRepairRuntime(
   // Orders to suppliers: a delivery received lands on the shelf above.
   const purchasing = demoPurchasingRuntime({
     now: HARNESS_NOW,
-    actor: () => actor,
+    actor: offeredActor,
     inventory,
     storeName: 'Bolusi Wamena',
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
@@ -2788,7 +2822,7 @@ export function demoRepairRuntime(
     },
     actAs: (next: DemoRepairRole) => {
       actor = DEMO_REPAIR_ROLES[next];
-      permitted = new Set<string>([...actor.permissions, APPROVAL_PERMISSION.use]);
+      permitted = offered(actor.permissions);
       notify();
     },
     query: (name: string, input: Input) => queries[name]!(input),

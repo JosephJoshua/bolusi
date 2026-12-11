@@ -1,7 +1,7 @@
 // Evidence capture for module screens (06 §2). The platform owns the camera and the signature pad;
 // a screen asks for one and gets back the signed `mediaRef` its command will carry, or `null` when
 // the user backed out. A failure rejects; `null` is only ever a cancel.
-import type { MediaRef, ThumbnailRef, VideoMime, VideoRef } from '@bolusi/schemas';
+import type { Location, MediaRef, ThumbnailRef, VideoMime, VideoRef } from '@bolusi/schemas';
 
 /**
  * What a capture hands back: the whole `mediaRef`, not just the id. The op's signed payload is the
@@ -14,6 +14,11 @@ export interface CapturedMedia {
 /** Already-localized copy for the capture screen, so the user knows which shot is being asked for. */
 export interface CaptureRequest {
   readonly title: string;
+  /**
+   * Which camera opens: the back one (the default, for a phone or a nota) or the one facing the
+   * person holding the device (a photo of themselves at "Absen"). A PC has one camera.
+   */
+  readonly facing?: 'back' | 'front' | undefined;
 }
 
 /** Open the in-app camera (06 §2.1). */
@@ -66,4 +71,16 @@ export type VideoPlayback = (ref: VideoMediaRef, request: CaptureRequest) => Pro
 /** A just-captured photo shown before its command runs; the ref carries the signed hash already. */
 export function capturedThumbnailRef(ref: MediaRef): ThumbnailRef {
   return { kind: 'signed', mediaId: ref.mediaId, sha256: ref.sha256, mime: ref.mime };
+}
+
+/**
+ * Where the device is, asked for only where a feature needs it ("Absen"): the runtime stamps the
+ * device's best fix on every op, and this makes that fix fresh. Absent on a device with no location
+ * (a PC), where everything is recorded without one.
+ */
+export interface LocationAccess {
+  /** Ask the person, in context, to let the app read the device's location. */
+  ask(): Promise<'granted' | 'denied' | 'off'>;
+  /** Wait at most `timeoutMs` for a fresh fix, which the next op then carries; null when none came. */
+  fix(timeoutMs: number): Promise<Location | null>;
 }

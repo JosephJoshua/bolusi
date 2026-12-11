@@ -32,6 +32,7 @@ export type {
   CaptureRequest,
   CapturedMedia,
   CapturedVideo,
+  LocationAccess,
   PhotoCapture,
   ScanCode,
   ScanRequest,

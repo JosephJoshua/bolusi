@@ -259,7 +259,7 @@
     "pick": "Pilih toko",
     "here": "Perangkat ini",
     "visitHint": "Di toko lain Anda hanya dapat menyetujui dan memeriksa.",
-    "visiting": "Anda melihat {store}.",
+    "visiting": "Anda membuka {store}, hanya untuk dilihat.",
     "back": "Ke toko saya",
     "offline": "Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.",
     "failed": "Toko ini belum dapat dibuka. Coba lagi.",

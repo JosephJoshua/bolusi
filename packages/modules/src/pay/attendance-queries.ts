@@ -1,0 +1,160 @@
+// The attendance queries ("Absen"). Everything is this store's.
+//
+// - `attendanceSetting`: the store's start time and spot now, for whoever clocks or sets them.
+// - `attendance`: every clock between two moments, with how far each was from the spot now. The
+//   clock screen reads today's; Gaji reads a month's for the late list.
+import { z } from 'zod';
+
+import type { QueryContext, QueryPage } from '@bolusi/core';
+import { storeDayBounds, zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
+
+import { userNames } from '../shared/user-names.js';
+import { clockDistance, type AttendanceKind, type ClockPlace, type Spot } from './attendance.js';
+import { PAY_PERMISSION } from './constants.js';
+import type { PayDatabase } from './schema.js';
+
+type Qctx = QueryContext<PayDatabase>;
+
+/** The store's attendance setting now: each part null until an owner sets it. */
+export interface AttendanceSetting {
+  readonly startMinutes: number | null;
+  readonly spot: Spot | null;
+}
+
+export const NO_ATTENDANCE_SETTING: AttendanceSetting = { startMinutes: null, spot: null };
+
+async function settingOf(qctx: Qctx): Promise<AttendanceSetting> {
+  const row = await qctx.db
+    .selectFrom('payStoreAttendance')
+    .select(['startMinutes', 'latE6', 'lngE6'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  if (row === undefined) return NO_ATTENDANCE_SETTING;
+  return {
+    startMinutes: row.startMinutes === null ? null : Number(row.startMinutes),
+    spot:
+      row.latE6 === null || row.lngE6 === null
+        ? null
+        : { latE6: Number(row.latE6), lngE6: Number(row.lngE6) },
+  };
+}
+
+export const attendanceSettingQuery = {
+  name: 'attendanceSetting',
+  permission: PAY_PERMISSION.clock,
+  input: z.object({}).strict(),
+  handler: async (_input: object, qctx: Qctx): Promise<QueryPage<AttendanceSetting>> => ({
+    rows: [await settingOf(qctx)],
+    nextCursor: null,
+  }),
+} as const;
+
+/** The most clocks one read returns: a month of a big store, in and out every day. */
+export const ATTENDANCE_MAX = 5_000;
+
+export const attendanceInput = z.object({ from: z.number().int(), to: z.number().int() }).strict();
+
+export interface ClockRow {
+  readonly id: string;
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+  readonly kind: AttendanceKind;
+  readonly at: number;
+  readonly photo: MediaRef | null;
+  /** Where the device was; null where it had no fix. */
+  readonly place: ClockPlace | null;
+  /** How far from the store's spot now; null without a fix or a spot. */
+  readonly distance: { readonly meters: number; readonly far: boolean } | null;
+}
+
+export interface AttendanceRead {
+  readonly setting: AttendanceSetting;
+  /** Oldest first. */
+  readonly clocks: readonly ClockRow[];
+}
+
+function photoOf(json: string): MediaRef | null {
+  try {
+    const parsed = zMediaRef.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function attendanceHandler(
+  input: { readonly from: number; readonly to: number } | { readonly ids: readonly string[] },
+  qctx: Qctx,
+): Promise<QueryPage<AttendanceRead>> {
+  const setting = await settingOf(qctx);
+  let query = qctx.db
+    .selectFrom('payAttendance')
+    .select(['id', 'userId', 'kind', 'at', 'photoJson', 'latE6', 'lngE6', 'accuracyM'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '');
+  if ('ids' in input) {
+    if (input.ids.length === 0) return { rows: [{ setting, clocks: [] }], nextCursor: null };
+    query = query.where('id', 'in', [...input.ids]);
+  } else {
+    query = query.where('at', '>=', input.from).where('at', '<', input.to);
+  }
+  const rows = await query.orderBy('at').orderBy('id').limit(ATTENDANCE_MAX).execute();
+  const names = await userNames(
+    qctx.db,
+    rows.map((row) => row.userId),
+  );
+  const clocks = rows.map((row): ClockRow => {
+    const place: ClockPlace | null =
+      row.latE6 === null || row.lngE6 === null
+        ? null
+        : {
+            spot: { latE6: Number(row.latE6), lngE6: Number(row.lngE6) },
+            accuracyMeters: Number(row.accuracyM ?? 0),
+          };
+    return {
+      id: row.id,
+      userId: row.userId,
+      name: names.get(row.userId) ?? null,
+      kind: row.kind === 'out' ? 'out' : 'in',
+      at: Number(row.at),
+      photo: photoOf(row.photoJson),
+      place,
+      distance: clockDistance(place, setting.spot),
+    };
+  });
+  return { rows: [{ setting, clocks }], nextCursor: null };
+}
+
+/** The store day `at` falls on, for the clock screen: everyone at the store reads who is in. */
+export const attendanceTodayQuery = {
+  name: 'attendanceToday',
+  permission: PAY_PERMISSION.clock,
+  input: z.object({ at: z.number().int() }).strict(),
+  handler: (input: { readonly at: number }, qctx: Qctx): Promise<QueryPage<AttendanceRead>> => {
+    const day = storeDayBounds(input.at);
+    return attendanceHandler({ from: day.start, to: day.end }, qctx);
+  },
+} as const;
+
+/** A month's clocks for Gaji's late list: the owners', as everyone's pay is. */
+export const attendanceQuery = {
+  name: 'attendance',
+  permission: PAY_PERMISSION.read,
+  input: attendanceInput,
+  handler: attendanceHandler,
+} as const;
+
+/** Clocks by id, for the ones the server flagged in Perlu dicek. */
+export const clocksByIdQuery = {
+  name: 'clocksById',
+  permission: PAY_PERMISSION.read,
+  input: z.object({ ids: z.array(zUuid).max(200) }).strict(),
+  handler: (
+    input: { readonly ids: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<AttendanceRead>> => attendanceHandler(input, qctx),
+} as const;

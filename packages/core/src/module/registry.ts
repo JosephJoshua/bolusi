@@ -79,6 +79,7 @@ export interface AnyModuleDefinition<DB> {
   readonly permissions?: Readonly<Record<string, PermissionDeclaration>>;
   readonly refusals?: readonly string[];
   readonly places?: readonly StoreKind[];
+  readonly decides?: readonly string[];
 }
 
 /** Whether `module` works in a store of `kind` (`ModuleManifest.places`): the shell shows it there. */
@@ -132,6 +133,13 @@ export interface OperationRegistry {
   unitFor(type: string): OperationUnit | undefined;
   /** Whether a store visit may write an op type (`OperationDeclaration.anyStore`). */
   anyStoreFor(type: string): boolean;
+  /**
+   * Whether a permission only lets its holder write what a store visit never writes: it authors
+   * ops or runs commands, none of them `anyStore`, and is no op type's read permission. A visit
+   * offers none of its actions, so a visiting owner sees the store read-only and decides only what
+   * may be decided there.
+   */
+  homeStoreOnly(permissionId: string): boolean;
   /** Every registered op type, sorted. The T-14 denominator for any sweep over op types. */
   types(): readonly string[];
   readonly size: number;
@@ -245,6 +253,26 @@ export function registerModules<DB>(
     }
   }
 
+  // A store visit's read-only view: permissions that write, those that write a visit's decisions,
+  // and those that are a record's read permission. Screens show places by those, so one that also
+  // writes stays offered; its writes are still refused on a visit (`HOME_STORE_ONLY`).
+  const writes = new Set<string>();
+  const visitWrites = new Set<string>();
+  const reads = new Set<string>();
+  for (const [type, permission] of opPermissions) {
+    if (permission === null) continue;
+    writes.add(permission);
+    if (anyStore.has(type)) visitWrites.add(permission);
+  }
+  for (const permission of readPermissions.values()) if (permission !== null) reads.add(permission);
+  for (const module of modules) {
+    for (const declaration of Object.values(module.commands ?? {})) {
+      const permission = (declaration as { readonly permission?: unknown }).permission;
+      if (typeof permission === 'string') writes.add(permission);
+    }
+    for (const permission of module.decides ?? []) visitWrites.add(permission);
+  }
+
   const operations: OperationRegistry = {
     schemaVersionFor: (type) => schemaVersions.get(type),
     // Keyed off `schemaVersions` membership, not off `scopes`, so an undeclared type answers
@@ -256,6 +284,8 @@ export function registerModules<DB>(
     entityTypeFor: (type) => entityTypes.get(type),
     unitFor: (type) => units.get(type),
     anyStoreFor: (type) => anyStore.has(type),
+    homeStoreOnly: (permissionId) =>
+      writes.has(permissionId) && !visitWrites.has(permissionId) && !reads.has(permissionId),
     types: () => [...schemaVersions.keys()].sort(),
     get size() {
       return schemaVersions.size;

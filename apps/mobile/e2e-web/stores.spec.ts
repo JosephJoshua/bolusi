@@ -10,6 +10,8 @@ import type { Page } from '@playwright/test';
 import { expect, shoot as check, test } from './qa';
 
 const shoot = (page: Page, name: string) => check(page, 'stores', name);
+// Every place of a visit says so; the hidden ones stay mounted behind the one in front.
+const visiting = (page: Page) => page.locator('[data-testid="stores.visiting"]:visible');
 
 async function open(page: Page): Promise<void> {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -30,9 +32,9 @@ test('an owner opens another store, answers its request in place, and comes back
 
   await page.getByTestId('stores.store.store-abepura').click();
   await expect(page.getByTestId('stores.sheet')).toHaveCount(0);
-  await expect(page.getByTestId('stores.visiting')).toBeVisible();
-  // Only the places that hold decisions made from afar.
-  await expect(page.getByTestId('shell-tabs.repair')).toHaveCount(0);
+  await expect(visiting(page)).toBeVisible();
+  // Every place of that store, but not the owner's own Beranda.
+  await expect(page.getByTestId('shell-tabs.repair').first()).toBeVisible();
   await expect(page.getByTestId('shell-tabs.beranda')).toHaveCount(0);
   await shoot(page, 'phone-visiting');
 
@@ -40,7 +42,7 @@ test('an owner opens another store, answers its request in place, and comes back
   await page.locator('[data-testid^="attention.request."]').first().click();
   await expect(page.getByTestId('repair.ticket')).toHaveCount(0);
   // The step says whose store the answer is for.
-  await expect(page.getByTestId('stores.visiting')).toBeVisible();
+  await expect(visiting(page)).toBeVisible();
   await shoot(page, 'phone-visiting-answer');
   await page.keyboard.press('Escape');
 });
@@ -51,7 +53,7 @@ test('Kas of another store shows its checks and where its money sits, no drawer'
   await open(page);
   await page.getByTestId('stores.switch').click();
   await page.getByTestId('stores.store.store-sentani').click();
-  await expect(page.getByTestId('stores.visiting')).toBeVisible();
+  await expect(visiting(page)).toBeVisible();
   await page.getByTestId('shell-tabs.kas').first().click();
   await expect(page.getByTestId('money.kas')).toBeVisible();
   await expect(page.getByTestId('money.kas.count')).toHaveCount(0);
@@ -59,10 +61,53 @@ test('Kas of another store shows its checks and where its money sits, no drawer'
   await expect(page.getByTestId('money.kas.positions.drawers')).toBeVisible();
   await shoot(page, 'phone-visiting-kas');
 
-  await page.getByTestId('stores.visiting').getByRole('button').last().click();
-  await expect(page.getByTestId('stores.visiting')).toHaveCount(0);
+  await visiting(page).getByRole('button').last().click();
+  await expect(visiting(page)).toHaveCount(0);
   await expect(page.getByTestId('money.kas.count')).toBeVisible();
   await shoot(page, 'phone-back-home-kas');
+});
+
+test('an owner reads every place of another store, and does its work only on its own devices', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('stores.switch').click();
+  await page.getByTestId('stores.store.store-abepura').click();
+  await expect(visiting(page)).toBeVisible();
+
+  // Servisan: its board to read, no intake.
+  await page.getByTestId('shell-tabs.repair').first().click();
+  await expect(page.locator('[data-testid^="repair.board.row."]').first()).toBeVisible();
+  await expect(page.getByTestId('repair.board.newIntake')).toHaveCount(0);
+  await expect(visiting(page)).toBeVisible();
+  await shoot(page, 'phone-visiting-repair');
+  await page.locator('[data-testid^="repair.board.row."]').first().click();
+  await expect(page.getByTestId('repair.ticket').first()).toBeVisible();
+  // Its record to read: what changes it is done at that store.
+  await expect(page.getByTestId('repair.ticket.action.handover')).toHaveCount(0);
+  await shoot(page, 'phone-visiting-ticket');
+  await page.getByLabel('Kembali').first().click();
+
+  // Barang: its stock to read, nothing to add.
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.stock').first().click();
+  await expect(page.locator('[data-testid^="inventory.list.row."]').first()).toBeVisible();
+  await expect(page.getByTestId('inventory.list.add')).toHaveCount(0);
+  await expect(visiting(page)).toBeVisible();
+  await shoot(page, 'phone-visiting-items');
+
+  // Jual: its sales and customers, no cart.
+  await page.getByTestId('shell-tabs.sell').first().click();
+  await expect(page.getByTestId('sell.sections.sale')).toHaveCount(0);
+  await expect(page.getByTestId('sell.sections.history').first()).toBeVisible();
+  await expect(visiting(page)).toBeVisible();
+  await shoot(page, 'phone-visiting-sales');
+
+  // Back home, the counter's work is there again.
+  await visiting(page).getByRole('button').last().click();
+  await expect(visiting(page)).toHaveCount(0);
+  await page.getByTestId('shell-tabs.sell').first().click();
+  await expect(page.getByTestId('sell.sections.sale').first()).toBeVisible();
 });
 
 test('a store that cannot be reached says so in the picker', async ({ page }) => {
@@ -79,7 +124,7 @@ test('on a wide tablet the switch and the banner sit with Perlu dicek', async ({
   await expect(page.getByTestId('attention')).toBeVisible();
   await page.getByTestId('stores.switch').click();
   await page.getByTestId('stores.store.store-abepura').click();
-  await expect(page.getByTestId('stores.visiting')).toBeVisible();
+  await expect(visiting(page)).toBeVisible();
   await shoot(page, 'tablet-visiting');
 });
 
@@ -88,7 +133,7 @@ test("a request's notification from another store opens that store, then the req
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner&visits=1&tap=ap-1@store-sentani');
-  await expect(page.getByTestId('stores.visiting')).toContainText('Sentani');
+  await expect(visiting(page)).toContainText('Sentani');
   await expect(page.getByTestId('approvals.step')).toBeVisible();
   await shoot(page, 'phone-push-visit');
 });
@@ -109,8 +154,8 @@ test("Beranda opens another store's Kas from its card, as a visit there", async 
 
   await expect(page.getByTestId('beranda-open-cash')).toContainText('Buka Kas Toko Abepura');
   await page.getByTestId('beranda-open-cash').click();
-  await expect(page.getByTestId('stores.visiting')).toBeVisible();
+  await expect(visiting(page)).toBeVisible();
   await expect(page.getByTestId('money.kas')).toBeVisible();
-  await expect(page.getByTestId('stores.visiting')).toContainText('Toko Abepura');
+  await expect(visiting(page)).toContainText('Toko Abepura');
   await shoot(page, 'phone-beranda-visit-kas');
 });

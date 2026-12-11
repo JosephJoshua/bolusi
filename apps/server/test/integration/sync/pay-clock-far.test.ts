@@ -1,0 +1,183 @@
+// `pay:clock_far` (owner decision 2026-12-10): a clock in or out whose signed place lies far from
+// the store's spot is accepted and flagged for the owner; one near it, one with no place (a PC) and
+// one at a store with no spot set are not. Real Postgres, the production modules.
+import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
+import { createTestDatabase } from '@bolusi/db-server/testing';
+import { PAY_CONFLICT_KEY, PAY_OP } from '@bolusi/modules/pay';
+import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import { sql, type Kysely } from 'kysely';
+import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+
+import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
+import { serverCryptoPort } from '../../../src/oplog/crypto.js';
+import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import type { SystemSigner } from '../../../src/oplog/system-op.js';
+import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
+import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
+import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
+
+let db: Kysely<DB>;
+let closeDb: (() => Promise<void>) | undefined;
+
+function forTenantOn(handle: Kysely<DB>): ForTenant {
+  return <T>(tenantId: string, fn: (tdb: TenantDb) => Promise<T>) =>
+    handle.transaction().execute(async (trx) => {
+      await sql`SET LOCAL ROLE bolusi_app`.execute(trx);
+      await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
+      return fn(trx);
+    });
+}
+
+beforeEach(async () => {
+  const handle = await createTestDatabase(
+    {
+      maintenanceUri: inject('pgMaintenanceUri'),
+      baseUri: inject('pgBaseUri'),
+      owner: inject('pgOwner'),
+    },
+    expect.getState().testPath,
+  );
+  db = handle.db;
+  closeDb = handle.close;
+}, 120_000);
+
+afterEach(async () => {
+  await closeDb?.();
+  closeDb = undefined;
+});
+
+const T0 = 1_726_000_100_000;
+const id = (n: number): string =>
+  `01920000-0000-7000-8000-0000000e${n.toString(16).padStart(4, '0')}`;
+
+function same(world: ChainWorld) {
+  return { tenantId: world.tenantId, storeId: world.storeId, userId: world.userId };
+}
+
+/** A counter PC and a phone of one store, and the tenant's system device that records conflicts. */
+async function store(seed: number) {
+  const pc = makeWorld(seed, serverCryptoPort);
+  const pcChain = new ChainBuilder(pc, serverCryptoPort, T0);
+  await seedWorld(db, pc, { lastSeq: 1, lastHash: pcChain.genesis().hash });
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: pc.userId,
+    roleId: id(1),
+    roleName: 'store_owner',
+    permissionIds: SERVER_MODULES.flatMap((module) => Object.keys(module.permissions ?? {})),
+  });
+  const phone: ChainWorld = { ...makeWorld(seed + 100, serverCryptoPort), ...same(pc) };
+  const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
+  await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+  const system: ChainWorld = { ...makeWorld(seed + 500, serverCryptoPort), ...same(pc) };
+  await seedDevice(db, system, { deviceKind: 'system' });
+  await db
+    .insertInto('systemDeviceChainState')
+    .values({ tenantId: pc.tenantId, deviceId: system.deviceId })
+    .execute();
+  await db.updateTable('users').set({ isSystem: true }).where('id', '=', pc.userId).execute();
+  const sign: SystemSigner = (hash) => serverCryptoPort.sign(hash, system.secretKey);
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => T0 + 3_600_000 });
+  const deps: OplogPipelineDeps = {
+    forTenant: base.forTenant,
+    crypto: base.serverCrypto,
+    now: base.now,
+    newId: base.newOpLogId,
+    registry: base.opRegistry,
+    projections: base.projections,
+    detectConflicts: buildConflictDetection({
+      modules: SERVER_MODULES,
+      keyStore: { getSystemSigner: () => sign },
+      crypto: serverCryptoPort,
+      now: base.now,
+      newId: base.newOpLogId,
+    }),
+  };
+  const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
+    const ops = specs.map((spec) => chain.append(spec));
+    const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
+    expect(result.results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+  };
+  return {
+    pc,
+    phone,
+    pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
+    pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
+  };
+}
+
+/** The store's start time and spot, as the setting's own op folds it (an owner's decision). */
+async function spotSet(world: ChainWorld): Promise<void> {
+  await db
+    .insertInto('payStoreAttendance')
+    .values({
+      id: id(0x10),
+      tenantId: world.tenantId,
+      storeId: world.storeId,
+      startMinutes: 480,
+      latE6: -861_453,
+      lngE6: 134_062_042,
+      setBy: world.userId,
+      setAt: BigInt(T0),
+    })
+    .execute();
+}
+
+/** A clock in with the clocker's own photo, made where `location` says. */
+function clocked(
+  world: ChainWorld,
+  n: number,
+  location: { lat: number; lng: number; accuracyMeters: number } | null,
+): OpSpec {
+  return {
+    type: PAY_OP.clocked,
+    entityType: 'pay_attendance',
+    entityId: id(n),
+    timestamp: T0 + n,
+    location,
+    payload: {
+      kind: 'in',
+      photo: {
+        mediaId: id(0x2000 + n),
+        sha256: 'ab'.repeat(32),
+        mime: 'image/jpeg',
+        type: 'image',
+        sizeBytes: 120_000,
+        capturedAt: T0 + n,
+        location: null,
+        userId: world.userId,
+        deviceId: world.deviceId,
+      },
+    },
+  };
+}
+
+async function flagged(): Promise<string[]> {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select(['entityId', 'severity', 'entityType'])
+    .where('conflictKey', '=', PAY_CONFLICT_KEY.clockFar)
+    .execute();
+  expect(rows.every((row) => row.severity === 'significant')).toBe(true);
+  expect(rows.every((row) => row.entityType === 'pay_attendance')).toBe(true);
+  return rows.map((row) => row.entityId).sort();
+}
+
+test('a clock far from the store is accepted and flagged; near it, or with no place, is not', async () => {
+  const s = await store(7401);
+  await spotSet(s.pc);
+  await s.pushPhone([
+    clocked(s.phone, 0x40, { lat: -0.861453, lng: 134.063042, accuracyMeters: 15 }),
+    clocked(s.phone, 0x41, { lat: -0.861453, lng: 134.082042, accuracyMeters: 25 }),
+    // A rough fix whose circle reaches the store is given the benefit of the doubt.
+    clocked(s.phone, 0x42, { lat: -0.861453, lng: 134.072042, accuracyMeters: 1_500 }),
+  ]);
+  await s.pushPc([clocked(s.pc, 0x43, null)]);
+  expect(await flagged()).toEqual([id(0x41)]);
+});
+
+test('at a store with no spot set nothing is judged', async () => {
+  const s = await store(7402);
+  await s.pushPhone([clocked(s.phone, 0x50, { lat: 1.5, lng: 120.1, accuracyMeters: 10 })]);
+  expect(await flagged()).toEqual([]);
+});

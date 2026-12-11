@@ -29,6 +29,11 @@ export function BonPanel({
   }
   return (
     <div className="flex flex-col gap-2 border-t border-border py-3" data-testid={testId}>
+      {bon.overdue > 0 ? (
+        <p className="text-body text-danger" data-testid={`${testId}.overdueAllowed`}>
+          {tsales('sales.bon.overdueAllowed', { amount: formatMoney(bon.overdue) })}
+        </p>
+      ) : null}
       <Switch
         label={tsales('sales.bon.toggle')}
         caption={bonTermsLine(bon)}

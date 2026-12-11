@@ -6,6 +6,8 @@
 // for a month's pay and its installment, whose ledger side follows them.
 import { z } from 'zod';
 
+import { zMediaRef } from '@bolusi/schemas';
+
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../money/kas.js';
@@ -26,6 +28,8 @@ import {
   PAY_PAYOUT_ENTITY,
   PAY_REPAYMENT_ENTITY,
   PAY_STORE_ENTITY,
+  PAY_ATTENDANCE_ENTITY,
+  PAY_STORE_ATTENDANCE_ENTITY,
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
@@ -46,6 +50,7 @@ import {
   type TaxMethod,
 } from './pph21.js';
 import { zPayAccount, zPayOutAccount } from './operations.js';
+import { zAttendanceKind, zSpot, zStartMinutes } from './attendance.js';
 import { repaymentAccountOf } from './payout.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
 
@@ -144,6 +149,51 @@ export function setStoreSalesCommissionHandler(
     entityType: PAY_STORE_ENTITY,
     entityId: ctx.storeId,
     payload: { commissionPercent: input.commissionPercent },
+  });
+  return { ops: [op], result: null };
+}
+
+// ── attendance ─────────────────────────────────────────────────────────────────────────────────
+
+export const clockInput = z.object({ kind: zAttendanceKind, photo: zMediaRef }).strict();
+export type ClockInput = z.input<typeof clockInput>;
+
+/** The signed-in person clocks in or out; the runtime stamps where the device is on the op. */
+export function clockHandler(
+  input: z.output<typeof clockInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ clockId: string }> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'storeId', issue: 'no store' });
+  }
+  const clockId = ctx.newId();
+  const op = ctx.op({
+    type: PAY_OP.clocked,
+    entityType: PAY_ATTENDANCE_ENTITY,
+    entityId: clockId,
+    payload: { kind: input.kind, photo: input.photo },
+  });
+  return { ops: [op], result: { clockId } };
+}
+
+export const setAttendanceInput = z
+  .object({ startMinutes: zStartMinutes.nullable(), spot: zSpot.nullable() })
+  .strict();
+export type SetAttendanceInput = z.input<typeof setAttendanceInput>;
+
+/** The store's start time and spot, which the late list and the far check read. */
+export function setAttendanceHandler(
+  input: z.output<typeof setAttendanceInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  if (ctx.storeId === null) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'storeId', issue: 'no store' });
+  }
+  const op = ctx.op({
+    type: PAY_OP.attendanceSet,
+    entityType: PAY_STORE_ATTENDANCE_ENTITY,
+    entityId: ctx.storeId,
+    payload: { startMinutes: input.startMinutes, spot: input.spot },
   });
   return { ops: [op], result: null };
 }

@@ -375,6 +375,7 @@ export const SALES_KEYS = [
   'sales.history.detail.payments',
   'sales.history.detail.bonPaid',
   'sales.history.detail.bonLeft',
+  'sales.history.detail.refunded',
   'sales.history.detail.customer',
   'sales.history.detail.open',
   'sales.hint.empty',
@@ -485,6 +486,7 @@ export const SALES_KEYS = [
   'sales.categories.bonDaysUnit',
   'sales.categories.bonDays',
   'sales.bon.overdue',
+  'sales.bon.overdueAllowed',
 ] as const;
 
 export type SalesKey = (typeof SALES_KEYS)[number];

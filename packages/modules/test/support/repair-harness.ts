@@ -318,9 +318,11 @@ export async function openRepairHarness(
                 I.receive,
                 S.read,
                 S.sell,
+                // Every role clocks in (role-abilities ROLE_BASE_PERMISSIONS).
+                W.clock,
               ]),
             ],
-            [TECHNICIAN_ROLE, role([P.read, P.work, I.read, I.useParts])],
+            [TECHNICIAN_ROLE, role([P.read, P.work, I.read, I.useParts, W.clock])],
             [
               OWNER_ROLE,
               role(

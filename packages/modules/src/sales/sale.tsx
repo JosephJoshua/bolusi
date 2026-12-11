@@ -336,6 +336,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     termsNow,
     customer !== null && (customer.phone ?? '').trim() !== '',
     total === null ? null : Math.max(0, total - paidByQr),
+    runtime.hasPermission(SALES_PERMISSION.setCustomerCategory),
   );
   const bonReady =
     bonNow.status === 'unavailable' ||

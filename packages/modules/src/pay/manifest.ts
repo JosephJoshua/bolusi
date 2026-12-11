@@ -13,7 +13,15 @@ import {
   payStoreRatesTable,
   payStoreSalesRatesTable,
   payTermsTable,
+  payAttendanceTable,
+  payStoreAttendanceTable,
 } from './applier.js';
+import {
+  attendanceQuery,
+  attendanceSettingQuery,
+  attendanceTodayQuery,
+  clocksByIdQuery,
+} from './attendance-queries.js';
 import {
   adjustCommissionHandler,
   adjustCommissionInput,
@@ -45,6 +53,10 @@ import {
   voidRepaymentHandler,
   writeOffAdvanceHandler,
   writeOffAdvanceInput,
+  clockHandler,
+  clockInput,
+  setAttendanceHandler,
+  setAttendanceInput,
 } from './commands.js';
 import { PAY_MODULE_ID, PAY_PERMISSION, PAY_TABLE } from './constants.js';
 import { PAY_OPERATIONS } from './operations.js';
@@ -97,6 +109,11 @@ export const PAY_PERMISSIONS = {
     decision: true,
     description: 'Can turn BPJS and PPh 21 on for the whole business and set BPJS rates.',
   },
+  [PAY_PERMISSION.clock]: {
+    scope: 'store',
+    isDangerous: false,
+    description: 'Can clock in and out with a photo, and see who is in today.',
+  },
 } as const;
 
 const P = PAY_PERMISSION;
@@ -121,6 +138,8 @@ export const payModuleManifest = {
       [PAY_TABLE.repayments]: payRepaymentsTable,
       [PAY_TABLE.payouts]: payPayoutsTable,
       [PAY_TABLE.adjustments]: payAdjustmentsTable,
+      [PAY_TABLE.attendance]: payAttendanceTable,
+      [PAY_TABLE.storeAttendance]: payStoreAttendanceTable,
     },
   },
 
@@ -175,6 +194,12 @@ export const payModuleManifest = {
     voidRepayment: { permission: P.manage, input: voidInput, handler: voidRepaymentHandler },
     payMonth: { permission: P.pay, input: payMonthInput, handler: payMonthHandler },
     voidPayout: { permission: P.manage, input: voidPayoutInput, handler: voidPayoutHandler },
+    clock: { permission: P.clock, input: clockInput, handler: clockHandler },
+    setAttendance: {
+      permission: P.manage,
+      input: setAttendanceInput,
+      handler: setAttendanceHandler,
+    },
   },
 
   queries: {
@@ -183,6 +208,10 @@ export const payModuleManifest = {
     kasbon: kasbonQuery,
     kasbonBalances: kasbonBalancesQuery,
     bpjsSetting: bpjsSettingQuery,
+    attendanceSetting: attendanceSettingQuery,
+    attendanceToday: attendanceTodayQuery,
+    attendance: attendanceQuery,
+    clocksById: clocksByIdQuery,
   },
 } as const satisfies ModuleManifest<PayDatabase>;
 

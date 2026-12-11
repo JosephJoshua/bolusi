@@ -1253,7 +1253,12 @@
       "value": "{amount}/pcs"
     },
     "transfersLate": "Kiriman terlambat",
-    "bonOverdue": "Bon pelanggan lewat jatuh tempo"
+    "bonOverdue": "Bon pelanggan lewat jatuh tempo",
+    "clockFar": {
+      "title": "Absen jauh dari toko",
+      "photo": "Foto absen",
+      "photoHint": "Foto absen · ketuk untuk memperbesar"
+    }
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

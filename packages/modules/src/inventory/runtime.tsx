@@ -7,6 +7,7 @@ import type { StoreKind } from '@bolusi/schemas';
 
 import type { InventoryModule } from './manifest.js';
 import type { PhoneModelOption } from './model-option.js';
+import type { StockElsewhereOutcome } from './elsewhere.js';
 import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
 import type { PhotoCapture, ThumbnailLoader } from '../screen-kit/index.js';
 import {
@@ -70,6 +71,12 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      * labels are printed here.
      */
     readonly labelPrinter?: LabelPrinter | undefined;
+    /**
+     * How many of these parts every store of the business holds now, read live from the server as
+     * the person (Stok di toko lain). Absent where the device cannot ask (a demo without one).
+     */
+    readonly stockElsewhere?:
+      ((itemIds: readonly string[]) => Promise<StockElsewhereOutcome>) | undefined;
     /** The camera, for a photo of a filled count sheet. Absent where there is none. */
     readonly capturePhoto?: PhotoCapture | undefined;
     /** The server's count-sheet reader for this person; absent where AI reading is off. */

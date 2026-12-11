@@ -45,6 +45,11 @@ export interface SellHomeProps {
   readonly onOpenSyncStatus: () => void;
   /** The phone's kept carts: the one in hand and those held. */
   readonly keeping?: SaleDraftKeeping | undefined;
+  /**
+   * Whether this device sells here: false on a store visit, which reads the store's sales and
+   * customers but sells only on the store's own devices.
+   */
+  readonly sells?: boolean | undefined;
   /** The phone's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** Published while a step is open; null on the list. */
@@ -66,9 +71,10 @@ export function SellHome({
   onRegisterSurfaceNav,
   keeping,
   receiptPrinter = null,
+  sells = true,
 }: SellHomeProps): React.JSX.Element {
   useToastScope('sell');
-  const [section, setSection] = useState<Section>('sale');
+  const [section, setSection] = useState<Section>(sells ? 'sale' : 'history');
   const [saleNonce, setSaleNonce] = useState<number | null>(null);
   if (openSale !== null && openSale.nonce !== saleNonce) {
     setSaleNonce(openSale.nonce);
@@ -133,7 +139,7 @@ export function SellHome({
     <View key={section} style={styles.sections}>
       <SegmentedControl<Section>
         options={[
-          { value: 'sale', label: tsales('sales.sell.title') },
+          ...(sells ? [{ value: 'sale' as const, label: tsales('sales.sell.title') }] : []),
           { value: 'history', label: tsales('sales.history.short') },
           { value: 'customers', label: tsales('sales.customerList.title') },
         ]}
@@ -153,16 +159,18 @@ export function SellHome({
     <MoneyRuntimeProvider runtime={money}>
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
-          <View style={section === 'sale' ? styles.fill : styles.hidden}>
-            <SaleSurface
-              chrome={chrome}
-              place={place}
-              now={now}
-              onRegisterStep={registerSaleStep}
-              keeping={keeping}
-              receiptPrinter={receiptPrinter}
-            />
-          </View>
+          {sells ? (
+            <View style={section === 'sale' ? styles.fill : styles.hidden}>
+              <SaleSurface
+                chrome={chrome}
+                place={place}
+                now={now}
+                onRegisterStep={registerSaleStep}
+                keeping={keeping}
+                receiptPrinter={receiptPrinter}
+              />
+            </View>
+          ) : null}
           <View style={section === 'history' ? styles.fill : styles.hidden}>
             <SalesHistorySurface
               chrome={chrome}

@@ -1166,5 +1166,15 @@
   "everywhere": {
     "items": "Barang",
     "stock": "Stok {count}"
+  },
+  "elsewhere": {
+    "title": "Stok di toko lain",
+    "loading": "Memeriksa toko lain…",
+    "offline": "Toko lain tidak dapat diperiksa tanpa internet.",
+    "unavailable": "Toko lain belum dapat diperiksa.",
+    "none": "Toko lain tidak memiliki stok barang ini.",
+    "warehouse": "{store} (Gudang)",
+    "ask": "Minta",
+    "retry": "Coba lagi"
   }
 }
