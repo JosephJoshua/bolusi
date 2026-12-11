@@ -764,7 +764,9 @@ function ReturnSaleStep({
             </Text>
             <Text
               style={
-                index === sale.totals.length - 1 ? styles.returnTotalAmount : styles.returnPartLabel
+                index === sale.totals.length - 1
+                  ? styles.returnTotalAmount
+                  : styles.returnPartAmount
               }
               testID={`${testID}.${total.key}`}
             >
@@ -1069,10 +1071,12 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.xs,
   },
-  returnTotalRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  // At a large font an amount that no longer fits beside its label moves under it, to the right.
+  returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
-  returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600' },
+  returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
+  returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {
     marginTop: space.md,
     padding: space.md,

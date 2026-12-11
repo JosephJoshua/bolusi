@@ -4,14 +4,7 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import {
-  formatDateTime,
-  formatMoney,
-  joinFactsWhole,
-  keepNumbersWhole,
-  t,
-  translateErrorCode,
-} from '@bolusi/i18n';
+import { formatDateTime, formatMoney, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -784,7 +777,9 @@ const TicketRow = memo(function TicketRow({
                   style={[styles.details, styles.whoText]}
                   testID={step === null ? undefined : `${testID}.due`}
                 >
-                  {step === null ? joinFactsWhole([who]) : who}
+                  {/* Alone on its line: joined whole, a name or "Belum ada teknisi" too long for
+                      the line at a large font broke inside a word, with nowhere else to go. */}
+                  {who}
                 </Text>
               </View>
             )}
