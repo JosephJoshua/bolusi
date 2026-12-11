@@ -5,6 +5,7 @@ import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import type { SignedOperation } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
@@ -14,6 +15,10 @@ import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
+import {
+  INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+  INVENTORY_TRANSFER_LOST,
+} from '../../../src/sync/inventory-conflicts.js';
 import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
@@ -366,4 +371,29 @@ test('a part put back damaged without a note or photo is refused, and an old app
   const old = await s.sendPc([putBack(0x81, { rusak: true })]);
   expect(old[0]).toMatchObject({ status: 'rejected', code: 'SCHEMA_INVALID' });
   expect(await intoRusak()).toEqual([]);
+});
+
+// Kiriman (review choices 3 and 5): parts written off as lost on the way, and an arrival voided at
+// the receiving store, each move stock on one owner's word, so every one is flagged.
+test('a Kiriman settled with parts lost, and every voided arrival, are flagged', async () => {
+  const settled = (outcome: string) =>
+    ({
+      type: 'inventory.transfer_settled',
+      payload: { lines: [{ itemId: id(0x90), outcome, qty: 1 }] },
+    }) as unknown as SignedOperation;
+  const tdb = db as unknown as TenantDb;
+  expect(INVENTORY_TRANSFER_LOST.appliesTo).toEqual(['inventory.transfer_settled']);
+  expect(await INVENTORY_TRANSFER_LOST.fires(tdb, settled('lost'))).toBe(true);
+  for (const outcome of ['back', 'arrived', 'found']) {
+    expect(await INVENTORY_TRANSFER_LOST.fires(tdb, settled(outcome))).toBe(false);
+  }
+  expect(INVENTORY_TRANSFER_ARRIVAL_VOIDED.appliesTo).toEqual([
+    'inventory.transfer_arrival_voided',
+  ]);
+  expect(
+    await INVENTORY_TRANSFER_ARRIVAL_VOIDED.fires(tdb, {
+      type: 'inventory.transfer_arrival_voided',
+      payload: { fromStoreId: id(0x91), reason: null },
+    } as unknown as SignedOperation),
+  ).toBe(true);
 });

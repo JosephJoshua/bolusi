@@ -9,6 +9,7 @@ import {
   INVENTORY_OP,
   countLowersStock,
   movesIntoRusak,
+  settlesLost,
 } from '@bolusi/modules/inventory';
 
 import type { InvariantCheck } from './conflict-detection.js';
@@ -38,4 +39,29 @@ export const INVENTORY_INTO_RUSAK: InvariantCheck = {
   conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,
   severity: 'significant',
   fires: (_db, op) => Promise.resolve(movesIntoRusak(op)),
+};
+
+/**
+ * `inventory:transfer_lost`: a Kiriman its sender settled with parts lost on the way. Stock leaves
+ * the business on an owner's word, so every one is flagged for the business owner (review choice 3).
+ * Never refused.
+ */
+export const INVENTORY_TRANSFER_LOST: InvariantCheck = {
+  name: 'inventory:transfer_lost',
+  appliesTo: [INVENTORY_OP.transferSettled],
+  conflictKey: INVENTORY_CONFLICT_KEY.transferLost,
+  severity: 'significant',
+  fires: (_db, op) => Promise.resolve(settlesLost(op)),
+};
+
+/**
+ * `inventory:transfer_arrival_voided`: an arrival voided at the receiving store, its parts out of
+ * stock and on the way again. Flagged every time, a Gudang's sends included (review choice 5).
+ */
+export const INVENTORY_TRANSFER_ARRIVAL_VOIDED: InvariantCheck = {
+  name: 'inventory:transfer_arrival_voided',
+  appliesTo: [INVENTORY_OP.transferArrivalVoided],
+  conflictKey: INVENTORY_CONFLICT_KEY.transferArrivalVoided,
+  severity: 'significant',
+  fires: () => Promise.resolve(true),
 };

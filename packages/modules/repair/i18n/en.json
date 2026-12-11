@@ -1271,6 +1271,17 @@
       "timeOff": "{minutes} min",
       "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
+    },
+    "transferLost": {
+      "title": "Lost in transfer",
+      "value": "{count} lost",
+      "recordedAt": "Recorded lost"
+    },
+    "arrivalVoided": {
+      "title": "Transfer arrivals voided",
+      "value": "{count} not in",
+      "receivedBy": "Received by",
+      "cancelledBy": "Voided by"
     }
   },
   "bulk": {

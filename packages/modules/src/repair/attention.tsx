@@ -37,6 +37,7 @@ import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
+import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
@@ -253,6 +254,8 @@ export const FLAGGED_KINDS = [
   'order',
   'billPrice',
   'clock',
+  'transferLost',
+  'arrivalVoided',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
@@ -782,6 +785,74 @@ function clockRow({ conflictId, clock, why, detectedAt }: FarClock, readAt: numb
   };
 }
 
+/**
+ * A Kiriman flagged: the parts written off as lost, or those a voided arrival had counted in, with
+ * how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
+ */
+function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): FlaggedRow {
+  const count = record.lines.reduce((sum, line) => sum + line.qty, 0);
+  const parts = record.lines.map((line) => line.name).join(', ');
+  const lost = record.kind === 'lost';
+  return {
+    conflictId,
+    entityId: record.id,
+    label: record.transferNumber,
+    photo: null,
+    at: record.at,
+    line: {
+      what: parts === '' ? record.transferNumber : parts,
+      value: tn(
+        lost ? 'repair.attention.transferLost.value' : 'repair.attention.arrivalVoided.value',
+        {
+          count,
+        },
+      ),
+      on: record.transferNumber,
+      note: record.reason,
+      meta: metaLine(record.userName, record.at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      // Several parts name each; one reads in the row already.
+      ...(record.lines.length > 1
+        ? record.lines.map((line) => ({ label: line.name, value: String(line.qty) }))
+        : []),
+      ...(record.arrivedAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.fact.receivedAt'),
+              value: wholeDateTime(record.arrivedAt),
+            },
+            ...(record.arrivedByName === null
+              ? []
+              : [
+                  {
+                    label: tn('repair.attention.arrivalVoided.receivedBy'),
+                    value: record.arrivedByName,
+                  },
+                ]),
+          ]),
+      {
+        label: tn(
+          lost ? 'repair.attention.transferLost.recordedAt' : 'repair.attention.fact.cancelledAt',
+        ),
+        value: wholeDateTime(record.at),
+      },
+      ...(record.userName === null
+        ? []
+        : [
+            {
+              label: tn(
+                lost ? 'repair.attention.fact.by' : 'repair.attention.arrivalVoided.cancelledBy',
+              ),
+              value: record.userName,
+            },
+          ]),
+    ],
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
@@ -796,6 +867,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     order,
     billPrice,
     clock,
+    transfers,
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
@@ -812,6 +884,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
       : null,
     readFarClocks(rt.pay, rt.conflicts),
+    readFlaggedTransfers(rt.inventory, rt.conflicts),
   ]);
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
@@ -839,6 +912,14 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
     },
     { kind: 'clock', rows: byTime((clock ?? []).map((far) => clockRow(far, now))) },
+    {
+      kind: 'transferLost',
+      rows: byTime((transfers?.lost ?? []).map((one) => transferRow(one, now))),
+    },
+    {
+      kind: 'arrivalVoided',
+      rows: byTime((transfers?.arrivalVoided ?? []).map((one) => transferRow(one, now))),
+    },
   ];
   return groups.filter((group) => group.rows.length > 0);
 }
@@ -1218,6 +1299,8 @@ export const ATTENTION_SECTIONS = [
   'order',
   'billPrice',
   'clock',
+  'transferLost',
+  'arrivalVoided',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -1239,6 +1322,8 @@ export const ATTENTION_SECTION_COPY: Readonly<
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
+  transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
+  arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
 };
 
 /** One row of a section, with what it opens. */

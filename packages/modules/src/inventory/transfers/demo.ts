@@ -7,6 +7,7 @@ import { DomainError } from '@bolusi/core';
 import type { MovementKind, SettlementOutcome } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import type { MovementRow } from '../queries.js';
+import type { FlaggedTransferRecord } from './flags.js';
 import type { TransferDetailRow, TransferRow } from './queries.js';
 import type { RequestClosing, StockRequestDetailRow, StockRequestRow } from './requests.js';
 import { excessLines, lineState, transferActions, transferStage } from './state.js';
@@ -114,6 +115,10 @@ interface DemoRequest {
 
 const invalid = (field: string, issue: string) =>
   new DomainError('VALIDATION_FAILED', { field, issue });
+
+/** The demo's lost write-off and voided arrival, which Perlu dicek flags (repair demo). */
+export const DEMO_LOST_SETTLEMENT_ID = '01920000-0000-7000-8000-00000000f1a1';
+export const DEMO_VOIDED_ARRIVAL_ID = '01920000-0000-7000-8000-00000000f1a2';
 
 export function demoTransfers(options: DemoTransfersOptions) {
   const { now, actor, require, permissions: allow, record, item, newId } = options;
@@ -280,7 +285,17 @@ export function demoTransfers(options: DemoTransfersOptions) {
       { itemId: lcd, name: item(lcd).name, qty: 2, sent: 2 },
       { itemId: connector, name: item(connector).name, qty: 5, sent: 5 },
     ],
-    arrivals: [],
+    // Counted in here by mistake and voided: it waits for its parts again (Perlu dicek).
+    arrivals: [
+      {
+        id: DEMO_VOIDED_ARRIVAL_ID,
+        at: now - 30 * hour,
+        by: owner,
+        note: null,
+        lines: [{ itemId: lcd, qty: 2 }],
+        voided: { at: now - 29 * hour, by: owner, reason: 'Dicatat di Kiriman yang salah' },
+      },
+    ],
     settlements: [],
   });
   // To Jayapura this morning: still on its way, by sea cargo within the week.
@@ -356,6 +371,21 @@ export function demoTransfers(options: DemoTransfersOptions) {
     by: OTHER_STORE_STAFF,
     note: null,
     lines: [{ itemId: flex, qty: 1 }],
+  });
+  // To Jayapura: a glass broken on the boat, written off as lost (Perlu dicek).
+  const broken = send(
+    DEMO_OTHER_STORES[1].id,
+    [{ itemId: glass, qty: 1 }],
+    null,
+    now - 50 * hour,
+    owner,
+  );
+  broken.settlements.push({
+    id: DEMO_LOST_SETTLEMENT_ID,
+    at: now - 8 * hour,
+    by: owner,
+    reason: 'Pecah di kapal',
+    lines: [{ itemId: glass, outcome: 'lost', qty: 1 }],
   });
   // Done, and one cancelled, for the full list.
   const done = send(
@@ -479,6 +509,46 @@ export function demoTransfers(options: DemoTransfersOptions) {
         .sort((a, b) => b.sentAt - a.sentAt),
       nextCursor: null,
     }),
+    flaggedTransferRecords: (input) => {
+      const ids = new Set(input['ids'] as string[]);
+      const rows: FlaggedTransferRecord[] = transfers.flatMap((t) => [
+        ...t.settlements
+          .filter((one) => ids.has(one.id) && one.lines.some((line) => line.outcome === 'lost'))
+          .map((one) => ({
+            id: one.id,
+            kind: 'lost' as const,
+            transferId: t.id,
+            transferNumber: t.number,
+            lines: one.lines
+              .filter((line) => line.outcome === 'lost')
+              .map((line) => ({ name: item(line.itemId).name, qty: line.qty })),
+            reason: one.reason,
+            userName: one.by.name,
+            at: one.at,
+            arrivedByName: null,
+            arrivedAt: null,
+          })),
+        ...t.arrivals.flatMap((one) =>
+          one.voided === undefined || !ids.has(one.id)
+            ? []
+            : [
+                {
+                  id: one.id,
+                  kind: 'arrivalVoided' as const,
+                  transferId: t.id,
+                  transferNumber: t.number,
+                  lines: one.lines.map((line) => ({ name: item(line.itemId).name, qty: line.qty })),
+                  reason: one.voided.reason,
+                  userName: one.voided.by.name,
+                  at: one.voided.at,
+                  arrivedByName: one.by.name,
+                  arrivedAt: one.at,
+                },
+              ],
+        ),
+      ]);
+      return { rows, nextCursor: null };
+    },
     getTransfer: (input) => {
       const t = transfers.find((one) => one.id === input['transferId']);
       return { rows: t === undefined ? [] : [detail(t)], nextCursor: null };

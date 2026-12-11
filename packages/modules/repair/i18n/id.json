@@ -1271,6 +1271,17 @@
       "timeOff": "{minutes} menit",
       "timeOffNote": "Jam di HP tidak cocok dengan waktu diterima",
       "reachedAt": "Diterima"
+    },
+    "transferLost": {
+      "title": "Hilang dalam Kiriman",
+      "value": "{count} hilang",
+      "recordedAt": "Dicatat hilang"
+    },
+    "arrivalVoided": {
+      "title": "Kiriman batal diterima",
+      "value": "{count} batal masuk",
+      "receivedBy": "Diterima oleh",
+      "cancelledBy": "Dibatalkan oleh"
     }
   },
   "bulk": {

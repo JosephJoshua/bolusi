@@ -159,6 +159,7 @@ import {
   listTransfersQuery,
   nextTransferNumberQuery,
 } from './transfers/queries.js';
+import { flaggedTransferRecordsQuery } from './transfers/flags.js';
 
 export const INVENTORY_PERMISSIONS = {
   [INVENTORY_PERMISSION.read]: {
@@ -513,6 +514,7 @@ export function inventoryModuleManifest(
       requestedParts: requestedPartsQuery,
       getStockRequest: getStockRequestQuery,
       getTransfer: getTransferQuery,
+      flaggedTransferRecords: flaggedTransferRecordsQuery,
       nextTransferNumber: nextTransferNumberQuery,
       receivedStock: receivedStockQuery,
       movementsById: movementsByIdQuery,
