@@ -1191,6 +1191,15 @@ export interface RolesDirectory {
   scopeType: string;
 }
 
+export interface SalesCashRounding {
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  step: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesCheckouts {
   cartJson: string | null;
   customerId: string | null;
@@ -1307,6 +1316,7 @@ export interface SalesSales {
   discountReason: string | null;
   id: string | null;
   pieces: number;
+  rounding: Generated<number>;
   saleNumber: string;
   settledAt: number | null;
   settledBy: string | null;
@@ -1518,6 +1528,7 @@ export interface DB {
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
+  salesCashRounding: SalesCashRounding;
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;

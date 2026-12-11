@@ -58,6 +58,7 @@ import type {
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
+import { cashRoundingAt, roundingAllowed } from './cash-rounding.js';
 
 type Rule = OpRule<SalesDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -80,6 +81,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'noPrice',
   'wrongPrice',
   'wrongTotal',
+  'wrongRounding',
   'saleNotFound',
   'alreadySettled',
   'notCharged',
@@ -287,6 +289,17 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   await requireItems(db, op, prices);
   await requireCategories(db, op, prices);
+};
+
+/** "Pembulatan tunai" is each store's own: set at that store. */
+export const cashRoundingSetRule: Rule = (op) => {
+  if (op.entityId !== op.storeId) {
+    throw refuse('otherStore', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entityId', issue: 'not this store' },
+    });
+  }
+  return Promise.resolve();
 };
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
@@ -508,9 +521,25 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       });
     }
   }
-  const total =
+  const beforeRounding =
     payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
     (payload.discount?.amount ?? 0);
+  // An op from before rounding carries none. Rounded only to the store's step as it stood then.
+  const rounding = payload.rounding ?? 0;
+  if (
+    rounding !== 0 &&
+    !roundingAllowed(
+      beforeRounding,
+      rounding,
+      await cashRoundingAt(db, op.tenantId, op.storeId ?? '', op.timestamp),
+    )
+  ) {
+    throw refuse('wrongRounding', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'rounding', issue: `not to this store's step` },
+    });
+  }
+  const total = beforeRounding + rounding;
   if (total !== payload.total) {
     throw refuse('wrongTotal', {
       code: 'VALIDATION_FAILED',

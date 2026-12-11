@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
+import { roundingText } from '../cash-rounding.js';
 import { discountStatusLine } from '../sale-discount.js';
 import type { Sale } from '../sale.js';
 
@@ -115,20 +116,33 @@ export function DiscountRows({
   sale,
   testId,
 }: {
-  readonly sale: Pick<Sale, 'gross' | 'discount'>;
+  readonly sale: Pick<Sale, 'gross' | 'discount' | 'rounding' | 'roundingStep'>;
   readonly testId: string;
 }): React.JSX.Element | null {
-  if (sale.discount.applied === 0 || sale.gross === null) return null;
+  if ((sale.discount.applied === 0 && sale.rounding === 0) || sale.gross === null) return null;
   return (
     <div className="flex flex-col gap-1 pb-3 pt-3 text-body">
       <div className="flex justify-between gap-2" data-testid={`${testId}.subtotal`}>
         <span className="text-text-muted">{tsales('sales.receipt.subtotal')}</span>
         <span className="tabular text-text">{formatMoney(sale.gross)}</span>
       </div>
-      <div className="flex justify-between gap-2" data-testid={`${testId}.discount`}>
-        <span className="text-text-muted">{tsales('sales.receipt.discount')}</span>
-        <span className="tabular text-text">{`−${formatMoney(sale.discount.applied)}`}</span>
-      </div>
+      {sale.discount.applied > 0 ? (
+        <div className="flex justify-between gap-2" data-testid={`${testId}.discount`}>
+          <span className="text-text-muted">{tsales('sales.receipt.discount')}</span>
+          <span className="tabular text-text">{`−${formatMoney(sale.discount.applied)}`}</span>
+        </div>
+      ) : null}
+      {sale.rounding !== 0 ? (
+        <div className="flex justify-between gap-2" data-testid={`${testId}.rounding`}>
+          <span className="min-w-0 text-text-muted">
+            {tsales('sales.receipt.rounding')}
+            <span className="block text-small">
+              {tsales('sales.rounding.detail', { step: formatMoney(sale.roundingStep) })}
+            </span>
+          </span>
+          <span className="tabular text-text">{roundingText(sale.rounding)}</span>
+        </div>
+      ) : null}
     </div>
   );
 }

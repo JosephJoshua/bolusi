@@ -81,6 +81,7 @@ import { salesBonDaysMigration } from './085-sales-bon-days.js';
 import { inventoryServiceCategoriesMigration } from './086-inventory-service-categories.js';
 import { payAttendanceMigration } from './087-pay-attendance.js';
 import { salesCheckoutCartMigration } from './088-sales-checkout-cart.js';
+import { salesCashRoundingMigration } from './089-sales-cash-rounding.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -166,6 +167,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   inventoryServiceCategoriesMigration,
   payAttendanceMigration,
   salesCheckoutCartMigration,
+  salesCashRoundingMigration,
 ];
 
 export interface RunMigrationsOptions {

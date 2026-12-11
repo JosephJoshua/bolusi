@@ -32,6 +32,7 @@
     "noPrice": "The item has no sell price yet.",
     "wrongPrice": "The price does not match the store’s sell price.",
     "wrongTotal": "The sale total does not add up.",
+    "wrongRounding": "The cash rounding does not match the store's setting.",
     "saleNotFound": "The sale is not in this store.",
     "alreadySettled": "This sale is already paid in full.",
     "notCharged": "The sale is not charged in full.",
@@ -341,6 +342,7 @@
     "openSettings": "Open settings",
     "subtotal": "Subtotal",
     "discount": "Discount",
+    "rounding": "Rounding",
     "bluetoothHint": "Sale receipts from this phone print straight on the Bluetooth printer picked here. If none is picked, they go through the phone’s print dialog.",
     "bluetoothNone": "This phone prints receipts through the print dialog.",
     "bluetoothNearby": "Bluetooth printers",
@@ -466,6 +468,15 @@
     "none": "Everything on this sale has been returned.",
     "approvalTitleOf": "Return of {count} items from {number}",
     "byAsked": "Asked by {asker}, approved by {name}"
+  },
+  "rounding": {
+    "title": "Cash rounding",
+    "summary": "Cash sale totals are rounded",
+    "hint": "A sale paid entirely in cash is rounded to the nearest step. QRIS, transfers and bon are not rounded.",
+    "none": "No rounding",
+    "detail": "Cash, to the nearest {step}",
+    "save": "Save",
+    "saved": "Cash rounding saved."
   },
   "warranty": {
     "title": "Warranty",
