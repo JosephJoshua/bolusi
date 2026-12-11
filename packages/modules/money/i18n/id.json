@@ -318,7 +318,7 @@
   },
   "methods": {
     "title": "Metode pembayaran",
-    "listTitle": "QRIS, EDC, dan transfer",
+    "listTitle": "Non-tunai",
     "summary": "QRIS, EDC, dan rekening transfer",
     "add": "Tambah metode",
     "addTitle": "Tambah metode",

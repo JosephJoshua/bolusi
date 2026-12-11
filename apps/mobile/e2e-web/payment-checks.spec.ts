@@ -37,6 +37,8 @@ test('an owner ticks a transfer off against the bank statement', async ({ page }
   await matched.first().click();
   await expect(matched).toHaveCount(before - 1);
   await expect(page.getByRole('alert').getByText(/: cocok\./)).toBeVisible();
+  // The next rows wait a moment so a quick second tap lands on nothing; then they answer again.
+  await expect(matched.first()).toBeEnabled();
   await shoot(page, 'after-cocok');
 
   // Batalkan puts it back on the list.

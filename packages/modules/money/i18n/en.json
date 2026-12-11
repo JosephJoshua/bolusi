@@ -318,7 +318,7 @@
   },
   "methods": {
     "title": "Payment methods",
-    "listTitle": "QRIS, EDC and transfer",
+    "listTitle": "Non-cash",
     "summary": "QRIS, EDC and transfer accounts",
     "add": "Add method",
     "addTitle": "Add method",
