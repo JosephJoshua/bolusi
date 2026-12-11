@@ -41,6 +41,23 @@ describe('a store visit’s runtime', () => {
     }
   });
 
+  test('offers no action whose work a visit refuses, and every read', async () => {
+    const visit = await openModuleHarness(4405, { visitStoreId: VISITED });
+    const decides = await openModuleHarness(4406, { visitStoreId: VISITED, anyStore: true });
+    const home = await openModuleHarness(4407);
+    try {
+      // fixture.create authors only fixture.item_created; fixture.read gates the list.
+      expect(visit.commands.offers('fixture.create')).toBe(false);
+      expect(visit.commands.offers('fixture.read')).toBe(true);
+      expect(decides.commands.offers('fixture.create')).toBe(true);
+      expect(home.commands.offers('fixture.create')).toBe(true);
+    } finally {
+      await visit.close();
+      await decides.close();
+      await home.close();
+    }
+  });
+
   test('writes a decision into the store visited', async () => {
     const h = await openModuleHarness(4402, { visitStoreId: VISITED, anyStore: true });
     try {

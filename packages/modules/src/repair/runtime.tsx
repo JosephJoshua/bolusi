@@ -32,6 +32,7 @@ import {
   useThumbnailState,
   type EntitySyncStatuses,
   type LiveSource,
+  type LocationAccess,
   type PhotoCapture,
   type ScanCode,
   type QueryState,
@@ -189,6 +190,11 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   /** Active colleagues who hold `repair.work` in this store, by name. */
   technicians(): Promise<readonly RepairTechnician[]>;
   readonly capturePhoto: PhotoCapture;
+  /**
+   * Where the device is, asked for in context ("Absen"). Absent ⇒ this device has no location (a
+   * PC), and clocks are recorded without one.
+   */
+  readonly location?: LocationAccess | undefined;
   readonly captureSignature: SignatureCapture;
   readonly loadThumbnail: ThumbnailLoader;
   /**
@@ -578,6 +584,9 @@ export function payRuntimeOf(
     approvals: repair.approvals,
     subscribe: repair.subscribe,
     nameOf,
+    capturePhoto: repair.capturePhoto,
+    loadThumbnail: repair.loadThumbnail,
+    location: repair.location,
   };
 }
 

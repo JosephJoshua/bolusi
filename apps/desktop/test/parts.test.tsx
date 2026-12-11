@@ -258,6 +258,22 @@ describe('parts on the PC', () => {
     expect(byTestId('inventory.desk.form.autoName.text').textContent).toBe(built);
   });
 
+  it('keeps a name typed before the category is picked', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.click(byTestId('inventory.desk.add'));
+    await screen.findByTestId('inventory.desk.form');
+    fireEvent.change(byTestId('inventory.desk.form.name'), {
+      target: { value: 'Baterai Samsung A15 original' },
+    });
+    fireEvent.click(byTestId('inventory.desk.form.category.cat-bat'));
+    await screen.findByTestId('inventory.desk.form.field.q');
+    expect(screen.queryByTestId('inventory.desk.form.autoName.text')).toBeNull();
+    expect((byTestId('inventory.desk.form.name') as HTMLInputElement).value).toBe(
+      'Baterai Samsung A15 original',
+    );
+  });
+
   it('takes a part that fits the phone for a servisan in work, then puts it back', async () => {
     await renderApp(OWNER);
     fireEvent.click(await screen.findByText('Maria Kogoya'));

@@ -421,6 +421,15 @@ for (const [width, height] of [
       .getByRole('row', { name: /Tempered glass/ })
       .first()
       .click();
+    // What the other stores hold now; the counter sees it without asking (no Minta here).
+    await expect(
+      page
+        .getByTestId('inventory.desk.part.elsewhere')
+        .locator('[data-testid^="inventory.desk.part.elsewhere.store."]')
+        .first(),
+    ).toContainText(/\d/);
+    await page.getByTestId('inventory.desk.part.elsewhere').scrollIntoViewIfNeeded();
+    await check(`part-elsewhere-${size}`);
     const soldLine = page
       .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
       .filter({ hasText: 'Terjual' })
@@ -654,15 +663,29 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
     await check(`perlu-dicek-bill-repriced-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
-    // Another store opened from here (a store visit): its Perlu dicek and Kas only, a banner with
-    // the way back, and its requests answered in their dialog.
+    // Another store opened from here (a store visit): every place to read, a banner with the way
+    // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();
     await check(`stores-menu-${size}`);
     await page.getByRole('menuitem', { name: 'Servis Ponsel Maju Abepura Kotaraja' }).click();
     await page.getByTestId('desktop.stores.banner').waitFor();
     await page.getByTestId('repair.desk.attention').waitFor();
-    await expect(page.getByTestId('nav.repair')).toHaveCount(0);
     await check(`perlu-dicek-visit-${size}`);
+    await page.getByTestId('nav.repair').click();
+    await page.getByTestId('repair.desk.board').waitFor();
+    await expect(page.getByTestId('repair.desk.board.newIntake')).toHaveCount(0);
+    await check(`servisan-visit-${size}`);
+    await page.getByTestId('nav.parts').first().click();
+    await page.getByTestId('inventory.desk.parts').waitFor();
+    await expect(page.getByTestId('inventory.desk.add')).toHaveCount(0);
+    await check(`stok-visit-${size}`);
+    await expect(page.getByTestId('nav.sell')).toHaveCount(0);
+    await page.getByTestId('nav.salesHistory').click();
+    await page.getByTestId('sales.desk.history.table').waitFor();
+    await check(`riwayat-visit-${size}`);
+    await expect(page.getByTestId('nav.settings')).toHaveCount(0);
+    await page.getByTestId('nav.attention').click();
+    await page.getByTestId('repair.desk.attention').waitFor();
     await page.locator('[data-testid^="repair.desk.attention.requests.row."]').first().click();
     await check(`perlu-dicek-visit-answer-${size}`);
     await page.keyboard.press('Escape');
@@ -1019,6 +1042,42 @@ for (const [width, height] of [
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Gaji saya' })).toHaveCount(0);
     await page.keyboard.press('Escape');
+
+    // Absensi under Kas: who came late this month, each day's clocks, one day opened, the setting.
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Absensi', exact: true })
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
+    await expect(page.getByTestId('pay.attendance.desk.late')).toBeVisible();
+    await check(`attendance-${size}`);
+    await page.getByTestId('pay.attendance.desk.filter').getByText('Perlu dilihat').click();
+    await expect(
+      page
+        .getByTestId('pay.attendance.desk.table')
+        .getByText(/jauh dari toko/)
+        .first(),
+    ).toBeVisible();
+    await check(`attendance-notes-${size}`);
+    await page.getByTestId('pay.attendance.desk.table').getByText('Yosua Wonda').first().click();
+    await expect(page.getByTestId('pay.attendance.desk.day')).toBeVisible();
+    await check(`attendance-day-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
+    await page.getByTestId('pay.attendance.desk.set').click();
+    await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();
+    await check(`attendance-setting-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.setting')).toHaveCount(0);
+
+    // Absen from the person menu: today at the store, and the button that clocks in.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Absen' }).click();
+    await expect(page.getByTestId('pay.desk.clock.today')).toBeVisible();
+    await check(`clock-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.desk.clock')).toHaveCount(0);
 
     // The owner's repair types, each part repair with its grades and each grade's warranty.
     await page

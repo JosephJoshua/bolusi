@@ -418,6 +418,25 @@ test('a customer whose bon is past due gets no new bon until it is paid', async 
   await shoot(page, 'bon-overdue');
 });
 
+test('an owner may still give bon past its due date, warned', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.customer');
+  await page.getByText('Yulianus Wenda', { exact: true }).first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await expect(page.getByTestId('sales.sell.checkout.bon.overdueAllowed').first()).toContainText(
+    'Perlu dicek',
+  );
+  await expect(page.getByTestId('sales.sell.checkout.bon.toggle').first()).toBeVisible();
+  await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-overdue-owner');
+});
+
 test('an owner cancels a sale from Riwayat, its cash is given back, and the day no longer counts it', async ({
   page,
 }) => {

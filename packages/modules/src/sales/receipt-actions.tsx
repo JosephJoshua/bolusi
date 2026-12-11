@@ -27,6 +27,8 @@ export interface SaleReceipt {
   readonly sale: ReceiptSale | null;
   /** What was paid off its bon since, oldest first. */
   readonly bonPaid: readonly BonPayment[];
+  /** Cash or money given back on it since (a return, a cancel), oldest first. */
+  readonly refunds: readonly BonPayment[];
   /** What is still owed on it now: its bon less what was paid, reduced or returned since. */
   readonly bonLeft: number;
   /** Who bought, for their page; null for an anonymous sale or until it is read. */
@@ -133,6 +135,14 @@ export function useSaleReceipt(
             tendered: entry.tendered,
           })),
         };
+  const refunds = (paid?.entries ?? [])
+    .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
+    .map((entry) => ({
+      at: entry.createdAt,
+      method: methodOf(entry.account),
+      amount: entry.amount,
+    }))
+    .sort((a, b) => a.at - b.at);
   const bonPaid = later.map((entry) => ({
     at: entry.createdAt,
     method: methodOf(entry.account),
@@ -198,6 +208,7 @@ export function useSaleReceipt(
   return {
     sale,
     bonPaid,
+    refunds,
     bonLeft,
     customerId: read?.customerId ?? null,
     canPrint: printer !== null,

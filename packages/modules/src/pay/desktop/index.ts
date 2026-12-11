@@ -4,3 +4,5 @@ export { PayRuntimeProvider, usePayRuntime, type PayRuntime } from '../runtime.j
 export { opensOwnPay, opensPay } from '../forms.js';
 export { GajiPage, OwnPayDialog, type GajiPageProps } from './GajiPage.js';
 export { PAY_PERMISSION } from '../constants.js';
+export { AttendancePage, ClockDialog, type AttendancePageProps } from './AttendancePage.js';
+export { opensAttendance, opensClock } from '../attendance-view.js';

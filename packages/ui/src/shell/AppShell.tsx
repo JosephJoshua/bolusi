@@ -35,8 +35,10 @@ import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
 import { ScrollLockContext } from './scroll-lock.js';
 import {
+  ShellBannerProvider,
   ShellTabsProvider,
   ShellToastProvider,
+  useShellBanner,
   useShellSearch,
   useShellTabs,
   useShellToast,
@@ -256,7 +258,7 @@ export function AppShell({
   backLabel,
   syncChip,
   avatar,
-  banner,
+  banner: ownBanner,
   pageBanner,
   children,
   bottomAction,
@@ -291,6 +293,8 @@ export function AppShell({
   // Over an open keyboard the tabs would only squeeze the screen: they come back when it closes.
   const placeTabs = useShellTabs();
   const search = useShellSearch();
+  const lastingBanner = useShellBanner();
+  const banner = ownBanner ?? lastingBanner;
   const tabs = keyboard.lift === 0 ? placeTabs : null;
   const toast = useShellToast();
   const titleEdges = [
@@ -301,163 +305,165 @@ export function AppShell({
     <ScrollLockContext.Provider value={scrollLock}>
       {/* This shell draws the tabs and the toast; a shell nested inside draws neither. */}
       <ShellTabsProvider tabs={null}>
-        <ShellToastProvider toast={null}>
-          {/* The keyboard covers the screen rather than shrinking it (keyboard.tsx), so the shell lifts
+        <ShellBannerProvider banner={undefined}>
+          <ShellToastProvider toast={null}>
+            {/* The keyboard covers the screen rather than shrinking it (keyboard.tsx), so the shell lifts
           its content and bottom action above it. Measured in the window, so it adds nothing on a
           platform where the window did shrink. */}
-          <View
-            ref={keyboard.ref}
-            testID={testID}
-            style={[styles.root, keyboard.lift === 0 ? null : { paddingBottom: keyboard.lift }]}
-          >
-            <View testID={`${testID}.header`} style={styles.header}>
-              {onBack === undefined ? null : (
-                <Pressable
-                  testID={`${testID}.back`}
-                  accessibilityRole="button"
-                  accessibilityLabel={backLabel}
-                  onPress={onBack}
-                  style={styles.back}
-                >
-                  <Icon name="back" size={size.iconInline} color={color.text} />
-                </Pressable>
-              )}
+            <View
+              ref={keyboard.ref}
+              testID={testID}
+              style={[styles.root, keyboard.lift === 0 ? null : { paddingBottom: keyboard.lift }]}
+            >
+              <View testID={`${testID}.header`} style={styles.header}>
+                {onBack === undefined ? null : (
+                  <Pressable
+                    testID={`${testID}.back`}
+                    accessibilityRole="button"
+                    accessibilityLabel={backLabel}
+                    onPress={onBack}
+                    style={styles.back}
+                  >
+                    <Icon name="back" size={size.iconInline} color={color.text} />
+                  </Pressable>
+                )}
 
-              {stampTitle ? (
-                <StampedTitle
-                  title={title}
-                  style={titleVariant === 'root' ? styles.stampRoot : styles.stampDetail}
-                  edges={titleEdges}
-                  testID={`${testID}.title`}
-                />
-              ) : titleChip === undefined || titleChip === null ? (
-                <Text
-                  testID={`${testID}.title`}
-                  style={[
-                    titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
-                    ...titleEdges,
-                  ]}
-                >
-                  {title}
-                </Text>
-              ) : (
-                <View style={[styles.titleWithChip, ...titleEdges]}>
+                {stampTitle ? (
+                  <StampedTitle
+                    title={title}
+                    style={titleVariant === 'root' ? styles.stampRoot : styles.stampDetail}
+                    edges={titleEdges}
+                    testID={`${testID}.title`}
+                  />
+                ) : titleChip === undefined || titleChip === null ? (
                   <Text
                     testID={`${testID}.title`}
                     style={[
                       titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
-                      styles.titleBesideChip,
+                      ...titleEdges,
                     ]}
                   >
                     {title}
                   </Text>
-                  {titleChip}
+                ) : (
+                  <View style={[styles.titleWithChip, ...titleEdges]}>
+                    <Text
+                      testID={`${testID}.title`}
+                      style={[
+                        titleVariant === 'root' ? styles.titleRoot : styles.titleDetail,
+                        styles.titleBesideChip,
+                      ]}
+                    >
+                      {title}
+                    </Text>
+                    {titleChip}
+                  </View>
+                )}
+
+                <View testID={`${testID}.headerRight`} style={styles.headerRight}>
+                  {help === undefined ? null : (
+                    <Pressable
+                      testID={`${testID}.help`}
+                      accessibilityRole="button"
+                      accessibilityLabel={help.label}
+                      onPress={() => setHelpOpen(true)}
+                      style={styles.help}
+                    >
+                      <Icon name="help" size={size.iconInline} color={color.textMuted} />
+                    </Pressable>
+                  )}
+                  {syncChip}
+                  {onBack === undefined ? search : null}
+                  {avatar}
                 </View>
+              </View>
+
+              {banner === undefined ? null : <View testID={`${testID}.bannerSlot`}>{banner}</View>}
+              {/* A page that does not scroll has nothing to scroll it away with: it sits under the slot. */}
+              {scrollable || pageBanner === undefined ? null : (
+                <View testID={`${testID}.pageBanner`}>{pageBanner}</View>
               )}
 
-              <View testID={`${testID}.headerRight`} style={styles.headerRight}>
-                {help === undefined ? null : (
-                  <Pressable
-                    testID={`${testID}.help`}
-                    accessibilityRole="button"
-                    accessibilityLabel={help.label}
-                    onPress={() => setHelpOpen(true)}
-                    style={styles.help}
-                  >
-                    <Icon name="help" size={size.iconInline} color={color.textMuted} />
-                  </Pressable>
-                )}
-                {syncChip}
-                {onBack === undefined ? search : null}
-                {avatar}
-              </View>
-            </View>
-
-            {banner === undefined ? null : <View testID={`${testID}.bannerSlot`}>{banner}</View>}
-            {/* A page that does not scroll has nothing to scroll it away with: it sits under the slot. */}
-            {scrollable || pageBanner === undefined ? null : (
-              <View testID={`${testID}.pageBanner`}>{pageBanner}</View>
-            )}
-
-            {/*
+              {/*
         The content slot. Plain View by default; a ScrollView only when the screen opts in (task 206
         — see the `scrollable` prop docs for why this is not the default). The slot keeps ONE testID
         either way so navigation and the Maestro flows do not care which shape it took.
       */}
-            {scrollable ? (
-              <ScrollView
-                key={scrollKey}
-                ref={reveal.scrollRef}
-                testID={`${testID}.content`}
-                style={styles.content}
-                contentContainerStyle={styles.scrollContainer}
-                // The header/action bar are fixed chrome; only this slot scrolls, so a bounce at the edges
-                // would read as the whole screen coming loose.
-                bounces={false}
-                keyboardShouldPersistTaps="handled"
-                // A drag inside the content (reordering a list) holds the page still until it ends.
-                scrollEnabled={locks === 0}
-                onLayout={reveal.onLayout}
-                onScroll={reveal.onScroll}
-                scrollEventThrottle={16}
-              >
-                {pageBanner === undefined ? null : (
-                  <View testID={`${testID}.pageBanner`}>{pageBanner}</View>
-                )}
-                {/* What a focused field is measured against when it is scrolled into sight. */}
-                <View
-                  ref={reveal.contentRef}
-                  collapsable={false}
-                  style={[styles.contentInner, styles.column, wide ? styles.columnWide : null]}
-                  testID={`${testID}.contentInner`}
+              {scrollable ? (
+                <ScrollView
+                  key={scrollKey}
+                  ref={reveal.scrollRef}
+                  testID={`${testID}.content`}
+                  style={styles.content}
+                  contentContainerStyle={styles.scrollContainer}
+                  // The header/action bar are fixed chrome; only this slot scrolls, so a bounce at the edges
+                  // would read as the whole screen coming loose.
+                  bounces={false}
+                  keyboardShouldPersistTaps="handled"
+                  // A drag inside the content (reordering a list) holds the page still until it ends.
+                  scrollEnabled={locks === 0}
+                  onLayout={reveal.onLayout}
+                  onScroll={reveal.onScroll}
+                  scrollEventThrottle={16}
                 >
-                  <RevealProvider port={reveal.port}>{children}</RevealProvider>
-                </View>
-              </ScrollView>
-            ) : (
-              <View testID={`${testID}.content`} style={styles.contentFixed}>
-                <View style={[styles.column, styles.columnFill, wide ? styles.columnWide : null]}>
-                  {children}
-                </View>
-              </View>
-            )}
-
-            {!hasAction && tabs === null && toast === null ? null : (
-              <View testID={`${testID}.dock`} style={styles.dock}>
-                {toast === null ? null : (
-                  <View testID={`${testID}.toast`} style={styles.toastSlot}>
-                    <View style={styles.column}>{toast}</View>
-                  </View>
-                )}
-                {!hasAction ? null : (
+                  {pageBanner === undefined ? null : (
+                    <View testID={`${testID}.pageBanner`}>{pageBanner}</View>
+                  )}
+                  {/* What a focused field is measured against when it is scrolled into sight. */}
                   <View
-                    testID={`${testID}.actionBar`}
-                    style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}
+                    ref={reveal.contentRef}
+                    collapsable={false}
+                    style={[styles.contentInner, styles.column, wide ? styles.columnWide : null]}
+                    testID={`${testID}.contentInner`}
                   >
-                    <View style={styles.column}>{bottomAction}</View>
+                    <RevealProvider port={reveal.port}>{children}</RevealProvider>
                   </View>
-                )}
-                {tabs}
-              </View>
-            )}
+                </ScrollView>
+              ) : (
+                <View testID={`${testID}.content`} style={styles.contentFixed}>
+                  <View style={[styles.column, styles.columnFill, wide ? styles.columnWide : null]}>
+                    {children}
+                  </View>
+                </View>
+              )}
 
-            {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
+              {!hasAction && tabs === null && toast === null ? null : (
+                <View testID={`${testID}.dock`} style={styles.dock}>
+                  {toast === null ? null : (
+                    <View testID={`${testID}.toast`} style={styles.toastSlot}>
+                      <View style={styles.column}>{toast}</View>
+                    </View>
+                  )}
+                  {!hasAction ? null : (
+                    <View
+                      testID={`${testID}.actionBar`}
+                      style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}
+                    >
+                      <View style={styles.column}>{bottomAction}</View>
+                    </View>
+                  )}
+                  {tabs}
+                </View>
+              )}
+
+              {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
           the header, the action bar and the tabs the way a modal must. */}
-            {overlay}
-            {help === undefined || !helpOpen ? null : (
-              <Sheet
-                title={title}
-                closeLabel={help.closeLabel}
-                onClose={() => setHelpOpen(false)}
-                testID={`${testID}.helpSheet`}
-              >
-                <Text style={styles.helpText} testID={`${testID}.helpText`}>
-                  {help.text}
-                </Text>
-              </Sheet>
-            )}
-          </View>
-        </ShellToastProvider>
+              {overlay}
+              {help === undefined || !helpOpen ? null : (
+                <Sheet
+                  title={title}
+                  closeLabel={help.closeLabel}
+                  onClose={() => setHelpOpen(false)}
+                  testID={`${testID}.helpSheet`}
+                >
+                  <Text style={styles.helpText} testID={`${testID}.helpText`}>
+                    {help.text}
+                  </Text>
+                </Sheet>
+              )}
+            </View>
+          </ShellToastProvider>
+        </ShellBannerProvider>
       </ShellTabsProvider>
     </ScrollLockContext.Provider>
   );

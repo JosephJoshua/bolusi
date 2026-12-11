@@ -1,0 +1,93 @@
+// Stok di toko lain on a part, on the phone and the PC (elsewhere.ts): read live each time the part
+// opens, with what to say when the server cannot be asked, and the Minta barang it starts. The
+// screens only draw it.
+import { useEffect, useState } from 'react';
+
+import { INVENTORY_PERMISSION } from './constants.js';
+import { otherStoresStock, type StoreStock } from './elsewhere.js';
+import { ti } from './i18n.js';
+import { stockText } from './labels.js';
+import { useInventoryRuntime } from './runtime.js';
+import { EMPTY_SEND, type SendDraft } from './transfers/form.js';
+
+/** A Minta barang filled from a part's page: that store asked for one of the part. */
+export type StockAsk = SendDraft;
+
+export type ElsewhereState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'listed'; readonly stores: readonly StoreStock[] }
+  | { readonly kind: 'offline' | 'unavailable' };
+
+export interface StockElsewhere {
+  /** False where the device cannot ask (no server): the section is left out. */
+  readonly shown: boolean;
+  readonly state: ElsewhereState;
+  /** The line under the heading when there is no store to list, or null. */
+  readonly empty: string | null;
+  readonly retry: () => void;
+  /** Whether this person may ask a store for parts. */
+  readonly asks: boolean;
+  readonly label: (store: StoreStock) => string;
+  readonly value: (store: StoreStock) => string;
+  /** The Minta barang draft asking that store for one of the part. */
+  readonly askOf: (store: StoreStock) => StockAsk;
+}
+
+export function useStockElsewhere(part: {
+  readonly id: string;
+  readonly name: string;
+  readonly onHand: number;
+}): StockElsewhere {
+  const runtime = useInventoryRuntime();
+  const read = runtime.stockElsewhere;
+  const [state, setState] = useState<ElsewhereState>({ kind: 'loading' });
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => {
+    if (read === undefined) return;
+    let live = true;
+    setState({ kind: 'loading' });
+    void read([part.id])
+      .then((outcome) => {
+        if (!live) return;
+        setState(
+          outcome.kind === 'listed'
+            ? { kind: 'listed', stores: otherStoresStock(outcome.res, part.id) }
+            : { kind: outcome.kind === 'offline' ? 'offline' : 'unavailable' },
+        );
+      })
+      .catch(() => {
+        if (live) setState({ kind: 'unavailable' });
+      });
+    return () => {
+      live = false;
+    };
+  }, [read, part.id, nonce]);
+  return {
+    shown: read !== undefined,
+    state,
+    empty: emptyLine(state),
+    retry: () => setNonce((n) => n + 1),
+    asks: runtime.hasPermission(INVENTORY_PERMISSION.transfer),
+    label: (store) =>
+      store.warehouse ? ti('inventory.elsewhere.warehouse', { store: store.name }) : store.name,
+    value: (store) => stockText(store.onHand),
+    askOf: (store) => ({
+      ...EMPTY_SEND,
+      toStoreId: store.storeId,
+      lines: [{ itemId: part.id, name: part.name, onHand: part.onHand, qty: 1 }],
+    }),
+  };
+}
+
+function emptyLine(state: ElsewhereState): string | null {
+  switch (state.kind) {
+    case 'loading':
+      return ti('inventory.elsewhere.loading');
+    case 'offline':
+      return ti('inventory.elsewhere.offline');
+    case 'unavailable':
+      return ti('inventory.elsewhere.unavailable');
+    case 'listed':
+      return state.stores.length === 0 ? ti('inventory.elsewhere.none') : null;
+  }
+}

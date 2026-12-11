@@ -64,3 +64,23 @@ export function ShellSearchProvider({
 export function useShellSearch(): ReactNode {
   return useContext(ShellSearchContext);
 }
+
+const ShellBannerContext = createContext<ReactNode>(undefined);
+
+/**
+ * Puts a lasting `banner` (such as another store being open) on every screen inside that raises
+ * none of its own: a screen's own banner is the one shown (§3.6, exactly one).
+ */
+export function ShellBannerProvider({
+  banner,
+  children,
+}: {
+  readonly banner: ReactNode;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return <ShellBannerContext.Provider value={banner}>{children}</ShellBannerContext.Provider>;
+}
+
+export function useShellBanner(): ReactNode {
+  return useContext(ShellBannerContext);
+}

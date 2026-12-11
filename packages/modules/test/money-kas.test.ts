@@ -646,6 +646,14 @@ describe('history', () => {
     }
   });
 
+  test('a return on a cash sale reads as one sum out: the bill made smaller moved no money', () => {
+    const reduced = historyLine(entry({ kind: 'charge_reduced', amount: 75_000 }), [], [], C);
+    expect(reduced).toMatchObject({ neutral: true, signed: 75_000 });
+    expect(reduced.amount).not.toContain('−');
+    const refund = historyLine(entry({ kind: 'refund_paid', amount: 75_000 }), [], [], C);
+    expect(refund).toMatchObject({ neutral: false, signed: -75_000 });
+  });
+
   test('an empty day says today may still get some, a past day that it had none', () => {
     const today = dayStart(Date.now());
     expect(historyEmptyKey(today, today)).toBe('money.history.none');

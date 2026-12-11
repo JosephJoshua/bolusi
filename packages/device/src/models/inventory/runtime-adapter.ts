@@ -31,6 +31,8 @@ export interface InventoryRuntimeDeps {
   readonly capturePhoto?: InventoryRuntime['capturePhoto'];
   /** The server's count-sheet reader for this person (`ai-transport.ts`); absent ⇒ no reading. */
   readonly readCountSheet?: InventoryRuntime['readCountSheet'];
+  /** Every store's stock of some parts, read live as this person (`ai-transport.ts`). */
+  readonly stockElsewhere?: InventoryRuntime['stockElsewhere'];
   /** Shows a photo taken here, checked against its signed hash. */
   readonly loadPhoto?: InventoryRuntime['loadPhoto'];
   /** The system file picker for an Excel workbook; absent where there is none. */
@@ -46,10 +48,25 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
     scanCode: deps.scanCode,
     capturePhoto: deps.capturePhoto,
     readCountSheet: deps.readCountSheet,
+    stockElsewhere: elsewhereOf(deps.stockElsewhere, deps.identity.storeId),
     loadPhoto: deps.loadPhoto,
     pickSpreadsheet: deps.pickSpreadsheet,
     storeKind: () => readStoreKind(deps.db),
     otherStores: async () =>
       (await readStores(deps.db)).filter((store) => store.id !== deps.identity.storeId),
+  };
+}
+
+/** The read with this device's own store left out: "elsewhere" is every store but this one. */
+function elsewhereOf(
+  read: InventoryRuntime['stockElsewhere'],
+  homeStoreId: string | null,
+): InventoryRuntime['stockElsewhere'] {
+  if (read === undefined) return undefined;
+  return async (itemIds) => {
+    const outcome = await read(itemIds);
+    if (outcome.kind !== 'listed') return outcome;
+    const stores = outcome.res.stores.filter((store) => store.id !== homeStoreId);
+    return { kind: 'listed', res: { stores } };
   };
 }

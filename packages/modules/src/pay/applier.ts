@@ -12,8 +12,11 @@ import {
   PAY_EMPLOYEE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_REPAYMENT_ENTITY,
+  PAY_STORE_ATTENDANCE_ENTITY,
+  PAY_ATTENDANCE_ENTITY,
   PAY_STORE_ENTITY,
 } from './constants.js';
+import { clockPlaceOf, type Spot } from './attendance.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 import { BPJS_PROGRAMMES, type BpjsProgramme, type BpjsRates } from './bpjs.js';
@@ -472,3 +475,77 @@ function voidApplier(table: 'payAdvances' | 'payRepayments' | 'payPayouts'): App
 export const advanceVoidedApplier = voidApplier('payAdvances');
 export const repaymentVoidedApplier = voidApplier('payRepayments');
 export const payoutVoidedApplier = voidApplier('payPayouts');
+
+export const payAttendanceTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    kind: 'text',
+    at: 'integer',
+    photo_json: 'text',
+    lat_e6: 'integer',
+    lng_e6: 'integer',
+    accuracy_m: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_ATTENDANCE_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const payStoreAttendanceTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    start_minutes: 'integer',
+    lat_e6: 'integer',
+    lng_e6: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_STORE_ATTENDANCE_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+/** A clock and where its device was: the place comes from the signed envelope, never the payload. */
+export const clockedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ kind: string; photo: unknown }>(op);
+  const place = clockPlaceOf(op.location);
+  await db
+    .insertInto('payAttendance')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.userId,
+      kind: payload.kind,
+      at: op.timestamp,
+      photoJson: canonicalJson(payload.photo),
+      latE6: place?.spot.latE6 ?? null,
+      lngE6: place?.spot.lngE6 ?? null,
+      accuracyM: place?.accuracyMeters ?? null,
+    })
+    .execute();
+};
+
+export const attendanceSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ startMinutes: number | null; spot: Spot | null }>(op);
+  await db
+    .insertInto('payStoreAttendance')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: op.entityId,
+      startMinutes: payload.startMinutes,
+      latE6: payload.spot?.latE6 ?? null,
+      lngE6: payload.spot?.lngE6 ?? null,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};

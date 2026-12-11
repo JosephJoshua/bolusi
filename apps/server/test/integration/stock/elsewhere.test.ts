@@ -1,0 +1,143 @@
+// Stok di toko lain over HTTP: a staff member who reads Barang at one store sees how many of a part
+// every store holds now, counted from its last count; never a cost, and never another business's.
+import type { StockElsewhereRes } from '@bolusi/schemas';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { uuidv7 } from '../../../src/uuidv7.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  provision,
+  seedDevice,
+  seedUser,
+  type IdentityHarness,
+} from '../../helpers/identity-app.js';
+
+let h: IdentityHarness;
+beforeEach(async () => {
+  h = await makeIdentityHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+const T0 = Date.UTC(2026, 10, 1, 1);
+let n = 0;
+
+async function setup() {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['Sorong Kota', 'Sentani', 'Gudang Jakarta'],
+    ownerName: 'O',
+    ownerLogin: `o-${Math.random()}`,
+  });
+  const [storeA, storeB, storeC] = p.storeIds as [string, string, string];
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const cashier = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'K',
+    storeIds: [storeA],
+    roleKeys: ['cashier'],
+  });
+  const item = async (name: string) => {
+    const id = uuidv7(T0 + (n += 1));
+    await h.idb.db
+      .insertInto('inventoryItems')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        name,
+        nameAuto: 0,
+        archived: 0,
+        fieldValues: '{}',
+        createdAt: String(T0),
+        createdBy: p.ownerUserId,
+        updatedAt: String(T0),
+        updatedBy: p.ownerUserId,
+      })
+      .execute();
+    return id;
+  };
+  const move = (
+    storeId: string,
+    itemId: string,
+    kind: string,
+    qty: number,
+    at: number,
+    extra: { place?: string; fromPlace?: string; counted?: number } = {},
+  ) =>
+    h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId,
+        itemId,
+        kind,
+        qty,
+        at: String(at),
+        userId: p.ownerUserId,
+        ...(extra.place === undefined ? {} : { place: extra.place }),
+        ...(extra.fromPlace === undefined ? {} : { fromPlace: extra.fromPlace }),
+        ...(extra.counted === undefined ? {} : { counted: extra.counted }),
+      })
+      .execute();
+  const ask = async (userId: string, itemIds: readonly string[]) => {
+    const res = await h.app.request('http://srv.test/v1/ai/stock/elsewhere', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ itemIds }),
+    });
+    return { status: res.status, body: (await res.json()) as StockElsewhereRes };
+  };
+  return { p, storeA, storeB, storeC, cashier, item, move, ask };
+}
+
+test('a cashier sees every store’s pieces of a part, from the last count on, and no cost', async () => {
+  const { storeA, storeB, storeC, cashier, item, move, ask } = await setup();
+  const lcd = await item('LCD A14');
+  await move(storeA, lcd, 'received', 2, T0 + 1000);
+  await move(storeB, lcd, 'received', 10, T0 + 1000);
+  await move(storeB, lcd, 'sold', -3, T0 + 2000);
+  // Counted 4 after the sale; one more taken after the count.
+  await move(storeB, lcd, 'counted', 0, T0 + 3000, { counted: 4 });
+  await move(storeB, lcd, 'taken', -1, T0 + 4000);
+  // One broken one moved to Rusak leaves the shelf.
+  await move(storeB, lcd, 'moved', 1, T0 + 5000, { place: 'rusak', fromPlace: 'stock' });
+
+  const { status, body } = await ask(cashier, [lcd]);
+  expect(status).toBe(200);
+  const held = new Map(body.stores.map((store) => [store.id, store.items[0]?.onHand]));
+  expect(held.get(storeA)).toBe(2);
+  expect(held.get(storeB)).toBe(2);
+  expect(held.get(storeC)).toBe(0);
+  expect(body.stores.map((store) => store.name).sort()).toEqual([
+    'Gudang Jakarta',
+    'Sentani',
+    'Sorong Kota',
+  ]);
+  expect(JSON.stringify(body)).not.toMatch(/cost/i);
+});
+
+test('another business’s person, or someone without Barang, reads nothing', async () => {
+  const { p, storeA, item, ask } = await setup();
+  const lcd = await item('LCD A14');
+  const other = await provision(h, {
+    tenantName: 'U',
+    storeNames: ['Lain'],
+    ownerName: 'X',
+    ownerLogin: `x-${Math.random()}`,
+  });
+  expect((await ask(other.ownerUserId, [lcd])).status).toBeGreaterThanOrEqual(400);
+  const nobody = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'N',
+    storeIds: [storeA],
+    roleKeys: [],
+  });
+  expect((await ask(nobody, [lcd])).status).toBe(403);
+});

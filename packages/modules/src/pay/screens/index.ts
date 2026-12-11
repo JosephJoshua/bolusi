@@ -12,3 +12,10 @@ export {
 export { opensOwnPay, opensPay, payAbilities } from '../forms.js';
 export { PAY_PERMISSION } from '../constants.js';
 export { describePayApproval, isPayApproval } from '../approval-copy.js';
+export {
+  AttendanceSurface,
+  ClockScreen,
+  type AttendanceSurfaceProps,
+  type ClockScreenProps,
+} from './Attendance.js';
+export { opensAttendance, opensClock, useClock } from '../attendance-view.js';

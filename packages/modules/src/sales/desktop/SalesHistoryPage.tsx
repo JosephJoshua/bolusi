@@ -534,6 +534,21 @@ function SalePane({
                   </span>
                 </li>
               ) : null}
+              {receipt.refunds.map((refund, index) => (
+                <li
+                  key={`refund-${String(index)}`}
+                  className="flex items-baseline justify-between gap-3 py-1"
+                  data-testid={`${pane}.refund.${String(index)}`}
+                >
+                  <span className="text-body text-text">
+                    {tsales('sales.history.detail.refunded', {
+                      date: formatDate(refund.at),
+                      method: refund.method,
+                    })}
+                  </span>
+                  <span className="tabular text-body text-text">{formatMoney(-refund.amount)}</span>
+                </li>
+              ))}
             </ul>
           </section>
           {cancel.cancelled === null ? (

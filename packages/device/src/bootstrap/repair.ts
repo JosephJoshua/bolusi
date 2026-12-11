@@ -107,12 +107,17 @@ export function createSessionRepairRuntime(deps: {
   /** The server's count-sheet reader for a user (`ai-transport.ts`); absent ⇒ no sheet is read. */
   readonly readCountSheet?:
     ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
+  /** Other stores' stock read live for a user (`ai-transport.ts`); absent ⇒ none is shown. */
+  readonly stockElsewhere?:
+    ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
   /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server's order reader for a user (`ai-transport.ts`); absent ⇒ no order is read. */
   readonly readOrder?: ((userId: string) => OrderReader) | undefined;
   /** The server this device syncs with, which serves customers' status pages. */
   readonly statusSite?: string | null;
+  /** Where the device is, asked for at "Absen"; absent ⇒ clocks carry no place (a PC). */
+  readonly location?: RepairRuntime['location'];
   /** The system file picker for an Excel workbook (the Olsera import); absent ⇒ PC file input. */
   readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
   /**
@@ -160,6 +165,7 @@ export function createSessionRepairRuntime(deps: {
     scanCode: deps.scanCode,
     capturePhoto: deps.media.capturePhoto,
     readCountSheet: deps.readCountSheet?.(identity.userId),
+    stockElsewhere: deps.stockElsewhere?.(identity.userId),
     loadPhoto: deps.media.loadThumbnail,
     pickSpreadsheet: deps.pickSpreadsheet,
   });
@@ -197,6 +203,8 @@ export function createSessionRepairRuntime(deps: {
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
     scanCode: deps.scanCode,
+    // A visit acts on another store from afar: nobody clocks in there from here.
+    ...(deps.location === undefined || visit !== undefined ? {} : { location: deps.location }),
   });
   return repair;
 }

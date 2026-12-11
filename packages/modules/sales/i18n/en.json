@@ -351,7 +351,8 @@
     "limit": "Bon limit {amount}",
     "raise": "An owner can raise the bon limit on the customer’s page.",
     "paidNow": "Paid now {amount}",
-    "overdue": "Bon of {amount} is past due. It must be paid before new bon."
+    "overdue": "Bon of {amount} is past due. It must be paid before new bon.",
+    "overdueAllowed": "Bon of {amount} is past due. A new bon can still be given and goes to Perlu dicek."
   },
   "history": {
     "short": "History",
@@ -380,6 +381,7 @@
       "payments": "Payments",
       "bonPaid": "Bon paid {date} · {method}",
       "bonLeft": "Bon left",
+      "refunded": "Given back {date} · {method}",
       "customer": "View customer",
       "open": "View"
     },

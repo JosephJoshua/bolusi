@@ -10,6 +10,7 @@ export * from './constants.js';
 export type * from './schema.js';
 export type { PartUseCheck, PartUseTarget, PartUseTargets } from './part-use.js';
 export type { CountSheetReadOutcome } from './opname/sheet-scan.js';
+export { otherStoresStock, type StockElsewhereOutcome, type StoreStock } from './elsewhere.js';
 export type {
   StockSinkTargets,
   StockSourceCheck,

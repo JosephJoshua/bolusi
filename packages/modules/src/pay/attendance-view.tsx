@@ -1,0 +1,563 @@
+// What the attendance screens read and do, the same on the phone and the PC ("Absen", owner
+// decision 2026-12-10): clocking in and out with a photo, today's clocks at the store, a month's
+// late list in Gaji, and the owner's start time and store spot. Each app only draws them.
+import { formatDate, formatNumber, formatTime, keepNumbersWhole, t } from '@bolusi/i18n';
+import { STORE_UTC_OFFSET_MS, storeMonth } from '@bolusi/schemas';
+import { useMemo, useRef, useState } from 'react';
+
+import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
+import { listDownload, type ListDownload, type Sheet } from '../screen-kit/sheet.js';
+
+import {
+  LATE_GRACE_MINUTES,
+  lateMinutes,
+  parseSpot,
+  parseStartTime,
+  spotOf,
+  spotText,
+  startTimeText,
+  type AttendanceKind,
+  type Spot,
+} from './attendance.js';
+import type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
+import { PAY_PERMISSION } from './constants.js';
+import { tpay } from './i18n.js';
+import { usePayQuery, usePayRuntime } from './runtime.js';
+import { monthText } from './statement-view.js';
+
+type Permissions = { hasPermission(permissionId: string): boolean };
+
+/** Whether "Absen" shows: for whoever clocks in at this store. */
+export function opensClock(runtime: Permissions): boolean {
+  return runtime.hasPermission(PAY_PERMISSION.clock);
+}
+
+/** Whether the late list shows in Gaji: for whoever reads everyone's pay. */
+export function opensAttendance(runtime: Permissions): boolean {
+  return runtime.hasPermission(PAY_PERMISSION.read);
+}
+
+/** Whether this person sets the start time and the store's spot. */
+export function setsAttendance(runtime: Permissions): boolean {
+  return runtime.hasPermission(PAY_PERMISSION.manage);
+}
+
+// ── one person's day ───────────────────────────────────────────────────────────────────────────
+
+/** One person's clocks on one store day. */
+export interface PersonDay {
+  readonly userId: string;
+  readonly name: string;
+  /** Their first clock in; null when the day has only a clock out. */
+  readonly firstIn: ClockRow | null;
+  /** Their last clock out after it; null while they are still in. */
+  readonly lastOut: ClockRow | null;
+  /** Whether their latest clock is a clock in. */
+  readonly inNow: boolean;
+  /** Minutes their first clock in came after the start time (0: on time, or no start time). */
+  readonly late: number;
+  /** Their clocks made far from the store's spot. */
+  readonly far: readonly ClockRow[];
+  /** Every clock of theirs that day, oldest first. */
+  readonly clocks: readonly ClockRow[];
+}
+
+/** One store day of clocks, its people in the order they came in. */
+export interface AttendanceDay {
+  /** `2026-12-10`, store time. */
+  readonly day: string;
+  /** The day's first moment, store time. */
+  readonly start: number;
+  readonly people: readonly PersonDay[];
+}
+
+const DAY_MS = 86_400_000;
+
+function storeDayKey(at: number): string {
+  return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function personDay(
+  userId: string,
+  name: string,
+  clocks: readonly ClockRow[],
+  setting: AttendanceSetting,
+): PersonDay {
+  const firstIn = clocks.find((clock) => clock.kind === 'in') ?? null;
+  const last = clocks[clocks.length - 1];
+  const lastOut = last?.kind === 'out' && (firstIn === null || last.at >= firstIn.at) ? last : null;
+  return {
+    userId,
+    name,
+    firstIn,
+    lastOut,
+    inNow: last?.kind === 'in',
+    late:
+      firstIn === null || setting.startMinutes === null
+        ? 0
+        : lateMinutes(firstIn.at, setting.startMinutes),
+    far: clocks.filter((clock) => clock.distance?.far === true),
+    clocks,
+  };
+}
+
+/** The clocks read, by store day (newest first) and person (first in first). */
+export function attendanceDays(
+  read: AttendanceRead,
+  nameOf: (userId: string) => string | null,
+): readonly AttendanceDay[] {
+  const byDay = new Map<string, Map<string, ClockRow[]>>();
+  for (const clock of read.clocks) {
+    const day = storeDayKey(clock.at);
+    const people = byDay.get(day) ?? new Map<string, ClockRow[]>();
+    byDay.set(day, people);
+    const clocks = people.get(clock.userId) ?? [];
+    people.set(clock.userId, clocks);
+    clocks.push(clock);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([day, people]) => ({
+      day,
+      start: Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS,
+      people: [...people.entries()]
+        .map(([userId, clocks]) =>
+          personDay(
+            userId,
+            nameOf(userId) ?? clocks[0]?.name ?? tpay('pay.attendance.someone'),
+            clocks,
+            read.setting,
+          ),
+        )
+        .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0)),
+    }));
+}
+
+/** How often each person came late in the days read, most often first. */
+export interface LateTally {
+  readonly userId: string;
+  readonly name: string;
+  readonly times: number;
+  readonly minutes: number;
+}
+
+export function lateTallies(days: readonly AttendanceDay[]): readonly LateTally[] {
+  const tallies = new Map<string, LateTally>();
+  for (const day of days) {
+    for (const person of day.people) {
+      if (person.late === 0) continue;
+      const tally = tallies.get(person.userId);
+      tallies.set(person.userId, {
+        userId: person.userId,
+        name: person.name,
+        times: (tally?.times ?? 0) + 1,
+        minutes: (tally?.minutes ?? 0) + person.late,
+      });
+    }
+  }
+  return [...tallies.values()].sort(
+    (a, b) => b.times - a.times || b.minutes - a.minutes || a.name.localeCompare(b.name, 'id'),
+  );
+}
+
+// ── copy ───────────────────────────────────────────────────────────────────────────────────────
+
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** "Kamis, 10/12/2026": a store day as a list's heading. */
+export function dayHeading(day: AttendanceDay): string {
+  const weekday = WEEKDAYS[new Date(day.start + STORE_UTC_OFFSET_MS).getUTCDay()] ?? WEEKDAYS[1];
+  return keepNumbersWhole(
+    `${t(`auth.overview.weekday.${weekday}`)}, ${formatDate(day.start + DAY_MS / 2)}`,
+  );
+}
+
+/** "40 m" or "2,3 km". */
+export function distanceText(meters: number): string {
+  return meters < 1_000
+    ? tpay('pay.attendance.meters', { count: formatNumber(meters) })
+    : tpay('pay.attendance.km', { count: formatNumber(Math.round(meters / 100) / 10) });
+}
+
+/** "Masuk 08.05 · Pulang 17.02", or what there is of it. */
+export function clockTimes(person: PersonDay): string {
+  const parts = [
+    ...(person.firstIn === null
+      ? []
+      : [tpay('pay.clock.inAt', { time: formatTime(person.firstIn.at) })]),
+    ...(person.lastOut === null
+      ? []
+      : [tpay('pay.clock.outAt', { time: formatTime(person.lastOut.at) })]),
+  ];
+  return parts.map((part) => part.replace(' ', ' ')).join(' · ');
+}
+
+/** "25 menit", or "4 jam 1 menit" from an hour on. */
+export function durationText(minutes: number): string {
+  if (minutes < 60) return tpay('pay.attendance.minutes', { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0
+    ? tpay('pay.attendance.hours', { hours })
+    : tpay('pay.attendance.hoursMinutes', { hours, minutes: rest });
+}
+
+/** "Terlambat 25 menit". */
+export function lateText(minutes: number): string {
+  return tpay('pay.clock.late', { duration: durationText(minutes) });
+}
+
+/** "3 kali, 1 jam 5 menit": how often someone came late in the month, and for how long in all. */
+export function tallyText(tally: LateTally): string {
+  return tpay('pay.attendance.tally', {
+    count: tally.times,
+    duration: durationText(tally.minutes),
+  });
+}
+
+/** What an owner checks on a day: late, and each clock far from the store. Empty when neither. */
+export function dayNotes(person: PersonDay): readonly string[] {
+  return [
+    ...(person.late > 0 ? [lateText(person.late)] : []),
+    ...person.far.map((clock) =>
+      tpay(clock.kind === 'in' ? 'pay.attendance.farIn' : 'pay.attendance.farOut', {
+        distance: distanceText(clock.distance?.meters ?? 0),
+      }),
+    ),
+  ];
+}
+
+/** Where one clock was: its distance from the store, or that it had no place. */
+export function placeText(clock: ClockRow): string {
+  if (clock.place === null) return tpay('pay.attendance.noPlace');
+  if (clock.distance === null) return tpay('pay.attendance.placeNoSpot');
+  return tpay('pay.attendance.near', { distance: distanceText(clock.distance.meters) });
+}
+
+/** A flagged clock as Perlu dicek names it: who, how far, in or out, and where the device was. */
+export function clockFarCopy(clock: ClockRow): {
+  readonly name: string;
+  readonly distance: string | null;
+  readonly kind: string;
+  readonly facts: readonly { readonly label: string; readonly value: string }[];
+} {
+  return {
+    name: clock.name ?? tpay('pay.attendance.someone'),
+    distance: clock.distance === null ? null : distanceText(clock.distance.meters),
+    kind: tpay(clock.kind === 'in' ? 'pay.clock.in' : 'pay.clock.out'),
+    facts: [
+      { label: tpay('pay.attendance.place'), value: placeText(clock) },
+      ...(clock.place === null
+        ? []
+        : [
+            {
+              label: tpay('pay.attendance.accuracy'),
+              value: distanceText(clock.place.accuracyMeters),
+            },
+          ]),
+    ],
+  };
+}
+
+/** "Jam masuk 08.00, lewat 10 menit terlambat"; null while no start time is set. */
+export function startLine(setting: AttendanceSetting): string | null {
+  return setting.startMinutes === null
+    ? null
+    : tpay('pay.attendance.startLine', {
+        time: startTimeText(setting.startMinutes),
+        grace: LATE_GRACE_MINUTES,
+      });
+}
+
+// ── clocking ───────────────────────────────────────────────────────────────────────────────────
+
+/** How long a clock waits for the device's place after the photo, at most. */
+export const FIX_WAIT_MS = 8_000;
+
+/** Where a clock stands: ready, finding the device's place, or saving. */
+export type ClockPhase = 'idle' | 'camera' | 'locating' | 'saving';
+
+/** Why a clock went without a place, said beside the button; null when it had one or no device. */
+export type LocationNote = 'denied' | 'off' | null;
+
+export interface Clock {
+  readonly today: ReturnType<typeof usePayQuery<AttendanceRead>>;
+  /** The signed-in person's day so far; null before their first clock. */
+  readonly mine: PersonDay | null;
+  /** Everyone's day at the store, first in first. */
+  readonly people: readonly PersonDay[];
+  /** The clock the button makes: in, or out once they are in. */
+  readonly next: AttendanceKind;
+  readonly phase: ClockPhase;
+  readonly runner: ActionRunner;
+  readonly locationNote: LocationNote;
+  readonly clock: () => void;
+  /** Reads today again after a failed read. */
+  readonly retry: () => void;
+}
+
+/**
+ * Clocking in or out: where the device can tell its place, ask for it (in context, the first time)
+ * and start finding it, take the photo of whoever clocks, give the place a few more seconds, then
+ * record it. The place is never required: without one the clock is recorded all the same.
+ */
+export function useClock(now: () => number): Clock {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const { say } = useDoneNote();
+  const [phase, setPhase] = useState<ClockPhase>('idle');
+  const [locationNote, setLocationNote] = useState<LocationNote>(null);
+  const [tries, setTries] = useState(0);
+  const at = now();
+  const today = usePayQuery(
+    (rt) => rt.query('attendanceToday', { at }).then((page) => page.rows[0]!),
+    `pay.attendanceToday.${storeDayKey(at)}.${String(tries)}`,
+  );
+  const people = useMemo(
+    () =>
+      today.status === 'ready'
+        ? (attendanceDays(today.data, (id) => runtime.nameOf(id))[0]?.people ?? [])
+        : [],
+    [today, runtime],
+  );
+  const mine = people.find((person) => person.userId === runtime.userId) ?? null;
+  const next: AttendanceKind = mine?.inNow === true ? 'out' : 'in';
+  const running = useRef(false);
+
+  const clock = (): void => {
+    if (running.current) return;
+    running.current = true;
+    const kind = next;
+    void (async () => {
+      try {
+        runner.clearError();
+        let found: Promise<unknown> | null = null;
+        const location = runtime.location;
+        if (location !== undefined) {
+          setPhase('locating');
+          const access = await location.ask();
+          setLocationNote(access === 'granted' ? null : access);
+          // The fix is looked for while the photo is taken.
+          if (access === 'granted') found = location.fix(FIX_WAIT_MS);
+        }
+        setPhase('camera');
+        const captured = await runner.run(() =>
+          runtime.capturePhoto({
+            title: tpay(kind === 'in' ? 'pay.clock.photoIn' : 'pay.clock.photoOut'),
+            facing: 'front',
+          }),
+        );
+        if (captured === undefined || captured === null) return;
+        if (found !== null) {
+          setPhase('locating');
+          await found;
+        }
+        setPhase('saving');
+        const done = await runner.run(() =>
+          runtime.run('clock', { kind, photo: captured.mediaRef }),
+        );
+        if (done === undefined) return;
+        const time = formatTime(now());
+        say(tpay(kind === 'in' ? 'pay.clock.doneIn' : 'pay.clock.doneOut', { time }));
+      } finally {
+        running.current = false;
+        setPhase('idle');
+      }
+    })();
+  };
+
+  const retry = (): void => setTries((n) => n + 1);
+  return { today, mine, people, next, phase, runner, locationNote, clock, retry };
+}
+
+// ── the month's late list ──────────────────────────────────────────────────────────────────────
+
+/** A store month's first moment and the next month's. */
+export function monthBounds(month: string): { readonly from: number; readonly to: number } {
+  const [year = 0, index = 1] = month.split('-').map(Number);
+  return {
+    from: Date.UTC(year, index - 1, 1) - STORE_UTC_OFFSET_MS,
+    to: Date.UTC(year, index, 1) - STORE_UTC_OFFSET_MS,
+  };
+}
+
+function shiftMonth(month: string, by: number): string {
+  const [year = 0, index = 1] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, index - 1 + by, 1));
+  return `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Which days a month's list shows: every one, or only those someone came late or clocked far. */
+export type AttendanceFilter = 'all' | 'notes';
+
+/** A month of clocks for Gaji: the days, who came late how often, and the store's setting. */
+export function useAttendance(now: () => number) {
+  const runtime = usePayRuntime();
+  const thisMonth = storeMonth(now());
+  const [month, setMonth] = useState(thisMonth);
+  const [filter, setFilter] = useState<AttendanceFilter>('all');
+  const [tries, setTries] = useState(0);
+  const bounds = monthBounds(month);
+  const read = usePayQuery(
+    (rt) => rt.query('attendance', bounds).then((page) => page.rows[0]!),
+    `pay.attendance.${month}.${String(tries)}`,
+  );
+  const days = useMemo(
+    () => (read.status === 'ready' ? attendanceDays(read.data, (id) => runtime.nameOf(id)) : []),
+    [read, runtime],
+  );
+  const shown = useMemo(
+    () =>
+      filter === 'all'
+        ? days
+        : days
+            .map((day) => ({
+              ...day,
+              people: day.people.filter((person) => dayNotes(person).length > 0),
+            }))
+            .filter((day) => day.people.length > 0),
+    [days, filter],
+  );
+  return {
+    read,
+    retry: () => setTries((n) => n + 1),
+    month,
+    /** Earlier months go back as far as there are; a later one stops at this month. */
+    earlier: () => setMonth((current) => shiftMonth(current, -1)),
+    later: month < thisMonth ? () => setMonth((current) => shiftMonth(current, 1)) : null,
+    filter,
+    setFilter,
+    days: shown,
+    rows: attendanceRows(shown),
+    /** "Unduh Excel": the days shown, under the month's name. */
+    download: (rows: readonly AttendanceRow[]): ListDownload =>
+      listDownload(
+        attendanceSheet(`${tpay('pay.attendance.download')} · ${monthText(month)}`),
+        () => Promise.resolve(rows),
+      ),
+    tallies: lateTallies(days),
+    setting: read.status === 'ready' ? read.data.setting : null,
+    canSet: setsAttendance(runtime),
+  };
+}
+
+// ── Unduh Excel ────────────────────────────────────────────────────────────────────────────────
+
+/** One person's day, as a row of the month's table and sheet. */
+export interface AttendanceRow {
+  readonly key: string;
+  readonly day: AttendanceDay;
+  readonly person: PersonDay;
+}
+
+export function attendanceRows(days: readonly AttendanceDay[]): readonly AttendanceRow[] {
+  return days.flatMap((day) =>
+    day.people.map((person) => ({ key: `${day.day}.${person.userId}`, day, person })),
+  );
+}
+
+/** The month's days as an Excel sheet ("Absensi - Desember 2026"). */
+export function attendanceSheet(title: string): Sheet<AttendanceRow> {
+  return {
+    title,
+    columns: [
+      { kind: 'day', header: tpay('pay.attendance.col.day'), value: (row) => row.day.day },
+      { kind: 'text', header: tpay('pay.attendance.col.person'), value: (row) => row.person.name },
+      {
+        kind: 'time',
+        header: tpay('pay.attendance.col.in'),
+        value: (row) => row.person.firstIn?.at ?? null,
+      },
+      {
+        kind: 'time',
+        header: tpay('pay.attendance.col.out'),
+        value: (row) => row.person.lastOut?.at ?? null,
+      },
+      {
+        kind: 'count',
+        header: tpay('pay.attendance.col.late'),
+        value: (row) => (row.person.late > 0 ? row.person.late : null),
+      },
+      {
+        kind: 'text',
+        header: tpay('pay.attendance.col.notes'),
+        value: (row) => {
+          const far = dayNotes(row.person).slice(row.person.late > 0 ? 1 : 0);
+          return far.length === 0 ? null : far.join('; ');
+        },
+      },
+    ],
+  };
+}
+
+// ── the owner's setting ────────────────────────────────────────────────────────────────────────
+
+/** What the setting form says is wrong, by key; null when it can be saved. */
+type SettingProblem = 'pay.attendanceSet.badStart' | 'pay.attendanceSet.badSpot' | null;
+
+/**
+ * The store's start time and spot. A spot is pasted from a map, or taken from where this device is
+ * (on a phone at the store). Either may be left empty: no start time, nobody is late; no spot,
+ * nothing is far.
+ */
+export function useAttendanceForm(current: AttendanceSetting, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const initialStart = current.startMinutes === null ? '' : startTimeText(current.startMinutes);
+  const initialSpot = current.spot === null ? '' : spotText(current.spot);
+  const [start, setStart] = useState(initialStart);
+  const [spot, setSpot] = useState(initialSpot);
+  const [locating, setLocating] = useState(false);
+  const [hereNote, setHereNote] = useState<
+    'pay.attendanceSet.noFix' | 'pay.clock.locationDenied' | 'pay.clock.locationOff' | null
+  >(null);
+  const startMinutes = start.trim() === '' ? null : parseStartTime(start);
+  const parsedSpot: Spot | null = spot.trim() === '' ? null : parseSpot(spot);
+  const problem: SettingProblem =
+    start.trim() !== '' && startMinutes === null
+      ? 'pay.attendanceSet.badStart'
+      : spot.trim() !== '' && parsedSpot === null
+        ? 'pay.attendanceSet.badSpot'
+        : null;
+  const location = runtime.location;
+  const useHere =
+    location === undefined
+      ? null
+      : async (): Promise<void> => {
+          setHereNote(null);
+          setLocating(true);
+          try {
+            const access = await location.ask();
+            if (access !== 'granted') {
+              setHereNote(access === 'off' ? 'pay.clock.locationOff' : 'pay.clock.locationDenied');
+              return;
+            }
+            const here = await location.fix(FIX_WAIT_MS);
+            if (here === null) setHereNote('pay.attendanceSet.noFix');
+            else setSpot(spotText(spotOf(here)));
+          } finally {
+            setLocating(false);
+          }
+        };
+  const submit = (): void => {
+    if (problem !== null) return;
+    void runner
+      .run(() => runtime.run('setAttendance', { startMinutes, spot: parsedSpot }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    start,
+    setStart,
+    spot,
+    setSpot,
+    useHere: useHere === null ? null : () => void useHere(),
+    locating,
+    hereNote,
+    problem,
+    dirty: start !== initialStart || spot !== initialSpot,
+    submit,
+  };
+}

@@ -264,6 +264,8 @@ export const ROLE_BASE_PERMISSIONS: readonly string[] = [
   APPROVAL_PERMISSION.use,
   // Each person's own pay statement.
   PAY_PERMISSION.own,
+  // Clocking in and out with a photo ("Absen"): everyone who works here does it.
+  PAY_PERMISSION.clock,
 ];
 
 /**

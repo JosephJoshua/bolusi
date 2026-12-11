@@ -24,6 +24,7 @@ import { SIGNATURE_PX, type DrawnSignature } from '@bolusi/ui-web';
 import type { ApprovalPinPort, ConfirmingOwner } from './approval-pin.js';
 import { compressPhoto, type PcCapture } from './capture.js';
 import { desktopPrinting } from './print.js';
+import { offeredOnVisit } from '@bolusi/modules';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 export const DEMO_STORE_NAME = 'Toko Sorong Kota';
@@ -129,9 +130,15 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
 export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
 
 /** A fresh store's worth of servisan for this person; switching people starts over. */
-export function demoRuntimeFor(person: DemoPerson, capture: PcCapture): RepairRuntime {
+/** `visiting`: another store open, read-only but for its decisions, as the core runs a visit. */
+export function demoRuntimeFor(
+  person: DemoPerson,
+  capture: PcCapture,
+  visiting = false,
+): RepairRuntime {
   const runtime = demoRepairRuntime(person.role, {
     now: Date.now(),
+    ...(visiting ? { offers: offeredOnVisit } : {}),
     volume: 'store',
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
     // asks through a page setting.
