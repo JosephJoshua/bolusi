@@ -17,6 +17,17 @@ export const LATE_GRACE_MINUTES = 10;
  */
 export const FAR_METERS = 300;
 
+/** A clock's photo is taken for it: at most this long before the clock is saved. */
+export const CLOCK_PHOTO_MAX_AGE_MS = 5 * 60_000;
+/** Nor after it, beyond a moment's difference in the clock's own stamping. */
+export const CLOCK_PHOTO_MAX_AHEAD_MS = 60_000;
+
+/**
+ * A clock that reached the server this long after the time the device stamped on it is flagged: the
+ * device's clock was set back or it sat offline, so the owner checks the time it says.
+ */
+export const CLOCK_TIME_OFF_MS = 15 * 60_000;
+
 export const ATTENDANCE_KINDS = ['in', 'out'] as const;
 export type AttendanceKind = (typeof ATTENDANCE_KINDS)[number];
 export const zAttendanceKind = z.enum(ATTENDANCE_KINDS);

@@ -76,8 +76,14 @@ export const PAY_OP = {
   attendanceSet: 'pay.attendance_set',
 } as const;
 
-/** Not two devices: the server flags a clock in or out made far from the store's spot. */
-export const PAY_CONFLICT_KEY = { clockFar: 'pay_attendance.far' } as const;
+/**
+ * Not two devices: the server flags a clock in or out made far from the store's spot, and one that
+ * reached it long after the time its device stamped on it.
+ */
+export const PAY_CONFLICT_KEY = {
+  clockFar: 'pay_attendance.far',
+  clockTimeOff: 'pay_attendance.time_off',
+} as const;
 
 /** Kasbon above a Manajer's store limit, asked of an owner (approvals). */
 export const PAY_APPROVAL_KIND = { advance: 'pay.advance' } as const;

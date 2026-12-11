@@ -1245,12 +1245,17 @@ Agreed with the owner on 2026-12-10.
 
 - **Absen:** everyone clocks in and out on the store's phone or PC with a photo of
   themselves (front camera), from the account menu. The photo must be their own, taken
-  on that device.
+  on that device for that clock: one taken more than 5 minutes before, or one an earlier
+  clock used, is refused.
 - **Place as evidence:** where the device knows its place (the phone asks once, in
   context, and waits a few seconds), the signed op carries it. The server compares it
   with the store's spot: farther than 300 m beyond the fix's own accuracy goes to Perlu
-  dicek ("Absen jauh dari toko"). A clock is never refused for its place, and a clock
+  dicek ("Absen perlu dicek"). A clock is never refused for its place, and a clock
   without one (a PC, location off) is recorded and never flagged.
+- **Phone time as evidence:** late is counted from the time the device stamps, so a clock
+  that reaches the server more than 15 minutes after that time (a phone clock set back, or
+  one offline) also goes to Perlu dicek with both times ("Jam di HP tidak cocok"). A clock ahead of the server is
+  refused at push.
 - **Late:** the owner sets a start time and the spot per store ("Jam masuk dan lokasi
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.

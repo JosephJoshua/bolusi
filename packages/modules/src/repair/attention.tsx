@@ -748,11 +748,12 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
 }
 
 /**
- * A clock made far from the store: who and how far, clock in or out, then when. The photo they took
- * is in the opened record, with where the device was.
+ * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
+ * or out, then when. The photo they took is in the opened record, with where the device was.
  */
-function clockRow({ conflictId, clock }: FarClock, readAt: number): FlaggedRow {
+function clockRow({ conflictId, clock, why, detectedAt }: FarClock, readAt: number): FlaggedRow {
   const copy = clockFarCopy(clock);
+  const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
   return {
     conflictId,
     entityId: clock.id,
@@ -762,14 +763,20 @@ function clockRow({ conflictId, clock }: FarClock, readAt: number): FlaggedRow {
     at: clock.at,
     line: {
       what: copy.name,
-      value: copy.distance,
+      value:
+        why === 'timeOff'
+          ? tn('repair.attention.clockFar.timeOff', { minutes: off })
+          : copy.distance,
       on: copy.kind,
-      note: null,
+      note: why === 'timeOff' ? tn('repair.attention.clockFar.timeOffNote') : null,
       meta: metaLine(null, clock.at, readAt),
       tone: 'text',
     },
     facts: [
       { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(clock.at) },
+      ...(why === 'timeOff'
+        ? [{ label: tn('repair.attention.clockFar.reachedAt'), value: wholeDateTime(detectedAt) }]
+        : []),
       ...copy.facts,
     ],
   };
