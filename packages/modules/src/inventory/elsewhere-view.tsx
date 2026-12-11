@@ -19,7 +19,7 @@ export type ElsewhereState =
   | { readonly kind: 'offline' | 'unavailable' };
 
 export interface StockElsewhere {
-  /** False where the device cannot ask (no server): the section is left out. */
+  /** False where the device cannot ask (no server) or for a Jasa: the section is left out. */
   readonly shown: boolean;
   readonly state: ElsewhereState;
   /** The line under the heading when there is no store to list, or null. */
@@ -37,9 +37,11 @@ export function useStockElsewhere(part: {
   readonly id: string;
   readonly name: string;
   readonly onHand: number;
+  readonly service: boolean;
 }): StockElsewhere {
   const runtime = useInventoryRuntime();
-  const read = runtime.stockElsewhere;
+  // A Jasa keeps no stock anywhere: nothing to read, and the section is left out.
+  const read = part.service ? undefined : runtime.stockElsewhere;
   const [state, setState] = useState<ElsewhereState>({ kind: 'loading' });
   const [nonce, setNonce] = useState(0);
   useEffect(() => {

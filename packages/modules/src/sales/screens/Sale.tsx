@@ -163,6 +163,7 @@ export function SaleSurface({
         }}
         onCancel={toList}
         onRegisterDiscardGuard={registerGuard}
+        saveLabel={newItem.priceList === null ? undefined : tsales('sales.sell.newItemNext')}
         testID={`${testID}.newItem`}
       />
     );
@@ -925,7 +926,10 @@ function CheckoutStep({
           ? tsales('sales.checkout.changeLine', {
               amount: formatMoney(sale.payment.entry.change),
             })
-          : undefined
+          : // The main button shows a QR: why, when the method sits below the fold.
+            sale.payment.nextQr !== null
+            ? tsales('sales.checkout.qrLine')
+            : undefined
       }
       primaryHint={tsales(saleHintKey(sale))}
       busy={sale.runner.busy || sale.discount.runner.busy}

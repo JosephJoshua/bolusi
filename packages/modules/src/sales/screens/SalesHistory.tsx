@@ -460,7 +460,10 @@ export function SaleDetailStep({
                 testID={`${testID}.claimOpen`}
               />
             ) : null}
-            {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
+            {/* While a cancel is asked, nothing is returned from it: the answer comes first. */}
+            {giveBackGoods.status === 'unavailable' ||
+            giveBackGoods.status === 'waiting' ||
+            cancel.status === 'waiting' ? null : (
               <TextButton
                 label={tsales('sales.return.action')}
                 onPress={() => onOver('return')}
@@ -513,7 +516,7 @@ function CancelSaleStep({
         waiting ? undefined : own ? tsales('sales.cancel.action') : tsales('sales.cancel.ask')
       }
       primaryVariant={own ? 'destructive' : 'primary'}
-      onPrimary={waiting ? undefined : cancel.run}
+      onPrimary={waiting ? undefined : () => cancel.run(onBack)}
       primaryDisabled={empty}
       primaryHint={tsales('sales.cancel.reasonHint')}
       busy={cancel.runner.busy}

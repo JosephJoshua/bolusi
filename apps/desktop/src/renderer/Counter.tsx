@@ -1227,6 +1227,7 @@ function CounterPages({
         <KasPage
           now={Date.now}
           cartsLeft={cartsLeft(salesKeeping?.restored ?? null)}
+          onOpenSell={showsSale ? () => go({ kind: 'sell' }) : undefined}
           open={page.open}
           visiting={visiting}
           onPositions={landsOnKas}

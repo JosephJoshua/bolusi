@@ -41,8 +41,11 @@ export interface SaleCancel {
   readonly reason: string;
   readonly setReason: (reason: string) => void;
   readonly runner: ActionRunner;
-  /** Cancels the sale (own) or asks for it (ask, rejected). */
-  readonly run: () => void;
+  /**
+   * Cancels the sale (own) or asks for it (ask, rejected). Once asked, calls `onAsked`, so the step
+   * that asked closes back to the sale, where the wait is shown.
+   */
+  readonly run: (onAsked?: () => void) => void;
   /** The approver's note on a request turned down. */
   readonly note: string | null;
   /** When, by whom and why the sale was cancelled; null while it stands. */
@@ -155,19 +158,24 @@ export function useSaleCancel(saleId: string): SaleCancel {
     note: status === 'rejected' ? (request?.note ?? null) : null,
     cancelled,
     giveBack,
-    run: () => {
+    run: (onAsked) => {
       if (sale === null || reason.trim() === '') return;
       const input = { saleId: sale.id, reason: reason.trim() };
       if (status === 'own') {
         void runner.run(() => sales.run('cancelSale', input));
       } else if (status === 'ask' || status === 'rejected') {
-        void runner.run(() =>
-          money.approvals.run('requestApproval', {
-            kind: SALES_APPROVAL_KIND.cancel,
-            input,
-            reason: input.reason,
-          }),
-        );
+        void runner
+          .run(() =>
+            money.approvals.run('requestApproval', {
+              kind: SALES_APPROVAL_KIND.cancel,
+              input,
+              reason: input.reason,
+            }),
+          )
+          .then((result) => {
+            if (result === undefined) return;
+            onAsked?.();
+          });
       }
     },
     giveCashBack: () => {

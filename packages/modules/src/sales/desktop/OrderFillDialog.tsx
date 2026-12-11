@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import { MAX_SALE_QTY } from '../constants.js';
-import { pickStock } from '../pick-stock.js';
+import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
@@ -194,9 +194,18 @@ function OrderLine({
               tsales(line.suggested === null ? 'sales.order.notFound' : 'sales.order.leftOut')}
           </span>
           <span className="text-small text-text-muted">
-            {line.pick === null
-              ? orderSaidText(line)
-              : `${orderSaidText(line)} · ${pickStock(line.pick.onHand)}`}
+            {line.pick === null ? (
+              orderSaidText(line)
+            ) : overStock({ qty: line.qty, onHand: line.pick.onHand }) ? (
+              <>
+                {`${orderSaidText(line)} · `}
+                <span className="text-warning" data-testid={`${testId}.overStock`}>
+                  {tsales('sales.order.overStock', { stock: pickStock(line.pick.onHand) })}
+                </span>
+              </>
+            ) : (
+              `${orderSaidText(line)} · ${pickStock(line.pick.onHand)}`
+            )}
           </span>
           {learned ? (
             <span className="text-small text-success" data-testid={`${testId}.learned`}>
