@@ -7,7 +7,8 @@ import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import type { CategoryPrice, LostCartRow, PriceCategoryRow, SaleRow } from './queries.js';
+import { paketSaving, paketsSaving, type SalePaket } from './paket.js';
+import type { CategoryPrice, LostCartRow, PaketRow, PriceCategoryRow, SaleRow } from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
@@ -262,6 +263,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         discount: 0,
         discountReason: null,
         rounding: 0,
+        pakets: [],
         bon: bon.total,
         pieces: 10,
         soldBy: 'u-siti',
@@ -318,6 +320,43 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     checkouts.set(lostCart.id, lostCart.saleNumber);
     deps.paidCart?.(lostCart);
   }
+
+  // "Paket": a new phone's glass and case together, Rp 10.000 under the two at Umum.
+  const pakets = new Map<string, PaketRow>();
+  ((): void => {
+    const picked = ['Tempered glass 9D', 'Softcase']
+      .map((prefix) => deps.itemNamed?.(prefix) ?? null)
+      .filter((item) => item !== null);
+    if (picked.length < 2) return;
+    const umum = picked.reduce(
+      (sum, item) =>
+        sum + (pricesOf(item.id).find((price) => price.categoryId === deps.tenantId)?.price ?? 0),
+      0,
+    );
+    pakets.set('paket-hp-baru', {
+      id: 'paket-hp-baru',
+      name: 'Paket HP baru',
+      items: picked.map((item) => ({
+        itemId: item.id,
+        qty: 1,
+        name: item.name,
+        onHand: item.onHand,
+      })),
+      price: umum - 10_000,
+      archived: false,
+    });
+  })();
+  /** A paket's items with their stock now. */
+  const paketRow = (paket: PaketRow): PaketRow => ({
+    ...paket,
+    items: paket.items.map((item) => {
+      const now = deps.itemNamed?.(item.name) ?? null;
+      return {
+        ...item,
+        onHand: deps.isService?.(item.itemId) === true ? null : (now?.onHand ?? item.onHand),
+      };
+    }),
+  });
 
   return {
     subject: (input) => {
@@ -538,6 +577,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'pakets') {
+        return Promise.resolve({
+          rows: [...pakets.values()]
+            .filter((paket) => input['withArchived'] === true || !paket.archived)
+            .map(paketRow)
+            .sort((a, b) => a.name.localeCompare(b.name)),
+          nextCursor: null,
+        });
+      }
       if (name === 'cashRounding') {
         return Promise.resolve({ rows: [{ step: roundingStep }], nextCursor: null });
       }
@@ -626,7 +674,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
       const discountOf = (): { amount: number; reason: string } | null =>
         (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
-      const totalOf = (): number => grossOf() - (discountOf()?.amount ?? 0);
+      const paketsOf = (): SalePaket[] => {
+        const customerId = input['customerId'] as string | null;
+        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
+        const priceOf = (itemId: string): number | null =>
+          pricesOf(itemId).find((price) => price.categoryId === categoryId)?.price ?? null;
+        return (
+          (input['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? []
+        ).flatMap(({ paketId, count }) => {
+          const paket = pakets.get(paketId);
+          const saving = paket === undefined ? null : paketSaving(paket, priceOf);
+          return paket === undefined || saving === null
+            ? []
+            : [{ paketId, name: paket.name, count, saving }];
+        });
+      };
+      const totalOf = (): number =>
+        grossOf() - paketsSaving(paketsOf()) - (discountOf()?.amount ?? 0);
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -660,6 +724,26 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
         deps.notify();
         return Promise.resolve({ saleId: sale.id });
+      }
+      if (name === 'setPaket') {
+        if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const paketId = (input['paketId'] as string | null) ?? `paket-${String(pakets.size + 1)}`;
+        const items = input['items'] as readonly { itemId: string; qty: number }[];
+        pakets.set(paketId, {
+          id: paketId,
+          name: String(input['name']).trim(),
+          items: items.map((item) => ({
+            ...item,
+            name: deps.itemName?.(item.itemId) ?? item.itemId,
+            onHand: null,
+          })),
+          price: Number(input['price']),
+          archived: input['archived'] === true,
+        });
+        deps.notify();
+        return Promise.resolve({ paketId });
       }
       if (name === 'setCashRounding') {
         if (!deps.hasPermission(SALES_PERMISSION.setStorePrices)) {
@@ -792,6 +876,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           discount: discountOf()?.amount ?? 0,
           discountReason: discountOf()?.reason ?? null,
           rounding,
+          pakets: paketsOf(),
           bon: Number(input['bon'] ?? 0),
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',

@@ -14,7 +14,8 @@
     "cashRoundingSet": "Pembulatan tunai diatur",
     "warrantyClaimed": "Klaim garansi",
     "orderWordLearned": "Kata pembeli dicocokkan",
-    "serviceTakenBack": "Jasa dikembalikan"
+    "serviceTakenBack": "Jasa dikembalikan",
+    "paketSet": "Paket diatur"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -60,7 +61,8 @@
     "pastWarranty": "Masa garansi barang ini sudah lewat.",
     "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi.",
     "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya.",
-    "notSold": "Penjualan harus mengeluarkan setiap barangnya dari stok."
+    "notSold": "Penjualan harus mengeluarkan setiap barangnya dari stok.",
+    "wrongPaket": "Paket pada penjualan tidak sesuai dengan daftar paket."
   },
   "category": {
     "umum": "Umum"
@@ -470,6 +472,47 @@
     "none": "Semua barang penjualan ini sudah diretur.",
     "approvalTitleOf": "Retur {count} barang dari {number}",
     "byAsked": "Diminta {asker}, disetujui {name}"
+  },
+  "paket": {
+    "times": "{name} ×{count}",
+    "open": "Paket",
+    "pickTitle": "Pilih paket",
+    "pickHint": "Harga paket berlaku jika semua barangnya ada di keranjang.",
+    "row": "Potongan {name}",
+    "notOffered": "Tidak berlaku untuk harga {category}",
+    "added": "{name} masuk keranjang."
+  },
+  "pakets": {
+    "title": "Paket",
+    "summary": "Beberapa barang dengan satu harga",
+    "hint": "Beberapa barang dijual bersama dengan satu harga. Saat semua barangnya ada di keranjang, harga paket berlaku otomatis.",
+    "empty": "Belum ada paket.",
+    "add": "Tambah paket",
+    "newTitle": "Paket baru",
+    "editTitle": "Ubah paket",
+    "name": "Nama paket",
+    "namePlaceholder": "Contoh: Paket HP baru",
+    "items": "Isi paket",
+    "addItem": "Tambah barang",
+    "pickItem": "Pilih barang",
+    "qtyOf": "Jumlah {name}",
+    "remove": "Hapus",
+    "price": "Harga paket",
+    "normal": "Harga normal {normal}",
+    "saving": "Harga normal {normal} · hemat {saving}",
+    "noPrice": "{name} belum memiliki harga Umum.",
+    "nameMissing": "Isi nama paket.",
+    "needItems": "Isi paket minimal 2 barang.",
+    "priceMissing": "Isi harga paket.",
+    "tooHigh": "Harga paket harus di bawah harga normalnya ({amount}).",
+    "save": "Simpan",
+    "saved": "Paket disimpan.",
+    "archive": "Arsipkan paket",
+    "restore": "Aktifkan lagi",
+    "archivedNote": "Paket diarsipkan.",
+    "restoredNote": "Paket aktif lagi.",
+    "archived": "Diarsipkan",
+    "full": "Paket berisi paling banyak {max} barang."
   },
   "rounding": {
     "title": "Pembulatan tunai",

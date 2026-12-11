@@ -56,8 +56,16 @@ import {
   saleCustomersQuery,
   saleItemsQuery,
   saleQuery,
+  paketsQuery,
 } from './queries.js';
 import { orderWordKey } from './order-words.js';
+import {
+  linesHoldPakets,
+  paketSaving,
+  paketsSaving,
+  zCartPakets,
+  type SalePaket,
+} from './paket.js';
 import { returnAmount } from './returns.js';
 
 export const setPriceCategoriesInput = z
@@ -246,6 +254,8 @@ export const recordSaleInput = z
      * the payments cover the rounded total. 0 otherwise.
      */
     rounding: saleRecordedRounding,
+    /** The pakets the cart makes up (paket.ts `applyPakets`): their saving comes off the total. */
+    pakets: zCartPakets,
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -262,10 +272,12 @@ interface PricedSale {
     readonly qty: number;
     readonly unitPrice: number;
   }[];
-  /** What it comes to, the discount taken off. */
+  /** What it comes to, the pakets' saving and the discount taken off. */
   readonly total: number;
   /** Its Jasa items, which leave no stock. */
   readonly services: ReadonlySet<string>;
+  /** The pakets applied, each with what one saved at these prices. */
+  readonly pakets: readonly SalePaket[];
 }
 
 /** The cart at the customer's category price here, one line per item. */
@@ -274,6 +286,7 @@ async function priceSale(
     readonly customerId: string | null;
     readonly lines: z.output<typeof zSaleLines>;
     readonly discount: SaleDiscount | null;
+    readonly pakets: z.output<typeof zCartPakets>;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -306,9 +319,47 @@ async function priceSale(
     return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
   });
   const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const pakets = await pricePakets(input.pakets, lines, ctx);
+  const net = gross - paketsSaving(pakets);
   const off = input.discount?.amount ?? 0;
-  if (off >= gross) throw invalid('discount', 'the discount is the whole sale');
-  return { categoryId, lines, total: gross - off, services };
+  if (off >= net) throw invalid('discount', 'the discount is the whole sale');
+  return { categoryId, lines, total: net - off, services, pakets };
+}
+
+/** The cart's pakets as the list has them now, each saving at the sale's own prices. */
+async function pricePakets(
+  asked: z.output<typeof zCartPakets>,
+  lines: PricedSale['lines'],
+  ctx: CommandContext,
+): Promise<SalePaket[]> {
+  if (asked.length === 0) return [];
+  const listed = new Map(
+    (await ctx.query(paketsQuery, { withArchived: false })).rows.map((row) => [row.id, row]),
+  );
+  const pakets = asked.map(({ paketId, count }) => {
+    const paket = listed.get(paketId);
+    if (paket === undefined) throw invalid('pakets', `paket ${paketId} not on the list`);
+    const saving = paketSaving(
+      paket,
+      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
+    );
+    if (saving === null) throw invalid('pakets', `paket ${paketId} costs more than its items`);
+    return { paket, count, saving };
+  });
+  if (
+    !linesHoldPakets(
+      lines,
+      pakets.map(({ paket, count }) => ({ items: paket.items, count })),
+    )
+  ) {
+    throw invalid('pakets', 'the cart lacks a paket item');
+  }
+  return pakets.map(({ paket, count, saving }) => ({
+    paketId: paket.id,
+    name: paket.name,
+    count,
+    saving,
+  }));
 }
 
 /** What a cart opened for a QR payment has been paid so far, as this device's ledger holds it. */
@@ -326,6 +377,7 @@ export const openCheckoutInput = z
     customerId: zUuid.nullable(),
     lines: zSaleLines,
     discount: zSaleDiscount.nullable().default(null),
+    pakets: zCartPakets,
   })
   .strict();
 export type OpenCheckoutInput = z.input<typeof openCheckoutInput>;
@@ -384,7 +436,7 @@ export async function recordSaleHandler(
 ): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
   requireStore(ctx, 'lines');
   const priced = await priceSale(input, ctx);
-  const { categoryId, lines, services } = priced;
+  const { categoryId, lines, services, pakets } = priced;
   // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
   if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
     throw invalid('rounding', 'only a sale paid all in cash');
@@ -430,6 +482,7 @@ export async function recordSaleHandler(
         total,
         bon: input.bon,
         rounding: input.rounding,
+        pakets,
       }),
       // Jasa leaves no stock.
       ...lines

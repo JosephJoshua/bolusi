@@ -44,6 +44,7 @@ import {
   type CategoryPrice,
   type CustomerTermsRow,
   type LostCartRow,
+  type PaketRow,
   type PriceCategoryRow,
   type SaleCustomerRow,
 } from './queries.js';
@@ -56,6 +57,7 @@ import {
 } from './sale-discount.js';
 import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
+import { applyPakets, paketSaving, paketsSaving, type SalePaket } from './paket.js';
 
 /** One item in the cart as the counter picked it. */
 export interface CartLine {
@@ -104,8 +106,22 @@ export interface Sale {
   /** More than Umum on the list: only then is the category worth showing. */
   readonly hasCategories: boolean;
   readonly lines: readonly PricedLine[];
-  /** The cart at its prices, before any discount; null while a line has no price yet. */
+  /** The cart at its prices, before pakets and any discount; null while a line has no price yet. */
   readonly gross: number | null;
+  /**
+   * "Paket": the pakets the cart's lines make up (paket.ts `applyPakets`), each with what one saves;
+   * their saving comes off before the discount.
+   */
+  readonly pakets: readonly SalePaket[];
+  /** The business's pakets on the list, to put one's items in the cart at once. */
+  readonly paketList: readonly PaketRow[];
+  /** Puts a paket's items in the cart, added to what is there. */
+  readonly addPaket: (paket: PaketRow) => void;
+  /**
+   * Whether a paket comes off at this customer's prices: its items cost more alone than it does.
+   * True while the prices are read.
+   */
+  readonly paketOffered: (paket: PaketRow) => boolean;
   /** An amount off the whole sale, the seller's own or approved. */
   readonly discount: SaleDiscount;
   /** Bon for the named customer: part or all of the sale left owing, within their limit. */
@@ -118,7 +134,7 @@ export interface Sale {
   /** The cart holds as many lines as a sale may. */
   readonly full: boolean;
   readonly pieces: number;
-  /** What the sale comes to: the lines less the discount. Null while a line has no price yet. */
+  /** What the sale comes to: the lines less pakets and the discount. Null while a line has no price yet. */
   readonly total: number | null;
   /**
    * "Pembulatan": paid all in cash here and now, what the total rounds by to the store's step
@@ -187,6 +203,8 @@ export interface SaleDraftKeeping {
 }
 
 const NO_ACCOUNTS: readonly PaymentAccountRow[] = [];
+const NO_PAKETS: readonly PaketRow[] = [];
+const NO_SALE_PAKETS: readonly SalePaket[] = [];
 
 interface CheckoutOpened {
   readonly id: string;
@@ -283,7 +301,18 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const categoryId = termsNow?.categoryId ?? customer?.categoryId ?? umum?.id ?? null;
   const category = categoryRows.find((row) => row.id === categoryId) ?? umum;
 
-  const ids = cart.map((line) => line.itemId);
+  const paketRead = useSalesQuery(
+    async (rt) => (await rt.query('pakets', {})).rows as readonly PaketRow[],
+    'pakets',
+  );
+  const paketList = paketRead.status === 'ready' ? paketRead.data : NO_PAKETS;
+  // The cart's items, and every paket's: whether a paket is offered at this customer's prices.
+  const ids = [
+    ...new Set([
+      ...cart.map((line) => line.itemId),
+      ...paketList.flatMap((paket) => paket.items.map((item) => item.itemId)),
+    ]),
+  ];
   const idsKey = [...ids].sort().join(',');
   const prices = useSalesQuery(
     async (rt) =>
@@ -305,11 +334,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
 
   const read = lastPrices.current;
   const lines: readonly PricedLine[] = cart.map((line) => {
-    const known = read.get(line.itemId);
-    const unitPrice =
-      known === undefined
-        ? null
-        : (known.find((price) => price.categoryId === categoryId)?.price ?? null);
+    const unitPrice = priceIn(read, line.itemId, categoryId);
     return { ...line, unitPrice, amount: unitPrice === null ? null : unitPrice * line.qty };
   });
 
@@ -319,14 +344,17 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     pricesRead && unpriced.length === 0
       ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
       : null;
+  const pakets = gross === null ? NO_SALE_PAKETS : applyPakets(lines, paketList);
+  const net = gross === null ? null : gross - paketsSaving(pakets);
   const discount = useSaleDiscount({
     draft: discountDraft,
     onDraft: setDiscountDraft,
-    gross,
+    gross: net,
     cartId: mintCartId,
     knownCartId: cartId,
   });
-  const total = gross === null ? null : gross - discount.applied;
+  const total = net === null ? null : net - discount.applied;
+  const paketsSent = pakets.map(({ paketId, count }) => ({ paketId, count }));
   const discountReady = ['none', 'own', 'approved'].includes(discount.status);
   const appliedDiscount =
     discount.applied > 0 ? { amount: discount.applied, reason: discountDraft.reason.trim() } : null;
@@ -554,6 +582,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
           customerId: customer?.id ?? null,
           lines: cart.map((line) => ({ itemId: line.itemId, qty: line.qty })),
           discount: appliedDiscount,
+          pakets: paketsSent,
         }),
       )
       .then((opened) => {
@@ -580,6 +609,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             payments,
             bon: bonNow.applied,
             rounding,
+            pakets: paketsSent,
           }),
         )
         .then((result) => {
@@ -598,6 +628,29 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         });
     });
   };
+
+  const addLines: Sale['addLines'] = (picked) =>
+    setCart((all) => {
+      let next = [...all];
+      for (const { pick, qty } of picked) {
+        const at = next.findIndex((line) => line.itemId === pick.itemId);
+        if (at >= 0) {
+          const line = next[at]!;
+          next[at] = { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + qty) };
+        } else if (next.length < MAX_SALE_LINES) {
+          next = [
+            ...next,
+            {
+              itemId: pick.itemId,
+              name: pick.name,
+              qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)),
+              onHand: pick.onHand,
+            },
+          ];
+        }
+      }
+      return next;
+    });
 
   const setQty = (itemId: string, qty: number): void =>
     setCart((all) =>
@@ -619,6 +672,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     hasCategories: categoryRows.length > 1,
     lines,
     gross,
+    pakets,
+    paketList,
+    paketOffered: (paket) => {
+      if (!paket.items.every((item) => read.has(item.itemId))) return true;
+      const saving = paketSaving(paket, (itemId) => priceIn(read, itemId, categoryId));
+      return saving !== null && saving > 0;
+    },
+    addPaket: (paket) => addLines(paket.items.map((item) => ({ pick: item, qty: item.qty }))),
     discount,
     bon: {
       ...bonNow,
@@ -640,28 +701,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         if (all.length >= MAX_SALE_LINES) return all;
         return [...all, { itemId: pick.itemId, name: pick.name, qty: 1, onHand: pick.onHand }];
       }),
-    addLines: (picked) =>
-      setCart((all) => {
-        let next = [...all];
-        for (const { pick, qty } of picked) {
-          const at = next.findIndex((line) => line.itemId === pick.itemId);
-          if (at >= 0) {
-            const line = next[at]!;
-            next[at] = { ...line, qty: Math.min(MAX_SALE_QTY, line.qty + qty) };
-          } else if (next.length < MAX_SALE_LINES) {
-            next = [
-              ...next,
-              {
-                itemId: pick.itemId,
-                name: pick.name,
-                qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)),
-                onHand: pick.onHand,
-              },
-            ];
-          }
-        }
-        return next;
-      }),
+    addLines,
     setQty,
     remove: (itemId) => setCart((all) => all.filter((line) => line.itemId !== itemId)),
     full: cart.length >= MAX_SALE_LINES,
@@ -922,4 +962,13 @@ export function useSellTo(sale: Sale, sellTo: SellTo | null, onTaken?: () => voi
     }
     sale.setCustomer(sellTo.customer);
   }, [sale, sellTo, onTaken]);
+}
+
+/** An item's price in a category, from the prices read; null when unread or unset there. */
+function priceIn(
+  read: ReadonlyMap<string, readonly CategoryPrice[]>,
+  itemId: string,
+  categoryId: string | null,
+): number | null {
+  return read.get(itemId)?.find((price) => price.categoryId === categoryId)?.price ?? null;
 }

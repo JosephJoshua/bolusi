@@ -150,6 +150,38 @@ export interface SalesSaleLinesTable {
   unitPrice: number;
 }
 
+/** A paket a sale applied ("Paket"), as it stood then: its saving came off the sale's total. */
+export interface SalesSalePaketsTable {
+  saleId: string;
+  tenantId: string;
+  storeId: string;
+  position: number;
+  paketId: string;
+  name: string;
+  count: number;
+  /** Integer IDR one paket saved. */
+  saving: number;
+}
+
+/**
+ * "Paket": a few items sold together at one price, business-wide. Every setting, keyed by its op, so
+ * a sale reads the paket as it stood when it was made.
+ */
+export interface SalesPaketVersionsTable {
+  id: string;
+  tenantId: string;
+  paketId: string;
+  name: string;
+  /** JSON `[{ itemId, qty }]`. */
+  items: string;
+  /** Integer IDR for the whole paket. */
+  price: number;
+  /** 1 once taken off the list. */
+  archived: number;
+  setBy: string;
+  setAt: number;
+}
+
 /** "Retur barang": pieces brought back from one sale, and what of the sale came off for them. */
 export interface SalesReturnsTable {
   id: string;
@@ -271,6 +303,8 @@ export interface SalesDatabase {
   salesWarrantyClaims: SalesWarrantyClaimsTable;
   salesOrderWords: SalesOrderWordsTable;
   salesCashRounding: SalesCashRoundingTable;
+  salesPaketVersions: SalesPaketVersionsTable;
+  salesSalePakets: SalesSalePaketsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

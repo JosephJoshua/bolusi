@@ -57,6 +57,8 @@ export const SHELL_ROUTES = [
   'warranties',
   // "Pembulatan tunai": the step this store rounds a cash sale to, from Settings.
   'cashRounding',
+  // "Paket": a few items sold together at one price, from Settings.
+  'pakets',
   'searchWords',
   'renameDevice',
   'devices',
@@ -222,6 +224,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'priceCategories') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'warranties') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'cashRounding') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'pakets') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'searchWords') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'renameDevice') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
