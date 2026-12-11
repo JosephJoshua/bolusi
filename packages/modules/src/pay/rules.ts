@@ -506,18 +506,22 @@ export function payableMonth(month: string, at: number): boolean {
   return index <= now && index >= now - 2;
 }
 
-/** A person's monthly salary at the store now: their latest terms, or 0 with none. */
+/** A person's monthly salary for a payout: their terms as of it or now, the higher; 0 with none. */
 export async function currentSalary(db: Db, op: SignedOperation, userId: string): Promise<number> {
-  const row = await db
-    .selectFrom('payTerms')
-    .select(['salary'])
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('userId', '=', userId)
-    .orderBy('setAt', 'desc')
-    .orderBy('id', 'desc')
-    .executeTakeFirst();
-  return row === undefined ? 0 : Number(row.salary);
+  const salaryOf = async (asOf: number | null): Promise<number> => {
+    let query = db
+      .selectFrom('payTerms')
+      .select(['salary'])
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('userId', '=', userId);
+    if (asOf !== null) query = query.where('setAt', '<=', asOf);
+    const row = await query.orderBy('setAt', 'desc').orderBy('id', 'desc').executeTakeFirst();
+    return row === undefined ? 0 : Number(row.salary);
+  };
+  // A payout made offline before a pay cut reached the store stands at the salary it was paid on;
+  // one stamped before a raise it was already paid at (a slow phone clock) stands at the raise.
+  return Math.max(await salaryOf(op.timestamp), await salaryOf(null));
 }
 
 export const paidRule: Rule = async (op, ctx) => {
