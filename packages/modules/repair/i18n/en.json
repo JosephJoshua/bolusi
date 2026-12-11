@@ -1255,9 +1255,12 @@
     "transfersLate": "Late transfers",
     "bonOverdue": "Customer bon past due",
     "clockFar": {
-      "title": "Clocked far from the store",
+      "title": "Clocks to check",
       "photo": "Attendance photo",
-      "photoHint": "Attendance photo · tap to enlarge"
+      "photoHint": "Attendance photo · tap to enlarge",
+      "timeOff": "{minutes} min",
+      "timeOffNote": "The phone’s time does not match when it arrived",
+      "reachedAt": "Received"
     }
   },
   "bulk": {

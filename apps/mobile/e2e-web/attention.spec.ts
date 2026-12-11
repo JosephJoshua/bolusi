@@ -407,3 +407,25 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   await expect(page.getByTestId('attention')).toBeVisible();
   await expect(request).toHaveCount(0);
 });
+
+test('an owner sees a clock its phone stamped long before it reached the server, and both times', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.clockFars');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Absen perlu dicek');
+  // Yosua clocked out far from the store; Siti's phone, set back an hour, stamped 07.58.
+  await expect(page.getByTestId('attention.clockFar.att-far')).toContainText('km');
+  const row = page.getByTestId('attention.clockFar.att-time-off');
+  await expect(row).toContainText('68 menit');
+  await expect(row).toContainText('Jam di HP tidak cocok dengan waktu diterima');
+  await expect(row).toContainText('Absen masuk');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-clock-time-off');
+  await row.click();
+  await sheetUp(page, 'attention.clockFars.open');
+  await expect(page.getByTestId('attention.clockFars.open').first()).toContainText('Diterima');
+  await shoot(page, 'phone-clock-time-off-open');
+});

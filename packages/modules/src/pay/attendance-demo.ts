@@ -16,6 +16,12 @@ import { PAY_PERMISSION } from './constants.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
 export const DEMO_FAR_CLOCK_ID = 'att-far';
+/** Yesterday Siti's phone said 07.58 for her clock in; it reached the server at 09.06. */
+export const DEMO_TIME_OFF_CLOCK_ID = 'att-time-off';
+/** When that clock reached the server: 09.06 yesterday. */
+export function demoTimeOffReached(now: number): number {
+  return storeDayBounds(now).start - 24 * 60 * 60_000 + (9 * 60 + 6) * 60_000;
+}
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -89,14 +95,17 @@ export function demoAttendance(options: {
       if (isToday && (came > now || habit.userId === 'u-yosua' || habit.userId === 'u-siti')) {
         continue;
       }
-      clocks.push({
-        id: `att-${String(n)}-in`,
-        userId: habit.userId,
-        kind: 'in',
-        at: came,
-        photo: photoOf(habit.userId, came),
-        place: near(n),
-      });
+      // Yesterday Siti's clock in was stamped by a phone set back (below).
+      if (day !== today - DAY || habit.userId !== 'u-siti') {
+        clocks.push({
+          id: `att-${String(n)}-in`,
+          userId: habit.userId,
+          kind: 'in',
+          at: came,
+          photo: photoOf(habit.userId, came),
+          place: near(n),
+        });
+      }
       const left = day + habit.left * MINUTE + (n % 9) * MINUTE;
       // Yesterday Yosua clocked out from home (below).
       if (isToday || left > now || (day === today - DAY && habit.userId === 'u-yosua')) continue;
@@ -120,6 +129,17 @@ export function demoAttendance(options: {
     at: farAt,
     photo: photoOf('u-yosua', farAt),
     place: { spot: spotOf({ lat: -0.8869, lng: 131.2735 }), accuracyMeters: 18 },
+  });
+  // Yesterday Siti's phone, set back an hour, stamped 07.58 on her clock in; it reached the server
+  // at 09.06.
+  const timeOffAt = yesterday + (7 * 60 + 58) * MINUTE;
+  clocks.push({
+    id: DEMO_TIME_OFF_CLOCK_ID,
+    userId: 'u-siti',
+    kind: 'in',
+    at: timeOffAt,
+    photo: photoOf('u-siti', timeOffAt),
+    place: near(3),
   });
   clocks.sort((a, b) => a.at - b.at);
 

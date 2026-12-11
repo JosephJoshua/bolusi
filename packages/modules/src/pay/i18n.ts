@@ -319,6 +319,7 @@ export const PAY_KEYS = [
   'pay.opType.attendanceClocked',
   'pay.opType.attendanceSet',
   'pay.refusal.notOwnPhoto',
+  'pay.refusal.stalePhoto',
   'pay.clock.title',
   'pay.clock.in',
   'pay.clock.out',

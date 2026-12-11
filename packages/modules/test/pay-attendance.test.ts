@@ -146,14 +146,45 @@ describe('clocking', () => {
           () => null,
           (e: unknown) => refusalKeyOf(e),
         );
-    const photo = (op.payload as { photo: Record<string, unknown> }).photo;
-    expect(await refusal({})).toBeNull();
+    const photo = {
+      ...(op.payload as { photo: Record<string, unknown> }).photo,
+      mediaId: '0191e000-0000-7000-8000-0000000c2001',
+    };
+    expect(await refusal({ photo })).toBeNull();
     expect(await refusal({ photo: { ...photo, userId: h.technicianId } })).toBe(
       'pay.refusal.notOwnPhoto',
     );
     expect(
       await refusal({ photo: { ...photo, deviceId: '0191e000-0000-7000-8000-00000000d0d0' } }),
     ).toBe('pay.refusal.notOwnPhoto');
+  });
+
+  test('a clock takes a new photo: not one an earlier clock used, nor one taken long before', async () => {
+    const h = await harness(9604);
+    await h.pay('clock', { kind: 'in', photo: h.photo(1) }, h.cashierId);
+    const op = (await h.ownOps()).filter((o) => o.type === PAY_OP.clocked).at(-1)!;
+    const used = (op.payload as { photo: { capturedAt: number } & Record<string, unknown> }).photo;
+    const refusal = (photo: Record<string, unknown>) =>
+      h
+        .checkRule({
+          ...op,
+          entityId: '0191e000-0000-7000-8000-0000000c1002',
+          payload: { ...(op.payload as object), photo },
+        } as SignedOperation)
+        .then(
+          () => null,
+          (e: unknown) => refusalKeyOf(e),
+        );
+    // The morning's selfie, used again to clock out (or by a friend who knows the PIN).
+    expect(await refusal(used)).toBe('pay.refusal.stalePhoto');
+    const fresh = { ...used, mediaId: '0191e000-0000-7000-8000-0000000c2002' };
+    expect(await refusal(fresh)).toBeNull();
+    expect(await refusal({ ...fresh, capturedAt: used.capturedAt - 6 * 60_000 })).toBe(
+      'pay.refusal.stalePhoto',
+    );
+    expect(await refusal({ ...fresh, capturedAt: used.capturedAt + 2 * 60_000 })).toBe(
+      'pay.refusal.stalePhoto',
+    );
   });
 
   test('only an owner sets the start time and spot; the place on the op is judged against it', async () => {

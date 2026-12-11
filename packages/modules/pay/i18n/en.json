@@ -48,7 +48,8 @@
     "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Bayar gaji again.",
     "taxNotAsSet": "PPh 21 must match the current setting. Open Bayar gaji again.",
     "yearNotSettled": "The year’s PPh 21 is settled in December or when someone leaves.",
-    "notOwnPhoto": "Take the attendance photo yourself on this device."
+    "notOwnPhoto": "Take the attendance photo yourself on this device.",
+    "stalePhoto": "Take a new attendance photo for this clock."
   },
   "place": {
     "title": "Pay"
