@@ -1148,6 +1148,15 @@ checked by the server, and the whole sale works offline.
   500 or 1.000, or none; default Rp 100). The rounding is part of the total and shows as
   its own line on the cart, struk, Faktur and Riwayat. The server checks it against the
   store's step as it stood at the sale.
+- **Paket (Joseph 2026-12-11):** the main owner sets pakets for the whole business in
+  Pengaturan > Paket: a name, its items (exact items, each with a count, two pieces at
+  least) and one price below the items at Umum. At Jual a "Paket" button puts a paket's
+  items in the cart; whenever the cart holds a paket's items, its saving (the items at the
+  customer's prices less the paket price) comes off before any discount, the larger saving
+  first, with no discount permission needed. A paket whose items cost less alone at the
+  customer's category (Reseller) is not applied. Stock, returns (pro-rata) and reports see
+  only the items; each paket shows as its own line on the cart, struk, Faktur and Riwayat.
+  The server checks each paket as it stood at the sale, its items and its saving.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

@@ -48,6 +48,8 @@ import {
   useSearchedSales,
 } from '../history.js';
 import { tsales } from '../i18n.js';
+import { paketsSaving } from '../paket.js';
+import { paketLabel } from '../paket-copy.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
@@ -367,13 +369,22 @@ export function SaleDetailStep({
                   testID={`${testID}.line.${String(index)}`}
                 />
               ))}
-              {sale.discount === 0 && sale.rounding === 0 ? null : (
+              {sale.discount === 0 && sale.rounding === 0 && sale.pakets.length === 0 ? null : (
                 <AmountRow
                   label={tsales('sales.receipt.subtotal')}
-                  value={sale.total + sale.discount - sale.rounding}
+                  value={sale.total + paketsSaving(sale.pakets) + sale.discount - sale.rounding}
                   testID={`${testID}.subtotal`}
                 />
               )}
+              {sale.pakets.map((paket, at) => (
+                <AmountRow
+                  key={String(at)}
+                  label={paketLabel(paket)}
+                  value={-paket.saving * paket.count}
+                  signed
+                  testID={`${testID}.paket.${String(at)}`}
+                />
+              ))}
               {sale.discount === 0 ? null : (
                 <AmountRow
                   label={tsales('sales.receipt.discount')}

@@ -14,7 +14,8 @@
     "cashRoundingSet": "Cash rounding set",
     "warrantyClaimed": "Warranty claim",
     "orderWordLearned": "Buyer’s words matched",
-    "serviceTakenBack": "Service taken back"
+    "serviceTakenBack": "Service taken back",
+    "paketSet": "Paket set"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -60,7 +61,8 @@
     "pastWarranty": "This item’s warranty is over.",
     "notThisClaim": "The stock move does not match the warranty claim.",
     "notTakenBack": "A return or cancel must bring its items back and take their charge off.",
-    "notSold": "A sale must take each of its items out of stock."
+    "notSold": "A sale must take each of its items out of stock.",
+    "wrongPaket": "A paket on the sale does not match the paket list."
   },
   "category": {
     "umum": "Umum"
@@ -470,6 +472,47 @@
     "none": "Everything on this sale has been returned.",
     "approvalTitleOf": "Return of {count} items from {number}",
     "byAsked": "Asked by {asker}, approved by {name}"
+  },
+  "paket": {
+    "times": "{name} ×{count}",
+    "open": "Paket",
+    "pickTitle": "Pick a paket",
+    "pickHint": "The paket price applies once all its items are in the cart.",
+    "row": "{name} off",
+    "notOffered": "Not offered at {category} prices",
+    "added": "{name} added to the cart."
+  },
+  "pakets": {
+    "title": "Paket",
+    "summary": "Several items at one price",
+    "hint": "Several items sold together at one price. Once all its items are in the cart, the paket price applies by itself.",
+    "empty": "No paket yet.",
+    "add": "Add paket",
+    "newTitle": "New paket",
+    "editTitle": "Edit paket",
+    "name": "Paket name",
+    "namePlaceholder": "For example: New phone paket",
+    "items": "In the paket",
+    "addItem": "Add item",
+    "pickItem": "Pick an item",
+    "qtyOf": "How many {name}",
+    "remove": "Remove",
+    "price": "Paket price",
+    "normal": "Normal price {normal}",
+    "saving": "Normal price {normal} · saves {saving}",
+    "noPrice": "{name} has no Umum price yet.",
+    "nameMissing": "Enter the paket name.",
+    "needItems": "A paket holds 2 items at least.",
+    "priceMissing": "Enter the paket price.",
+    "tooHigh": "The paket price must be below its normal price ({amount}).",
+    "save": "Save",
+    "saved": "Paket saved.",
+    "archive": "Archive paket",
+    "restore": "Put back on the list",
+    "archivedNote": "Paket archived.",
+    "restoredNote": "Paket back on the list.",
+    "archived": "Archived",
+    "full": "A paket holds at most {max} items."
   },
   "rounding": {
     "title": "Cash rounding",

@@ -33,6 +33,7 @@ const sale: ReceiptSale = {
   discount: 0,
   discountReason: null,
   rounding: 0,
+  pakets: [],
   bon: 0,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },

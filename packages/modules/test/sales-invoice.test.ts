@@ -26,6 +26,7 @@ const SALE: InvoiceSale = {
   total: 530_000,
   discount: 20_000,
   rounding: 0,
+  pakets: [],
   returnedAmount: 0,
   owed: 330_000,
   dueAt: Date.UTC(2026, 11, 23, 1, 30),

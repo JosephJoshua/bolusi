@@ -6,6 +6,8 @@ import type { PrintBlock, PrintDocument, PrintHeader } from '@bolusi/core';
 import { formatDate, formatMoney } from '@bolusi/i18n';
 
 import { tsales } from './i18n.js';
+import type { SalePaket } from './paket.js';
+import { paketRows } from './receipt.js';
 
 export interface InvoiceSale {
   readonly saleNumber: string;
@@ -23,6 +25,8 @@ export interface InvoiceSale {
   readonly discount: number;
   /** "Pembulatan" of a sale paid all in cash; 0 when none. */
   readonly rounding: number;
+  /** "Paket": the pakets its lines made up, each saving already off the total. */
+  readonly pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[];
   /** Taken back since, at what the buyer paid for it. */
   readonly returnedAmount: number;
   /** Still owed on it now; 0 when paid off. What was paid is the rest. */
@@ -91,9 +95,10 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
   const money: PrintBlock = {
     kind: 'amounts',
     rows:
-      sale.discount > 0 || sale.rounding !== 0
+      sale.discount > 0 || sale.rounding !== 0 || sale.pakets.length > 0
         ? [
             { label: tsales('sales.invoice.subtotal'), amount: formatMoney(subtotal) },
+            ...paketRows(sale.pakets),
             ...(sale.discount > 0
               ? [
                   {

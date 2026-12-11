@@ -75,8 +75,10 @@ import {
   priceCategoriesSetRule,
   pricesSetRule,
   storePricesSetRule,
+  paketSetRule,
 } from './rules.js';
 import type { SalesDatabase } from './schema.js';
+import { paketDeclaration, zSalePakets } from './paket.js';
 
 export const zBonLimit = z.number().int().min(0).max(MAX_BON_LIMIT);
 export const zCategoryName = z.string().trim().min(1).max(MAX_CATEGORY_NAME);
@@ -204,6 +206,8 @@ export const saleRecordedPayload = z
      * total; negative rounds down. 0 when not rounded.
      */
     rounding: saleRecordedRounding,
+    /** "Paket": the pakets the lines made up; each one's saving is already off the total. */
+    pakets: zSalePakets,
   })
   .strict()
   .refine((payload) => payload.bon <= payload.total, {
@@ -332,6 +336,7 @@ const saleOfReturn: OperationUnit['key'] = (op) => {
 };
 
 export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<SalesDatabase>>> = {
+  ...paketDeclaration(paketSetRule),
   [SALES_OP.priceCategoriesSet]: {
     schemaVersion: 1,
     payload: priceCategoriesSetPayload,
