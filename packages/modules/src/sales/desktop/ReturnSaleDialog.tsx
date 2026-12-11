@@ -30,12 +30,34 @@ export function ReturnSaleDialog({
       banner={<ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />}
       footer={
         <>
-          {/* The amount stays in view however long the list of items is. */}
-          <span className="mr-auto flex items-baseline gap-2" data-testid={`${testId}.amount`}>
-            <span className="text-body text-text-muted">{tsales('sales.return.amount')}</span>
-            <span className="tabular text-heading font-semibold text-text">
-              {formatMoney(sale.amount)}
-            </span>
+          {/* The amount stays in view however long the list of items is: labels left, amounts in
+              one right-aligned column, so the lines read as a sum. */}
+          <span className="mr-auto grid grid-cols-[auto_auto] items-baseline gap-x-3">
+            {sale.totals.map((total, index) => {
+              const last = index === sale.totals.length - 1;
+              return (
+                <span key={total.key} className="contents" data-testid={`${testId}.${total.key}`}>
+                  <span
+                    className={
+                      last
+                        ? 'whitespace-nowrap text-small text-text'
+                        : 'whitespace-nowrap text-small text-text-muted'
+                    }
+                  >
+                    {total.label}
+                  </span>
+                  <span
+                    className={
+                      last
+                        ? 'tabular text-right text-heading font-semibold text-text'
+                        : 'tabular text-right text-small text-text-muted'
+                    }
+                  >
+                    {formatMoney(total.amount)}
+                  </span>
+                </span>
+              );
+            })}
           </span>
           <Button
             label={t('core.action.back')}

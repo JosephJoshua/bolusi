@@ -39,6 +39,25 @@ export interface TabBarProps<K extends string> {
  */
 export const RAIL_WIDTH = 80;
 
+/** A bold caption letter's width, as a share of the font size: a little over most words' average. */
+const BOLD_LETTER = 0.65;
+
+/**
+ * How far the bottom tabs' labels may grow with the system font: as far as every tab's longest word
+ * still fits beside the others in `width`, so a label wraps between words and never inside one.
+ * Worked out from the words, not measured, so it holds from the first frame on every screen.
+ */
+export function barLabelMaxScale(labels: readonly string[], width: number): number {
+  const letters = labels.reduce(
+    (sum, label) => sum + Math.max(0, ...label.split(/\s+/).map((word) => word.length)),
+    0,
+  );
+  const room = width - 2 * space.xs - labels.length * 2 * space.xs;
+  if (letters === 0) return 1;
+  const fits = room / (letters * BOLD_LETTER * type.caption.fontSize);
+  return Math.max(1, Math.floor(fits * 20) / 20);
+}
+
 export function railWidth(textScale: number): number {
   return Math.round(RAIL_WIDTH * textScale);
 }
@@ -157,21 +176,22 @@ export function TabBar<K extends string>({
   testID = 'ui.tabBar',
 }: TabBarProps<K>): React.JSX.Element {
   const rail = variant === 'rail';
-  const { textScale } = useViewport();
-  // Along the bottom: each tab's widest word, and the bar's width, as measured.
+  const { textScale, width } = useViewport();
+  // Along the bottom: each tab's widest word in bold, as measured.
   const [words, setWords] = useState<Readonly<Record<string, number>>>({});
-  const [barWidth, setBarWidth] = useState(0);
   const wordsOf = (label: string) => label.split(/\s+/).filter((word) => word !== '');
   const widest = (label: string) => Math.max(0, ...wordsOf(label).map((word) => words[word] ?? 0));
   const floors = tabs.map((tab) =>
     Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * space.xs),
   );
-  const needed = floors.reduce((sum, floor) => sum + floor, 0);
-  const room = barWidth - 2 * space.xs;
-  // At a font so large that even one word a line outgrows the bar, the labels stop growing with
-  // the system font: the type scale's caption as at 1x, so every word keeps fitting its tab.
-  const capped = !rail && barWidth > 0 && needed > room && textScale > 1;
-  const shrink = capped ? 1 / textScale : 1;
+  // Along the bottom the labels grow with the system font only as far as their words still fit
+  // side by side, one word a line at most.
+  const maxScale = rail
+    ? undefined
+    : barLabelMaxScale(
+        tabs.map((tab) => tab.label),
+        Math.min(width, size.contentMax),
+      );
   // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
   const measureWord = (word: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
@@ -195,6 +215,7 @@ export function TabBar<K extends string>({
               <Text
                 key={word}
                 style={[styles.label, styles.labelSelected, styles.wordWidth]}
+                maxFontSizeMultiplier={maxScale}
                 onLayout={measureWord(word)}
               >
                 {word}
@@ -203,11 +224,7 @@ export function TabBar<K extends string>({
           </View>
         </View>
       )}
-      <View
-        style={rail ? styles.railTabs : styles.tabs}
-        accessibilityRole="tablist"
-        onLayout={rail ? undefined : (event) => setBarWidth(event.nativeEvent.layout.width)}
-      >
+      <View style={rail ? styles.railTabs : styles.tabs} accessibilityRole="tablist">
         {tabs.map((tab, index) => {
           const chosen = tab.key === selected;
           return (
@@ -220,7 +237,7 @@ export function TabBar<K extends string>({
               style={({ pressed }) => [
                 styles.tab,
                 rail ? styles.railTab : styles.barTab,
-                rail ? null : { minWidth: Math.max(touch.min, floors[index]! * shrink) },
+                rail ? null : { minWidth: floors[index] },
                 pressed && styles.pressed,
               ]}
               testID={`${testID}.${tab.key}`}
@@ -228,14 +245,14 @@ export function TabBar<K extends string>({
               <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
               <Text
                 style={[styles.label, chosen && styles.labelSelected]}
-                maxFontSizeMultiplier={capped ? 1 : undefined}
+                maxFontSizeMultiplier={maxScale}
               >
                 {tab.label}
               </Text>
               {rail ? null : (
                 <Text
                   style={[styles.label, styles.labelSelected, styles.boldWidth]}
-                  maxFontSizeMultiplier={capped ? 1 : undefined}
+                  maxFontSizeMultiplier={maxScale}
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   aria-hidden
