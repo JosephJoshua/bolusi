@@ -183,7 +183,8 @@ const PriceRow = memo(function PriceRow({
       )}
       {others.length === 0 ? null : (
         <Text style={styles.others} testID={`${testID}.others`}>
-          {others.map((price) => `${price.name} ${money(price.price)}`).join(' · ')}
+          {/* Each tier stays with its amount: the line breaks only between tiers. */}
+          {others.map((price) => `${price.name}\u00a0${money(price.price)}`).join('\u00a0· ')}
         </Text>
       )}
       <Text
