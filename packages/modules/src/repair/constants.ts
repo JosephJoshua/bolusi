@@ -371,4 +371,6 @@ export const REPAIR_APPROVAL_KIND = {
   cancelFee: 'repair.cancelFee',
   /** The same once it is charged: the bill comes down to the fee, counted as a refund is. */
   cancelFeeCharged: 'repair.cancelFeeCharged',
+  /** A handover taken back by a manager, when the bill is beyond their cancel limit. */
+  undoHandover: 'repair.undoHandover',
 } as const;

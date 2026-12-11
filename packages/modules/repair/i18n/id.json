@@ -1065,7 +1065,9 @@
     "reduceCharge": "Potongan tagihan",
     "cancelWaiting": "Menunggu pembatalan",
     "answer": "Jawab permintaan",
-    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko."
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko.",
+    "undoHandover": "Tagihan servisan",
+    "undoHandoverAfter": "Penyerahan HP dibatalkan. Setelah disetujui, HP tercatat kembali di toko dan pembayaran tetap tercatat."
   },
   "basics": {
     "title": "Lengkapi data toko",

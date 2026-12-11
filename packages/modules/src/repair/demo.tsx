@@ -2653,6 +2653,18 @@ export function demoRepairRuntime(
         basis: ticketBasis,
         apply: (input) => commands['changeCancelFee']!(input),
       },
+      // A handover taken back beyond a manager's cancel limit: counted as the bill.
+      'repair.undoHandover': {
+        permission: P.cancel,
+        commandPermission: P.cancel,
+        amount: (input) => {
+          const money = ledger.documentMoney(String(input['ticketId']));
+          return money === null ? 0 : money.charged - money.reduced;
+        },
+        targetId: (input) => String(input['ticketId']),
+        basis: ticketBasis,
+        apply: (input) => commands['undoHandover']!(input),
+      },
       // The same once charged: the bill comes down to the fee, as the ledger takes it off.
       'repair.cancelFeeCharged': {
         permission: P.cancel,

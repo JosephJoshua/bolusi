@@ -1652,6 +1652,16 @@ export async function cancelledFeeBasis(db: Db, ref: TicketRef): Promise<CancelB
   return charged > 0 ? null : cancelBasis(db, ref, ticket);
 }
 
+/** What a servisan bills now: what was charged on it, less what was taken off the bill. */
+export async function ticketBilled(db: Db, ref: TicketRef): Promise<number> {
+  const money = db as unknown as Kysely<never>;
+  const document = { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId };
+  return (
+    (await documentTotal(money, storeOf(ref), document, 'charge_recorded')) -
+    (await documentTotal(money, storeOf(ref), document, 'charge_reduced'))
+  );
+}
+
 /**
  * What a cancelled servisan bills now, once it is charged (the charge less what was taken off it):
  * what Ubah biaya lowers then. Null while nothing is charged or when it is not cancelled.
@@ -1659,11 +1669,13 @@ export async function cancelledFeeBasis(db: Db, ref: TicketRef): Promise<CancelB
 export async function cancelledFeeBilled(db: Db, ref: TicketRef): Promise<number | null> {
   const ticket = await findTicket(db, ref);
   if (ticket === undefined || ticket.outcome !== 'cancelled') return null;
-  const money = db as unknown as Kysely<never>;
-  const document = { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId };
-  const charged = await documentTotal(money, storeOf(ref), document, 'charge_recorded');
-  if (charged === 0) return null;
-  return charged - (await documentTotal(money, storeOf(ref), document, 'charge_reduced'));
+  const charged = await documentTotal(
+    db as unknown as Kysely<never>,
+    storeOf(ref),
+    { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId },
+    'charge_recorded',
+  );
+  return charged === 0 ? null : ticketBilled(db, ref);
 }
 
 /** What a fee change is asked against: the servisan, and the fee it has now. */
@@ -1887,8 +1899,9 @@ export const handoverReversedRule: Rule = async (op, ctx) => {
   if (ticket.returnedAt === null || at - ticket.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
     throw invalidTransition(ticket, op.type, 'undoTooLate', 'the handover was too long ago');
   }
-  // A mistake put right within a day, moving no money: the cancel permission (the op's) is enough,
-  // with no amount to hold a limited role (a Manajer) to.
+  // Like a cancel, a limited role (a Manajer) takes back only a handover of a bill within its
+  // cancel limit: what the customer was charged, less what was taken off it.
+  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, await ticketBilled(db, op));
   const claim = await db
     .selectFrom('repairTickets')
     .select('id')

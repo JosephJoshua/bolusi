@@ -224,6 +224,8 @@ export const REPAIR_KEYS = [
   'repair.approval.overLimit',
   'repair.approval.cancelWaiting',
   'repair.approval.overDiscountLimit',
+  'repair.approval.undoHandover',
+  'repair.approval.undoHandoverAfter',
   'repair.approval.answer',
   'repair.cancel.feeChangedHint',
   'repair.cancel.feeInput',

@@ -228,8 +228,23 @@ async function perform(
     }
     case 'correctDetails':
       return harness.run('correctTicketDetails', { ticketId, complaint: 'Layar bergaris' }, userId);
-    case 'undoHandover':
-      return harness.run('undoHandover', { ticketId, reason: 'Salah servisan' }, userId);
+    case 'undoHandover': {
+      // A limited Manajer takes back only a bill within their cancel limit; past it the same step
+      // asks an owner to, as useUndoHandover decides it.
+      const input = { ticketId, reason: 'Salah servisan' };
+      const money = (
+        await harness.moneyQuery('documentMoney', { kind: 'repair.ticket', id: ticketId }, userId)
+      ).rows[0];
+      const billed = money === undefined ? 0 : money.charged - money.reduced;
+      const limit = limitOf(harness, userId, REPAIR_PERMISSION.cancel);
+      return limit !== null && billed > limit
+        ? harness.approvals(
+            'requestApproval',
+            { kind: 'repair.undoHandover', input, reason: 'Salah servisan' },
+            userId,
+          )
+        : harness.run('undoHandover', input, userId);
+    }
     case 'changeCancelFee':
       return harness.run('changeCancelFee', { ticketId, fee: 7_000, reason: 'Biaya cek' }, userId);
     case 'reopenCancelled':

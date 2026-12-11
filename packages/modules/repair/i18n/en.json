@@ -1065,7 +1065,9 @@
     "reduceCharge": "Taken off the bill",
     "cancelWaiting": "Cancel waiting",
     "answer": "Answer request",
-    "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval."
+    "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval.",
+    "undoHandover": "Servisan bill",
+    "undoHandoverAfter": "The handover is taken back. Once approved, the phone is back in the store and payments stay recorded."
   },
   "basics": {
     "title": "Finish the store details",

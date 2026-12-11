@@ -643,9 +643,11 @@ export function UndoHandoverDialog({
   ticketId,
   stale,
   onDone,
+  onAsked,
   onClose,
-}: StepDialogProps): React.JSX.Element {
-  const { runner, reason, setReason, complete, submit } = useUndoHandover(ticketId, onDone);
+}: StepDialogProps & { readonly onAsked: () => void }): React.JSX.Element {
+  const { runner, reason, setReason, complete, submit, asking, askedBecause, submitLabel } =
+    useUndoHandover(ticketId, onDone, onAsked);
   const leave = useLeaveGuard(stale === null && complete, onClose);
   return (
     <>
@@ -661,8 +663,8 @@ export function UndoHandoverDialog({
           <>
             <CancelButton onClick={leave.requestClose} />
             <Button
-              label={tn('repair.action.undoHandover')}
-              variant="danger"
+              label={submitLabel}
+              variant={asking ? 'primary' : 'danger'}
               onClick={submit}
               busy={runner.busy}
               disabled={!complete || stale !== null}
@@ -678,6 +680,14 @@ export function UndoHandoverDialog({
           autoFocus
           data-testid="repair.desk.undoHandover.reason"
         />
+        {askedBecause === null ? null : (
+          <p
+            className="mt-4 text-small text-text-muted"
+            data-testid="repair.desk.undoHandover.asks"
+          >
+            {askedBecause}
+          </p>
+        )}
       </StepDialog>
       {leave.confirm}
     </>

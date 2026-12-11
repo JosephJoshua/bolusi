@@ -1,6 +1,6 @@
 // The servisan decisions an owner may hand out through an approval request (approvals/kinds.ts):
 // a price drop, a cancel (with its fee), a cancelled servisan's lower fee (before and after it is
-// charged) and a down payment fix.
+// charged), a down payment fix and a handover taken back.
 // Approving runs the same command the owner would, as the owner, so its rules (a manager's limit
 // included) judge it as if they had done it at the counter. "Bayar nanti" is a permit instead:
 // approved, the counter lets the phone go unpaid at handover (`requirePaid`). A request depends on
@@ -23,6 +23,8 @@ import {
   correctDownPaymentHandler,
   correctDownPaymentInput,
   replacedPayment,
+  undoHandoverHandler,
+  undoHandoverInput,
 } from './commands.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from './constants.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
@@ -34,6 +36,7 @@ import {
   cancelledFeeBasis,
   handoverDebt,
   ticketApprovalBasis,
+  ticketBilled,
   ticketDiscounts,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
@@ -226,6 +229,26 @@ export const repairApprovalKinds: ApprovalKinds = {
       });
       return fee === null || money === null ? null : `${fee}|${money}`;
     },
+  }),
+  /**
+   * A handover taken back by a manager: counted, like a cancel, as the bill it puts back in play
+   * (what was charged less what was taken off), held to their cancel limit.
+   */
+  [REPAIR_APPROVAL_KIND.undoHandover]: approvalKind({
+    id: REPAIR_APPROVAL_KIND.undoHandover,
+    input: undoHandoverInput,
+    handler: undoHandoverHandler,
+    commandPermission: REPAIR_PERMISSION.cancel,
+    permission: REPAIR_PERMISSION.cancel,
+    // Only someone who takes handovers back asks: a manager beyond their limit.
+    askPermission: REPAIR_PERMISSION.cancel,
+    fits: () => true,
+    target: ticketTarget,
+    amount: (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return ticketBilled(at.db, at.ref);
+    },
+    basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
   }),
   /**
    * Letting the phone go unpaid at handover, up to what is left to pay now: a permit the counter

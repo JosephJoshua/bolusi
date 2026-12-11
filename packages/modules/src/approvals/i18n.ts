@@ -30,6 +30,7 @@ export const APPROVALS_KEYS = [
   'approvals.kind.repairDownPayment',
   'approvals.kind.repairCancelFee',
   'approvals.kind.repairCancelFeeCharged',
+  'approvals.kind.repairUndoHandover',
   'approvals.kind.moneyVoidPayment',
   'approvals.kind.moneyRefund',
   'approvals.kind.moneyReduceCharge',

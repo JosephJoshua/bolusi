@@ -354,6 +354,7 @@ export function TicketDetail({
       return (
         <UndoHandoverStep
           {...stepProps}
+          onAsked={asked}
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.handoverUndone'));

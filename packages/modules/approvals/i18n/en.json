@@ -27,6 +27,7 @@
     "repairDownPayment": "Change down payment",
     "repairCancelFee": "Change cancellation fee",
     "repairCancelFeeCharged": "Change cancellation fee",
+    "repairUndoHandover": "Undo handover",
     "moneyVoidPayment": "Cancel a payment",
     "moneyRefund": "Give money back",
     "moneyReduceCharge": "Lower the bill",

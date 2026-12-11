@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test';
 import { expect, shoot as check, test } from './qa';
 import { toServisan } from './shell.js';
 
-type Role = 'owner' | 'counter' | 'technician' | 'storeOwner';
+type Role = 'owner' | 'counter' | 'technician' | 'storeOwner' | 'manager';
 
 async function open(page: Page, role: Role): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
@@ -348,6 +348,34 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   await skipSlip(page);
   await expect(page.getByTestId('repair.ticket.photos.strip.signature')).toBeVisible();
   await shoot(page, 'handover-done');
+});
+
+test('a Manajer taking back a handover past their cancel limit asks the owner', async ({
+  page,
+}) => {
+  await open(page, 'manager');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.action.handover');
+  await payCash(page);
+  await fill(page, 'repair.handover.pay.line0.tendered', '15000');
+  await tickHandoverChecks(page);
+  await tap(page, 'repair.handover.photo.press');
+  await tap(page, 'repair.handover.signature.press');
+  await tap(page, 'repair.handover.primary');
+  await skipSlip(page);
+  await tap(page, 'repair.ticket.action.undoHandover');
+  // A Rp 115.000 bill is past Maria's Rp 50.000 cancel limit: the step asks instead.
+  await expect(page.getByTestId('repair.undoHandover.asks')).toHaveText(
+    'Melebihi batas Anda, jadi perlu persetujuan.',
+  );
+  await fill(page, 'repair.undoHandover.reason', 'Salah servisan');
+  await expect(page.getByTestId('repair.undoHandover.primary')).toHaveText('Minta persetujuan');
+  await page.waitForTimeout(300);
+  await shoot(page, 'undo-handover-asks');
+  await tap(page, 'repair.undoHandover.primary');
+  await expect(page.getByTestId('repair.ticket.status')).toBeVisible();
+  await shoot(page, 'undo-handover-asked');
 });
 
 test('the counter goes through the checks with the customer; anything not ticked needs a note', async ({

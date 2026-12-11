@@ -486,11 +486,16 @@ export function UndoHandoverStep({
   ticketId,
   stale,
   onDone,
+  onAsked,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.undoHandover',
-}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
-  const { runner, reason, setReason, complete, submit } = useUndoHandover(ticketId, onDone);
+}: StepProps & {
+  readonly onAsked: () => void;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { runner, reason, setReason, complete, submit, asking, askedBecause, submitLabel } =
+    useUndoHandover(ticketId, onDone, onAsked);
   const discard = useDiscardConfirm({
     dirty: stale === null && complete,
     onRegisterDiscardGuard,
@@ -502,8 +507,8 @@ export function UndoHandoverStep({
       chrome={chrome}
       title={tn('repair.undoHandover.title')}
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={tn('repair.action.undoHandover')}
-      primaryVariant="destructive"
+      primaryLabel={submitLabel}
+      primaryVariant={asking ? 'primary' : 'destructive'}
       onPrimary={submit}
       primaryDisabled={!complete}
       primaryHint={tn('repair.hint.reason')}
@@ -517,6 +522,11 @@ export function UndoHandoverStep({
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.undoHandover.explain')}
       </Text>
+      {askedBecause === null ? null : (
+        <Text style={[repairStyles.caption, styles.consequence]} testID={`${testID}.asks`}>
+          {askedBecause}
+        </Text>
+      )}
       <TextInput
         label={tn('repair.undoHandover.reason')}
         value={reason}

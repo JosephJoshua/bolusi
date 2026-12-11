@@ -10,6 +10,8 @@ import { formatMoney, initI18n } from '@bolusi/i18n';
 import approvalsEn from '../approvals/i18n/en.json' with { type: 'json' };
 import approvalsId from '../approvals/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
+import { approvalKindKey } from '../src/approvals/i18n.js';
+import { approvalKinds } from '../src/index.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { describeRepairApproval } from '../src/repair/approval-copy.js';
 import { repairModule } from '../src/repair/manifest.js';
@@ -1057,4 +1059,12 @@ describe('taking a request back', () => {
     expect(none.title).toBe('Tarik permintaan ini?');
     expect(none.done).toBe('Permintaan ditarik.');
   });
+});
+
+test('every approval kind has a name in both catalogs, as Persetujuan lists it', () => {
+  for (const kind of Object.keys(approvalKinds)) {
+    const key = approvalKindKey(kind).replace('approvals.kind.', '');
+    expect(approvalsId.kind, kind).toHaveProperty(key);
+    expect(approvalsEn.kind, kind).toHaveProperty(key);
+  }
 });
