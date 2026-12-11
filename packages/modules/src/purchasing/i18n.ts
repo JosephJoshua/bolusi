@@ -151,6 +151,7 @@ export const PURCHASING_KEYS = [
   'purchasing.supplierPage.returns',
   'purchasing.supplierPage.more',
   'purchasing.supplierPage.newOrder',
+  'purchasing.supplierPage.payOverdue',
   'purchasing.supplierPage.nothing',
   'purchasing.supplierPage.notFound',
   'purchasing.supplierPage.credit',

@@ -3,7 +3,7 @@
 // screens only draw it; each list opens its record where Belanja keeps it.
 import { dayStart } from '../money/kas.js';
 import type { QueryState } from '../screen-kit/live.js';
-import { opensBills } from './constants.js';
+import { PURCHASING_PERMISSION, opensBills } from './constants.js';
 import { billOverdue, type BillRow } from './bills/queries.js';
 import type { OrderRow, SupplierRow } from './queries.js';
 import { useSupplierCredit } from './refund.js';
@@ -24,6 +24,8 @@ export interface SupplierStanding {
     /** What is left to pay on every unpaid bill, not only the rows shown. */
     readonly owed: number;
     readonly overdue: number;
+    /** The overdue bill due longest ago, which paying should start from; null when none is. */
+    readonly firstOverdue: string | null;
   } | null;
   readonly returns: readonly ReturnRow[];
   readonly returnsTotal: number;
@@ -36,6 +38,8 @@ export interface SupplierPage {
   readonly credit: number | null;
   /** The start of the day overdue counts from, as the bill rows draw their chip. */
   readonly today: number;
+  /** The bill the page's primary opens to pay, for whoever pays suppliers; else null. */
+  readonly payFirst: string | null;
 }
 
 export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPage {
@@ -68,6 +72,14 @@ export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPa
                 total: bills.total,
                 owed: bills.rows.reduce((sum, bill) => sum + bill.balance, 0),
                 overdue: bills.rows.filter((bill) => billOverdue(bill, today)).length,
+                firstOverdue:
+                  bills.rows
+                    .filter((bill) => billOverdue(bill, today))
+                    .reduce<BillRow | null>(
+                      (first, bill) =>
+                        first === null || (bill.dueOn ?? 0) < (first.dueOn ?? 0) ? bill : first,
+                      null,
+                    )?.id ?? null,
               },
         returns: returns.rows,
         returnsTotal: returns.total,
@@ -75,5 +87,10 @@ export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPa
     },
     `supplierPage:${supplierId}:${String(readsBills)}:${String(today)}:${String(reloadNonce)}`,
   );
-  return { query, credit, today };
+  const standing = query.status === 'ready' ? query.data : null;
+  const payFirst =
+    runtime.hasPermission(PURCHASING_PERMISSION.paySuppliers) && standing !== null
+      ? (standing.bills?.firstOverdue ?? null)
+      : null;
+  return { query, credit, today, payFirst };
 }

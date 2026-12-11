@@ -587,6 +587,7 @@
     "returns": "Open returns",
     "more": "{count} more in Belanja.",
     "newOrder": "Order parts",
+    "payOverdue": "Pay bill",
     "nothing": "No open orders, bills or returns.",
     "notFound": "Supplier not found.",
     "credit": "Credit with supplier",

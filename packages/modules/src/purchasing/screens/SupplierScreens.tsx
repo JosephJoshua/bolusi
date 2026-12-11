@@ -116,7 +116,6 @@ export function SupplierList({
                     row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
                   }
                   onPress={() => onOpen(row)}
-                  showChevron
                   testID={`${testID}.row.${row.id}`}
                 />
               ))}
@@ -243,7 +242,8 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
   bleed: { marginHorizontal: -space.lg },
   fields: { gap: space.lg },
-  archive: { marginTop: space['2xl'], alignItems: 'flex-start', marginLeft: -space.sm },
+  // Apart and centred at the end, as every destructive step on a record (design guide).
+  archive: { marginTop: space['2xl'], alignItems: 'center' },
 });
 
 export interface SupplierPickStepProps {
