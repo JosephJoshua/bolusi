@@ -116,3 +116,14 @@ export function translateOpType(type: string, values?: TranslationValues): strin
   });
   return t(FALLBACK_OP_TYPE_KEY);
 }
+
+/**
+ * An error message to show above a retry button: without its last sentence when that sentence only
+ * repeats the button ("Terjadi kesalahan. Coba lagi." over "Coba lagi").
+ */
+export function errorAboveRetry(message: string): string {
+  const echo = ` ${t('core.action.retry')}.`;
+  return message.endsWith(echo) && message.length > echo.length
+    ? message.slice(0, message.length - echo.length + 1).trimEnd()
+    : message;
+}

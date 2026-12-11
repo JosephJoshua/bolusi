@@ -230,7 +230,8 @@ const styles = StyleSheet.create({
   main: { alignItems: 'flex-end', flexShrink: 0 },
   amount: { ...type.heading, color: color.text, ...numeric, textAlign: 'right' },
   amountNone: { ...type.bodySm, color: color.textMuted },
-  mainName: { ...type.caption, color: color.primary, fontWeight: '600', textAlign: 'right' },
+  // Which price it is, for when the choice above has scrolled away: muted, since it opens nothing.
+  mainName: { ...type.caption, color: color.textMuted, textAlign: 'right' },
   others: { ...type.bodySm, color: color.textMuted, ...numeric },
   stock: { ...type.bodySm, color: color.text, ...numeric },
   stockLabel: { color: color.textMuted },
