@@ -1255,9 +1255,12 @@
     "transfersLate": "Kiriman terlambat",
     "bonOverdue": "Bon pelanggan lewat jatuh tempo",
     "clockFar": {
-      "title": "Absen jauh dari toko",
+      "title": "Absen perlu dicek",
       "photo": "Foto absen",
-      "photoHint": "Foto absen · ketuk untuk memperbesar"
+      "photoHint": "Foto absen · ketuk untuk memperbesar",
+      "timeOff": "{minutes} menit",
+      "timeOffNote": "Jam di HP tidak cocok dengan waktu diterima",
+      "reachedAt": "Diterima"
     }
   },
   "bulk": {
