@@ -21,7 +21,7 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import { tsales } from './i18n.js';
-import type { PriceCategoryRow } from './queries.js';
+import { priceCategoriesBasisOf, type PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
 /** Whether this person keeps the business's category list (the main owner). */
@@ -170,6 +170,7 @@ export function usePriceCategoryEdit(
     void runner
       .run(() =>
         runtime.run('setPriceCategories', {
+          basis: priceCategoriesBasisOf(saved),
           umum: {
             name: umum!.name.trim(),
             bonLimit: bonOf(umum!),

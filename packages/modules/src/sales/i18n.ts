@@ -15,6 +15,7 @@ export const SALES_KEYS = [
   'sales.refusal.otherBusiness',
   'sales.refusal.sameName',
   'sales.refusal.listedTwice',
+  'sales.refusal.staleCategories',
   'sales.refusal.customerNotFound',
   'sales.refusal.categoryNotFound',
   'sales.refusal.needsPhone',

@@ -651,6 +651,19 @@ function journey(world: ChainWorld): OpSpec[] {
           note: null,
         },
       },
+      // The credit note was wrong: voided with its result, so that part is out at the supplier again.
+      {
+        type: 'purchasing.return_settlement_voided',
+        entityType: 'purchasing_return_settlement',
+        entityId: id(0x634),
+        payload: { reason: 'Nominal salah' },
+      },
+      {
+        type: 'purchasing.supplier_credit_voided',
+        entityType: 'purchasing_credit',
+        entityId: id(0x634),
+        payload: { reason: 'Nominal salah' },
+      },
     ];
   };
   /** A transfer sent and cancelled, one sent and settled back, and one from the other store that
@@ -1160,7 +1173,9 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_price_categories',
       entityId: world.tenantId,
       storeId: null,
+      schemaVersion: 2,
       payload: {
+        basis: null,
         umum: { name: 'Umum', bonLimit: 0 },
         others: [
           { id: id(0x900), name: 'Reseller', bonLimit: 500_000 },

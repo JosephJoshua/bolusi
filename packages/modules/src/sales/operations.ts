@@ -94,11 +94,20 @@ const zCategoryTerms = z
  * The whole list: Umum, then the others in order. A category left out is archived and its
  * customers buy at Umum again.
  */
-export const priceCategoriesSetPayload = z
+const priceCategoriesSetPayloadV1 = z
   .object({
     umum: zCategoryTerms,
     others: z.array(zCategoryTerms.extend({ id: zUuid }).strict()).max(MAX_PRICE_CATEGORIES - 1),
   })
+  .strict();
+
+/**
+ * v2 names the list it was edited from: `basis` is when that list was saved (Umum's `updatedAt`),
+ * null when none was ever saved. A save made from an older list than the newest is refused, so a
+ * phone that was offline never undoes another device's categories.
+ */
+export const priceCategoriesSetPayload = priceCategoriesSetPayloadV1
+  .extend({ basis: z.number().int().nonnegative().nullable() })
   .strict();
 export type PriceCategoriesSetPayload = z.infer<typeof priceCategoriesSetPayload>;
 
@@ -338,8 +347,11 @@ const saleOfReturn: OperationUnit['key'] = (op) => {
 export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<SalesDatabase>>> = {
   ...paketDeclaration(paketSetRule),
   [SALES_OP.priceCategoriesSet]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: priceCategoriesSetPayload,
+    payloadByVersion: { 1: priceCategoriesSetPayloadV1 },
+    // A list saved without naming the list it was edited from could undo another device's save.
+    minPushVersion: 2,
     scope: 'tenant',
     reversal: 'Superseded by the next sales.price_categories_set.',
     apply: priceCategoriesSetApplier,

@@ -27,6 +27,7 @@ import {
   PURCHASING_PERMISSION,
   PURCHASING_RETURN_ENTITY,
 } from '../constants.js';
+import { storeBalances } from '../payments/balances.js';
 import { requireBill } from '../payments/rules.js';
 import {
   PURCHASING_REFUSALS,
@@ -208,6 +209,81 @@ export const supplierCreditedRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
       message: `return ${state.returnNumber} has no credited settlement for this credit note`,
+    });
+  }
+};
+
+/**
+ * A credit note's settlement voided with it (owner decision 2026-12-11): only a credited one of this
+ * store, so replaced or refused parts, which moved stock, are never undone this way.
+ */
+export const returnSettlementVoidedRule: Rule = async (op, { db }) => {
+  const settlement = await db
+    .selectFrom('purchasingReturnSettlements')
+    .select(['outcome', 'storeId'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (settlement === undefined || settlement.storeId !== (op.storeId ?? '')) {
+    // Its result went with the credit when the credit was voided: say that, not "not found".
+    const credit = await db
+      .selectFrom('purchasingCredits')
+      .select(['storeId', 'voidedAt'])
+      .where('id', '=', op.entityId)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst();
+    if (credit !== undefined && credit.storeId === (op.storeId ?? '') && credit.voidedAt !== null) {
+      throw refuse('creditVoided', {
+        code: 'VALIDATION_FAILED',
+        details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
+      });
+    }
+    throw refuse('creditNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (settlement.outcome !== 'credited') {
+    throw refuse('settlementNotCredit', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'outcome', issue: `a ${settlement.outcome} settlement has no credit` },
+    });
+  }
+};
+
+/**
+ * A credit note entered wrong is voided by whoever records the bills, with why, while the supplier
+ * has not given its money back: voiding one already refunded would leave the store's credit with
+ * them below nothing. A bill it lowered owes that much again.
+ */
+export const supplierCreditVoidedRule: Rule = async (op, { db }) => {
+  const credit = await db
+    .selectFrom('purchasingCredits')
+    .select(['supplierId', 'storeId', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (credit === undefined || credit.storeId !== (op.storeId ?? '')) {
+    throw refuse('creditNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (credit.voidedAt !== null) {
+    throw refuse('creditVoided', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: PURCHASING_CREDIT_ENTITY, entityId: op.entityId },
+    });
+  }
+  const after = await storeBalances(
+    { db, tenantId: op.tenantId, storeId: op.storeId ?? '' },
+    [credit.supplierId],
+    { withoutCredit: op.entityId },
+  );
+  if ((after.creditLeft.get(credit.supplierId) ?? 0) < 0) {
+    throw refuse('creditRefunded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'creditId', issue: 'the supplier already gave this credit back' },
     });
   }
 };

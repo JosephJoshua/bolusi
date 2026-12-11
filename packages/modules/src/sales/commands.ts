@@ -71,6 +71,8 @@ import { returnAmount } from './returns.js';
 
 export const setPriceCategoriesInput = z
   .object({
+    /** The `savedAt` of the list this edit was made from (`priceCategoriesBasisOf`). */
+    basis: z.number().int().nonnegative().nullable(),
     umum: z
       .object({
         name: zCategoryName,
@@ -112,7 +114,7 @@ export function setPriceCategoriesHandler(
         type: SALES_OP.priceCategoriesSet,
         entityType: SALES_PRICE_CATEGORIES_ENTITY,
         entityId: ctx.tenantId,
-        payload: { umum: input.umum, others },
+        payload: { umum: input.umum, others, basis: input.basis },
       }),
     ],
     result: { categoryIds: others.map((category) => category.id) },

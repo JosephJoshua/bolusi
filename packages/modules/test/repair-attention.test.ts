@@ -20,6 +20,7 @@ import { answersInPlace, describeRepairApproval } from '../src/repair/approval-c
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import {
   attentionCount,
+  attentionEmpty,
   attentionGroups,
   attentionTime,
   describeAttentionRequest,
@@ -488,5 +489,31 @@ describe('cash differences to settle', () => {
   test('is not asked of someone who cannot settle a difference', async () => {
     const attention = await readAttention(withDrawers(false, { cash: [off] }), 0);
     expect(attention.kasDifference).toBeNull();
+  });
+});
+
+describe('bon to follow up', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('each customer reads with what is overdue and how late, a state with nothing to check', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    expect(attention.bon).toHaveLength(1);
+    const group = attentionGroups(attention, DEMO_NOW).find((g) => g.section === 'bon');
+    const line = group!.items[0]!.line;
+    expect(line.what).toBe('Yulianus Wenda');
+    expect(line.value).toBe(formatMoney(350_000));
+    expect(line.note).toMatch(/^Lewat jatuh tempo \d+ hari$/);
+    expect(line.noteWarns).toBe(true);
+    // Nothing to mark checked: it leaves once paid back.
+    expect('flagged' in group!.items[0]!).toBe(false);
+    expect(attentionEmpty(attention, 0)).toBe(false);
+  });
+
+  test('a Kasir, who does not keep customers’ terms, is not shown it', async () => {
+    const attention = await readAttention(demoRepairRuntime('counter'), DEMO_NOW);
+    expect(attention.bon).toBeNull();
   });
 });

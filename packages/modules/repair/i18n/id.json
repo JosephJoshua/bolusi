@@ -1222,7 +1222,6 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
-    "bonOverLimit": "Pelanggan lewat batas bon",
     "lostCarts": "Sudah dibayar QRIS, belum disimpan",
     "kasDifference": "Selisih kas belum diselesaikan",
     "notaMismatch": {
@@ -1263,7 +1262,6 @@
       "value": "{amount}/pcs"
     },
     "transfersLate": "Kiriman terlambat",
-    "bonOverdue": "Bon pelanggan lewat jatuh tempo",
     "clockFar": {
       "title": "Absen perlu dicek",
       "photo": "Foto absen",
@@ -1271,6 +1269,39 @@
       "timeOff": "{minutes} menit",
       "timeOffNote": "Jam di HP tidak cocok dengan waktu diterima",
       "reachedAt": "Diterima"
+    },
+    "transferLost": {
+      "title": "Hilang dalam Kiriman",
+      "value": "{count} hilang",
+      "recordedAt": "Dicatat hilang"
+    },
+    "arrivalVoided": {
+      "title": "Kiriman batal diterima",
+      "value": "{count} batal masuk",
+      "receivedBy": "Diterima oleh",
+      "cancelledBy": "Dibatalkan oleh"
+    },
+    "arrivedLate": {
+      "title": "Sampai setelah batas waktu",
+      "return": "Retur",
+      "claim": "Klaim garansi",
+      "offline": "{span} tanpa internet",
+      "minutes": "{count} menit",
+      "hours": "{count} jam",
+      "days": "{count} hari",
+      "note": "Sampai {span} setelah batas waktu.",
+      "clockBack": "Jam HP mundur: dibuat setelah sinkron terakhir.",
+      "noteNoDeadline": "Dibuat tepat waktu menurut jam HP, sampai di server sesudah batas.",
+      "madeAt": "Dibuat (jam HP)",
+      "deadline": "Batas waktu",
+      "arrivedAt": "Diterima server",
+      "syncedAt": "Sinkron terakhir"
+    },
+    "bon": {
+      "title": "Bon perlu ditagih",
+      "late": "Lewat jatuh tempo {days} hari",
+      "dueToday": "Jatuh tempo hari ini",
+      "overLimit": "Melebihi batas bon {limit}"
     }
   },
   "bulk": {

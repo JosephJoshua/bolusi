@@ -61,6 +61,7 @@ export interface Conflicts {
   authorsJson: string | null;
   conflictKey: string;
   detectedAt: number;
+  deviceSyncedAt: number | null;
   entityId: string;
   entityType: string;
   id: string | null;
@@ -779,6 +780,9 @@ export interface PurchasingCredits {
   storeId: string;
   supplierId: string;
   tenantId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingGudangPayments {
@@ -1206,6 +1210,15 @@ export interface SalesCashRounding {
   tenantId: string;
 }
 
+export interface SalesCategoryBonLimits {
+  bonLimit: number;
+  categoryId: string;
+  id: string;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesCheckouts {
   cartJson: string | null;
   customerId: string | null;
@@ -1558,6 +1571,7 @@ export interface DB {
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
   salesCashRounding: SalesCashRounding;
+  salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;

@@ -1201,8 +1201,6 @@ export interface ClaimRequest {
   readonly total: number;
   /** When it was signed. */
   readonly at: number;
-  /** When the server received it; absent on a device, which goes by `at`. */
-  readonly receivedAt?: number | undefined;
 }
 
 /**
@@ -1246,16 +1244,14 @@ export function claimProblem(
   }
   if (claim.total > 0) return { reason: 'claimChargeOwnerOnly', owner: true };
   const until = warrantyUntil(original.repairTypes, original.returnedAt);
-  // Signed between pickup and the warranty's end: a phone clock set back before pickup proves
-  // nothing about when the claim was made. The server also holds the end to when it received the
-  // claim, so a phone set back cannot open a free claim after the warranty ended; a claim taken
-  // offline that reaches it late is then an owner's call too.
-  const latest = Math.max(claim.at, claim.receivedAt ?? claim.at);
+  // Signed between pickup and the warranty's end, by the phone's time: a claim taken offline in time
+  // stands however late it reaches the server, which flags one that arrives after the end
+  // (`claimArrivedLate`) for the owner to check against how long the phone was offline.
   const covered =
     until !== null &&
     original.returnedAt !== null &&
     claim.at >= original.returnedAt &&
-    latest <= until;
+    claim.at <= until;
   return covered ? null : { reason: 'warrantyEnded', owner: true };
 }
 
@@ -1263,8 +1259,8 @@ async function requireClaimable(
   db: Db,
   op: SignedOperation,
   claimOf: string,
-  claim: Omit<ClaimRequest, 'at' | 'receivedAt'>,
-  { holdsPermission, receivedAt }: Pick<Parameters<Rule>[1], 'holdsPermission' | 'receivedAt'>,
+  claim: Omit<ClaimRequest, 'at'>,
+  { holdsPermission }: Pick<Parameters<Rule>[1], 'holdsPermission'>,
 ): Promise<void> {
   const original = await db
     .selectFrom('repairTickets')
@@ -1290,7 +1286,7 @@ async function requireClaimable(
       returnedAt: original.returnedAt === null ? null : Number(original.returnedAt),
       repairTypes: JSON.parse(original.repairTypesJson) as RecordedRepairType[],
     },
-    { ...claim, at: op.timestamp, receivedAt },
+    { ...claim, at: op.timestamp },
   );
   if (problem === null) return;
   if (!problem.owner) {

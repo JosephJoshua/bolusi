@@ -35,6 +35,7 @@ import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingAt } from './cash-rounding.js';
+import { claimDeadline, returnDeadline } from './arrived-late.js';
 import { paketsAt, type Paket, type SalePaket } from './paket.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
@@ -48,12 +49,19 @@ export interface PriceCategoryRow {
   readonly bonLimit: number;
   /** Days a sale's bon may stay unpaid before it is overdue. */
   readonly bonDays: number;
+  /** When the list holding this row was saved; null for Umum before the list was ever saved. */
+  readonly savedAt: number | null;
+}
+
+/** The list version a save edits from: Umum's `savedAt`, which every save writes. */
+export function priceCategoriesBasisOf(rows: readonly PriceCategoryRow[]): number | null {
+  return rows.find((row) => row.isUmum)?.savedAt ?? null;
 }
 
 async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
   const rows = await qctx.db
     .selectFrom('salesPriceCategories')
-    .select(['id', 'name', 'bonLimit', 'bonDays'])
+    .select(['id', 'name', 'bonLimit', 'bonDays', 'updatedAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('archived', '=', 0)
     .orderBy('position')
@@ -64,10 +72,18 @@ async function listCategories(qctx: Qctx): Promise<PriceCategoryRow[]> {
     isUmum: row.id === qctx.tenantId,
     bonLimit: Number(row.bonLimit),
     bonDays: Number(row.bonDays),
+    savedAt: Number(row.updatedAt),
   }));
   if (listed.some((row) => row.isUmum)) return listed;
   return [
-    { id: qctx.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: DEFAULT_BON_DAYS },
+    {
+      id: qctx.tenantId,
+      name: null,
+      isUmum: true,
+      bonLimit: 0,
+      bonDays: DEFAULT_BON_DAYS,
+      savedAt: null,
+    },
     ...listed,
   ];
 }
@@ -221,6 +237,7 @@ async function bonOpenOf(
 
 export interface BonOverLimitRow {
   readonly customerId: string;
+  readonly name: string;
   readonly bonOwed: number;
   readonly bonLimit: number;
 }
@@ -237,11 +254,39 @@ export async function bonOverLimitHandler(
     const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);
     for (const row of page.rows) {
       if (row.bonOwed > row.bonLimit) {
-        rows.push({ customerId: row.customerId, bonOwed: row.bonOwed, bonLimit: row.bonLimit });
+        rows.push({
+          customerId: row.customerId,
+          name: '',
+          bonOwed: row.bonOwed,
+          bonLimit: row.bonLimit,
+        });
       }
     }
   }
-  return { rows, nextCursor: null };
+  return { rows: await withNames(qctx, rows), nextCursor: null };
+}
+
+/** Each customer's name, as Perlu dicek lists them. */
+async function withNames<Row extends { readonly customerId: string; readonly name: string }>(
+  qctx: Qctx,
+  rows: readonly Row[],
+): Promise<Row[]> {
+  if (rows.length === 0) return [];
+  const names = new Map(
+    (
+      await qctx.db
+        .selectFrom('repairCustomers')
+        .select(['id', 'name'])
+        .where('tenantId', '=', qctx.tenantId)
+        .where(
+          'id',
+          'in',
+          rows.map((row) => row.customerId),
+        )
+        .execute()
+    ).map((row) => [row.id, row.name]),
+  );
+  return rows.map((row) => ({ ...row, name: names.get(row.customerId) ?? '' }));
 }
 
 export const bonOverLimitQuery = {
@@ -257,6 +302,7 @@ export const bonOverLimitQuery = {
 
 export interface BonOverdueRow {
   readonly customerId: string;
+  readonly name: string;
   readonly bonOverdue: number;
   readonly bonDueAt: number;
 }
@@ -278,6 +324,7 @@ export async function bonOverdueHandler(
       if (row.bonOverdue > 0 && row.bonDueAt !== null) {
         rows.push({
           customerId: row.customerId,
+          name: '',
           bonOverdue: row.bonOverdue,
           bonDueAt: row.bonDueAt,
         });
@@ -285,7 +332,7 @@ export async function bonOverdueHandler(
     }
   }
   rows.sort((a, b) => a.bonDueAt - b.bonDueAt);
-  return { rows, nextCursor: null };
+  return { rows: await withNames(qctx, rows), nextCursor: null };
 }
 
 export const bonOverdueQuery = {
@@ -1321,4 +1368,111 @@ export const orderWordsQuery = {
   permission: SALES_PERMISSION.sell,
   input: orderWordsInput,
   handler: orderWordsHandler,
+} as const;
+
+// ── arrivedLate (returns and warranty claims that reached the server after their deadline) ──────
+// The server flags them (sales/arrived-late.ts); Perlu dicek names each with its sale, the deadline
+// it was made by and who made it.
+
+export interface ArrivedLateSaleRow {
+  /** The return's or the claim's id, which its flag names. */
+  readonly id: string;
+  readonly kind: 'return' | 'claim';
+  readonly saleId: string;
+  readonly saleNumber: string;
+  /** For a claim, the item claimed on; null for a return. */
+  readonly itemName: string | null;
+  /** When it was made, by the phone's clock. */
+  readonly at: number;
+  /** The deadline it was made by: the return days' or the warranty's end. */
+  readonly deadline: number | null;
+  readonly byName: string | null;
+}
+
+export const arrivedLateInput = z
+  .object({
+    returnIds: z.array(zUuid).max(500),
+    claimIds: z.array(zUuid).max(500),
+  })
+  .strict();
+
+export async function arrivedLateHandler(
+  input: z.output<typeof arrivedLateInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ArrivedLateSaleRow>> {
+  const storeId = qctx.storeId ?? '';
+  const returns =
+    input.returnIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('salesReturns as r')
+          .innerJoin('salesSales as s', 's.id', 'r.saleId')
+          .select(['r.id', 'r.saleId', 's.saleNumber', 'r.returnedAt as at', 'r.returnedBy as by'])
+          .where('r.tenantId', '=', qctx.tenantId)
+          .where('r.storeId', '=', storeId)
+          .where('r.id', 'in', input.returnIds)
+          .execute();
+  const claims =
+    input.claimIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('salesWarrantyClaims as c')
+          .innerJoin('salesSales as s', 's.id', 'c.saleId')
+          .select([
+            'c.id',
+            'c.saleId',
+            'c.itemId',
+            's.saleNumber',
+            'c.claimedAt as at',
+            'c.claimedBy as by',
+          ])
+          .where('c.tenantId', '=', qctx.tenantId)
+          .where('c.storeId', '=', storeId)
+          .where('c.id', 'in', input.claimIds)
+          .execute();
+  const names = await userNames(
+    qctx.db,
+    [...returns, ...claims].map((row) => row.by),
+  );
+  const db = qctx.db as unknown as Kysely<SalesDatabase>;
+  const rows: ArrivedLateSaleRow[] = [];
+  for (const row of returns) {
+    rows.push({
+      id: row.id,
+      kind: 'return',
+      saleId: row.saleId,
+      saleNumber: row.saleNumber,
+      itemName: null,
+      at: Number(row.at),
+      deadline: await returnDeadline(db, qctx.tenantId, row.saleId),
+      byName: names.get(row.by) ?? null,
+    });
+  }
+  for (const row of claims) {
+    const line = await qctx.db
+      .selectFrom('salesSaleLines')
+      .select('name')
+      .where('saleId', '=', row.saleId)
+      .where('itemId', '=', row.itemId)
+      .where('tenantId', '=', qctx.tenantId)
+      .executeTakeFirst();
+    rows.push({
+      id: row.id,
+      kind: 'claim',
+      saleId: row.saleId,
+      saleNumber: row.saleNumber,
+      itemName: line?.name ?? null,
+      at: Number(row.at),
+      deadline: await claimDeadline(db, qctx.tenantId, row.saleId, row.itemId),
+      byName: names.get(row.by) ?? null,
+    });
+  }
+  return { rows, nextCursor: null };
+}
+
+export const arrivedLateQuery = {
+  name: 'arrivedLate',
+  permission: SALES_PERMISSION.read,
+  input: arrivedLateInput,
+  handler: arrivedLateHandler,
 } as const;

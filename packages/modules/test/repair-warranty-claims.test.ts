@@ -222,7 +222,7 @@ describe('whose phone, and when', () => {
     await expectRefusal(claim(h, original, h.cashierId), 'PERMISSION_DENIED', 'warrantyEnded');
   });
 
-  test('the server holds a free claim to the warranty by when it received it, not the phone’s clock', async () => {
+  test('a free claim made within the warranty stands however late it reaches the server', async () => {
     const h = await harness(6211);
     const server = await openRepairHarness(6261, {
       tenantId: h.tenantId,
@@ -259,10 +259,11 @@ describe('whose phone, and when', () => {
         holdsPermission: cashier,
         ...(receivedAt === undefined ? {} : { receivedAt }),
       });
-    // A device judges by the op's own time, as before.
+    // Judged by when it was made: one reaching the server after the warranty ended (the store
+    // was offline) still stands, and the server flags it for the owner (repair/arrived-late.ts).
     await judge();
     await judge(returnedAt + 2 * DAY);
-    await expectRefusal(judge(returnedAt + 31 * DAY), 'PERMISSION_DENIED', 'warrantyEnded');
+    await judge(returnedAt + 31 * DAY);
   });
 
   test('cancelling a claim costs nothing unless the owner sets a fee', async () => {

@@ -84,6 +84,9 @@ import { salesCheckoutCartMigration } from './088-sales-checkout-cart.js';
 import { salesCashRoundingMigration } from './089-sales-cash-rounding.js';
 import { inventoryItemPackMigration } from './090-inventory-item-pack.js';
 import { salesPaketsMigration } from './091-sales-pakets.js';
+import { purchasingCreditVoidMigration } from './092-purchasing-credit-void.js';
+import { salesCategoryBonLimitsMigration } from './093-sales-category-bon-limits.js';
+import { conflictDeviceSyncedMigration } from './094-conflict-device-synced.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -172,6 +175,9 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesCashRoundingMigration,
   inventoryItemPackMigration,
   salesPaketsMigration,
+  purchasingCreditVoidMigration,
+  salesCategoryBonLimitsMigration,
+  conflictDeviceSyncedMigration,
 ];
 
 export interface RunMigrationsOptions {

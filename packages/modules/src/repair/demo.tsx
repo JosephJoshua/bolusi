@@ -7,6 +7,7 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
+import { DEMO_LOST_SETTLEMENT_ID, DEMO_VOIDED_ARRIVAL_ID } from '../inventory/transfers/demo.js';
 import { awaitedPart } from './awaited-part.js';
 import {
   cleanShopWords,
@@ -34,6 +35,8 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
+  INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+  INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
   INVENTORY_COST_ENTITY,
   INVENTORY_PERMISSION,
 } from '../inventory/constants.js';
@@ -104,11 +107,13 @@ import {
 } from '../pay/demo.js';
 import {
   SALES_APPROVAL_KIND,
+  SALES_CONFLICT_KEY,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
+  SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
 } from '../sales/constants.js';
-import { demoSalesPort, type DemoCustomer } from '../sales/demo.js';
+import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -2508,6 +2513,31 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A glass written off as lost on the boat, and an arrival counted in on the wrong Kiriman.
+      {
+        entryId: DEMO_LOST_SETTLEMENT_ID,
+        detectedAt: now - 8 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.transferLost,
+        entityType: INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
+      {
+        entryId: DEMO_VOIDED_ARRIVAL_ID,
+        detectedAt: now - 29 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.transferArrivalVoided,
+        entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.manager.userId],
+      },
+      // A return made at the counter while the internet was down, before its days ran out, that
+      // reached the server after.
+      {
+        entryId: DEMO_LATE_RETURN_ID,
+        detectedAt: now - 2 * 60 * 60 * 1000,
+        conflictKey: SALES_CONFLICT_KEY.returnArrivedLate,
+        entityType: SALES_RETURN_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+        deviceSyncedAt: now - 52 * 60 * 60 * 1000,
+      },
       // Today's fuel was recorded above what its nota says.
       {
         entryId: DEMO_COST_ENTRY_ID,

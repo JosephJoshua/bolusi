@@ -15,6 +15,7 @@ import { inventoryModule } from '../src/index.js';
 import { foldCost, type CostMovement } from '../src/inventory/cost.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import type { FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
 import { transferHistory, transferMoreMoves } from '../src/inventory/transfers/view.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import {
@@ -469,6 +470,14 @@ describe('voiding a Kiriman arrival', () => {
       expect(row.arrivals[0]).toMatchObject({ voidReason: 'Salah toko' });
     }
     const voidedRow = await transfer(b, transferId);
+    // Flagged for the business owner: Perlu dicek names what it had counted in and who received it.
+    const flagged = (
+      await b.queryInventory('flaggedTransferRecords', { ids: [arrivalId] }, b.storeOwnerId)
+    ).rows as FlaggedTransferRecord[];
+    expect(flagged).toMatchObject([
+      { kind: 'arrivalVoided', transferId, lines: [{ qty: 5 }], reason: 'Salah toko' },
+    ]);
+    expect(flagged[0]!.arrivedAt).not.toBeNull();
     const entries = transferHistory(voidedRow);
     expect(entries[0]).toMatchObject({
       key: `${arrivalId}:void`,

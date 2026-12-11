@@ -571,6 +571,12 @@ export async function standingBills(
       .where('createdAt', '<', String(beforeMs))
       .where(supplier);
     if (table === 'purchasingPayments') query = query.where('voidedAt', 'is', null);
+    // A credit note voided by then no longer lowers what was owed.
+    else {
+      query = query.where((eb) =>
+        eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(beforeMs))]),
+      );
+    }
     return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
   };
   const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];

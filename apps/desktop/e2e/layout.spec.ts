@@ -689,6 +689,17 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
     await check(`perlu-dicek-bill-repriced-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A return made while the internet was down that reached the server after its days ran out.
+    await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();
+    await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
+    await check(`perlu-dicek-arrived-late-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
+      'Sinkron terakhir',
+    );
+    await check(`perlu-dicek-arrived-late-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): every place to read, a banner with the way
     // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();
@@ -1946,5 +1957,60 @@ for (const [width, height] of [
     await sentLine.click();
     await expect(page.getByTestId('inventory.desk.transfer.number')).toContainText('TR-');
     await check(`part-history-transfer-${size}`);
+  });
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`a wrong supplier credit note is voided at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await page.getByTestId('repair.desk.board').waitFor();
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Belanja', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.views.returns').click();
+    const returns = page.getByTestId('purchasing.desk.returns');
+    await returns.getByRole('row').filter({ hasText: 'Di supplier' }).first().click();
+    await page.getByTestId('purchasing.desk.return.settle').click();
+    await page.getByTestId('purchasing.desk.returnSettle.outcome.credited').click();
+    await page.getByTestId('purchasing.desk.returnSettle.amount').fill('2500000');
+    await page.getByTestId('purchasing.desk.returnSettle.submit').click();
+    const pane = page.getByTestId('purchasing.desk.return');
+    await expect(pane.getByTestId('purchasing.desk.return.stage')).toContainText('Selesai');
+    await pane.getByTestId('purchasing.desk.return.history').scrollIntoViewIfNeeded();
+    await check(`return-credit-${size}`);
+
+    // The credit note was typed ten times too big: voided with why, the parts are out again.
+    await pane.locator('[data-testid^="purchasing.desk.return.voidCredit."]').first().click();
+    await page
+      .getByTestId('purchasing.desk.voidCredit.reason')
+      .fill('Salah ketik, seharusnya 250.000');
+    await check(`return-credit-void-${size}`);
+    await page.getByTestId('purchasing.desk.voidCredit.submit').click();
+    await expect(pane.getByTestId('purchasing.desk.return.stage')).toContainText('Di supplier');
+    await expect(pane.getByTestId('purchasing.desk.return.history')).toContainText(
+      'Alasan: Salah ketik, seharusnya 250.000',
+    );
+    await pane
+      .locator('[data-testid^="purchasing.desk.return.voidedCredit."]')
+      .scrollIntoViewIfNeeded();
+    await check(`return-credit-voided-${size}`);
   });
 }

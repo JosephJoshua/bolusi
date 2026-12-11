@@ -31,7 +31,7 @@ import {
   type SettleReturnDraft,
   type SettleReturnProblem,
 } from './returns/return-form.js';
-import type { ReturnDetailRow } from './returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow } from './returns/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
 /** Saves a new or changed order, placing it at once when `place`. */
@@ -205,6 +205,36 @@ export function useVoidBill(
     save: () => {
       void runner
         .run(() => runtime.run('voidBill', { billId: bill.id, reason }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/**
+ * Voids a credit note entered wrong, with why: the result it was recorded with goes too, so its
+ * parts count as still at the supplier and are settled again with the right credit.
+ */
+export function useVoidSupplierCredit(
+  credit: ReturnCreditRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  return {
+    runner,
+    reason,
+    setReason,
+    save: () => {
+      void runner
+        .run(() => runtime.run('voidSupplierCredit', { creditId: credit.id, reason }))
         .then((result) => {
           if (result !== undefined) onDone();
         });

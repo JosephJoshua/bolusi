@@ -211,7 +211,9 @@ function DoneStep({
           icon={result.refused.length === 0 ? CircleCheck : TriangleAlert}
           tone={result.refused.length === 0 ? 'success' : 'neutral'}
           title={ti('inventory.olsera.result.saved', { count: formatNumber(result.saved) })}
-          hint={result.refused.length === 0 ? flow.consequences : undefined}
+          hint={
+            result.refused.length === 0 && flow.afterImport !== '' ? flow.afterImport : undefined
+          }
           action={
             <div className="flex gap-3">
               <Button

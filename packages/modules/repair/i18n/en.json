@@ -1222,7 +1222,6 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
-    "bonOverLimit": "Customers over their bon limit",
     "lostCarts": "Paid by QRIS, sale not saved",
     "kasDifference": "Cash differences to settle",
     "notaMismatch": {
@@ -1263,7 +1262,6 @@
       "value": "{amount}/pc"
     },
     "transfersLate": "Late transfers",
-    "bonOverdue": "Customer bon past due",
     "clockFar": {
       "title": "Clocks to check",
       "photo": "Attendance photo",
@@ -1271,6 +1269,39 @@
       "timeOff": "{minutes} min",
       "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
+    },
+    "transferLost": {
+      "title": "Lost in transfer",
+      "value": "{count} lost",
+      "recordedAt": "Recorded lost"
+    },
+    "arrivalVoided": {
+      "title": "Transfer arrivals voided",
+      "value": "{count} not in",
+      "receivedBy": "Received by",
+      "cancelledBy": "Voided by"
+    },
+    "arrivedLate": {
+      "title": "Arrived after the deadline",
+      "return": "Return",
+      "claim": "Warranty claim",
+      "offline": "{span} offline",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "days": "{count} days",
+      "note": "Arrived {span} after the deadline.",
+      "clockBack": "Phone clock set back: made after its last sync.",
+      "noteNoDeadline": "Made in time by the phone’s clock, reached the server after the deadline.",
+      "madeAt": "Made (phone time)",
+      "deadline": "Deadline",
+      "arrivedAt": "Server received",
+      "syncedAt": "Last synced"
+    },
+    "bon": {
+      "title": "Bon to collect",
+      "late": "{days} days past due",
+      "dueToday": "Due today",
+      "overLimit": "Above the bon limit of {limit}"
     }
   },
   "bulk": {

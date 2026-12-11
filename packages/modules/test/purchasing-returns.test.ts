@@ -433,6 +433,126 @@ describe('settling a return', () => {
   });
 });
 
+describe('voiding a wrong credit note', () => {
+  async function creditedReturn(h: RepairHarness, amount: number) {
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    await h.purchasing(
+      'settleReturn',
+      {
+        returnId,
+        outcome: 'credited',
+        lines: [{ itemId, qty: 2 }],
+        note: null,
+        credit: { amount, billId: null, reference: 'CN-9' },
+      },
+      h.ownerId,
+    );
+    const [credit] = (await h.purchasingQuery('returnCredits', { returnId }, h.ownerId))
+      .rows as ReturnCreditRow[];
+    const held = async () =>
+      (
+        (await h.purchasingQuery('supplierCredit', { supplierId }, h.ownerId)).rows[0] as {
+          credit: number;
+        }
+      ).credit;
+    return { supplierId, itemId, returnId, creditId: credit!.id, held };
+  }
+
+  test('the credit and its result go together, the parts are out again and settle anew', async () => {
+    const h = await harness(7621);
+    const { itemId, returnId, creditId, held } = await creditedReturn(h, 3_000_000);
+    expect(await held()).toBe(3_000_000);
+
+    await h.purchasing(
+      'voidSupplierCredit',
+      { creditId, reason: 'Salah ketik, seharusnya 300.000' },
+      h.ownerId,
+    );
+    expect(await held()).toBe(0);
+    let detail = await returned(h, returnId);
+    expect([detail.open, detail.settlements]).toEqual([2, []]);
+    const credits = (await h.purchasingQuery('returnCredits', { returnId }, h.ownerId))
+      .rows as ReturnCreditRow[];
+    expect(credits).toMatchObject([
+      { id: creditId, amount: 3_000_000, voidReason: 'Salah ketik, seharusnya 300.000' },
+    ]);
+    expect(credits[0]!.voidedAt).not.toBeNull();
+    // The parts stayed with the supplier: voiding moves no stock.
+    expect((await part(h, itemId)).rusak).toBe(0);
+    await expectRefused(
+      h.purchasing('voidSupplierCredit', { creditId, reason: 'Lagi' }, h.ownerId),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.creditVoided',
+    );
+
+    await h.purchasing(
+      'settleReturn',
+      {
+        returnId,
+        outcome: 'credited',
+        lines: [{ itemId, qty: 2 }],
+        note: null,
+        credit: { amount: 300_000, billId: null, reference: 'CN-9' },
+      },
+      h.ownerId,
+    );
+    expect(await held()).toBe(300_000);
+    detail = await returned(h, returnId);
+    expect(detail.open).toBe(0);
+  });
+
+  test('refused once the supplier gave that credit back, and only for whoever records bills', async () => {
+    const h = await harness(7622);
+    const { supplierId, creditId } = await creditedReturn(h, 300_000);
+    await expectRefused(
+      h.purchasing('voidSupplierCredit', { creditId, reason: 'Salah' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.purchasing(
+      'receiveSupplierRefund',
+      { supplierId, amount: 100_000, account: 'cash' },
+      h.ownerId,
+    );
+    await expectRefused(
+      h.purchasing('voidSupplierCredit', { creditId, reason: 'Salah' }, h.ownerId),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.creditRefunded',
+    );
+  });
+
+  test('a result is voided only as a credit’s, and a credit only once it stands', async () => {
+    const h = await harness(7623);
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId } = await send(h, supplierId, [{ itemId, qty: 2 }]);
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 1 }], note: null },
+      h.ownerId,
+    );
+    const settled = (await h.ownOps()).find((op) => op.type === 'purchasing.return_settled')!;
+    await expectRefused(
+      h.checkRule({
+        ...settled,
+        type: 'purchasing.return_settlement_voided',
+        payload: { reason: 'Salah' },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.settlementNotCredit',
+    );
+    await expectRefused(
+      h.checkRule({
+        ...settled,
+        type: 'purchasing.supplier_credit_voided',
+        entityType: 'purchasing_credit',
+        payload: { reason: 'Salah' },
+      } as SignedOperation),
+      'ENTITY_NOT_FOUND',
+      'purchasing.refusal.creditNotFound',
+    );
+  });
+});
+
 describe('what returned parts cost', () => {
   const base = {
     qty: 0,

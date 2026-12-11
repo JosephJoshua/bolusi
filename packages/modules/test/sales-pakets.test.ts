@@ -41,7 +41,11 @@ interface Shop {
 async function shop(h: RepairHarness): Promise<Shop> {
   const { categoryIds } = (await h.sales(
     'setPriceCategories',
-    { umum: { name: 'Umum', bonLimit: 0 }, others: [{ name: 'Reseller', bonLimit: 500_000 }] },
+    {
+      basis: null,
+      umum: { name: 'Umum', bonLimit: 0 },
+      others: [{ name: 'Reseller', bonLimit: 500_000 }],
+    },
     h.ownerId,
   )) as { categoryIds: string[] };
   const reseller = categoryIds[0]!;

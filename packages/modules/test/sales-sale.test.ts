@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { salesModule } from '../src/sales/index.js';
+import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
 import { discountStatus } from '../src/sales/sale-discount.js';
@@ -17,6 +17,13 @@ const open: RepairHarness[] = [];
 afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
+
+/** The list a save edits from, as the screens send it. */
+async function listBasis(h: RepairHarness): Promise<number | null> {
+  return priceCategoriesBasisOf(
+    (await h.salesQuery('priceCategories', {}, h.ownerId)).rows as unknown as PriceCategoryRow[],
+  );
+}
 
 async function harness(seed: number): Promise<RepairHarness> {
   const h = await openRepairHarness(seed);
@@ -55,7 +62,11 @@ interface Shop {
 async function shop(h: RepairHarness): Promise<Shop> {
   const { categoryIds } = (await h.sales(
     'setPriceCategories',
-    { umum: { name: 'Umum', bonLimit: 0 }, others: [{ name: 'Reseller', bonLimit: 500_000 }] },
+    {
+      basis: await listBasis(h),
+      umum: { name: 'Umum', bonLimit: 0 },
+      others: [{ name: 'Reseller', bonLimit: 500_000 }],
+    },
     h.ownerId,
   )) as { categoryIds: string[] };
   const reseller = categoryIds[0]!;
@@ -452,7 +463,7 @@ describe('the server judges each op of a sale again', () => {
     h.advance(60_000);
     await h.sales(
       'setPriceCategories',
-      { umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+      { basis: await listBasis(h), umum: { name: 'Umum', bonLimit: 0 }, others: [] },
       h.ownerId,
     );
     h.advance(60_000);
@@ -1048,7 +1059,7 @@ describe('a sale on bon', () => {
     // A lower limit after the fact stands in for offline sales that added up past it.
     await h.sales('setCustomerBonLimit', { customerId, bonLimit: 50_000 }, h.ownerId);
     expect((await h.salesQuery('bonOverLimit', {}, h.managerId)).rows).toEqual([
-      { customerId, bonOwed: 60_000, bonLimit: 50_000 },
+      { customerId, name: expect.any(String), bonOwed: 60_000, bonLimit: 50_000 },
     ]);
     await expectRefused(h.salesQuery('bonOverLimit', {}, h.cashierId), 'PERMISSION_DENIED');
   });
@@ -1082,7 +1093,9 @@ describe('a sale on bon', () => {
     ).toEqual([]);
     expect(
       (await h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.managerId)).rows,
-    ).toEqual([{ customerId, bonOverdue: 60_000, bonDueAt: soldAt + 30 * day }]);
+    ).toEqual([
+      { customerId, name: expect.any(String), bonOverdue: 60_000, bonDueAt: soldAt + 30 * day },
+    ]);
     await expectRefused(
       h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.cashierId),
       'PERMISSION_DENIED',
@@ -1091,6 +1104,7 @@ describe('a sale on bon', () => {
     await h.sales(
       'setPriceCategories',
       {
+        basis: await listBasis(h),
         umum: { name: 'Umum', bonLimit: 0 },
         others: [{ id: reseller, name: 'Reseller', bonLimit: 500_000, bonDays: 7 }],
       },
@@ -1153,6 +1167,53 @@ describe('a sale on bon', () => {
       bon: 550_000,
     });
     expect(sale.total).toBe(600_000);
+  });
+
+  test("a category's bon limit lowered while a phone was offline does not refuse its sale", async () => {
+    const h = await harness(75);
+    const { reseller, charger } = await shop(h);
+    const customerId = await customerAt(h, reseller);
+    await onBon(h, {
+      customerId,
+      lines: [{ itemId: charger, qty: 4 }],
+      payments: [{ account: 'cash', amount: 80_000 }],
+      bon: 400_000,
+    });
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    const lastSynced = h.now();
+    h.advance(60_000);
+    // The owner lowers Reseller's limit from Rp 500.000 to Rp 100.000.
+    await h.sales(
+      'setPriceCategories',
+      {
+        basis: await listBasis(h),
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ id: reseller, name: 'Reseller', bonLimit: 100_000 }],
+      },
+      h.ownerId,
+    );
+    h.advance(60_000);
+    const later = withPayload(
+      { ...recorded!, entityId: '0191e000-0000-7000-8000-0000000000c7', timestamp: h.now() },
+      {
+        saleNumber: (recorded!.payload as { saleNumber: string }).saleNumber.replace(
+          /0001$/,
+          '0002',
+        ),
+      },
+    );
+    const judged = (deviceSyncedAt: number | null) =>
+      h.checkRule(later, undefined, { deviceSyncedAt }).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    // The phone last synced before the change: it still knew Rp 500.000.
+    expect(await judged(lastSynced)).toBeNull();
+    // A phone that had heard of the change is held to Rp 100.000.
+    expect(await judged(h.now())).toBe('sales.refusal.bonOverLimit');
+    expect(await judged(null)).toBe('sales.refusal.bonOverLimit');
+    // Stamped before the change, the limit of that time stands.
+    expect(await refusalOf(h, { ...later, timestamp: lastSynced } as SignedOperation)).toBeNull();
   });
 
   test('a sale is not settled when less is paid than the bon leaves', async () => {

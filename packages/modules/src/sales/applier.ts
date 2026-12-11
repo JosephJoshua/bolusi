@@ -88,6 +88,21 @@ export const salesCustomerBonLimitsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesCategoryBonLimitsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    category_id: 'text',
+    bon_limit: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id', 'category_id'],
+  entityType: SALES_PRICE_CATEGORIES_ENTITY,
+  entityIdColumn: 'tenant_id',
+  projectionVersion: 1,
+};
+
 export const salesPricesTable: ProjectionTableManifest = {
   columns: {
     tenant_id: 'text',
@@ -376,6 +391,17 @@ export const priceCategoriesSetApplier: Applier = async (db, op) => {
       updatedBy: op.userId,
       updatedAt: op.timestamp,
     };
+    await db
+      .insertInto('salesCategoryBonLimits')
+      .values({
+        id: op.id,
+        tenantId: op.tenantId,
+        categoryId: category.id,
+        bonLimit: category.bonLimit,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })
+      .execute();
     if (existing.has(category.id)) {
       await db
         .updateTable('salesPriceCategories')

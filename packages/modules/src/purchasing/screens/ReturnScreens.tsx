@@ -11,6 +11,7 @@ import {
   Card,
   Chip,
   EmptyState,
+  InlineAction,
   ListRow,
   QuantityStepper,
   Rows,
@@ -36,7 +37,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
-import { useSendReturn, useSettleReturn } from '../actions.js';
+import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
 import {
   MAX_PAYMENT,
   MAX_PAYMENT_REFERENCE,
@@ -49,7 +50,7 @@ import {
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
-import type { ReturnDetailRow } from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
 import {
   OUTCOME_LABEL,
   PLACE_LABEL,
@@ -67,6 +68,7 @@ import {
   setReturnPlace,
   setReturnQty,
   type ReturnDraft,
+  creditWho,
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 
@@ -257,6 +259,8 @@ export interface ReturnDetailProps {
   readonly chrome: ScreenChrome;
   readonly onBack: () => void;
   readonly onSettle: (row: ReturnDetailRow) => void;
+  /** Batalkan kredit: a credit note entered wrong (only for whoever reads the store's bills). */
+  readonly onVoidCredit: (row: ReturnDetailRow, credit: ReturnCreditRow) => void;
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
   readonly hideBack?: boolean | undefined;
@@ -268,6 +272,7 @@ export function ReturnDetail({
   chrome,
   onBack,
   onSettle,
+  onVoidCredit,
   notice,
   onClearNotice,
   hideBack = false,
@@ -339,8 +344,11 @@ export function ReturnDetail({
     const chip = returnChip(row);
     const creditOf = (settlementId: string) =>
       credits.status === 'ready'
-        ? credits.data.find((credit) => credit.id === settlementId)
+        ? credits.data.find((credit) => credit.id === settlementId && credit.voidedAt === null)
         : undefined;
+    // A voided credit's result is gone with it; the note stays in the history with why.
+    const voided =
+      credits.status === 'ready' ? credits.data.filter((credit) => credit.voidedAt !== null) : [];
     return (
       <View testID={`${testID}.content`}>
         <Card testID={`${testID}.summary`}>
@@ -383,7 +391,7 @@ export function ReturnDetail({
           </Rows>
         </Section>
 
-        {row.settlements.length === 0 ? null : (
+        {row.settlements.length === 0 && voided.length === 0 ? null : (
           <Section title={tp('purchasing.return.history')} testID={`${testID}.history`}>
             <Rows>
               {row.settlements.map((settlement) => {
@@ -407,16 +415,29 @@ export function ReturnDetail({
                         .join('\n')}
                     </Text>
                     {credit === undefined ? null : (
-                      <Text style={styles.lineMeta}>
-                        {wholeParts([
-                          tp('purchasing.return.creditLine', {
+                      <InlineAction
+                        // The amount stays whole: at a large font the action goes under it.
+                        besideMax={0.45}
+                        action={
+                          <TextButton
+                            label={tp('purchasing.return.voidCredit')}
+                            tone="danger"
+                            onPress={() => onVoidCredit(row, credit)}
+                            testID={`${testID}.voidCredit.${credit.id}`}
+                          />
+                        }
+                      >
+                        <Text style={styles.lineMeta}>
+                          {tp('purchasing.return.creditLine', {
                             amount: formatMoney(credit.amount),
-                          }),
-                          credit.billNumber === null
+                          })}
+                        </Text>
+                        <Text style={styles.lineMeta}>
+                          {credit.billNumber === null
                             ? tp('purchasing.return.creditHeld')
-                            : tp('purchasing.return.creditBill', { bill: credit.billNumber }),
-                        ])}
-                      </Text>
+                            : tp('purchasing.return.creditBill', { bill: credit.billNumber })}
+                        </Text>
+                      </InlineAction>
                     )}
                     {settlement.note === null ? null : (
                       <Text style={styles.lineMeta}>
@@ -431,12 +452,81 @@ export function ReturnDetail({
                   </View>
                 );
               })}
+              {voided.map((credit) => (
+                <View
+                  key={credit.id}
+                  style={styles.line}
+                  testID={`${testID}.voidedCredit.${credit.id}`}
+                >
+                  <Text style={styles.voidedName}>
+                    {tp('purchasing.return.creditVoided', { amount: formatMoney(credit.amount) })}
+                  </Text>
+                  <Text style={styles.lineMeta}>
+                    {tp('purchasing.return.reasonLine', { reason: credit.voidReason ?? '' })}
+                  </Text>
+                  <Text style={styles.caption}>{creditWho(credit)}</Text>
+                </View>
+              ))}
             </Rows>
           </Section>
         )}
       </View>
     );
   }
+}
+
+// ── voiding a credit ───────────────────────────────────────────────────────────────────────────
+
+export interface VoidCreditStepProps {
+  readonly chrome: ScreenChrome;
+  readonly row: ReturnDetailRow;
+  readonly credit: ReturnCreditRow;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}
+
+export function VoidCreditStep({
+  chrome,
+  row,
+  credit,
+  onDone,
+  onCancel,
+  testID = 'purchasing.voidCredit',
+}: VoidCreditStepProps): React.JSX.Element {
+  const { runner, reason, setReason, save } = useVoidSupplierCredit(credit, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.return.voidCreditTitle')}
+      onBack={onCancel}
+      primaryLabel={tp('purchasing.return.voidCredit')}
+      primaryVariant="destructive"
+      onPrimary={save}
+      primaryDisabled={reason.trim() === ''}
+      primaryHint={tp('purchasing.bill.voidReasonFirst')}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.value}>
+        {tp('purchasing.return.creditLine', { amount: formatMoney(credit.amount) })}
+      </Text>
+      <Text style={styles.meta}>{wholeParts([row.supplierName, row.returnNumber])}</Text>
+      <Text style={[styles.meta, styles.field]}>{tp('purchasing.return.voidCreditHint')}</Text>
+      <View style={styles.field}>
+        <TextInput
+          label={tp('purchasing.bill.voidReason')}
+          value={reason}
+          onChangeText={setReason}
+          multiline
+          maxLength={MAX_RETURN_REASON}
+          testID={`${testID}.reason`}
+        />
+      </View>
+    </FlowScreen>
+  );
 }
 
 // ── settling ───────────────────────────────────────────────────────────────────────────────────
@@ -585,6 +675,8 @@ const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.sm },
   lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  // A voided credit reads as reversed: muted, not as a live result.
+  voidedName: { ...type.bodyBold, color: color.textMuted },
   lineMeta: { ...type.bodySm, color: color.textMuted },
   lineOpen: { ...type.bodySm, color: color.text, fontWeight: '600' },
   supplier: { ...type.heading, color: color.text },

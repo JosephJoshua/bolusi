@@ -62,7 +62,8 @@
     "notThisClaim": "The stock move does not match the warranty claim.",
     "notTakenBack": "A return or cancel must bring its items back and take their charge off.",
     "notSold": "A sale must take each of its items out of stock.",
-    "wrongPaket": "A paket on the sale does not match the paket list."
+    "wrongPaket": "A paket on the sale does not match the paket list.",
+    "staleCategories": "The price category list was changed on another device. Open the latest list and make your change again."
   },
   "category": {
     "umum": "Umum"

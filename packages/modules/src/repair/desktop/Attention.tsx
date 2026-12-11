@@ -78,6 +78,8 @@ export interface AttentionPageProps {
   readonly onOpenList: (list: AttentionCount) => void;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
+  readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /**
@@ -97,6 +99,7 @@ export function AttentionPage({
   refused,
   onOpenList,
   onOpenOrder,
+  onOpenCustomer,
   onOpenSyncStatus,
   onStartClaim,
   heldWork,
@@ -344,6 +347,8 @@ export function AttentionPage({
                             (visiting || answersInPlace(item.request.request))
                           )
                             setDeciding(item.request);
+                          // A customer's bon is followed up on their page.
+                          else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
                           // Another store's servisan is worked on its own devices.
                           else if (!(visiting && item.section === 'wrongGrades')) setOpen(item);
                         }}
@@ -467,7 +472,9 @@ export function AttentionPage({
                   ticketId={
                     shownOpen.section === 'requests'
                       ? shownOpen.request.request.targetId
-                      : shownOpen.ticket.ticket.id
+                      : shownOpen.section === 'wrongGrades'
+                        ? shownOpen.ticket.ticket.id
+                        : ''
                   }
                   answerRequestId={shownOpen.section === 'requests' ? shownOpen.id : undefined}
                   now={now}

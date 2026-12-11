@@ -95,7 +95,10 @@ export interface RepairHarness {
     /** Who holds what instead, the server's clock (none: judged as a device does), and what kind
      *  of store each is (none: the device knows no other store). */
     extra?: Partial<
-      Pick<OpRuleContext<never>, 'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind'>
+      Pick<
+        OpRuleContext<never>,
+        'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind' | 'deviceSyncedAt'
+      >
     >,
   ) => Promise<void>;
   readonly tenantId: string;

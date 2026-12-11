@@ -240,3 +240,37 @@ export async function settleReturnHandler(
   }
   return { ops, result: { settlementId } };
 }
+
+export const voidSupplierCreditInput = z
+  .object({ creditId: z.string().min(1), reason: z.string().trim().min(1).max(MAX_RETURN_REASON) })
+  .strict();
+export type VoidSupplierCreditInput = z.input<typeof voidSupplierCreditInput>;
+
+/**
+ * Void a credit note entered wrong (Rp 3.500.000 for 350.000), with why: the settlement it closed
+ * parts with goes with it, so those parts are out at the supplier again and are settled anew with
+ * the right credit. Refused once the supplier gave that credit back (returns/rules.ts).
+ */
+export function voidSupplierCreditHandler(
+  input: z.output<typeof voidSupplierCreditInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ creditId: string }> {
+  const payload = { reason: input.reason };
+  return {
+    ops: [
+      ctx.op({
+        type: PURCHASING_OP.returnSettlementVoided,
+        entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+        entityId: input.creditId,
+        payload,
+      }),
+      ctx.op({
+        type: PURCHASING_OP.supplierCreditVoided,
+        entityType: PURCHASING_CREDIT_ENTITY,
+        entityId: input.creditId,
+        payload,
+      }),
+    ],
+    result: { creditId: input.creditId },
+  };
+}
