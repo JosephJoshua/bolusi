@@ -478,6 +478,8 @@
       "payKasbonHint": "Memberi kasbon dan menerima pembayarannya",
       "payView": "Lihat gaji",
       "payViewHint": "Gaji, komisi, dan pembayaran gaji semua karyawan",
+      "payAttendance": "Lihat absensi",
+      "payAttendanceHint": "Jam masuk, keterlambatan, dan absen jauh dari toko",
       "payPay": "Bayar gaji",
       "payPayHint": "Membayar gaji dan komisi bulanan",
       "notes": "Catatan",

@@ -145,6 +145,8 @@ export const ROLE_ABILITY_GROUPS = [
       // Kasbon: see balances, hand one out, take a repayment. Salaries stay hidden.
       { id: 'payKasbon', permissionIds: [PAY_PERMISSION.advances] },
       { id: 'payView', permissionIds: [PAY_PERMISSION.read] },
+      // "Absensi": everyone's clocks and the late list, for owners and Manajer (Joseph 2026-12-11).
+      { id: 'payAttendance', permissionIds: [PAY_PERMISSION.attendance] },
       // "Bayar gaji" takes the month's kasbon installment, so it keeps kasbon too.
       { id: 'payPay', permissionIds: [PAY_PERMISSION.pay], requires: ['payView', 'payKasbon'] },
     ],
@@ -225,6 +227,7 @@ export const PRESET_ROLE_ABILITIES = {
     'moneyVoid',
     'moneyCredit',
     'payKasbon',
+    'payAttendance',
     'salesView',
     'salesSell',
     'salesDiscount',

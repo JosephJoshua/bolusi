@@ -35,7 +35,7 @@ export async function readFarClocks(
     pay === undefined ||
     conflicts === undefined ||
     !conflicts.hasPermission(PLATFORM_PERMISSION.conflictAcknowledge) ||
-    !pay.hasPermission(PAY_PERMISSION.read)
+    !pay.hasPermission(PAY_PERMISSION.attendance)
   ) {
     return null;
   }

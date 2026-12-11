@@ -357,6 +357,7 @@
     "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru tetap dapat diberikan dan masuk Perlu dicek."
   },
   "history": {
+    "bonOwed": "Bon {amount}",
     "short": "Riwayat",
     "title": "Riwayat penjualan",
     "today": "Hari ini",

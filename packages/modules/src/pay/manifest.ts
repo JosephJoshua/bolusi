@@ -114,6 +114,12 @@ export const PAY_PERMISSIONS = {
     isDangerous: false,
     description: 'Can clock in and out with a photo, and see who is in today.',
   },
+  [PAY_PERMISSION.attendance]: {
+    scope: 'store',
+    isDangerous: false,
+    description:
+      "Can see everyone's clock-ins and outs, the late list and clocks far from the store.",
+  },
 } as const;
 
 const P = PAY_PERMISSION;

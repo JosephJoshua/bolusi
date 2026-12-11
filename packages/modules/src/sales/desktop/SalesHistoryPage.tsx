@@ -13,7 +13,7 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { Ban, ChevronLeft, ChevronRight, Inbox, ReceiptText, Undo2, X } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, Clock, Inbox, ReceiptText, Undo2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -27,7 +27,14 @@ import {
   useTableView,
   viewRows,
 } from '../../screen-kit/table-view.js';
-import { SALE_ROWS, saleWhoLine, useSaleByNumber, useSalesDay } from '../history.js';
+import {
+  SALE_ROWS,
+  saleFlag,
+  saleWhoLine,
+  useSaleByNumber,
+  useSalesDay,
+  type SaleFlag,
+} from '../history.js';
 import { dayStart } from '../../money/kas.js';
 import { tsales } from '../i18n.js';
 import type { DaySaleRow } from '../queries.js';
@@ -44,6 +51,12 @@ import { ReceiptButtons } from './ReceiptButtons.js';
 
 const testId = 'sales.desk.history';
 const SORTABLE = ['time', 'total'] as const;
+const FLAG_ICON: Record<SaleFlag['kind'], typeof Ban> = {
+  cancelled: Ban,
+  bon: Clock,
+  returned: Undo2,
+};
+
 /** The columns left beside an open sale. */
 const BRIEF = new Set(['time', 'items', 'total']);
 
@@ -89,6 +102,7 @@ export function SalesHistoryPage({
     [history.all, view, synonyms],
   );
   const loaded = history.query.status === 'ready' ? history.query.data : null;
+  const owed = history.owed;
 
   const columns = useMemo(
     (): ColumnDef<DaySaleRow, unknown>[] => [
@@ -153,34 +167,32 @@ export function SalesHistoryPage({
         accessorFn: (row) => row.total,
         header: tsales('sales.history.col.total'),
         meta: { track: '136px', align: 'end' },
-        cell: ({ row: { original } }) =>
+        cell: ({ row: { original } }) => {
           // A cancelled sale stays listed, struck through, and leaves the day's total.
-          original.cancelled ? (
-            <span className="flex flex-col items-end gap-1">
-              <span className="tabular text-body text-text-muted line-through">
-                {formatMoney(original.total)}
-              </span>
-              <Chip label={tsales('sales.cancel.badge')} icon={Ban} tone="danger" />
-            </span>
-          ) : original.returned > 0 ? (
-            <span className="flex flex-col items-end gap-1">
-              <span className="tabular text-body font-semibold text-text">
-                {formatMoney(original.total)}
-              </span>
-              <Chip
-                label={tsales('sales.return.badge', { amount: formatMoney(original.returned) })}
-                icon={Undo2}
-                tone="warning"
-              />
-            </span>
-          ) : (
-            <span className="tabular text-body font-semibold text-text">
+          const flag = saleFlag(original, owed.get(original.id) ?? 0);
+          const amount = (
+            <span
+              className={
+                flag?.kind === 'cancelled'
+                  ? 'tabular text-body text-text-muted line-through'
+                  : 'tabular text-body font-semibold text-text'
+              }
+            >
               {formatMoney(original.total)}
             </span>
-          ),
+          );
+          return flag === null ? (
+            amount
+          ) : (
+            <span className="flex flex-col items-end gap-1">
+              {amount}
+              <Chip label={flag.text} icon={FLAG_ICON[flag.kind]} tone={flag.tone} />
+            </span>
+          );
+        },
       },
     ],
-    [],
+    [owed],
   );
 
   return (

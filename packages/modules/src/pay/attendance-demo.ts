@@ -173,11 +173,11 @@ export function demoAttendance(options: {
       return [between(bounds.start, bounds.end)];
     },
     attendance: (input) => {
-      require(PAY_PERMISSION.read);
+      require(PAY_PERMISSION.attendance);
       return [between(Number(input['from']), Number(input['to']))];
     },
     clocksById: (input) => {
-      require(PAY_PERMISSION.read);
+      require(PAY_PERMISSION.attendance);
       const ids = new Set(input['ids'] as string[]);
       return [{ setting, starts, clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf) }];
     },

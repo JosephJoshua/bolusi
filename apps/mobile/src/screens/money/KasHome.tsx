@@ -113,8 +113,8 @@ export function KasHome({
   openDocument,
 }: KasHomeProps): React.JSX.Element {
   const paid = pay !== null && opensPay(pay);
-  // Absensi, beside Gaji, for whoever reads everyone's pay.
-  const attends = paid && pay !== null && opensAttendance(pay);
+  // Absensi, beside Gaji, for owners and Manajer.
+  const attends = pay !== null && opensAttendance(pay);
   const [picked, setPicked] = useState<Section>('kas');
   // A section taken away (a grant changed) falls back to one still here.
   const shown: readonly Section[] = [
