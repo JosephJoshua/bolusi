@@ -417,9 +417,11 @@ export function manualSync(input: SyncStatusInput): ManualSync {
  * - `reenroll`: the server forgot the device, and registering it again is the only way on.
  * - `markHandled`: refused changes wait to be checked, which only a person can do; the loop keeps
  *   sending by itself, so "Sinkronkan sekarang" steps back.
- * - `syncNow`: work is waiting to go up (or sending is blocked, with its reason beside it).
- * - `none`: nothing waits. "Sinkronkan sekarang" stays as a quiet link, since pressing it is how
- *   someone checks the connection or pulls the newest data, but it does not lead.
+ * - `syncNow`: work is waiting to go up and there is a connection (or sending is blocked, with its
+ *   reason beside it).
+ * - `none`: nothing waits, or the device is offline and the loop sends by itself once it is back.
+ *   "Sinkronkan sekarang" stays as a quiet link, since pressing it is how someone checks the
+ *   connection or pulls the newest data, but it does not lead.
  */
 export type SyncLead = 'reenroll' | 'markHandled' | 'syncNow' | 'none';
 
@@ -428,6 +430,7 @@ export function syncLead(input: SyncStatusInput, canMarkHandled: boolean): SyncL
   if (manual.kind === 'reenroll') return 'reenroll';
   if (canMarkHandled && input.rejected.length > 0) return 'markHandled';
   if (manual.kind === 'disabled') return 'syncNow';
+  if (isOfflineButHealthy(input)) return 'none';
   return input.pendingOperationCount > 0 || input.pendingMediaCount > 0 ? 'syncNow' : 'none';
 }
 
@@ -484,9 +487,8 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
     case 'allSent':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'savedHere':
-      return t(device === 'phone' ? REASSURANCE_KEY[answer.kind] : 'sync.pc.savedHere', {
-        count: answer.pendingOperationCount,
-      });
+      // The count is said once, by the "Perubahan" fact below the line.
+      return t(device === 'phone' ? REASSURANCE_KEY[answer.kind] : 'sync.pc.savedHere');
     case 'photosPending':
       // Ops sent, photos still draining (FR-1138) — honest and calm, never "all sent".
       return t(REASSURANCE_KEY[answer.kind]);

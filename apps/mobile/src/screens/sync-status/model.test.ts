@@ -613,6 +613,13 @@ describe('the one filled action on Status data (design guide §2)', () => {
     expect(syncLead(input({ pendingMediaCount: 1 }), true)).toBe('syncNow');
   });
 
+  test('offline with work waiting: nothing leads, the loop sends once the connection is back', () => {
+    expect(syncLead(input({ isOffline: true, pendingOperationCount: 2 }), true)).toBe('none');
+    expect(manualSync(input({ isOffline: true, pendingOperationCount: 2 }))).toEqual({
+      kind: 'ready',
+    });
+  });
+
   test('refused changes: checking them leads, even with work waiting', () => {
     const refused = [rejectedRow('RULE_VIOLATED')];
     expect(syncLead(input({ rejected: refused }), true)).toBe('markHandled');

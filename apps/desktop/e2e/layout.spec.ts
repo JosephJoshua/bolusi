@@ -213,8 +213,9 @@ for (const [width, height] of [
           await page.getByTestId('money.desk.count').getByRole('button', { name: 'Tutup' }).click();
           await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
           await page.getByTestId('money.desk.kas.count').click();
-          await expect(page.getByTestId('money.desk.count.keptAt')).toContainText(
-            'tidak dapat diubah',
+          // While counting again is offered, the saved figure says only when it was counted.
+          await expect(page.getByTestId('money.desk.count.keptAt')).toHaveText(
+            /^Dihitung \d{2}\.\d{2}$/,
           );
           await check(`kas-count-kept-${size}`);
           await page.getByTestId('money.desk.count').getByRole('button', { name: 'Tutup' }).click();

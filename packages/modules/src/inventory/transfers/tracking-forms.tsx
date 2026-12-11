@@ -38,12 +38,14 @@ export function daysLate(transfer: Pick<TransferRow, 'stage' | 'expectedOn'>, no
 export function transferChip(
   transfer: Pick<TransferRow, 'stage' | 'expectedOn'>,
   now: number,
+  /** Where the late warning already shows as a banner, the chip names the stage instead. */
+  lateSaidApart = false,
 ): {
   readonly label: string;
   readonly tone: (typeof TRANSFER_STAGE_CHIP)[keyof typeof TRANSFER_STAGE_CHIP]['tone'];
   readonly icon: (typeof TRANSFER_STAGE_CHIP)[keyof typeof TRANSFER_STAGE_CHIP]['icon'];
 } {
-  if (transferLate(transfer, now)) {
+  if (!lateSaidApart && transferLate(transfer, now)) {
     return {
       label: ti('inventory.tracking.lateBy', { count: daysLate(transfer, now) }),
       tone: 'danger',
