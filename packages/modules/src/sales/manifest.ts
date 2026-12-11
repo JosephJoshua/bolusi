@@ -16,6 +16,7 @@ import {
   salesPricesTable,
   salesStorePricesTable,
   salesWarrantiesTable,
+  salesCashRoundingTable,
   salesWarrantyClaimsTable,
   salesOrderWordsTable,
 } from './applier.js';
@@ -45,6 +46,8 @@ import {
   setStorePricesInput,
   setWarrantiesHandler,
   setWarrantiesInput,
+  setCashRoundingHandler,
+  setCashRoundingInput,
   claimWarrantyHandler,
   claimWarrantyInput,
   learnOrderWordsHandler,
@@ -67,6 +70,7 @@ import {
   daySalesQuery,
   saleByNumberQuery,
   warrantiesQuery,
+  cashRoundingQuery,
   orderWordsQuery,
 } from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
@@ -158,6 +162,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.warranties]: salesWarrantiesTable,
       [SALES_TABLE.warrantyClaims]: salesWarrantyClaimsTable,
       [SALES_TABLE.orderWords]: salesOrderWordsTable,
+      [SALES_TABLE.cashRounding]: salesCashRoundingTable,
     },
   },
 
@@ -221,6 +226,11 @@ export const salesModuleManifest = {
       input: setWarrantiesInput,
       handler: setWarrantiesHandler,
     },
+    setCashRounding: {
+      permission: P.setStorePrices,
+      input: setCashRoundingInput,
+      handler: setCashRoundingHandler,
+    },
     claimWarranty: {
       permission: P.sell,
       input: claimWarrantyInput,
@@ -250,6 +260,7 @@ export const salesModuleManifest = {
     customer: customerQuery,
     customerSales: customerSalesQuery,
     warranties: warrantiesQuery,
+    cashRounding: cashRoundingQuery,
     saleByNumber: saleByNumberQuery,
     orderWords: orderWordsQuery,
   },

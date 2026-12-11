@@ -1927,9 +1927,14 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
     { key: storeA, label: 'Sorong Kota', value: 350_000 },
   ]);
   expect((await overview()).cards.find((one) => one.id === 'gudang')?.current.total).toBe(350_000);
-  // A part sent back to the Gudang lowers the debt at the cost frozen as it left; a cancelled
-  // Kiriman back lowers nothing.
-  const sendBack = async (at: number, unitCost: number, cancelled = false) => {
+  // A part sent back to the Gudang lowers the debt at the cost frozen as it left, once the Gudang
+  // took it in; one still on its way, cancelled, taken in after the day asked or voided lowers nothing.
+  const sendBack = async (
+    at: number,
+    unitCost: number,
+    took: { at: number; voided?: boolean } | null,
+    cancelled = false,
+  ) => {
     n += 1;
     const transferId = uuidv7(at + n);
     const movementId = uuidv7(at + n + 200);
@@ -1974,9 +1979,31 @@ test('what each store owes the Gudang is its arrivals at harga kirim less what i
         at: String(at),
       })
       .execute();
+    if (took === null) return;
+    const arrivalId = uuidv7(at + n + 300);
+    await h.idb.db
+      .insertInto('inventoryTransferArrivals')
+      .values({
+        id: arrivalId,
+        tenantId: p.tenantId,
+        storeId: storeB,
+        transferId,
+        userId: owner,
+        at: String(took.at),
+        voidedAt: took.voided === true ? String(took.at + HOUR) : null,
+        voidedBy: took.voided === true ? owner : null,
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('inventoryTransferArrivalLines')
+      .values({ arrivalId, position: 0, tenantId: p.tenantId, transferId, itemId, qty: 1 })
+      .execute();
   };
-  await sendBack(NOV30 - 24 * HOUR, 200_000);
-  await sendBack(NOV30 - 24 * HOUR, 200_000, true);
+  await sendBack(NOV30 - 24 * HOUR, 200_000, { at: NOV30 - 20 * HOUR });
+  await sendBack(NOV30 - 24 * HOUR, 200_000, null);
+  await sendBack(NOV30 - 24 * HOUR, 200_000, null, true);
+  await sendBack(NOV30 - 24 * HOUR, 200_000, { at: NOV30 + 30 * 24 * HOUR });
+  await sendBack(NOV30 - 24 * HOUR, 200_000, { at: NOV30 - 20 * HOUR, voided: true });
   expect((await ask('store')).body.rows).toStrictEqual([
     { key: storeA, label: 'Sorong Kota', value: 150_000 },
   ]);

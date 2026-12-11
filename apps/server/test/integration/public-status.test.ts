@@ -366,7 +366,7 @@ test('the page closes 30 days after the warranty from pickup ends', async () => 
   // The server folds what the store pushed; a pickup is set here directly to keep the journey short.
   await db
     .updateTable('repairTickets')
-    .set({ location: 'returned', returnedAt: BigInt(pickedUp) })
+    .set({ outcome: 'repaired', location: 'returned', returnedAt: BigInt(pickedUp) })
     .where('statusCode', '=', code)
     .execute();
   const warrantyEnds = pickedUp + 30 * 24 * 60 * 60 * 1000;

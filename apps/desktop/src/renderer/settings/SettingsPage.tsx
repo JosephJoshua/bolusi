@@ -35,6 +35,8 @@ import {
 import {
   managesPriceCategories,
   managesWarranties,
+  managesCashRounding,
+  CashRoundingSettings,
   PriceCategoriesSettings,
   WarrantiesSettings,
   ReceiptPrintSettings,
@@ -93,6 +95,7 @@ type SettingsPageKey =
   | 'moneyBooks'
   | 'priceCategories'
   | 'warranties'
+  | 'cashRounding'
   | 'searchWords'
   | `options.${IntakeOptionList}`
   | 'computer';
@@ -132,6 +135,7 @@ export function SettingsPage({
   const sales = useMemo(() => salesRuntimeOf(runtime), [runtime]);
   const priceCategories = sales !== null && managesPriceCategories(sales);
   const warranties = sales !== null && managesWarranties(sales);
+  const cashRounding = sales !== null && managesCashRounding(sales);
   const { staff, staffPins, devices, aiLimits } = access;
   // Every label below follows a switch of this PC's language.
   const locale = getLocale();
@@ -215,6 +219,9 @@ export function SettingsPage({
           ...(warranties
             ? [{ value: 'warranties' as const, label: tsales('sales.warranty.title') }]
             : []),
+          ...(cashRounding
+            ? [{ value: 'cashRounding' as const, label: tsales('sales.rounding.title') }]
+            : []),
         ],
       },
       {
@@ -256,6 +263,7 @@ export function SettingsPage({
     books,
     priceCategories,
     warranties,
+    cashRounding,
     words,
     locale,
   ]);
@@ -397,6 +405,12 @@ function Page({
       return (
         <SalesRuntimeProvider runtime={sales}>
           <PriceCategoriesSettings onDirtyChange={onDirtyChange} />
+        </SalesRuntimeProvider>
+      );
+    case 'cashRounding':
+      return (
+        <SalesRuntimeProvider runtime={sales}>
+          <CashRoundingSettings onDirtyChange={onDirtyChange} />
         </SalesRuntimeProvider>
       );
     case 'warranties':

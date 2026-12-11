@@ -75,9 +75,11 @@ export function discountStatus(
   const amount = draft.amount!;
   if (!asksApproval(own.holds, own.limit, amount)) return 'own';
   if (request === null) return 'ask';
-  // A request for less than is typed now covers none of it: it is asked again.
+  // A request for less than is typed now covers none of it, nor one weighed against a bigger cart
+  // than this one now (goods taken off since): it is asked again.
   const asked = Number(request.input['discount'] ?? 0);
-  if (asked < amount) return 'ask';
+  const askedOn = Number(request.input['total'] ?? 0);
+  if (asked < amount || (gross !== null && askedOn > gross)) return 'ask';
   if (request.status === 'approved') return 'approved';
   if (request.status === 'waiting') return 'waiting';
   return request.status === 'rejected' ? 'rejected' : 'ask';

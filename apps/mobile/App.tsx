@@ -42,9 +42,11 @@ import { KasHome } from './src/screens/money/KasHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
+import { CashRoundingRoute } from './src/screens/sales/CashRoundingRoute.js';
 import {
   managesPriceCategories,
   managesWarranties,
+  managesCashRounding,
   opensSale,
   opensSalesRecords,
   parseSalesDraft,
@@ -1123,6 +1125,7 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   const canManagePriceCategories = salesRuntime !== null && managesPriceCategories(salesRuntime);
   const canManageWarranties = salesRuntime !== null && managesWarranties(salesRuntime);
+  const canManageCashRounding = salesRuntime !== null && managesCashRounding(salesRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -2190,6 +2193,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
+                              ...(canManageCashRounding
+                                ? [
+                                    {
+                                      icon: 'list' as const,
+                                      title: tsales('sales.rounding.title'),
+                                      summary: tsales('sales.rounding.summary'),
+                                      onOpen: () => setRoute('cashRounding'),
+                                      testID: 'settings-cash-rounding',
+                                    },
+                                  ]
+                                : []),
                             ],
                           },
                           {
@@ -2281,6 +2295,16 @@ export default function App(props: AppProps): React.JSX.Element {
                         page={shellZone.route}
                         runtime={moneyRuntime}
                         now={props.clock ?? systemClock.now}
+                        syncChip={routeSyncChip}
+                        onClose={backToSettings}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
+                  if (shellZone.route === 'cashRounding' && salesRuntime !== null) {
+                    return (
+                      <CashRoundingRoute
+                        runtime={salesRuntime}
                         syncChip={routeSyncChip}
                         onClose={backToSettings}
                         onRegisterSurfaceNav={registerSurfaceNav}
@@ -3080,6 +3104,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'moneyBooks',
   'priceCategories',
   'warranties',
+  'cashRounding',
   'searchWords',
   'deviceSetup',
 ]);

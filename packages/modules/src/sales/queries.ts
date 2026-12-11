@@ -28,11 +28,13 @@ import {
   SALE_NUMBER_PREFIX,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
+  type CashRoundingStep,
 } from './constants.js';
 import { loadPrices, ownPrice, priceKey } from './pricing.js';
 import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
+import { cashRoundingAt } from './cash-rounding.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -712,11 +714,13 @@ export interface SaleRow {
   readonly customerName: string | null;
   readonly customerPhone: string | null;
   readonly categoryId: string;
-  /** What was charged: the lines less the discount. */
+  /** What was charged: the lines less the discount, with its rounding. */
   readonly total: number;
   /** Taken off the lines; 0 without a discount. */
   readonly discount: number;
   readonly discountReason: string | null;
+  /** "Pembulatan" of a sale paid all in cash; negative rounds down, 0 when none. */
+  readonly rounding: number;
   /** Left owing on bon when it was rung up; 0 when paid in full. */
   readonly bon: number;
   readonly pieces: number;
@@ -869,6 +873,7 @@ async function saleHandler(
         total: Number(sale.total),
         discount: Number(sale.discount),
         discountReason: sale.discountReason,
+        rounding: Number(sale.rounding),
         bon: Number(sale.bon),
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,
@@ -1145,6 +1150,24 @@ export const warrantiesQuery = {
   permission: SALES_PERMISSION.read,
   input: warrantiesInput,
   handler: warrantiesHandler,
+} as const;
+
+export const cashRoundingInput = z.object({}).strict();
+
+/** "Pembulatan tunai": the step this store rounds a sale paid all in cash to now. */
+async function cashRoundingHandler(
+  _input: z.output<typeof cashRoundingInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly step: CashRoundingStep }>> {
+  const step = await cashRoundingAt(qctx.db, qctx.tenantId, qctx.storeId ?? '', NOW);
+  return { rows: [{ step }], nextCursor: null };
+}
+
+export const cashRoundingQuery = {
+  name: 'cashRounding',
+  permission: SALES_PERMISSION.read,
+  input: cashRoundingInput,
+  handler: cashRoundingHandler,
 } as const;
 
 export const saleByNumberInput = z

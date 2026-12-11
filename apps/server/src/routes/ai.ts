@@ -578,6 +578,13 @@ export function createAiRouter(deps: ServerDeps) {
             const tenantId = tenantIdFromContext(c);
             const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
             const body = c.req.valid('json');
+            // Who may not close months is refused as such, never sent to the approval PIN.
+            const stores = (await db.selectFrom('stores').select('id').execute()).map(
+              (store) => store.id,
+            );
+            if (!(await keepsAllBooks(scope.readable, stores))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
             requireDecisionProof(scope.actor, MONEY_PERMISSION.recordAccountMoney);
             const now = deps.now();
             const args = {

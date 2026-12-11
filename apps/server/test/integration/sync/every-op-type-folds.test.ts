@@ -1934,6 +1934,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(6),
       payload: { reason: 'manual_lock' },
     },
+    // The store rounds a sale paid all in cash to Rp 500 from now on.
+    {
+      type: 'sales.cash_rounding_set',
+      entityType: 'sales_cash_rounding',
+      entityId: world.storeId,
+      payload: { step: 500 },
+    },
     // A month of warranty on accessories, in force when the sale below is made.
     {
       type: 'sales.warranty_set',

@@ -53,7 +53,7 @@ import {
   type NamedBalance,
 } from '../kas.js';
 import { useKasDay } from '../kas-day.js';
-import type { CashCountRow } from '../queries.js';
+import type { CashCountRow, DrawerRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
 import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
@@ -66,7 +66,8 @@ export interface KasBoardProps {
   readonly now: () => number;
   readonly onCount: () => void;
   readonly onMove: () => void;
-  readonly onSettle: (count: CashCountRow) => void;
+  /** `drawer` names another drawer than this phone's. */
+  readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
   readonly onReceive: (balance: NamedBalance) => void;
   /** Give back what a customer paid beyond their bill. */
   readonly onRefund: (balance: NamedBalance) => void;
@@ -113,6 +114,7 @@ export function KasBoard({
     moves,
     open,
     difference,
+    otherDifferences,
     counted,
     may,
   } = useKasDay(now);
@@ -347,28 +349,56 @@ export function KasBoard({
               </Section>
             )}
 
-            {difference === null ? null : (
+            {difference === null && otherDifferences.length === 0 ? null : (
               <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
                 {/* Who counted leads beside the difference; when, and a recount's first figure on
                     a line of its own, run the row's width under them. */}
-                <AmountRow
-                  label={
-                    maySettle
-                      ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
-                      : tm('money.kas.waitingOwner')
-                  }
-                  detail={[
-                    countedLine(difference.countedAt, null),
-                    firstCountLine(difference.firstCounted),
-                  ]
-                    .filter((part) => part !== null)
-                    .join('\n')}
-                  detailWide
-                  value={differenceText(difference.difference)}
-                  tone={difference.difference < 0 ? 'danger' : 'text'}
-                  onPress={maySettle ? () => onSettle(difference) : undefined}
-                  testID={`${testID}.difference.${difference.id}`}
-                />
+                {difference === null ? null : (
+                  <AmountRow
+                    label={
+                      // Beside another drawer's, each row leads with its drawer.
+                      otherDifferences.length > 0 && cash.current !== null
+                        ? drawerLabel(cash.current)
+                        : maySettle
+                          ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
+                          : tm('money.kas.waitingOwner')
+                    }
+                    detail={[
+                      countedLine(
+                        difference.countedAt,
+                        otherDifferences.length > 0 && cash.current !== null
+                          ? runtime.nameOf(difference.countedBy)
+                          : null,
+                      ),
+                      firstCountLine(difference.firstCounted),
+                    ]
+                      .filter((part) => part !== null)
+                      .join('\n')}
+                    detailWide
+                    value={differenceText(difference.difference)}
+                    tone={difference.difference < 0 ? 'danger' : 'text'}
+                    onPress={maySettle ? () => onSettle(difference) : undefined}
+                    testID={`${testID}.difference.${difference.id}`}
+                  />
+                )}
+                {/* Other drawers' counts wait too: the drawer leads, and this phone's stays its own. */}
+                {otherDifferences.map(({ drawer: other, count }) => (
+                  <AmountRow
+                    key={count.id}
+                    label={drawerLabel(other)}
+                    detail={[
+                      countedLine(count.countedAt, runtime.nameOf(count.countedBy)),
+                      firstCountLine(count.firstCounted),
+                    ]
+                      .filter((part) => part !== null)
+                      .join('\n')}
+                    detailWide
+                    value={differenceText(count.difference)}
+                    tone={count.difference < 0 ? 'danger' : 'text'}
+                    onPress={() => onSettle(count, other)}
+                    testID={`${testID}.difference.${count.id}`}
+                  />
+                ))}
               </Section>
             )}
 

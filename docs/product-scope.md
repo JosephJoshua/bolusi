@@ -1134,6 +1134,11 @@ checked by the server, and the whole sale works offline.
   barang baru" when a Jual search finds nothing: the item form with the name typed, then the
   price list they may set, then the cart; without a price list to set, it goes in unpriced and
   the sale waits for an owner's price.
+- **Cash rounding ("Pembulatan tunai", Joseph 2026-12-11):** a sale paid all in cash,
+  with no QR or bon in it, rounds to the nearest step the store owner picks (Rp 50, 100,
+  500 or 1.000, or none; default Rp 100). The rounding is part of the total and shows as
+  its own line on the cart, struk, Faktur and Riwayat. The server checks it against the
+  store's step as it stood at the sale.
 - **Repair stays separate:** a repair pickup and a purchase are two checkouts, since
   they are two counters.
 - **Receipts:** ESC/POS thermal, 80 mm on the PC (USB) and 58 mm on phones

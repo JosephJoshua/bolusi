@@ -243,3 +243,30 @@ test('a handover that crossed a Buka lagi offline: the first to reach the server
     });
   }
 });
+
+test('Buka lagi or a fee change dated as the cancel or before it is refused', async () => {
+  const { first: owner, server, push, refused } = await judgedStore(6311, open);
+  const ticketId = await opened(owner);
+  await cancel(owner, ticketId, 25_000);
+  await push(owner);
+  const cancelledAt = (await owner.ownOps()).find(
+    (op) => op.type === REPAIR_OP.ticketCancelled,
+  )!.timestamp;
+  await owner.run(
+    'changeCancelFee',
+    { ticketId, fee: 10_000, reason: 'Sudah dicek' },
+    owner.storeOwnerId,
+  );
+  await owner.run('reopenCancelled', { ticketId }, owner.storeOwnerId);
+  const ops = await owner.ownOps();
+  for (const type of [REPAIR_OP.cancelFeeChanged, REPAIR_OP.ticketReopened]) {
+    const op = ops.find((one) => one.type === type)!;
+    expect(op.timestamp).toBeGreaterThan(cancelledAt);
+    await expect(server.checkRule({ ...op, timestamp: cancelledAt })).rejects.toMatchObject({
+      message: expect.stringContaining('dated before the cancel') as unknown,
+    });
+  }
+  // Dated after it, they stand.
+  await push(owner);
+  expect(refused).toStrictEqual([]);
+});

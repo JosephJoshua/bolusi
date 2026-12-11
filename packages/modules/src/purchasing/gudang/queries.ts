@@ -113,14 +113,16 @@ async function arrivals(qctx: Qctx, gudangIds: readonly string[]) {
 }
 
 /**
- * This store's Kiriman to `gudangIds` that were not cancelled, each at the cost frozen as its parts
- * left (inventory/cost.ts): parts sent back lower what the store owes that Gudang (owner decision
- * 2026-12-10). A part with no frozen cost yet adds nothing.
+ * This store's Kiriman to `gudangIds`, each at the cost frozen as its parts left (inventory/cost.ts):
+ * parts sent back lower what the store owes that Gudang (owner decision 2026-12-10), as far as the
+ * Gudang took them in. Only pieces of a standing arrival there count: none settled back onto this
+ * store's shelf, written off on the way, or of a Kiriman cancelled before they arrived. A part with
+ * no frozen cost yet adds nothing.
  */
 async function sentBack(qctx: Qctx, gudangIds: readonly string[]) {
   if (gudangIds.length === 0) return [];
   const db = qctx.db as unknown as Db;
-  const rows = await db
+  const sent = await db
     .selectFrom('inventoryTransfers as t')
     .innerJoin('inventoryMovements as m', (join) =>
       join
@@ -135,26 +137,58 @@ async function sentBack(qctx: Qctx, gudangIds: readonly string[]) {
       't.toStoreId as gudangId',
       't.transferNumber',
       't.sentAt',
-      eb.fn
-        .sum<number | string>(eb(eb.neg(eb.ref('m.qty')), '*', eb.ref('c.unitCost')))
-        .as('amount'),
+      'm.itemId',
+      eb.fn.sum<number | string>('m.qty').as('qty'),
+      eb.fn.sum<number | string>(eb('m.qty', '*', eb.ref('c.unitCost'))).as('value'),
     ])
     .where('t.tenantId', '=', qctx.tenantId)
     .where('t.storeId', '=', qctx.storeId)
-    .where('t.cancelledAt', 'is', null)
     .where('t.toStoreId', 'in', [...gudangIds])
-    .groupBy(['t.id', 't.toStoreId', 't.transferNumber', 't.sentAt'])
+    .groupBy(['t.id', 't.toStoreId', 't.transferNumber', 't.sentAt', 'm.itemId'])
     .execute();
-  return rows.map((row) => ({
-    arrivalId: row.transferId,
-    transferId: row.transferId,
-    transferNumber: row.transferNumber,
-    gudangId: row.gudangId,
-    at: Number(row.sentAt),
-    amount: -Number(row.amount),
-    unpriced: 0,
-    sentBack: true as const,
-  }));
+  if (sent.length === 0) return [];
+  const taken = await db
+    .selectFrom('inventoryTransferArrivalLines as l')
+    .innerJoin('inventoryTransferArrivals as a', 'a.id', 'l.arrivalId')
+    .select((eb) => ['l.transferId', 'l.itemId', eb.fn.sum<number | string>('l.qty').as('qty')])
+    .where('l.tenantId', '=', qctx.tenantId)
+    .where('a.voidedAt', 'is', null)
+    .where('l.transferId', 'in', [...new Set(sent.map((row) => row.transferId))])
+    .groupBy(['l.transferId', 'l.itemId'])
+    .execute();
+  const arrived = new Map(taken.map((row) => [`${row.transferId}:${row.itemId}`, Number(row.qty)]));
+  const byTransfer = new Map<
+    string,
+    {
+      arrivalId: string;
+      transferId: string;
+      transferNumber: string;
+      gudangId: string;
+      at: number;
+      amount: number;
+      unpriced: number;
+      sentBack: true;
+    }
+  >();
+  for (const row of sent) {
+    const pieces = Math.abs(Number(row.qty));
+    const value = Math.abs(Number(row.value));
+    const credited = Math.min(pieces, arrived.get(`${row.transferId}:${row.itemId}`) ?? 0);
+    if (pieces === 0 || credited === 0) continue;
+    const entry = byTransfer.get(row.transferId) ?? {
+      arrivalId: row.transferId,
+      transferId: row.transferId,
+      transferNumber: row.transferNumber,
+      gudangId: row.gudangId,
+      at: Number(row.sentAt),
+      amount: 0,
+      unpriced: 0,
+      sentBack: true as const,
+    };
+    entry.amount -= credited === pieces ? value : Math.round((value * credited) / pieces);
+    byTransfer.set(row.transferId, entry);
+  }
+  return [...byTransfer.values()];
 }
 
 /** This store's payments to its Gudangs, oldest first, or one of them. */

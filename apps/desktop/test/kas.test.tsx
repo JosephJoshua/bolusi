@@ -208,6 +208,61 @@ describe('Kas on the PC', () => {
     );
   });
 
+  it("lets an owner settle another drawer's difference without switching the PC's drawer", async () => {
+    render(
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>,
+    );
+    await onBoard();
+    await switchTo('Andi Pratama');
+    // A second drawer, for everyone, added in Settings.
+    fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Metode pembayaran' }));
+    fireEvent.click(await screen.findByTestId('money.desk.methods.addDrawer'));
+    await screen.findByTestId('money.desk.drawerForm');
+    fireEvent.change(byTestId('money.desk.drawerForm.name'), {
+      target: { value: 'Laci aksesoris' },
+    });
+    fireEvent.change(byTestId('money.desk.drawerForm.cashOutLimit'), {
+      target: { value: '500000' },
+    });
+    fireEvent.click(byTestId('money.desk.drawerForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.drawerForm')).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Kas' }));
+    await screen.findByTestId('money.desk.kas.drawer');
+    const drawers = await screen.findByTestId('money.desk.kas.drawers');
+    fireEvent.click(within(drawers).getByRole('radio', { name: 'Laci aksesoris' }));
+    await waitFor(() =>
+      expect(
+        within(drawers).getByRole('radio', { name: 'Laci aksesoris' }).getAttribute('aria-checked'),
+      ).toBe('true'),
+    );
+    const held = Number(
+      (await screen.findByTestId('money.desk.kas.expected')).textContent!.replace(/\D/g, ''),
+    );
+    await countDrawer(String(held + 3_000));
+    fireEvent.click(within(drawers).getByRole('radio', { name: 'Laci utama' }));
+    const differences = await screen.findByTestId('money.desk.kas.differences');
+    await waitFor(() => expect(differences.textContent).toContain('Laci aksesoris'));
+    const settle = within(differences)
+      .getAllByRole('button', { name: 'Selesaikan' })
+      .find((button) => button.dataset.testid !== 'money.desk.kas.settle')!;
+    fireEvent.click(settle);
+    await screen.findByTestId('money.desk.settle');
+    expect(text('money.desk.settle.difference')).toBe('LebihRp3.000');
+    fireEvent.change(byTestId('money.desk.settle.reason'), { target: { value: 'Uang receh' } });
+    fireEvent.click(byTestId('money.desk.settle.submit'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('money.desk.kas.differences')?.textContent ?? '').not.toContain(
+        'Laci aksesoris',
+      ),
+    );
+    expect(
+      within(drawers).getByRole('radio', { name: 'Laci utama' }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
   it('takes cash out of the drawer only with a reason, and a store cost with its receipt', async () => {
     await openKas();
     fireEvent.click(byTestId('money.desk.kas.move'));

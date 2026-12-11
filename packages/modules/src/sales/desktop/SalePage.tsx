@@ -631,7 +631,7 @@ function CartPane({
             <DiscountRows sale={sale} testId={pane} />
             <div
               className={
-                sale.discount.applied > 0
+                sale.discount.applied > 0 || sale.rounding !== 0
                   ? 'flex items-baseline justify-between border-t border-border py-3'
                   : 'flex items-baseline justify-between py-3'
               }
@@ -641,7 +641,7 @@ function CartPane({
                 {tsales('sales.checkout.total')}
               </span>
               <span className="tabular text-title font-semibold text-text">
-                {sale.total === null ? '…' : formatMoney(sale.total)}
+                {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
             <DiscountPanel

@@ -978,6 +978,7 @@ export const REPAIR_KEYS = [
   'repair.opType.handoverReversed',
   'repair.opType.cancelFeeChanged',
   'repair.refusal.notCancelled',
+  'repair.refusal.beforeCancel',
   'repair.refusal.feeBelowCharged',
   'repair.refusal.priceBelowCharged',
   'repair.action.changeCancelFee',

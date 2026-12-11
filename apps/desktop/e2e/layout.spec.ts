@@ -1189,6 +1189,13 @@ for (const [width, height] of [
     await check(`warranties-${size}`);
     await page.getByTestId('sales.desk.warranties.save').click();
     await expect(page.getByText('Garansi disimpan.').first()).toBeVisible();
+    // Pembulatan tunai: the step this store rounds a sale paid all in cash to.
+    await page.getByRole('button', { name: 'Pembulatan tunai', exact: true }).first().click();
+    await expect(page.getByTestId('sales.desk.rounding.save')).toBeDisabled();
+    await page.getByTestId('sales.desk.rounding.step.500').click();
+    await check(`cash-rounding-${size}`);
+    await page.getByTestId('sales.desk.rounding.save').click();
+    await expect(page.getByText('Pembulatan tunai disimpan.').first()).toBeVisible();
 
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
