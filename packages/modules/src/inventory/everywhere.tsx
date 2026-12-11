@@ -1,5 +1,5 @@
 // What Barang offers the one search: items by name, code or the phones they fit, with this
-// store's stock, opened on the item's page.
+// store's stock (a Jasa says so instead), opened on the item's page.
 import type { SearchSource } from '../screen-kit/everywhere.js';
 import { ti } from './i18n.js';
 import { stockText } from './labels.js';
@@ -19,7 +19,9 @@ export function inventorySearchSources(runtime: InventoryRuntime): readonly Sear
           id: row.id,
           at: 0,
           title: row.name,
-          detail: ti('inventory.everywhere.stock', { count: stockText(row.onHand) }),
+          detail: row.service
+            ? ti('inventory.category.service')
+            : ti('inventory.everywhere.stock', { count: stockText(row.onHand) }),
         })),
     },
   ];

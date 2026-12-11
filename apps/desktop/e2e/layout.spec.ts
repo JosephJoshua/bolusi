@@ -548,7 +548,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.bon.amount').fill('300000');
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText(
-      'Melebihi batas bon Rp\u00a0300.000.',
+      'Lewat Rp\u00a050.000 dari batas bon.',
     );
     await check(`pelanggan-over-${size}`);
     // Each bon says when it falls due, and the bill goes to them on WhatsApp.

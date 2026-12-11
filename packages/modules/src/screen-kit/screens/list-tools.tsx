@@ -51,6 +51,7 @@ export function ListSearchBar({
   value,
   onChangeText,
   placeholder,
+  shortPlaceholder,
   clearLabel,
   actions: own,
   download,
@@ -61,6 +62,8 @@ export function ListSearchBar({
   readonly onChangeText: (text: string) => void;
   /** Already-localized: what can be searched. */
   readonly placeholder: string;
+  /** Already-localized: what can be searched without the verb, for a field too narrow for the full one. */
+  readonly shortPlaceholder?: string | undefined;
   readonly clearLabel: string;
   readonly actions: readonly ListAction[];
   /**
@@ -90,9 +93,15 @@ export function ListSearchBar({
   const [barWidth, setBarWidth] = useState(0);
   // The placeholder's width on one line at the person's text size, measured off screen.
   const [hintWidth, setHintWidth] = useState(0);
+  const [shortWidth, setShortWidth] = useState(0);
   const field = barWidth - actions.length * (touch.min + space.sm);
-  const short =
-    barWidth > 0 && hintWidth > 0 && actions.length > 0 && field < hintWidth + FIELD_CHROME;
+  const fits = (width: number) => width > 0 && field >= width + FIELD_CHROME;
+  const shown =
+    barWidth === 0 || hintWidth === 0 || actions.length === 0 || fits(hintWidth)
+      ? placeholder
+      : shortPlaceholder !== undefined && fits(shortWidth)
+        ? shortPlaceholder
+        : t('core.action.search');
   const buttons = actions.map((action) => {
     const on = (action.badge ?? 0) > 0;
     return (
@@ -141,11 +150,22 @@ export function ListSearchBar({
       >
         {placeholder}
       </Text>
+      {shortPlaceholder === undefined ? null : (
+        <Text
+          style={styles.hint}
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          onLayout={(event) => setShortWidth(event.nativeEvent.layout.width)}
+        >
+          {shortPlaceholder}
+        </Text>
+      )}
       <View style={styles.search}>
         <SearchField
           value={value}
           onChangeText={onChangeText}
-          placeholder={short ? t('core.action.search') : placeholder}
+          placeholder={shown}
           accessibilityLabel={t('core.action.search')}
           clearLabel={clearLabel}
           testID={`${testID}.search`}
