@@ -350,6 +350,26 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   await shoot(page, 'handover-done');
 });
 
+test('the counter asks an owner to let a free repair go home, with why', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-13');
+  await tap(page, 'repair.ticket.action.handover');
+  await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
+    'Servisan gratis. Tulis alasan, lalu minta persetujuan.',
+  );
+  await expect(page.getByTestId('repair.handover.askFree')).toBeDisabled();
+  await fill(page, 'repair.handover.freeReason', 'Pelanggan tetap, update gratis');
+  await page.waitForTimeout(300);
+  await shoot(page, 'free-handover-ask');
+  await tap(page, 'repair.handover.askFree');
+  await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
+    'Menunggu persetujuan pemilik toko.',
+  );
+  await expect(page.getByTestId('repair.handover.askFree')).toHaveCount(0);
+  await shoot(page, 'free-handover-waiting');
+});
+
 test('a Manajer taking back a handover past their cancel limit asks the owner', async ({
   page,
 }) => {

@@ -129,6 +129,13 @@ export function describeRepairApproval(
       notes: [tn('repair.approval.downPaymentTakenOff', { amount: formatMoney(row.amount) })],
     };
   }
+  if (row.kind === REPAIR_APPROVAL_KIND.freeHandover) {
+    return {
+      title: tn('repair.approval.freeHandover'),
+      amount: formatMoney(row.amount),
+      notes: [tn('repair.approval.freeHandoverAfter')],
+    };
+  }
   if (row.kind === REPAIR_APPROVAL_KIND.undoHandover) {
     return {
       title: tn('repair.approval.undoHandover'),

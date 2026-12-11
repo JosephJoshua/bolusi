@@ -1782,7 +1782,15 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   }
   if (
     freeHandoverNeedsOwner(ticket) &&
-    !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException))
+    !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException)) &&
+    // Or an owner's approved "Serah terima gratis", for the servisan as it stands now.
+    (await approvedPermit(ctx.db as unknown as Kysely<never>, {
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      kind: REPAIR_APPROVAL_KIND.freeHandover,
+      targetId: op.entityId,
+      basis: (await ticketApprovalBasis(db, op)) ?? '',
+    })) === null
   ) {
     throw refuse('freeHandoverOwnerOnly', {
       code: 'PERMISSION_DENIED',
@@ -2178,6 +2186,31 @@ export async function handoverDebt(db: Db, ref: TicketRef): Promise<number | nul
   }
   const { expected, charged, balance } = await ticketLedger(db, ref);
   return Math.max(0, Math.max(0, expected - charged) + balance);
+}
+
+/**
+ * What a repaired servisan at Rp 0 would cost by the price list now (its repairs on its phone): what
+ * an owner gives away by letting it go free ("Serah terima gratis"). Null when it is not such a
+ * servisan in the store.
+ */
+export async function freeHandoverListPrice(db: Db, ref: TicketRef): Promise<number | null> {
+  const ticket = await findTicket(db, ref);
+  if (ticket === undefined || ticket.location !== 'in_store' || !freeHandoverNeedsOwner(ticket)) {
+    return null;
+  }
+  const row = await db
+    .selectFrom('repairTickets')
+    .select(['deviceBrand', 'deviceModel', 'repairTypesJson'])
+    .where('id', '=', ref.entityId)
+    .where('tenantId', '=', ref.tenantId)
+    .where('storeId', '=', storeOf(ref))
+    .executeTakeFirstOrThrow();
+  const types = JSON.parse(row.repairTypesJson) as RecordedRepairType[];
+  if (types.length === 0) return 0;
+  const rows = await pricesForModels({ db, tenantId: ref.tenantId, storeId: storeOf(ref) }, [
+    { brand: row.deviceBrand, model: row.deviceModel },
+  ]);
+  return types.reduce((sum, type) => sum + (floorRow(rows, type)?.amount ?? 0), 0);
 }
 
 /** One franchise list, written to the tenant's single options record and meeting the list rules. */

@@ -371,6 +371,8 @@ export const REPAIR_APPROVAL_KIND = {
   cancelFee: 'repair.cancelFee',
   /** The same once it is charged: the bill comes down to the fee, counted as a refund is. */
   cancelFeeCharged: 'repair.cancelFeeCharged',
+  /** A permit: a repaired phone at Rp 0 may go home free (Serah terima gratis). */
+  freeHandover: 'repair.freeHandover',
   /** A handover taken back by a manager, when the bill is beyond their cancel limit. */
   undoHandover: 'repair.undoHandover',
 } as const;

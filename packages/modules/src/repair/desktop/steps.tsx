@@ -27,6 +27,7 @@ import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
+import { freeHandoverLines } from '../free-handover.js';
 import { payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
@@ -1687,6 +1688,43 @@ export function HandoverDialog({
         </div>
         {cancelled ? (
           <p className="mt-2 text-small text-text-muted">{tn('repair.handover.cancelled')}</p>
+        ) : null}
+        {handover.free !== null && handover.free.access.kind !== 'waiting' && stale === null ? (
+          <section className="mt-4" data-testid="repair.desk.handover.free">
+            <h3 className="mb-2 text-body font-semibold text-text">{tn('repair.handover.free')}</h3>
+            {handover.free.access.kind === 'ask' ? (
+              <TextArea
+                label={tn('repair.handover.freeReason')}
+                rows={2}
+                value={handover.free.reason}
+                onChange={(event) => handover.free?.setReason(event.target.value)}
+                data-testid="repair.desk.handover.freeReason"
+              />
+            ) : null}
+            {freeHandoverLines(handover.free.access).map((line) => (
+              <p
+                key={line.id}
+                className="mt-2 text-small text-text-muted"
+                data-testid={`repair.desk.handover.free.${line.id}`}
+              >
+                {line.text}
+              </p>
+            ))}
+            {handover.free.access.kind === 'ask' ? (
+              <Button
+                className="mt-3"
+                label={ta('approvals.action.ask')}
+                variant="secondary"
+                size="sm"
+                disabled={handover.free.reason.trim() === '' || runner.busy}
+                onClick={() => {
+                  const free = handover.free;
+                  if (free !== null) void runner.run(free.ask);
+                }}
+                data-testid="repair.desk.handover.askFree"
+              />
+            ) : null}
+          </section>
         ) : null}
         {checks.lines.length === 0 || stale !== null ? null : (
           <section className="mt-4" data-testid="repair.desk.handover.checks">

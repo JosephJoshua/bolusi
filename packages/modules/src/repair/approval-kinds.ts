@@ -34,6 +34,7 @@ import {
   cancelledFeeBilled,
   cancelBasisOf,
   cancelledFeeBasis,
+  freeHandoverListPrice,
   handoverDebt,
   ticketApprovalBasis,
   ticketBilled,
@@ -116,7 +117,8 @@ async function chargedFeeCut(
   return billed === null ? null : Math.max(0, billed - input.fee);
 }
 
-const payLaterInput = z.object({ ticketId: z.string().min(1) }).strict();
+/** A permit's input: the servisan it lets go. */
+const ticketInput = z.object({ ticketId: z.string().min(1) }).strict();
 
 export const repairApprovalKinds: ApprovalKinds = {
   /** A price line that lowers the price (a discount), applied as the approver's. */
@@ -256,7 +258,7 @@ export const repairApprovalKinds: ApprovalKinds = {
    */
   [REPAIR_APPROVAL_KIND.payLater]: approvalKind({
     id: REPAIR_APPROVAL_KIND.payLater,
-    input: payLaterInput,
+    input: ticketInput,
     commandPermission: MONEY_PERMISSION.extendCredit,
     permission: MONEY_PERMISSION.extendCredit,
     askPermission: REPAIR_PERMISSION.handover,
@@ -265,6 +267,24 @@ export const repairApprovalKinds: ApprovalKinds = {
     amount: (db, scope, input) => {
       const at = ticketRef(db, scope, input.ticketId);
       return handoverDebt(at.db, at.ref);
+    },
+    basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+  }),
+  /**
+   * Letting a repaired phone at Rp 0 go home free (Serah terima gratis): a permit the counter uses
+   * at handover, worth what the price list asks for its repairs, for the approver to read.
+   */
+  [REPAIR_APPROVAL_KIND.freeHandover]: approvalKind({
+    id: REPAIR_APPROVAL_KIND.freeHandover,
+    input: ticketInput,
+    commandPermission: REPAIR_PERMISSION.warrantyException,
+    permission: REPAIR_PERMISSION.warrantyException,
+    askPermission: REPAIR_PERMISSION.handover,
+    fits: () => true,
+    target: ticketTarget,
+    amount: (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return freeHandoverListPrice(at.db, at.ref);
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
   }),
