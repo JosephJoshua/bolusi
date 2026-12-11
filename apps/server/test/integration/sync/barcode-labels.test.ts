@@ -1,4 +1,4 @@
-// The shop's barcode (`inventory.barcode_assigned`): written only at a Gudang, only the code worked
+// The shop's barcode (`inventory.barcode_assigned`): written at a Gudang or a store, only the code worked
 // out from the part's id, only on a part with no barcode, and kept through an edit from a device
 // that had not heard of it. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
@@ -119,21 +119,22 @@ async function gudang(seed: number) {
   return { push, kind, barcodeOf };
 }
 
-test('only a Gudang gives a part the shop code, and only the one worked out from its id', async () => {
+test('a part is given only the shop code worked out from its id, at a Gudang or a store', async () => {
   const g = await gudang(7401);
-  expect(await g.push(added(LCD, 'LCD Samsung A14', null))).toBe('accepted');
-
-  // A shop prints no labels.
-  expect(await g.push(assigned(LCD, shopBarcode(LCD), T0 + 1))).not.toBe('accepted');
-  expect(await g.barcodeOf(LCD)).toBeNull();
-
   await g.kind('warehouse');
+  expect(await g.push(added(LCD, 'LCD Samsung A14', null))).toBe('accepted');
   // A code of anyone's choosing is refused, even a well-formed one.
   expect(await g.push(assigned(LCD, shopBarcode(BATTERY), T0 + 2))).toContain('barcodeNotShops');
   expect(await g.push(assigned(LCD, shopBarcode(LCD), T0 + 3))).toBe('accepted');
   // Two PCs printing it offline record the same code: the second stands too.
   expect(await g.push(assigned(LCD, shopBarcode(LCD), T0 + 4))).toBe('accepted');
   expect(await g.barcodeOf(LCD)).toBe(shopBarcode(LCD));
+
+  // A store prints shelf labels too: its parts get the same code.
+  await g.kind('store');
+  expect(await g.push(added(BATTERY, 'Baterai Samsung A14', null))).toBe('accepted');
+  expect(await g.push(assigned(BATTERY, shopBarcode(BATTERY), T0 + 5))).toBe('accepted');
+  expect(await g.barcodeOf(BATTERY)).toBe(shopBarcode(BATTERY));
 });
 
 test('a factory barcode stands, and an edit made before the label keeps the shop code', async () => {

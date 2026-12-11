@@ -798,15 +798,15 @@ Agreed with the owner on 2026-12-09.
   supplier still on the list), each up to its minimum less what suppliers are
   already sending, drafts included. Parts never ordered are listed apart to add
   by hand. Nothing goes to a supplier until a draft is sent.
-- **Built (barcode labels):** only at a Gudang, from the counter PC, on one
+- **Built (barcode labels):** at a Gudang, and at a store (Joseph 2026-12-11), from the counter PC, on one
   40×30 mm thermal label printer that takes TSPL (we chose the Xprinter
   XP-365B, USB, 203 dpi). "Cetak label" on Barang, on ticked parts and on a
   part's pane: copies per part, a preview, the label printer kept apart from the
   slip printer. A part with a factory barcode prints that code; one without gets
   the shop's code (`20` + 14 digits worked out from its id, so PCs offline agree),
   recorded as it prints, which every store can then scan. The server takes only
-  that code, only at a Gudang, only on a part with no barcode.
-
+  that code, only on a part with no barcode. "Cetak harga" adds the item's Umum price
+  at this store as a shelf label; it starts on at a store and off at a Gudang.
 ## Stock opname (2026-11-28)
 
 Agreed with the owner on 2026-11-28. The single-part "Koreksi stok" stays for
