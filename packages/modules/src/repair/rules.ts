@@ -639,6 +639,8 @@ export interface TicketState {
   readonly readyAt: number | null;
   /** When it was cancelled; null while it is not. */
   readonly cancelledAt: number | null;
+  /** Whose phone it is. */
+  readonly customerId: string;
 }
 
 export function invalidTransition(
@@ -767,6 +769,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'returnedAt',
       'readyAt',
       'cancelledAt',
+      'customerId',
     ])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
@@ -785,6 +788,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
     readyAt: row.readyAt === null ? null : Number(row.readyAt),
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
+    customerId: row.customerId,
   };
 }
 
@@ -1606,7 +1610,9 @@ async function standardFeeOf(db: Db, ref: TicketRef, ticket: TicketState): Promi
 
 /**
  * What an approval request about a servisan depends on (approvals/kinds.ts): where it is, how it
- * stands and its price. Null when this store has no such servisan.
+ * stands, its price and whose it is. Null when this store has no such servisan. A permit (Bayar
+ * nanti) holds only while this stands, so a debt approved for one customer and price is never
+ * left by another.
  */
 export async function ticketApprovalBasis(db: Db, ref: TicketRef): Promise<string | null> {
   const ticket = await findTicket(db, ref);
@@ -1618,7 +1624,13 @@ export async function ticketApprovalBasis(db: Db, ref: TicketRef): Promise<strin
     .where('ticketId', '=', ref.entityId)
     .where('storeId', '=', storeOf(ref))
     .executeTakeFirst();
-  return [ticket.outcome, ticket.location, ticket.quoteTotal, Number(lines?.count ?? 0)].join('|');
+  return [
+    ticket.outcome,
+    ticket.location,
+    ticket.quoteTotal,
+    Number(lines?.count ?? 0),
+    ticket.customerId,
+  ].join('|');
 }
 
 /** What the discounts standing on a servisan take off (all but declined ones). */
@@ -2108,11 +2120,13 @@ async function requirePaid(
     });
   }
   // An owner's approved "Bayar nanti" lets anyone at the counter leave a debt up to its amount.
+  // Only one approved for the servisan as it stands now (`ticketApprovalBasis`).
   const permit = await approvedPermit(ctx.db as unknown as Kysely<never>, {
     tenantId: op.tenantId,
     storeId: storeOf(op),
     kind: REPAIR_APPROVAL_KIND.payLater,
     targetId: op.entityId,
+    basis: (await ticketApprovalBasis(ctx.db, op)) ?? '',
   });
   const permitted = permit !== null && permit >= balance;
   if (!permitted && !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.extendCredit))) {

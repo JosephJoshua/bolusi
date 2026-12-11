@@ -1195,7 +1195,14 @@ describe('asking an owner instead', () => {
 
   test('Bayar nanti: their own within the limit, an owner’s approval covering what is due, or asking', () => {
     const row = (status: string, amount: number, extra: Record<string, unknown> = {}) =>
-      ({ status, amount, decidedByName: 'Bu Maria', note: null, ...extra }) as never;
+      ({
+        status,
+        amount,
+        decidedByName: 'Bu Maria',
+        note: null,
+        openPermit: status === 'approved',
+        ...extra,
+      }) as never;
     const base = { holds: false, limit: null, canAsk: true, due: 100_000, requests: [] };
     expect(payLaterAccess({ ...base, holds: true })).toEqual({ kind: 'own' });
     expect(payLaterAccess({ ...base, holds: true, limit: 100_000 })).toEqual({ kind: 'own' });
@@ -1209,6 +1216,10 @@ describe('asking an owner instead', () => {
     });
     // Approved for less than is due now (the price went up): asked again.
     expect(payLaterAccess({ ...base, requests: [row('approved', 90_000)] }).kind).toBe('ask');
+    // Approved for a servisan that has since moved on (another customer or price): lapsed.
+    expect(
+      payLaterAccess({ ...base, requests: [row('approved', 100_000, { openPermit: false })] }).kind,
+    ).toBe('ask');
     expect(payLaterAccess({ ...base, requests: [row('waiting', 100_000)] })).toEqual({
       kind: 'waiting',
     });

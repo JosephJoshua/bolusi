@@ -183,7 +183,7 @@ describe('a discount asked for by the counter', () => {
     expect((await request(h, big, h.cashierId)).status).toBe('waiting');
     await h.approvals('approveRequest', { requestId: big }, h.ownerId);
 
-    const other = await openTicket(h);
+    const other = await openTicket(h, { customer: { name: 'Yakob Wenda', phone: '081299990000' } });
     const small = await ask(h, 'repair.discount', discountLine(other, 50_000), h.cashierId);
     await h.approvals('approveRequest', { requestId: small }, h.managerId);
   });
@@ -718,7 +718,10 @@ describe('Bayar nanti asked for by the counter', () => {
       'approvals.refusal.overLimit',
     );
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
-    // The price goes up after the approval: the permit no longer covers what is left.
+    // Money paid in since leaves less to owe: the permit still covers it.
+    await h.run('recordDownPayment', { ticketId, amount: 50_000 }, h.cashierId);
+    expect((await request(h, requestId, h.cashierId)).openPermit).toBe(true);
+    // The price goes up after the approval: the permit lapses, even once the extra is paid.
     await h.run(
       'changeQuote',
       {
@@ -731,11 +734,32 @@ describe('Bayar nanti asked for by the counter', () => {
       },
       h.storeOwnerId,
     );
+    expect((await request(h, requestId, h.cashierId)).openPermit).toBe(false);
+    await refused(
+      h.run('returnDevice', unpaidHandover(h, ticketId, 50_000), h.cashierId),
+      'repair.refusal.unpaidOwnerOnly',
+    );
+    // Asked again for the servisan as it is now, it holds.
+    const again = await ask(h, 'repair.payLater', { ticketId }, h.cashierId);
+    await h.approvals('approveRequest', { requestId: again }, h.storeOwnerId);
+    await h.run('returnDevice', unpaidHandover(h, ticketId, 50_000), h.cashierId);
+  });
+
+  test('a permit is for the customer it was approved for', async () => {
+    h = await openRepairHarness(9534);
+    const ticketId = await repaired(h);
+    const requestId = await ask(h, 'repair.payLater', { ticketId }, h.cashierId);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    // The servisan is put on another customer: their debt was never approved.
+    const other = await openTicket(h, { customer: { name: 'Yakob Wenda', phone: '081299990000' } });
+    const { customerId } = (await ticket(h, other)) as { customerId: string };
+    expect(customerId).not.toBe(((await ticket(h, ticketId)) as { customerId: string }).customerId);
+    await h.run('correctTicketDetails', { ticketId, customer: { customerId } }, h.storeOwnerId);
+    expect((await request(h, requestId, h.cashierId)).openPermit).toBe(false);
     await refused(
       h.run('returnDevice', unpaidHandover(h, ticketId, 0), h.cashierId),
       'repair.refusal.unpaidOwnerOnly',
     );
-    await h.run('returnDevice', unpaidHandover(h, ticketId, 50_000), h.cashierId);
   });
 
   test('only for a phone ready to collect', async () => {

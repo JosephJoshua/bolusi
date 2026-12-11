@@ -2578,7 +2578,7 @@ export function demoRepairRuntime(
     const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
     return t === undefined
       ? null
-      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length].join('|');
+      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
   };
   const approvals = demoApprovals({
     kinds: {
