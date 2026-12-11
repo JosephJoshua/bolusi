@@ -74,13 +74,12 @@ import {
   owedLine,
   owedTotal,
   takesPayments,
-  useCustomerMoneyRuntime,
   useCustomerBill,
+  useCustomerMoneyRuntime,
   useCustomerOwed,
 } from '../customer-owed.js';
-import { MoneyRuntimeProvider } from '../../money/runtime.js';
-import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
+import { CustomerPayStep } from './CustomerPayStep.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
@@ -362,6 +361,7 @@ function CustomerList({
         value={text}
         onChangeText={setText}
         placeholder={tsales('sales.customerList.search')}
+        shortPlaceholder={tsales('sales.customerList.searchShort')}
         clearLabel={t('core.action.clearSearch')}
         actions={[]}
         download={download}
@@ -620,7 +620,14 @@ function CustomerBody({
           action={canSetBon ? change(onBon, 'bon') : undefined}
           wide
           testID={`${testID}.bon`}
-        />
+        >
+          {/* Under the limit it is over, not far below at the debts. */}
+          {bonOver(row) === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.owes`}>
+              {bonOver(row)}
+            </Text>
+          )}
+        </Fact>
       </FactGrid>
       {owedRows.length === 0 ? null : (
         <Section
@@ -669,11 +676,6 @@ function CustomerBody({
               );
             })}
           </Rows>
-          {bonOver(row) === null ? null : (
-            <Text style={styles.warning} testID={`${testID}.owes`}>
-              {bonOver(row)}
-            </Text>
-          )}
           {billFailed ? (
             <Text style={styles.billProblem} testID={`${testID}.sendBillFailed`}>
               {tsales('sales.receipt.sendFailed')}
@@ -716,7 +718,7 @@ function CustomerBody({
   );
 }
 
-/** "Terima bayaran": one payment over everything they owe here, oldest first. */
+/** "Terima pembayaran" from their page: everything they owe here, servisan included. */
 function PayStep({
   chrome,
   customerId,
@@ -732,43 +734,14 @@ function PayStep({
   const name = customer.status === 'ready' && customer.data !== null ? customer.data.name : '';
   const owed = useCustomerOwed(customerId, name);
   const money = useCustomerMoneyRuntime();
-  const { say } = useDoneNote();
-  const debts = owed.status === 'ready' && name !== '' ? owed.data : null;
-  // Read once as the step opens: a payment saved here drops what it paid off the list.
-  const [taken, setTaken] = useState<typeof debts>(null);
-  useEffect(() => {
-    if (taken === null && debts !== null) setTaken(debts);
-  }, [taken, debts]);
-  if (taken === null || taken.length === 0) {
-    return (
-      <FlowScreen
-        chrome={chrome}
-        title={tsales('sales.customerList.pay')}
-        onBack={onDone}
-        busy={taken === null}
-        errorCode={null}
-        onClearError={() => undefined}
-        testID={testID}
-      >
-        {taken === null ? null : (
-          <Text style={styles.muted}>{tsales('sales.customerList.nothingOwed')}</Text>
-        )}
-      </FlowScreen>
-    );
-  }
   return (
-    <MoneyRuntimeProvider runtime={money}>
-      <ReceiveDebtStep
-        chrome={chrome}
-        balances={taken}
-        onDone={() => {
-          say(tsales('sales.customerList.paid'));
-          onDone();
-        }}
-        onCancel={onDone}
-        testID={testID}
-      />
-    </MoneyRuntimeProvider>
+    <CustomerPayStep
+      chrome={chrome}
+      owed={name === '' ? { status: 'loading' } : owed}
+      money={money}
+      onDone={onDone}
+      testID={testID}
+    />
   );
 }
 
@@ -967,6 +940,6 @@ const styles = StyleSheet.create({
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
-  warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
+  warning: { ...type.caption, color: color.warning, marginTop: space.xs },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

@@ -11,6 +11,7 @@ import {
   Button,
   color,
   ConfirmSheet,
+  Icon,
   List,
   ListRow,
   type ListState,
@@ -20,6 +21,7 @@ import {
   radius,
   Rows,
   SearchField,
+  size,
   space,
   Text,
   TextButton,
@@ -49,6 +51,7 @@ import { PriceStep } from './ItemPrices.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptActions } from './ReceiptActions.js';
 import { BonSection } from './BonSection.js';
+import { CustomerPayStep } from './CustomerPayStep.js';
 import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -64,6 +67,9 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
 import { paketItemsText } from '../paket-settings.js';
+import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
+import type { SaleCustomerRow } from '../queries.js';
+import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
   saleHintKey,
@@ -105,7 +111,9 @@ type SaleStep =
   | 'order'
   /** An item not in Barang yet, added by whoever may: its form, then its price. */
   | 'newItem'
-  | 'newPrice';
+  | 'newPrice'
+  /** "Terima pembayaran" for the customer's old bon, from the checkout. */
+  | 'payBon';
 
 export function SaleSurface({
   chrome,
@@ -136,6 +144,7 @@ export function SaleSurface({
   // The customer pick goes back where it was opened: the list or the checkout.
   const [pickFrom, setPickFrom] = useState<SaleStep>('list');
   const shown: SaleStep = sale.done !== null ? 'checkout' : view;
+  const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const toList = (): void => setView('list');
 
   useEffect(() => {
@@ -249,12 +258,23 @@ export function SaleSurface({
       />
     );
   }
+  if (shown === 'payBon' && sale.customer !== null) {
+    return (
+      <OldBonStep
+        chrome={chrome}
+        customer={sale.customer}
+        onDone={() => setView('checkout')}
+        testID={`${testID}.payBon`}
+      />
+    );
+  }
   if (shown === 'checkout') {
     return (
       <CheckoutStep
         chrome={chrome}
         sale={sale}
         onBack={toList}
+        onPayBon={canTake && sale.customer !== null ? () => setView('payBon') : null}
         onPickCustomer={() => {
           setPickFrom('checkout');
           setView('customer');
@@ -391,6 +411,7 @@ function SaleList({
           value={text}
           onChangeText={setText}
           placeholder={tsales('sales.sell.search')}
+          shortPlaceholder={tsales('sales.sell.searchShort')}
           clearLabel={t('core.action.clearSearch')}
           actions={[
             ...(sale.paketList.length === 0
@@ -507,8 +528,9 @@ function CustomerLine({
       style={({ pressed }) => [styles.customer, pressed ? styles.pressed : null]}
       testID={testID}
     >
+      {/* An icon, not a "Pelanggan" caption: one line less over the list at a large font. */}
+      <Icon name="customer" size={size.iconInline} color={color.textMuted} />
       <View style={styles.customerText}>
-        <Text style={styles.customerLabel}>{tsales('sales.sell.customer')}</Text>
         <ValueText lines={2} style={styles.customerName}>
           {name}
         </ValueText>
@@ -962,16 +984,43 @@ function CustomerStep({
   );
 }
 
+/** "Terima pembayaran" for the customer's old bon from the checkout, through Jual's own Kas. */
+function OldBonStep({
+  chrome,
+  customer,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customer: SaleCustomerRow;
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const owed = useCustomerBonOwed(customer.id, customer.name);
+  return (
+    <CustomerPayStep
+      chrome={chrome}
+      owed={owed}
+      money={null}
+      doneNote={tsales('sales.bon.oldPaid')}
+      onDone={onDone}
+      testID={testID}
+    />
+  );
+}
+
 function CheckoutStep({
   chrome,
   sale,
   onBack,
+  onPayBon,
   onPickCustomer,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly sale: Sale;
   readonly onBack: () => void;
+  readonly onPayBon: (() => void) | null;
   readonly onPickCustomer: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1127,7 +1176,7 @@ function CheckoutStep({
         onClose={() => setDiscounting(false)}
         testID={`${testID}.discount`}
       />
-      <BonSection sale={sale} testID={`${testID}.bon`} />
+      <BonSection sale={sale} onPayBon={onPayBon} testID={`${testID}.bon`} />
       {sale.total !== null && sale.total > sale.bon.applied ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
@@ -1230,7 +1279,7 @@ const styles = StyleSheet.create({
   customer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.sm,
     minHeight: touch.min,
     paddingVertical: space.xs,
     paddingHorizontal: space.md,
@@ -1240,10 +1289,9 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   customerText: { flex: 1 },
-  customerLabel: { ...type.caption, color: color.textMuted },
-  customerName: { ...type.bodyBold, color: color.text },
+  customerName: { ...type.bodySm, fontWeight: '600', color: color.text },
   customerCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
-  customerAction: { ...type.bodyBold, color: color.primary },
+  customerAction: { ...type.bodySm, fontWeight: '600', color: color.primary },
   pressed: { opacity: 0.7 },
   cartBar: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   cartText: { flex: 1 },

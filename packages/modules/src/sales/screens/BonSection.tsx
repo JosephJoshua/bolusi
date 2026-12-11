@@ -4,7 +4,7 @@
  * their limit); the payment under it covers the rest. The rules live in `bonState`.
  */
 import { formatMoney, formatNumber } from '@bolusi/i18n';
-import { color, numeric, space, SwitchRow, Text, TextInput, type } from '@bolusi/ui';
+import { color, numeric, space, SwitchRow, Text, TextButton, TextInput, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { Section } from '../../screen-kit/screens/views.js';
@@ -16,29 +16,46 @@ import type { Sale } from '../sale.js';
 
 export function BonSection({
   sale,
+  onPayBon,
   testID,
 }: {
   readonly sale: Sale;
+  /** "Terima pembayaran" for the customer's old bon; null for someone who does not take payments. */
+  readonly onPayBon: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element | null {
   const { bon } = sale;
   if (sale.lines.length === 0 || bon.status === 'unavailable') return null;
+  // An old bon past its due date, and the way to settle it before going on.
+  const payOld =
+    bon.overdue > 0 && onPayBon !== null ? (
+      <TextButton
+        label={tsales('sales.bon.payOld')}
+        onPress={onPayBon}
+        testID={`${testID}.payOld`}
+      />
+    ) : undefined;
+  const overdue =
+    bon.overdue > 0 ? (
+      <Text
+        style={styles.overdue}
+        testID={`${testID}.${bon.status === 'overdue' ? 'overdue' : 'overdueAllowed'}`}
+      >
+        {tsales(bon.status === 'overdue' ? 'sales.bon.overdue' : 'sales.bon.overdueAllowed', {
+          amount: formatMoney(bon.overdue),
+        })}
+      </Text>
+    ) : null;
   if (bon.status === 'overdue') {
     return (
-      <Section title={tsales('sales.bon.title')} testID={testID}>
-        <Text style={styles.overdue} testID={`${testID}.overdue`}>
-          {tsales('sales.bon.overdue', { amount: formatMoney(bon.overdue) })}
-        </Text>
+      <Section title={tsales('sales.bon.title')} action={payOld} testID={testID}>
+        {overdue}
       </Section>
     );
   }
   return (
-    <Section title={tsales('sales.bon.title')} testID={testID}>
-      {bon.overdue > 0 ? (
-        <Text style={styles.overdue} testID={`${testID}.overdueAllowed`}>
-          {tsales('sales.bon.overdueAllowed', { amount: formatMoney(bon.overdue) })}
-        </Text>
-      ) : null}
+    <Section title={tsales('sales.bon.title')} action={payOld} testID={testID}>
+      {overdue === null ? null : <View style={styles.beforeSwitch}>{overdue}</View>}
       <SwitchRow
         label={tsales('sales.bon.toggle')}
         caption={bonTermsLine(bon)}
@@ -80,7 +97,8 @@ export function BonSection({
 
 const styles = StyleSheet.create({
   gap: { marginTop: space.md },
-  overdue: { ...type.body, color: color.danger },
+  overdue: { ...type.bodySm, color: color.warning },
+  beforeSwitch: { marginBottom: space.md },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600', marginTop: space.sm },
   paidNow: { ...type.body, color: color.text, fontWeight: '600', marginTop: space.sm, ...numeric },
 });

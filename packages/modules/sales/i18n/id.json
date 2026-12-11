@@ -99,7 +99,7 @@
     "bonDaysUnit": "hari",
     "bonDaysHint": "Lewat dari ini, bon masuk Perlu dicek dan pelanggan tidak dapat bon baru.",
     "bonDaysInvalid": "Isi 1 sampai 365 hari.",
-    "bonDaysShort": "Bon\u00a0{days}\u00a0hari"
+    "bonDaysShort": "Bon {days} hari"
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
@@ -149,6 +149,7 @@
   "sell": {
     "title": "Jual",
     "search": "Cari barang atau tipe HP",
+    "searchShort": "Barang, tipe HP",
     "customer": "Pelanggan",
     "anyone": "Umum, tanpa nama",
     "pickCustomer": "Pilih",
@@ -245,6 +246,7 @@
   "customerList": {
     "title": "Pelanggan",
     "search": "Cari nama atau no. HP",
+    "searchShort": "Nama atau no. HP",
     "empty": "Belum ada pelanggan",
     "showAll": "Semua",
     "showOwing": "Belum lunas",
@@ -303,7 +305,7 @@
     "owedRepair": "Servisan {number}",
     "owedSale": "Bon {number}",
     "nothingOwed": "Semua sudah lunas.",
-    "bonOver": "Melebihi batas bon {limit}.",
+    "bonOver": "Lewat {amount} dari batas bon.",
     "owedShort": "Belum lunas {amount}",
     "due": "Jatuh tempo {date}",
     "overdue": "Lewat jatuh tempo {date}",
@@ -370,8 +372,10 @@
     "limit": "Batas bon {amount}",
     "raise": "Pemilik dapat menaikkan batas bon di halaman pelanggan.",
     "paidNow": "Dibayar sekarang {amount}",
-    "overdue": "Bon {amount} sudah lewat jatuh tempo. Lunasi terlebih dahulu agar dapat memberi bon baru.",
-    "overdueAllowed": "Bon {amount} sudah lewat jatuh tempo. Bon baru tetap dapat diberikan dan masuk Perlu dicek."
+    "overdue": "Bon {amount} lewat jatuh tempo. Bon baru dapat diberikan setelah lunas.",
+    "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru akan menunggu di Perlu dicek.",
+    "payOld": "Lunasi bon",
+    "oldPaid": "Pembayaran bon diterima."
   },
   "history": {
     "bonOwed": "Bon {amount}",
