@@ -1,5 +1,5 @@
 // The shop's barcode for a part with none (barcode-label.ts `shopBarcode`), recorded as its first
-// label is printed at a Gudang. The code is worked out from the part's id, so the server takes no
+// label is printed. The code is worked out from the part's id, so the server takes no
 // other: nobody picks it, and two PCs printing the same part offline record the same code.
 import { z } from 'zod';
 
@@ -67,9 +67,6 @@ const barcodeAssignedApplier: ProjectionApplier<InventoryDatabase> = async (db, 
     .execute();
 };
 
-/** Labels are a Gudang's: a shop's parts come labelled from it, or with a factory code. */
-const GUDANGS = ['warehouse', 'warehouse_only'] as const;
-
 export const BARCODE_OPERATIONS: Readonly<Record<string, OperationDeclaration<InventoryDatabase>>> =
   {
     [INVENTORY_OP.barcodeAssigned]: {
@@ -82,8 +79,8 @@ export const BARCODE_OPERATIONS: Readonly<Record<string, OperationDeclaration<In
       // Whoever takes delivered parts into stock labels them.
       permission: INVENTORY_PERMISSION.receive,
       read: INVENTORY_PERMISSION.read,
+      // A Gudang labels stock; a store prints shelf labels (owner decision 2026-12-11).
       entityType: INVENTORY_ITEM_ENTITY,
-      places: GUDANGS,
     },
   };
 
