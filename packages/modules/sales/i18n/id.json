@@ -62,7 +62,8 @@
     "notThisClaim": "Perpindahan stok tidak sesuai dengan klaim garansi.",
     "notTakenBack": "Retur atau pembatalan harus mengembalikan barangnya dan menghapus tagihannya.",
     "notSold": "Penjualan harus mengeluarkan setiap barangnya dari stok.",
-    "wrongPaket": "Paket pada penjualan tidak sesuai dengan daftar paket."
+    "wrongPaket": "Paket pada penjualan tidak sesuai dengan daftar paket.",
+    "staleCategories": "Daftar kategori harga sudah diubah di perangkat lain. Buka daftar terbaru, lalu ulangi perubahan Anda."
   },
   "category": {
     "umum": "Umum"

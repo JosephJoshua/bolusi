@@ -263,7 +263,7 @@ async function checkOne(
           type: PLATFORM_OP.conflictDetected,
           entityType: PLATFORM_ENTITY.conflict,
           entityId: deps.newOpLogId(),
-          schemaVersion: 3,
+          schemaVersion: 4,
           payload: {
             entityType: 'money.entry',
             entityId: cost.entryId,
@@ -273,6 +273,7 @@ async function checkOne(
             opBId: recorded.id,
             authors: [cost.createdBy],
             nota,
+            deviceSyncedAt: null,
           },
           timestamp: deps.now(),
         },

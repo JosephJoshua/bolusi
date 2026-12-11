@@ -100,6 +100,11 @@ export interface InvariantCheck {
   readonly severity: ConflictSeverity;
   /** Does the invariant break for this accepted op? Runs inside the push transaction. */
   fires(db: TenantDb, op: SignedOperation): Promise<boolean>;
+  /**
+   * The check is about an op reaching the server late: its record keeps when the device had last
+   * synced before this push, so the owner sees how long it may have been offline.
+   */
+  readonly late?: true;
 }
 
 /**
@@ -163,6 +168,8 @@ interface DetectedPair {
   readonly storeId: string | null;
   /** Who made the ops it is about: none of them may mark it checked (platform rules.ts). */
   readonly authors: readonly string[];
+  /** For a `late` check: when the op's device had last synced before this push; else null. */
+  readonly deviceSyncedAt: number | null;
 }
 
 /** What the caller needs after the transaction commits (the post-commit hook, 03 §7). */
@@ -231,7 +238,7 @@ export async function detectConflicts(
       type: PLATFORM_OP.conflictDetected,
       entityType: PLATFORM_ENTITY.conflict,
       entityId: deps.newId(),
-      schemaVersion: 3,
+      schemaVersion: 4,
       payload: {
         entityType: pair.entityType,
         entityId: pair.entityId,
@@ -241,6 +248,7 @@ export async function detectConflicts(
         opBId: pair.opBId,
         authors: pair.authors,
         nota: null,
+        deviceSyncedAt: pair.deviceSyncedAt,
       },
       // Server time of detection (01 §5.4 `detectedAt`) — the applier reads it off the envelope.
       timestamp: deps.now(),
@@ -261,6 +269,19 @@ export async function detectConflicts(
   }
 
   return { ops, surfaced };
+}
+
+/**
+ * When a device had last synced before the push being detected: detection runs inside the push,
+ * before the device's contact is recorded at its end (oplog/pipeline.ts).
+ */
+async function deviceSyncedBefore(db: TenantDb, deviceId: string): Promise<number | null> {
+  const row = await db
+    .selectFrom('devices')
+    .select('lastSyncAt')
+    .where('id', '=', deviceId)
+    .executeTakeFirst();
+  return row?.lastSyncAt == null ? null : Number(row.lastSyncAt);
 }
 
 /** Both rules, deduped per unordered pair (01 §8.2). */
@@ -310,6 +331,7 @@ async function collectPairs(
           entityId: op.entityId,
           storeId: op.storeId,
           authors: [...new Set([op.userId, candidate.userId])],
+          deviceSyncedAt: null,
         });
       }
     }
@@ -338,6 +360,7 @@ async function collectPairs(
         entityId: op.entityId,
         storeId: op.storeId,
         authors: [op.userId],
+        deviceSyncedAt: check.late === true ? await deviceSyncedBefore(db, op.deviceId) : null,
       });
     }
   }

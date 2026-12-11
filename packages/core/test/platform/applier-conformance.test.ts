@@ -105,6 +105,7 @@ async function createTables(db: Kysely<never>): Promise<void> {
     .addColumn('acknowledgement_op_id', 'text')
     .addColumn('authors_json', 'text')
     .addColumn('nota_json', 'text')
+    .addColumn('device_synced_at', 'bigint')
     .execute();
 
   await db.schema

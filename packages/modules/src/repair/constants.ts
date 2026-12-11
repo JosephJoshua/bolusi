@@ -358,6 +358,8 @@ export const REPAIR_CONFLICT_KEY = {
   cancelFeeLow: 'repair_ticket.cancel_fee_low',
   /** Not two devices: the server flags an accessory taken off intake's list. */
   accessoryRemoved: 'repair_ticket.accessory_removed',
+  /** Not two devices: a warranty claim made in time that reached the server after it ended. */
+  claimArrivedLate: 'repair_ticket.claim_arrived_late',
 } as const;
 
 /** The servisan decisions an owner may hand out through an approval request (approval-kinds.ts). */

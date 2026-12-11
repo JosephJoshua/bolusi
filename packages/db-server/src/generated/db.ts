@@ -180,6 +180,7 @@ export interface Conflicts {
   authorsJson: string | null;
   conflictKey: string;
   detectedAt: Int8;
+  deviceSyncedAt: Int8 | null;
   entityId: string;
   entityType: string;
   id: string;
@@ -1509,6 +1510,15 @@ export interface SalesCashRounding {
   tenantId: string;
 }
 
+export interface SalesCategoryBonLimits {
+  bonLimit: Int8;
+  categoryId: string;
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesCheckouts {
   cartJson: string | null;
   customerId: string | null;
@@ -1930,6 +1940,7 @@ export interface DB {
   rolePermissions: RolePermissions;
   roles: Roles;
   salesCashRounding: SalesCashRounding;
+  salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
