@@ -39,7 +39,6 @@ export function StoreBasicsList({
             primaryText={tn(STORE_BASIC_KEY[basic].title)}
             secondaryText={tn(STORE_BASIC_KEY[basic].summary)}
             onPress={() => onOpen(STORE_BASIC_SETTING[basic])}
-            showChevron
             testID={`${testID}.${basic}`}
           />
         ))}
