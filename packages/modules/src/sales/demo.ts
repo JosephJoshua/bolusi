@@ -5,7 +5,7 @@ import { DomainError } from '@bolusi/core';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
-import { DAY_MS, DEFAULT_BON_DAYS, SALES_PERMISSION } from './constants.js';
+import { DAY_MS, DEFAULT_BON_DAYS, DEFAULT_CASH_ROUNDING, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import type { CategoryPrice, LostCartRow, PriceCategoryRow, SaleRow } from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
@@ -126,6 +126,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, SaleRow>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
+  let roundingStep: number = DEFAULT_CASH_ROUNDING;
   const warranties = new Map<string, number>([
     ['cat-tg', 7],
     ['cat-chg', 30],
@@ -260,6 +261,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         total: bon.total,
         discount: 0,
         discountReason: null,
+        rounding: 0,
         bon: bon.total,
         pieces: 10,
         soldBy: 'u-siti',
@@ -536,6 +538,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'cashRounding') {
+        return Promise.resolve({ rows: [{ step: roundingStep }], nextCursor: null });
+      }
       if (name === 'warranties') {
         return Promise.resolve({
           rows: (deps.categories?.() ?? [])
@@ -656,6 +661,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ saleId: sale.id });
       }
+      if (name === 'setCashRounding') {
+        if (!deps.hasPermission(SALES_PERMISSION.setStorePrices)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        roundingStep = Number(input['step']);
+        deps.notify();
+        return Promise.resolve(null);
+      }
       if (name === 'setWarranties') {
         if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -749,7 +762,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
-        const total = totalOf();
+        const rounding = Number(input['rounding'] ?? 0);
+        const total = totalOf() + rounding;
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId);
         if (opened === undefined) sales += 1;
@@ -777,6 +791,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           total,
           discount: discountOf()?.amount ?? 0,
           discountReason: discountOf()?.reason ?? null,
+          rounding,
           bon: Number(input['bon'] ?? 0),
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',

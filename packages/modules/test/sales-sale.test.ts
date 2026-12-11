@@ -1516,3 +1516,117 @@ describe('Klaim garansi', () => {
     await expectRefused(claim(h, sale.saleId, charger, 1, h.cashierId), 'VALIDATION_FAILED');
   });
 });
+
+describe('Pembulatan tunai', () => {
+  /** A cable at Rp 25.030, so a cash sale of it rounds. */
+  async function cable(h: RepairHarness): Promise<string> {
+    await shop(h);
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'Kabel data Type-C', code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 5 }] }, h.storeOwnerId);
+    await h.sales(
+      'setPrices',
+      { itemId, prices: [{ categoryId: h.tenantId, price: 25_030 }] },
+      h.ownerId,
+    );
+    return itemId;
+  }
+
+  test('a cash sale rounds to Rp 100 by default, kept on the sale and charged as paid', async () => {
+    const h = await harness(70);
+    const itemId = await cable(h);
+    expect((await h.salesQuery('cashRounding', {}, h.cashierId)).rows).toEqual([{ step: 100 }]);
+    const sale = (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId, qty: 1 }],
+        payments: [{ account: 'cash', amount: 25_000 }],
+        rounding: -30,
+      },
+      h.cashierId,
+    )) as { saleId: string; total: number };
+    expect(sale.total).toBe(25_000);
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId))
+      .rows[0] as SaleRow;
+    expect(row).toMatchObject({ total: 25_000, rounding: -30, settled: true });
+    const money = (
+      await h.moneyQuery('documentMoney', { kind: 'sales.sale', id: sale.saleId }, h.cashierId)
+    ).rows[0] as { balance: number; charged: number };
+    expect(money).toMatchObject({ balance: 0, charged: 25_000 });
+  });
+
+  test('a store owner sets the step; the counter cannot', async () => {
+    const h = await harness(71);
+    await expectRefused(
+      h.sales('setCashRounding', { step: 500 }, h.cashierId),
+      'PERMISSION_DENIED',
+    );
+    await h.sales('setCashRounding', { step: 500 }, h.storeOwnerId);
+    expect((await h.salesQuery('cashRounding', {}, h.cashierId)).rows).toEqual([{ step: 500 }]);
+    await h.sales('setCashRounding', { step: 0 }, h.storeOwnerId);
+    expect((await h.salesQuery('cashRounding', {}, h.cashierId)).rows).toEqual([{ step: 0 }]);
+  });
+
+  test('the server refuses rounding off the store step, and rounding with bon', async () => {
+    const h = await harness(72);
+    const itemId = await cable(h);
+    await h.sales('setCashRounding', { step: 500 }, h.storeOwnerId);
+    // To Rp 25.000 at Rp 500: −30 stands; −30 more is not this store's step.
+    await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId, qty: 1 }],
+        payments: [{ account: 'cash', amount: 25_000 }],
+        rounding: -30,
+      },
+      h.cashierId,
+    );
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    const fresh = (patch: Record<string, unknown>) =>
+      withPayload(
+        { ...recorded!, entityId: '0191e000-0000-7000-8000-0000000000ac' } as SignedOperation,
+        {
+          saleNumber: (recorded!.payload as { saleNumber: string }).saleNumber.replace(
+            /0001$/,
+            '0009',
+          ),
+          ...patch,
+        },
+      );
+    expect(await refusalOf(h, fresh({}))).toBeNull();
+    expect(await refusalOf(h, fresh({ rounding: 0, total: 25_030 }))).toBeNull();
+    expect(await refusalOf(h, fresh({ rounding: 470, total: 25_500 }))).toBe(
+      'sales.refusal.wrongRounding',
+    );
+    expect(await refusalOf(h, fresh({ rounding: -60, total: 24_970 }))).toBe(
+      'sales.refusal.wrongRounding',
+    );
+    expect(await refusalOf(h, fresh({ rounding: -30, total: 25_030 }))).toBe(
+      'sales.refusal.wrongTotal',
+    );
+    const { customerId } = (await h.run(
+      'registerCustomer',
+      { name: 'Toko Maju', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    await expectRefused(
+      h.sales(
+        'recordSale',
+        {
+          customerId,
+          lines: [{ itemId, qty: 1 }],
+          payments: [{ account: 'cash', amount: 5_000 }],
+          bon: 20_000,
+          rounding: -30,
+        },
+        h.cashierId,
+      ),
+      'VALIDATION_FAILED',
+    );
+  });
+});

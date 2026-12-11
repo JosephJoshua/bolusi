@@ -5,6 +5,8 @@ export { SalesRuntimeProvider, useSalesRuntime, type SalesRuntime } from '../run
 export { managesPriceCategories } from '../category-settings.js';
 export { managesWarranties } from '../warranty-settings.js';
 export { WarrantiesSurface, type WarrantiesSurfaceProps } from './Warranties.js';
+export { managesCashRounding } from '../cash-rounding-settings.js';
+export { CashRoundingSurface, type CashRoundingSurfaceProps } from './CashRounding.js';
 export { PriceCategoriesSurface, type PriceCategoriesSurfaceProps } from './PriceCategories.js';
 export { ItemPrices, PriceStep, type ItemPricesProps, type PriceStepProps } from './ItemPrices.js';
 export { SaleSurface, type SaleSurfaceProps } from './Sale.js';
