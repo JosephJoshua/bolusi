@@ -77,7 +77,7 @@ import {
 import { useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
-import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
+import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import {
   BUILT_IN_CATEGORY_LISTS,
   opensDocument,
@@ -105,7 +105,11 @@ type KasTab = 'today' | 'history' | 'positions' | 'checks';
 type Task =
   | { readonly kind: 'count' }
   | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
-  | { readonly kind: 'settle'; readonly count: CashCountRow }
+  | {
+      readonly kind: 'settle';
+      readonly count: CashCountRow;
+      readonly drawer?: DrawerRow | undefined;
+    }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
   | {
@@ -275,7 +279,7 @@ export function KasPage({
       ) : (
         <Today
           day={day}
-          onSettle={(count) => setTask({ kind: 'settle', count })}
+          onSettle={(count, drawer) => setTask({ kind: 'settle', count, drawer })}
           onReceive={(balance) => setTask({ kind: 'receive', balance })}
           onRefund={(balance) => setTask({ kind: 'refund', target: targetOf(balance) })}
         />
@@ -294,7 +298,7 @@ export function KasPage({
         <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />
       ) : null}
       {task?.kind === 'settle' ? (
-        <SettleCountDialog count={task.count} onDone={close} onClose={close} />
+        <SettleCountDialog count={task.count} drawer={task.drawer} onDone={close} onClose={close} />
       ) : null}
       {task?.kind === 'receive' ? (
         <ReceiveDebtDialog
@@ -324,6 +328,77 @@ export function KasPage({
   );
 }
 
+/**
+ * One count's difference waiting to be settled, as Belum lunas lays a row out: who it is about on the
+ * start side (the drawer, beside another drawer's, else who counted), the amount, then the action.
+ */
+function DifferenceLine({
+  count,
+  drawerName,
+  own,
+  maySettle,
+  onSettle,
+}: {
+  readonly count: CashCountRow;
+  readonly drawerName: string | null;
+  /** This PC's own drawer's count. */
+  readonly own: boolean;
+  readonly maySettle: boolean;
+  readonly onSettle: () => void;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  const testId = `money.desk.kas.difference.${count.id}`;
+  const counter = runtime.nameOf(count.countedBy);
+  return (
+    // The label, amount and action share the first line; the facts run under the label and amount,
+    // so they don't wrap in a narrow column beside the amount (as `Line` lays it out).
+    <div
+      className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-4 border-b border-border py-2 first:pt-0 last:border-b-0 last:pb-0"
+      data-testid={testId}
+    >
+      <span
+        className="col-start-1 row-start-1 break-words text-body text-text"
+        data-testid={`${testId}.label`}
+      >
+        {drawerName ?? counter ?? tm('money.kas.difference')}
+      </span>
+      <span
+        className={[
+          'tabular col-start-2 row-start-1 text-right text-body font-semibold',
+          count.difference < 0 ? 'text-danger' : 'text-text',
+        ].join(' ')}
+        data-testid={`${testId}.value`}
+      >
+        {differenceText(count.difference)}
+      </span>
+      <div className="col-start-3 row-span-3 row-start-1">
+        {maySettle ? (
+          <Button
+            label={tm('money.kas.settle')}
+            size="sm"
+            onClick={onSettle}
+            data-testid={own ? 'money.desk.kas.settle' : `${testId}.settle`}
+          />
+        ) : (
+          <span className="text-small text-text-muted">{tm('money.kas.waitingOwner')}</span>
+        )}
+      </div>
+      <span className="col-span-2 col-start-1 row-start-2 break-words text-small text-text-muted">
+        {countedLine(count.countedAt, drawerName === null ? null : counter)}
+      </span>
+      {/* A recount's first figure on a line of its own, never part of the facts. */}
+      {count.firstCounted === null ? null : (
+        <span
+          className="col-span-2 col-start-1 row-start-3 text-small text-text-muted"
+          data-testid={`${testId}.firstCounted`}
+        >
+          {firstCountLine(count.firstCounted)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 // ── Hari ini ───────────────────────────────────────────────────────────────────────────────────
 
 function Today({
@@ -333,11 +408,11 @@ function Today({
   onRefund,
 }: {
   readonly day: ReturnType<typeof useKasDay>;
-  readonly onSettle: (count: CashCountRow) => void;
+  /** `drawer` names another drawer than this device's. */
+  readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
   readonly onReceive: (balance: NamedBalance) => void;
   readonly onRefund: (balance: NamedBalance) => void;
 }): React.JSX.Element {
-  const runtime = useMoneyRuntime();
   const { drawerQuery, drawer, accounts, entriesReady, moneyIn, moves, open, difference, counted } =
     day;
   const { may } = day;
@@ -419,51 +494,34 @@ function Today({
 
           <CashOutRequests />
 
-          {difference === null ? null : (
+          {difference === null && day.otherDifferences.length === 0 ? null : (
             <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
               <Card>
-                {/* The difference leads, quieter than the drawer's figure; when and by whom under
-                    it, so a narrow column wraps neither. */}
-                <div
-                  className="flex items-start gap-4"
-                  data-testid={`${testId}.difference.${difference.id}`}
-                >
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span
-                      className={[
-                        'tabular text-body font-semibold',
-                        difference.difference < 0 ? 'text-danger' : 'text-text',
-                      ].join(' ')}
-                      data-testid={`${testId}.difference.${difference.id}.value`}
-                    >
-                      {differenceText(difference.difference)}
-                    </span>
-                    <span className="break-words text-small text-text-muted">
-                      {countedLine(difference.countedAt, runtime.nameOf(difference.countedBy))}
-                    </span>
-                    {/* A recount's first figure on a line of its own, never part of the facts. */}
-                    {difference.firstCounted === null ? null : (
-                      <span
-                        className="text-small text-text-muted"
-                        data-testid={`${testId}.difference.${difference.id}.firstCounted`}
-                      >
-                        {firstCountLine(difference.firstCounted)}
-                      </span>
-                    )}
-                  </div>
-                  {may.settle ? (
-                    <Button
-                      label={tm('money.kas.settle')}
-                      size="sm"
-                      onClick={() => onSettle(difference)}
-                      data-testid={`${testId}.settle`}
-                    />
-                  ) : (
-                    <span className="shrink-0 text-small text-text-muted">
-                      {tm('money.kas.waitingOwner')}
-                    </span>
-                  )}
-                </div>
+                {difference === null ? null : (
+                  <DifferenceLine
+                    count={difference}
+                    // Beside another drawer's, each line names its drawer.
+                    drawerName={
+                      day.otherDifferences.length > 0 && day.cash.current !== null
+                        ? drawerLabel(day.cash.current)
+                        : null
+                    }
+                    own
+                    maySettle={may.settle}
+                    onSettle={() => onSettle(difference)}
+                  />
+                )}
+                {/* Other drawers' counts wait too: settled here, this PC's drawer stays its own. */}
+                {day.otherDifferences.map(({ drawer: other, count }) => (
+                  <DifferenceLine
+                    key={count.id}
+                    count={count}
+                    drawerName={drawerLabel(other)}
+                    own={false}
+                    maySettle={may.settle}
+                    onSettle={() => onSettle(count, other)}
+                  />
+                ))}
               </Card>
             </Section>
           )}

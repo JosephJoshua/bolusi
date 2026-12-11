@@ -67,6 +67,26 @@ test('an owner adds a drawer for the Manajer, then moves cash into it from Kas',
   await page.waitForTimeout(400);
   await shoot(page, 'kas-accessories-drawer');
 
+  // The accessories drawer counted short, then Kas back on the main drawer: the owner sees and
+  // settles that drawer's difference there, and the phone keeps the main drawer.
+  await tap(page, 'money.kas.count');
+  await fill(page, 'money.count.counted', '40000');
+  await fill(page, 'money.count.note', 'Kurang uang kecil');
+  await tap(page, 'money.count.primary');
+  await page.getByTestId('money.kas.drawers').getByText('Laci utama').click();
+  const differences = page.getByTestId('money.kas.differences');
+  await expect(differences).toContainText('Laci aksesoris');
+  await differences.scrollIntoViewIfNeeded();
+  await shoot(page, 'kas-other-drawer-difference');
+  await differences.getByText('Laci aksesoris').click();
+  await expect(page.getByTestId('money.settle.drawer')).toHaveText('Laci aksesoris');
+  await expect(page.getByTestId('money.settle.difference')).toContainText('10.000');
+  await fill(page, 'money.settle.reason', 'Dicatat sebagai kurang');
+  await shoot(page, 'settle-other-drawer');
+  await tap(page, 'money.settle.primary');
+  await expect(page.getByTestId('money.kas.differences')).not.toContainText('Laci aksesoris');
+  await expect(page.getByTestId('money.kas.expected')).not.toContainText('50.000');
+
   // Posisi kas: both drawers with their cash now, and each account's money in for the period.
   await tap(page, 'money.kas.positions');
   await expect(page.getByTestId('money.positions.drawers')).toContainText('Laci aksesoris');

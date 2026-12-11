@@ -49,7 +49,7 @@ import {
 } from '../kas.js';
 import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
-import type { CashCountRow } from '../queries.js';
+import type { CashCountRow, DrawerRow } from '../queries.js';
 import {
   reduceAmountError,
   reduceHint,
@@ -511,17 +511,21 @@ export function ReceiptThumb({
 export function SettleCountStep({
   chrome,
   count,
+  drawer,
   onDone,
   onCancel,
   testID = 'money.settle',
   onRegisterDiscardGuard,
 }: StepProps & {
   readonly count: CashCountRow;
+  /** Another drawer than this phone's, when the count is of one. */
+  readonly drawer?: DrawerRow | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
     count,
     onDone,
+    drawer,
   );
   const sum = settleSum(live);
   const leave = useStepLeave(
@@ -545,6 +549,12 @@ export function SettleCountStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {/* Another drawer than this phone's leads, so the difference is settled on the right one. */}
+      {drawerName === null ? null : (
+        <Text style={styles.drawerName} testID={`${testID}.drawer`}>
+          {drawerName}
+        </Text>
+      )}
       <Text style={styles.muted}>{countedBy}</Text>
       <View style={styles.sum}>
         {sum.lines.map((line) => (
@@ -970,5 +980,6 @@ const styles = StyleSheet.create({
   throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   fact: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
+  drawerName: { ...type.body, color: color.text, marginTop: space.sm },
   heading: { ...type.heading, color: color.text },
 });
