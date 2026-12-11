@@ -9,9 +9,9 @@
  * edge (`useTabsAsRail`, `RailFrame`): the bottom is left to each pane's own action, and a list and
  * the record beside it never both draw the tabs.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
@@ -114,6 +114,20 @@ const styles = StyleSheet.create({
   barTab: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: touch.min },
   // Each tab is as wide as its label in bold, chosen or not, so picking a tab moves nothing.
   boldWidth: { height: 0, marginTop: -space.xs, opacity: 0, overflow: 'hidden' },
+  // One word of a label in bold, out of the flow and unseen: its width is the least the tab may
+  // shrink to, so a label wraps between words and never inside one.
+  // A clipped spot of no size, so the wide row inside it never widens the screen.
+  measurer: { position: 'absolute', top: 0, left: 0, width: 0, height: 0, overflow: 'hidden' },
+  measureRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 10000,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    opacity: 0,
+  },
+  wordWidth: { flexShrink: 0 },
   railTabs: { gap: space.xs },
   railTab: {
     flex: 1,
@@ -144,13 +158,57 @@ export function TabBar<K extends string>({
 }: TabBarProps<K>): React.JSX.Element {
   const rail = variant === 'rail';
   const { textScale } = useViewport();
+  // Along the bottom: each tab's widest word, and the bar's width, as measured.
+  const [words, setWords] = useState<Readonly<Record<string, number>>>({});
+  const [barWidth, setBarWidth] = useState(0);
+  const wordsOf = (label: string) => label.split(/\s+/).filter((word) => word !== '');
+  const widest = (label: string) => Math.max(0, ...wordsOf(label).map((word) => words[word] ?? 0));
+  const floors = tabs.map((tab) =>
+    Math.max(touch.min, Math.ceil(widest(tab.label)) + 2 * space.xs),
+  );
+  const needed = floors.reduce((sum, floor) => sum + floor, 0);
+  const room = barWidth - 2 * space.xs;
+  // At a font so large that even one word a line outgrows the bar, the labels stop growing with
+  // the system font: the type scale's caption as at 1x, so every word keeps fitting its tab.
+  const capped = !rail && barWidth > 0 && needed > room && textScale > 1;
+  const shrink = capped ? 1 / textScale : 1;
+  // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
+  const measureWord = (word: string) => (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    setWords((was) => (was[word] === width ? was : { ...was, [word]: width }));
+  };
   return (
     <View
       style={rail ? [styles.rail, { width: railWidth(textScale) }] : styles.bar}
       testID={testID}
     >
-      <View style={rail ? styles.railTabs : styles.tabs} accessibilityRole="tablist">
-        {tabs.map((tab) => {
+      {rail ? null : (
+        <View
+          style={styles.measurer}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+        >
+          <View style={styles.measureRow}>
+            {[...new Set(tabs.flatMap((tab) => wordsOf(tab.label)))].map((word) => (
+              <Text
+                key={word}
+                style={[styles.label, styles.labelSelected, styles.wordWidth]}
+                onLayout={measureWord(word)}
+              >
+                {word}
+              </Text>
+            ))}
+          </View>
+        </View>
+      )}
+      <View
+        style={rail ? styles.railTabs : styles.tabs}
+        accessibilityRole="tablist"
+        onLayout={rail ? undefined : (event) => setBarWidth(event.nativeEvent.layout.width)}
+      >
+        {tabs.map((tab, index) => {
           const chosen = tab.key === selected;
           return (
             <Pressable
@@ -162,15 +220,22 @@ export function TabBar<K extends string>({
               style={({ pressed }) => [
                 styles.tab,
                 rail ? styles.railTab : styles.barTab,
+                rail ? null : { minWidth: Math.max(touch.min, floors[index]! * shrink) },
                 pressed && styles.pressed,
               ]}
               testID={`${testID}.${tab.key}`}
             >
               <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
-              <Text style={[styles.label, chosen && styles.labelSelected]}>{tab.label}</Text>
+              <Text
+                style={[styles.label, chosen && styles.labelSelected]}
+                maxFontSizeMultiplier={capped ? 1 : undefined}
+              >
+                {tab.label}
+              </Text>
               {rail ? null : (
                 <Text
                   style={[styles.label, styles.labelSelected, styles.boldWidth]}
+                  maxFontSizeMultiplier={capped ? 1 : undefined}
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   aria-hidden
