@@ -28,7 +28,7 @@ import {
   type,
   ValueText,
 } from '@bolusi/ui';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
@@ -68,6 +68,8 @@ import {
   saleHintKey,
   saleNextStep,
   useSale,
+  useSellTo,
+  type SellTo,
   useNewCustomer,
   useSaleCustomers,
   type CartPick,
@@ -88,6 +90,8 @@ export interface SaleSurfaceProps {
   readonly place: PlaceHeader;
   /** Published while a step is open, so hardware back closes it; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
+  /** A sale to start for a customer picked on their page (`useSellTo`). */
+  readonly sellTo?: SellTo | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -109,12 +113,15 @@ export function SaleSurface({
   now,
   receiptPrinter = null,
   documentPrinter = null,
+  sellTo = null,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping, now);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
   const [view, setView] = useState<SaleStep>('list');
+  const showList = useCallback(() => setView('list'), []);
+  useSellTo(sale, sellTo, showList);
   // The name searched for, then the item saved from it, while it is added.
   const [adding, setAdding] = useState<{ name: string; itemId: string | null }>({
     name: '',
