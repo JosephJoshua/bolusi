@@ -208,7 +208,6 @@ export function NotesList({
               />
             }
             onPress={() => onOpenNote(row.id)}
-            showChevron
             testID={`${testID}.row.${row.id}`}
           />
         )}

@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
-import { useDoneNote } from '../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { notaText } from '../bills/bill-form.js';
 import { buysParts } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -51,6 +51,8 @@ export function SupplierStandingDialog({
   const standing = query.status === 'ready' ? query.data : null;
   const supplier = standing?.supplier ?? null;
   const testId = 'purchasing.desk.supplier';
+  // The page is a screen of its own: opening it drops the toast the list beneath showed.
+  useToastScope(task === 'none' ? `dialog:${testId}:${supplierId}` : null, { over: true });
   return (
     <>
       <Dialog
@@ -76,14 +78,6 @@ export function SupplierStandingDialog({
               disabled={supplier === null}
               data-testid={`${testId}.edit`}
             />
-            {payFirst === null ? null : (
-              <Button
-                label={tp('purchasing.supplierPage.payOverdue')}
-                variant="primary"
-                onClick={() => onOpenRecord({ kind: 'bill', id: payFirst })}
-                data-testid={`${testId}.payOverdue`}
-              />
-            )}
             {buys && supplier !== null && !supplier.archived ? (
               <Button
                 label={tp('purchasing.supplierPage.newOrder')}
@@ -93,6 +87,15 @@ export function SupplierStandingDialog({
                 data-testid={`${testId}.newOrder`}
               />
             ) : null}
+            {/* The primary last, as every dialog's answers. */}
+            {payFirst === null ? null : (
+              <Button
+                label={tp('purchasing.supplierPage.payOverdue')}
+                variant="primary"
+                onClick={() => onOpenRecord({ kind: 'bill', id: payFirst })}
+                data-testid={`${testId}.payOverdue`}
+              />
+            )}
           </>
         }
       >
