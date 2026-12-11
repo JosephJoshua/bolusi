@@ -3,7 +3,17 @@
  * and a note for the supplier. "Pesan" places it at once; "Simpan draf" keeps it to finish later.
  * The draft is held by the surface, so picking a part or adding a supplier and coming back keeps it.
  */
-import { QuantityStepper, TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
+import {
+  QuantityStepper,
+  SegmentedControl,
+  TextButton,
+  TextInput,
+  color,
+  space,
+  type,
+  Text,
+  Rows,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -18,7 +28,17 @@ import {
 import { useSaveOrder } from '../actions.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import { canSave, orderMissing, removeLine, setQty, type OrderDraft } from '../order-form.js';
+import {
+  canSave,
+  lineQtyLabel,
+  linePiecesText,
+  lineUnits,
+  orderMissing,
+  removeLine,
+  setLineUnit,
+  setQty,
+  type OrderDraft,
+} from '../order-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
@@ -160,8 +180,17 @@ export function OrderForm({
                     testID={`${testID}.line.${line.itemId}.remove`}
                   />
                 </View>
+                {lineUnits(line).length === 0 ? null : (
+                  <SegmentedControl
+                    options={lineUnits(line)}
+                    value={line.inPacks ? 'pack' : 'piece'}
+                    onChange={(unit) => onChange(setLineUnit(draft, line.itemId, unit === 'pack'))}
+                    size="compact"
+                    testID={`${testID}.line.${line.itemId}.unit`}
+                  />
+                )}
                 <QuantityStepper
-                  label={tp('purchasing.form.qty')}
+                  label={lineQtyLabel(line)}
                   value={line.qty}
                   onChange={(qty) => onChange(setQty(draft, line.itemId, qty))}
                   min={1}
@@ -170,6 +199,11 @@ export function OrderForm({
                   increaseLabel={tp('purchasing.form.increase')}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
+                {linePiecesText(line) === null ? null : (
+                  <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.pieces`}>
+                    {linePiecesText(line)}
+                  </Text>
+                )}
               </View>
             ))}
           </Rows>
@@ -200,4 +234,5 @@ const styles = StyleSheet.create({
   },
   lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  caption: { ...type.caption, color: color.textMuted },
 });

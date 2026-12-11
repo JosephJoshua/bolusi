@@ -20,6 +20,7 @@ import { linesOf, orderItemsHandler, orderItemsInput } from '../queries.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { storeBalances, type Balances } from '../payments/balances.js';
 import { paymentRows, type PaymentRow } from '../payments/queries.js';
+import type { ItemPack } from '../../inventory/item-pack.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
 
@@ -45,10 +46,18 @@ export interface BillRow {
 export interface BillLineRow {
   readonly itemId: string;
   readonly name: string;
+  /** In `pack`s when the line has one, else in pieces. */
   readonly qty: number;
+  /** Whole rupiah for one of `qty`. */
   readonly unitPrice: number;
   /** qty × unitPrice. */
   readonly amount: number;
+  /** The pack the nota was written in, as it was named then; null for pieces. */
+  readonly pack: ItemPack | null;
+  /** How many pieces the line brings: `qty` times the pack's size. */
+  readonly pieces: number;
+  /** The part's "Satuan beli" now, so a correction may switch the line to packs. */
+  readonly itemPack: ItemPack | null;
   /** When it bills an order: how many were ordered, or null for a part not on it. */
   readonly ordered: number | null;
   /** When it bills an order: how many have arrived so far. */
@@ -81,13 +90,22 @@ export interface BillDetailRow extends BillRow {
  * part that was never ordered. Shown for the owner to check; nothing is refused for it.
  */
 export function billLineCheck(
-  line: Pick<BillLineRow, 'qty' | 'ordered' | 'received' | 'billedElsewhere'>,
+  line: Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>,
 ):
   { readonly kind: 'notOrdered' } | { readonly kind: 'notArrived'; readonly count: number } | null {
   if (line.received === null) return null;
   if (line.ordered === null) return { kind: 'notOrdered' };
-  const ahead = line.qty + line.billedElsewhere - line.received;
-  return ahead > 0 ? { kind: 'notArrived', count: Math.min(ahead, line.qty) } : null;
+  const ahead = line.pieces + line.billedElsewhere - line.received;
+  return ahead > 0 ? { kind: 'notArrived', count: Math.min(ahead, line.pieces) } : null;
+}
+
+/** A bill line's pack as stored: a size above 1 is a pack, named as it was then. */
+export function billLinePack(line: {
+  readonly packName: string | null;
+  readonly packSize: number | string;
+}): ItemPack | null {
+  const size = Number(line.packSize);
+  return size > 1 && line.packName !== null ? { name: line.packName, size } : null;
 }
 
 export function billTotal(
@@ -131,7 +149,7 @@ async function billLines(qctx: Qctx, billIds: readonly string[]) {
   if (billIds.length === 0) return [];
   return qctx.db
     .selectFrom('purchasingBillLines')
-    .select(['billId', 'itemId', 'itemName', 'qty', 'unitPrice'])
+    .select(['billId', 'itemId', 'itemName', 'qty', 'unitPrice', 'packName', 'packSize'])
     .where('tenantId', '=', qctx.tenantId)
     .where('billId', 'in', billIds)
     .orderBy('billId')
@@ -277,6 +295,11 @@ export async function getBillHandler(
   const raw = await storeBills(qctx).where('b.id', '=', input.billId).executeTakeFirst();
   if (raw === undefined) return { rows: [], nextCursor: null };
   const lines = await billLines(qctx, [raw.id]);
+  const itemPacks = new Map(
+    (
+      await orderItemsHandler({ itemIds: [...new Set(lines.map((line) => line.itemId))] }, qctx)
+    ).rows.map((item) => [item.id, item.pack]),
+  );
   const order =
     raw.orderId === null ? undefined : (await linesOf(qctx, [raw.orderId])).get(raw.orderId);
   // What the order's other standing bills already bill, by part.
@@ -285,7 +308,10 @@ export async function getBillHandler(
     const others = await qctx.db
       .selectFrom('purchasingBillLines as l')
       .innerJoin('purchasingBills as b', 'b.id', 'l.billId')
-      .select(['l.itemId', (eb) => eb.fn.sum<number | string>('l.qty').as('qty')])
+      .select([
+        'l.itemId',
+        (eb) => eb.fn.sum<number | string>(eb('l.qty', '*', eb.ref('l.packSize'))).as('qty'),
+      ])
       .where('b.tenantId', '=', qctx.tenantId)
       .where('b.orderId', '=', raw.orderId)
       .where('b.status', '=', 'open')
@@ -318,6 +344,9 @@ export async function getBillHandler(
         qty: Number(line.qty),
         unitPrice: Number(line.unitPrice),
         amount: Number(line.qty) * Number(line.unitPrice),
+        pack: billLinePack(line),
+        pieces: Number(line.qty) * Number(line.packSize),
+        itemPack: itemPacks.get(line.itemId) ?? null,
         ordered: order === undefined ? null : (onOrder?.qty ?? null),
         received: order === undefined ? null : (onOrder?.received ?? 0),
         billedElsewhere: elsewhere.get(line.itemId) ?? 0,

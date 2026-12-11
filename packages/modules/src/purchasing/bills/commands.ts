@@ -8,6 +8,7 @@ import { DomainError, type CommandContext, type CommandHandlerResult } from '@bo
 import {
   MAX_BILL_CHARGES,
   MAX_LINE_NAME,
+  MAX_LINE_PIECES,
   MAX_LINE_QTY,
   MAX_ORDER_LINES,
   MAX_PURCHASING_NOTE,
@@ -25,6 +26,7 @@ import {
   type BillDetailRow,
 } from './queries.js';
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
+import { zItemPack } from '../../inventory/item-pack.js';
 import { landedCosts, orderBillsQuery, priceDeliveriesOps, type LandedBill } from './landed.js';
 import { zBillDay } from './operations.js';
 
@@ -51,8 +53,13 @@ const zBillDetails = z
             itemId: z.string().min(1),
             qty: z.number().int().min(1).max(MAX_LINE_QTY),
             unitPrice: z.number().int().min(0).max(MAX_UNIT_PRICE),
+            /** The part's "Satuan beli" when `qty` counts packs; null for pieces. */
+            pack: zItemPack.nullable().default(null),
           })
-          .strict(),
+          .strict()
+          .refine((line) => line.qty * (line.pack?.size ?? 1) <= MAX_LINE_PIECES, {
+            message: 'too many pieces',
+          }),
       )
       .min(1)
       .max(MAX_ORDER_LINES),
@@ -97,7 +104,12 @@ async function billPayload(ctx: CommandContext, input: BillInput) {
           entityId: line.itemId,
         });
       }
-      return { ...line, name: item.name.slice(0, MAX_LINE_NAME) };
+      const { pack, ...rest } = line;
+      return {
+        ...rest,
+        name: item.name.slice(0, MAX_LINE_NAME),
+        ...(pack === null ? {} : { pack }),
+      };
     }),
   };
 }
@@ -197,7 +209,11 @@ export async function editBillHandler(
     bill.lines.every((line, i) => {
       const next = payload.lines[i]!;
       return (
-        line.itemId === next.itemId && line.qty === next.qty && line.unitPrice === next.unitPrice
+        line.itemId === next.itemId &&
+        line.qty === next.qty &&
+        line.unitPrice === next.unitPrice &&
+        line.pack?.size === next.pack?.size &&
+        line.pack?.name === next.pack?.name
       );
     });
   if (unchanged) throw invalid('lines', 'nothing changed');

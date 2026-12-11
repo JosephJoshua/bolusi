@@ -88,7 +88,7 @@ import {
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, type OrderDraft } from '@bolusi/modules/purchasing';
+import { buysParts, linesInPieces, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   IntakePage,
@@ -1088,7 +1088,7 @@ function CounterPages({
                         draft: {
                           supplierId: draft.supplierId,
                           note: '',
-                          lines: draft.lines,
+                          lines: linesInPieces(draft.lines),
                           aiTurnId: from?.aiTurnId ?? null,
                         },
                       },

@@ -36,6 +36,7 @@ import {
   type SupplierRow,
 } from './queries.js';
 import { zOptionalText } from '../shared/optional-text.js';
+import { zItemPack } from '../inventory/item-pack.js';
 import { billedCosts, deliveryCost } from './bills/landed.js';
 import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
 import { orderActions } from './order-form.js';
@@ -136,8 +137,18 @@ export async function editSupplierHandler(
 const zLines = z
   .array(
     z
-      .object({ itemId: z.string().min(1), qty: z.number().int().min(1).max(MAX_LINE_QTY) })
-      .strict(),
+      .object({
+        itemId: z.string().min(1),
+        /** Always pieces. */
+        qty: z.number().int().min(1).max(MAX_LINE_QTY),
+        /** Ordered in this pack: `qty` is a whole number of them. */
+        inPack: zItemPack.nullable().default(null),
+      })
+      .strict()
+      .refine((line) => line.inPack === null || line.qty % line.inPack.size === 0, {
+        message: 'not whole packs',
+        path: ['qty'],
+      }),
   )
   .min(1)
   .max(MAX_ORDER_LINES);
@@ -176,7 +187,12 @@ async function orderLines(ctx: CommandContext, lines: z.output<typeof zLines>) {
         details: { entityType: 'inventory_item', entityId: line.itemId },
       });
     }
-    return { itemId: line.itemId, name: item.name.slice(0, MAX_LINE_NAME), qty: line.qty };
+    return {
+      itemId: line.itemId,
+      name: item.name.slice(0, MAX_LINE_NAME),
+      qty: line.qty,
+      ...(line.inPack === null ? {} : { inPack: line.inPack }),
+    };
   });
 }
 

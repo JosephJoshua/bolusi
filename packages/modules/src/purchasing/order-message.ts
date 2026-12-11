@@ -17,7 +17,15 @@ export function orderMessage(order: MessageOrder, storeName: string | null): str
   const lines = [
     tp('purchasing.message.greeting', { supplier: order.supplierName }),
     ...order.lines.map((line, i) =>
-      tp('purchasing.message.line', { n: i + 1, name: line.name, qty: line.qty }),
+      line.inPack === null
+        ? tp('purchasing.message.line', { n: i + 1, name: line.name, qty: line.qty })
+        : tp('purchasing.message.linePack', {
+            n: i + 1,
+            name: line.name,
+            packs: line.qty / line.inPack.size,
+            pack: line.inPack.name,
+            qty: line.qty,
+          }),
     ),
   ];
   if (order.note !== null) lines.push('', tp('purchasing.message.note', { note: order.note }));

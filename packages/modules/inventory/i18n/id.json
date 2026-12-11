@@ -39,7 +39,8 @@
     "itemSold": "Barang terjual",
     "itemSaleReversed": "Barang kembali dari penjualan",
     "itemWarrantySwapped": "Ganti barang garansi",
-    "barcodeAssigned": "Barcode toko diberikan"
+    "barcodeAssigned": "Barcode toko diberikan",
+    "itemPackSet": "Satuan beli diatur"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -1179,5 +1180,23 @@
     "warehouse": "{store} (Gudang)",
     "ask": "Minta",
     "retry": "Coba lagi"
+  },
+  "pack": {
+    "label": "Satuan beli",
+    "none": "Dibeli per satuan",
+    "value": "{name} isi {size}",
+    "source": "Stok dan penjualan tetap dihitung per satuan.",
+    "edit": "Ubah",
+    "defaultName": "Dus",
+    "name": "Nama satuan beli",
+    "size": "Isi (satuan)",
+    "hint": "Stok dan penjualan tetap dihitung per satuan.",
+    "nameMissing": "Isi nama kemasan.",
+    "badSize": "Isi minimal 2, paling banyak 10.000.",
+    "save": "Simpan",
+    "remove": "Hapus satuan beli",
+    "saved": "Satuan beli disimpan.",
+    "removed": "Satuan beli dihapus.",
+    "preview": "1 {name} = {size} satuan"
   }
 }

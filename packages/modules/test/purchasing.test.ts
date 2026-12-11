@@ -651,6 +651,8 @@ describe('the order on WhatsApp', () => {
     name: `LCD Samsung Galaxy A${String(i + 10)} + frame`,
     qty: (i % 3) + 1,
     received: 0,
+    inPack: null,
+    itemPack: null,
   }));
   const long = {
     orderNumber: 'PO-K7Q-0012',
