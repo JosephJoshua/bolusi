@@ -28,8 +28,10 @@ function moneyNotes(subject: ApprovalSubject | null, amount: number): string[] {
   if (subject.customer !== undefined && subject.customer !== null) {
     notes.push(tsales('sales.approval.customer', { name: subject.customer }));
   }
+  // With no bon left on the sale the whole amount goes back, as the amount already says.
   const reduces = Math.min(subject.owed ?? 0, amount);
-  if (reduces > 0) notes.push(tsales('sales.approval.reduces', { amount: formatMoney(reduces) }));
+  if (reduces === 0) return notes;
+  notes.push(tsales('sales.approval.reduces', { amount: formatMoney(reduces) }));
   if (amount - reduces > 0) {
     notes.push(tsales('sales.approval.refunds', { amount: formatMoney(amount - reduces) }));
   }
