@@ -1,9 +1,13 @@
-// Cetak label (barcode-label.ts): the parts to label and how many of each, the label printer, and
-// the print. A part with no barcode is given the shop's code first, so the label scans on every
-// device once it syncs. Where the PC is not at a Gudang, or cannot print labels, nothing shows.
+// Cetak label (barcode-label.ts): the parts to label and how many of each, with or without the
+// price, the label printer, and the print. A part with no barcode is given the shop's code first, so
+// the label scans on every device once it syncs. A store prints shelf labels with the Umum price
+// here; a Gudang labels stock without one. Where the PC cannot print labels, nothing shows.
+import { formatMoney } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import type { CategoryPrice } from '../sales/queries.js';
+import { useSalesQuery } from '../sales/runtime.js';
 import {
   labelLayout,
   labelsTspl,
@@ -23,28 +27,38 @@ export interface LabelLine {
   readonly name: string;
   readonly barcode: string | null;
   readonly copies: number;
+  /** Its Umum price here, for a shelf label; null with none set (or not read yet). */
+  readonly price: number | null;
 }
 
-/** What the label of a line carries; null when its factory code is too long for a 40 mm label. */
-export function lineLayout(line: LabelLine): LabelLayout | null {
-  return labelLayout(line.name, line.barcode ?? shopBarcode(line.itemId));
+/**
+ * What the label of a line carries, with its price when `withPrice` and it has one; null when its
+ * factory code is too long for a 40 mm label.
+ */
+export function lineLayout(line: LabelLine, withPrice = false): LabelLayout | null {
+  return labelLayout(
+    line.name,
+    line.barcode ?? shopBarcode(line.itemId),
+    withPrice && line.price !== null ? formatMoney(line.price) : null,
+  );
 }
 
-/** "Kode baru" under a part that has no barcode yet, else its code. */
-export function labelLineCaption(line: LabelLine): string {
-  if (line.barcode === null)
-    return ti('inventory.label.newCode', { code: shopBarcode(line.itemId) });
-  return lineLayout(line) === null
-    ? ti('inventory.label.tooLong')
-    : ti('inventory.label.code', { code: line.barcode });
+/** "Kode baru" under a part that has no barcode yet, else its code; and a missing price. */
+export function labelLineCaption(line: LabelLine, withPrice = false): string {
+  const code =
+    line.barcode === null
+      ? ti('inventory.label.newCode', { code: shopBarcode(line.itemId) })
+      : lineLayout(line) === null
+        ? ti('inventory.label.tooLong')
+        : ti('inventory.label.code', { code: line.barcode });
+  return withPrice && line.price === null ? `${code} · ${ti('inventory.label.noPrice')}` : code;
 }
 
-/** Whether this PC prints labels for this person: at a Gudang, with a label printer, receiving. */
+/** Whether this PC prints labels for this person: with a label printer, receiving stock. */
 export function useLabelsHere(): LabelPrinter | null {
   const runtime = useInventoryRuntime();
-  const atGudang = useAtGudang();
   const printer = runtime.labelPrinter;
-  return atGudang && printer !== undefined && runtime.hasPermission(INVENTORY_PERMISSION.receive)
+  return printer !== undefined && runtime.hasPermission(INVENTORY_PERMISSION.receive)
     ? printer
     : null;
 }
@@ -61,6 +75,9 @@ const PROBLEM_KEY: Readonly<Record<LabelPrintProblem, InventoryKey>> = {
 export interface LabelForm {
   readonly runner: ActionRunner;
   readonly lines: readonly LabelLine[];
+  /** Shelf labels: each with its Umum price here. On at a store, off at a Gudang. */
+  readonly withPrice: boolean;
+  readonly setWithPrice: (on: boolean) => void;
   readonly add: (item: { readonly id: string; readonly name: string }) => void;
   readonly remove: (itemId: string) => void;
   readonly setCopies: (itemId: string, copies: number) => void;
@@ -87,11 +104,33 @@ export function useLabelForm(
 ): LabelForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
-  const [lines, setLines] = useState<readonly LabelLine[]>(() =>
+  const atGudang = useAtGudang();
+  const [withPrice, setWithPrice] = useState(!atGudang);
+  const [typed, setLines] = useState<readonly LabelLine[]>(() =>
     start
       .slice(0, MAX_LABEL_PARTS)
-      .map((item) => ({ itemId: item.id, name: item.name, barcode: null, copies: 1 })),
+      .map((item) => ({ itemId: item.id, name: item.name, barcode: null, copies: 1, price: null })),
   );
+  // Each part's Umum price here (the store's own, else the list's), read while prices are wanted.
+  const idsKey = typed.map((line) => line.itemId).join(',');
+  const prices = useSalesQuery(
+    async (rt) => {
+      if (!withPrice || idsKey === '') return new Map<string, number>();
+      const rows = (await rt.query('itemPrices', { itemIds: idsKey.split(',') })).rows as readonly {
+        itemId: string;
+        prices: readonly CategoryPrice[];
+      }[];
+      return new Map(
+        rows.flatMap((row) => {
+          const umum = row.prices[0]?.price ?? null;
+          return umum === null ? [] : [[row.itemId, umum] as const];
+        }),
+      );
+    },
+    `labelPrices:${String(withPrice)}:${idsKey}`,
+  );
+  const priceOf = prices.status === 'ready' ? prices.data : new Map<string, number>();
+  const lines = typed.map((line) => ({ ...line, price: priceOf.get(line.itemId) ?? null }));
   const [printers, setPrinters] = useState<readonly { name: string; label: string }[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -123,7 +162,7 @@ export function useLabelForm(
         );
       }
       if (now.length >= MAX_LABEL_PARTS) return now;
-      return [...now, { itemId: item.id, name: item.name, barcode: null, copies: 1 }];
+      return [...now, { itemId: item.id, name: item.name, barcode: null, copies: 1, price: null }];
     });
     readBarcode(item.id);
   };
@@ -152,7 +191,7 @@ export function useLabelForm(
     // The starting parts' barcodes are read once, as the dialog opens.
   }, [printer]);
 
-  const fitting = lines.filter((line) => lineLayout(line) !== null);
+  const fitting = lines.filter((line) => lineLayout(line, withPrice) !== null);
   const shown =
     fitting.find((line) => line.itemId === touched) ?? fitting[fitting.length - 1] ?? null;
   const total = fitting.reduce((sum, line) => sum + line.copies, 0);
@@ -169,6 +208,8 @@ export function useLabelForm(
   return {
     runner,
     lines,
+    withPrice,
+    setWithPrice,
     add,
     remove: (itemId) => setLines((now) => now.filter((line) => line.itemId !== itemId)),
     setCopies: (itemId, copies) => {
@@ -206,6 +247,7 @@ export function useLabelForm(
                 name: line.name,
                 barcode: line.barcode ?? shopBarcode(line.itemId),
                 copies: line.copies,
+                price: withPrice && line.price !== null ? formatMoney(line.price) : null,
               })),
             ),
             ti('inventory.label.jobName'),

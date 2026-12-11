@@ -893,3 +893,33 @@ export function saleNextStep(sale: Sale): {
   }
   return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
 }
+
+/**
+ * A sale to start for a customer picked elsewhere (their page). `nonce` is when it was asked
+ * (`Date.now()`): each is taken once, so a screen mounted again with the same request starts nothing.
+ */
+export interface SellTo {
+  readonly nonce: number;
+  readonly customer: SaleCustomerRow;
+}
+
+const sellToTaken = new Set<number>();
+
+/**
+ * Takes `sellTo` into the cart once: the customer becomes the buyer. A cart already filled for
+ * anyone else (a walk-in too) is held first, or, while it is being paid, left as it is; `onTaken`
+ * runs either way (the screen shows its cart).
+ */
+export function useSellTo(sale: Sale, sellTo: SellTo | null, onTaken?: () => void): void {
+  useEffect(() => {
+    if (sellTo === null || sellToTaken.has(sellTo.nonce)) return;
+    sellToTaken.add(sellTo.nonce);
+    onTaken?.();
+    if (sale.done !== null) sale.startNew();
+    else if (sale.lines.length > 0 && sale.customer?.id !== sellTo.customer.id) {
+      if (!sale.canHold) return;
+      sale.hold();
+    }
+    sale.setCustomer(sellTo.customer);
+  }, [sale, sellTo, onTaken]);
+}
