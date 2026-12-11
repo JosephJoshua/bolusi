@@ -411,7 +411,6 @@
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
-    "byNumber": "Penjualan {number}",
     "openSale": "Buka penjualan"
   },
   "discount": {
