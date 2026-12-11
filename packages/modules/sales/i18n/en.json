@@ -358,6 +358,7 @@
     "overdueAllowed": "Bon of {amount} is past due. A new bon can still be given and goes to Perlu dicek."
   },
   "history": {
+    "bonOwed": "On bon {amount}",
     "short": "History",
     "title": "Sales history",
     "today": "Today",

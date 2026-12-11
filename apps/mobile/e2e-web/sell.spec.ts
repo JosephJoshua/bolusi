@@ -372,10 +372,11 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await tap(page, 'sales.sell.done.primary');
 
   await tap(page, 'sell.sections.history');
-  await page
-    .getByTestId(/^sales\.history\.row\.[^.]+$/)
-    .first()
-    .click();
+  // The list says the sale still owes on bon before it is opened.
+  const saleRow = page.getByTestId(/^sales\.history\.row\.[^.]+$/).first();
+  await expect(saleRow).toContainText('Bon Rp 20.000');
+  await shoot(page, 'history-bon-row');
+  await saleRow.click();
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
   await shoot(page, 'history-bon');
 });

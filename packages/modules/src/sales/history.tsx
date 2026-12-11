@@ -5,11 +5,13 @@ import { useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
 import { shiftDay } from '../money/day-records.js';
+import { useMoneyQuery } from '../money/runtime.js';
 import { useShopSynonyms, type QueryState } from '../screen-kit/index.js';
 import { listDownload, type ListDownload } from '../screen-kit/sheet.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { tsales } from './i18n.js';
 import type { DaySaleRow } from './queries.js';
+import { SALES_DOCUMENT_KIND } from './constants.js';
 import { useSalesQuery } from './runtime.js';
 import { salesSheet } from './sheets.js';
 
@@ -30,6 +32,8 @@ export interface SalesDay {
   readonly next: (() => void) | null;
   readonly toToday: () => void;
   readonly query: QueryState<DaySales>;
+  /** What each sale still owes on bon, by sale id; empty for someone who may not read Kas. */
+  readonly owed: ReadonlyMap<string, number>;
   /** The day's sales, newest first; empty until read. */
   readonly all: readonly DaySaleRow[];
   /** The day's count and takings ("3 penjualan · Rp 450.000"); null until read or when empty. */
@@ -69,6 +73,22 @@ export function useSalesDay(
         .then((page) => ({ rows: page.rows, more: page.nextCursor !== null })),
     `daySales:${String(day)}:${String(nonce)}`,
   );
+  const balances = useMoneyQuery(
+    (rt) =>
+      rt
+        .query('openBalances', {})
+        .then(
+          (page) =>
+            new Map(
+              page.rows
+                .filter((row) => row.documentKind === SALES_DOCUMENT_KIND && row.balance > 0)
+                .map((row) => [row.documentId, row.balance]),
+            ) as ReadonlyMap<string, number>,
+        )
+        // A seller who may not read Kas sees no bon sign rather than an error.
+        .catch(() => new Map<string, number>()),
+    'openBalances:sales',
+  );
   const isToday = day >= today;
   const goTo = (next: number): void => onDay(next >= today ? null : next);
   return {
@@ -79,6 +99,7 @@ export function useSalesDay(
     next: isToday ? null : () => goTo(shiftDay(day, 1)),
     toToday: () => onDay(null),
     query,
+    owed: balances.status === 'ready' ? balances.data : new Map(),
     all: query.status === 'ready' ? query.data.rows : [],
     summary:
       query.status === 'ready' && query.data.rows.some((row) => !row.cancelled)
@@ -107,6 +128,33 @@ export function useSalesDay(
 export function useSearchedSales(all: readonly DaySaleRow[], text: string): readonly DaySaleRow[] {
   const synonyms = useShopSynonyms();
   return viewRows(all, everyRow(tableView({}, { text })), SALE_ROWS, synonyms).rows;
+}
+
+export interface SaleFlag {
+  readonly text: string;
+  readonly tone: 'danger' | 'warning';
+  readonly kind: 'cancelled' | 'bon' | 'returned';
+}
+
+/** The one sign a listed sale carries: cancelled, still owing on bon, or partly returned. */
+export function saleFlag(row: DaySaleRow, owed: number): SaleFlag | null {
+  if (row.cancelled)
+    return { text: tsales('sales.cancel.badge'), tone: 'danger', kind: 'cancelled' };
+  if (owed > 0) {
+    return {
+      text: tsales('sales.history.bonOwed', { amount: formatMoney(owed) }),
+      tone: 'warning',
+      kind: 'bon',
+    };
+  }
+  if (row.returned > 0) {
+    return {
+      text: tsales('sales.return.badge', { amount: formatMoney(row.returned) }),
+      tone: 'warning',
+      kind: 'returned',
+    };
+  }
+  return null;
 }
 
 /** A row's second line: when, who bought, and what. */
