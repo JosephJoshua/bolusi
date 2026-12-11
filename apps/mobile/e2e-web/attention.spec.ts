@@ -461,3 +461,18 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
   await page.getByTestId('attention.arrivalVoideds.check').click();
   await expect(page.getByTestId('attention.arrivalVoideds')).toHaveCount(0);
 });
+
+test('an owner sees a customer whose bon is overdue and opens their page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.bonCustomers');
+  await expect(section).toContainText('Bon perlu ditagih');
+  const row = page.locator('[data-testid^="attention.bonCustomer."]').first();
+  await expect(row).toContainText('Yulianus Wenda');
+  await expect(row).toContainText(/Lewat\sjatuh\stempo\s\d+\shari/);
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-bon');
+  await row.click();
+  await expect(page.getByText('Yulianus Wenda').first()).toBeVisible();
+  await shoot(page, 'phone-bon-customer');
+});

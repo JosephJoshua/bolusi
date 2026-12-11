@@ -386,6 +386,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
+      const nameOf = (customerId: string): string =>
+        everyone().find((one) => one.id === customerId)?.name ?? '';
       // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
       // back from Pelanggan or Kas lowers it.
       const owedOn = (saleId: string): number =>
@@ -474,7 +476,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               if (customerId === null) return [];
               const terms = termsOf(customerId);
               return terms.bonOverdue > 0 && terms.bonDueAt !== null
-                ? [{ customerId, bonOverdue: terms.bonOverdue, bonDueAt: terms.bonDueAt }]
+                ? [
+                    {
+                      customerId,
+                      name: nameOf(customerId),
+                      bonOverdue: terms.bonOverdue,
+                      bonDueAt: terms.bonDueAt,
+                    },
+                  ]
                 : [];
             })
             .sort((a, b) => a.bonDueAt - b.bonDueAt),
@@ -487,6 +496,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           rows: [...owing]
             .map((customerId) => ({
               customerId,
+              name: customerId === null ? '' : nameOf(customerId),
               bonOwed: bonOwedOf(customerId),
               bonLimit: termsOf(customerId).bonLimit,
             }))

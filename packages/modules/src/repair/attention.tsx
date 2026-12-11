@@ -200,6 +200,18 @@ export interface WrongGradeTicket {
   readonly takenAt: number;
 }
 
+/** A customer whose bon needs following up: past its due date, above their limit, or both. */
+export interface BonCustomer {
+  readonly customerId: string;
+  readonly name: string;
+  /** What is past its due date; 0 when only the limit is passed. */
+  readonly overdue: number;
+  /** When the oldest unpaid bon fell due; null when nothing is overdue. */
+  readonly dueAt: number | null;
+  /** What they owe on bon and their limit, when above it; null when within it. */
+  readonly overLimit: { readonly owed: number; readonly limit: number } | null;
+}
+
 export interface Attention {
   readonly requests: readonly AttentionRequest[];
   /** Null for whoever may not mark them checked: they could not act on it. */
@@ -221,12 +233,14 @@ export interface Attention {
   readonly opnameWaiting: number | null;
   /** Approved opnames whose stock changes did not all arrive, for whoever approves them. */
   readonly opnameUnapplied: number | null;
-  /** Customers owing more on bon than their limit (offline sales add up), for owners and Manajer. */
-  readonly bonOverLimit: number | null;
   /** Carts paid by QR that their device lost, not saved as a sale; null for who does not sell. */
   readonly lostCarts: number | null;
-  /** Customers with bon past its due date; null for whoever does not keep customers' terms. */
-  readonly bonOverdue: number | null;
+  /**
+   * Customers with bon past its due date or above their limit (offline sales add up), most overdue
+   * first; null for whoever does not keep customers' terms. A state, not a flag: each leaves by
+   * itself once paid back or within the limit, so nothing marks it checked.
+   */
+  readonly bon: readonly BonCustomer[] | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
@@ -1025,14 +1039,8 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   const sales = rt.sales;
   const keepsTerms = sales?.hasPermission(SALES_PERMISSION.setCustomerCategory) === true;
-  const bonOverLimit =
-    keepsTerms && sales !== undefined && sales !== null
-      ? (await sales.query('bonOverLimit', {})).rows.length
-      : null;
-  const bonOverdue =
-    keepsTerms && sales !== undefined && sales !== null
-      ? (await sales.query('bonOverdue', { now })).rows.length
-      : null;
+  const bon =
+    keepsTerms && sales !== undefined && sales !== null ? await readBon(sales, now) : null;
 
   const lostCarts =
     sales?.hasPermission(SALES_PERMISSION.sell) === true
@@ -1058,13 +1066,46 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     transfersLate,
     opnameWaiting,
     opnameUnapplied,
-    bonOverLimit,
     lostCarts,
-    bonOverdue,
+    bon,
     kasDifference,
     flagged,
     margins,
   };
+}
+
+/** Customers past their bon's due date or above their limit, the longest overdue first. */
+async function readBon(
+  sales: NonNullable<RepairRuntime['sales']>,
+  now: number,
+): Promise<readonly BonCustomer[]> {
+  const [overdue, over] = await Promise.all([
+    sales.query('bonOverdue', { now }),
+    sales.query('bonOverLimit', {}),
+  ]);
+  const overOf = new Map(over.rows.map((row) => [row.customerId, row]));
+  const rows: BonCustomer[] = overdue.rows.map((row) => {
+    const limit = overOf.get(row.customerId);
+    return {
+      customerId: row.customerId,
+      name: row.name,
+      overdue: row.bonOverdue,
+      dueAt: row.bonDueAt,
+      overLimit: limit === undefined ? null : { owed: limit.bonOwed, limit: limit.bonLimit },
+    };
+  });
+  const listed = new Set(rows.map((row) => row.customerId));
+  for (const row of over.rows) {
+    if (listed.has(row.customerId)) continue;
+    rows.push({
+      customerId: row.customerId,
+      name: row.name,
+      overdue: 0,
+      dueAt: null,
+      overLimit: { owed: row.bonOwed, limit: row.bonLimit },
+    });
+  }
+  return rows;
 }
 
 /** The store's drawers whose latest count is off and still waits to be settled. */
@@ -1144,9 +1185,7 @@ export const ATTENTION_COUNTS = [
   'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
-  'bonOverLimit',
   'lostCarts',
-  'bonOverdue',
   'kasDifference',
   'refused',
 ] as const;
@@ -1161,9 +1200,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
-  bonOverLimit: 'repair.attention.bonOverLimit',
   lostCarts: 'repair.attention.lostCarts',
-  bonOverdue: 'repair.attention.bonOverdue',
   kasDifference: 'repair.attention.kasDifference',
   refused: 'repair.attention.refused',
 };
@@ -1187,12 +1224,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.opnameWaiting ?? 0;
     case 'opnameUnapplied':
       return attention.opnameUnapplied ?? 0;
-    case 'bonOverLimit':
-      return attention.bonOverLimit ?? 0;
     case 'lostCarts':
       return attention.lostCarts ?? 0;
-    case 'bonOverdue':
-      return attention.bonOverdue ?? 0;
     case 'kasDifference':
       return attention.kasDifference ?? 0;
     case 'refused':
@@ -1207,6 +1240,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     attention.flagged.length === 0 &&
     (attention.margins ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
+    (attention.bon ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
   );
 }
@@ -1287,6 +1321,7 @@ export function ticketLine(
 export const ATTENTION_SECTIONS = [
   'requests',
   'wrongGrades',
+  'bon',
   'cash',
   'nota',
   'stock',
@@ -1310,6 +1345,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
 > = {
   requests: { title: 'repair.attention.requests', id: 'request' },
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
+  bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
@@ -1345,6 +1381,12 @@ export type AttentionItem =
       readonly id: string;
       readonly line: AttentionLine;
       readonly flagged: FlaggedRow;
+    }
+  | {
+      readonly section: 'bon';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly bon: BonCustomer;
     }
   | {
       readonly section: 'margins';
@@ -1411,6 +1453,34 @@ function wrongGradeLine(row: WrongGradeTicket, readAt: number): AttentionLine {
  * costs now, then the margin left against the minimum, in text colour since that is what the owner
  * weighs. No one did anything, so there is no who and when.
  */
+/**
+ * A customer's bon to follow up: their name with what is overdue (or owed, when only above the
+ * limit), how long it is late, the limit passed, then when it fell due.
+ */
+function bonLine(bon: BonCustomer, readAt: number): AttentionLine {
+  const late = bon.dueAt === null ? null : Math.max(0, daysBefore(bon.dueAt, readAt));
+  const over =
+    bon.overLimit === null
+      ? null
+      : tn('repair.attention.bon.overLimit', { limit: formatMoney(bon.overLimit.limit) });
+  const lateText =
+    late === null
+      ? null
+      : late === 0
+        ? tn('repair.attention.bon.dueToday')
+        : tn('repair.attention.bon.late', { days: late });
+  return {
+    what: bon.name,
+    value: formatMoney(bon.overdue > 0 ? bon.overdue : (bon.overLimit?.owed ?? 0)),
+    // Overdue reads as what went wrong; a limit passed too sits above it.
+    on: lateText === null ? null : over,
+    note: lateText ?? over,
+    noteWarns: true,
+    meta: '',
+    tone: 'text',
+  };
+}
+
 export function marginLine({ row, title, phones }: MarginFlag): AttentionLine {
   return {
     what: title,
@@ -1441,6 +1511,15 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         id: ticket.ticket.id,
         line: wrongGradeLine(ticket, readAt),
         ticket,
+      })),
+    },
+    {
+      section: 'bon',
+      items: (attention.bon ?? []).map((bon) => ({
+        section: 'bon' as const,
+        id: bon.customerId,
+        line: bonLine(bon, readAt),
+        bon,
       })),
     },
     {

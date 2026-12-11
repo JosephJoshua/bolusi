@@ -1222,7 +1222,6 @@
     },
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
-    "bonOverLimit": "Customers over their bon limit",
     "lostCarts": "Paid by QRIS, sale not saved",
     "kasDifference": "Cash differences to settle",
     "notaMismatch": {
@@ -1263,7 +1262,6 @@
       "value": "{amount}/pc"
     },
     "transfersLate": "Late transfers",
-    "bonOverdue": "Customer bon past due",
     "clockFar": {
       "title": "Clocks to check",
       "photo": "Attendance photo",
@@ -1282,6 +1280,12 @@
       "value": "{count} not in",
       "receivedBy": "Received by",
       "cancelledBy": "Voided by"
+    },
+    "bon": {
+      "title": "Bon to collect",
+      "late": "{days} days past due",
+      "dueToday": "Due today",
+      "overLimit": "Above the bon limit of {limit}"
     }
   },
   "bulk": {

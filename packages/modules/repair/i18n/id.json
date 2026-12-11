@@ -1222,7 +1222,6 @@
     },
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
-    "bonOverLimit": "Pelanggan lewat batas bon",
     "lostCarts": "Sudah dibayar QRIS, belum disimpan",
     "kasDifference": "Selisih kas belum diselesaikan",
     "notaMismatch": {
@@ -1263,7 +1262,6 @@
       "value": "{amount}/pcs"
     },
     "transfersLate": "Kiriman terlambat",
-    "bonOverdue": "Bon pelanggan lewat jatuh tempo",
     "clockFar": {
       "title": "Absen perlu dicek",
       "photo": "Foto absen",
@@ -1282,6 +1280,12 @@
       "value": "{count} batal masuk",
       "receivedBy": "Diterima oleh",
       "cancelledBy": "Dibatalkan oleh"
+    },
+    "bon": {
+      "title": "Bon perlu ditagih",
+      "late": "Lewat jatuh tempo {days} hari",
+      "dueToday": "Jatuh tempo hari ini",
+      "overLimit": "Melebihi batas bon {limit}"
     }
   },
   "bulk": {

@@ -1566,6 +1566,12 @@ export default function App(props: AppProps): React.JSX.Element {
       }
       askNonce.current += 1;
       const nonce = askNonce.current;
+      if (target.place === 'customer') {
+        // Pelanggan, under Jual, opens on them.
+        setCustomerOpen({ nonce, customerId: target.customerId });
+        selectTab('sell', 'attention');
+        return;
+      }
       if (target.place === 'repair') setRepairOpen({ nonce, target: target.open });
       else setItemsOpen({ nonce, target: target.open });
       selectTab(target.place, 'attention');

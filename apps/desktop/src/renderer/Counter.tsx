@@ -601,10 +601,8 @@ function CounterPages({
         // Jual lists them, to save each as its sale.
         go({ kind: 'sell' });
         return;
-      case 'bonOverLimit':
-      case 'bonOverdue':
       case 'kasDifference':
-        // Kas lists what each customer still owes and settles the drawer's difference.
+        // Kas settles the drawer's difference.
         go({ kind: 'kas' });
         return;
       case 'refused':
@@ -1224,6 +1222,11 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenCustomer={
+            showsSalesRecords && sales !== null
+              ? (customerId) => go({ kind: 'customers', customerId })
+              : undefined
+          }
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startClaim}
           visiting={visiting}

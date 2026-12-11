@@ -1048,7 +1048,7 @@ describe('a sale on bon', () => {
     // A lower limit after the fact stands in for offline sales that added up past it.
     await h.sales('setCustomerBonLimit', { customerId, bonLimit: 50_000 }, h.ownerId);
     expect((await h.salesQuery('bonOverLimit', {}, h.managerId)).rows).toEqual([
-      { customerId, bonOwed: 60_000, bonLimit: 50_000 },
+      { customerId, name: expect.any(String), bonOwed: 60_000, bonLimit: 50_000 },
     ]);
     await expectRefused(h.salesQuery('bonOverLimit', {}, h.cashierId), 'PERMISSION_DENIED');
   });
@@ -1082,7 +1082,9 @@ describe('a sale on bon', () => {
     ).toEqual([]);
     expect(
       (await h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.managerId)).rows,
-    ).toEqual([{ customerId, bonOverdue: 60_000, bonDueAt: soldAt + 30 * day }]);
+    ).toEqual([
+      { customerId, name: expect.any(String), bonOverdue: 60_000, bonDueAt: soldAt + 30 * day },
+    ]);
     await expectRefused(
       h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.cashierId),
       'PERMISSION_DENIED',
