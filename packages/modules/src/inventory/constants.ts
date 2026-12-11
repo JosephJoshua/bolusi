@@ -138,6 +138,8 @@ export const INVENTORY_OP = {
   categoryEdited: 'inventory.category_edited',
   itemAdded: 'inventory.item_added',
   itemEdited: 'inventory.item_edited',
+  /** "Satuan beli": the pack a part is bought in (a Dus of 12), or none. */
+  itemPackSet: 'inventory.item_pack_set',
   stockCounted: 'inventory.stock_counted',
   itemTaken: 'inventory.item_taken',
   itemPutBack: 'inventory.item_put_back',

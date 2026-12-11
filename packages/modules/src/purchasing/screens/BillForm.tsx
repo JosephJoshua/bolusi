@@ -42,11 +42,16 @@ import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
+  billLinePiecesText,
+  billLineQtyLabel,
+  billLinePriceLabel,
+  billLineUnits,
   draftTotal,
   dueText,
   linePrice,
   removeBillLine,
   setBillLine,
+  setBillLineUnit,
   type BillDraft,
   type BilledDay,
 } from '../bills/bill-form.js';
@@ -255,6 +260,8 @@ export function BillForm({
           <Rows>
             {draft.lines.map((line) => {
               const price = linePrice(line);
+              const units = billLineUnits(line);
+              const pieces = billLinePiecesText(line);
               return (
                 <View
                   key={line.itemId}
@@ -272,8 +279,19 @@ export function BillForm({
                       testID={`${testID}.line.${line.itemId}.remove`}
                     />
                   </View>
+                  {units.length === 0 ? null : (
+                    <SegmentedControl
+                      options={units}
+                      value={line.inPacks ? 'pack' : 'piece'}
+                      onChange={(unit) =>
+                        onChange(setBillLineUnit(draft, line.itemId, unit === 'pack'))
+                      }
+                      size="compact"
+                      testID={`${testID}.line.${line.itemId}.unit`}
+                    />
+                  )}
                   <QuantityStepper
-                    label={tp('purchasing.form.qty')}
+                    label={billLineQtyLabel(line)}
                     value={line.qty}
                     onChange={(qty) => onChange(setBillLine(draft, line.itemId, { qty }))}
                     min={1}
@@ -282,8 +300,13 @@ export function BillForm({
                     increaseLabel={tp('purchasing.form.increase')}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
+                  {pieces === null ? null : (
+                    <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.pieces`}>
+                      {pieces}
+                    </Text>
+                  )}
                   <TextInput
-                    label={tp('purchasing.bill.price')}
+                    label={billLinePriceLabel(line)}
                     value={rupiahFieldText(line.price, MAX_UNIT_PRICE)}
                     onChangeText={(text) => {
                       const kept = amountField(text, MAX_UNIT_PRICE);

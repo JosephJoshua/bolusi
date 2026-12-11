@@ -104,6 +104,7 @@ const source = {
         CHUNKS_MISSING: 'Sebagian foto belum sampai. Aplikasi akan mengirim sisanya.',
         HASH_MISMATCH: 'Foto rusak saat dikirim. Aplikasi akan mencoba lagi.',
         MIME_MISMATCH: 'Berkas foto tidak cocok dengan jenisnya. Ambil foto baru.',
+        CAMERA_UNAVAILABLE: 'Kamera tidak dapat dibuka di perangkat ini. Tutup, lalu coba lagi.',
         STORAGE_ERROR: 'Server gagal menyimpan foto. Aplikasi akan mencoba lagi.',
         LOCAL_CORRUPT: 'Foto ini rusak dan tidak dapat dikirim. Ambil foto baru.',
         AUTH_TOKEN_MISSING: 'Masuk kembali untuk melanjutkan pengiriman foto.',
@@ -1882,6 +1883,8 @@ export const resources = {
           CHUNKS_MISSING: 'Part of the photo hasn’t arrived. The app will send the rest.',
           HASH_MISMATCH: 'The photo was damaged while sending. The app will try again.',
           MIME_MISMATCH: 'The photo file doesn’t match its type. Take a new photo.',
+          CAMERA_UNAVAILABLE:
+            'The camera could not be opened on this device. Close this, then try again.',
           STORAGE_ERROR: 'The server couldn’t save the photo. The app will try again.',
           LOCAL_CORRUPT:
             'This photo is damaged on this device and can’t be sent. Take a new photo.',

@@ -82,7 +82,8 @@ import { inventoryServiceCategoriesMigration } from './086-inventory-service-cat
 import { payAttendanceMigration } from './087-pay-attendance.js';
 import { salesCheckoutCartMigration } from './088-sales-checkout-cart.js';
 import { salesCashRoundingMigration } from './089-sales-cash-rounding.js';
-import { purchasingCreditVoidMigration } from './090-purchasing-credit-void.js';
+import { inventoryItemPackMigration } from './090-inventory-item-pack.js';
+import { purchasingCreditVoidMigration } from './091-purchasing-credit-void.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -169,6 +170,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   payAttendanceMigration,
   salesCheckoutCartMigration,
   salesCashRoundingMigration,
+  inventoryItemPackMigration,
   purchasingCreditVoidMigration,
 ];
 

@@ -222,7 +222,7 @@ import {
 import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensParts, opensTransfers } from '@bolusi/modules/inventory';
 import { ITEM_RECORD_KIND, inventorySearchSources } from '@bolusi/modules/inventory/screens';
-import { buysParts, opensPurchasing } from '@bolusi/modules/purchasing';
+import { buysParts, linesInPieces, opensPurchasing } from '@bolusi/modules/purchasing';
 import {
   ORDER_RECORD_KIND,
   purchasingSearchSources,
@@ -2403,7 +2403,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       newOrder: {
                                         supplierId: draft.supplierId,
                                         note: '',
-                                        lines: draft.lines,
+                                        lines: linesInPieces(draft.lines),
                                         aiTurnId: from?.aiTurnId ?? null,
                                       },
                                     },

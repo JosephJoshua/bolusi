@@ -104,6 +104,7 @@
     "CHUNKS_MISSING": "Part of the photo hasn’t arrived. The app will send the rest.",
     "HASH_MISMATCH": "The photo was damaged while sending. The app will try again.",
     "MIME_MISMATCH": "The photo file doesn’t match its type. Take a new photo.",
+    "CAMERA_UNAVAILABLE": "The camera could not be opened on this device. Close this, then try again.",
     "STORAGE_ERROR": "The server couldn’t save the photo. The app will try again.",
     "LOCAL_CORRUPT": "This photo is damaged on this device and can’t be sent. Take a new photo.",
     "AUTH_TOKEN_MISSING": "Sign in again to keep sending photos.",

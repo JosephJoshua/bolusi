@@ -807,6 +807,15 @@ Agreed with the owner on 2026-12-09.
   recorded as it prints, which every store can then scan. The server takes only
   that code, only on a part with no barcode. "Cetak harga" adds the item's Umum price
   at this store as a shelf label; it starts on at a store and off at a Gudang.
+- **Built (Satuan beli, Joseph 2026-12-11: buy by the box, sell by the piece):** a
+  part may have one supplier pack ("Dus" of 12), set on its pane by whoever keeps
+  the part list. A supplier nota line for it may be written in packs: count and
+  price per pack, the line keeping the pack as written. Stock, sales, counts and
+  costs stay in pieces (a pack's price spread over its pieces, with the ongkir).
+  An order line may be ordered in whole packs: it still counts pieces, and the
+  WhatsApp message to the supplier says "3 Pak (30 pcs)". Deliveries are counted
+  in pieces.
+
 ## Stock opname (2026-11-28)
 
 Agreed with the owner on 2026-11-28. The single-part "Koreksi stok" stays for

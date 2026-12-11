@@ -43,6 +43,8 @@ import { movementLine, stockText } from '../labels.js';
 import { type ItemDetailRow, type ItemRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { MinimumSheet } from './MinimumSheet.js';
+import { ItemPackSheet } from './ItemPackSheet.js';
+import { packLine } from '../item-pack-form.js';
 import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { ProductOptions } from './ProductOptions.js';
@@ -112,6 +114,7 @@ export function PartDetail({
   const [reloadNonce, setReloadNonce] = useState(0);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [editingMinimum, setEditingMinimum] = useState(false);
+  const [editingPack, setEditingPack] = useState(false);
   const minimumQuery = useItemMinimum(itemId);
   const minimum = minimumQuery.status === 'ready' ? minimumQuery.data : null;
   const { note: done, say: setDone } = useDoneNote<InventoryKey>((key) => ti(key));
@@ -194,6 +197,18 @@ export function PartDetail({
             }}
             onClose={() => setEditingMinimum(false)}
             testID={`${testID}.minimumSheet`}
+          />
+        ) : editingPack && part !== undefined ? (
+          <ItemPackSheet
+            itemId={part.id}
+            name={part.name}
+            pack={part.pack}
+            onDone={(removed) => {
+              setEditingPack(false);
+              setDone(removed ? 'inventory.pack.removed' : 'inventory.pack.saved');
+            }}
+            onClose={() => setEditingPack(false)}
+            testID={`${testID}.packSheet`}
           />
         ) : undefined
       }
@@ -286,6 +301,23 @@ export function PartDetail({
                       </View>
                     </InlineAction>
                   )}
+                  <InlineAction
+                    action={
+                      canManage && !row.archived ? (
+                        <TextButton
+                          label={ti('inventory.pack.edit')}
+                          onPress={() => setEditingPack(true)}
+                          disabled={runner.busy}
+                          testID={`${testID}.pack.edit`}
+                        />
+                      ) : null
+                    }
+                  >
+                    <View testID={`${testID}.pack`}>
+                      <Text style={styles.minimum}>{packLine(row.pack)}</Text>
+                      <Text style={styles.minimumSource}>{ti('inventory.pack.label')}</Text>
+                    </View>
+                  </InlineAction>
                   {below || low || row.archived ? (
                     <View style={styles.chips}>
                       {below ? (

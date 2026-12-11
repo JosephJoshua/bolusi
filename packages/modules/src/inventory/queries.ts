@@ -43,6 +43,7 @@ import { loadTransferStates } from './transfers/state.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
+import { packOf, type ItemPack } from './item-pack.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
 
@@ -63,6 +64,8 @@ export interface ItemRow {
   readonly rusak: number;
   /** Jasa ("Pasang tempered glass", "Ongkir"): sold with no stock, so `onHand` means nothing. */
   readonly service: boolean;
+  /** How the supplier sells it ("Dus" of 12), or null when it is bought by the piece. */
+  readonly pack: ItemPack | null;
 }
 
 export interface MovementRow {
@@ -232,6 +235,8 @@ function partsWithStock(qctx: Qctx, partIds?: readonly string[]) {
       'p.fits',
       'p.archived',
       'p.productId',
+      'p.packName',
+      'p.packSize',
       's.onHand',
       'r.onHand as rusak',
       serviceOf(qctx).as('service'),
@@ -256,6 +261,7 @@ function toPart(row: RawPart): ItemRow {
     onHand: Number(row.onHand ?? 0),
     rusak: Number(row.rusak ?? 0),
     service: Number(row.service) === 1,
+    pack: packOf(row),
   };
 }
 

@@ -33,6 +33,7 @@ import {
   withdrawStockRequestInput,
 } from './transfers/requests.js';
 import { assignBarcodesHandler, assignBarcodesInput } from './barcode-assign.js';
+import { setItemPackHandler, setItemPackInput } from './item-pack.js';
 import {
   priceTransferLineHandler,
   priceTransferLineInput,
@@ -430,6 +431,11 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.receive,
         input: assignBarcodesInput,
         handler: assignBarcodesHandler,
+      },
+      setItemPack: {
+        permission: INVENTORY_PERMISSION.manageItems,
+        input: setItemPackInput,
+        handler: setItemPackHandler,
       },
       setMarkup: {
         permission: INVENTORY_PERMISSION.setShippingPrice,

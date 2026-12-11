@@ -140,6 +140,8 @@ export interface InventoryItems {
   id: string | null;
   name: string;
   nameAuto: number;
+  packName: string | null;
+  packSize: number | null;
   productId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -735,6 +737,8 @@ export interface PurchasingBillLines {
   billId: string;
   itemId: string;
   itemName: string;
+  packName: string | null;
+  packSize: Generated<number>;
   position: number;
   qty: number;
   tenantId: string;
@@ -812,6 +816,8 @@ export interface PurchasingOrderLines {
   itemId: string;
   itemName: string;
   orderId: string;
+  packName: string | null;
+  packSize: number | null;
   position: number;
   qty: number;
   tenantId: string;

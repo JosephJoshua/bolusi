@@ -82,7 +82,8 @@
     "line": "{n}. {name}: {qty} pcs",
     "note": "Note: {note}",
     "thanks": "Thank you.",
-    "sendFailed": "WhatsApp isn’t installed on this device."
+    "sendFailed": "WhatsApp isn’t installed on this device.",
+    "linePack": "{n}. {name}: {packs} {pack} ({qty} pcs)"
   },
   "action": {
     "place": "Order",
@@ -131,7 +132,8 @@
     "returnOver": "Return the extra",
     "receiptVoidedTitle": "Receipt voided",
     "voidedBadge": "Voided",
-    "voidReason": "Reason: {reason}"
+    "voidReason": "Reason: {reason}",
+    "packQty": "{packs} {pack} ({qty} pcs)"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -394,7 +396,13 @@
     "listEmptyOverdue": "No bill is overdue.",
     "statusLate": "Overdue",
     "statusOpen": "Unpaid",
-    "paidToCredit": "The payments on this bill became supplier credit."
+    "paidToCredit": "The payments on this bill became supplier credit.",
+    "unitPiece": "Piece",
+    "unitPack": "{pack} of {size}",
+    "packPrice": "Price per {pack}",
+    "packPieces": "{qty} {pack} = {pieces} pieces",
+    "linePacked": "{qty} {pack} × {price} · {pieces} pieces",
+    "packQty": "Number of {pack}"
   },
   "pay": {
     "title": "Pay supplier",

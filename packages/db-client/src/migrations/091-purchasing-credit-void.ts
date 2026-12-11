@@ -1,9 +1,9 @@
-// Client migration 90 — a supplier's credit note voided by an owner, with why
-// (purchasing.supplier_credit_voided). Mirrors server migration 0123.
+// Client migration 91 — a supplier's credit note voided by an owner, with why
+// (purchasing.supplier_credit_voided). Mirrors server migration 0124.
 import type { ClientMigration } from './types.js';
 
 export const purchasingCreditVoidMigration: ClientMigration = {
-  version: 90,
+  version: 91,
   name: 'purchasing_credit_void',
   statements: [
     `ALTER TABLE purchasing_credits ADD COLUMN voided_at INTEGER`,

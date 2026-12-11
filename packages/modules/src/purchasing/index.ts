@@ -13,6 +13,7 @@ export { landedCosts } from './bills/landed.js';
 export { orderMessage, orderMessageUrl } from './order-message.js';
 export type { NotaReadOutcome } from './nota-match.js';
 export type { OrderDraft } from './order-form.js';
+export { linesInPieces } from './order-form.js';
 export type { BelanjaTab } from './bills/bill-form.js';
 export {
   ORDER_FILTERS,
