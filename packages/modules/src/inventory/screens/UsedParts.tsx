@@ -31,7 +31,7 @@ import {
   bleedPadding,
   useBleed,
 } from '@bolusi/ui';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import {
   FlowScreen,
@@ -123,19 +123,17 @@ export function UsedPartsSection({
                       style={styles.usedRow}
                       testID={`${testID}.part.${part.itemId}`}
                     >
-                      <View style={styles.usedText}>
-                        {onOpenPart === undefined ? (
-                          <Text style={styles.name}>{part.name}</Text>
-                        ) : (
-                          <Text
-                            style={[styles.name, styles.nameLink]}
-                            accessibilityRole="link"
-                            onPress={() => onOpenPart(part.itemId)}
-                            testID={`${testID}.open.${part.itemId}`}
-                          >
-                            {part.name}
-                          </Text>
-                        )}
+                      {/* The part's name and counts open its page in Barang, where that opens. */}
+                      <Pressable
+                        style={styles.usedText}
+                        disabled={onOpenPart === undefined}
+                        accessibilityRole={onOpenPart === undefined ? 'text' : 'link'}
+                        onPress={() => onOpenPart?.(part.itemId)}
+                        testID={`${testID}.open.${part.itemId}`}
+                      >
+                        <Text style={[styles.name, onOpenPart !== undefined && styles.nameLink]}>
+                          {part.name}
+                        </Text>
                         <Text style={styles.muted}>
                           {ti('inventory.use.out', { count: part.out })}
                         </Text>
@@ -156,7 +154,7 @@ export function UsedPartsSection({
                             <Text style={styles.flagText}>{ti('inventory.use.notReturned')}</Text>
                           </View>
                         ) : null}
-                      </View>
+                      </Pressable>
                       {editable ? (
                         <TextButton
                           label={ti('inventory.use.putBack')}
@@ -555,7 +553,8 @@ const styles = StyleSheet.create({
     gap: space.md,
     paddingVertical: space.sm,
   },
-  usedText: { flex: 1 },
+  // Tall enough to tap when it opens the part, a lone name line included.
+  usedText: { flex: 1, minHeight: size.control, justifyContent: 'center' },
   flag: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
   flagText: { ...type.caption, color: color.warning, flexShrink: 1 },
   picked: { marginBottom: space.xl, gap: space.md },
