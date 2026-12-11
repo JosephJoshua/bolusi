@@ -28,6 +28,7 @@ import {
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
+import { cashRoundingAt } from './cash-rounding.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { returnedFrom } from './rules.js';
 import type { SalesDatabase } from './schema.js';
@@ -160,7 +161,12 @@ async function returnable(
     }
   }
   return {
-    amount: returnAmount({ total: sale.total, lines }, before.pieces, input.lines),
+    amount: returnAmount(
+      { total: sale.total, lines },
+      before.pieces,
+      input.lines,
+      await cashRoundingAt(sales, scope.tenantId, scope.storeId, Date.now()),
+    ),
     returnedBefore: before.amount,
   };
 }
