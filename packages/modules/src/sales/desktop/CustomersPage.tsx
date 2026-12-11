@@ -366,26 +366,29 @@ function CustomerPane({
                   {row.phone === null ? null : (
                     <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
                   )}
-                  <p className="text-small text-text-muted">
-                    {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
-                  </p>
-                  {/* Money they owe is taken below; otherwise the likeliest next step is selling. */}
-                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
-                    <Button
-                      variant="primary"
-                      className="mt-3"
-                      label={tsales('sales.customerList.sell')}
-                      onClick={() =>
-                        onSell({
-                          id: row.id,
-                          name: row.name,
-                          phone: row.phone,
-                          categoryId: row.categoryId,
-                        })
-                      }
-                      data-testid={`${pane}.sell`}
-                    />
-                  ) : null}
+                  {/* Money they owe is taken below; otherwise the likeliest next step is selling,
+                      at the end of the line that says how long they have been a customer. */}
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                    <p className="text-small text-text-muted">
+                      {tsales('sales.customerList.since', { date: formatDate(row.createdAt) })}
+                    </p>
+                    {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
+                      <Button
+                        variant="primary"
+                        className="ml-auto"
+                        label={tsales('sales.customerList.sell')}
+                        onClick={() =>
+                          onSell({
+                            id: row.id,
+                            name: row.name,
+                            phone: row.phone,
+                            categoryId: row.categoryId,
+                          })
+                        }
+                        data-testid={`${pane}.sell`}
+                      />
+                    ) : null}
+                  </div>
                 </div>
                 {edit.canEdit ? (
                   <Button
