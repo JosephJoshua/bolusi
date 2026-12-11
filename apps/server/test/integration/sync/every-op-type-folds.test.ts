@@ -1173,7 +1173,9 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_price_categories',
       entityId: world.tenantId,
       storeId: null,
+      schemaVersion: 2,
       payload: {
+        basis: null,
         umum: { name: 'Umum', bonLimit: 0 },
         others: [
           { id: id(0x900), name: 'Reseller', bonLimit: 500_000 },

@@ -39,7 +39,7 @@ interface Shop {
 async function shop(h: RepairHarness): Promise<Shop> {
   await h.sales(
     'setPriceCategories',
-    { umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+    { basis: null, umum: { name: 'Umum', bonLimit: 0 }, others: [] },
     h.ownerId,
   );
   const category = async (name: string, service: boolean) =>

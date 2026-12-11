@@ -55,10 +55,12 @@ import {
 import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
 import { PAY_CLOCK_FAR, PAY_CLOCK_TIME_OFF } from './pay-conflicts.js';
 import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
+import { SALES_CLAIM_ARRIVED_LATE, SALES_RETURN_ARRIVED_LATE } from './sales-conflicts.js';
 import {
   REPAIR_ACCESSORY_REMOVED,
   REPAIR_BELOW_LIST,
   REPAIR_CANCEL_FEE_LOW,
+  REPAIR_CLAIM_ARRIVED_LATE,
   REPAIR_NO_REPAIR_TYPE,
 } from './repair-conflicts.js';
 
@@ -191,6 +193,9 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_ACCESSORY_REMOVED,
       REPAIR_NO_REPAIR_TYPE,
       REPAIR_CANCEL_FEE_LOW,
+      REPAIR_CLAIM_ARRIVED_LATE,
+      SALES_RETURN_ARRIVED_LATE,
+      SALES_CLAIM_ARRIVED_LATE,
       PURCHASING_ORDER_OVER,
       PURCHASING_BILL_REPRICED,
       PAY_CLOCK_FAR,

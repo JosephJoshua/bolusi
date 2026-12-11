@@ -31,6 +31,8 @@ export interface ConflictDetectedPayload {
   readonly authors?: readonly string[];
   /** What a store cost's nota says (v3); null or absent for every other conflict. */
   readonly nota?: { readonly totalRp: number | null; readonly date: string | null } | null;
+  /** When the flagged change's device had last synced before it arrived (v4); else null or absent. */
+  readonly deviceSyncedAt?: number | null;
 }
 
 /** `platform.conflict_acknowledged` payload (01 §6): the owner's decision note, or null. */
@@ -64,11 +66,12 @@ export const conflictsTable: ProjectionTableManifest = {
     acknowledgement_op_id: 'text',
     authors_json: 'text',
     nota_json: 'text',
+    device_synced_at: 'integer',
   },
   primaryKey: ['id'],
   entityType: PLATFORM_ENTITY.conflict,
   entityIdColumn: 'id',
-  projectionVersion: 3,
+  projectionVersion: 4,
 };
 
 /**
@@ -106,6 +109,7 @@ export const conflictDetectedApplier: ProjectionApplier<PlatformDatabase> = asyn
       acknowledgementOpId: null,
       authorsJson: payload.authors === undefined ? null : JSON.stringify(payload.authors),
       notaJson: payload.nota == null ? null : JSON.stringify(payload.nota),
+      deviceSyncedAt: payload.deviceSyncedAt ?? null,
     })
     .execute();
 };

@@ -1281,6 +1281,22 @@
       "receivedBy": "Received by",
       "cancelledBy": "Voided by"
     },
+    "arrivedLate": {
+      "title": "Arrived after the deadline",
+      "return": "Return",
+      "claim": "Warranty claim",
+      "offline": "{span} offline",
+      "minutes": "{count} min",
+      "hours": "{count} h",
+      "days": "{count} days",
+      "note": "Arrived {span} after the deadline.",
+      "clockBack": "Phone clock set back: made after its last sync.",
+      "noteNoDeadline": "Made in time by the phone’s clock, reached the server after the deadline.",
+      "madeAt": "Made (phone time)",
+      "deadline": "Deadline",
+      "arrivedAt": "Server received",
+      "syncedAt": "Last synced"
+    },
     "bon": {
       "title": "Bon to collect",
       "late": "{days} days past due",

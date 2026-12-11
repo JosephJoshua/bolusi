@@ -5,13 +5,24 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import type { CustomerTermsRow, PriceCategoryRow } from '../src/sales/index.js';
+import {
+  priceCategoriesBasisOf,
+  type CustomerTermsRow,
+  type PriceCategoryRow,
+} from '../src/sales/index.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
+
+/** The list a save edits from, as the screens send it. */
+async function listBasis(h: RepairHarness): Promise<number | null> {
+  return priceCategoriesBasisOf(
+    (await h.salesQuery('priceCategories', {}, h.ownerId)).rows as unknown as PriceCategoryRow[],
+  );
+}
 
 async function harness(seed: number): Promise<RepairHarness> {
   const h = await openRepairHarness(seed);
@@ -52,6 +63,7 @@ async function savedList(h: RepairHarness) {
   const { categoryIds } = (await h.sales(
     'setPriceCategories',
     {
+      basis: await listBasis(h),
       umum: { name: 'Umum', bonLimit: 0 },
       others: [
         { name: 'Reseller', bonLimit: 500_000 },
@@ -71,7 +83,7 @@ describe('the price category list', () => {
   test('before anything is saved, everyone buys at Umum with no bon', async () => {
     const h = await harness(1);
     expect(await categories(h)).toEqual([
-      { id: h.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: 30 },
+      { id: h.tenantId, name: null, isUmum: true, bonLimit: 0, bonDays: 30, savedAt: null },
     ]);
   });
 
@@ -87,6 +99,7 @@ describe('the price category list', () => {
     await h.sales(
       'setPriceCategories',
       {
+        basis: await listBasis(h),
         umum: { name: 'Eceran', bonLimit: 100_000 },
         others: [{ id: grosir, name: 'Grosir', bonLimit: 3_000_000 }],
       },
@@ -101,7 +114,11 @@ describe('the price category list', () => {
     const h = await harness(3);
     for (const userId of [h.storeOwnerId, h.managerId, h.cashierId]) {
       await expectRefused(
-        h.sales('setPriceCategories', { umum: { name: 'Umum', bonLimit: 0 }, others: [] }, userId),
+        h.sales(
+          'setPriceCategories',
+          { basis: await listBasis(h), umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+          userId,
+        ),
         'PERMISSION_DENIED',
       );
     }
@@ -113,6 +130,7 @@ describe('the price category list', () => {
       h.sales(
         'setPriceCategories',
         {
+          basis: await listBasis(h),
           umum: { name: 'Umum', bonLimit: 0 },
           others: [
             { name: 'Reseller', bonLimit: 0 },
@@ -124,6 +142,48 @@ describe('the price category list', () => {
       'VALIDATION_FAILED',
       'sales.refusal.sameName',
     );
+  });
+
+  test('a list edited from an older save is refused, so an offline phone never undoes another', async () => {
+    const h = await harness(6);
+    const { reseller } = await savedList(h);
+    // Another device adds Member while this phone still holds the list without it.
+    const stale = await listBasis(h);
+    h.advance(60_000);
+    await h.sales(
+      'setPriceCategories',
+      {
+        basis: stale,
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [
+          { id: reseller, name: 'Reseller', bonLimit: 500_000 },
+          { name: 'Member', bonLimit: 0 },
+        ],
+      },
+      h.ownerId,
+    );
+    h.advance(60_000);
+    await expectRefused(
+      h.sales(
+        'setPriceCategories',
+        { basis: stale, umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+        h.ownerId,
+      ),
+      'INVALID_TRANSITION',
+      'sales.refusal.staleCategories',
+    );
+    // Never saved: only a save naming no list may be the first.
+    const fresh = await harness(7);
+    await expectRefused(
+      fresh.sales(
+        'setPriceCategories',
+        { basis: 1, umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+        fresh.ownerId,
+      ),
+      'INVALID_TRANSITION',
+      'sales.refusal.staleCategories',
+    );
+    expect((await categories(h)).map((row) => row.name)).toEqual(['Umum', 'Reseller', 'Member']);
   });
 
   test('a pushed list naming one category twice, or another business, is refused', async () => {
@@ -197,7 +257,7 @@ describe("a customer's category", () => {
     const customerId = await customer(h);
     await h.sales(
       'setPriceCategories',
-      { umum: { name: 'Umum', bonLimit: 0 }, others: [] },
+      { basis: await listBasis(h), umum: { name: 'Umum', bonLimit: 0 }, others: [] },
       h.ownerId,
     );
     await expectRefused(
@@ -219,7 +279,7 @@ describe("a customer's category", () => {
     await h.sales('setCustomerCategory', { customerId, categoryId: reseller }, h.managerId);
     await h.sales(
       'setPriceCategories',
-      { umum: { name: 'Umum', bonLimit: 50_000 }, others: [] },
+      { basis: await listBasis(h), umum: { name: 'Umum', bonLimit: 50_000 }, others: [] },
       h.ownerId,
     );
     expect(await terms(h, customerId)).toMatchObject({ categoryId: h.tenantId, bonLimit: 50_000 });

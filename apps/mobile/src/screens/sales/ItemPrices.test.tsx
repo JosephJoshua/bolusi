@@ -37,7 +37,11 @@ async function setup(seed: number) {
   const reseller = (
     (await h.sales(
       'setPriceCategories',
-      { umum: { name: 'Umum', bonLimit: 0 }, others: [{ name: 'Reseller', bonLimit: 0 }] },
+      {
+        basis: null,
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ name: 'Reseller', bonLimit: 0 }],
+      },
       h.ownerId,
     )) as { categoryIds: string[] }
   ).categoryIds[0]!;

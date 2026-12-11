@@ -710,6 +710,17 @@ for (const [width, height] of [
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('tagihan Rp');
     await check(`perlu-dicek-bill-repriced-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // A return made while the internet was down that reached the server after its days ran out.
+    await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();
+    await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
+    await check(`perlu-dicek-arrived-late-${size}`);
+    await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
+      'Sinkron terakhir',
+    );
+    await check(`perlu-dicek-arrived-late-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): every place to read, a banner with the way
     // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();

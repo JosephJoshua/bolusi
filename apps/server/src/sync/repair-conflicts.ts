@@ -8,6 +8,7 @@ import {
   REPAIR_OP,
   accessoriesRemoved,
   cancelFeeUnflagged,
+  claimArrivedLate,
   changeBelowList,
   firstPriceBelowList,
   pricedWithoutRepairType,
@@ -90,4 +91,18 @@ export const REPAIR_ACCESSORY_REMOVED: InvariantCheck = {
   conflictKey: REPAIR_CONFLICT_KEY.accessoryRemoved,
   severity: 'significant',
   fires: (db, op) => accessoriesRemoved(db as unknown as RepairDb, op),
+};
+
+/**
+ * `repair:claim_arrived_late`: a warranty claim opened before the warranty ended by its phone's
+ * clock that reached the server after (modules repair/arrived-late.ts). It stands, judged by when it
+ * was made; the owner sees both times and how long the phone had been offline.
+ */
+export const REPAIR_CLAIM_ARRIVED_LATE: InvariantCheck = {
+  name: 'repair:claim_arrived_late',
+  appliesTo: [REPAIR_OP.ticketOpened],
+  conflictKey: REPAIR_CONFLICT_KEY.claimArrivedLate,
+  severity: 'significant',
+  fires: (db, op) => claimArrivedLate(db as unknown as Parameters<typeof claimArrivedLate>[0], op),
+  late: true,
 };
