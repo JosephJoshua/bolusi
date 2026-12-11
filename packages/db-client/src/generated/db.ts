@@ -1209,6 +1209,15 @@ export interface SalesCashRounding {
   tenantId: string;
 }
 
+export interface SalesCategoryBonLimits {
+  bonLimit: number;
+  categoryId: string;
+  id: string;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesCheckouts {
   cartJson: string | null;
   customerId: string | null;
@@ -1561,6 +1570,7 @@ export interface DB {
   repairTickets: RepairTickets;
   rolesDirectory: RolesDirectory;
   salesCashRounding: SalesCashRounding;
+  salesCategoryBonLimits: SalesCategoryBonLimits;
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;

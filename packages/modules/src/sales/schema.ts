@@ -50,6 +50,20 @@ export interface SalesCustomerBonLimitsTable {
   setAt: number;
 }
 
+/**
+ * One category's bon limit as a list save set it, keyed by the op: what a customer in it could owe
+ * from `setAt` on, so a sale on bon is judged by the limit in force when it was made.
+ */
+export interface SalesCategoryBonLimitsTable {
+  id: string;
+  tenantId: string;
+  categoryId: string;
+  /** Integer IDR. */
+  bonLimit: number;
+  setBy: string;
+  setAt: number;
+}
+
 /** One item's price for one category on the business's list now: its latest set in the history. */
 export interface SalesPricesTable {
   tenantId: string;
@@ -290,6 +304,7 @@ export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
   salesCustomerBonLimits: SalesCustomerBonLimitsTable;
+  salesCategoryBonLimits: SalesCategoryBonLimitsTable;
   salesPrices: SalesPricesTable;
   salesStorePrices: SalesStorePricesTable;
   salesPriceHistory: SalesPriceHistoryTable;

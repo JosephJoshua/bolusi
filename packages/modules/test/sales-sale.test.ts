@@ -1169,6 +1169,53 @@ describe('a sale on bon', () => {
     expect(sale.total).toBe(600_000);
   });
 
+  test("a category's bon limit lowered while a phone was offline does not refuse its sale", async () => {
+    const h = await harness(75);
+    const { reseller, charger } = await shop(h);
+    const customerId = await customerAt(h, reseller);
+    await onBon(h, {
+      customerId,
+      lines: [{ itemId: charger, qty: 4 }],
+      payments: [{ account: 'cash', amount: 80_000 }],
+      bon: 400_000,
+    });
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    const lastSynced = h.now();
+    h.advance(60_000);
+    // The owner lowers Reseller's limit from Rp 500.000 to Rp 100.000.
+    await h.sales(
+      'setPriceCategories',
+      {
+        basis: await listBasis(h),
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ id: reseller, name: 'Reseller', bonLimit: 100_000 }],
+      },
+      h.ownerId,
+    );
+    h.advance(60_000);
+    const later = withPayload(
+      { ...recorded!, entityId: '0191e000-0000-7000-8000-0000000000c7', timestamp: h.now() },
+      {
+        saleNumber: (recorded!.payload as { saleNumber: string }).saleNumber.replace(
+          /0001$/,
+          '0002',
+        ),
+      },
+    );
+    const judged = (deviceSyncedAt: number | null) =>
+      h.checkRule(later, undefined, { deviceSyncedAt }).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    // The phone last synced before the change: it still knew Rp 500.000.
+    expect(await judged(lastSynced)).toBeNull();
+    // A phone that had heard of the change is held to Rp 100.000.
+    expect(await judged(h.now())).toBe('sales.refusal.bonOverLimit');
+    expect(await judged(null)).toBe('sales.refusal.bonOverLimit');
+    // Stamped before the change, the limit of that time stands.
+    expect(await refusalOf(h, { ...later, timestamp: lastSynced } as SignedOperation)).toBeNull();
+  });
+
   test('a sale is not settled when less is paid than the bon leaves', async () => {
     const h = await harness(73);
     const { reseller, softcase } = await shop(h);

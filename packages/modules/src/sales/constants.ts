@@ -50,6 +50,7 @@ export const SALES_TABLE = {
   priceCategories: 'sales_price_categories',
   customerCategories: 'sales_customer_categories',
   customerBonLimits: 'sales_customer_bon_limits',
+  categoryBonLimits: 'sales_category_bon_limits',
   prices: 'sales_prices',
   storePrices: 'sales_store_prices',
   priceHistory: 'sales_price_history',

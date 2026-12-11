@@ -586,7 +586,14 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     await requireDiscountAllowed(op, ctx, payload.discount.amount, total + payload.discount.amount);
   }
   if (payload.bon > 0)
-    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon);
+    await requireBonAllowed(
+      db,
+      op,
+      payload.customerId,
+      payload.categoryId,
+      payload.bon,
+      Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    );
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -653,8 +660,8 @@ export const paketSetRule: Rule = async (op, { db }) => {
 };
 
 /**
- * Bon is for a named customer with a phone number, up to their bon limit as it stood when the sale
- * was made: their own limit, else their category's. What they already owe is not judged here: two
+ * Bon is for a named customer with a phone number, up to their bon limit as the phone knew it
+ * (`bonLimitAt`): their own limit, else their category's. What they already owe is not judged here: two
  * phones may each sell within the limit offline, so a customer over it is counted on read and shown
  * in Perlu dicek instead of refusing a sale whose goods have already gone.
  */
@@ -664,6 +671,8 @@ async function requireBonAllowed(
   customerId: string | null,
   categoryId: string,
   bon: number,
+  /** When the selling phone last synced, or the sale's own time. */
+  knownFrom: number,
 ): Promise<void> {
   if (customerId === null) {
     throw refuse('bonNeedsCustomer', {
@@ -672,7 +681,7 @@ async function requireBonAllowed(
     });
   }
   requirePhone(await requireCustomer(db, { ...op, entityId: customerId }), 'bon');
-  const limit = await bonLimitAt(db, op, customerId, categoryId);
+  const limit = await bonLimitAt(db, op, customerId, categoryId, knownFrom);
   if (bon > limit) {
     throw refuse('bonOverLimit', {
       code: 'VALIDATION_FAILED',
@@ -681,32 +690,64 @@ async function requireBonAllowed(
   }
 }
 
-/** A customer's bon limit as it stood at the op: their own when set, else their category's. */
+/**
+ * Of a history newest first, the entries in force at some time from `from` on: every change since,
+ * and the one standing at `from`. `standing` says whether one stood at `from` at all.
+ */
+function inForceSince<T extends { readonly setAt: number | string }>(
+  newestFirst: readonly T[],
+  from: number,
+): { readonly rows: readonly T[]; readonly standing: boolean } {
+  const at = newestFirst.findIndex((row) => Number(row.setAt) <= from);
+  return at === -1
+    ? { rows: newestFirst, standing: false }
+    : { rows: newestFirst.slice(0, at + 1), standing: true };
+}
+
+/**
+ * The most a customer could owe on bon by what the selling phone knew: any limit in force from when
+ * it last synced up to the sale, their own when set, else their category's. A phone offline has not
+ * heard of a limit lowered meanwhile, as for prices (Joseph 2026-12-10); a sale stamped earlier only
+ * finds the limits of that time.
+ */
 async function bonLimitAt(
   db: Db,
   op: SignedOperation,
   customerId: string,
   categoryId: string,
+  from: number,
 ): Promise<number> {
-  const own = await db
-    .selectFrom('salesCustomerBonLimits')
-    .select('bonLimit')
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('customerId', '=', customerId)
-    .where('setAt', '<=', op.timestamp)
-    .orderBy('setAt', 'desc')
-    .orderBy('id', 'desc')
-    .limit(1)
-    .executeTakeFirst();
-  if (own !== undefined && own.bonLimit !== null) return Number(own.bonLimit);
-  const category = await db
-    .selectFrom('salesPriceCategories')
-    .select('bonLimit')
-    .where('tenantId', '=', op.tenantId)
-    .where('id', '=', categoryId)
-    .executeTakeFirst();
-  return Number(category?.bonLimit ?? 0);
+  const own = inForceSince(
+    await db
+      .selectFrom('salesCustomerBonLimits')
+      .select(['bonLimit', 'setAt'])
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('customerId', '=', customerId)
+      .where('setAt', '<=', op.timestamp)
+      .orderBy('setAt', 'desc')
+      .orderBy('id', 'desc')
+      .execute(),
+    from,
+  );
+  const limits = own.rows.flatMap((row) => (row.bonLimit === null ? [] : [Number(row.bonLimit)]));
+  // Their category's applies whenever they had no limit of their own.
+  if (!own.standing || own.rows.some((row) => row.bonLimit === null)) {
+    const category = inForceSince(
+      await db
+        .selectFrom('salesCategoryBonLimits')
+        .select(['bonLimit', 'setAt'])
+        .where('tenantId', '=', op.tenantId)
+        .where('categoryId', '=', categoryId)
+        .where('setAt', '<=', op.timestamp)
+        .orderBy('setAt', 'desc')
+        .orderBy('id', 'desc')
+        .execute(),
+      from,
+    );
+    limits.push(...category.rows.map((row) => Number(row.bonLimit)));
+  }
+  return Math.max(0, ...limits);
 }
 
 /**
