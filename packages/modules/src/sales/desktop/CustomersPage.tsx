@@ -476,7 +476,23 @@ function CustomerPane({
                     />
                   </FactGrid>
                   {owedRows.length === 0 ? null : (
-                    <Section title={tsales('sales.customerList.owed')} testId={`${pane}.owed`}>
+                    <Section
+                      title={tsales('sales.customerList.owed')}
+                      action={
+                        bill === null ? undefined : (
+                          <Button
+                            label={tsales('sales.customerList.sendBill')}
+                            variant="text"
+                            edge="end"
+                            onClick={() =>
+                              window.open(whatsAppUrl(bill.number, bill.text), '_blank', 'noopener')
+                            }
+                            data-testid={`${pane}.sendBill`}
+                          />
+                        )
+                      }
+                      testId={`${pane}.owed`}
+                    >
                       <ul className="divide-y divide-border">
                         {owedRows.length > 1 ? (
                           <li className="flex items-start gap-4 py-2">
@@ -505,7 +521,7 @@ function CustomerPane({
                                   {line.detail}
                                 </span>
                               </span>
-                              <span className="tabular whitespace-nowrap text-body text-text">
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
                                 {formatMoney(debt.balance)}
                               </span>
                             </>
@@ -534,38 +550,18 @@ function CustomerPane({
                           );
                         })}
                       </ul>
-                      {/* Sending the bill and taking the money, side by side under what is owed; taking it leads. */}
-                      {bill === null && !canTake ? null : (
-                        <div className="flex flex-wrap gap-2">
-                          {bill === null ? null : (
-                            <Button
-                              label={tsales('sales.customerList.sendBill')}
-                              variant="secondary"
-                              className="flex-1"
-                              onClick={() =>
-                                window.open(
-                                  whatsAppUrl(bill.number, bill.text),
-                                  '_blank',
-                                  'noopener',
-                                )
-                              }
-                              data-testid={`${pane}.sendBill`}
-                            />
-                          )}
-                          {canTake ? (
-                            <Button
-                              label={tsales('sales.customerList.pay')}
-                              variant="primary"
-                              className="flex-1"
-                              onClick={() => {
-                                say(null);
-                                setPaying(owedRows);
-                              }}
-                              data-testid={`${pane}.pay`}
-                            />
-                          ) : null}
-                        </div>
-                      )}
+                      {canTake ? (
+                        <Button
+                          label={tsales('sales.customerList.pay')}
+                          variant="primary"
+                          className="self-end"
+                          onClick={() => {
+                            say(null);
+                            setPaying(owedRows);
+                          }}
+                          data-testid={`${pane}.pay`}
+                        />
+                      ) : null}
                     </Section>
                   )}
                   <PastRepairs
