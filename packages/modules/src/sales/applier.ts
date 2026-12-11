@@ -5,6 +5,7 @@
 // Appliers stay total: the rules refuse what must not be recorded.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 
+import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
   SALES_CUSTOMER_ENTITY,
@@ -21,6 +22,7 @@ import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
   CheckoutOpenedPayload,
+  CheckoutOpenedPayloadV1,
   SaleRecordedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
@@ -277,13 +279,15 @@ export const salesCheckoutsTable: ProjectionTableManifest = {
     store_id: 'text',
     sale_number: 'text',
     total: 'integer',
+    customer_id: 'text',
+    cart_json: 'text',
     opened_by: 'text',
     opened_at: 'integer',
   },
   primaryKey: ['id'],
   entityType: SALES_SALE_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 1,
+  projectionVersion: 2,
 };
 
 function payloadOf<T>(op: ProjectionOperation): T {
@@ -484,9 +488,19 @@ export const storePricesSetApplier: Applier = async (db, op) => {
   }
 };
 
-/** A cart opened for a QR payment, or its total changed: one row a cart, its number kept. */
+/**
+ * A cart opened for a QR payment, or opened again as it changed: one row a cart, its number kept,
+ * its customer, goods and discount as last opened (none from an app before they were kept).
+ */
 export const checkoutOpenedApplier: Applier = async (db, op) => {
-  const payload = payloadOf<CheckoutOpenedPayload>(op);
+  const payload = payloadOf<CheckoutOpenedPayload | CheckoutOpenedPayloadV1>(op);
+  const cart =
+    'lines' in payload
+      ? {
+          customerId: payload.customerId,
+          cartJson: canonicalJson({ lines: payload.lines, discount: payload.discount }),
+        }
+      : { customerId: null, cartJson: null };
   await db
     .insertInto('salesCheckouts')
     .values({
@@ -495,10 +509,11 @@ export const checkoutOpenedApplier: Applier = async (db, op) => {
       storeId: storeOf(op),
       saleNumber: payload.saleNumber,
       total: payload.total,
+      ...cart,
       openedBy: op.userId,
       openedAt: op.timestamp,
     })
-    .onConflict((oc) => oc.column('id').doUpdateSet({ total: payload.total }))
+    .onConflict((oc) => oc.column('id').doUpdateSet({ total: payload.total, ...cart }))
     .execute();
 };
 

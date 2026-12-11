@@ -1213,6 +1213,7 @@
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
     "bonOverLimit": "Customers over their bon limit",
+    "lostCarts": "Paid by QRIS, sale not saved",
     "kasDifference": "Cash differences to settle",
     "notaMismatch": {
       "title": "Costs their nota does not match",

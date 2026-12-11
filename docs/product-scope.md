@@ -1090,7 +1090,11 @@ checked by the server, and the whole sale works offline.
   "Tahan" sets a cart aside on the device (up to 20) while the next customer is served; anyone
   signed in on that device carries on with it, and the cart in hand and the held ones survive a
   lock, a user switch and a restart. A cart with an open QR cannot be held until the QR is paid
-  or cancelled. A saved sale prints its "struk" (ESC/POS on a 58 or 80 mm thermal roll, read
+  or cancelled. The cart opened for a QR keeps its customer, goods and discount on the server
+  (Joseph 2026-12-10): one paid and not rung up for 5 minutes that no cart on a device holds (its
+  device lost it) is listed in Jual on every device of the store ("Sudah dibayar, belum
+  disimpan") and counted in Perlu dicek; carried on with, it comes back with its goods and is
+  rung up under its own number from any device. A saved sale prints its "struk" (ESC/POS on a 58 or 80 mm thermal roll, read
   back from the sale as recorded, so a reprint matches) or sends it by WhatsApp to the
   customer's number (copied, or the share sheet, without one). The counter PC picks its receipt
   printer and roll in Settings, apart from the slip printer; a phone prints through the system

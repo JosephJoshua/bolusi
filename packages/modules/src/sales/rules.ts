@@ -413,25 +413,37 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const payload = payloadOf<SaleRecordedPayload>(op);
   await requireNotRecorded(db, op);
-  // A cart paid by QR first is rung up under the number it was opened with.
+  // A cart paid by QR first is rung up under the number it was opened with, by any device of the
+  // store (the one that opened it may have lost the cart): the number was its device's when opened.
   const checkout = await checkoutOf(db, op);
-  if (checkout !== undefined && checkout.saleNumber !== payload.saleNumber) throw numberUsed();
-  await requireDeviceNumber(db, op, {
-    number: payload.saleNumber,
-    prefix: SALE_NUMBER_PREFIX,
-    table: 'sales_sales',
-    column: 'sale_number',
-    notThisDevice: () =>
-      refuse('saleNumberNotThisDevice', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'saleNumber', issue: 'not minted by this device' },
-      }),
-    used: () =>
-      refuse('saleNumberUsed', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'saleNumber', issue: 'already used' },
-      }),
-  });
+  if (checkout !== undefined) {
+    if (checkout.saleNumber !== payload.saleNumber) throw numberUsed();
+    const sold = await db
+      .selectFrom('salesSales')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('saleNumber', '=', payload.saleNumber)
+      .executeTakeFirst();
+    if (sold !== undefined) throw numberUsed();
+  } else {
+    await requireDeviceNumber(db, op, {
+      number: payload.saleNumber,
+      prefix: SALE_NUMBER_PREFIX,
+      table: 'sales_sales',
+      column: 'sale_number',
+      notThisDevice: () =>
+        refuse('saleNumberNotThisDevice', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'saleNumber', issue: 'not minted by this device' },
+        }),
+      used: () =>
+        refuse('saleNumberUsed', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'saleNumber', issue: 'already used' },
+        }),
+    });
+  }
 
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let expected = op.tenantId;

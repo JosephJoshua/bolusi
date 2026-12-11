@@ -7,7 +7,7 @@ import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_SERVICES } from '../inventory/demo-services.js';
 import { DAY_MS, DEFAULT_BON_DAYS, SALES_PERMISSION } from './constants.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import type { CategoryPrice, PriceCategoryRow, SaleRow } from './queries.js';
+import type { CategoryPrice, LostCartRow, PriceCategoryRow, SaleRow } from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
@@ -40,6 +40,14 @@ export interface DemoSalesDeps {
   readonly repairOwed?: ((customerId: string) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
+  /** The first item named with `prefix`, with its stock, for the cart a phone lost. */
+  readonly itemNamed?:
+    | ((
+        prefix: string,
+      ) => { readonly id: string; readonly name: string; readonly onHand: number } | null)
+    | undefined;
+  /** A cart paid by QR whose phone lost it: its payment in Kas, as Xendit's would be. */
+  readonly paidCart?: ((cart: LostCartRow) => void) | undefined;
   /** An item's category, for its warranty. */
   readonly categoryOf?: ((itemId: string) => string | null) | undefined;
   /** Whether an item is Jasa, sold with no stock. */
@@ -53,6 +61,9 @@ export interface DemoSalesDeps {
   readonly swap?:
     ((itemId: string, qty: number, claim: { id: string; label: string }) => void) | undefined;
 }
+
+/** The cart a phone lost after its customer paid by QR. */
+export const DEMO_LOST_CART_ID = 's-paid-demo';
 
 export interface DemoOpeningBon {
   readonly id: string;
@@ -274,6 +285,38 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       });
       deps.openBon?.(bon);
     });
+  // A cart a phone lost after its customer paid by QR 25 minutes ago: a tempered glass and a
+  // charger, at Umum.
+  const lostCart = ((): LostCartRow | null => {
+    const picked = ['Tempered glass 9D', 'Charger Xiaomi']
+      .map((prefix) => deps.itemNamed?.(prefix) ?? null)
+      .filter((item) => item !== null);
+    if (picked.length < 2) return null;
+    const umumOf = (itemId: string): number =>
+      pricesOf(itemId).find((price) => price.categoryId === deps.tenantId)?.price ?? 0;
+    const total = picked.reduce((sum, item) => sum + umumOf(item.id), 0);
+    return {
+      id: DEMO_LOST_CART_ID,
+      saleNumber: 'J-DEMO-Q1',
+      total,
+      paid: total,
+      customer: null,
+      lines: picked.map((item) => ({
+        itemId: item.id,
+        name: item.name,
+        qty: 1,
+        onHand: item.onHand,
+      })),
+      discount: null,
+      openedByName: 'Rina',
+      paidAt: bonNow - 25 * 60_000,
+    };
+  })();
+  if (lostCart !== null) {
+    checkouts.set(lostCart.id, lostCart.saleNumber);
+    deps.paidCart?.(lostCart);
+  }
+
   return {
     subject: (input) => {
       const sale = recorded.get(String(input['saleId']));
@@ -405,6 +448,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           rows: ids.map((customerId) => termsOf(customerId)),
           nextCursor: null,
         });
+      }
+      if (name === 'lostCarts') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const rows =
+          lostCart === null ||
+          recorded.has(lostCart.id) ||
+          lostCart.paidAt > Number(input['paidBefore'])
+            ? []
+            : [lostCart];
+        return Promise.resolve({ rows, nextCursor: null });
       }
       if (name === 'bonOverdue') {
         const owing = new Set(sold.map((sale) => sale.customerId));

@@ -684,6 +684,36 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await expect(lines.nth(1).getByTestId(/\.learned$/)).toBeVisible();
 });
 
+test('a cart another phone lost after its QR was paid is saved here as its sale', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await expect(page.getByTestId('sales.sell.paidOpen').first()).toBeVisible();
+  await tap(page, 'sales.sell.paidOpen');
+  const paid = page.getByTestId('sales.sell.held.paid-s-paid-demo').first();
+  await expect(paid).toContainText('Tempered glass');
+  await expect(paid).toContainText('J-DEMO-Q1');
+  await expect(paid).toContainText('oleh Rina');
+  await shoot(page, 'paid-list');
+  await paid.click();
+
+  // The cart comes back with its goods, already paid: it is only saved.
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toHaveText('2 barang');
+  await tap(page, 'sales.sell.cart.pay');
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeEnabled();
+  await shoot(page, 'paid-checkout');
+  await page.getByTestId('sales.sell.checkout.payment').first().scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('sales.sell.checkout.pay.qrisReceived').first()).toBeVisible();
+  await shoot(page, 'paid-checkout-pay');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+  // Saved: nothing paid is left unsaved.
+  await expect(page.getByTestId('sales.sell.paidOpen')).toHaveCount(0);
+});
+
 test('an owner adds an item Barang does not have yet from Jual, prices it, and it is in the cart', async ({
   page,
 }) => {

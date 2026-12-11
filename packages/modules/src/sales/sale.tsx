@@ -27,6 +27,7 @@ import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
 import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
+import { paidCartOf, type PaidCart } from './held.js';
 import { categoryName } from './category-settings.js';
 import {
   MAX_SALE_LINES,
@@ -35,11 +36,13 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import { tsales, type SalesKey } from './i18n.js';
-import type {
-  CategoryPrice,
-  CustomerTermsRow,
-  PriceCategoryRow,
-  SaleCustomerRow,
+import {
+  LOST_CART_AFTER_MS,
+  type CategoryPrice,
+  type CustomerTermsRow,
+  type LostCartRow,
+  type PriceCategoryRow,
+  type SaleCustomerRow,
 } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import {
@@ -155,6 +158,11 @@ export interface Sale {
   readonly startNew: () => void;
   /** Carts set aside on this device, oldest first. */
   readonly held: readonly CartDraft[];
+  /**
+   * Carts of this store paid by QR and never saved, which no cart on this device holds: the device
+   * that took the payment lost them. Carrying on with one rings it up here, oldest first.
+   */
+  readonly paidCarts: readonly PaidCart[];
   /** "Tahan": the cart can be set aside (something in it, no QR open, room in the list). */
   readonly canHold: boolean;
   readonly hold: () => void;
@@ -466,8 +474,27 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     clear();
     runner.clearError();
   };
+  // Carts paid by QR that no cart here holds: another device took the payment and lost the cart.
+  const lost = useSalesQuery(
+    async (rt) =>
+      rt.hasPermission(SALES_PERMISSION.sell)
+        ? (await rt.query('lostCarts', { paidBefore: Date.now() - LOST_CART_AFTER_MS })).rows
+        : [],
+    'lostCarts',
+  );
+  const paidCarts = useMemo(() => {
+    const kept = new Set(
+      [checkout, ...held.map((cartHeld) => cartHeld.checkout)].map((one) => one?.id),
+    );
+    return (lost.status === 'ready' ? lost.data : [])
+      .filter((row: LostCartRow) => !kept.has(row.id))
+      .map(paidCartOf);
+  }, [lost, checkout, held]);
+
   const resume = (key: string): void => {
-    const entry = held.find((cartHeld) => cartHeld.key === key);
+    const entry =
+      held.find((cartHeld) => cartHeld.key === key) ??
+      paidCarts.find((paidCart) => paidCart.cart.key === key)?.cart;
     if (entry === undefined || qris.blocking > 0 || qris.pending > 0) return;
     const rest = held.filter((cartHeld) => cartHeld.key !== key);
     // The cart in hand takes the resumed one's place in the list.
@@ -482,13 +509,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     runner.clearError();
   };
 
-  /** Open the cart on the server at its total now (again if it changed), then show the QR. */
+  /**
+   * Open the cart on the server as it is now (again if it changed, nothing if not), then show the QR.
+   * Its goods go with it, so another device can ring it up if this one loses the cart.
+   */
   const show = (key: string): void => {
     if (total === null || cart.length === 0 || !discountReady) return;
-    if (checkout !== null && checkout.total === total) {
-      qris.show(key);
-      return;
-    }
     const id = mintCartId();
     void runner
       .run(() =>
@@ -615,7 +641,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setLines,
       newKey: () => `line${String((keys.current += 1))}`,
       entry,
-      qris: { ...qris, show },
+      // Everything this cart's QRs brought in, synced in here or still coming: a cart carried on
+      // from another device shows what its QR already took.
+      qris: { ...qris, show, received: Math.max(qris.received, paidByQr + qris.pending) },
       paidByQr,
       nextQr,
       qrisPort: money.qris,
@@ -631,6 +659,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     done,
     startNew,
     held,
+    paidCarts,
     canHold,
     hold,
     resume,
@@ -693,6 +722,8 @@ export function saleHintKey(
   }
   if (sale.ready) {
     if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
+    // Paid in full by QR already (a cart carried on, or paid here): nothing more is taken.
+    if (sale.payment.paidByQr === sale.total) return 'sales.hint.paidByQr';
     return sale.bon.status === 'ok' ? 'sales.hint.readyBon' : 'sales.hint.ready';
   }
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.

@@ -67,7 +67,7 @@ for (const [width, height] of [
 ] as const) {
   test(`the main screens keep the layout rules at ${String(width)}×${String(height)}`, async () => {
     // One walk through every main screen, each checked and shot: longer than one screen's test.
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -313,6 +313,15 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.heldOpen')).toContainText('(2)');
     await page.getByTestId('sales.desk.sell.cart.clear').click();
     await page.getByTestId('sales.desk.sell.cart.clearConfirm.confirm').click();
+    // A cart another device lost after its QR was paid: carried on with here, it only saves.
+    await page.getByTestId('sales.desk.sell.paidOpen').click();
+    await page.getByTestId('sales.desk.sell.held.paid-s-paid-demo').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.pay.qrisReceived')).toBeVisible();
+    await check(`jual-paid-cart-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
+    await expect(page.getByTestId('sales.desk.sell.paidOpen')).toHaveCount(0);
+    await page.getByTestId('sales.desk.sell.cart.new').click();
     // A Reseller takes goods on bon: part paid in cash, the rest owed under their name.
     await page.getByTestId('sales.desk.sell.search').fill('tempered a14');
     await expect(heldGlass).toContainText('Tempered glass');
