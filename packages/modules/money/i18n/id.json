@@ -191,7 +191,8 @@
     "hint": "Hitung uang di laci, lalu isi jumlahnya.",
     "reason": "Alasan",
     "reasonHint": "Tulis alasan terlebih dahulu.",
-    "keptAt": "Dihitung {time} · tidak dapat diubah"
+    "keptAt": "Dihitung {time} · tidak dapat diubah",
+    "keptAtOpen": "Dihitung {time}"
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",

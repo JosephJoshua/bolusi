@@ -493,7 +493,7 @@
     },
     "action": {
       "receive": "Terima barang",
-      "settle": "Selesaikan",
+      "settle": "Catat yang belum sampai",
       "cancel": "Batalkan kiriman",
       "more": "Lainnya"
     },
@@ -722,8 +722,8 @@
     "approve": {
       "action": "Setujui",
       "title": "Setujui opname",
-      "missingAsZero": "Anggap 0",
-      "missingAsZeroCaption": "{count} barang yang belum dihitung masih memiliki stok. Jika tidak dipilih, stok barang tersebut tetap.",
+      "missingAsZero": "Jadikan 0 stok yang belum dihitung",
+      "missingAsZeroCaption": "{count} barang belum dihitung tetapi masih memiliki stok. Jika aktif, stoknya menjadi 0.",
       "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
       "note": "Catatan (opsional)",

@@ -1567,7 +1567,7 @@ const source = {
         titleAttention: 'Ada yang perlu diperiksa',
         titlePhotosPending: 'Foto & video belum disinkronkan',
         screenTitle: 'Status data',
-        savedHere: '{count} perubahan disimpan di HP ini dan akan disinkronkan otomatis.',
+        savedHere: 'Perubahan disimpan di HP ini dan akan disinkronkan otomatis.',
         changesLabel: 'Perubahan',
         photosLabel: 'Foto & video',
         waitingCount: '{count} belum disinkronkan',
@@ -1607,7 +1607,7 @@ const source = {
         retry: 'Kirim ulang foto',
       },
       pc: {
-        savedHere: '{count} perubahan disimpan di komputer ini dan akan disinkronkan otomatis.',
+        savedHere: 'Perubahan disimpan di komputer ini dan akan disinkronkan otomatis.',
         offline: 'Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.',
         mediaFailed: '{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.',
         rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
@@ -3342,8 +3342,7 @@ export const resources = {
           titleAttention: 'Something needs a look',
           titlePhotosPending: 'Photos and videos aren’t synced yet',
           screenTitle: 'Sync status',
-          savedHere:
-            '{count, plural, one {# change is saved on this phone and will be synced automatically.} other {# changes are saved on this phone and will be synced automatically.}}',
+          savedHere: 'Changes are saved on this phone and will be synced automatically.',
           changesLabel: 'Changes',
           photosLabel: 'Photos & videos',
           waitingCount: '{count} not synced yet',
@@ -3385,8 +3384,7 @@ export const resources = {
           retry: 'Send photos again',
         },
         pc: {
-          savedHere:
-            '{count, plural, one {# change is saved on this computer and will be synced automatically.} other {# changes are saved on this computer and will be synced automatically.}}',
+          savedHere: 'Changes are saved on this computer and will be synced automatically.',
           offline: 'Changes are saved on this computer and synced when it is online.',
           mediaFailed:
             '{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}',

@@ -116,11 +116,15 @@ describe('Kiriman on the PC', () => {
     await renderApp(OWNER);
     await openTransfers();
     await openRow('Dari Toko Manokwari');
-    // Due yesterday and still on its way: late, with the reason it is worth a call.
+    // Due yesterday and still on its way: the banner says it is late, once, and who to call; the
+    // chip names the stage.
     await waitFor(() =>
-      expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Terlambat 1 hari'),
+      expect(byTestId('inventory.desk.transfer.lateHint').textContent).toContain(
+        'Terlambat 1 hari',
+      ),
     );
     expect(byTestId('inventory.desk.transfer.lateHint').textContent).toContain('toko pengirim');
+    expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Dalam perjalanan');
     fireEvent.click(byTestId('inventory.desk.transfer.receive'));
     await screen.findByTestId('inventory.desk.receiveTransfer');
     expect(byTestId('inventory.desk.receiveTransfer.submit')).toHaveProperty('disabled', false);

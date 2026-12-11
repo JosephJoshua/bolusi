@@ -146,7 +146,8 @@ export function TransferPane({
   function renderHeader(row: TransferDetailRow): React.JSX.Element {
     const { primary } = transferLead(row, runtime);
     const more = transferMoreMoves(row, runtime);
-    const chip = transferChip(row, runtime.now?.() ?? Date.now());
+    // The late banner in the body says "terlambat" once, unless the over warning took its place.
+    const chip = transferChip(row, runtime.now?.() ?? Date.now(), overWarning(row) === null);
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">

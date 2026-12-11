@@ -162,7 +162,9 @@ export function CountCashDialog({
           {/* Saved when it was checked: the figure stays as it was counted then. */}
           {view.keptAt === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${testId}.keptAt`}>
-              {tm('money.count.keptAt', { time: formatTime(view.keptAt) })}
+              {tm(view.mayRecount ? 'money.count.keptAtOpen' : 'money.count.keptAt', {
+                time: formatTime(view.keptAt),
+              })}
             </p>
           )}
         </div>
