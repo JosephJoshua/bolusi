@@ -49,6 +49,15 @@ export function returnAmount(
   return worth(sale.lines, sale.total, after, step) - worth(sale.lines, sale.total, before, step);
 }
 
+/**
+ * Where a return's or cancel's amount goes: first off what the customer still owes on bon, the rest
+ * back to them. The counter's screen and the approver's note split it the same way.
+ */
+export function returnSplit(amount: number, owed: number): { reduces: number; refunds: number } {
+  const reduces = Math.max(0, Math.min(owed, amount));
+  return { reduces, refunds: amount - reduces };
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**

@@ -14,6 +14,7 @@ import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
 import { SALE_ROWS, saleFlag } from '../src/sales/history.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import type { DaySaleRow } from '../src/sales/queries.js';
+import { returnTotals } from '../src/sales/sale-return.js';
 import { salesSheet } from '../src/sales/sheets.js';
 
 beforeAll(() => {
@@ -121,5 +122,29 @@ describe('a cancel or return as the approver reads it', () => {
     ]);
     // No bon left: all of it goes back, as the amount says; only the customer is added.
     expect(ask(SALES_APPROVAL_KIND.cancel, 50_000, 0).notes).toEqual(['Pelanggan: Konter Maju']);
+  });
+});
+
+describe('what a return form says goes back', () => {
+  const read = (owed: number) =>
+    returnTotals(150_000, owed).map((row) => [row.label, row.amount] as const);
+
+  test('the whole amount when nothing is owed on bon', () => {
+    expect(read(0)).toEqual([['Uang dikembalikan', 150_000]]);
+  });
+
+  test('its worth, what only lowers the bon, and only the rest back to the customer', () => {
+    expect(read(50_000)).toEqual([
+      ['Nilai retur', 150_000],
+      ['Mengurangi bon', -50_000],
+      ['Uang dikembalikan', 100_000],
+    ]);
+  });
+
+  test('nothing back when the bon is larger than the return', () => {
+    expect(read(200_000)).toEqual([
+      ['Nilai retur', 150_000],
+      ['Mengurangi bon', -150_000],
+    ]);
   });
 });

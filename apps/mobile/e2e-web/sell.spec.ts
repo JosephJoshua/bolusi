@@ -375,6 +375,10 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   // The list says the sale still owes on bon before it is opened.
   const saleRow = page.getByTestId(/^sales\.history\.row\.[^.]+$/).first();
   await expect(saleRow).toContainText('Bon Rp 20.000');
+  // The day's rows scroll inside the room above the tabs, never under them.
+  const list = await page.getByTestId('sales.history.list').first().boundingBox();
+  const dock = await page.getByTestId('sales.history.dock').first().boundingBox();
+  expect(list!.y + list!.height).toBeLessThanOrEqual(dock!.y + 1);
   await shoot(page, 'history-bon-row');
   await saleRow.click();
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
@@ -397,6 +401,16 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   });
   await invoice.close();
   await shoot(page, 'history-invoice-printed');
+  // A return lowers the bon first: the form shows that part apart from what goes back.
+  await tap(page, 'sales.history.sale.returnOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.return.worth').first()).toBeVisible();
+  await expect(page.getByTestId('sales.history.sale.return.reduces').first()).toBeVisible();
+  await page.getByTestId('sales.history.sale.return.reduces').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'return-bon');
 });
 
 test('a customer whose bon is past due gets no new bon until it is paid, paid from the checkout', async ({

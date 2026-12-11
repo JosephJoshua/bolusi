@@ -23,7 +23,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { dayStart } from '../../money/kas.js';
@@ -184,7 +184,13 @@ export function SalesHistorySurface({
           ) : rows.length === 0 ? (
             <EmptyState title={tsales('sales.history.noMatches')} testID={`${testID}.noMatches`} />
           ) : (
-            <View>
+            // The slot under the search does not scroll: the day's rows scroll in what is left of
+            // it, clipped above the tabs.
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              testID={`${testID}.list`}
+            >
               <Rows>
                 {rows.map((row) => (
                   <AmountRow
@@ -206,7 +212,7 @@ export function SalesHistorySurface({
                   {tsales('sales.history.more')}
                 </Text>
               ) : null}
-            </View>
+            </ScrollView>
           )
         }
       </QueryView>
@@ -746,10 +752,26 @@ function ReturnSaleStep({
         )}
       </View>
       <View style={styles.returnTotal}>
-        <Text style={styles.returnTotalLabel}>{tsales('sales.return.amount')}</Text>
-        <Text style={styles.returnTotalAmount} testID={`${testID}.amount`}>
-          {formatMoney(sale.amount)}
-        </Text>
+        {/* The last line is what the counter acts on; any lines above it explain it. */}
+        {sale.totals.map((total, index) => (
+          <View key={total.key} style={styles.returnTotalRow}>
+            <Text
+              style={
+                index === sale.totals.length - 1 ? styles.returnTotalLabel : styles.returnPartLabel
+              }
+            >
+              {total.label}
+            </Text>
+            <Text
+              style={
+                index === sale.totals.length - 1 ? styles.returnTotalAmount : styles.returnPartLabel
+              }
+              testID={`${testID}.${total.key}`}
+            >
+              {formatMoney(total.amount)}
+            </Text>
+          </View>
+        ))}
       </View>
     </FlowScreen>
   );
@@ -1037,15 +1059,19 @@ const styles = StyleSheet.create({
   askedLine: { ...type.body, color: color.text, paddingVertical: space.sm },
   // Rows run edge to edge, their text in line with the screen's.
   bleed: { marginHorizontal: -space.lg },
+  // A scroller clips what reaches past it: widened through the gutter and padded back, as List does.
+  list: { flex: 1, marginHorizontal: -space.lg },
+  listContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
   returnLine: { paddingVertical: space.sm, gap: space.xs },
   returnTotal: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingVertical: space.md,
+    gap: space.xs,
   },
+  returnTotalRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
+  returnPartLabel: { ...type.body, color: color.textMuted },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600' },
   cancelled: {
     marginTop: space.md,
