@@ -413,7 +413,9 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await shoot(page, 'return-bon');
 });
 
-test('a customer whose bon is past due gets no new bon until it is paid', async ({ page }) => {
+test('a customer whose bon is past due gets no new bon until it is paid, paid from the checkout', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
   await tap(page, 'shell-tabs.sell');
@@ -431,6 +433,20 @@ test('a customer whose bon is past due gets no new bon until it is paid', async 
   await expect(page.getByTestId('sales.sell.checkout.bon.toggle')).toHaveCount(0);
   await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
   await shoot(page, 'bon-overdue');
+
+  // The cashier takes the old bon there and then, and the sale goes on with bon open again.
+  await tap(page, 'sales.sell.checkout.bon.payOld');
+  await expect(page.getByTestId('sales.sell.payBon.owed').first()).toContainText('350.000');
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await shoot(page, 'bon-overdue-pay');
+  await tap(page, 'sales.sell.payBon.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pembayaran bon diterima.',
+  );
+  await expect(page.getByTestId('sales.sell.checkout.bon.overdue')).toHaveCount(0);
+  await expect(page.getByTestId('sales.sell.checkout.bon.toggle').first()).toBeVisible();
+  await page.getByTestId('sales.sell.checkout.bon.toggle').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-overdue-paid');
 });
 
 test('an owner may still give bon past its due date, warned', async ({ page }) => {
