@@ -71,8 +71,19 @@ export interface ClockRow {
   readonly distance: { readonly meters: number; readonly far: boolean } | null;
 }
 
+/** A start time the owner set, from when it applies (null: no start time from then). */
+export interface StartTimeSet {
+  readonly from: number;
+  readonly startMinutes: number | null;
+}
+
 export interface AttendanceRead {
   readonly setting: AttendanceSetting;
+  /**
+   * Every start time the owner set, oldest first: a clock in is judged late by the one in force
+   * when it was made, so a start time set or changed later never rewrites past days.
+   */
+  readonly starts: readonly StartTimeSet[];
   /** Oldest first. */
   readonly clocks: readonly ClockRow[];
 }
@@ -86,18 +97,36 @@ function photoOf(json: string): MediaRef | null {
   }
 }
 
+async function startsOf(qctx: Qctx): Promise<StartTimeSet[]> {
+  const rows = await qctx.db
+    .selectFrom('payStoreAttendance')
+    .select(['startMinutes', 'setAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .orderBy('setAt')
+    .orderBy('id')
+    .execute();
+  return rows.map((row) => ({
+    from: Number(row.setAt),
+    startMinutes: row.startMinutes === null ? null : Number(row.startMinutes),
+  }));
+}
+
 async function attendanceHandler(
   input: { readonly from: number; readonly to: number } | { readonly ids: readonly string[] },
   qctx: Qctx,
 ): Promise<QueryPage<AttendanceRead>> {
   const setting = await settingOf(qctx);
+  const starts = await startsOf(qctx);
   let query = qctx.db
     .selectFrom('payAttendance')
     .select(['id', 'userId', 'kind', 'at', 'photoJson', 'latE6', 'lngE6', 'accuracyM'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '');
   if ('ids' in input) {
-    if (input.ids.length === 0) return { rows: [{ setting, clocks: [] }], nextCursor: null };
+    if (input.ids.length === 0) {
+      return { rows: [{ setting, starts, clocks: [] }], nextCursor: null };
+    }
     query = query.where('id', 'in', [...input.ids]);
   } else {
     query = query.where('at', '>=', input.from).where('at', '<', input.to);
@@ -126,7 +155,7 @@ async function attendanceHandler(
       distance: clockDistance(place, setting.spot),
     };
   });
-  return { rows: [{ setting, clocks }], nextCursor: null };
+  return { rows: [{ setting, starts, clocks }], nextCursor: null };
 }
 
 /** The store day `at` falls on, for the clock screen: everyone at the store reads who is in. */

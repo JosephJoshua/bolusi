@@ -121,7 +121,9 @@ export function ClockDialog({
                 {tpay('pay.clock.today')}
               </h3>
               {people.every((person) => person.userId === runtime.userId) ? (
-                <p className="text-body text-text-muted">{tpay('pay.clock.nobody')}</p>
+                <p className="text-body text-text-muted">
+                  {tpay(mine === null ? 'pay.clock.nobody' : 'pay.clock.nobodyElse')}
+                </p>
               ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
                   {people

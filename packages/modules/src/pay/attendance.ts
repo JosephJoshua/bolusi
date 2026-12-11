@@ -88,6 +88,19 @@ export function clockDistance(
  * Minutes a first clock in of the day came after the start time; 0 within the grace or before it.
  * Late is counted from the start time itself: 08.27 against 08.00 is 27 minutes.
  */
+/** The start time in force at `at`: the last one set at or before it; null before any was set. */
+export function startAt(
+  starts: readonly { readonly from: number; readonly startMinutes: number | null }[],
+  at: number,
+): number | null {
+  let start: number | null = null;
+  for (const set of starts) {
+    if (set.from > at) break;
+    start = set.startMinutes;
+  }
+  return start;
+}
+
 export function lateMinutes(clockedInAt: number, startMinutes: number): number {
   const start = storeDayBounds(clockedInAt).start + startMinutes * 60_000;
   const minutes = Math.floor((clockedInAt - start) / 60_000);

@@ -336,6 +336,7 @@ export const PAY_KEYS = [
   'pay.clock.late',
   'pay.clock.today',
   'pay.clock.nobody',
+  'pay.clock.nobodyElse',
   'pay.clock.stillIn',
   'pay.clock.failed',
   'pay.clock.retry',
