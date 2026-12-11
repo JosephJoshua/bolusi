@@ -20,6 +20,8 @@ import {
   SalesHistorySurface,
   SalesRuntimeProvider,
   tsales,
+  type SaleCustomerRow,
+  type SellTo,
   type SaleDraftKeeping,
   type SalesRuntime,
 } from '@bolusi/modules/sales/screens';
@@ -112,6 +114,12 @@ export function SellHome({
     }));
     setSection('customers');
   }
+  // A customer's page starts a sale to them: Jual takes them as the buyer.
+  const [sellTo, setSellTo] = useState<SellTo | null>(null);
+  const sellToCustomer = useCallback((customer: SaleCustomerRow) => {
+    setSellTo({ nonce: Date.now(), customer });
+    setSection('sale');
+  }, []);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) => setSteps((current) => ({ ...current, sale: step })),
@@ -175,6 +183,7 @@ export function SellHome({
                 place={place}
                 now={now}
                 onRegisterStep={registerSaleStep}
+                sellTo={sellTo}
                 keeping={keeping}
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
@@ -204,6 +213,7 @@ export function SellHome({
                 documentPrinter={documentPrinter}
                 open={customerOpen}
                 onRegisterStep={registerCustomersStep}
+                onSell={sells ? sellToCustomer : undefined}
               />
             </RepairRuntimeProvider>
           </View>

@@ -38,6 +38,7 @@ import {
   SalesRuntimeProvider,
   tsales,
   type SaleDraftKeeping,
+  type SellTo,
 } from '@bolusi/modules/sales/desktop';
 import {
   GajiPage,
@@ -183,7 +184,8 @@ type Page =
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
-  | { readonly kind: 'sell' }
+  // `sellTo`: a customer's page started a sale to them.
+  | { readonly kind: 'sell'; readonly sellTo?: SellTo | undefined }
   | {
       readonly kind: 'salesHistory';
       /** A sale opened from a customer's page, shown on its day. */
@@ -1124,6 +1126,7 @@ function CounterPages({
               receiptPrinter={saleReceipts}
               documentPrinter={documentPrinter}
               onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+              sellTo={page.sellTo ?? null}
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -1146,6 +1149,11 @@ function CounterPages({
             key={page.customerId ?? 'list'}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
+            onSell={
+              showsSale
+                ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })
+                : undefined
+            }
             onOpenSale={(saleId, soldAt) => go({ kind: 'salesHistory', open: { saleId, soldAt } })}
             onOpenTicket={(ticketId) => {
               setSelectedTicketId(ticketId);
