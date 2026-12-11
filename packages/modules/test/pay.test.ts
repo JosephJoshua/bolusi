@@ -796,6 +796,46 @@ describe('kasbon', () => {
     );
   });
 
+  test('nobody repays or cancels their own kasbon', async () => {
+    const h = await harness(9206);
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.managerId,
+        amount: 500_000,
+        account: 'cash',
+        reason: 'Kontrakan',
+        installment: 100_000,
+      },
+      h.storeOwnerId,
+    );
+    const grant = await lastOp(h, 'pay.advance_granted');
+    await expectRefused(
+      h.pay(
+        'repayAdvance',
+        { userId: h.managerId, amount: 500_000, account: 'cash', note: null },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+      'pay.refusal.self',
+    );
+    await expectRefused(
+      h.pay('voidAdvance', { id: grant.entityId, reason: 'x' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    // Someone else records it.
+    await h.pay(
+      'repayAdvance',
+      { userId: h.managerId, amount: 100_000, account: 'cash', note: null },
+      h.storeOwnerId,
+    );
+    const repayment = await lastOp(h, 'pay.advance_settled');
+    await expectRefused(
+      h.pay('voidRepayment', { id: repayment.entityId, reason: 'x' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+  });
+
   test('only an owner writes off what is left', async () => {
     const h = await harness(9203);
     await h.pay(
