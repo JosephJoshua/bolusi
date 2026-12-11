@@ -228,6 +228,39 @@ export async function paketsAt(
   );
 }
 
+/**
+ * Every version of each paket in force from `from` to `at`: the one standing at `from` and each set
+ * since, archived ones marked. A phone offline since it last synced sells a paket as it knew it.
+ */
+export async function paketVersionsSince(
+  db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
+  tenantId: string,
+  paketIds: readonly string[],
+  from: number,
+  at: number,
+): Promise<Map<string, (Paket & { readonly archived: boolean })[]>> {
+  const versions = new Map<string, (Paket & { readonly archived: boolean })[]>();
+  for (const [id, paket] of await paketsAt(db, tenantId, paketIds, from)) versions.set(id, [paket]);
+  if (from < at && paketIds.length > 0) {
+    const rows = await db
+      .selectFrom('salesPaketVersions')
+      .select(['paketId', 'name', 'items', 'price', 'archived'])
+      .where('tenantId', '=', tenantId)
+      .where('paketId', 'in', [...new Set(paketIds)])
+      .where('setAt', '>', from)
+      .where('setAt', '<=', at)
+      .orderBy('setAt')
+      .orderBy('id')
+      .execute();
+    for (const row of rows) {
+      const list = versions.get(row.paketId) ?? [];
+      list.push({ ...paketOf(row), archived: Number(row.archived) === 1 });
+      versions.set(row.paketId, list);
+    }
+  }
+  return versions;
+}
+
 /** Its items are on the business's list and none is taken off it. */
 export async function paketItemsProblem(
   db: object,

@@ -58,12 +58,12 @@ import type {
 } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
-import { cashRoundingAt, roundingAllowed } from './cash-rounding.js';
+import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
 import {
   linesHoldPakets,
   paketItemsProblem,
   paketSaving,
-  paketsAt,
+  paketVersionsSince,
   paketsSaving,
   type PaketSetPayload,
   type SalePaket,
@@ -530,12 +530,13 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   // Each item at its category's price here as it stood when the sale was made: a price changed
   // since does not refuse it, and a sale stamped earlier only finds the prices of that time. A
   // phone offline since it last synced may still sell at any price that stood since then, as it
-  // had not heard of the change (Joseph 2026-12-10).
+  // had not heard of the change (Joseph 2026-12-10); so too a paket and the rounding step.
+  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   const readings = await pricesSince(
     db,
     { tenantId: op.tenantId, storeId: op.storeId },
     itemIds,
-    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    since,
     op.timestamp,
   );
   for (const line of payload.lines) {
@@ -554,19 +555,24 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   }
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
-  await requirePaketsHeld(db, op, payload.lines, pakets);
+  await requirePaketsHeld(db, op, payload.lines, pakets, since);
   const beforeRounding =
     payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
     paketsSaving(pakets) -
     (payload.discount?.amount ?? 0);
-  // An op from before rounding carries none. Rounded only to the store's step as it stood then.
+  // An op from before rounding carries none. Rounded only to a step the store had then, and only
+  // a sale paid in cash at the counter: neither a bon nor a QR cart is rounded.
   const rounding = payload.rounding ?? 0;
+  if (rounding !== 0 && (payload.bon > 0 || checkout !== undefined)) {
+    throw refuse('wrongRounding', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'rounding', issue: 'only a sale paid in cash is rounded' },
+    });
+  }
   if (
     rounding !== 0 &&
-    !roundingAllowed(
-      beforeRounding,
-      rounding,
-      await cashRoundingAt(db, op.tenantId, op.storeId ?? '', op.timestamp),
+    !(await cashRoundingSince(db, op.tenantId, op.storeId ?? '', since, op.timestamp)).some(
+      (step) => roundingAllowed(beforeRounding, rounding, step),
     )
   ) {
     throw refuse('wrongRounding', {
@@ -581,9 +587,15 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       details: { field: 'total', issue: `expected ${String(total)}` },
     });
   }
-  // An op from before discounts carries none at all.
+  // An op from before discounts carries none at all. Weighed against the cart before its cash
+  // rounding, as the discount was asked for.
   if (payload.discount != null) {
-    await requireDiscountAllowed(op, ctx, payload.discount.amount, total + payload.discount.amount);
+    await requireDiscountAllowed(
+      op,
+      ctx,
+      payload.discount.amount,
+      beforeRounding + payload.discount.amount,
+    );
   }
   if (payload.bon > 0)
     await requireBonAllowed(
@@ -621,35 +633,44 @@ async function requirePaketsHeld(
   op: Parameters<Rule>[0],
   lines: readonly { readonly itemId: string; readonly qty: number; readonly unitPrice: number }[],
   pakets: readonly SalePaket[],
+  since: number,
 ): Promise<void> {
   if (pakets.length === 0) return;
   const wrong = (issue: string): never => {
     throw refuse('wrongPaket', { code: 'VALIDATION_FAILED', details: { field: 'pakets', issue } });
   };
-  const standing = await paketsAt(
+  // Any version standing since the phone last synced, as it knew it.
+  const versions = await paketVersionsSince(
     db as unknown as Kysely<SalesDatabase>,
     op.tenantId,
     pakets.map((one) => one.paketId),
+    since,
     op.timestamp,
   );
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
   const held = pakets.map((one) => {
-    const paket = standing.get(one.paketId);
-    if (paket === undefined || paket.archived) return wrong(`${one.paketId} not on the list`);
-    const saving = paketSaving(
-      paket,
-      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
+    const standing = (versions.get(one.paketId) ?? []).filter((paket) => !paket.archived);
+    if (standing.length === 0) return wrong(`${one.paketId} not on the list`);
+    const fits = standing.find(
+      (paket) =>
+        paket.name === one.name &&
+        paketSaving(paket, priceOf) === one.saving &&
+        linesHoldPakets(lines, [{ items: paket.items, count: one.count }]),
     );
-    if (saving === null || saving !== one.saving) {
-      return wrong(`${one.paketId} saves ${String(saving)}`);
-    }
-    return { items: paket.items, count: one.count };
+    if (fits === undefined) return wrong(`${one.paketId} is not as it stood`);
+    return { items: fits.items, count: one.count };
   });
   if (!linesHoldPakets(lines, held)) wrong('the sale lacks a paket item');
 }
 
-/** A paket's items are on the business's list and none is taken off it. */
+/**
+ * A paket's items are on the business's list and none is taken off it; taking the paket itself off
+ * the list is always allowed, even once one of its items is.
+ */
 export const paketSetRule: Rule = async (op, { db }) => {
-  const { items } = op.payload as unknown as PaketSetPayload;
+  const { items, archived } = op.payload as unknown as PaketSetPayload;
+  if (archived) return;
   const problem = await paketItemsProblem(db, op.tenantId, items);
   if (problem !== null) {
     throw refuse('wrongPaket', {
@@ -850,6 +871,31 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'payments', issue: 'the sale is not paid in full' },
     });
+  } // A rounded sale was paid all in cash at the counter: no rounding on a transfer, QRIS or EDC.
+  const rounded = await db
+    .selectFrom('salesSales')
+    .select('rounding')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (Number(rounded?.rounding ?? 0) !== 0) {
+    const accounts = await (db as unknown as Kysely<MoneyDatabase>)
+      .selectFrom('moneyEntries')
+      .select('account')
+      .distinct()
+      .where('storeId', '=', store)
+      .where('kind', '=', 'payment_received')
+      .where('documentKind', '=', document.kind)
+      .where('documentId', '=', document.id)
+      .execute();
+    for (const { account } of accounts) {
+      if (account === null || !(await isDrawerAccount(money, op, account))) {
+        throw refuse('wrongRounding', {
+          code: 'VALIDATION_FAILED',
+          details: { field: 'rounding', issue: 'only a sale paid in cash is rounded' },
+        });
+      }
+    }
   }
 };
 
@@ -1193,12 +1239,18 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
       details: { permissionId: SALES_PERMISSION.returnLate },
     });
   }
-  const amount = returnAmount(
-    { total: sale.total, lines },
-    before.pieces,
-    payload.lines,
-    await cashRoundingAt(db, op.tenantId, op.storeId ?? '', op.timestamp),
+  // Its money rounded to a step the store had since the phone last synced.
+  const steps = await cashRoundingSince(
+    db,
+    op.tenantId,
+    op.storeId ?? '',
+    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    op.timestamp,
   );
+  const amounts = steps.map((step) =>
+    returnAmount({ total: sale.total, lines }, before.pieces, payload.lines, step),
+  );
+  const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;
   if (payload.amount !== amount) {
     throw refuse('wrongReturnAmount', {
       code: 'VALIDATION_FAILED',

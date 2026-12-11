@@ -47,3 +47,29 @@ export async function cashRoundingAt(
     .executeTakeFirst();
   return row === undefined ? DEFAULT_CASH_ROUNDING : (Number(row.step) as CashRoundingStep);
 }
+
+/**
+ * Every step in force at a store from `from` to `at`: the one at `from` and each set since. A phone
+ * offline since it last synced rounds by a step it knew, as it had not heard of the change.
+ */
+export async function cashRoundingSince(
+  db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
+  tenantId: string,
+  storeId: string,
+  from: number,
+  at: number,
+): Promise<readonly CashRoundingStep[]> {
+  const steps = new Set<CashRoundingStep>([await cashRoundingAt(db, tenantId, storeId, from)]);
+  if (from < at) {
+    const rows = await db
+      .selectFrom('salesCashRounding')
+      .select('step')
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .where('setAt', '>', from)
+      .where('setAt', '<=', at)
+      .execute();
+    for (const row of rows) steps.add(Number(row.step) as CashRoundingStep);
+  }
+  return [...steps];
+}

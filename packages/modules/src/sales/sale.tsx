@@ -27,7 +27,12 @@ import type { PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { phoneInvalid } from '../repair/contact.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
-import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
+import {
+  useActionRunner,
+  useToast,
+  type ActionRunner,
+  type QueryState,
+} from '../screen-kit/index.js';
 
 import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
 import { paidCartOf, type PaidCart } from './held.js';
@@ -947,21 +952,29 @@ const sellToTaken = new Set<number>();
 
 /**
  * Takes `sellTo` into the cart once: the customer becomes the buyer. A cart already filled for
- * anyone else (a walk-in too) is held first, or, while it is being paid, left as it is; `onTaken`
- * runs either way (the screen shows its cart).
+ * anyone else (a walk-in too) is held first, or, while it is being paid or with no room to hold it,
+ * left as it is with a note why; `onTaken` runs either way (the screen shows its cart).
  */
 export function useSellTo(sale: Sale, sellTo: SellTo | null, onTaken?: () => void): void {
+  const toast = useToast();
   useEffect(() => {
     if (sellTo === null || sellToTaken.has(sellTo.nonce)) return;
     sellToTaken.add(sellTo.nonce);
     onTaken?.();
     if (sale.done !== null) sale.startNew();
     else if (sale.lines.length > 0 && sale.customer?.id !== sellTo.customer.id) {
-      if (!sale.canHold) return;
+      // Being paid, or no room to hold it: the cart stays as it is, and says why the customer waits.
+      if (!sale.canHold) {
+        toast?.({
+          message: tsales('sales.sell.sellToWaits', { name: sellTo.customer.name }),
+          tone: 'neutral',
+        });
+        return;
+      }
       sale.hold();
     }
     sale.setCustomer(sellTo.customer);
-  }, [sale, sellTo, onTaken]);
+  }, [sale, sellTo, onTaken, toast]);
 }
 
 /** An item's price in a category, from the prices read; null when unread or unset there. */

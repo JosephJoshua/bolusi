@@ -681,6 +681,65 @@ test('Penjualan takes a sale’s discount off its parts by their value, as Laba 
   expect(items!.total!.values[income]).toBe(130_000);
 });
 
+test('Penjualan takes a paket’s saving and the cash rounding off its parts too', async () => {
+  const { p, storeA, report } = await setup();
+  const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
+  const cable = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Kabel data');
+  const saleId = uuidv7(NOV15);
+  // 150.000 of lines, 20.000 off, a paket saving 10.000, rounded up by 30: 120.030 taken.
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-0001',
+      customerId: null,
+      categoryId: uuidv7(NOV15 + 1),
+      total: '120030',
+      discount: '20000',
+      rounding: 30,
+      pieces: 5,
+      soldBy: p.ownerUserId,
+      soldAt: String(NOV15),
+    })
+    .execute();
+  for (const [position, itemId, qty, price] of [
+    [0, glass, 4, 25_000],
+    [1, cable, 1, 50_000],
+  ] as const) {
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        position,
+        itemId,
+        name: '',
+        qty,
+        unitPrice: String(price),
+      })
+      .execute();
+  }
+  const sales = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  const [items] = sales.body.tables;
+  const income = items!.columns.findIndex((column) => column.id === 'income') - 1;
+  // All 29.970 taken off is shared by value: what the parts count adds up to what was charged.
+  expect(Object.fromEntries(items!.rows.map((row) => [row.key, row.values[income]]))).toStrictEqual(
+    {
+      [glass]: 80_020,
+      [cable]: 40_010,
+    },
+  );
+  expect(items!.total!.values[income]).toBe(120_030);
+});
+
 test("Servisan counts each technician's work, income and parts at cost, and each repair type", async () => {
   const { p, storeA, manager, line, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
