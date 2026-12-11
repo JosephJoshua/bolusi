@@ -74,13 +74,12 @@ import {
   owedLine,
   owedTotal,
   takesPayments,
-  useCustomerMoneyRuntime,
   useCustomerBill,
+  useCustomerMoneyRuntime,
   useCustomerOwed,
 } from '../customer-owed.js';
-import { MoneyRuntimeProvider } from '../../money/runtime.js';
-import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
+import { CustomerPayStep } from './CustomerPayStep.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
@@ -716,7 +715,7 @@ function CustomerBody({
   );
 }
 
-/** "Terima bayaran": one payment over everything they owe here, oldest first. */
+/** "Terima pembayaran" from their page: everything they owe here, servisan included. */
 function PayStep({
   chrome,
   customerId,
@@ -732,43 +731,14 @@ function PayStep({
   const name = customer.status === 'ready' && customer.data !== null ? customer.data.name : '';
   const owed = useCustomerOwed(customerId, name);
   const money = useCustomerMoneyRuntime();
-  const { say } = useDoneNote();
-  const debts = owed.status === 'ready' && name !== '' ? owed.data : null;
-  // Read once as the step opens: a payment saved here drops what it paid off the list.
-  const [taken, setTaken] = useState<typeof debts>(null);
-  useEffect(() => {
-    if (taken === null && debts !== null) setTaken(debts);
-  }, [taken, debts]);
-  if (taken === null || taken.length === 0) {
-    return (
-      <FlowScreen
-        chrome={chrome}
-        title={tsales('sales.customerList.pay')}
-        onBack={onDone}
-        busy={taken === null}
-        errorCode={null}
-        onClearError={() => undefined}
-        testID={testID}
-      >
-        {taken === null ? null : (
-          <Text style={styles.muted}>{tsales('sales.customerList.nothingOwed')}</Text>
-        )}
-      </FlowScreen>
-    );
-  }
   return (
-    <MoneyRuntimeProvider runtime={money}>
-      <ReceiveDebtStep
-        chrome={chrome}
-        balances={taken}
-        onDone={() => {
-          say(tsales('sales.customerList.paid'));
-          onDone();
-        }}
-        onCancel={onDone}
-        testID={testID}
-      />
-    </MoneyRuntimeProvider>
+    <CustomerPayStep
+      chrome={chrome}
+      owed={name === '' ? { status: 'loading' } : owed}
+      money={money}
+      onDone={onDone}
+      testID={testID}
+    />
   );
 }
 

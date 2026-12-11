@@ -370,8 +370,10 @@
     "limit": "Bon limit {amount}",
     "raise": "An owner can raise the bon limit on the customer’s page.",
     "paidNow": "Paid now {amount}",
-    "overdue": "Bon of {amount} is past due. Settle it before giving new bon.",
-    "overdueAllowed": "Bon of {amount} is past due. A new bon can still be given and goes to Perlu dicek."
+    "overdue": "Bon of {amount} is past due. A new bon can be given once it is paid.",
+    "overdueAllowed": "Bon of {amount} is past due. A new bon will wait in Perlu dicek.",
+    "payOld": "Settle bon",
+    "oldPaid": "Bon payment received."
   },
   "history": {
     "bonOwed": "On bon {amount}",

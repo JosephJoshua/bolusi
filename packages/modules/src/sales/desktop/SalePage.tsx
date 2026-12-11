@@ -44,6 +44,9 @@ import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
+import { useMoneyRuntime } from '../../money/runtime.js';
+import { takesPayments } from '../customer-owed.js';
+import { BonPayDialog } from './BonPayDialog.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import {
   ActionError,
@@ -530,6 +533,8 @@ function CartPane({
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
   const [discounting, setDiscounting] = useState(false);
+  const [payingOld, setPayingOld] = useState(false);
+  const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.done !== null) {
@@ -672,7 +677,19 @@ function CartPane({
               onClose={() => setDiscounting(false)}
               testId={`${pane}.discount`}
             />
-            <BonPanel sale={sale} testId={`${pane}.bon`} />
+            <BonPanel
+              sale={sale}
+              onPayBon={canTake && sale.customer !== null ? () => setPayingOld(true) : null}
+              testId={`${pane}.bon`}
+            />
+            {payingOld && sale.customer !== null ? (
+              <BonPayDialog
+                customerId={sale.customer.id}
+                customerName={sale.customer.name}
+                saleId={null}
+                onClose={() => setPayingOld(false)}
+              />
+            ) : null}
             {sale.total !== null && sale.total > sale.bon.applied ? (
               <div className="pb-3">
                 <p className="mb-2 text-small font-semibold text-text">

@@ -16,6 +16,9 @@ import {
 import { Ban, ChevronLeft, ChevronRight, Clock, Inbox, ReceiptText, Undo2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { useMoneyRuntime } from '../../money/runtime.js';
+import { takesPayments } from '../customer-owed.js';
+import { BonPayDialog } from './BonPayDialog.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
@@ -358,8 +361,20 @@ function SalePane({
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
-  const [over, setOver] = useState<'cancel' | 'return' | 'claim' | null>(null);
+  const [over, setOver] = useState<'cancel' | 'return' | 'claim' | 'pay' | null>(null);
   const sale = receipt.sale;
+  // "Terima pembayaran" for what is still owed on its bon, the pane's main step while it is.
+  const takesBon =
+    takesPayments(useMoneyRuntime().hasPermission) &&
+    receipt.bonLeft > 0 &&
+    receipt.customerId !== null &&
+    cancel.cancelled === null;
+  const dueText =
+    receipt.bonDueAt === null
+      ? null
+      : tsales(receipt.bonDueAt < now() ? 'sales.customerList.overdue' : 'sales.customerList.due', {
+          date: formatDate(receipt.bonDueAt),
+        });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
@@ -536,7 +551,14 @@ function SalePane({
                   className="flex items-baseline justify-between py-1"
                   data-testid={`${pane}.bon`}
                 >
-                  <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
+                  <span className="flex flex-col">
+                    <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
+                    {receipt.bonPaid.length === 0 && dueText !== null ? (
+                      <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
+                        {dueText}
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="tabular text-body text-text">{formatMoney(sale.bon)}</span>
                 </li>
               ) : null}
@@ -561,8 +583,15 @@ function SalePane({
                   className="flex items-baseline justify-between py-0.5 pl-3"
                   data-testid={`${pane}.bonLeft`}
                 >
-                  <span className="text-small text-text">
-                    {tsales('sales.history.detail.bonLeft')}
+                  <span className="flex flex-col">
+                    <span className="text-small text-text">
+                      {tsales('sales.history.detail.bonLeft')}
+                    </span>
+                    {dueText === null ? null : (
+                      <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
+                        {dueText}
+                      </span>
+                    )}
                   </span>
                   <span className="tabular text-small font-semibold text-text">
                     {formatMoney(receipt.bonLeft)}
@@ -690,6 +719,24 @@ function SalePane({
             data-testid={`${pane}.giveBack`}
           />
         </div>
+      ) : takesBon ? (
+        <div className="flex flex-col gap-2 border-t border-border p-4">
+          <Button
+            label={tsales('sales.customerList.pay')}
+            variant="primary"
+            onClick={() => setOver('pay')}
+            className="w-full"
+            data-testid={`${pane}.pay`}
+          />
+        </div>
+      ) : null}
+      {over === 'pay' && sale !== null && takesBon ? (
+        <BonPayDialog
+          customerId={receipt.customerId!}
+          customerName={sale.customerName ?? ''}
+          saleId={saleId}
+          onClose={() => setOver(null)}
+        />
       ) : null}
       {over === 'cancel' && sale !== null && cancellable ? (
         <CancelSaleDialog cancel={cancel} onClose={() => setOver(null)} testId={`${pane}.cancel`} />

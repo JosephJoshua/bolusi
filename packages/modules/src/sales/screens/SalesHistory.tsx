@@ -51,6 +51,9 @@ import { tsales } from '../i18n.js';
 import { paketsSaving } from '../paket.js';
 import { paketLabel } from '../paket-copy.js';
 import { useSaleReceipt } from '../receipt-actions.js';
+import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
+import { useMoneyRuntime } from '../../money/runtime.js';
+import { CustomerPayStep } from './CustomerPayStep.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
 import { pickedLine, returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
@@ -217,7 +220,7 @@ export function SalesHistorySurface({
   );
 }
 
-export type SaleStep = 'cancel' | 'return' | 'claim';
+export type SaleStep = 'cancel' | 'return' | 'claim' | 'pay';
 
 /** One sale as it was rung up: its lines, its payments, and the receipt again. */
 export function SaleDetailStep({
@@ -251,6 +254,22 @@ export function SaleDetailStep({
   const claim = useWarrantyClaim(saleId, now());
   const sale = receipt.sale;
   const change = sale === null ? 0 : receiptChange(sale);
+  const canTake = takesPayments(useMoneyRuntime().hasPermission);
+  // "Terima pembayaran" for what is still owed on its bon, the page's main step while it is.
+  const takesBon =
+    canTake && receipt.bonLeft > 0 && receipt.customerId !== null && cancel.cancelled === null;
+  if (over === 'pay' && sale !== null && takesBon) {
+    return (
+      <SaleBonPayStep
+        chrome={chrome}
+        customerId={receipt.customerId!}
+        customerName={sale.customerName ?? ''}
+        saleId={saleId}
+        onBack={() => onOver(null)}
+        testID={`${testID}.pay`}
+      />
+    );
+  }
   if (over === 'cancel' && sale !== null && cancel.status !== 'cancelled') {
     return (
       <CancelSaleStep
@@ -283,6 +302,12 @@ export function SaleDetailStep({
   }
   const giveBack = cancel.giveBack;
   const cashBack = giveBack !== null && giveBack.cashTotal > 0;
+  const dueText =
+    receipt.bonDueAt === null
+      ? undefined
+      : tsales(receipt.bonDueAt < now() ? 'sales.customerList.overdue' : 'sales.customerList.due', {
+          date: formatDate(receipt.bonDueAt),
+        });
   return (
     <FlowScreen
       chrome={chrome}
@@ -292,9 +317,11 @@ export function SaleDetailStep({
       primaryLabel={
         cashBack
           ? tsales('sales.cancel.giveBack', { amount: formatMoney(giveBack.cashTotal) })
-          : undefined
+          : takesBon
+            ? tsales('sales.customerList.pay')
+            : undefined
       }
-      onPrimary={cashBack ? cancel.giveCashBack : undefined}
+      onPrimary={cashBack ? cancel.giveCashBack : takesBon ? () => onOver('pay') : undefined}
       busy={cancel.runner.busy}
       errorCode={cancel.runner.errorCode ?? giveBackGoods.withdraw.runner.errorCode}
       onClearError={() => {
@@ -437,6 +464,7 @@ export function SaleDetailStep({
               {sale.bon > 0 ? (
                 <AmountRow
                   label={tsales('sales.receipt.bon')}
+                  detail={receipt.bonPaid.length === 0 ? dueText : undefined}
                   value={sale.bon}
                   testID={`${testID}.bon`}
                 />
@@ -455,6 +483,7 @@ export function SaleDetailStep({
               {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
                 <AmountRow
                   label={tsales('sales.history.detail.bonLeft')}
+                  detail={dueText}
                   value={receipt.bonLeft}
                   strong
                   testID={`${testID}.bonLeft`}
@@ -509,6 +538,39 @@ export function SaleDetailStep({
         </>
       )}
     </FlowScreen>
+  );
+}
+
+/** "Terima pembayaran" for what one sale still owes on bon, through the screen's own Kas. */
+function SaleBonPayStep({
+  chrome,
+  customerId,
+  customerName,
+  saleId,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly customerName: string;
+  readonly saleId: string;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const owed = useCustomerBonOwed(customerId, customerName);
+  return (
+    <CustomerPayStep
+      chrome={chrome}
+      owed={
+        owed.status === 'ready'
+          ? { status: 'ready', data: owed.data.filter((row) => row.documentId === saleId) }
+          : owed
+      }
+      money={null}
+      doneNote={tsales('sales.bon.oldPaid')}
+      onDone={onBack}
+      testID={testID}
+    />
   );
 }
 

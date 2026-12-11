@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 
 import { MONEY_PERMISSION } from '../money/constants.js';
 import type { NamedBalance } from '../money/kas.js';
-import type { MoneyRuntime } from '../money/runtime.js';
+import { useMoneyQuery, type MoneyRuntime } from '../money/runtime.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { PAST_REPAIRS_LIMIT } from '../repair/customer-repairs.js';
 import {
@@ -21,6 +21,7 @@ import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, SALES_DOCUMENT_KIND } from './constants.js';
 import type { CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
+import { useSalesQuery } from './runtime.js';
 
 /** The servisan of a customer here, every page of them. */
 async function ticketIdsOf(rt: RepairRuntime, customerId: string): Promise<Set<string>> {
@@ -75,6 +76,38 @@ export function useCustomerOwed(
     },
     `customerOwed:${customerId}:${customerName}`,
   );
+}
+
+/**
+ * What the customer still owes on bon here, read where Jual runs (its sales and Kas, no servisan):
+ * the checkout's way to settle an overdue bon before a new one. Oldest first, as Kas lists them.
+ */
+export function useCustomerBonOwed(
+  customerId: string,
+  customerName: string,
+): QueryState<readonly NamedBalance[]> {
+  const open = useMoneyQuery(
+    async (rt) =>
+      rt.hasPermission(MONEY_PERMISSION.read)
+        ? (await rt.query('openBalances', {})).rows.filter(
+            (row) => row.balance > 0 && row.documentKind === SALES_DOCUMENT_KIND,
+          )
+        : [],
+    'openBalances:sales',
+  );
+  const theirs = useSalesQuery(
+    async (rt) =>
+      new Set((await rt.query('customerSales', { customerId })).rows.map((row) => row.id)),
+    `customerSaleIds:${customerId}`,
+  );
+  if (open.status !== 'ready') return open;
+  if (theirs.status !== 'ready') return theirs;
+  return {
+    status: 'ready',
+    data: open.data
+      .filter((row) => theirs.data.has(row.documentId))
+      .map((row) => ({ ...row, customer: customerName })),
+  };
 }
 
 export interface OwedLine {
