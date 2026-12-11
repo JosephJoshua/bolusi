@@ -15,7 +15,14 @@ import {
   tileColumns,
   twoColumnsMin,
 } from '../src/layout.js';
-import { RAIL_WIDTH, RailFrame, TabBar, railWidth, useTabsAsRail } from '../src/shell/TabBar.js';
+import {
+  RAIL_WIDTH,
+  RailFrame,
+  TabBar,
+  barLabelMaxScale,
+  railWidth,
+  useTabsAsRail,
+} from '../src/shell/TabBar.js';
 import { useViewport } from '../src/viewport.js';
 import { size, space } from '../src/tokens.js';
 import { __windowMetrics } from './doubles/react-native.js';
@@ -320,4 +327,27 @@ test('the room a place lays out for does not change when a task hides the rail',
   );
   expect(screen.get('room').props['children']).toBe(shown);
   expect(shown).toBe(String(960 - railWidth(1.3)));
+});
+
+describe('how far the bottom tab labels grow with the system font', () => {
+  const owner = ['Beranda', 'Perlu dicek', 'Jual', 'Servisan', 'Kas', 'Barang'];
+
+  test('a few short places grow well past a large font', () => {
+    expect(barLabelMaxScale(['Servisan', 'Kas'], 360)).toBeGreaterThan(2);
+  });
+
+  test('six places on a narrow phone stop before their words outgrow the bar', () => {
+    const scale = barLabelMaxScale(owner, 360);
+    expect(scale).toBeGreaterThanOrEqual(1);
+    expect(scale).toBeLessThan(1.3);
+    // Every longest word, bold, at that scale, side by side with its padding, fits the bar.
+    const letters = 7 + 5 + 4 + 8 + 3 + 6;
+    expect(letters * 0.65 * 14 * scale + owner.length * 2 * space.xs).toBeLessThanOrEqual(
+      360 - 2 * space.xs,
+    );
+  });
+
+  test('never below the type scale', () => {
+    expect(barLabelMaxScale(owner, 200)).toBe(1);
+  });
 });

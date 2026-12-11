@@ -375,6 +375,10 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   // The list says the sale still owes on bon before it is opened.
   const saleRow = page.getByTestId(/^sales\.history\.row\.[^.]+$/).first();
   await expect(saleRow).toContainText('Bon Rp 20.000');
+  // The day's rows scroll inside the room above the tabs, never under them.
+  const list = await page.getByTestId('sales.history.list').first().boundingBox();
+  const dock = await page.getByTestId('sales.history.dock').first().boundingBox();
+  expect(list!.y + list!.height).toBeLessThanOrEqual(dock!.y + 1);
   await shoot(page, 'history-bon-row');
   await saleRow.click();
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
