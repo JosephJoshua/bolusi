@@ -403,8 +403,8 @@ export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<b
   // The fees in force then, as the log has them: a later change is not what it was charged under.
   const { rows } = await sql<{ signedCoreJcs: string }>`
     SELECT signed_core_jcs AS "signedCoreJcs" FROM operations
-    WHERE type = ${REPAIR_OP.storeCancelFeesChanged} AND entity_id = ${storeOf(op)}
-      AND timestamp_ms <= ${at}
+    WHERE tenant_id = ${op.tenantId} AND type = ${REPAIR_OP.storeCancelFeesChanged}
+      AND entity_id = ${storeOf(op)} AND timestamp_ms <= ${at}
     ORDER BY timestamp_ms DESC, device_id DESC, seq DESC
     LIMIT 1
   `.execute(db);
