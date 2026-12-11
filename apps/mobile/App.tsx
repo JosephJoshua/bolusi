@@ -1139,7 +1139,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // Barang is a tab for whoever may read the store's items; Belanja sits inside it for buyers.
   const itemsRuntime = props.repair?.inventory;
   const showsItems = itemsRuntime !== undefined && opensParts(itemsRuntime);
-  // A stock opname's paper sheet prints through the same system dialog as the slips.
+  // A stock opname's paper sheet and a sale's invoice print through the same dialog as the slips.
   const documentPrinter = useMemo(
     () => (props.repair === undefined ? null : phoneDocumentPrinter(props.repair)),
     [props.repair],
@@ -2789,6 +2789,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           onRegisterSurfaceNav={registerSellNav}
                                           keeping={salesKeeping}
                                           receiptPrinter={saleReceipts}
+                                          documentPrinter={documentPrinter}
                                           sells={showsSell}
                                         />
                                       </ShellTabsProvider>
@@ -2808,6 +2809,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           runtime={moneyRuntime}
                                           now={props.clock ?? systemClock.now}
                                           cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
+                                          onOpenSell={() => selectTab('sell')}
                                           syncChip={homeSyncChip}
                                           avatar={storeAvatar}
                                           visiting={visiting}

@@ -379,6 +379,24 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   await saleRow.click();
   await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText('Rp 20.000');
   await shoot(page, 'history-bon');
+  // A named buyer's sale prints as an invoice on the store's document paper: what is owed and by when.
+  await page.getByTestId('sales.history.sale.invoice').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'history-invoice');
+  const invoicePopup = page.waitForEvent('popup');
+  await tap(page, 'sales.history.sale.invoice');
+  const invoice = await invoicePopup;
+  await invoice.waitForLoadState();
+  await expect(invoice.getByText('FAKTUR PENJUALAN').first()).toBeVisible();
+  await expect(invoice.getByText('Agustina Rumbiak').first()).toBeVisible();
+  await expect(invoice.getByText('Sisa tagihan').first()).toBeVisible();
+  await expect(invoice.getByText('Jatuh tempo').first()).toBeVisible();
+  await invoice.setViewportSize({ width: 900, height: 1200 });
+  await invoice.screenshot({
+    path: path.join(ARTIFACTS, `invoice-${test.info().project.name}.png`),
+    fullPage: true,
+  });
+  await invoice.close();
+  await shoot(page, 'history-invoice-printed');
 });
 
 test('a customer whose bon is past due gets no new bon until it is paid', async ({ page }) => {
@@ -485,16 +503,12 @@ test('the counter asks to cancel a sale and waits for the approval', async ({ pa
     'Minta persetujuan',
   );
   await tap(page, 'sales.history.sale.cancel.primary');
-  await expect(page.getByTestId('sales.history.sale.cancel.status').first()).toContainText(
-    'Menunggu persetujuan pembatalan.',
-  );
-  await expect(page.getByTestId('sales.history.sale.cancel.primary')).toHaveCount(0);
-  await shoot(page, 'cancel-waiting');
-  // The sale itself says it is waiting too.
-  await tap(page, 'sales.history.sale.cancel.back');
+  // Asked: back on the sale, which says it is waiting; nothing more is asked or returned meanwhile.
   await expect(page.getByTestId('sales.history.sale.cancelStatus').first()).toContainText(
     'Menunggu persetujuan pembatalan.',
   );
+  await expect(page.getByTestId('sales.history.sale.cancelOpen')).toHaveCount(0);
+  await expect(page.getByTestId('sales.history.sale.returnOpen')).toHaveCount(0);
   await shoot(page, 'cancel-waiting-sale');
 });
 

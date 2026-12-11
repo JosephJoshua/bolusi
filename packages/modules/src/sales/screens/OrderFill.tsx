@@ -25,7 +25,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { ti } from '../../inventory/i18n.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { pickStock } from '../pick-stock.js';
+import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
@@ -207,7 +207,11 @@ function OrderLineRow({
           <ValueText lines={3} style={styles.details}>
             {orderSaidText(line)}
           </ValueText>
-          {line.pick === null ? null : (
+          {line.pick === null ? null : overStock({ qty: line.qty, onHand: line.pick.onHand }) ? (
+            <Text style={styles.overStock} testID={`${testID}.overStock`}>
+              {tsales('sales.order.overStock', { stock: pickStock(line.pick.onHand) })}
+            </Text>
+          ) : (
             <Text style={styles.details}>{pickStock(line.pick.onHand)}</Text>
           )}
           {learned ? (
@@ -340,6 +344,7 @@ const styles = StyleSheet.create({
   lineName: { ...type.body, color: color.text, fontWeight: '600' },
   lineMissing: { ...type.body, color: color.warning, fontWeight: '600' },
   details: { ...type.bodySm, color: color.textMuted },
+  overStock: { ...type.bodySm, color: color.warning },
   learned: { ...type.bodySm, color: color.success },
   search: { marginVertical: space.md },
 });

@@ -40,6 +40,7 @@ import {
   useSettledValue,
   type DiscardGuard,
   type PlaceStep,
+  type DocumentPrinter,
   type ReceiptPrinter,
 } from '../../screen-kit/index.js';
 import { PartForm } from '../../inventory/screens/PartForm.js';
@@ -82,6 +83,8 @@ export interface SaleSurfaceProps {
   readonly now?: (() => number) | undefined;
   /** This device's receipt printer; null where it prints none. */
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   readonly place: PlaceHeader;
   /** Published while a step is open, so hardware back closes it; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
@@ -105,6 +108,7 @@ export function SaleSurface({
   keeping,
   now,
   receiptPrinter = null,
+  documentPrinter = null,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
   const sale = useSale(keeping, now);
@@ -159,6 +163,7 @@ export function SaleSurface({
         }}
         onCancel={toList}
         onRegisterDiscardGuard={registerGuard}
+        saveLabel={newItem.priceList === null ? undefined : tsales('sales.sell.newItemNext')}
         testID={`${testID}.newItem`}
       />
     );
@@ -206,6 +211,7 @@ export function SaleSurface({
         chrome={chrome}
         sale={sale}
         printer={receiptPrinter}
+        documents={documentPrinter}
         onNew={() => {
           sale.startNew();
           toList();
@@ -920,7 +926,10 @@ function CheckoutStep({
           ? tsales('sales.checkout.changeLine', {
               amount: formatMoney(sale.payment.entry.change),
             })
-          : undefined
+          : // The main button shows a QR: why, when the method sits below the fold.
+            sale.payment.nextQr !== null
+            ? tsales('sales.checkout.qrLine')
+            : undefined
       }
       primaryHint={tsales(saleHintKey(sale))}
       busy={sale.runner.busy || sale.discount.runner.busy}
@@ -1072,17 +1081,19 @@ function DoneStep({
   chrome,
   sale,
   printer,
+  documents,
   onNew,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
+  readonly documents: DocumentPrinter | null;
   readonly onNew: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const done = sale.done!;
-  const receipt = useSaleReceipt(done.saleId, printer);
+  const receipt = useSaleReceipt(done.saleId, printer, documents);
   return (
     <FlowScreen
       chrome={chrome}

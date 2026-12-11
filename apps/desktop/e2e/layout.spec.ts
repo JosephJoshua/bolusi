@@ -353,6 +353,8 @@ for (const [width, height] of [
     await sold.click();
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
+    // Sold to Yakobus: the sale also prints as an invoice on this PC's document printer.
+    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeEnabled();
     await check(`jual-history-sale-${size}`);
     // Retur barang: the counter picks a piece that came back damaged and asks for it.
     await page.getByTestId('sales.desk.history.sale.returnOpen').click();
@@ -403,12 +405,10 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
     await check(`jual-cancel-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.cancel.primary').click();
-    await expect(page.getByTestId('sales.desk.history.sale.cancel.status')).toContainText(
-      'Menunggu',
-    );
-    await check(`jual-cancel-waiting-${size}`);
-    await page.getByTestId('sales.desk.history.sale.cancel.close').click();
-    // The sale itself says it is waiting, in place of the cancel button.
+    // Asked: the dialog closes, and the sale says it is waiting in place of the cancel button;
+    // nothing is returned from it meanwhile.
+    await expect(page.getByTestId('sales.desk.history.sale.cancel')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.history.sale.returnOpen')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
       'Menunggu',
     );
@@ -503,6 +503,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.category.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.category')).toContainText('Grosir');
     await page.getByTestId('sales.desk.customers.pane.bon.change').click();
+    await page.getByTestId('sales.desk.customers.bon.mode.own').click();
     await page.getByTestId('sales.desk.customers.bon.amount').fill('750000');
     await check(`pelanggan-bon-${size}`);
     await page.getByTestId('sales.desk.customers.bon.submit').click();
@@ -521,6 +522,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.search').fill('elias');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
     await page.getByTestId('sales.desk.customers.pane.bon.change').click();
+    await page.getByTestId('sales.desk.customers.bon.mode.own').click();
     await page.getByTestId('sales.desk.customers.bon.amount').fill('300000');
     await page.getByTestId('sales.desk.customers.bon.submit').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owes')).toContainText(

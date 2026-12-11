@@ -16,7 +16,7 @@ import { parseRupiah } from '../shared/rupiah.js';
 import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from './customers.js';
-import { tsales } from './i18n.js';
+import { tsales, type SalesKey } from './i18n.js';
 import type { PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
@@ -51,6 +51,21 @@ export function categoryLabel(
 }
 
 export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'owed';
+
+/** Which customers the list shows: everyone, or only those still owing ("Belum lunas"). */
+export type CustomersShown = 'all' | 'owing';
+export const CUSTOMERS_SHOWN: readonly CustomersShown[] = ['all', 'owing'];
+export const CUSTOMERS_SHOWN_LABEL = {
+  all: 'sales.customerList.showAll',
+  owing: 'sales.customerList.showOwing',
+} as const satisfies Record<CustomersShown, SalesKey>;
+
+export function customersShown<T extends Pick<CustomerListRow, 'owed'>>(
+  rows: readonly T[],
+  shown: CustomersShown,
+): readonly T[] {
+  return shown === 'all' ? rows : rows.filter((row) => row.owed > 0);
+}
 
 /** Searched by name or number; a number matches by its digits too ("0812 3" finds 0812-3...). */
 export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>, CustomerColumn> {
@@ -215,19 +230,41 @@ export interface CustomerTermsForm {
   readonly canSetBon: boolean;
   /** Null puts them back at Umum. */
   readonly setCategory: (categoryId: string | null, onDone: () => void) => void;
-  /** The bon limit as typed, digits only; empty gives them their category's again. */
+  /** Their category's limit, their own amount, or no bon at all. */
+  readonly bonMode: BonMode;
+  readonly setBonMode: (mode: BonMode) => void;
+  /** Their own limit as typed, digits only; used when `bonMode` is 'own'. */
   readonly bonDigits: string;
   readonly setBonDigits: (digits: string) => void;
-  /** Starts the bon field at what is in force for them. */
+  /** Starts the choice and the field at what is in force for them. */
   readonly startBon: (row: Pick<CustomerRow, 'ownBonLimit'>) => void;
+  /** The choice can be saved: an own limit needs an amount above zero. */
+  readonly bonReady: boolean;
+  /** Changed from `startBon`. */
+  readonly bonDirty: boolean;
   readonly saveBon: (onDone: () => void) => void;
-  readonly clearBon: (onDone: () => void) => void;
+}
+
+/** A customer's bon limit: as their category gives, their own amount, or none. */
+export type BonMode = 'category' | 'own' | 'none';
+export const BON_MODES: readonly BonMode[] = ['category', 'own', 'none'];
+export const BON_MODE_LABEL = {
+  category: 'sales.customerList.bonModeCategory',
+  own: 'sales.customerList.bonModeOwn',
+  none: 'sales.customerList.bonModeNone',
+} as const satisfies Record<BonMode, SalesKey>;
+
+function bonModeOf(ownBonLimit: number | null): BonMode {
+  return ownBonLimit === null ? 'category' : ownBonLimit === 0 ? 'none' : 'own';
 }
 
 export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const [bonDigits, setBon] = useState('');
+  const [bonMode, setBonMode] = useState<BonMode>('category');
+  const [startedAt, setStartedAt] = useState<{ mode: BonMode; digits: string } | null>(null);
+  const own = parseRupiah(bonDigits, MAX_BON_LIMIT);
   const bonLimit = (value: number | null, onDone: () => void): void => {
     void runner
       .run(() => runtime.run('setCustomerBonLimit', { customerId, bonLimit: value }))
@@ -246,11 +283,26 @@ export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
           if (result !== undefined) onDone();
         });
     },
+    bonMode,
+    setBonMode,
     bonDigits,
     setBonDigits: (digits) => setBon(digits.replace(/\D/g, '')),
-    startBon: (row) => setBon(row.ownBonLimit === null ? '' : String(row.ownBonLimit)),
-    saveBon: (onDone) => bonLimit(parseRupiah(bonDigits, MAX_BON_LIMIT), onDone),
-    clearBon: (onDone) => bonLimit(null, onDone),
+    startBon: (row) => {
+      const mode = bonModeOf(row.ownBonLimit);
+      const digits = mode === 'own' ? String(row.ownBonLimit) : '';
+      setBonMode(mode);
+      setBon(digits);
+      setStartedAt({ mode, digits });
+    },
+    bonReady: bonMode !== 'own' || (own !== null && own > 0),
+    bonDirty:
+      startedAt !== null &&
+      (bonMode !== startedAt.mode || (bonMode === 'own' && bonDigits !== startedAt.digits)),
+    saveBon: (onDone) => {
+      if (bonMode === 'category') bonLimit(null, onDone);
+      else if (bonMode === 'none') bonLimit(0, onDone);
+      else if (own !== null && own > 0) bonLimit(own, onDone);
+    },
   };
 }
 

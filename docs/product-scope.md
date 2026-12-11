@@ -1140,7 +1140,10 @@ checked by the server, and the whole sale works offline.
   (Bluetooth), plus a WhatsApp receipt link. No PPN. A phone's printer is picked once
   in Pengaturan > Printer struk from the Bluetooth Low Energy printers nearby (BLE, so
   iPhones work too: buy "dual mode" printers); until one is picked, receipts go
-  through the print dialog.
+  through the print dialog. A sale to a named buyer also prints as a "Faktur penjualan" on
+  the store's slip printer and paper (A4 or dot-matrix): buyer, lines, total, paid, what is
+  still owed and its due date (sale date + the buyer's category bon days). Built on the
+  coordinator's recommendation 2026-12-10 while Joseph's answer was pending.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner
@@ -1242,12 +1245,17 @@ Agreed with the owner on 2026-12-10.
 
 - **Absen:** everyone clocks in and out on the store's phone or PC with a photo of
   themselves (front camera), from the account menu. The photo must be their own, taken
-  on that device.
+  on that device for that clock: one taken more than 5 minutes before, or one an earlier
+  clock used, is refused.
 - **Place as evidence:** where the device knows its place (the phone asks once, in
   context, and waits a few seconds), the signed op carries it. The server compares it
   with the store's spot: farther than 300 m beyond the fix's own accuracy goes to Perlu
-  dicek ("Absen jauh dari toko"). A clock is never refused for its place, and a clock
+  dicek ("Absen perlu dicek"). A clock is never refused for its place, and a clock
   without one (a PC, location off) is recorded and never flagged.
+- **Phone time as evidence:** late is counted from the time the device stamps, so a clock
+  that reaches the server more than 15 minutes after that time (a phone clock set back, or
+  one offline) also goes to Perlu dicek with both times ("Jam di HP tidak cocok"). A clock ahead of the server is
+  refused at push.
 - **Late:** the owner sets a start time and the spot per store ("Jam masuk dan lokasi
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.

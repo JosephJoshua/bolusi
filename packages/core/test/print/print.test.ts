@@ -409,6 +409,15 @@ describe('a link beside the signatures', () => {
     expect(renderHtml(sampleDoc(), PAPER_PRESETS.a4)).toContain('.sig-img { max-height: 19mm;');
   });
 
+  it('keeps a gap between a total’s label and its amount when no priced lines come first', () => {
+    const html = renderHtml(sampleDoc(), PAPER_PRESETS.a4);
+    // Only the top and bottom of a total's cells change: the amount keeps its left padding.
+    expect(html).toContain(
+      '.amounts .amt { text-align: right; white-space: nowrap; padding-left: 6mm;',
+    );
+    expect(html).not.toMatch(/\.amounts \.total td \{ padding: /);
+  });
+
   it('scales each module to a block of dots', () => {
     const bitmap = qrBitmap([
       [true, false],
@@ -570,6 +579,39 @@ describe('a table to write in', () => {
       const named = text.filter((line) => /^ *\d+ {2}BN/.test(line)).length;
       expect(text.filter((line) => /_{10}$/.test(line)).length).toBe(named);
     }
+  });
+
+  it('keeps a priced table inside a narrow body column, its widest amounts wrapping', () => {
+    // Beside the money on landscape paper the body is about half a line wide.
+    const priced = sampleDoc({
+      blocks: [
+        {
+          kind: 'table',
+          columns: [
+            { label: 'No.', size: 'fit', align: 'end' },
+            { label: 'Barang', size: 'fill' },
+            { label: 'Banyak', size: 'fit', align: 'end' },
+            { label: 'Harga satuan', size: 'fit', align: 'end' },
+            { label: 'Jumlah', size: 'fit', align: 'end' },
+          ],
+          sections: [
+            {
+              title: null,
+              rows: [
+                ['1', 'Tempered glass 9D Samsung Galaxy A14', '20', 'Rp 15.000', 'Rp 300.000'],
+              ],
+            },
+          ],
+        },
+      ],
+      aside: [{ kind: 'amounts', rows: [], totals: [{ label: 'Total', amount: 'Rp 300.000' }] }],
+      closing: [],
+      copies: [],
+    });
+    const { geometry, pages } = layoutGrid(priced, PAPER_PRESETS.continuous_half);
+    const lines = pages.flat().flatMap((row) => (row.kind === 'text' ? [row.text] : []));
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(geometry.columns);
+    expect(lines.join('\n')).toContain('Tempered');
   });
 
   it('prints a table in HTML with empty boxes and labels that repeat on each page', () => {

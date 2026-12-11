@@ -15,6 +15,7 @@ import {
   List,
   ListRow,
   Rows,
+  SegmentedControl,
   Text,
   TextButton,
   TextInput,
@@ -54,12 +55,18 @@ import {
   customerSaleLine,
   customerSearch,
   customerSheet,
+  customersShown,
+  BON_MODES,
+  BON_MODE_LABEL,
+  CUSTOMERS_SHOWN,
+  CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
   useCustomers,
   useCustomerEditForm,
   useCustomerTermsForm,
   type CustomerColumn,
+  type CustomersShown,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
@@ -73,7 +80,7 @@ import {
 } from '../customer-owed.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
-import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
@@ -88,6 +95,8 @@ export interface CustomersSurfaceProps {
   /** The clock and receipt printer a purchase opened here uses, as Riwayat penjualan does. */
   readonly now: () => number;
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** A customer to open from another section (a sale's buyer); back from their page calls `onBack`. */
   readonly open?:
     | { readonly nonce: number; readonly customerId: string; readonly onBack: () => void }
@@ -121,6 +130,7 @@ export function CustomersSurface({
   onOpenTicket,
   now,
   receiptPrinter = null,
+  documentPrinter = null,
   open = null,
   onRegisterStep,
   testID = 'sales.customers',
@@ -197,6 +207,7 @@ export function CustomersSurface({
           chrome={chrome}
           saleId={shown.saleId}
           printer={receiptPrinter}
+          documents={documentPrinter}
           now={now}
           over={shown.over}
           onOver={(over) => setShown({ ...shown, over })}
@@ -253,10 +264,16 @@ function CustomerList({
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
   const [text, setText] = useState('');
+  const [which, setWhich] = useState<CustomersShown>('all');
   const query = useCustomers(retry);
   const { limit, more } = useRowsShown(text);
   const how = useMemo(() => customerSearch(), []);
-  const all = query.status === 'ready' ? query.data : null;
+  const everyone = query.status === 'ready' ? query.data : null;
+  const all = useMemo(
+    () => (everyone === null ? null : customersShown(everyone, which)),
+    [everyone, which],
+  );
+  const owing = everyone !== null && everyone.some((row) => row.owed > 0);
   const shown = useMemo(
     () =>
       all === null
@@ -311,11 +328,13 @@ function CustomerList({
       case 'ready':
         if (query.data.length === 0)
           return { kind: 'empty', empty: { title: tsales('sales.customerList.empty') } };
+        if (all !== null && all.length === 0)
+          return { kind: 'empty', empty: { title: tsales('sales.customerList.noneOwing') } };
         if (shown !== null && shown.rows.length === 0)
           return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
         return { kind: 'ready', items: shown?.rows ?? [] };
     }
-  }, [query, shown, place.onOpenSyncStatus]);
+  }, [query, all, shown, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
@@ -342,9 +361,24 @@ function CustomerList({
         clearLabel={t('core.action.clearSearch')}
         actions={[]}
         download={download}
-        narrowed={text.trim() !== ''}
+        narrowed={text.trim() !== '' || which !== 'all'}
         testID={testID}
       />
+      {/* Who still owes, a press away: only once anyone does. */}
+      {owing || which !== 'all' ? (
+        <View style={styles.shown}>
+          <SegmentedControl
+            size="compact"
+            options={CUSTOMERS_SHOWN.map((value) => ({
+              value,
+              label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+            }))}
+            value={which}
+            onChange={setWhich}
+            testID={`${testID}.shown`}
+          />
+        </View>
+      ) : null}
       <List
         state={listState}
         keyExtractor={(row) => row.id}
@@ -858,36 +892,41 @@ function TermsStep({
       onBack={onDone}
       primaryLabel={tsales('sales.customerList.save')}
       onPrimary={() => form.saveBon(done(tsales('sales.customerList.bonSaved')))}
+      primaryDisabled={!form.bonReady || !form.bonDirty}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      {row === null ? null : (
-        <Text style={styles.note} testID={`${testID}.categoryBon`}>
-          {categoryBonText(row, categories)}
-        </Text>
-      )}
-      <TextInput
-        label={tsales('sales.customerList.bonField', { name: row?.name ?? '' })}
-        value={groupedRupiah(form.bonDigits)}
-        onChangeText={(text) => {
-          if (acceptsRupiahText(text, MAX_BON_LIMIT)) form.setBonDigits(text);
-        }}
-        keyboardType="number-pad"
-        prefix={tsales('sales.amount.currency')}
-        testID={`${testID}.amount`}
-      />
-      {row !== null && row.ownBonLimit !== null ? (
-        <View style={styles.clear}>
-          <TextButton
-            label={tsales('sales.customerList.bonUseCategory')}
-            onPress={() => form.clearBon(done(tsales('sales.customerList.bonSaved')))}
-            edge="start"
-            testID={`${testID}.useCategory`}
+      <View style={styles.fields}>
+        <SegmentedControl
+          options={BON_MODES.map((value) => ({
+            value,
+            label: tsales(BON_MODE_LABEL[value]),
+          }))}
+          value={form.bonMode}
+          onChange={form.setBonMode}
+          testID={`${testID}.mode`}
+        />
+        {/* What their category gives, so "Ikut kategori" says what it means. */}
+        {row === null || form.bonMode !== 'category' ? null : (
+          <Text style={styles.muted} testID={`${testID}.categoryBon`}>
+            {categoryBonText(row, categories)}
+          </Text>
+        )}
+        {form.bonMode !== 'own' ? null : (
+          <TextInput
+            label={tsales('sales.customerList.bonField', { name: row?.name ?? '' })}
+            value={groupedRupiah(form.bonDigits)}
+            onChangeText={(text) => {
+              if (acceptsRupiahText(text, MAX_BON_LIMIT)) form.setBonDigits(text);
+            }}
+            keyboardType="number-pad"
+            prefix={tsales('sales.amount.currency')}
+            testID={`${testID}.amount`}
           />
-        </View>
-      ) : null}
+        )}
+      </View>
     </FlowScreen>
   );
 }
@@ -896,6 +935,7 @@ const styles = StyleSheet.create({
   owedAside: { alignItems: 'flex-end' },
   owedLabel: { ...type.caption, color: color.textMuted },
   body: { gap: space.lg },
+  shown: { marginTop: space.xs, marginBottom: space.md },
   phone: { ...type.bodyBold, color: color.text },
   muted: { ...type.body, color: color.textMuted },
   since: { ...type.bodySm, color: color.textMuted },

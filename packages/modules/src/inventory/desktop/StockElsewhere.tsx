@@ -11,7 +11,13 @@ export function StockElsewhereSection({
   part,
   onAsk,
 }: {
-  readonly part: { readonly id: string; readonly name: string; readonly onHand: number };
+  readonly part: {
+    readonly id: string;
+    readonly name: string;
+    readonly onHand: number;
+    /** A Jasa keeps no stock: nothing to list or ask for. */
+    readonly service: boolean;
+  };
   /** Opens Minta barang filled for that store; absent where this page cannot open it. */
   readonly onAsk?: ((ask: StockAsk) => void) | undefined;
 }): React.JSX.Element | null {

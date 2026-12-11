@@ -87,7 +87,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.addNew').click();
     await expect(page.getByTestId('inventory.desk.form.another')).toHaveCount(0);
     await check(`form-${size}`);
-    await page.getByTestId('inventory.desk.form').getByRole('button', { name: 'Simpan' }).click();
+    await page.getByTestId('inventory.desk.form').getByRole('button', { name: 'Lanjut' }).click();
     const prices = page.getByTestId('sales.desk.prices.form');
     await expect(prices).toContainText('Holder HP motor.');
     await prices.locator('input').first().fill('45000');

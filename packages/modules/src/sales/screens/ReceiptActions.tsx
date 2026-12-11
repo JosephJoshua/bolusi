@@ -1,10 +1,10 @@
 /**
- * A saved sale's "Cetak struk" and "Kirim struk" on the phone, under the done step and on a sale
- * opened from Riwayat penjualan. WhatsApp opens on the customer's number, or the share sheet
+ * A saved sale's "Cetak struk", "Kirim struk" and, for a named buyer, "Cetak faktur" on the phone,
+ * under the done step and on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number, or the share sheet
  * without one; a phone opens the app itself, so one without WhatsApp says so instead of landing in
  * a browser (the web preview keeps wa.me).
  */
-import { Button, color, space, Text, type } from '@bolusi/ui';
+import { Button, color, space, Text, TextButton, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
@@ -57,6 +57,18 @@ export function ReceiptActions({
           testID={`${testID}.send`}
         />
       </View>
+      {receipt.invoice === null ? null : (
+        <View style={styles.invoice}>
+          <TextButton
+            label={tsales('sales.invoice.print')}
+            icon="print"
+            onPress={receipt.invoice.print}
+            disabled={receipt.invoice.sale === null || receipt.invoice.printing}
+            edge="start"
+            testID={`${testID}.invoice`}
+          />
+        </View>
+      )}
       {receipt.problem !== null || sendFailed ? (
         <Text style={styles.problem} testID={`${testID}.receiptProblem`}>
           {receipt.problem ?? tsales('sales.receipt.sendFailed')}
@@ -72,6 +84,7 @@ export function ReceiptActions({
 
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.lg },
+  invoice: { flexDirection: 'row', marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   note: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
 });

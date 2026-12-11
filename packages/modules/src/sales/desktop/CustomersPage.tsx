@@ -14,6 +14,7 @@ import {
   PageHeader,
   SearchField,
   Section,
+  Segmented,
   StatePanel,
   TextField,
   listPaneGrid,
@@ -48,12 +49,18 @@ import {
   customerSaleLine,
   customerSearch,
   customerSheet,
+  customersShown,
+  BON_MODES,
+  BON_MODE_LABEL,
+  CUSTOMERS_SHOWN,
+  CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
   useCustomers,
   useCustomerEditForm,
   useCustomerTermsForm,
   type CustomerColumn,
+  type CustomersShown,
 } from '../customer-page.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
@@ -112,7 +119,13 @@ export function CustomersPage({
   );
   const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
   const how = useMemo(() => customerSearch(), []);
-  const all = query.status === 'ready' ? query.data : null;
+  const [which, setWhich] = useState<CustomersShown>('all');
+  const everyone = query.status === 'ready' ? query.data : null;
+  const all = useMemo(
+    () => (everyone === null ? null : customersShown(everyone, which)),
+    [everyone, which],
+  );
+  const owing = everyone !== null && everyone.some((row) => row.owed > 0);
   const shown = useMemo(
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
     [all, view, how, synonyms],
@@ -212,7 +225,21 @@ export function CustomersPage({
               columns={columns}
               lockedColumns={['name']}
               getRowId={(row) => row.id}
-              filtered={false}
+              filtered={which !== 'all'}
+              lead={
+                owing || which !== 'all' ? (
+                  <Segmented
+                    label={tsales('sales.customerList.shown')}
+                    options={CUSTOMERS_SHOWN.map((value) => ({
+                      value,
+                      label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
+                    }))}
+                    value={which}
+                    onChange={setWhich}
+                    testId={`${testId}.shown`}
+                  />
+                ) : undefined
+              }
               download={
                 all === null
                   ? null
@@ -220,7 +247,10 @@ export function CustomersPage({
                       Promise.resolve(viewRows(all, everyRow(view), how, synonyms).rows),
                     )
               }
-              onResetFilters={() => setView(changeView(view, { text: '' }))}
+              onResetFilters={() => {
+                setWhich('all');
+                setView(changeView(view, { text: '' }));
+              }}
               selectedId={selectedId}
               onSelect={(row) => setSelectedId(row.id)}
               empty={
@@ -229,7 +259,9 @@ export function CustomersPage({
                   title={
                     all !== null && all.length > 0
                       ? t('core.status.noMatches')
-                      : tsales('sales.customerList.empty')
+                      : everyone !== null && everyone.length > 0
+                        ? tsales('sales.customerList.noneOwing')
+                        : tsales('sales.customerList.empty')
                   }
                 />
               }
@@ -714,37 +746,44 @@ function BonDialog({
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const start = row.ownBonLimit === null ? '' : String(row.ownBonLimit);
   return (
     <TaskDialog
       title={tsales('sales.customerList.bonTitle')}
-      description={categoryBonText(row, categories)}
       runner={form.runner}
-      dirty={form.bonDigits !== start}
+      dirty={form.bonDirty}
       discard={discard()}
       onClose={onClose}
       submitLabel={tsales('sales.customerList.save')}
+      submitDisabled={!form.bonReady || !form.bonDirty}
       onSubmit={() => form.saveBon(onDone)}
-      secondary={
-        row.ownBonLimit === null
-          ? undefined
-          : {
-              label: tsales('sales.customerList.bonUseCategory'),
-              onClick: () => form.clearBon(onDone),
-              testId: `${testId}.bon.useCategory`,
-            }
-      }
       testId={`${testId}.bon`}
     >
-      <MoneyField
-        label={tsales('sales.customerList.bonField', { name: row.name })}
-        value={form.bonDigits === '' ? null : Number(form.bonDigits)}
-        onChange={(value) => form.setBonDigits(value === null ? '' : String(value))}
-        max={MAX_BON_LIMIT}
-        prefix={tsales('sales.amount.currency')}
-        autoFocus
-        data-testid={`${testId}.bon.amount`}
-      />
+      <div className="flex flex-col gap-3">
+        <Segmented
+          label={tsales('sales.customerList.bonTitle')}
+          options={BON_MODES.map((value) => ({ value, label: tsales(BON_MODE_LABEL[value]) }))}
+          value={form.bonMode}
+          onChange={form.setBonMode}
+          testId={`${testId}.bon.mode`}
+        />
+        {/* What their category gives, so "Ikut kategori" says what it means. */}
+        {form.bonMode !== 'category' ? null : (
+          <p className="text-body text-text-muted" data-testid={`${testId}.bon.categoryBon`}>
+            {categoryBonText(row, categories)}
+          </p>
+        )}
+        {form.bonMode !== 'own' ? null : (
+          <MoneyField
+            label={tsales('sales.customerList.bonField', { name: row.name })}
+            value={form.bonDigits === '' ? null : Number(form.bonDigits)}
+            onChange={(value) => form.setBonDigits(value === null ? '' : String(value))}
+            max={MAX_BON_LIMIT}
+            prefix={tsales('sales.amount.currency')}
+            autoFocus
+            data-testid={`${testId}.bon.amount`}
+          />
+        )}
+      </div>
     </TaskDialog>
   );
 }

@@ -46,7 +46,7 @@ export function CancelSaleDialog({
               variant={own ? 'danger' : 'primary'}
               disabled={cancel.reason.trim() === ''}
               busy={cancel.runner.busy}
-              onClick={cancel.run}
+              onClick={() => cancel.run(onClose)}
               data-testid={`${testId}.primary`}
             />
           )}

@@ -21,6 +21,8 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, type OpRule } from '@bolusi/core';
 import { storeMonth, type SignedOperation } from '@bolusi/schemas';
 
+import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS } from './attendance.js';
+
 import {
   CASH_ACCOUNT,
   DRAWER_KIND,
@@ -93,6 +95,8 @@ export const PAY_REFUSALS = defineRefusals('pay', [
   'taxNotAsSet',
   'yearNotSettled',
   'notOwnPhoto',
+  // A clock's photo is taken for that clock: not an old one, nor one another clock used.
+  'stalePhoto',
 ] as const);
 const { refuse } = PAY_REFUSALS;
 
@@ -261,13 +265,38 @@ export const storeCommissionSetRule: Rule = async (op) => {
   });
 };
 
-/** A clock carries a photo taken by whoever clocks, on that device: nobody clocks with another's. */
-export const clockedRule: Rule = async (op) => {
-  const photo = payloadOf<{ photo: { userId: string; deviceId: string } }>(op).photo;
-  if (photo.userId === op.userId && photo.deviceId === op.deviceId) return;
-  throw refuse('notOwnPhoto', {
+/**
+ * A clock carries a photo taken for it, by whoever clocks, on that device: nobody clocks with
+ * another's, with an old one, or with one an earlier clock used.
+ */
+export const clockedRule: Rule = async (op, ctx) => {
+  const photo = payloadOf<{
+    photo: { mediaId: string; userId: string; deviceId: string; capturedAt: number };
+  }>(op).photo;
+  if (photo.userId !== op.userId || photo.deviceId !== op.deviceId) {
+    throw refuse('notOwnPhoto', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'photo', issue: 'taken by someone else or on another device' },
+    });
+  }
+  const age = op.timestamp - photo.capturedAt;
+  const used = await ctx.db
+    .selectFrom('payAttendance')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('userId', '=', op.userId)
+    .where('id', '<>', op.entityId)
+    .where('photoJson', 'like', `%"mediaId":"${photo.mediaId}"%`)
+    .executeTakeFirst();
+  if (age <= CLOCK_PHOTO_MAX_AGE_MS && age >= -CLOCK_PHOTO_MAX_AHEAD_MS && used === undefined) {
+    return;
+  }
+  throw refuse('stalePhoto', {
     code: 'VALIDATION_FAILED',
-    details: { field: 'photo', issue: 'taken by someone else or on another device' },
+    details: {
+      field: 'photo',
+      issue: used === undefined ? 'taken too long before' : 'used before',
+    },
   });
 };
 
