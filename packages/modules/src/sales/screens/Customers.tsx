@@ -73,7 +73,7 @@ import {
 } from '../customer-owed.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtStep } from '../../money/screens/KasSteps.js';
-import type { ReceiptPrinter } from '../../screen-kit/index.js';
+import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
@@ -88,6 +88,8 @@ export interface CustomersSurfaceProps {
   /** The clock and receipt printer a purchase opened here uses, as Riwayat penjualan does. */
   readonly now: () => number;
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
+  /** The store's document printer, for a sale's invoice; null where it prints none. */
+  readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** A customer to open from another section (a sale's buyer); back from their page calls `onBack`. */
   readonly open?:
     | { readonly nonce: number; readonly customerId: string; readonly onBack: () => void }
@@ -121,6 +123,7 @@ export function CustomersSurface({
   onOpenTicket,
   now,
   receiptPrinter = null,
+  documentPrinter = null,
   open = null,
   onRegisterStep,
   testID = 'sales.customers',
@@ -197,6 +200,7 @@ export function CustomersSurface({
           chrome={chrome}
           saleId={shown.saleId}
           printer={receiptPrinter}
+          documents={documentPrinter}
           now={now}
           over={shown.over}
           onOver={(over) => setShown({ ...shown, over })}

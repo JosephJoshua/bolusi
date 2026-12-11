@@ -302,7 +302,23 @@ function tableWidths(block: TableBlock, width: number): number[] {
     return Math.min(fitCap, Math.max(column.label.length, longest, 1));
   });
   const fill = block.columns.findIndex((column) => column.size === 'fill');
-  const left = width - gaps - widths.reduce((sum, w) => sum + w, 0);
+  let left = width - gaps - widths.reduce((sum, w) => sum + w, 0);
+  // Too narrow a line for the `fill` column: the widest `fit` column gives a character at a time,
+  // its cells wrapping, so the row never runs past the line.
+  while (fill >= 0 && left < MIN_FILL_WIDTH) {
+    let widest = -1;
+    block.columns.forEach((column, i) => {
+      if (
+        column.size === 'fit' &&
+        (widths[i] ?? 0) > 4 &&
+        (widest < 0 || widths[i]! > widths[widest]!)
+      )
+        widest = i;
+    });
+    if (widest < 0) break;
+    widths[widest] = widths[widest]! - 1;
+    left += 1;
+  }
   if (fill >= 0) widths[fill] = Math.max(MIN_FILL_WIDTH, left);
   return widths;
 }

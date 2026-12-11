@@ -547,5 +547,35 @@
     "customer": "Customer: {name}",
     "reduces": "Lowers the bon by {amount}",
     "refunds": "Given back to the customer {amount}"
+  },
+  "invoice": {
+    "print": "Print invoice",
+    "printed": "Invoice printed.",
+    "failed": "The invoice did not print. Try again.",
+    "jobName": "Invoice {number}",
+    "title": "SALES INVOICE",
+    "date": "Date {date}",
+    "buyer": "Bill to",
+    "phone": "Phone",
+    "seller": "Seller",
+    "col": {
+      "no": "No.",
+      "item": "Item",
+      "qty": "Qty",
+      "price": "Unit price",
+      "amount": "Amount"
+    },
+    "subtotal": "Subtotal",
+    "discount": "Discount",
+    "total": "Total",
+    "returned": "Returned",
+    "paid": "Paid",
+    "owed": "Balance due",
+    "paidOff": "Paid",
+    "dueAt": "Due date",
+    "receivedBy": "Received by",
+    "issuedBy": "Issued by",
+    "copyStore": "Store copy",
+    "copyBuyer": "Buyer copy"
   }
 }
