@@ -184,7 +184,12 @@ export function DeviceSetupScreen({
           paper?.choice
         )}
         <View style={styles.later}>
-          <TextButton label={t('auth.setup.later')} onPress={onDone} testID={`${testID}.later`} />
+          <TextButton
+            label={t('auth.setup.later')}
+            edge="start"
+            onPress={onDone}
+            testID={`${testID}.later`}
+          />
         </View>
       </View>
     </AppShell>
@@ -247,8 +252,8 @@ function PermissionRow({
       leading={<Icon name={icon} size={size.iconInline} color={color.textMuted} />}
       primaryText={title}
       secondaryText={answer === 'blocked' ? t('auth.setup.blockedHint') : why}
-      // A short answer sits beside what it asks for, so the permission is one row; the way to the
-      // phone's settings is long, and goes under its explanation instead of squeezing it.
+      // Granted is a short answer beside what it asks for. Asking, or the way to the phone's
+      // settings, goes under the explanation, so the reason keeps the row's width.
       trailing={
         answer === 'granted' ? (
           <Chip
@@ -257,7 +262,10 @@ function PermissionRow({
             tone="success"
             testID={`${testID}.allowed`}
           />
-        ) : answer === 'ask' ? (
+        ) : null
+      }
+      below={
+        answer === 'ask' ? (
           <Button
             label={t('auth.setup.allow')}
             onPress={state.request}
@@ -265,10 +273,7 @@ function PermissionRow({
             size="compact"
             testID={`${testID}.allow`}
           />
-        ) : null
-      }
-      below={
-        answer === 'blocked' ? (
+        ) : answer === 'blocked' ? (
           <Button
             label={t('auth.setup.openSettings')}
             onPress={onOpenSystemSettings}

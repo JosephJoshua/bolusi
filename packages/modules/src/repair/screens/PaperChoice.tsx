@@ -2,7 +2,7 @@
  * PaperChoice — the paper this phone prints slips on, saved at once, and a test page to check it
  * through the phone's print dialog. Shared by Settings (PaperScreen) and the new-phone setup.
  */
-import { Button, InlineAction, SegmentedControl, TextInput, color, space, Text } from '@bolusi/ui';
+import { Button, SegmentedControl, TextInput, color, space, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { useActionRunner } from '../../screen-kit/index.js';
@@ -47,20 +47,18 @@ export function PaperChoice({
       {printing === undefined ? (
         <Text style={repairStyles.muted}>{tn('repair.paper.phoneHint')}</Text>
       ) : (
-        <InlineAction
-          action={
-            <Button
-              label={tn('repair.testPage.print')}
-              variant="secondary"
-              size="compact"
-              busy={runner.busy}
-              onPress={() => void runner.run(() => outputTestPage(runtime, printing, PHONE_PAPERS))}
-              testID={`${testID}.test`}
-            />
-          }
-        >
+        // The hint keeps the width; the test page goes under it, full width, so neither squeezes the other.
+        <>
           <Text style={repairStyles.muted}>{tn('repair.paper.phoneHint')}</Text>
-        </InlineAction>
+          <Button
+            label={tn('repair.testPage.print')}
+            variant="secondary"
+            size="compact"
+            busy={runner.busy}
+            onPress={() => void runner.run(() => outputTestPage(runtime, printing, PHONE_PAPERS))}
+            testID={`${testID}.test`}
+          />
+        </>
       )}
       <ActionErrorBanner
         errorCode={runner.errorCode}

@@ -139,7 +139,7 @@ export function PriceCheck({
 }
 
 /**
- * One product: its name and what it fits with the picked category's price beside it, the other
+ * One product: its name with the picked category's price beside it, then what it fits, the other
  * categories' prices in a line under it, and the stock (each colour's, for a product with options).
  */
 const PriceRow = memo(function PriceRow({
@@ -165,11 +165,6 @@ const PriceRow = memo(function PriceRow({
           <ValueText lines={3} style={styles.name}>
             {product.name}
           </ValueText>
-          {details === '' ? null : (
-            <ValueText lines={2} style={styles.details}>
-              {details}
-            </ValueText>
-          )}
         </View>
         {main === null ? null : (
           <View style={styles.main} testID={`${testID}.price.marked`}>
@@ -180,6 +175,12 @@ const PriceRow = memo(function PriceRow({
           </View>
         )}
       </View>
+      {/* Only the name sits beside the price: the lines under it take the row's whole width. */}
+      {details === '' ? null : (
+        <ValueText lines={2} style={styles.details}>
+          {details}
+        </ValueText>
+      )}
       {others.length === 0 ? null : (
         <Text style={styles.others} testID={`${testID}.others`}>
           {others.map((price) => `${price.name} ${money(price.price)}`).join(' · ')}
