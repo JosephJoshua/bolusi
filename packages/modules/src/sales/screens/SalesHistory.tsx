@@ -9,6 +9,7 @@ import {
   AppShell,
   Banner,
   color,
+  ConfirmSheet,
   EmptyState,
   ListRow,
   QuantityStepper,
@@ -27,6 +28,7 @@ import { StyleSheet, View } from 'react-native';
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
+import { ta } from '../../approvals/i18n.js';
 import { ti } from '../../inventory/i18n.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -49,7 +51,7 @@ import { tsales } from '../i18n.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
-import { returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
+import { pickedLine, returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
 import type { SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
@@ -286,8 +288,14 @@ export function SaleDetailStep({
       }
       onPrimary={cashBack ? cancel.giveCashBack : undefined}
       busy={cancel.runner.busy}
-      errorCode={cancel.runner.errorCode}
-      onClearError={cancel.runner.clearError}
+      errorCode={cancel.runner.errorCode ?? giveBackGoods.withdraw.runner.errorCode}
+      onClearError={() => {
+        cancel.runner.clearError();
+        giveBackGoods.withdraw.runner.clearError();
+      }}
+      overlay={
+        <WithdrawReturnConfirm sale={giveBackGoods} testID={`${testID}.returnWithdrawConfirm`} />
+      }
       testID={testID}
     >
       {sale === null ? null : (
@@ -561,9 +569,13 @@ function ReturnSaleStep({
       onPrimary={waiting ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
       primaryHint={tsales('sales.return.reasonHint')}
-      busy={sale.runner.busy}
-      errorCode={sale.runner.errorCode}
-      onClearError={sale.runner.clearError}
+      busy={sale.runner.busy || sale.withdraw.runner.busy}
+      errorCode={sale.runner.errorCode ?? sale.withdraw.runner.errorCode}
+      onClearError={() => {
+        sale.runner.clearError();
+        sale.withdraw.runner.clearError();
+      }}
+      overlay={<WithdrawReturnConfirm sale={sale} testID={`${testID}.withdrawConfirm`} />}
       testID={testID}
     >
       <ReturnStatus sale={sale} testID={`${testID}.status`} />
@@ -576,54 +588,78 @@ function ReturnSaleStep({
           />
         </View>
       ) : null}
-      <Text style={styles.facts}>{tsales('sales.return.hint')}</Text>
+      {waiting ? null : <Text style={styles.facts}>{tsales('sales.return.hint')}</Text>}
       <View style={styles.returnLines}>
         <Rows>
-          {sale.lines.map((line) => (
-            <View
-              key={line.itemId}
-              style={styles.returnLine}
-              testID={`${testID}.line.${line.itemId}`}
-            >
-              <QuantityStepper
-                label={line.name}
-                value={line.qty}
-                onChange={(qty) => sale.setQty(line.itemId, qty)}
-                min={0}
-                max={line.left}
-                decreaseLabel={ti('inventory.stepper.decrease')}
-                increaseLabel={ti('inventory.stepper.increase')}
-                caption={
-                  line.returnedBefore > 0
-                    ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
-                        'sales.return.returnedBefore',
-                        { count: line.returnedBefore },
-                      )}`
-                    : tsales('sales.return.sold', { count: line.sold })
-                }
-                testID={`${testID}.line.${line.itemId}.qty`}
-              />
-              {line.qty > 0 && !line.service ? (
-                <SwitchRow
-                  label={tsales('sales.return.damaged')}
-                  value={line.damaged}
-                  onValueChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
-                  testID={`${testID}.line.${line.itemId}.damaged`}
-                />
-              ) : null}
-            </View>
-          ))}
+          {/* While the ask waits, only what it asked for, as words: nothing here can change. */}
+          {waiting
+            ? sale.lines
+                .filter((line) => line.qty > 0)
+                .map((line) => (
+                  <Text
+                    key={line.itemId}
+                    style={styles.askedLine}
+                    testID={`${testID}.line.${line.itemId}`}
+                  >
+                    {pickedLine(line)}
+                  </Text>
+                ))
+            : null}
+          {waiting
+            ? null
+            : sale.lines.map((line) => (
+                <View
+                  key={line.itemId}
+                  style={styles.returnLine}
+                  testID={`${testID}.line.${line.itemId}`}
+                >
+                  <QuantityStepper
+                    label={line.name}
+                    value={line.qty}
+                    onChange={(qty) => sale.setQty(line.itemId, qty)}
+                    min={0}
+                    max={line.left}
+                    decreaseLabel={ti('inventory.stepper.decrease')}
+                    increaseLabel={ti('inventory.stepper.increase')}
+                    caption={
+                      line.returnedBefore > 0
+                        ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
+                            'sales.return.returnedBefore',
+                            { count: line.returnedBefore },
+                          )}`
+                        : tsales('sales.return.sold', { count: line.sold })
+                    }
+                    testID={`${testID}.line.${line.itemId}.qty`}
+                  />
+                  {line.qty > 0 && !line.service ? (
+                    <SwitchRow
+                      label={tsales('sales.return.damaged')}
+                      value={line.damaged}
+                      onValueChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
+                      testID={`${testID}.line.${line.itemId}.damaged`}
+                    />
+                  ) : null}
+                </View>
+              ))}
         </Rows>
       </View>
       <View style={styles.reason}>
-        <TextInput
-          label={tsales('sales.return.reason')}
-          value={sale.reason}
-          onChangeText={sale.setReason}
-          readOnly={waiting}
-          multiline
-          testID={`${testID}.reason`}
-        />
+        {waiting ? (
+          <Fact
+            label={tsales('sales.return.reason')}
+            value={sale.reason}
+            wide
+            testID={`${testID}.reason`}
+          />
+        ) : (
+          <TextInput
+            label={tsales('sales.return.reason')}
+            value={sale.reason}
+            onChangeText={sale.setReason}
+            multiline
+            testID={`${testID}.reason`}
+          />
+        )}
       </View>
       <View style={styles.returnTotal}>
         <Text style={styles.returnTotalLabel}>{tsales('sales.return.amount')}</Text>
@@ -779,12 +815,36 @@ function SaleClaims({
   );
 }
 
+/** The confirm before taking a waiting return ask back, over the sale or the return step. */
+function WithdrawReturnConfirm({
+  sale,
+  testID,
+}: {
+  readonly sale: SaleReturn;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const { withdraw } = sale;
+  if (withdraw.confirming === null) return null;
+  return (
+    <ConfirmSheet
+      title={withdraw.copy.title}
+      message={withdraw.copy.message}
+      confirmLabel={withdraw.copy.confirm}
+      onConfirm={withdraw.confirm}
+      cancelLabel={t('core.action.back')}
+      onCancel={withdraw.cancel}
+      testID={testID}
+    />
+  );
+}
+
 /** An ask still waiting, or turned down, as a banner over the step or the sale. */
 function AskStatus({
   status,
   note,
   copy,
   testID,
+  onWithdraw,
 }: {
   readonly status: string;
   readonly note: string | null;
@@ -793,12 +853,29 @@ function AskStatus({
     readonly rejected: (note: string) => string;
     readonly rejectedNoNote: string;
   };
+  /** Takes back this person's waiting ask, under the words. */
+  readonly onWithdraw?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (status === 'waiting') {
     return (
       <View style={styles.banner}>
-        <Banner variant="info" message={copy.waiting} testID={testID} />
+        <Banner
+          variant="info"
+          message={copy.waiting}
+          footer={
+            onWithdraw === undefined ? undefined : (
+              <TextButton
+                label={ta('approvals.action.withdraw')}
+                tone="danger"
+                edge="start"
+                onPress={onWithdraw}
+                testID={`${testID}.withdraw`}
+              />
+            )
+          }
+          testID={testID}
+        />
       </View>
     );
   }
@@ -851,6 +928,7 @@ function ReturnStatus({
         rejected: (note) => tsales('sales.return.rejected', { note }),
         rejectedNoNote: tsales('sales.return.rejectedNoNote'),
       }}
+      onWithdraw={sale.askWithdraw}
       testID={testID}
     />
   );
@@ -872,6 +950,7 @@ const styles = StyleSheet.create({
     columnGap: space.lg,
   },
   returnLines: { marginTop: space.md },
+  askedLine: { ...type.body, color: color.text, paddingVertical: space.sm },
   // Rows run edge to edge, their text in line with the screen's.
   bleed: { marginHorizontal: -space.lg },
   returnLine: { paddingVertical: space.sm, gap: space.xs },

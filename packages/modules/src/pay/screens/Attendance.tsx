@@ -13,11 +13,12 @@ import {
   Fact,
   FactGrid,
   LoadingState,
-  PhotoStrip,
+  radius,
   PhotoViewer,
   Rows,
   SegmentedControl,
   Sheet,
+  size,
   space,
   Text,
   TextButton,
@@ -101,14 +102,13 @@ export function ClockScreen({
       primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
       onPrimary={clock.clock}
       primaryDisabled={phase === 'locating' || today.status !== 'ready'}
-      primaryHint={phase === 'locating' ? tpay('pay.clock.locating') : undefined}
-      question={tpay(
-        locationNote === null
-          ? 'pay.clock.hint'
-          : locationNote === 'off'
-            ? 'pay.clock.locationOff'
-            : 'pay.clock.locationDenied',
-      )}
+      primaryHint={
+        phase === 'locating'
+          ? tpay('pay.clock.locating')
+          : locationNote === null
+            ? undefined
+            : tpay(locationNote === 'off' ? 'pay.clock.locationOff' : 'pay.clock.locationDenied')
+      }
       busy={working && phase !== 'locating'}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -138,6 +138,10 @@ export function ClockScreen({
               </Text>
             ) : null}
             {start === null || mine !== null ? null : <Text style={styles.muted}>{start}</Text>}
+            {/* What clocking takes, said quietly: the button is the screen's one step. */}
+            <Text style={styles.caption} testID={`${testID}.hint`}>
+              {tpay('pay.clock.hint')}
+            </Text>
           </View>
           <Section title={tpay('pay.clock.today')} count={others.length} testID={`${testID}.today`}>
             {others.length === 0 ? (
@@ -504,33 +508,44 @@ function PersonDaySheet({
       testID={testID}
     >
       <View style={styles.sheetBody}>
-        {notes.map((note) => (
-          <Text key={note} style={styles.late}>
-            {note}
-          </Text>
-        ))}
-        <FactGrid>
-          {person.clocks.map((clock) => (
-            <Fact
-              key={clock.id}
-              label={label(clock)}
-              value={placeText(clock)}
-              testID={`${testID}.clock.${clock.id}`}
-            />
-          ))}
-        </FactGrid>
-        {photos.length === 0 ? null : (
-          <PhotoStrip
-            photos={photos.map((clock) => ({
-              key: clock.id,
-              label: label(clock),
-              image: <ClockPhoto photo={clock.photo} testID={`${testID}.photo.${clock.id}`} />,
-            }))}
-            onOpen={setZoomed}
-            openLabel={tpay('pay.attendance.photo')}
-            testID={`${testID}.photos`}
-          />
+        {notes.length === 0 ? null : (
+          <View style={styles.notes}>
+            {notes.map((note) => (
+              <Text key={note} style={styles.late}>
+                {note}
+              </Text>
+            ))}
+          </View>
         )}
+        {/* One column per clock: its time, how far from the store, and its photo. */}
+        <FactGrid>
+          {person.clocks.map((clock) => {
+            const shot = photos.findIndex((one) => one.id === clock.id);
+            return (
+              <Fact
+                key={clock.id}
+                label={tpay(
+                  clock.kind === 'in' ? 'pay.attendance.col.in' : 'pay.attendance.col.out',
+                )}
+                value={formatTime(clock.at)}
+                testID={`${testID}.clock.${clock.id}`}
+              >
+                <Text style={styles.caption}>{placeText(clock)}</Text>
+                {shot < 0 || clock.photo === null ? null : (
+                  <Pressable
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`${tpay('pay.attendance.photo')} ${label(clock)}`}
+                    onPress={() => setZoomed(shot)}
+                    style={styles.dayPhoto}
+                    testID={`${testID}.photos.${clock.id}`}
+                  >
+                    <ClockPhoto photo={clock.photo} testID={`${testID}.photo.${clock.id}`} />
+                  </Pressable>
+                )}
+              </Fact>
+            );
+          })}
+        </FactGrid>
       </View>
     </Sheet>
   );
@@ -634,6 +649,7 @@ const styles = StyleSheet.create({
   mineStatus: { ...type.title, color: color.text },
   late: { ...type.bodySm, fontWeight: '600', color: color.warning },
   muted: { ...type.bodySm, color: color.textMuted },
+  caption: { ...type.caption, color: color.textMuted },
   rowName: { ...type.bodyBold, color: color.text },
   todayRow: { paddingVertical: space.md, gap: space.xs },
   dayRow: {
@@ -663,5 +679,14 @@ const styles = StyleSheet.create({
   filter: { marginTop: space['2xl'], marginBottom: space.lg },
   download: { marginTop: space.xl, alignItems: 'flex-start' },
   sheetBody: { gap: space.md, paddingBottom: space.md },
+  notes: { gap: space.xs },
+  dayPhoto: {
+    marginTop: space.sm,
+    width: size.photoStrip,
+    height: size.photoStrip,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: color.surfaceAlt,
+  },
   field: { marginTop: space.md },
 });

@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test';
 import path from 'node:path';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, sheetUp, shoot as check, test } from './qa';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const fill = (page: Page, testID: string, text: string) =>
@@ -568,6 +568,71 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await tap(page, 'sales.history.sale.back');
   await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/).first()).toContainText('Retur');
   await shoot(page, 'history-returned');
+});
+
+test('a counter asks for a return, sees what it asked while it waits, and takes it back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.returnOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.damaged$/)
+    .first()
+    .click();
+  await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
+  await expect(page.getByTestId('sales.history.sale.return.primary').first()).toContainText(
+    'Minta persetujuan',
+  );
+  await tap(page, 'sales.history.sale.return.primary');
+  // While it waits: what was asked, as words, with no stepper to change it.
+  await expect(page.getByTestId('sales.history.sale.return.status').first()).toContainText(
+    'Menunggu',
+  );
+  await expect(
+    page.getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/),
+  ).toHaveCount(0);
+  await expect(
+    page.getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+$/).first(),
+  ).toContainText(', rusak');
+  await expect(page.getByTestId('sales.history.sale.return.primary')).toHaveCount(0);
+  await shoot(page, 'return-waiting');
+  // Taken back after a confirm: the form is the counter's again, as it was asked.
+  await tap(page, 'sales.history.sale.return.status.withdraw');
+  await expect(page.getByTestId('sales.history.sale.return.withdrawConfirm.sheet')).toContainText(
+    'Tarik permintaan',
+  );
+  await sheetUp(page, 'sales.history.sale.return.withdrawConfirm');
+  await shoot(page, 'return-withdraw');
+  await tap(page, 'sales.history.sale.return.withdrawConfirm.confirm');
+  await expect(page.getByTestId('sales.history.sale.return.status')).toHaveCount(0);
+  await expect(page.getByTestId('sales.history.sale.return.primary').first()).toContainText(
+    'Minta persetujuan',
+  );
+  await expect(page.getByTestId('sales.history.sale.return.reason.field').first()).toHaveValue(
+    'Retak di sudut',
+  );
 });
 
 test('an owner sets each item category’s warranty in Pengaturan', async ({ page }) => {

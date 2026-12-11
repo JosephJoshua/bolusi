@@ -372,11 +372,27 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.return.status')).toContainText(
       'Menunggu',
     );
+    // While it waits, the dialog says what was asked, nothing to change, and the asker may take
+    // it back.
+    await expect(page.getByTestId('sales.desk.history.sale.return.lines')).toContainText(', rusak');
+    await expect(page.getByTestId('sales.desk.history.sale.return.reason')).toHaveCount(1);
+    await expect(page.getByTestId('sales.desk.history.sale.return.status.withdraw')).toBeVisible();
+    await check(`jual-return-waiting-${size}`, ['stranded-action']);
     await page.getByTestId('sales.desk.history.sale.return.close').click();
     await expect(page.getByTestId('sales.desk.history.sale.returnStatus')).toContainText(
       'Menunggu',
     );
-    await check(`jual-return-waiting-sale-${size}`);
+    await expect(page.getByTestId('sales.desk.history.sale.returnStatus.withdraw')).toBeVisible();
+    // Taking it back is a danger text button set apart under the banner's words (design guide §2,
+    // destructive actions), as a kasbon's is in Gaji.
+    await check(`jual-return-waiting-sale-${size}`, ['stranded-action']);
+    await page.getByTestId('sales.desk.history.sale.returnStatus.withdraw').click();
+    await expect(
+      page.getByTestId('sales.desk.history.sale.returnStatus.withdrawConfirm'),
+    ).toContainText('Tarik permintaan');
+    await page.getByTestId('sales.desk.history.sale.returnStatus.withdrawConfirm.confirm').click();
+    await expect(page.getByTestId('sales.desk.history.sale.returnStatus')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.history.sale.returnOpen')).toBeVisible();
     // Klaim garansi: the tempered glass cracked by itself, swapped for the same one at once.
     await page.getByTestId('sales.desk.history.sale.claimOpen').click();
     await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
