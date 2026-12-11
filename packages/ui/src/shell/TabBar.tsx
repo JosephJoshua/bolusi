@@ -168,16 +168,10 @@ export function TabBar<K extends string>({
   );
   const needed = floors.reduce((sum, floor) => sum + floor, 0);
   const room = barWidth - 2 * space.xs;
-  // At a font so large that even one word a line outgrows the bar, the labels draw smaller, just
-  // enough that every word still fits its tab whole.
-  const shrink = !rail && barWidth > 0 && needed > room ? room / needed : 1;
-  const sized =
-    shrink === 1
-      ? null
-      : {
-          fontSize: type.caption.fontSize * shrink,
-          lineHeight: type.caption.lineHeight * shrink,
-        };
+  // At a font so large that even one word a line outgrows the bar, the labels stop growing with
+  // the system font: the type scale's caption as at 1x, so every word keeps fitting its tab.
+  const capped = !rail && barWidth > 0 && needed > room && textScale > 1;
+  const shrink = capped ? 1 / textScale : 1;
   // Measured again whenever the text is (a new font size remounts it), so the latest width stands.
   const measureWord = (word: string) => (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width;
@@ -232,10 +226,16 @@ export function TabBar<K extends string>({
               testID={`${testID}.${tab.key}`}
             >
               <Icon name={tab.icon} size={24} color={chosen ? color.primary : color.textMuted} />
-              <Text style={[styles.label, chosen && styles.labelSelected, sized]}>{tab.label}</Text>
+              <Text
+                style={[styles.label, chosen && styles.labelSelected]}
+                maxFontSizeMultiplier={capped ? 1 : undefined}
+              >
+                {tab.label}
+              </Text>
               {rail ? null : (
                 <Text
-                  style={[styles.label, styles.labelSelected, sized, styles.boldWidth]}
+                  style={[styles.label, styles.labelSelected, styles.boldWidth]}
+                  maxFontSizeMultiplier={capped ? 1 : undefined}
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   aria-hidden
