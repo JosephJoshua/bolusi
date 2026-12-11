@@ -1,7 +1,15 @@
 // Buying's tasks on the counter PC, each a dialog over the orders: write or finish an order, receive
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
 import { formatMoney, t } from '@bolusi/i18n';
-import { Button, ChoiceList, ConfirmDialog, IconButton, TextArea, TextField } from '@bolusi/ui-web';
+import {
+  Button,
+  ChoiceList,
+  ConfirmDialog,
+  IconButton,
+  Segmented,
+  TextArea,
+  TextField,
+} from '@bolusi/ui-web';
 import { Camera, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -34,7 +42,11 @@ import {
   receiveHint,
   receiveLines,
   removeLine,
+  setLineUnit,
   setQty,
+  lineQtyLabel,
+  linePiecesText,
+  lineUnits,
   supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
@@ -155,31 +167,60 @@ export function OrderDialog({
             <p className="mt-3 text-body text-text-muted">{tp('purchasing.form.noParts')}</p>
           ) : (
             <ul className="mt-3 flex flex-col" data-testid={`${testId}.lines`}>
-              {draft.lines.map((line) => (
-                <li
-                  key={line.itemId}
-                  className="flex items-end gap-2 border-b border-border py-3 last:border-b-0"
-                  data-testid={`${testId}.line.${line.itemId}`}
-                >
-                  <div className="min-w-0 flex-1">
-                    {/* The part's name labels its count, so each row reads as one thing. */}
-                    <QtyField
-                      label={line.name}
-                      value={line.qty}
-                      onChange={(qty) => setDraft(setQty(draft, line.itemId, qty))}
-                      min={1}
-                      max={MAX_LINE_QTY}
-                      testId={`${testId}.line.${line.itemId}.qty`}
-                    />
-                  </div>
-                  <IconButton
-                    icon={X}
-                    label={`${tp('purchasing.form.remove')} ${line.name}`}
-                    onClick={() => setDraft(removeLine(draft, line.itemId))}
-                    data-testid={`${testId}.line.${line.itemId}.remove`}
-                  />
-                </li>
-              ))}
+              {draft.lines.map((line) => {
+                const units = lineUnits(line);
+                const pieces = linePiecesText(line);
+                return (
+                  <li
+                    key={line.itemId}
+                    className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0"
+                    data-testid={`${testId}.line.${line.itemId}`}
+                  >
+                    <div className="flex items-end gap-2">
+                      <div className="min-w-0 flex-1">
+                        {/* The part's name labels its count, so each row reads as one thing. */}
+                        <QtyField
+                          label={line.name}
+                          value={line.qty}
+                          onChange={(qty) => setDraft(setQty(draft, line.itemId, qty))}
+                          min={1}
+                          max={MAX_LINE_QTY}
+                          testId={`${testId}.line.${line.itemId}.qty`}
+                        />
+                      </div>
+                      <IconButton
+                        icon={X}
+                        label={`${tp('purchasing.form.remove')} ${line.name}`}
+                        onClick={() => setDraft(removeLine(draft, line.itemId))}
+                        data-testid={`${testId}.line.${line.itemId}.remove`}
+                      />
+                    </div>
+                    {units.length === 0 ? null : (
+                      // Pieces or the supplier's pack, with what the count comes to beside it.
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Segmented
+                          label={lineQtyLabel(line)}
+                          options={units}
+                          value={line.inPacks ? 'pack' : 'piece'}
+                          onChange={(unit) =>
+                            setDraft(setLineUnit(draft, line.itemId, unit === 'pack'))
+                          }
+                          size="sm"
+                          testId={`${testId}.line.${line.itemId}.unit`}
+                        />
+                        {pieces === null ? null : (
+                          <span
+                            className="tabular text-small text-text-muted"
+                            data-testid={`${testId}.line.${line.itemId}.pieces`}
+                          >
+                            {pieces}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -208,7 +249,7 @@ export function OrderDialog({
           onClose={() => setAddingPart(null)}
           onDone={(itemId, name) => {
             setAddingPart(null);
-            setDraft((now) => addLine(now, { id: itemId, name }));
+            setDraft((now) => addLine(now, { id: itemId, name, pack: null }));
           }}
         />
       )}

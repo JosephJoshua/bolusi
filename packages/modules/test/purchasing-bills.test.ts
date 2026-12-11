@@ -501,8 +501,8 @@ describe('correcting and voiding', () => {
 });
 
 describe('the check a bill asks for', () => {
-  const line = (qty: number, ordered: number | null, received: number | null) => ({
-    qty,
+  const line = (pieces: number, ordered: number | null, received: number | null) => ({
+    pieces,
     ordered,
     received,
     billedElsewhere: 0,
@@ -762,10 +762,10 @@ describe('a bill opened on an order', () => {
     orderNumber: 'PO-1',
     supplierId: 's-1',
     lines: [
-      { itemId: 'lcd', name: 'LCD', qty: 3, received: 3 },
-      { itemId: 'battery', name: 'Baterai', qty: 2, received: 2 },
-      { itemId: 'camera', name: 'Kamera', qty: 1, received: 1 },
-      { itemId: 'button', name: 'Tombol', qty: 4, received: 0 },
+      { itemId: 'lcd', name: 'LCD', qty: 3, received: 3, inPack: null, itemPack: null },
+      { itemId: 'battery', name: 'Baterai', qty: 2, received: 2, inPack: null, itemPack: null },
+      { itemId: 'camera', name: 'Kamera', qty: 1, received: 1, inPack: null, itemPack: null },
+      { itemId: 'button', name: 'Tombol', qty: 4, received: 0, inPack: null, itemPack: null },
     ],
   } as unknown as OrderDetailRow;
 

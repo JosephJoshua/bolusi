@@ -25,8 +25,17 @@ import type { PurchasingDatabase } from '../schema.js';
 
 export interface LandedLine {
   readonly itemId: string;
+  /** In `pack`s when the line has one, else in pieces. */
   readonly qty: number;
+  /** Whole rupiah for one of `qty`. */
   readonly unitPrice: number;
+  /** The pack the nota was written in, as the bill payload carries it; absent or null = pieces. */
+  readonly pack?: { readonly size: number } | null | undefined;
+}
+
+/** How many pieces a bill line brings: its count times what each pack holds. */
+export function linePieces(line: Pick<LandedLine, 'qty' | 'pack'>): number {
+  return line.qty * (line.pack?.size ?? 1);
 }
 
 export interface LandedBill {
@@ -78,18 +87,18 @@ export function landedTotals(bills: readonly LandedBill[]): ReadonlyMap<string, 
   const totals = new Map<string, { cost: number; pieces: number }>();
   for (const bill of bills) {
     const value = bill.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-    const pieces = bill.lines.reduce((sum, line) => sum + line.qty, 0);
+    const pieces = bill.lines.reduce((sum, line) => sum + linePieces(line), 0);
     for (const line of bill.lines) {
       const share =
         bill.charges === 0
           ? 0
           : value > 0
             ? (bill.charges * line.qty * line.unitPrice) / value
-            : (bill.charges * line.qty) / pieces;
+            : (bill.charges * linePieces(line)) / pieces;
       const sum = totals.get(line.itemId) ?? { cost: 0, pieces: 0 };
       totals.set(line.itemId, {
         cost: sum.cost + line.qty * line.unitPrice + share,
-        pieces: sum.pieces + line.qty,
+        pieces: sum.pieces + linePieces(line),
       });
     }
   }
@@ -140,7 +149,7 @@ export async function loadOrderBills(
   if (rows.length === 0) return [];
   const lines = await db
     .selectFrom('purchasingBillLines')
-    .select(['billId', 'itemId', 'qty', 'unitPrice'])
+    .select(['billId', 'itemId', 'qty', 'unitPrice', 'packSize'])
     .where('tenantId', '=', scope.tenantId)
     .where(
       'billId',
@@ -159,6 +168,7 @@ export async function loadOrderBills(
         itemId: line.itemId,
         qty: Number(line.qty),
         unitPrice: Number(line.unitPrice),
+        pack: { size: Number(line.packSize) },
       })),
   }));
 }

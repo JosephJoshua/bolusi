@@ -33,6 +33,8 @@ const part = (itemId: string, name: string, received = 0) => ({
   qty: 2,
   received,
   unitCost: null,
+  inPack: null,
+  itemPack: null,
 });
 const line = (text: string, over: Partial<NotaLine> = {}): NotaLine => ({
   text,

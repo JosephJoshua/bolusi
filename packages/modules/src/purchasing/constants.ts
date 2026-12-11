@@ -134,6 +134,8 @@ export type OrderStage = (typeof ORDER_STAGES)[number];
  */
 export const MAX_ORDER_LINES = 500;
 export const MAX_LINE_QTY = 10_000;
+/** Pieces on one bill line written in packs (`qty` packs of `packSize`). */
+export const MAX_LINE_PIECES = 100_000;
 export const MAX_SUPPLIER_NAME = 120;
 export const MAX_SUPPLIER_PHONE = 30;
 export const MAX_PURCHASING_NOTE = 500;

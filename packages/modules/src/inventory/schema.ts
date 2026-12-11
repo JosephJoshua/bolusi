@@ -33,6 +33,10 @@ export interface InventoryItemsTable {
   updatedAt: number;
   /** The product this item is one option of (a softcase's colour); null for a product alone. */
   productId: string | null;
+  /** "Satuan beli": what the supplier's pack is called ("Dus"); null when bought by the piece. */
+  packName: string | null;
+  /** How many pieces one pack holds (2 or more); null with no pack. */
+  packSize: number | null;
 }
 
 export interface InventoryMovementsTable {
