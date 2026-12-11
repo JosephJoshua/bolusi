@@ -18,6 +18,7 @@ import {
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_PAKET_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -190,6 +191,41 @@ export const salesSaleLinesTable: ProjectionTableManifest = {
   primaryKey: ['sale_id', 'item_id'],
   entityType: SALES_SALE_ENTITY,
   entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesSalePaketsTable: ProjectionTableManifest = {
+  columns: {
+    sale_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    position: 'integer',
+    paket_id: 'text',
+    name: 'text',
+    count: 'integer',
+    saving: 'integer',
+  },
+  primaryKey: ['sale_id', 'position'],
+  entityType: SALES_SALE_ENTITY,
+  entityIdColumn: 'sale_id',
+  projectionVersion: 1,
+};
+
+export const salesPaketVersionsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    paket_id: 'text',
+    name: 'text',
+    items: 'text',
+    price: 'integer',
+    archived: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_PAKET_ENTITY,
+  entityIdColumn: 'paket_id',
   projectionVersion: 1,
 };
 
@@ -576,6 +612,25 @@ export const saleRecordedApplier: Applier = async (db, op) => {
       })),
     )
     .execute();
+  // An op from before pakets carries none.
+  const pakets = payload.pakets ?? [];
+  if (pakets.length > 0) {
+    await db
+      .insertInto('salesSalePakets')
+      .values(
+        pakets.map((paket, position) => ({
+          saleId: op.entityId,
+          tenantId: op.tenantId,
+          storeId,
+          position,
+          paketId: paket.paketId,
+          name: paket.name,
+          count: paket.count,
+          saving: paket.saving,
+        })),
+      )
+      .execute();
+  }
 };
 
 /**

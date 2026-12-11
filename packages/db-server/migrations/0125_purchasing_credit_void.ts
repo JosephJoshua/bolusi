@@ -1,6 +1,6 @@
 // A supplier's credit note entered wrong can be voided by an owner, with why
 // (purchasing.supplier_credit_voided): the credit keeps who voided it, when and why. Mirrors client
-// migration 91.
+// migration 92.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

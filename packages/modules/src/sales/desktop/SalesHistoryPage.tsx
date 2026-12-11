@@ -38,6 +38,8 @@ import {
 import { dayStart } from '../../money/kas.js';
 import { tsales } from '../i18n.js';
 import { roundingText } from '../cash-rounding.js';
+import { paketsSaving } from '../paket.js';
+import { hasAdjustments, paketLabel } from '../paket-copy.js';
 import type { DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
@@ -450,14 +452,26 @@ function SalePane({
                 </li>
               ))}
             </ul>
-            {sale.discount === 0 && sale.rounding === 0 ? null : (
+            {!hasAdjustments(sale) ? null : (
               <div className="flex flex-col gap-1 border-t border-border pt-2 text-body">
                 <div className="flex justify-between gap-3" data-testid={`${pane}.subtotal`}>
                   <span className="text-text-muted">{tsales('sales.receipt.subtotal')}</span>
                   <span className="tabular text-text">
-                    {formatMoney(sale.total + sale.discount - sale.rounding)}
+                    {formatMoney(
+                      sale.total + paketsSaving(sale.pakets) + sale.discount - sale.rounding,
+                    )}
                   </span>
                 </div>
+                {sale.pakets.map((paket, at) => (
+                  <div
+                    key={String(at)}
+                    className="flex justify-between gap-3"
+                    data-testid={`${pane}.paket.${String(at)}`}
+                  >
+                    <span className="min-w-0 text-text-muted">{paketLabel(paket)}</span>
+                    <span className="tabular text-text">{`−${formatMoney(paket.saving * paket.count)}`}</span>
+                  </div>
+                ))}
                 {sale.discount === 0 ? null : (
                   <div className="flex justify-between gap-3" data-testid={`${pane}.discount`}>
                     <span className="min-w-0 text-text-muted">
@@ -479,7 +493,7 @@ function SalePane({
             )}
             <div
               className={
-                sale.discount === 0 && sale.rounding === 0
+                !hasAdjustments(sale)
                   ? 'flex items-baseline justify-between border-t border-border pt-2'
                   : 'flex items-baseline justify-between pt-1'
               }

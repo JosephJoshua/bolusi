@@ -59,6 +59,15 @@ import type {
 import type { SalesDatabase } from './schema.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingAt, roundingAllowed } from './cash-rounding.js';
+import {
+  linesHoldPakets,
+  paketItemsProblem,
+  paketSaving,
+  paketsAt,
+  paketsSaving,
+  type PaketSetPayload,
+  type SalePaket,
+} from './paket.js';
 
 type Rule = OpRule<SalesDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -82,6 +91,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'wrongPrice',
   'wrongTotal',
   'wrongRounding',
+  'wrongPaket',
   'saleNotFound',
   'alreadySettled',
   'notCharged',
@@ -521,8 +531,12 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       });
     }
   }
+  // An op from before pakets carries none.
+  const pakets = payload.pakets ?? [];
+  await requirePaketsHeld(db, op, payload.lines, pakets);
   const beforeRounding =
     payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    paketsSaving(pakets) -
     (payload.discount?.amount ?? 0);
   // An op from before rounding carries none. Rounded only to the store's step as it stood then.
   const rounding = payload.rounding ?? 0;
@@ -566,6 +580,54 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
         details: { field: 'total', issue: `at least ${String(paid)}` },
       });
     }
+  }
+};
+
+/**
+ * "Paket": each one the sale names stood on the list when it was made, under that name, its items
+ * are in the sale as many times as it was applied, and it saved what its items came to at the
+ * sale's prices less its price then.
+ */
+async function requirePaketsHeld(
+  db: Db,
+  op: Parameters<Rule>[0],
+  lines: readonly { readonly itemId: string; readonly qty: number; readonly unitPrice: number }[],
+  pakets: readonly SalePaket[],
+): Promise<void> {
+  if (pakets.length === 0) return;
+  const wrong = (issue: string): never => {
+    throw refuse('wrongPaket', { code: 'VALIDATION_FAILED', details: { field: 'pakets', issue } });
+  };
+  const standing = await paketsAt(
+    db as unknown as Kysely<SalesDatabase>,
+    op.tenantId,
+    pakets.map((one) => one.paketId),
+    op.timestamp,
+  );
+  const held = pakets.map((one) => {
+    const paket = standing.get(one.paketId);
+    if (paket === undefined || paket.archived) return wrong(`${one.paketId} not on the list`);
+    const saving = paketSaving(
+      paket,
+      (itemId) => lines.find((line) => line.itemId === itemId)?.unitPrice ?? null,
+    );
+    if (saving === null || saving !== one.saving) {
+      return wrong(`${one.paketId} saves ${String(saving)}`);
+    }
+    return { items: paket.items, count: one.count };
+  });
+  if (!linesHoldPakets(lines, held)) wrong('the sale lacks a paket item');
+}
+
+/** A paket's items are on the business's list and none is taken off it. */
+export const paketSetRule: Rule = async (op, { db }) => {
+  const { items } = op.payload as unknown as PaketSetPayload;
+  const problem = await paketItemsProblem(db, op.tenantId, items);
+  if (problem !== null) {
+    throw refuse('wrongPaket', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'items', issue: problem },
+    });
   }
 };
 

@@ -17,6 +17,8 @@ import {
   salesStorePricesTable,
   salesWarrantiesTable,
   salesCashRoundingTable,
+  salesPaketVersionsTable,
+  salesSalePaketsTable,
   salesWarrantyClaimsTable,
   salesOrderWordsTable,
 } from './applier.js';
@@ -71,9 +73,11 @@ import {
   saleByNumberQuery,
   warrantiesQuery,
   cashRoundingQuery,
+  paketsQuery,
   orderWordsQuery,
 } from './queries.js';
 import { SALES_REFUSALS } from './rules.js';
+import { setPaketHandler, setPaketInput } from './paket.js';
 import type { SalesDatabase } from './schema.js';
 
 export const SALES_PERMISSIONS = {
@@ -163,6 +167,8 @@ export const salesModuleManifest = {
       [SALES_TABLE.warrantyClaims]: salesWarrantyClaimsTable,
       [SALES_TABLE.orderWords]: salesOrderWordsTable,
       [SALES_TABLE.cashRounding]: salesCashRoundingTable,
+      [SALES_TABLE.paketVersions]: salesPaketVersionsTable,
+      [SALES_TABLE.salePakets]: salesSalePaketsTable,
     },
   },
 
@@ -226,6 +232,11 @@ export const salesModuleManifest = {
       input: setWarrantiesInput,
       handler: setWarrantiesHandler,
     },
+    setPaket: {
+      permission: P.setPrices,
+      input: setPaketInput,
+      handler: setPaketHandler,
+    },
     setCashRounding: {
       permission: P.setStorePrices,
       input: setCashRoundingInput,
@@ -261,6 +272,7 @@ export const salesModuleManifest = {
     customerSales: customerSalesQuery,
     warranties: warrantiesQuery,
     cashRounding: cashRoundingQuery,
+    pakets: paketsQuery,
     saleByNumber: saleByNumberQuery,
     orderWords: orderWordsQuery,
   },

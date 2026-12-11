@@ -1551,6 +1551,18 @@ export interface SalesOrderWords {
   tenantId: string;
 }
 
+export interface SalesPaketVersions {
+  archived: number;
+  id: string;
+  items: string;
+  name: string;
+  paketId: string;
+  price: Int8;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesPriceCategories {
   archived: number;
   bonDays: Generated<number>;
@@ -1612,6 +1624,17 @@ export interface SalesSaleLines {
   storeId: string;
   tenantId: string;
   unitPrice: Int8;
+}
+
+export interface SalesSalePakets {
+  count: number;
+  name: string;
+  paketId: string;
+  position: number;
+  saleId: string;
+  saving: Int8;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface SalesSales {
@@ -1911,12 +1934,14 @@ export interface DB {
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
   salesOrderWords: SalesOrderWords;
+  salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
   salesPrices: SalesPrices;
   salesReturnLines: SalesReturnLines;
   salesReturns: SalesReturns;
   salesSaleLines: SalesSaleLines;
+  salesSalePakets: SalesSalePakets;
   salesSales: SalesSales;
   salesStorePriceHistory: SalesStorePriceHistory;
   salesStorePrices: SalesStorePrices;

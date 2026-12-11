@@ -697,6 +697,65 @@ test('a sale paid all in cash rounds to the store step, and the receipt and Riwa
   await shoot(page, 'cash-rounding-history');
 });
 
+test('a paket puts its items in the cart and its saving comes off the total', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.paketsOpen');
+  await expect(page.getByTestId('sales.sell.pakets.paket-hp-baru').first()).toBeVisible();
+  await shoot(page, 'paket-pick');
+  await tap(page, 'sales.sell.pakets.paket-hp-baru');
+  await expect(page.getByTestId('sales.sell.cart.pieces').first()).toContainText('2');
+  await tap(page, 'sales.sell.cart.pay');
+  const row = page.getByTestId('sales.sell.checkout.paket.paket-hp-baru').first();
+  await expect(row).toContainText('Paket HP baru');
+  await expect(row).toContainText('−Rp 10.000');
+  await page.getByTestId('sales.sell.checkout.items').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-cart');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.paket.0').first()).toContainText('Rp 10.000');
+  await shoot(page, 'paket-history');
+});
+
+test('an owner makes a paket of two items at one price in Pengaturan', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-pakets');
+  await expect(page.getByTestId('sales.pakets.row.paket-hp-baru').first()).toBeVisible();
+  await shoot(page, 'pakets-list');
+  await tap(page, 'sales.pakets.add');
+  await fill(page, 'sales.pakets.edit.name', 'Paket charger');
+  for (const name of ['Charger', 'Konektor']) {
+    await tap(page, 'sales.pakets.edit.addItem');
+    await fill(page, 'sales.pakets.edit.pick.search', name);
+    await page
+      .getByTestId(/^sales\.pakets\.edit\.pick\.choice\.[^.]+$/)
+      .filter({ hasText: name })
+      .first()
+      .click();
+  }
+  await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
+  await fill(page, 'sales.pakets.edit.price', '1000');
+  await expect(page.getByTestId('sales.pakets.edit.priceLine').first()).toContainText('hemat');
+  await shoot(page, 'paket-form');
+  await tap(page, 'sales.pakets.edit.primary');
+  await expect(page.getByText('Paket disimpan.').first()).toBeVisible();
+  await expect(page.getByText('Paket charger').first()).toBeVisible();
+});
+
 test('the counter picks this phone’s Bluetooth receipt printer and prints a sample on it', async ({
   page,
 }) => {

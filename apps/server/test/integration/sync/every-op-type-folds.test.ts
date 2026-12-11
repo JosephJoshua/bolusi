@@ -1955,6 +1955,18 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: world.storeId,
       payload: { step: 500 },
     },
+    // Two of the LCD as a paket at one price, for the whole business.
+    {
+      type: 'sales.paket_set',
+      entityType: 'sales_paket',
+      entityId: id(0x9a0),
+      payload: {
+        name: 'Paket LCD',
+        items: [{ itemId: part, qty: 2 }],
+        price: 750_000,
+        archived: false,
+      },
+    },
     // A month of warranty on accessories, in force when the sale below is made.
     {
       type: 'sales.warranty_set',

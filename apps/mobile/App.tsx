@@ -43,10 +43,12 @@ import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js'
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
 import { CashRoundingRoute } from './src/screens/sales/CashRoundingRoute.js';
+import { PaketsRoute } from './src/screens/sales/PaketsRoute.js';
 import {
   managesPriceCategories,
   managesWarranties,
   managesCashRounding,
+  managesPakets,
   opensSale,
   opensSalesRecords,
   parseSalesDraft,
@@ -1126,6 +1128,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const canManagePriceCategories = salesRuntime !== null && managesPriceCategories(salesRuntime);
   const canManageWarranties = salesRuntime !== null && managesWarranties(salesRuntime);
   const canManageCashRounding = salesRuntime !== null && managesCashRounding(salesRuntime);
+  const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
   const currentUser = useMemo(() => {
     if (props.session === null) return null;
     const found = (props.users ?? []).find((user) => user.id === props.session?.userId);
@@ -2199,6 +2202,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
+                              ...(canManagePakets && props.repair?.inventory !== undefined
+                                ? [
+                                    {
+                                      icon: 'paket' as const,
+                                      title: tsales('sales.pakets.title'),
+                                      summary: tsales('sales.pakets.summary'),
+                                      onOpen: () => setRoute('pakets'),
+                                      testID: 'settings-pakets',
+                                    },
+                                  ]
+                                : []),
                               ...(canManageCashRounding
                                 ? [
                                     {
@@ -2301,6 +2315,21 @@ export default function App(props: AppProps): React.JSX.Element {
                         page={shellZone.route}
                         runtime={moneyRuntime}
                         now={props.clock ?? systemClock.now}
+                        syncChip={routeSyncChip}
+                        onClose={backToSettings}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
+                  if (
+                    shellZone.route === 'pakets' &&
+                    salesRuntime !== null &&
+                    props.repair?.inventory !== undefined
+                  ) {
+                    return (
+                      <PaketsRoute
+                        runtime={salesRuntime}
+                        inventory={props.repair.inventory}
                         syncChip={routeSyncChip}
                         onClose={backToSettings}
                         onRegisterSurfaceNav={registerSurfaceNav}
@@ -3111,6 +3140,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'priceCategories',
   'warranties',
   'cashRounding',
+  'pakets',
   'searchWords',
   'deviceSetup',
 ]);
