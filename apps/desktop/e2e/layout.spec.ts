@@ -1855,6 +1855,9 @@ for (const [width, height] of [
     await expect(supplierRow).toBeVisible();
     await check(`supplier-archive-before-${size}`);
     await supplierRow.click();
+    // A bill of theirs is past its due date, so paying it leads the page, before ordering more.
+    await expect(page.getByTestId('purchasing.desk.supplier.payOverdue')).toBeVisible();
+    await check(`supplier-page-overdue-${size}`);
     // The supplier's page first; its details are one press further.
     await page.getByTestId('purchasing.desk.supplier.edit').click();
     await expect(page.getByTestId('purchasing.desk.supplierForm.archive')).toBeVisible();
@@ -1886,6 +1889,8 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.suppliers.row.sup-1').click();
     const supplierPage = page.getByTestId('purchasing.desk.supplier');
     await expect(supplierPage.getByTestId('purchasing.desk.supplier.orders')).toBeVisible();
+    // A dialog is a screen of its own: the page's toast from before does not show under it.
+    await expect(page.getByText('Uang dari supplier dicatat.')).toHaveCount(0);
     await check(`supplier-page-${size}`);
     await supplierPage.locator('[data-testid^="purchasing.desk.supplier.bill."]').first().click();
     await expect(supplierPage).toHaveCount(0);
