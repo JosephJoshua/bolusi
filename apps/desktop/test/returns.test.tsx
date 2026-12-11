@@ -106,6 +106,25 @@ describe('supplier returns on the PC', () => {
     );
     expect(screen.queryByTestId('purchasing.desk.return.settle')).toBeNull();
     expect(byTestId('purchasing.desk.return.history').textContent).toContain('250.000');
+
+    // The credit note was wrong: voided with why, the parts are out at the supplier again.
+    const history = byTestId('purchasing.desk.return.history');
+    const voidButton = history.querySelector('[data-testid^="purchasing.desk.return.voidCredit."]');
+    fireEvent.click(voidButton as HTMLElement);
+    await screen.findByTestId('purchasing.desk.voidCredit');
+    expect(byTestId('purchasing.desk.voidCredit.submit')).toHaveProperty('disabled', true);
+    fireEvent.change(byTestId('purchasing.desk.voidCredit.reason'), {
+      target: { value: 'Nominal salah ketik' },
+    });
+    fireEvent.click(byTestId('purchasing.desk.voidCredit.submit'));
+    await waitFor(() => expect(screen.queryByTestId('purchasing.desk.voidCredit')).toBeNull());
+    await waitFor(() =>
+      expect(byTestId('purchasing.desk.return.stage').textContent).toBe('Di supplier'),
+    );
+    expect(byTestId('purchasing.desk.return.history').textContent).toContain(
+      'Alasan: Nominal salah ketik',
+    );
+    expect(byTestId('purchasing.desk.return.settle')).toBeTruthy();
   });
 
   it('sends parts back with a reason, from Rusak when the part has some there', async () => {

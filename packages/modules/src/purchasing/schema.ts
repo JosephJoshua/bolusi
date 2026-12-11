@@ -220,6 +220,10 @@ export interface PurchasingCreditsTable {
   note: string | null;
   createdBy: string;
   createdAt: number;
+  /** When an owner voided it (`purchasing.supplier_credit_voided`); null while it stands. */
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 /** Money a supplier gave back out of the store's credit with them. */

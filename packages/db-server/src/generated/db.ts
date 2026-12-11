@@ -1002,6 +1002,9 @@ export interface PurchasingCredits {
   storeId: string;
   supplierId: string;
   tenantId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+  voidReason: string | null;
 }
 
 export interface PurchasingGudangPayments {

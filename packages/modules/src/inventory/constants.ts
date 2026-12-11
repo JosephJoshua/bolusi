@@ -212,6 +212,16 @@ export const INVENTORY_CONFLICT_KEY = {
    * 2026-12-09).
    */
   intoRusak: 'inventory.into_rusak',
+  /**
+   * "Kiriman hilang": parts of a Kiriman its sender wrote off as lost on the way. Stock leaves the
+   * business on an owner's word, so the server flags each for the business owner (review choice 3).
+   */
+  transferLost: 'inventory.transfer_lost',
+  /**
+   * "Penerimaan Kiriman dibatalkan": an arrival voided at the receiving store, so its parts leave
+   * stock and count as still on the way again. Flagged the same way (review choice 5).
+   */
+  transferArrivalVoided: 'inventory.transfer_arrival_voided',
 } as const;
 
 export const INVENTORY_PERMISSION = {

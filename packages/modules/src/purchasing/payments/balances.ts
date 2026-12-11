@@ -41,6 +41,11 @@ export interface Balances {
   readonly fromCredit: ReadonlyMap<string, number>;
   /** By supplier: credit left once every bill is paid. */
   readonly credit: ReadonlyMap<string, number>;
+  /**
+   * By supplier: the same, below zero where more was given back than there is credit (a credit
+   * note voided after its money came back), which `credit` leaves out.
+   */
+  readonly creditLeft: ReadonlyMap<string, number>;
 }
 
 /** When a bill falls due, for the order credit pays bills in. */
@@ -92,8 +97,9 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
 
   // A refund is checked against the credit it takes, so none is left below zero but by a payment
   // cancelled after it: then there is no credit, never a negative one.
+  const creditLeft = new Map(pool);
   for (const [supplierId, credit] of pool) if (credit <= 0) pool.delete(supplierId);
-  return { paid, fromCredit, credit: pool };
+  return { paid, fromCredit, credit: pool, creditLeft };
 }
 
 /**
@@ -103,9 +109,17 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
 export async function storeBalances(
   qctx: BalanceScope,
   supplierIds: readonly string[] | null = null,
+  /** `withoutCredit`: read as if that credit note were voided, to judge voiding it. */
+  options: { readonly withoutCredit?: string } = {},
 ): Promise<Balances & { readonly bills: readonly BillToPay[] }> {
   if (supplierIds !== null && supplierIds.length === 0) {
-    return { paid: new Map(), fromCredit: new Map(), credit: new Map(), bills: [] };
+    return {
+      paid: new Map(),
+      fromCredit: new Map(),
+      credit: new Map(),
+      creditLeft: new Map(),
+      bills: [],
+    };
   }
   let billQuery = qctx.db
     .selectFrom('purchasingBills as b')
@@ -141,8 +155,12 @@ export async function storeBalances(
     .select((eb) => ['supplierId', 'billId', eb.fn.sum<number | string>('amount').as('amount')])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
+    .where('voidedAt', 'is', null)
     .groupBy(['supplierId', 'billId']);
   if (supplierIds !== null) creditQuery = creditQuery.where('supplierId', 'in', supplierIds);
+  if (options.withoutCredit !== undefined) {
+    creditQuery = creditQuery.where('id', '!=', options.withoutCredit);
+  }
   let refundQuery = qctx.db
     .selectFrom('purchasingRefunds')
     .select((eb) => ['supplierId', eb.fn.sum<number | string>('amount').as('amount')])

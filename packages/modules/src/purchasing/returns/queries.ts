@@ -259,6 +259,13 @@ export interface ReturnCreditRow {
   readonly billId: string | null;
   readonly billNumber: string | null;
   readonly reference: string | null;
+  /** When an owner voided it; null while it stands. */
+  readonly voidedAt: number | null;
+  readonly voidReason: string | null;
+  readonly voidedByName: string | null;
+  /** Who recorded it and when, kept in the history once it is voided. */
+  readonly createdByName: string | null;
+  readonly createdAt: number;
 }
 
 /** The credit notes recorded for a return: amounts, so only with "Tagihan supplier". */
@@ -269,14 +276,38 @@ export async function returnCreditsHandler(
   const rows = await qctx.db
     .selectFrom('purchasingCredits as c')
     .leftJoin('purchasingBills as b', 'b.id', 'c.billId')
-    .select(['c.id', 'c.amount', 'c.billId', 'b.billNumber', 'c.reference'])
+    .select([
+      'c.id',
+      'c.amount',
+      'c.billId',
+      'b.billNumber',
+      'c.reference',
+      'c.voidedAt',
+      'c.voidedBy',
+      'c.voidReason',
+      'c.createdBy',
+      'c.createdAt',
+    ])
     .where('c.tenantId', '=', qctx.tenantId)
     .where('c.storeId', '=', qctx.storeId)
     .where('c.returnId', '=', input.returnId)
     .orderBy('c.createdAt', 'desc')
     .execute();
+  const names = await userNames(
+    qctx.db,
+    rows.flatMap((row) =>
+      row.voidedBy === null ? [row.createdBy] : [row.createdBy, row.voidedBy],
+    ),
+  );
   return {
-    rows: rows.map((row) => ({ ...row, amount: Number(row.amount) })),
+    rows: rows.map(({ voidedBy, createdBy, ...row }) => ({
+      ...row,
+      createdAt: Number(row.createdAt),
+      createdByName: names.get(createdBy) ?? null,
+      amount: Number(row.amount),
+      voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+      voidedByName: voidedBy === null ? null : (names.get(voidedBy) ?? null),
+    })),
     nextCursor: null,
   };
 }
