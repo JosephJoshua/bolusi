@@ -91,7 +91,7 @@
     "former": "Nonaktif",
     "bpjs": "BPJS {amount}",
     "pph21": "PPh 21 {amount}",
-    "dues": "Untuk disetor bulan ini: {parts}",
+    "dues": "Perlu disetor bulan ini: {parts}",
     "duesBpjs": "BPJS {amount} (termasuk bagian toko)",
     "duesTax": "PPh 21 {amount}",
     "duesOff": "BPJS dan PPh 21 tidak aktif"
@@ -339,7 +339,8 @@
     "missingCap": "Isi batas upah.",
     "programmeHeader": "Program",
     "taxOn": "Hitung PPh 21 di gaji",
-    "taxOnHint": "Berlaku di semua toko. Dipotong dari gaji tiap bulan dan dihitung ulang setahun di gaji Desember. Setor dan lapor ke kantor pajak tetap Anda lakukan sendiri.",
+    "taxOnHint": "Dipotong dari gaji tiap bulan dan dihitung ulang setahun di gaji Desember. Setor dan lapor ke kantor pajak tetap Anda lakukan sendiri.",
+    "setShort": "Atur",
     "setLink": "Atur BPJS dan PPh 21"
   },
   "taxYear": {
@@ -391,7 +392,7 @@
     "emptyNotes": "Tidak ada yang terlambat atau absen jauh dari toko.",
     "noStart": "Atur jam masuk agar keterlambatan terhitung.",
     "setup": "Atur jam masuk",
-    "startLine": "Jam masuk {time}, terlambat lewat {grace} menit",
+    "startLine": "Jam masuk {time}, toleransi terlambat {grace} menit",
     "farIn": "Masuk jauh dari toko ({distance})",
     "farOut": "Pulang jauh dari toko ({distance})",
     "near": "{distance} dari toko",

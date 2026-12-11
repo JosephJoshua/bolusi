@@ -241,6 +241,7 @@ export function KasHome({
           options={shown.map((value) => ({ value, label: sectionLabel[value] }))}
           value={section}
           onChange={setPicked}
+          layout="sections"
           testID="kas.sections"
         />
       </View>

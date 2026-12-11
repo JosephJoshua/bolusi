@@ -369,6 +369,8 @@ function AttendanceList({
               ]}
               value={attendance.filter}
               onChange={attendance.setFilter}
+              // A view of the list, not an answer: one compact line above it.
+              layout="scroll"
               size="compact"
               testID={`${testID}.filter`}
             />

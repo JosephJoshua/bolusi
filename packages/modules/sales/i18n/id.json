@@ -157,6 +157,7 @@
     "full": "Satu penjualan paling banyak {max} jenis barang.",
     "noPriceShort": "Belum ada harga",
     "notInBarang": "“{name}” belum ada di Barang.",
+    "addToBarang": "Tambah ke Barang",
     "newItemAdded": "{name} masuk keranjang.",
     "stock": "Stok {stock}",
     "service": "Jasa",
@@ -263,7 +264,7 @@
     "notFound": "Pelanggan ini tidak ada di toko ini",
     "nothingYet": "Belum ada servisan atau pembelian",
     "bonOf": "Batas bon {amount}",
-    "bonOwn": "{amount} (batas khusus)",
+    "bonOwn": "{amount} · khusus",
     "bonNone": "Tidak boleh bon",
     "bonField": "Batas khusus untuk {name}",
     "bonHint": "Batas kategori {category}: {amount}",
@@ -351,8 +352,8 @@
     "limit": "Batas bon {amount}",
     "raise": "Pemilik dapat menaikkan batas bon di halaman pelanggan.",
     "paidNow": "Dibayar sekarang {amount}",
-    "overdue": "Bon {amount} lewat jatuh tempo. Lunasi terlebih dahulu sebelum bon baru.",
-    "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru tetap dapat diberikan dan masuk Perlu dicek."
+    "overdue": "Bon {amount} sudah lewat jatuh tempo. Lunasi terlebih dahulu agar dapat memberi bon baru.",
+    "overdueAllowed": "Bon {amount} sudah lewat jatuh tempo. Bon baru tetap dapat diberikan dan masuk Perlu dicek."
   },
   "history": {
     "short": "Riwayat",
@@ -489,7 +490,7 @@
   "order": {
     "open": "Isi dari pesan",
     "title": "Isi dari pesan",
-    "message": "Pesan pembeli",
+    "message": "Pesan pelanggan",
     "placeholder": "Tempel pesan WhatsApp di sini",
     "read": "Baca pesan",
     "shot": "Tangkapan layar",

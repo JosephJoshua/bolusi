@@ -695,9 +695,7 @@ test('an owner adds an item Barang does not have yet from Jual, prices it, and i
   await expect(page.getByTestId('sales.sell.addNew.title').first()).toHaveText(
     '“Holder HP motor” belum ada di Barang.',
   );
-  await expect(page.getByTestId('sales.sell.addNew.cta').first()).toContainText(
-    'Tambah barang baru “Holder HP motor”',
-  );
+  await expect(page.getByTestId('sales.sell.addNew.cta').first()).toContainText('Tambah ke Barang');
   await shoot(page, 'add-new-offer');
   await tap(page, 'sales.sell.addNew.cta');
   // The name searched for is typed in already; saved, its price comes next.

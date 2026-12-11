@@ -170,15 +170,18 @@ describe('gridColumns', () => {
     expect(gridColumns(275, 110, 7, 8)).toBe(2);
   });
 
-  test('a set that would stack shares one row when its labels fit in two lines', () => {
+  test('a set that would stack shares one row when its labels break into two lines', () => {
+    const label = (...words: number[]) => ({ words, space: 5 });
     // 3 across leaves 104 a cell, 76 inside with 28 of padding and outline.
-    expect(pickColumns(328, 120, 70, 28, 3)).toBe(3);
+    expect(pickColumns(328, 120, [label(50, 65), label(40), label(30)], 28, 3)).toBe(3);
     // A label that needs three lines there still stacks.
-    expect(pickColumns(328, 160, 70, 28, 3)).toBe(1);
+    expect(pickColumns(328, 160, [label(50, 50, 50), label(40), label(30)], 28, 3)).toBe(1);
+    // Short of twice the cell, yet its breaks need three lines ("Uang / pribadi / pemilik").
+    expect(pickColumns(328, 140, [label(40, 55, 40), label(40), label(30)], 28, 3)).toBe(1);
     // Checkbox sets measure no words: they stack.
     expect(pickColumns(328, 160, null, 28, 3)).toBe(1);
     // Four that would share two rows with wrapped labels stack instead, one on each line.
-    expect(pickColumns(328, 170, 80, 28, 4)).toBe(1);
+    expect(pickColumns(328, 170, [label(80, 80), label(40), label(30), label(30)], 28, 4)).toBe(1);
   });
 });
 

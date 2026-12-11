@@ -54,6 +54,7 @@ const AT_CLOSING = FLOAT + SALE_A_CASH + BON + DP - DP;
 /** A Laporan table as the server answers it: rows of cells, and a total row. */
 interface ReportTable {
   readonly id: string;
+  readonly columns: readonly { readonly id: string }[];
   readonly rows: readonly { readonly key: string; readonly cells: readonly { value: number }[] }[];
   readonly total: { readonly cells: readonly { value: number }[] } | null;
 }
@@ -296,6 +297,20 @@ test("a counter's sales day and the owner's month end tell one story", async () 
   expect(lines.total?.cells[0]?.value).toBe(
     SALE_A_TOTAL + SALE_B_TOTAL - (SALE_A_PIECES + SALE_B_PIECES) * GLASS_COST,
   );
+  // Penjualan tells the same: per item, the discount spread over its lines, as Laba rugi counts it.
+  const sales = await counter.call<{ overview: { tables: ReportTable[] } }>(
+    'assistant.report',
+    owner,
+    'sales',
+    range,
+    null,
+    null,
+  );
+  const items = sales.overview.tables.find((table) => table.id === 'items')!;
+  const cell = (column: string) =>
+    items.total?.cells[items.columns.findIndex((c) => c.id === column)]?.value;
+  expect(cell('income')).toBe(line('sales'));
+  expect(cell('profit')).toBe(lines.total?.cells[0]?.value);
 
   // ── The server's books balance, and its cash is the drawer's ─────────────────────────────────
   const db = running.server.db;

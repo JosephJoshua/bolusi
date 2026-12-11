@@ -266,7 +266,7 @@ export function ItemsHome({
           onChange={setPicked}
           // Up to three share the width; a fourth would stack them a row each, so they scroll in
           // one row instead.
-          layout={options.length > 3 ? 'scroll' : 'fill'}
+          layout={options.length > 3 ? 'scroll' : 'sections'}
           bleed={options.length > 3}
           testID="items.sections"
         />
