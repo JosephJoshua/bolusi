@@ -184,7 +184,12 @@ export function DeviceSetupScreen({
           paper?.choice
         )}
         <View style={styles.later}>
-          <TextButton label={t('auth.setup.later')} onPress={onDone} testID={`${testID}.later`} />
+          <TextButton
+            label={t('auth.setup.later')}
+            edge="start"
+            onPress={onDone}
+            testID={`${testID}.later`}
+          />
         </View>
       </View>
     </AppShell>
