@@ -83,6 +83,8 @@ export interface AttentionPageProps {
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   /**
    * Another store's Perlu dicek, opened from this PC (a store visit): every request is answered in
    * its dialog, naming its servisan; its owner decisions open where they are made, and the rest,
@@ -104,6 +106,7 @@ export function AttentionPage({
   onOpenCustomer,
   onOpenSyncStatus,
   onStartClaim,
+  onOpenPart,
   heldWork,
   servisan = true,
   visiting = false,
@@ -496,6 +499,7 @@ export function AttentionPage({
                   onClose={close}
                   onOpenSyncStatus={onOpenSyncStatus}
                   onStartClaim={onStartClaim}
+                  onOpenPart={onOpenPart}
                 />
               )}
             </div>

@@ -69,6 +69,8 @@ export interface UsedPartsSectionProps {
   readonly flagUnreturned: boolean;
   readonly onTake: () => void;
   readonly onPutBack: (part: UsedPartRow) => void;
+  /** Opens a part taken for it on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -79,6 +81,7 @@ export function UsedPartsSection({
   flagUnreturned,
   onTake,
   onPutBack,
+  onOpenPart,
   testID = 'inventory.used',
 }: UsedPartsSectionProps): React.JSX.Element | null {
   const { query, parts, hidden, retry } = useUsedParts(use, takeable);
@@ -121,7 +124,18 @@ export function UsedPartsSection({
                       testID={`${testID}.part.${part.itemId}`}
                     >
                       <View style={styles.usedText}>
-                        <Text style={styles.name}>{part.name}</Text>
+                        {onOpenPart === undefined ? (
+                          <Text style={styles.name}>{part.name}</Text>
+                        ) : (
+                          <Text
+                            style={[styles.name, styles.nameLink]}
+                            accessibilityRole="link"
+                            onPress={() => onOpenPart(part.itemId)}
+                            testID={`${testID}.open.${part.itemId}`}
+                          >
+                            {part.name}
+                          </Text>
+                        )}
                         <Text style={styles.muted}>
                           {ti('inventory.use.out', { count: part.out })}
                         </Text>
@@ -533,6 +547,8 @@ const styles = StyleSheet.create({
   costNote: { marginTop: space.sm },
   empty: { marginTop: space.lg },
   name: { ...type.bodySm, fontWeight: '600', color: color.text },
+  // A part that opens on its Barang page reads as a link.
+  nameLink: { color: color.primary },
   usedRow: {
     flexDirection: 'row',
     alignItems: 'center',
