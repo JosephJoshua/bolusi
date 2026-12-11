@@ -46,7 +46,6 @@ export function PriceGapsStep({
             emphasis
             secondaryText={`${gapTitle(gap, types, grades?.all ?? null)} · ${gapDetail(gap)}`}
             onPress={() => onPick(gap)}
-            showChevron
             bleed={bleed}
             testID={`${testID}.row.${gap.id}`}
           />

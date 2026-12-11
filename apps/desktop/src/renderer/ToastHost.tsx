@@ -34,7 +34,8 @@ function ShownToasts({ collapsed }: { readonly collapsed: boolean }): React.JSX.
   return (
     <div
       className={clsx(
-        'pointer-events-none fixed bottom-14 right-4 z-40 flex',
+        // Above dialogs (z-50): a step done in one says so over it, never half hidden by a scrim.
+        'pointer-events-none fixed bottom-14 right-4 z-[60] flex',
         // The page starts after the sidebar (AppShell's 64 or 232 px), with its 24 px gutter.
         collapsed ? 'left-[88px]' : 'left-[256px]',
       )}
