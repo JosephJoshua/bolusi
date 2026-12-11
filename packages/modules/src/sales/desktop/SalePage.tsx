@@ -44,11 +44,9 @@ import { stockText } from '../../inventory/labels.js';
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
-import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
-import type { NamedBalance } from '../../money/kas.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
-import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
-import type { SaleCustomerRow } from '../queries.js';
+import { takesPayments } from '../customer-owed.js';
+import { BonPayDialog } from './BonPayDialog.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import {
   ActionError,
@@ -685,7 +683,12 @@ function CartPane({
               testId={`${pane}.bon`}
             />
             {payingOld && sale.customer !== null ? (
-              <OldBonDialog customer={sale.customer} onClose={() => setPayingOld(false)} />
+              <BonPayDialog
+                customerId={sale.customer.id}
+                customerName={sale.customer.name}
+                saleId={null}
+                onClose={() => setPayingOld(false)}
+              />
             ) : null}
             {sale.total !== null && sale.total > sale.bon.applied ? (
               <div className="pb-3">
@@ -1077,25 +1080,4 @@ function CustomerDialog({
       )}
     </Dialog>
   );
-}
-
-/**
- * "Terima pembayaran" for a customer's old bon from the cart, so an overdue bon is settled and the
- * sale goes on: what they owe as the dialog opened, oldest first.
- */
-function OldBonDialog({
-  customer,
-  onClose,
-}: {
-  readonly customer: SaleCustomerRow;
-  readonly onClose: () => void;
-}): React.JSX.Element | null {
-  const owed = useCustomerBonOwed(customer.id, customer.name);
-  const [taken, setTaken] = useState<readonly NamedBalance[] | null>(null);
-  const ready = owed.status === 'ready' ? owed.data : null;
-  useEffect(() => {
-    if (taken === null && ready !== null) setTaken(ready);
-  }, [taken, ready]);
-  if (taken === null || taken.length === 0) return null;
-  return <ReceiveDebtDialog balances={taken} onDone={onClose} onClose={onClose} />;
 }

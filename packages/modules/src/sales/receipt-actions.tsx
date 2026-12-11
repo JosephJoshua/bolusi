@@ -31,6 +31,8 @@ export interface SaleReceipt {
   readonly refunds: readonly BonPayment[];
   /** What is still owed on it now: its bon less what was paid, reduced or returned since. */
   readonly bonLeft: number;
+  /** When what is still owed falls due ("Jatuh tempo"); null when nothing is owed or unread. */
+  readonly bonDueAt: number | null;
   /** Who bought, for their page; null for an anonymous sale or until it is read. */
   readonly customerId: string | null;
   /** This device prints receipts. */
@@ -171,6 +173,10 @@ export function useSaleReceipt(
   };
 
   const bonLeft = sale === null || sale.bon === 0 ? 0 : Math.max(0, paid?.balance ?? 0);
+  const dueAt =
+    read === null || bonLeft === 0 || terms.status !== 'ready' || terms.data === null
+      ? null
+      : bonDueAt(read.soldAt, terms.data.bonDays);
   const invoiceSale: InvoiceSale | null =
     read === null ||
     read.customerName === null ||
@@ -191,7 +197,7 @@ export function useSaleReceipt(
           pakets: read.pakets,
           returnedAmount: read.returnedAmount,
           owed: bonLeft,
-          dueAt: bonLeft > 0 ? bonDueAt(read.soldAt, terms.data.bonDays) : null,
+          dueAt,
         };
   const printInvoice = (): void => {
     if (invoiceSale === null || documents === null || invoicing) return;
@@ -213,6 +219,7 @@ export function useSaleReceipt(
     sale,
     bonPaid,
     refunds,
+    bonDueAt: dueAt,
     bonLeft,
     customerId: read?.customerId ?? null,
     canPrint: printer !== null,

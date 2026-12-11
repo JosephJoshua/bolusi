@@ -166,6 +166,30 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await expect(page.getByTestId('sales.history.sale.facts').first()).toBeVisible();
 });
 
+test('a sale still owing on bon says when it falls due and takes its payment', async ({ page }) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
+  const bonSale = page.getByTestId(/^sales\.history\.row\./).filter({ hasText: 'J-DEMO-B' });
+  for (let day = 0; day < 20 && (await bonSale.count()) === 0; day += 1) {
+    await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
+  }
+  await bonSale.first().click();
+  await expect(page.getByTestId('sales.history.sale.bon').first()).toContainText(/jatuh tempo/i);
+  const primary = page.getByTestId('sales.history.sale.primary').first();
+  await expect(primary).toHaveText('Terima pembayaran');
+  await page.getByTestId('sales.history.sale.bon').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'sale-bon-due');
+  await primary.click();
+  await expect(page.getByTestId('sales.history.sale.pay.owed').first()).toContainText('350.000');
+  await page.getByRole('radio', { name: 'Tunai' }).first().click();
+  await tap(page, 'sales.history.sale.pay.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pembayaran bon diterima.',
+  );
+  await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
+  await shoot(page, 'sale-bon-paid');
+});
+
 test('a customer who owes nothing is sold to straight from their page', async ({ page }) => {
   await openList(page, 'owner');
   const row = page
