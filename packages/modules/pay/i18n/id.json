@@ -376,6 +376,7 @@
     "late": "Terlambat {duration}",
     "today": "Hari ini di toko",
     "nobody": "Belum ada yang absen hari ini.",
+    "nobodyElse": "Belum ada karyawan lain yang absen hari ini.",
     "stillIn": "Masih di toko",
     "failed": "Absen belum dapat dibaca. Coba lagi.",
     "retry": "Coba lagi",

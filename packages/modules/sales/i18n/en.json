@@ -200,7 +200,8 @@
     "discountTooLarge": "The discount must be less than the total.",
     "discountAsk": "This discount needs an owner or Manajer to approve it.",
     "discountWaiting": "Waiting for the discount to be approved.",
-    "discountRejected": "The discount was turned down. Change or remove it."
+    "discountRejected": "The discount was turned down. Change or remove it.",
+    "paidByQr": "Already paid by QRIS. Save the sale."
   },
   "done": {
     "title": "Sale saved",
@@ -231,7 +232,8 @@
     "qr": "A QR for {number} is open. Finish the payment or cancel the QR first.",
     "summary": "{pieces} items · {names}",
     "openCount": "Held carts ({count})",
-    "when": "Held {time}"
+    "when": "Held {time}",
+    "both": "Carts"
   },
   "customerList": {
     "title": "Customers",
@@ -522,6 +524,15 @@
   },
   "everywhere": {
     "sales": "Sales"
+  },
+  "paid": {
+    "openCount": "Paid ({count})",
+    "title": "Paid, not saved",
+    "about": "Pick one to save its sale.",
+    "when": "Paid {time}",
+    "by": "by {name}",
+    "noGoods": "Its items were not kept. Add the items bought again.",
+    "banner": "{count} paid carts not saved"
   },
   "bill": {
     "greeting": "Hello {name}, here is your bill:",

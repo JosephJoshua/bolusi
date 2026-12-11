@@ -11,6 +11,7 @@ import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/commands.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
 import { sameCustomer } from '../repair/contact.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
   MAX_DISCOUNT_REASON,
@@ -332,7 +333,14 @@ export async function openCheckoutHandler(
   requireStore(ctx, 'lines');
   const { total } = await priceSale(input, ctx);
   const opened = (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
-  if (opened !== undefined && opened.total === total) {
+  const lines = input.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+  // Opened again only when what another device would ring up from it changed.
+  if (
+    opened !== undefined &&
+    opened.total === total &&
+    opened.customerId === input.customerId &&
+    canonicalJson(opened.cart) === canonicalJson({ lines, discount: input.discount })
+  ) {
     return { ops: [], result: { saleNumber: opened.saleNumber, total } };
   }
   const saleNumber =
@@ -344,7 +352,13 @@ export async function openCheckoutHandler(
         type: SALES_OP.checkoutOpened,
         entityType: SALES_SALE_ENTITY,
         entityId: input.checkoutId,
-        payload: { saleNumber, total },
+        payload: {
+          saleNumber,
+          total,
+          customerId: input.customerId,
+          lines,
+          discount: input.discount,
+        },
       }),
     ],
     result: { saleNumber, total },

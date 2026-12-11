@@ -141,7 +141,9 @@ export function ClockScreen({
           </View>
           <Section title={tpay('pay.clock.today')} count={others.length} testID={`${testID}.today`}>
             {others.length === 0 ? (
-              <Text style={styles.muted}>{tpay('pay.clock.nobody')}</Text>
+              <Text style={styles.muted}>
+                {tpay(mine === null ? 'pay.clock.nobody' : 'pay.clock.nobodyElse')}
+              </Text>
             ) : (
               <Rows>
                 {others.map((person) => (

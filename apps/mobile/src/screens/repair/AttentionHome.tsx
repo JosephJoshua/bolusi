@@ -29,6 +29,7 @@ export type AttentionTarget =
   | { readonly place: 'repair'; readonly open: RepairOpenTarget }
   | { readonly place: 'items'; readonly open: ItemsOpenTarget }
   | { readonly place: 'kas' }
+  | { readonly place: 'sell' }
   | { readonly place: 'syncStatus' };
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
@@ -42,6 +43,8 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },
   // Kas lists what each customer still owes and takes it back.
   bonOverLimit: { place: 'kas' },
+  // Jual lists them, to save each as its sale.
+  lostCarts: { place: 'sell' },
   bonOverdue: { place: 'kas' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },

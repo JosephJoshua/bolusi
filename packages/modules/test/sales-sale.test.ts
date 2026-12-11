@@ -578,6 +578,70 @@ describe('a cart paid by QR before it is rung up', () => {
     expect(next.saleNumber).toMatch(/-0002$/);
   });
 
+  test('a paid cart its device lost is listed with its goods, and another device rings it up', async () => {
+    const h = await harness(46);
+    const { softcase, charger } = await shopOnce(h);
+    // A sale made first, to borrow its signed shape for another device's sale.
+    await sell(h, {
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'cash', amount: 120_000 }],
+    });
+    const [template] = await ops(h, 'sales.sale_recorded');
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 2);
+    const [openedOp] = await ops(h, 'sales.checkout_opened');
+    expect(openedOp!.schemaVersion).toBe(2);
+    expect(openedOp!.payload).toMatchObject({
+      customerId: null,
+      lines: [{ itemId: softcase, qty: 2 }],
+      discount: null,
+    });
+
+    const lost = (paidBefore: number) =>
+      h.salesQuery('lostCarts', { paidBefore }, h.cashierId).then((page) => page.rows);
+    // Opened, nothing paid: not lost.
+    expect(await lost(Number.MAX_SAFE_INTEGER)).toEqual([]);
+    await payQr(h, checkoutId, opened.saleNumber, 70_000);
+    // Paid only now: still the counter's to save.
+    expect(await lost(0)).toEqual([]);
+    const [row] = await lost(Number.MAX_SAFE_INTEGER);
+    expect(row).toMatchObject({
+      id: checkoutId,
+      saleNumber: opened.saleNumber,
+      total: 70_000,
+      paid: 70_000,
+      customer: null,
+      lines: [{ itemId: softcase, name: 'Softcase iPhone 13', qty: 2, onHand: 5 }],
+      discount: null,
+    });
+
+    // Another device of the store rings it up under the cart's number; with no cart behind it, that
+    // device may not use another device's number.
+    const fromOther = (entityId: string) =>
+      withPayload(
+        {
+          ...template!,
+          entityId,
+          deviceId: '0191e000-0000-7000-8000-00000000d0d0',
+        } as SignedOperation,
+        {
+          saleNumber: opened.saleNumber,
+          lines: [{ itemId: softcase, name: 'Softcase iPhone 13', qty: 2, unitPrice: 35_000 }],
+          total: 70_000,
+        },
+      );
+    expect(await refusalOf(h, fromOther(checkoutId))).toBeNull();
+    expect(await refusalOf(h, fromOther(ids()))).toBe('sales.refusal.saleNumberNotThisDevice');
+
+    // Rung up, it is no longer lost.
+    await h.sales(
+      'recordSale',
+      { customerId: null, lines: [{ itemId: softcase, qty: 2 }], checkoutId, payments: [] },
+      h.cashierId,
+    );
+    expect(await lost(Number.MAX_SAFE_INTEGER)).toEqual([]);
+  });
+
   test('a part paid by QR leaves the rest to pay another way', async () => {
     const h = await harness(42);
     const { softcase } = await shopOnce(h);
@@ -695,7 +759,9 @@ describe('a cart paid by QR before it is rung up', () => {
         bon: { status: 'off' },
       }) as unknown as Parameters<typeof saleHintKey>[0];
     expect(saleHintKey(sale(140_000))).toBe('sales.hint.paidTwice');
-    expect(saleHintKey(sale(70_000))).toBe('sales.hint.ready');
+    // Paid exactly by QR: only saving is left, and the hint says it was paid.
+    expect(saleHintKey(sale(70_000))).toBe('sales.hint.paidByQr');
+    expect(saleHintKey(sale(0))).toBe('sales.hint.ready');
   });
 
   test('a cart keeps its number, and its sale is rung up under it', async () => {
