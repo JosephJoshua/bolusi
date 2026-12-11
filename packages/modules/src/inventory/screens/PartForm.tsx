@@ -51,6 +51,8 @@ export interface PartFormProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** For a new item: bring many at once from an Olsera export instead; for whoever may. */
   readonly onImportOlsera?: (() => void) | undefined;
+  /** The save button's label where another step follows (Jual's price: "Lanjut"). */
+  readonly saveLabel?: string | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -64,6 +66,7 @@ export function PartForm({
   onCancel,
   onRegisterDiscardGuard,
   onImportOlsera,
+  saveLabel,
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
@@ -111,7 +114,7 @@ export function PartForm({
             : 'inventory.form.editTitle',
       )}
       onBack={() => discard.requestLeave(onCancel)}
-      primaryLabel={ti('inventory.action.save')}
+      primaryLabel={saveLabel ?? ti('inventory.action.save')}
       onPrimary={() => save()}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={

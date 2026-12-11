@@ -169,12 +169,15 @@ export function CountCashStep({
   testID = 'money.count',
   onRegisterDiscardGuard,
   cartsLeft = 0,
+  onOpenSell,
 }: StepProps & {
   /** The screen's clock: a check left open today is taken up again. */
   readonly now: () => number;
   readonly testID?: string | undefined;
   /** Carts still at Jual on this device (sales' `cartsLeft`): a sale there is not in the drawer yet. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -221,6 +224,8 @@ export function CountCashStep({
           <Banner
             variant="warning"
             message={tm('money.count.cartsLeft', { count: cartsLeft })}
+            actionLabel={onOpenSell === undefined ? undefined : tm('money.count.openSell')}
+            onAction={onOpenSell}
             testID={`${testID}.cartsLeft`}
           />
         </View>

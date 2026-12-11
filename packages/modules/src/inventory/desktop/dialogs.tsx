@@ -37,6 +37,8 @@ export interface PartDialogProps {
   readonly onClose: () => void;
   /** Saved; a new item opens beside the list, or joins the order it was added from. */
   readonly onDone: (itemId: string, name: string) => void;
+  /** The save button's label where another step follows (Jual's price: "Lanjut"). */
+  readonly saveLabel?: string | undefined;
 }
 
 /**
@@ -50,6 +52,7 @@ export function PartDialog({
   name,
   onClose,
   onDone,
+  saveLabel,
 }: PartDialogProps): React.JSX.Element {
   const form = useItemForm({ part, optionOf, categoryId, name });
   const { optionField } = form;
@@ -95,7 +98,7 @@ export function PartDialog({
       dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.action.save')}
+      submitLabel={saveLabel ?? ti('inventory.action.save')}
       onSubmit={() => save(false)}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={

@@ -83,11 +83,14 @@ export function CountCashDialog({
   onClose,
   now,
   cartsLeft = 0,
+  onOpenSell,
 }: TaskProps & {
   /** The page's clock: a check left open today is taken up again. */
   readonly now: () => number;
   /** Carts still at Jual on this PC (sales' `cartsLeft`): a sale there is not in the drawer yet. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -134,6 +137,17 @@ export function CountCashDialog({
         <Banner
           tone="warning"
           message={tm('money.count.cartsLeft', { count: cartsLeft })}
+          action={
+            onOpenSell === undefined ? undefined : (
+              <Button
+                label={tm('money.count.openSell')}
+                size="sm"
+                variant="secondary"
+                onClick={onOpenSell}
+                data-testid={`${testId}.openSell`}
+              />
+            )
+          }
           className="mb-1"
         />
       ) : null}

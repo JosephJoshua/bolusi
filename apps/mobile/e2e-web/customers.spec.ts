@@ -41,6 +41,10 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await expect(page.getByTestId('sales.customers.page.category').first()).toContainText('Reseller');
 
   await tap(page, 'sales.customers.page.bon.change');
+  // Their category's limit, their own, or none: the amount is asked only for their own.
+  await expect(page.getByTestId('sales.customers.bon.categoryBon').first()).toBeVisible();
+  await shoot(page, 'bon-category');
+  await tap(page, 'sales.customers.bon.mode.own');
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('750000');
   await shoot(page, 'bon');
   await tap(page, 'sales.customers.bon.primary');
@@ -55,7 +59,9 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await tap(page, 'sales.customers.page.edit');
   await page.getByTestId('sales.customers.edit.name.field').first().fill('Yohanis Wenda Kogoya');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('');
-  await expect(page.getByText('Nomor HP wajib diisi.')).toBeVisible();
+  await expect(
+    page.getByText('Nomor HP tidak dapat dikosongkan. Tulis nomor HP pelanggan.'),
+  ).toBeVisible();
   await shoot(page, 'edit');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');
   await tap(page, 'sales.customers.edit.primary');
@@ -80,6 +86,7 @@ test('an owner sees what a customer still owes and takes it from their page', as
   await expect(page.getByTestId('sales.customers.page.sendBill').first()).toBeVisible();
 
   await tap(page, 'sales.customers.page.bon.change');
+  await tap(page, 'sales.customers.bon.mode.own');
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(

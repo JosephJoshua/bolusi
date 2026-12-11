@@ -2809,6 +2809,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           runtime={moneyRuntime}
                                           now={props.clock ?? systemClock.now}
                                           cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
+                                          onOpenSell={() => selectTab('sell')}
                                           syncChip={homeSyncChip}
                                           avatar={storeAvatar}
                                           visiting={visiting}
