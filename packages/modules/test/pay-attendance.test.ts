@@ -142,7 +142,7 @@ describe('late and far', () => {
 });
 
 describe('clocking', () => {
-  test('anyone at the store clocks with their own photo; the late list is the owners’', async () => {
+  test('anyone at the store clocks with their own photo; Absensi is the owners’ and Manajer’s', async () => {
     const h = await harness(9601);
     const photo = h.photo(1);
     await h.pay('clock', { kind: 'in', photo }, h.cashierId);
@@ -163,6 +163,13 @@ describe('clocking', () => {
     const month = (await h.payQuery('attendance', { from: 0, to: h.now() + 1 }, h.storeOwnerId))
       .rows[0] as AttendanceRead;
     expect(month.clocks).toHaveLength(1);
+    // Manajer runs the store day to day: Absensi is theirs too (Joseph 2026-12-11).
+    const managed = (await h.payQuery('attendance', { from: 0, to: h.now() + 1 }, h.managerId))
+      .rows[0] as AttendanceRead;
+    expect(managed.clocks).toHaveLength(1);
+    await expect(
+      h.payQuery('attendance', { from: 0, to: h.now() + 1 }, h.technicianId),
+    ).rejects.toBeInstanceOf(DomainError);
   });
 
   test('a photo someone else took, or taken on another device, is refused', async () => {

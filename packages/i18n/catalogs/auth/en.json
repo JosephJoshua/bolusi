@@ -478,6 +478,8 @@
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
       "payViewHint": "Everyone’s salary, commission and payouts",
+      "payAttendance": "See attendance",
+      "payAttendanceHint": "Everyone’s clock-ins, late list and clocks far from the store",
       "payPay": "Pay salaries",
       "payPayHint": "Pay the monthly salary and commission",
       "notes": "Notes",

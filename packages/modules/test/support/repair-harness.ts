@@ -399,6 +399,7 @@ export async function openRepairHarness(
                   I.manageOpname,
                   I.approveOpname,
                   W.advances,
+                  W.attendance,
                   S.read,
                   S.sell,
                   S.setCustomerCategory,

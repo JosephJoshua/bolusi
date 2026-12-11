@@ -97,6 +97,8 @@ export const PAY_PERMISSION = {
   managePayroll: 'pay.manage_payroll',
   /** Clocking in and out ("Absen"), and seeing who is in today. Every role holds it. */
   clock: 'pay.clock',
+  /** "Absensi": everyone's clocks, late list and far clocks. Owners and Manajer. */
+  attendance: 'pay.attendance',
 } as const;
 
 /** How kasbon came back: through a payment account, off a payout, or written off by an owner. */

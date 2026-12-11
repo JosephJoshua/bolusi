@@ -376,6 +376,7 @@ export const SALES_KEYS = [
   'sales.bon.raise',
   'sales.bon.paidNow',
   'sales.receipt.bon',
+  'sales.history.bonOwed',
   'sales.history.short',
   'sales.history.andMore',
   'sales.history.summary',

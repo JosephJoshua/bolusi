@@ -38,6 +38,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import {
   saleItemsLine,
+  saleFlag,
   saleRowDetail,
   saleWhoLine,
   useSalesDay,
@@ -184,18 +185,7 @@ export function SalesHistorySurface({
                     label={saleItemsLine(row)}
                     detail={`${row.saleNumber} · ${saleRowDetail(row, formatTime(row.soldAt))}`}
                     detailWide
-                    flag={
-                      row.cancelled
-                        ? { text: tsales('sales.cancel.badge'), tone: 'danger' }
-                        : row.returned > 0
-                          ? {
-                              text: tsales('sales.return.badge', {
-                                amount: formatMoney(row.returned),
-                              }),
-                              tone: 'warning',
-                            }
-                          : null
-                    }
+                    flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
                     value={row.total}
                     tone={row.cancelled ? 'struck' : undefined}
                     onPress={() => setOpened(row.id)}
