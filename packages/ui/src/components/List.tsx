@@ -2,7 +2,7 @@
  * Rows may have different heights; let FlatList measure them instead of supplying guessed offsets.
  */
 import { useCallback, type ReactElement } from 'react';
-import { FlatList, StyleSheet, View, type ListRenderItem } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
 
 import { useDataArriving } from '../arrival.js';
 import { EmptyState, type EmptyStateProps } from './EmptyState.js';
@@ -45,6 +45,9 @@ export interface ListProps<TItem> {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  // A state taller than the room left (a large font, a long name) scrolls instead of spilling over
+  // the search above it and under the bottom bar.
+  stateContent: { flexGrow: 1 },
   // A scroller clips what reaches past it, so an edge-to-edge list widens itself through the gutter
   // and pads its content back: rows pulled out by the gutter then reach the screen's edges.
   edge: { marginHorizontal: -space.lg },
@@ -83,24 +86,36 @@ export function List<TItem>({
       );
     case 'empty':
       return (
-        <View testID={`${testID}.empty`} style={styles.root}>
+        <ScrollView
+          testID={`${testID}.empty`}
+          style={styles.root}
+          contentContainerStyle={styles.stateContent}
+        >
           {header}
           <EmptyState {...shown.empty} />
-        </View>
+        </ScrollView>
       );
     case 'error':
       return (
-        <View testID={`${testID}.error`} style={styles.root}>
+        <ScrollView
+          testID={`${testID}.error`}
+          style={styles.root}
+          contentContainerStyle={styles.stateContent}
+        >
           {header}
           <ErrorState {...shown.error} />
-        </View>
+        </ScrollView>
       );
     case 'unauthorized':
       return (
-        <View testID={`${testID}.unauthorized`} style={styles.root}>
+        <ScrollView
+          testID={`${testID}.unauthorized`}
+          style={styles.root}
+          contentContainerStyle={styles.stateContent}
+        >
           {header}
           <UnauthorizedState {...shown.unauthorized} />
-        </View>
+        </ScrollView>
       );
     case 'ready':
       return (

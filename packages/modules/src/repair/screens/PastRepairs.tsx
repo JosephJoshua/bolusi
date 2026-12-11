@@ -38,6 +38,7 @@ export function PastRepairs({
               key={line.id}
               label={line.device}
               detail={line.detail}
+              detailWide
               value={line.amount}
               onPress={onOpenTicket === undefined ? undefined : () => onOpenTicket(line.id)}
               testID={`${testID}.row.${line.id}`}

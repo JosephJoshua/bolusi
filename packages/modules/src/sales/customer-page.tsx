@@ -89,10 +89,11 @@ function visitFacts(row: Pick<CustomerListRow, 'repairs' | 'purchases'>): string
 
 /** A list row's line under the name: each fact kept whole, the line wrapping between them. */
 export function customerRowDetails(
-  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'owed' | 'repairs' | 'purchases'>,
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases'>,
   categories: readonly PriceCategoryRow[],
 ): string {
-  return joinFactsWhole([...detailFacts(row, categories), ...visitFacts(row)]);
+  // What they owe sits beside the name, so the line under it keeps to who they are.
+  return joinFactsWhole([...detailFacts({ ...row, owed: 0 }, categories), ...visitFacts(row)]);
 }
 
 /** The number, the category and anything still owed, as a row shows them under the name. */

@@ -267,6 +267,7 @@ export function RepairHome({
         ]}
         value={section}
         onChange={setSection}
+        layout="sections"
         testID="repair.sections"
       />
     </View>
