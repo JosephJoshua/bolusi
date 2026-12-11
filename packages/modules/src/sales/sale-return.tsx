@@ -6,6 +6,7 @@
 // cancel (sale-cancel.tsx).
 import { useEffect, useRef, useState } from 'react';
 
+import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
@@ -64,6 +65,26 @@ export interface SaleReturn {
   readonly note: string | null;
   /** The returns already taken off the sale, oldest first. */
   readonly done: readonly SaleReturnRow[];
+  /** Taking back this person's waiting ask: its confirm, and what it says. */
+  readonly withdraw: ReturnType<typeof useWithdrawRequest>;
+  /** Asks to take back the waiting ask; undefined when there is none of this person's. */
+  readonly askWithdraw: (() => void) | undefined;
+}
+
+/** The pieces and reason an ask named, as its stored input holds them. */
+function askedPicks(input: Readonly<Record<string, unknown>>): {
+  picks: Map<string, { qty: number; damaged: boolean }>;
+  reason: string;
+} {
+  const picks = new Map<string, { qty: number; damaged: boolean }>();
+  const lines = Array.isArray(input['lines']) ? (input['lines'] as unknown[]) : [];
+  for (const line of lines) {
+    if (typeof line !== 'object' || line === null) continue;
+    const { itemId, qty, damaged } = line as Record<string, unknown>;
+    if (typeof itemId !== 'string' || typeof qty !== 'number') continue;
+    picks.set(itemId, { qty, damaged: damaged === true });
+  }
+  return { picks, reason: typeof input['reason'] === 'string' ? input['reason'] : '' };
 }
 
 /** Who took a return, and who asked for it when an approver took it: the same on every screen. */
@@ -71,6 +92,14 @@ export function returnByLine(row: Pick<SaleReturnRow, 'byName' | 'askedByName'>)
   if (row.byName === null) return tsales('sales.return.byLineUnknown');
   if (row.askedByName === null) return tsales('sales.return.byLine', { name: row.byName });
   return tsales('sales.return.byAsked', { asker: row.askedByName, name: row.byName });
+}
+
+/** One picked line in words ("2 × Tempered glass, rusak"), as an ask that waits shows it. */
+export function pickedLine(line: Pick<ReturnPickLine, 'qty' | 'name' | 'damaged'>): string {
+  return tsales(line.damaged ? 'sales.return.lineDamaged' : 'sales.return.line', {
+    qty: line.qty,
+    name: line.name,
+  });
 }
 
 export function saleReturnStatus(
@@ -139,16 +168,30 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       return;
     }
     if (!loaded || watched.current === null || watchedStatus === 'waiting') return;
+    const watchedRef = watched.current;
     watched.current = null;
     const done = afterAsk.current;
     afterAsk.current = undefined;
-    if (watchedStatus !== 'approved') return;
+    if (watchedStatus !== 'approved') {
+      // Turned down or taken back: the form starts from what was asked, to change and ask again.
+      const was = asks.find((row) => row.id === watchedRef);
+      if (was !== undefined) {
+        const again = askedPicks(was.input);
+        setPicked(again.picks);
+        setReason(again.reason);
+      }
+      return;
+    }
     setPicked(new Map());
     setReason('');
     done?.();
   }, [loaded, waitingId, watchedStatus]);
+  // While an ask waits, the form shows what it asked for, not a fresh pick.
+  const asked = request?.status === 'waiting' ? askedPicks(request.input) : null;
+  const shownPicks = asked?.picks ?? picked;
+  const withdraw = useWithdrawRequest(money.approvals, SALES_APPROVAL_KIND.return);
   const lines: ReturnPickLine[] = (sale?.lines ?? []).map((line) => {
-    const pick = picked.get(line.itemId);
+    const pick = shownPicks.get(line.itemId);
     const left = Math.max(0, line.qty - line.returned);
     return {
       itemId: line.itemId,
@@ -188,12 +231,17 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     setDamaged: (itemId, damaged) => set(itemId, { damaged }),
     amount,
     late,
-    reason,
+    reason: asked?.reason ?? reason,
     setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
     ready,
     runner,
     note: status === 'rejected' ? (request?.note ?? null) : null,
     done: sale?.returns ?? [],
+    withdraw,
+    askWithdraw:
+      asked === null || request === null || !request.mine || withdraw.runner.busy
+        ? undefined
+        : () => withdraw.ask({ id: request.id, status: 'waiting', amount: request.amount }),
     run: (onDone) => {
       if (sale === null || !ready) return;
       const input = { saleId: sale.id, reason: reason.trim(), lines: chosen };

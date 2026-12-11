@@ -587,6 +587,7 @@
     "returns": "Retur berjalan",
     "more": "{count} lainnya ada di Belanja.",
     "newOrder": "Pesan barang",
+    "payOverdue": "Bayar tagihan",
     "nothing": "Tidak ada pesanan, tagihan, atau retur yang berjalan.",
     "notFound": "Supplier tidak ditemukan.",
     "credit": "Kredit di supplier",

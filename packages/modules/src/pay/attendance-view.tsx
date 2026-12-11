@@ -362,8 +362,8 @@ export function useClock(now: () => number): Clock {
           runtime.run('clock', { kind, photo: captured.mediaRef }),
         );
         if (done === undefined) return;
-        const time = formatTime(now());
-        say(tpay(kind === 'in' ? 'pay.clock.doneIn' : 'pay.clock.doneOut', { time }));
+        // The time is the page's own, read from the recorded clock; the note only confirms it.
+        say(tpay(kind === 'in' ? 'pay.clock.doneIn' : 'pay.clock.doneOut'));
       } finally {
         running.current = false;
         setPhase('idle');
