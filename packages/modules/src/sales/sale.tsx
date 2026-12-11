@@ -12,9 +12,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import { useCashDrawer } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
+import { cashRounding } from './cash-rounding.js';
 import {
   newPaymentLine,
   paymentEntry,
+  pickedAccount,
+  rupiah,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
@@ -115,8 +118,15 @@ export interface Sale {
   /** The cart holds as many lines as a sale may. */
   readonly full: boolean;
   readonly pieces: number;
-  /** What the customer pays: the lines less the discount. Null while a line has no price yet. */
+  /** What the sale comes to: the lines less the discount. Null while a line has no price yet. */
   readonly total: number | null;
+  /**
+   * "Pembulatan": paid all in cash here and now, what the total rounds by to the store's step
+   * (cash-rounding.ts); the customer pays the total with it. 0 otherwise.
+   */
+  readonly rounding: number;
+  /** The store's step for it, Rp; 0 rounds nothing. */
+  readonly roundingStep: number;
   /** Lines with no price in the customer's category: the sale waits until an owner sets one. */
   readonly unpriced: readonly PricedLine[];
   readonly payment: {
@@ -246,6 +256,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
   const [showing, setShowing] = useState<string | null>(null);
 
+  const roundingRead = useSalesQuery(
+    async (rt) => (await rt.query('cashRounding', {})).rows[0]?.step ?? 0,
+    'cashRounding',
+  );
+  const roundingStep = roundingRead.status === 'ready' ? roundingRead.data : 0;
+
   const categories = useSalesQuery(
     async (rt) => (await rt.query('priceCategories', {})).rows as readonly PriceCategoryRow[],
     'priceCategories',
@@ -358,9 +374,24 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     newId: () => money.newId(),
     untouched: typedLines === null,
   });
-  const paymentLines = qris.lines;
+  // Paid all in cash, here and now: never with a QR or bon in it.
+  const allCash =
+    checkout === null &&
+    paidByQr === 0 &&
+    bonNow.applied === 0 &&
+    qris.lines.length > 0 &&
+    qris.lines.every((line) => pickedAccount(line.account, accounts) === cash.ref);
+  const rounding =
+    allCash && total !== null && discountReady ? cashRounding(total, roundingStep) : 0;
+  // A line still at what was due before rounding follows the rounded figure.
+  const paymentLines =
+    rounding === 0
+      ? qris.lines
+      : qris.lines.map((line) =>
+          rupiah(line.amount) === due ? { ...line, amount: String(due + rounding) } : line,
+        );
   const entry = paymentEntry(
-    due - qris.pending,
+    due + rounding - qris.pending,
     paymentLines,
     accounts,
     cash.ref,
@@ -548,6 +579,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             discount: appliedDiscount,
             payments,
             bon: bonNow.applied,
+            rounding,
           }),
         )
         .then((result) => {
@@ -635,6 +667,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     full: cart.length >= MAX_SALE_LINES,
     pieces,
     total,
+    rounding,
+    roundingStep,
     unpriced,
     payment: {
       lines: paymentLines,

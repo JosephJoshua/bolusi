@@ -1488,6 +1488,13 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
   expect(flows.total!.values[0]).toBe(850_000);
   // Every store together is kept too.
   expect(await netProfit({ from: '2026-10-01', to: '2026-10-31' })).toBe(300_000);
+  // The kept figures were counted with the owner's reads: a Manajer, who reads no buy prices,
+  // gets the live report counted as them, not the owner's profit, stock value and debts.
+  for (const kind of ['profit', 'balance', 'cashflow'] as const) {
+    const theirs = (await report(manager, { report: kind, ...october })).body.tables;
+    const owners = (await report(p.ownerUserId, { report: kind, ...october })).body.tables;
+    expect(theirs).not.toEqual(owners);
+  }
 
   // 10 December: November closes with its correction; October can no longer open, November can.
   h.clock.set(Date.UTC(2026, 11, 10, 1));

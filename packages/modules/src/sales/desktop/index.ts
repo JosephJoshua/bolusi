@@ -4,6 +4,8 @@ export { SalesRuntimeProvider, useSalesRuntime, type SalesRuntime } from '../run
 export { managesPriceCategories } from '../category-settings.js';
 export { managesWarranties } from '../warranty-settings.js';
 export { WarrantiesSettings, type WarrantiesSettingsProps } from './Warranties.js';
+export { managesCashRounding } from '../cash-rounding-settings.js';
+export { CashRoundingSettings, type CashRoundingSettingsProps } from './CashRounding.js';
 export { PriceCategoriesSettings, type PriceCategoriesSettingsProps } from './PriceCategories.js';
 export { SALES_PERMISSION } from '../constants.js';
 export { SalePage, type SalePageProps } from './SalePage.js';

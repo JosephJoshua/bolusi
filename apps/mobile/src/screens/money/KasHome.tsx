@@ -19,6 +19,7 @@ import {
   SettleCountStep,
   VoidPaymentStep,
   type CashCountRow,
+  type DrawerRow,
   type MoneyEntryRow,
   targetOf,
   tm,
@@ -59,7 +60,11 @@ type KasView =
   | { readonly kind: 'board' }
   | { readonly kind: 'count' }
   | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
-  | { readonly kind: 'settle'; readonly count: CashCountRow }
+  | {
+      readonly kind: 'settle';
+      readonly count: CashCountRow;
+      readonly drawer?: DrawerRow | undefined;
+    }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
@@ -274,7 +279,7 @@ export function KasHome({
             now={now}
             onCount={() => setView({ kind: 'count' })}
             onMove={() => setView({ kind: 'move' })}
-            onSettle={(count) => setView({ kind: 'settle', count })}
+            onSettle={(count, drawer) => setView({ kind: 'settle', count, drawer })}
             onReceive={(balance) => setView({ kind: 'receive', balance })}
             onRefund={(balance) => setView({ kind: 'refund', target: targetOf(balance) })}
             onHistory={() => {
@@ -319,6 +324,7 @@ export function KasHome({
           <SettleCountStep
             chrome={stepChrome}
             count={view.count}
+            drawer={view.drawer}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}

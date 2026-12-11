@@ -23,7 +23,7 @@ import {
   type NamedBalance,
 } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
-import type { CashCountRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
+import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
 import {
   reduceAmountError,
@@ -412,12 +412,18 @@ function ReceiptTile({
 
 export function SettleCountDialog({
   count,
+  drawer,
   onDone,
   onClose,
-}: TaskProps & { readonly count: CashCountRow }): React.JSX.Element {
-  const { runner, reason, setReason, live, countedBy, hint, submit } = useSettleCount(
+}: TaskProps & {
+  readonly count: CashCountRow;
+  /** Another drawer than this PC's, when the count is of one. */
+  readonly drawer?: DrawerRow | undefined;
+}): React.JSX.Element {
+  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
     count,
     onDone,
+    drawer,
   );
   const sum = settleSum(live);
   const testId = 'money.desk.settle';
@@ -435,6 +441,12 @@ export function SettleCountDialog({
       hint={hint}
       testId={testId}
     >
+      {/* Another drawer than this PC's leads, so the difference is settled on the right one. */}
+      {drawerName === null ? null : (
+        <p className="text-body text-text" data-testid={`${testId}.drawer`}>
+          {drawerName}
+        </p>
+      )}
       <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
         {sum.lines.map((line) => (
           <AmountLine

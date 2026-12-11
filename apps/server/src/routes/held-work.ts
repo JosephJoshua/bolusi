@@ -11,7 +11,7 @@
 // no longer carry (a discount, a refund): the owner vouches for them by taking them in. Taking work in judges it again in full (pipeline.ts
 // `judgeHeldOps`) with its author as they were at the store; a change a rule still refuses keeps
 // its refusal.
-import type { TenantDb } from '@bolusi/db-server';
+import type { DB, TenantDb } from '@bolusi/db-server';
 import {
   zHeldWorkDecision,
   zSignedOperation,
@@ -21,6 +21,7 @@ import {
   type SignedOperation,
 } from '@bolusi/schemas';
 import { Hono } from 'hono';
+import type { ExpressionBuilder } from 'kysely';
 
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
@@ -68,11 +69,29 @@ const HELD_COLUMNS = [
   'op',
 ] as const;
 
-async function waitingRows(db: TenantDb): Promise<HeldRow[]> {
+/**
+ * How long a decision holds the rows it claimed. One whose server stopped before it judged them
+ * leaves them 'deciding'; past this they wait again, so the work is never stuck out of sight.
+ */
+export const HELD_DECIDING_LEASE_MS = 10 * 60_000;
+
+/** Rows waiting for a decision at `now`: never claimed, or claimed by one that never finished. */
+function waitingAt(now: number) {
+  return (eb: ExpressionBuilder<DB, 'heldOperations'>) =>
+    eb.or([
+      eb('status', '=', 'waiting'),
+      eb.and([
+        eb('status', '=', 'deciding'),
+        eb('decidedAt', '<', String(now - HELD_DECIDING_LEASE_MS)),
+      ]),
+    ]);
+}
+
+async function waitingRows(db: TenantDb, now: number): Promise<HeldRow[]> {
   const rows = await db
     .selectFrom('heldOperations')
     .select(HELD_COLUMNS)
-    .where('status', '=', 'waiting')
+    .where(waitingAt(now))
     .orderBy('deviceId')
     .orderBy('seq')
     .execute();
@@ -95,7 +114,7 @@ async function claimGroup(
   const rows = await db
     .updateTable('heldOperations')
     .set({ status: claim.status, decidedBy: claim.by, decidedAt: claim.at })
-    .where('status', '=', 'waiting')
+    .where(waitingAt(claim.at))
     .where('deviceId', '=', group.deviceId)
     .where('userId', '=', group.userId)
     .where('storeId', '=', group.storeId)
@@ -220,7 +239,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
             });
           }
           const decides = new Set(storeIds);
-          const rows = await waitingRows(db);
+          const rows = await waitingRows(db, deps.now());
           const byGroup = new Map<string, HeldRow[]>();
           for (const row of rows) {
             if (!decides.has(row.storeId)) continue;
@@ -339,6 +358,9 @@ export function createHeldWorkRouter(deps: ServerDeps) {
                 )
                 .where('id', '=', id)
                 .where('status', '=', 'deciding')
+                // Only this decision's own claim: one taken over after its lease is the other's.
+                .where('decidedBy', '=', decided.acting.userId)
+                .where('decidedAt', '=', String(t))
                 .execute();
             }
           });

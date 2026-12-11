@@ -32,6 +32,7 @@ import {
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
+  SALES_CASH_ROUNDING_ENTITY,
   WARRANTY_SINK_KIND,
 } from './constants.js';
 import {
@@ -42,6 +43,8 @@ import {
   zBonLimit,
   zCategoryName,
   warrantySetPayload,
+  cashRoundingSetPayload,
+  saleRecordedRounding,
   zSaleDiscount,
   type SaleDiscount,
 } from './operations.js';
@@ -238,6 +241,11 @@ export const recordSaleInput = z
     payments: z.array(zPaymentInput).max(MAX_PAYMENTS),
     /** Left owing on bon by the named customer; the payments cover the rest. */
     bon: z.number().int().min(0).default(0),
+    /**
+     * "Pembulatan": what a sale paid all in cash rounds by to the store's step (cash-rounding.ts);
+     * the payments cover the rounded total. 0 otherwise.
+     */
+    rounding: saleRecordedRounding,
   })
   .strict();
 export type RecordSaleInput = z.input<typeof recordSaleInput>;
@@ -375,7 +383,13 @@ export async function recordSaleHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
   requireStore(ctx, 'lines');
-  const { categoryId, lines, total, services } = await priceSale(input, ctx);
+  const priced = await priceSale(input, ctx);
+  const { categoryId, lines, services } = priced;
+  // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
+  if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
+    throw invalid('rounding', 'only a sale paid all in cash');
+  }
+  const total = priced.total + input.rounding;
   const checkout =
     input.checkoutId === null
       ? undefined
@@ -415,6 +429,7 @@ export async function recordSaleHandler(
         discount: input.discount,
         total,
         bon: input.bon,
+        rounding: input.rounding,
       }),
       // Jasa leaves no stock.
       ...lines
@@ -646,6 +661,28 @@ export function setWarrantiesHandler(
         payload: { days: one.days },
       }),
     ),
+    result: null,
+  });
+}
+
+export const setCashRoundingInput = z.object({ step: cashRoundingSetPayload.shape.step }).strict();
+export type SetCashRoundingInput = z.input<typeof setCashRoundingInput>;
+
+/** "Pembulatan tunai": this store's step from now on. */
+export function setCashRoundingHandler(
+  input: z.output<typeof setCashRoundingInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<null>> {
+  requireStore(ctx, 'step');
+  return Promise.resolve({
+    ops: [
+      ctx.op({
+        type: SALES_OP.cashRoundingSet,
+        entityType: SALES_CASH_ROUNDING_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { step: input.step },
+      }),
+    ],
     result: null,
   });
 }

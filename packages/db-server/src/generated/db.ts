@@ -1491,6 +1491,15 @@ export interface Roles {
   tenantId: string;
 }
 
+export interface SalesCashRounding {
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  step: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesCheckouts {
   cartJson: string | null;
   customerId: string | null;
@@ -1607,6 +1616,7 @@ export interface SalesSales {
   discountReason: string | null;
   id: string;
   pieces: number;
+  rounding: Generated<Int8>;
   saleNumber: string;
   settledAt: Int8 | null;
   settledBy: string | null;
@@ -1887,6 +1897,7 @@ export interface DB {
   roleLimits: RoleLimits;
   rolePermissions: RolePermissions;
   roles: Roles;
+  salesCashRounding: SalesCashRounding;
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;

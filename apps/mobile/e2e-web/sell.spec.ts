@@ -646,6 +646,57 @@ test('an owner sets each item category’s warranty in Pengaturan', async ({ pag
   await expect(save).toBeDisabled();
 });
 
+test('an owner picks the step this store rounds a cash sale to', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-cash-rounding');
+  const save = page.getByTestId('sales.rounding.primary').first();
+  await expect(save).toBeDisabled();
+  await tap(page, 'sales.rounding.step.500');
+  await shoot(page, 'cash-rounding');
+  await save.click();
+  await expect(page.getByText('Pembulatan tunai disimpan.').first()).toBeVisible();
+  await expect(save).toBeDisabled();
+});
+
+test('a sale paid all in cash rounds to the store step, and the receipt and Riwayat show it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  // Rp 1.270 off a round price leaves ...8.730: paid in cash it rounds down to ...8.700.
+  await tap(page, 'sales.sell.checkout.discount.open');
+  await fill(page, 'sales.sell.checkout.discount.amount', '1270');
+  await fill(page, 'sales.sell.checkout.discount.reason', 'Pelanggan tetap');
+  await expect(page.getByTestId('sales.sell.checkout.rounding')).toHaveCount(0);
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await expect(page.getByTestId('sales.sell.checkout.rounding').first()).toContainText('−Rp 30');
+  await expect(page.getByTestId('sales.sell.checkout.total').first()).toContainText('8.700');
+  await page.getByTestId('sales.sell.checkout.items').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'cash-rounding-cart');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await tap(page, 'sales.sell.done.primary');
+
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.rounding').first()).toContainText('Rp 30');
+  await shoot(page, 'cash-rounding-history');
+});
+
 test('the counter picks this phone’s Bluetooth receipt printer and prints a sample on it', async ({
   page,
 }) => {

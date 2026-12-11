@@ -527,7 +527,7 @@ function CartBar({
         </Text>
         {empty ? null : (
           <Text style={styles.cartTotal} testID={`${testID}.total`}>
-            {sale.total === null ? '…' : formatMoney(sale.total)}
+            {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
           </Text>
         )}
       </View>
@@ -1039,7 +1039,7 @@ function CheckoutStep({
         <View style={styles.totalRow} testID={`${testID}.total`}>
           <Text style={styles.totalLabel}>{tsales('sales.checkout.total')}</Text>
           <Text style={styles.totalAmount}>
-            {sale.total === null ? '…' : formatMoney(sale.total)}
+            {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
           </Text>
         </View>
         <DiscountOpener

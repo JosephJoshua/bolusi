@@ -16,7 +16,7 @@ export {
   RefundStep,
   SettleCountStep,
 } from './KasSteps.js';
-export type { CashCountRow, OpenBalanceRow } from '../queries.js';
+export type { CashCountRow, DrawerRow, OpenBalanceRow } from '../queries.js';
 export type { NamedBalance } from '../kas.js';
 export { targetOf, type MoneyTarget } from '../kas.js';
 export { KasHistory, VoidPaymentStep } from './KasHistory.js';

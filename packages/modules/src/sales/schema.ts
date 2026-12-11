@@ -112,12 +112,14 @@ export interface SalesSalesTable {
   customerId: string | null;
   /** The category its prices came from; Umum's is the tenant id. */
   categoryId: string;
-  /** Integer IDR: what was charged, the sum of its lines less the discount. */
+  /** Integer IDR: what was charged, the sum of its lines less the discount, with its rounding. */
   total: number;
   /** Integer IDR taken off the lines; 0 when sold at the list. */
   discount: number;
   /** Integer IDR left owing on bon when it was rung up; 0 when paid in full. */
   bon: number;
+  /** Integer IDR a sale paid all in cash was rounded by ("Pembulatan"); negative rounds down. */
+  rounding: number;
   /** Why it was discounted; null without a discount. */
   discountReason: string | null;
   /** Pieces sold, across its lines. */
@@ -189,6 +191,20 @@ export interface SalesWarrantiesTable {
 }
 
 /**
+ * "Pembulatan tunai": the step one store rounds a sale paid all in cash to, every setting keyed by
+ * its op, so a sale reads the step in force when it was made. None yet: the default step.
+ */
+export interface SalesCashRoundingTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Rp: 0 rounds nothing. */
+  step: number;
+  setBy: string;
+  setAt: number;
+}
+
+/**
  * "Isi dari pesan": the item a buyer's words meant, as a person matched it: for that buyer when
  * the cart named one, else for anyone. Every match kept; the latest wins.
  */
@@ -254,6 +270,7 @@ export interface SalesDatabase {
   salesWarranties: SalesWarrantiesTable;
   salesWarrantyClaims: SalesWarrantyClaimsTable;
   salesOrderWords: SalesOrderWordsTable;
+  salesCashRounding: SalesCashRoundingTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

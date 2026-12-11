@@ -25,6 +25,8 @@ export const SALES_RETURN_ENTITY = 'sales_return' as const;
 export const SALES_WARRANTY_CLAIM_ENTITY = 'sales_warranty_claim' as const;
 /** How long one item category's warranty lasts. Id = the category (inventory_categories) id. */
 export const SALES_WARRANTY_ENTITY = 'sales_warranty' as const;
+/** How one store rounds a sale paid all in cash ("Pembulatan tunai"). Id = the store id. */
+export const SALES_CASH_ROUNDING_ENTITY = 'sales_cash_rounding' as const;
 /** A buyer's words for an item, learned from an order read by AI. Id = the op's own. */
 export const SALES_ORDER_WORD_ENTITY = 'sales_order_word' as const;
 
@@ -58,6 +60,7 @@ export const SALES_TABLE = {
   warranties: 'sales_warranties',
   warrantyClaims: 'sales_warranty_claims',
   orderWords: 'sales_order_words',
+  cashRounding: 'sales_cash_rounding',
 } as const;
 
 export const SALES_OP = {
@@ -107,6 +110,8 @@ export const SALES_OP = {
    * those words finds it.
    */
   orderWordLearned: 'sales.order_word_learned',
+  /** "Pembulatan tunai": the step a store rounds a sale paid all in cash to, or none. Owners. */
+  cashRoundingSet: 'sales.cash_rounding_set',
 } as const;
 
 export const SALES_PERMISSION = {
@@ -150,6 +155,17 @@ export const SALES_APPROVAL_KIND = {
 export const RETURN_DAYS = 7;
 /** The longest warranty a category may carry: two years. */
 export const MAX_WARRANTY_DAYS = 730;
+
+/**
+ * The steps a store may round a sale paid all in cash to: Rp 50 where those coins still pass, up to
+ * Rp 1.000; 0 rounds nothing (Joseph 2026-12-11).
+ */
+export const CASH_ROUNDING_STEPS = [0, 50, 100, 500, 1000] as const;
+export type CashRoundingStep = (typeof CASH_ROUNDING_STEPS)[number];
+/** What a store rounds to until an owner sets otherwise. */
+export const DEFAULT_CASH_ROUNDING: CashRoundingStep = 100;
+/** The largest step: no sale is rounded by more than half of it. */
+export const MAX_CASH_ROUNDING = 1000;
 /** The longest buyer's words learned for an item. */
 export const MAX_ORDER_WORDS = 200;
 

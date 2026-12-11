@@ -11,6 +11,7 @@
     "checkoutOpened": "Keranjang dibuka untuk QRIS",
     "saleReturned": "Barang diretur",
     "warrantySet": "Garansi diatur",
+    "cashRoundingSet": "Pembulatan tunai diatur",
     "warrantyClaimed": "Klaim garansi",
     "orderWordLearned": "Kata pembeli dicocokkan",
     "serviceTakenBack": "Jasa dikembalikan"
@@ -32,6 +33,7 @@
     "noPrice": "Barang belum memiliki harga jual.",
     "wrongPrice": "Harga tidak sesuai dengan harga jual toko.",
     "wrongTotal": "Total penjualan tidak sesuai.",
+    "wrongRounding": "Pembulatan tunai tidak sesuai dengan pengaturan toko.",
     "saleNotFound": "Penjualan tidak ditemukan di toko ini.",
     "alreadySettled": "Penjualan ini sudah lunas.",
     "notCharged": "Penjualan belum ditagih penuh.",
@@ -342,6 +344,7 @@
     "openSettings": "Buka pengaturan",
     "subtotal": "Subtotal",
     "discount": "Diskon",
+    "rounding": "Pembulatan",
     "bluetoothHint": "Struk penjualan dari HP ini langsung dicetak di printer Bluetooth yang dipilih. Jika belum ada printer yang dipilih, struk dicetak lewat dialog cetak HP.",
     "bluetoothNone": "HP ini mencetak struk lewat dialog cetak.",
     "bluetoothNearby": "Printer Bluetooth",
@@ -467,6 +470,15 @@
     "none": "Semua barang penjualan ini sudah diretur.",
     "approvalTitleOf": "Retur {count} barang dari {number}",
     "byAsked": "Diminta {asker}, disetujui {name}"
+  },
+  "rounding": {
+    "title": "Pembulatan tunai",
+    "summary": "Total penjualan tunai dibulatkan",
+    "hint": "Penjualan yang dibayar seluruhnya tunai dibulatkan ke kelipatan terdekat. QRIS, transfer, dan bon tidak dibulatkan.",
+    "none": "Tanpa pembulatan",
+    "detail": "Tunai, kelipatan {step} terdekat",
+    "save": "Simpan",
+    "saved": "Pembulatan tunai disimpan."
   },
   "warranty": {
     "title": "Garansi",
