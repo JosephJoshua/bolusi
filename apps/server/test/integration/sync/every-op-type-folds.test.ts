@@ -2240,6 +2240,14 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { barcode: shopBarcode(id(8)) },
     },
+    // Bought by the supplier in packs of 10: a nota may be written in packs.
+    {
+      type: 'inventory.item_pack_set',
+      entityType: 'inventory_item',
+      entityId: id(8),
+      storeId: null,
+      payload: { pack: { name: 'Pak', size: 10 } },
+    },
     // Last, and pushed on its own once the server's clock is past it: nobody collected the
     // cancelled phone, so after the store's 45 days an owner lets it go (Lepas HP).
     {

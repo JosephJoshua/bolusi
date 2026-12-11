@@ -14,6 +14,7 @@ import { productName } from '../product-options.js';
 import { MAX_BARCODE, MAX_NOTE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 import type { ItemDetailRow, ItemFitRow, ItemMinimumRow, ItemRow } from '../queries.js';
 import { useMinimumForm } from '../minimum.js';
+import { useItemPackForm } from '../item-pack-form.js';
 import { ModelsPicker, QtyField, ValuePicker } from './fields.js';
 
 export function discardCopy(): DiscardCopy {
@@ -506,6 +507,57 @@ export function MinimumDialog({
         autoFocus
         error={form.error}
         data-testid={`${testId}.value`}
+      />
+    </TaskDialog>
+  );
+}
+
+/** A part's "Satuan beli": the pack the supplier sells it in, or none. */
+export function ItemPackDialog({
+  part,
+  onClose,
+  onDone,
+}: {
+  readonly part: Pick<ItemRow, 'id' | 'name' | 'pack'>;
+  readonly onClose: () => void;
+  readonly onDone: (removed: boolean) => void;
+}): React.JSX.Element {
+  const form = useItemPackForm(part.id, part.pack, onDone);
+  const testId = 'inventory.desk.pack';
+  return (
+    <TaskDialog
+      title={ti('inventory.pack.label')}
+      description={part.name}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={ti('inventory.pack.save')}
+      onSubmit={form.save}
+      size="sm"
+      remove={
+        form.canRemove
+          ? { label: ti('inventory.pack.remove'), onClick: form.remove, testId: `${testId}.remove` }
+          : undefined
+      }
+      testId={testId}
+    >
+      <TextField
+        label={ti('inventory.pack.name')}
+        value={form.name}
+        onChange={(event) => form.setName(event.target.value)}
+        error={form.nameError}
+        data-testid={`${testId}.name`}
+      />
+      <TextField
+        label={ti('inventory.pack.size')}
+        hint={form.preview}
+        value={form.size}
+        onChange={(event) => form.setSize(event.target.value)}
+        inputMode="numeric"
+        autoFocus
+        error={form.sizeError}
+        data-testid={`${testId}.size`}
       />
     </TaskDialog>
   );

@@ -13,6 +13,7 @@ import {
   PURCHASING_SUPPLIER_ENTITY,
 } from './constants.js';
 import type { PurchasingDatabase } from './schema.js';
+import type { ItemPack } from '../inventory/item-pack.js';
 
 type Applier = ProjectionApplier<PurchasingDatabase>;
 type Db = Parameters<Applier>[0];
@@ -68,6 +69,8 @@ export const purchasingOrderLinesTable: ProjectionTableManifest = {
     item_id: 'text',
     item_name: 'text',
     qty: 'integer',
+    pack_name: 'text',
+    pack_size: 'integer',
   },
   primaryKey: ['order_id', 'position'],
   entityType: PURCHASING_ORDER_ENTITY,
@@ -162,6 +165,7 @@ interface OrderDetails {
     readonly itemId: string;
     readonly name: string;
     readonly qty: number;
+    readonly inPack?: ItemPack;
   }[];
 }
 
@@ -182,6 +186,8 @@ async function writeOrderLines(db: Db, op: ProjectionOperation, lines: OrderDeta
         itemId: line.itemId,
         itemName: line.name,
         qty: line.qty,
+        packName: line.inPack?.name ?? null,
+        packSize: line.inPack?.size ?? null,
       })),
     )
     .execute();

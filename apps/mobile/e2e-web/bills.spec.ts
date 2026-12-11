@@ -217,3 +217,47 @@ test('a store pays what it owes its Gudang from the Tagihan list', async ({ page
   await expect(page.getByTestId('purchasing.gudang.summary')).toBeVisible();
   await shoot(page, '23-gudang-paid');
 });
+
+test('a part bought in packs: its Satuan beli, and a bill written in packs', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('9D');
+  await page.getByText('Tempered glass 9D Samsung Galaxy A14').first().click();
+  await expect(page.getByTestId('inventory.part.pack')).toContainText('Pak isi 10');
+  await page.getByTestId('inventory.part.pack').scrollIntoViewIfNeeded();
+  await shoot(page, '09-part-pack');
+  await tap(page, 'inventory.part.pack.edit');
+  await expect(page.getByTestId('inventory.part.packSheet.size').first()).toBeVisible();
+  await shoot(page, '10-pack-sheet');
+
+  await openBills(page);
+  await tap(page, 'purchasing.orders.newBill');
+  await tap(page, 'purchasing.billForm.supplier.open');
+  await tap(page, 'purchasing.supplierPick.sup-3');
+  await tap(page, 'purchasing.billForm.addPart');
+  await page.getByTestId('purchasing.pick.search.field').first().fill('9D');
+  await page
+    .locator('[data-testid^="purchasing.pick.choice."]')
+    .filter({ hasText: 'Tempered glass 9D' })
+    .first()
+    .click();
+  const unit = page.locator('[data-testid^="purchasing.billForm.line."][data-testid$=".unit"]');
+  await expect(unit.first()).toBeVisible();
+  const at = ((await unit.first().getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
+  await tap(page, `${at}.qty.increase`);
+  await tap(page, `${at}.qty.increase`);
+  await page.getByTestId(`${at}.price.field`).first().fill('50000');
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await expect(page.getByTestId('purchasing.billForm.total')).toContainText('150.000');
+  await page.getByTestId(`${at}.price.field`).first().scrollIntoViewIfNeeded();
+  await shoot(page, '11-bill-in-packs');
+  await page.getByText('Simpan tagihan', { exact: true }).last().click();
+
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Tagihan dicatat.',
+  );
+  await expect(page.getByText('3 Pak × Rp 50.000 · 30 satuan').first()).toBeVisible();
+  await shoot(page, '12-bill-recorded');
+});

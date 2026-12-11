@@ -41,6 +41,8 @@ export const inventoryItemsTable: ProjectionTableManifest = {
     updated_by: 'text',
     updated_at: 'integer',
     product_id: 'text',
+    pack_name: 'text',
+    pack_size: 'integer',
   },
   primaryKey: ['id'],
   entityType: INVENTORY_ITEM_ENTITY,

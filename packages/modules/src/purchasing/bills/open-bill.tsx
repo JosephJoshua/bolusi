@@ -1,5 +1,6 @@
 // The bill form opened on an order, on the phone and the PC alike.
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import type { ItemPack } from '../../inventory/item-pack.js';
 import type { OrderDetailRow } from '../queries.js';
 import type { PurchasingRuntime } from '../runtime.js';
 import { billDraftFromOrder, type BillDraft } from './bill-form.js';
@@ -12,7 +13,8 @@ export async function billDraftForOrder(
   rt: PurchasingRuntime,
   order: OrderDetailRow,
 ): Promise<BillDraft> {
-  if (!rt.hasPermission(INVENTORY_PERMISSION.readCost)) return billDraftFromOrder(order);
+  const packs = await orderPacks(rt, order);
+  if (!rt.hasPermission(INVENTORY_PERMISSION.readCost)) return billDraftFromOrder(order, [], packs);
   try {
     const billed = await rt.query('listBills', {
       filter: 'open',
@@ -20,9 +22,21 @@ export async function billDraftForOrder(
       limit: 1,
       offset: 0,
     });
-    if (billed.rows.length > 0) return billDraftFromOrder(order);
-    return billDraftFromOrder(order, (await rt.query('orderCosts', { orderId: order.id })).rows);
+    if (billed.rows.length > 0) return billDraftFromOrder(order, [], packs);
+    const costs = (await rt.query('orderCosts', { orderId: order.id })).rows;
+    return billDraftFromOrder(order, costs, packs);
   } catch {
-    return billDraftFromOrder(order);
+    return billDraftFromOrder(order, [], packs);
   }
+}
+
+/** Each of the order's parts that the supplier sells in packs, by part. */
+async function orderPacks(
+  rt: PurchasingRuntime,
+  order: OrderDetailRow,
+): Promise<ReadonlyMap<string, ItemPack>> {
+  const items = await rt.query('billItems', { itemIds: order.lines.map((line) => line.itemId) });
+  return new Map(
+    items.rows.flatMap((item) => (item.pack === null ? [] : [[item.id, item.pack] as const])),
+  );
 }

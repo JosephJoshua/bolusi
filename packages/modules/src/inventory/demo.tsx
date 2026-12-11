@@ -53,6 +53,7 @@ import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
 import { DEMO_OTHER_STORES, DEMO_STORE_ID, demoTransfers } from './transfers/demo.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 import { DEMO_OLSERA_FILE, demoOlseraWorkbook } from './demo-olsera.js';
+import type { ItemPack } from './item-pack.js';
 
 const I = INVENTORY_PERMISSION;
 
@@ -125,6 +126,8 @@ interface DemoItem {
   archived: boolean;
   /** The product it is an option of, or null. */
   productId: string | null;
+  /** How the supplier sells it; absent or null when bought by the piece. */
+  pack?: ItemPack | null;
 }
 
 /** "Samsung Galaxy A14; Samsung Galaxy A14 5G": brand, then model, models apart by ";". */
@@ -238,6 +241,7 @@ interface Seed {
   readonly stock: number;
   /** The product it is an option of. */
   readonly productId?: string;
+  readonly pack?: ItemPack;
 }
 
 /** What a counted piece cost when the demo shelf was first counted, by category. */
@@ -335,6 +339,7 @@ const SEED: readonly Seed[] = [
     barcode: '8992222053242',
     tags: ['Laris'],
     stock: 12,
+    pack: { name: 'Pak', size: 10 },
   },
   { category: 'cat-tg', phones: 'Apple iPhone 11', values: { t: ['Privacy'] }, stock: 5 },
   {
@@ -492,6 +497,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       models,
       archived: false,
       productId: seed.productId ?? null,
+      pack: seed.pack ?? null,
     });
     if (seed.stock !== 0) {
       const counted = record(id, 'counted', seed.stock, {
@@ -588,6 +594,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     onHand: onHand(item.id),
     rusak: inPlace(item.id, 'rusak'),
     service: categoryOf(item.categoryId)?.service === true,
+    pack: item.pack ?? null,
   });
   const find = (itemId: string): DemoItem => {
     const item = items.find((p) => p.id === itemId);
@@ -1088,6 +1095,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         assigned += 1;
       }
       return { assigned };
+    },
+    setItemPack: (input) => {
+      require(I.manageItems);
+      find(String(input['itemId'])).pack = (input['pack'] as ItemPack | null) ?? null;
+      return null;
     },
     editItem: (input) => {
       require(I.manageItems);

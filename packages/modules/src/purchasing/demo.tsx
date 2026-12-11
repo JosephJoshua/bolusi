@@ -10,6 +10,7 @@ import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import { DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.js';
+import type { ItemPack } from '../inventory/item-pack.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
 import { allocate } from './payments/balances.js';
 import { demoReturns } from './returns/demo.js';
@@ -71,7 +72,7 @@ interface DemoOrder {
   createdAt: number;
   orderedAt: number | null;
   cancelledAt: number | null;
-  lines: { itemId: string; name: string; qty: number }[];
+  lines: { itemId: string; name: string; qty: number; inPack?: ItemPack | null }[];
   /** Saved from a form Tanya AI filled. */
   aiDrafted?: boolean;
 }
@@ -90,7 +91,7 @@ interface DemoBill {
   createdAt: number;
   voidedAt: number | null;
   voidReason: string | null;
-  lines: { itemId: string; name: string; qty: number; unitPrice: number }[];
+  lines: { itemId: string; name: string; qty: number; unitPrice: number; pack: ItemPack | null }[];
 }
 
 interface DemoPayment {
@@ -275,6 +276,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
     order.lines.map((line) => ({
       ...line,
+      inPack: line.inPack ?? null,
+      // The demo reads part packs through the inventory demo only when an order is drafted.
+      itemPack: line.inPack ?? null,
       received: receipts
         .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
         .flatMap((receipt) => receipt.lines)
@@ -392,7 +396,12 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     dueOn: bill.dueOn,
     status: bill.status,
   });
-  const billDetail = (bill: DemoBill): BillDetailRow => {
+  const itemPack = async (itemId: string): Promise<ItemPack | null> =>
+    (await inventory.query('getItem', { itemId })).rows[0]?.pack ?? null;
+  const billDetail = async (bill: DemoBill): Promise<BillDetailRow> => {
+    const packs = new Map(
+      await Promise.all(bill.lines.map(async (l) => [l.itemId, await itemPack(l.itemId)] as const)),
+    );
     const order = orders.find((o) => o.id === bill.orderId);
     const onOrder = order === undefined ? undefined : linesOf(order);
     return {
@@ -413,13 +422,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           qty: line.qty,
           unitPrice: line.unitPrice,
           amount: line.qty * line.unitPrice,
+          pack: line.pack,
+          pieces: line.qty * (line.pack?.size ?? 1),
+          itemPack: packs.get(line.itemId) ?? null,
           ordered: onOrder === undefined ? null : (ordered?.qty ?? null),
           received: onOrder === undefined ? null : (ordered?.received ?? 0),
           billedElsewhere: bills
             .filter((b) => b.id !== bill.id && b.status === 'open' && b.orderId === bill.orderId)
             .flatMap((b) => b.lines)
             .filter((l) => l.itemId === line.itemId)
-            .reduce((sum, l) => sum + l.qty, 0),
+            .reduce((sum, l) => sum + l.qty * (l.pack?.size ?? 1), 0),
         };
       }),
       payments: payments.filter((p) => p.billId === bill.id).map(paymentRow),
@@ -449,9 +461,18 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       charges: Number(input['charges'] ?? 0),
       note: (input['note'] as string | null | undefined) ?? null,
       lines: await Promise.all(
-        (input['lines'] as { itemId: string; qty: number; unitPrice: number }[]).map(
-          async (line) => ({ ...line, name: await itemName(line.itemId) }),
-        ),
+        (
+          input['lines'] as {
+            itemId: string;
+            qty: number;
+            unitPrice: number;
+            pack?: ItemPack | null;
+          }[]
+        ).map(async (line) => ({
+          ...line,
+          pack: line.pack ?? null,
+          name: await itemName(line.itemId),
+        })),
       ),
     };
   };
@@ -630,13 +651,24 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         nextCursor: null,
       });
     },
-    getBill: (input) => {
+    getBill: async (input) => {
       const bill = bills.find((b) => b.id === input['billId']);
-      return Promise.resolve({
-        rows: bill === undefined ? [] : [billDetail(bill)],
-        nextCursor: null,
-      });
+      return { rows: bill === undefined ? [] : [await billDetail(bill)], nextCursor: null };
     },
+    billItems: async (input) => ({
+      rows: (
+        await Promise.all(
+          (input['itemIds'] as string[]).map(
+            async (itemId) => (await inventory.query('getItem', { itemId })).rows[0],
+          ),
+        )
+      ).flatMap((item) =>
+        item === undefined
+          ? []
+          : [{ id: item.id, name: item.name, archived: item.archived, pack: item.pack }],
+      ),
+      nextCursor: null,
+    }),
     orderCosts: (input) => {
       if (!actor().permissions.includes(INVENTORY_PERMISSION.readCost)) {
         throw new DomainError('PERMISSION_DENIED', {});
@@ -1039,7 +1071,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       });
     };
     const priced = (order: DemoOrder, prices: readonly number[]) =>
-      order.lines.map((line, i) => ({ ...line, unitPrice: prices[i] ?? 0 }));
+      order.lines.map((line, i) => ({ ...line, unitPrice: prices[i] ?? 0, pack: null }));
     bill({
       supplierId: done.supplierId,
       orderId: done.id,
@@ -1068,7 +1100,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       dueOn: null,
       charges: 0,
       note: null,
-      lines: [{ itemId: pick(2).id, name: pick(2).name, qty: 10, unitPrice: 15_000 }],
+      lines: [{ itemId: pick(2).id, name: pick(2).name, qty: 10, unitPrice: 15_000, pack: null }],
     });
     bill(
       {
@@ -1150,6 +1182,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           : [
                 'listBills',
                 'getBill',
+                'billItems',
                 'supplierCredit',
                 'returnCredits',
                 'gudangAccounts',

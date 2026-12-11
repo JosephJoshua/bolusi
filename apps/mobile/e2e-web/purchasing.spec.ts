@@ -358,3 +358,31 @@ test('a supplier’s page shows what is still running with them, and each record
   await expect(page.getByTestId('purchasing.form').first()).toBeVisible();
   await shoot(page, 'supplier-new-order');
 });
+
+test('a part bought in packs is ordered in packs, and the order says so', async ({ page }) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.new');
+  await tap(page, 'purchasing.form.supplier.open');
+  await tap(page, 'purchasing.supplierPick.sup-2');
+  await tap(page, 'purchasing.form.addPart');
+  await page.getByTestId('purchasing.pick.search.field').first().fill('9D');
+  await page
+    .locator('[data-testid^="purchasing.pick.choice."]')
+    .filter({ hasText: 'Tempered glass 9D' })
+    .first()
+    .click();
+  const unit = page.locator('[data-testid^="purchasing.form.line."][data-testid$=".unit"]');
+  await expect(unit.first()).toBeVisible();
+  const at = ((await unit.first().getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
+  await tap(page, `${at}.qty.increase`);
+  await tap(page, `${at}.qty.increase`);
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await shoot(page, '20-order-packs');
+  await page.getByText('Pesan', { exact: true }).last().click();
+
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pesanan dibuat.',
+  );
+  await expect(page.getByText('3 Pak (30 pcs)').first()).toBeVisible();
+  await shoot(page, '21-order-placed-packs');
+});
