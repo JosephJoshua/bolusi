@@ -157,7 +157,7 @@ test('the main owner turns BPJS on, and Bayar gaji holds the worker’s share ba
   await page.getByTestId('pay.bpjs.jkm').scrollIntoViewIfNeeded();
   await shoot(page, '19b-bpjs-end');
   await tap(page, 'pay.bpjs.primary');
-  await expect(page.getByTestId('pay.list.bpjs')).toContainText('Untuk disetor bulan ini: BPJS');
+  await expect(page.getByTestId('pay.list.bpjs')).toContainText('Perlu disetor bulan ini: BPJS');
   await shoot(page, '20-list-bpjs');
 
   // Siti is in every programme: her month shows what is held back and the store's share.

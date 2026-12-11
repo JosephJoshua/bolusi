@@ -45,7 +45,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await shoot(page, 'bon');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.bon').first()).toContainText(
-    'Rp\u00a0750.000 (batas khusus)',
+    'Rp\u00a0750.000 · khusus',
   );
   // A new limit changes nothing he owes.
   await expect(page.getByTestId('sales.customers.page.owes')).toHaveCount(0);
@@ -67,7 +67,7 @@ test('an owner sees what a customer still owes and takes it from their page', as
   // A demo reseller still owes Rp 350.000 on bon from before.
   const row = page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: 'Belum lunas Rp\u00a0350.000' })
+    .filter({ hasText: /Rp\s350\.000\s*Belum lunas/ })
     .first();
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'list-owes');
@@ -87,7 +87,7 @@ test('an owner sees what a customer still owes and takes it from their page', as
   );
   await shoot(page, 'page-over');
 
-  await tap(page, 'sales.customers.page.pay');
+  await tap(page, 'sales.customers.page.primary');
   await expect(page.getByTestId('sales.customers.pay.owed').first()).toContainText('350.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'pay');
@@ -130,7 +130,7 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await openList(page, 'owner');
   await page
     .getByTestId(/^sales\.customers\.row\./)
-    .filter({ hasText: 'Belum lunas Rp 350.000' })
+    .filter({ hasText: /Rp\s350\.000\s*Belum lunas/ })
     .first()
     .click();
   const purchase = page.getByTestId(/^sales\.customers\.page\.sales\.row\./).first();

@@ -176,7 +176,8 @@ export function PayList({
                     // A TextButton's padding is hit area: its text ends on the content's right edge.
                     <View style={styles.rateAction}>
                       <TextButton
-                        label={tpay('pay.board.setCommission')}
+                        label={t('core.action.edit')}
+                        accessibilityLabel={tpay('pay.board.setCommission')}
                         onPress={() =>
                           onSetCommission({
                             servisan: ready.storeCommission,
@@ -231,7 +232,12 @@ function BpjsLine({
       action={
         onSet === undefined ? null : (
           <View style={styles.rateAction}>
-            <TextButton label={tpay('pay.bpjs.setLink')} onPress={onSet} testID={`${testID}.set`} />
+            <TextButton
+              label={tpay('pay.bpjs.setShort')}
+              accessibilityLabel={tpay('pay.bpjs.setLink')}
+              onPress={onSet}
+              testID={`${testID}.set`}
+            />
           </View>
         )
       }
