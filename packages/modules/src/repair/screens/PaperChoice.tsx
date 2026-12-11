@@ -47,7 +47,10 @@ export function PaperChoice({
       {printing === undefined ? (
         <Text style={repairStyles.muted}>{tn('repair.paper.phoneHint')}</Text>
       ) : (
+        // The hint keeps the width: the test page goes under it, at the end, rather than squeezing
+        // it into a narrow column of short lines.
         <InlineAction
+          besideMax={1 / 3}
           action={
             <Button
               label={tn('repair.testPage.print')}
