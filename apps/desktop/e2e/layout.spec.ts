@@ -1973,7 +1973,7 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.search').fill('a14 original');
     await page
       .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /LCD Samsung Galaxy A14/ })
+      .getByRole('row', { name: /LCD Samsung Galaxy A14.*Original/ })
       .first()
       .click();
     const sentLine = page
