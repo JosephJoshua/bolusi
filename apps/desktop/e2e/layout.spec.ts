@@ -416,6 +416,27 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.cancelOpen')).toHaveCount(0);
     await check(`jual-cancel-waiting-sale-${size}`);
     await page.getByTestId('sales.desk.history.sale.close').click();
+    // The Reseller's sale on bon: a return lowers the bon first, and only the rest goes back.
+    await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 });
+    await page
+      .getByTestId('sales.desk.history.table')
+      .getByRole('row')
+      .filter({ hasText: 'Bon Rp 20.000' })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page
+      .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.history.sale.return.reduces')).toContainText(
+      'Rp 20.000',
+    );
+    // Behind the dialog the narrow sale pane wraps "Pelanggan: Benny Kambu", its name a link in
+    // the sentence, not an action left on its own.
+    await check(`jual-return-bon-${size}`, ['stranded-action']);
+    await page.getByTestId('sales.desk.history.sale.return.close').click();
+    await page.getByTestId('sales.desk.history.sale.close').click();
 
     // Pelanggan: Yakobus, just added, leads the list with what he bought; a Kasir reads his
     // price category and bon limit but does not change them.

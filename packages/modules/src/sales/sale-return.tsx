@@ -16,10 +16,11 @@ import {
   MAX_DISCOUNT_REASON,
   RETURN_DAYS,
   SALES_APPROVAL_KIND,
+  SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
-import { returnAmount, withinReturnDays } from './returns.js';
+import { returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
@@ -50,6 +51,11 @@ export interface SaleReturn {
   readonly setDamaged: (itemId: string, damaged: boolean) => void;
   /** What these pieces take off the sale. */
   readonly amount: number;
+  /**
+   * How the amount reads at the foot of the form: the whole when it all goes back, else its worth,
+   * what only lowers the bon and what goes back to the customer.
+   */
+  readonly totals: readonly ReturnTotal[];
   /** Past the return days: only an owner takes it, so a Manajer asks too. */
   readonly late: boolean;
   readonly reason: string;
@@ -69,6 +75,27 @@ export interface SaleReturn {
   readonly withdraw: ReturnType<typeof useWithdrawRequest>;
   /** Asks to take back the waiting ask; undefined when there is none of this person's. */
   readonly askWithdraw: (() => void) | undefined;
+}
+
+/** One line of a return's money at the foot of its form. */
+export interface ReturnTotal {
+  readonly key: 'amount' | 'worth' | 'reduces' | 'refunds';
+  readonly label: string;
+  readonly amount: number;
+}
+
+/** A return's amount as its form shows it: split when part of it only lowers the bon. */
+export function returnTotals(amount: number, owed: number): readonly ReturnTotal[] {
+  const { reduces, refunds } = returnSplit(amount, owed);
+  if (reduces === 0) return [{ key: 'amount', label: tsales('sales.return.amount'), amount }];
+  return [
+    { key: 'worth', label: tsales('sales.return.worth'), amount },
+    // Shown as taken off, so the lines read as a sum down to what goes back.
+    { key: 'reduces', label: tsales('sales.return.reducesBon'), amount: -reduces },
+    ...(refunds > 0
+      ? [{ key: 'refunds' as const, label: tsales('sales.return.amount'), amount: refunds }]
+      : []),
+  ];
 }
 
 /** The pieces and reason an ask named, as its stored input holds them. */
@@ -147,6 +174,21 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     'cashRounding',
   );
   const step = roundingRead.status === 'ready' ? roundingRead.data : 0;
+  // What the customer still owes on this sale's bon: a return lowers that first, and only the rest
+  // goes back to them, so the counter never hands back money that was never paid.
+  const returnsDone = sale?.returns.length ?? 0;
+  const owedRead = useMoneyQuery(
+    async (rt) =>
+      saleId === ''
+        ? 0
+        : Math.max(
+            0,
+            (await rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: saleId })).rows[0]
+              ?.balance ?? 0,
+          ),
+    `saleReturnOwed:${saleId}:${String(returnsDone)}`,
+  );
+  const owed = owedRead.status === 'ready' ? owedRead.data : 0;
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
       saleId === ''
@@ -240,6 +282,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
     setDamaged: (itemId, damaged) => set(itemId, { damaged }),
     amount,
+    totals: returnTotals(amount, owed),
     late,
     reason: asked?.reason ?? reason,
     setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
