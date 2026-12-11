@@ -73,6 +73,10 @@ export function demoAttendance(options: {
     accuracyMeters: 12 + (n % 4) * 6,
   });
   let setting: AttendanceSetting = { startMinutes: 8 * 60, spot: STORE_SPOT };
+  // Set long before the demo's month, so every demo day is judged by it.
+  const starts: { from: number; startMinutes: number | null }[] = [
+    { from: 0, startMinutes: setting.startMinutes },
+  ];
   const clocks: DemoClock[] = [];
   const today = storeDayBounds(now).start;
   const monthStart =
@@ -154,6 +158,7 @@ export function demoAttendance(options: {
   });
   const between = (from: number, to: number): AttendanceRead => ({
     setting,
+    starts,
     clocks: clocks.filter((clock) => clock.at >= from && clock.at < to).map(rowOf),
   });
 
@@ -174,7 +179,7 @@ export function demoAttendance(options: {
     clocksById: (input) => {
       require(PAY_PERMISSION.read);
       const ids = new Set(input['ids'] as string[]);
-      return [{ setting, clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf) }];
+      return [{ setting, starts, clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf) }];
     },
   };
   const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
@@ -200,6 +205,7 @@ export function demoAttendance(options: {
         startMinutes: (input['startMinutes'] as number | null) ?? null,
         spot: (input['spot'] as Spot | null) ?? null,
       };
+      starts.push({ from: now + (ticks += 1) * MINUTE, startMinutes: setting.startMinutes });
       notify();
       return null;
     },

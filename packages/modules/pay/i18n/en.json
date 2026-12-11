@@ -376,6 +376,7 @@
     "late": "{duration} late",
     "today": "At the store today",
     "nobody": "Nobody has clocked in today.",
+    "nobodyElse": "Nobody else has clocked in today.",
     "stillIn": "Still in",
     "failed": "Attendance could not be read. Try again.",
     "retry": "Try again",
