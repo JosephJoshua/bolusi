@@ -216,7 +216,7 @@ main.columns h2:first-child, aside > h2:first-child { margin-top: ${v(4)}; }
 .amounts td { padding: ${v(1.2)} 0; vertical-align: top; overflow-wrap: anywhere; }
 .amounts .amt { text-align: right; white-space: nowrap; padding-left: 6mm; width: 1%; }
 .amounts .line td { border-bottom: 0.4pt solid #ddd; }
-.amounts .total td { padding: 0.8mm 0; }
+.amounts .total td { padding-top: 0.8mm; padding-bottom: 0.8mm; }
 .amounts .total td:first-child { text-align: right; color: #444; }
 .amounts .total.first td { padding-top: ${v(2.4)}; }
 .amounts .strong td { font-weight: 700; color: #111; font-size: 10.5pt; }

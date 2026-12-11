@@ -353,6 +353,8 @@ for (const [width, height] of [
     await sold.click();
     await expect(page.getByTestId('sales.desk.history.sale.total')).toContainText('Rp');
     await expect(page.getByTestId('sales.desk.history.sale.send')).toBeEnabled();
+    // Sold to Yakobus: the sale also prints as an invoice on this PC's document printer.
+    await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeEnabled();
     await check(`jual-history-sale-${size}`);
     // Retur barang: the counter picks a piece that came back damaged and asks for it.
     await page.getByTestId('sales.desk.history.sale.returnOpen').click();
