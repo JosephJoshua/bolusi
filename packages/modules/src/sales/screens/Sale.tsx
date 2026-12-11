@@ -63,6 +63,7 @@ import { OrderFillStep } from './OrderFill.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
+import { paketItemsText } from '../paket-settings.js';
 import {
   qtyInCart,
   saleHintKey,
@@ -97,6 +98,7 @@ export interface SaleSurfaceProps {
 
 type SaleStep =
   | 'list'
+  | 'pakets'
   | 'customer'
   | 'checkout'
   | 'held'
@@ -199,6 +201,9 @@ export function SaleSurface({
   if (shown === 'order') {
     return <OrderFillStep chrome={chrome} fill={fill} onDone={toList} testID={`${testID}.order`} />;
   }
+  if (shown === 'pakets') {
+    return <PaketStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.pakets`} />;
+  }
   if (shown === 'held') {
     return <HeldStep chrome={chrome} sale={sale} onDone={toList} testID={`${testID}.held`} />;
   }
@@ -268,6 +273,7 @@ export function SaleSurface({
         setView('customer');
       }}
       onOpenHeld={() => setView('held')}
+      onOpenPakets={() => setView('pakets')}
       onOpenOrder={fill.available ? () => setView('order') : null}
       onAddNew={
         newItem.available
@@ -289,6 +295,7 @@ function SaleList({
   sale,
   onPickCustomer,
   onOpenHeld,
+  onOpenPakets,
   onOpenOrder,
   onAddNew,
   onPay,
@@ -299,6 +306,8 @@ function SaleList({
   readonly sale: Sale;
   readonly onPickCustomer: () => void;
   readonly onOpenHeld: () => void;
+  /** "Paket": puts a paket's items in the cart. */
+  readonly onOpenPakets: () => void;
   /** "Isi dari pesan"; null where this person or device cannot read an order. */
   readonly onOpenOrder: (() => void) | null;
   /** Adds what was searched for to Barang, then to the cart; null for who may not add items. */
@@ -384,6 +393,16 @@ function SaleList({
           placeholder={tsales('sales.sell.search')}
           clearLabel={t('core.action.clearSearch')}
           actions={[
+            ...(sale.paketList.length === 0
+              ? []
+              : [
+                  {
+                    icon: 'paket' as const,
+                    label: tsales('sales.paket.open'),
+                    onPress: onOpenPakets,
+                    testID: `${testID}.paketsOpen`,
+                  },
+                ]),
             ...(onOpenOrder === null
               ? []
               : [
@@ -661,6 +680,59 @@ const ProductRow = memo(function ProductRow({
  * The carts to carry on with: those paid by QR that their device lost, first, then those set aside
  * on this device. A tap carries on with one.
  */
+/** "Paket": each paket on the list, with its price; one tap puts its items in the cart. */
+function PaketStep({
+  chrome,
+  sale,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly sale: Sale;
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.paket.pickTitle')}
+      help={tsales('sales.paket.pickHint')}
+      onBack={onDone}
+      busy={false}
+      errorCode={null}
+      onClearError={() => undefined}
+      testID={testID}
+    >
+      <Rows style={styles.bleed}>
+        {sale.paketList.map((paket) => {
+          const offered = sale.paketOffered(paket);
+          return (
+            <ListRow
+              key={paket.id}
+              primaryText={paket.name}
+              emphasis
+              secondaryText={paketItemsText(paket.items)}
+              trailing={<Text style={styles.heldTotal}>{formatMoney(paket.price)}</Text>}
+              below={
+                offered ? undefined : (
+                  <Text style={styles.warning}>
+                    {tsales('sales.paket.notOffered', { category: sale.categoryName })}
+                  </Text>
+                )
+              }
+              onPress={() => {
+                sale.addPaket(paket);
+                onDone();
+              }}
+              testID={`${testID}.${paket.id}`}
+            />
+          );
+        })}
+      </Rows>
+    </FlowScreen>
+  );
+}
+
 function HeldStep({
   chrome,
   sale,

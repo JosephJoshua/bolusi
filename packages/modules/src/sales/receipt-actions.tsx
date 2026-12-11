@@ -129,6 +129,7 @@ export function useSaleReceipt(
           discount: read.discount,
           discountReason: read.discountReason,
           rounding: read.rounding,
+          pakets: read.pakets,
           bon: read.bon,
           payments: atSale.map((entry) => ({
             method: methodOf(entry.account),
@@ -187,6 +188,7 @@ export function useSaleReceipt(
           total: read.total,
           discount: read.discount,
           rounding: read.rounding,
+          pakets: read.pakets,
           returnedAmount: read.returnedAmount,
           owed: bonLeft,
           dueAt: bonLeft > 0 ? bonDueAt(read.soldAt, terms.data.bonDays) : null,

@@ -17,6 +17,7 @@ import {
 } from '@bolusi/ui-web';
 import {
   CircleCheck,
+  Gift,
   MessageSquareText,
   PauseCircle,
   Plus,
@@ -52,6 +53,7 @@ import {
 } from '../../screen-kit/desktop/index.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
+import { paketItemsText } from '../paket-settings.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
@@ -101,6 +103,7 @@ export function SalePage({
   const [pricing, setPricing] = useState<{ itemId: string; name: string } | null>(null);
   const [viewingHeld, setViewingHeld] = useState(false);
   const [readingOrder, setReadingOrder] = useState(false);
+  const [pickingPaket, setPickingPaket] = useState(false);
   const [text, setText] = useState('');
   const typed = text.trim();
   const settled = useSettledValue(typed);
@@ -140,6 +143,17 @@ export function SalePage({
             className="w-full max-w-[520px]"
             testId={`${testId}.search`}
           />
+          {sale.paketList.length > 0 ? (
+            // An icon with its name as the tooltip: the bar keeps room for the search at 1024.
+            <span className="ml-3 shrink-0">
+              <IconButton
+                icon={Gift}
+                label={tsales('sales.paket.open')}
+                onClick={() => setPickingPaket(true)}
+                data-testid={`${testId}.paketsOpen`}
+              />
+            </span>
+          ) : null}
           {fill.available ? (
             <Button
               label={tsales('sales.order.open')}
@@ -277,6 +291,7 @@ export function SalePage({
       />
       {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
+      {pickingPaket ? <PaketDialog sale={sale} onClose={() => setPickingPaket(false)} /> : null}
       {addingItem === null ? null : (
         <PartDialog
           name={addingItem}
@@ -733,6 +748,57 @@ function CartPane({
  * The carts to carry on with: those paid by QR that their device lost, first, then those held on
  * this PC. A click carries on with one.
  */
+/** "Paket": each paket on the list, with its price; a click puts its items in the cart. */
+function PaketDialog({
+  sale,
+  onClose,
+}: {
+  readonly sale: Sale;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const dialog = `${testId}.pakets`;
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tsales('sales.paket.pickTitle')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      testId={dialog}
+    >
+      <p className="mb-2 text-small text-text-muted">{tsales('sales.paket.pickHint')}</p>
+      <ul className="-mx-3 flex flex-col">
+        {sale.paketList.map((paket) => (
+          <li key={paket.id} className="border-b border-border last:border-b-0">
+            <button
+              type="button"
+              onClick={() => {
+                sale.addPaket(paket);
+                onClose();
+              }}
+              className="flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              data-testid={`${dialog}.${paket.id}`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-body font-semibold text-text">{paket.name}</span>
+                <span className="text-small text-text-muted">{paketItemsText(paket.items)}</span>
+                {sale.paketOffered(paket) ? null : (
+                  <span className="text-small font-semibold text-warning">
+                    {tsales('sales.paket.notOffered', { category: sale.categoryName })}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-right text-body font-semibold tabular-nums text-text">
+                {formatMoney(paket.price)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}
+
 function HeldDialog({
   sale,
   onClose,

@@ -25,6 +25,8 @@ export const SALES_RETURN_ENTITY = 'sales_return' as const;
 export const SALES_WARRANTY_CLAIM_ENTITY = 'sales_warranty_claim' as const;
 /** How long one item category's warranty lasts. Id = the category (inventory_categories) id. */
 export const SALES_WARRANTY_ENTITY = 'sales_warranty' as const;
+/** A few items sold together at one price ("Paket"). Id = the paket id. */
+export const SALES_PAKET_ENTITY = 'sales_paket' as const;
 /** How one store rounds a sale paid all in cash ("Pembulatan tunai"). Id = the store id. */
 export const SALES_CASH_ROUNDING_ENTITY = 'sales_cash_rounding' as const;
 /** A buyer's words for an item, learned from an order read by AI. Id = the op's own. */
@@ -61,6 +63,8 @@ export const SALES_TABLE = {
   warrantyClaims: 'sales_warranty_claims',
   orderWords: 'sales_order_words',
   cashRounding: 'sales_cash_rounding',
+  paketVersions: 'sales_paket_versions',
+  salePakets: 'sales_sale_pakets',
 } as const;
 
 export const SALES_OP = {
@@ -112,6 +116,8 @@ export const SALES_OP = {
   orderWordLearned: 'sales.order_word_learned',
   /** "Pembulatan tunai": the step a store rounds a sale paid all in cash to, or none. Owners. */
   cashRoundingSet: 'sales.cash_rounding_set',
+  /** "Paket": a few items at one price, business-wide, or taken off the list. The main owner's. */
+  paketSet: 'sales.paket_set',
 } as const;
 
 export const SALES_PERMISSION = {

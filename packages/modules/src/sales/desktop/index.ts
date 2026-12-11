@@ -6,6 +6,8 @@ export { managesWarranties } from '../warranty-settings.js';
 export { WarrantiesSettings, type WarrantiesSettingsProps } from './Warranties.js';
 export { managesCashRounding } from '../cash-rounding-settings.js';
 export { CashRoundingSettings, type CashRoundingSettingsProps } from './CashRounding.js';
+export { managesPakets } from '../paket-settings.js';
+export { PaketsSettings, type PaketsSettingsProps } from './Pakets.js';
 export { PriceCategoriesSettings, type PriceCategoriesSettingsProps } from './PriceCategories.js';
 export { SALES_PERMISSION } from '../constants.js';
 export { SalePage, type SalePageProps } from './SalePage.js';

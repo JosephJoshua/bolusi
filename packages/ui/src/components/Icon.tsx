@@ -155,6 +155,8 @@ export const ICON_GLYPHS = Object.freeze({
   hold: 'pause-circle-outline',
   /** A buyer's message read into the cart ("Isi dari pesan"). */
   order: 'message-text-outline',
+  /** A few items sold together at one price ("Paket"). */
+  paket: 'gift-outline',
   /** Perlu dicek: what waits on an owner or Manajer. */
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */

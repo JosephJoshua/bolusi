@@ -35,6 +35,7 @@ import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingAt } from './cash-rounding.js';
+import { paketsAt, type Paket, type SalePaket } from './paket.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -721,6 +722,8 @@ export interface SaleRow {
   readonly discountReason: string | null;
   /** "Pembulatan" of a sale paid all in cash; negative rounds down, 0 when none. */
   readonly rounding: number;
+  /** "Paket": the pakets its lines made up, each with what one saved; already off the total. */
+  readonly pakets: readonly SalePaket[];
   /** Left owing on bon when it was rung up; 0 when paid in full. */
   readonly bon: number;
   readonly pieces: number;
@@ -767,6 +770,13 @@ async function saleHandler(
   const lines = await qctx.db
     .selectFrom('salesSaleLines')
     .select(['itemId', 'name', 'qty', 'unitPrice'])
+    .where('saleId', '=', input.saleId)
+    .where('tenantId', '=', qctx.tenantId)
+    .orderBy('position')
+    .execute();
+  const pakets = await qctx.db
+    .selectFrom('salesSalePakets')
+    .select(['paketId', 'name', 'count', 'saving'])
     .where('saleId', '=', input.saleId)
     .where('tenantId', '=', qctx.tenantId)
     .orderBy('position')
@@ -874,6 +884,12 @@ async function saleHandler(
         discount: Number(sale.discount),
         discountReason: sale.discountReason,
         rounding: Number(sale.rounding),
+        pakets: pakets.map((paket) => ({
+          paketId: paket.paketId,
+          name: paket.name,
+          count: Number(paket.count),
+          saving: Number(paket.saving),
+        })),
         bon: Number(sale.bon),
         pieces: Number(sale.pieces),
         soldBy: sale.soldBy,
@@ -1168,6 +1184,70 @@ export const cashRoundingQuery = {
   permission: SALES_PERMISSION.read,
   input: cashRoundingInput,
   handler: cashRoundingHandler,
+} as const;
+
+// ── pakets ("Paket": a few items at one price) ───────────────────────────────────────────────────
+
+export interface PaketItemRow {
+  readonly itemId: string;
+  readonly qty: number;
+  /** As the business's list names it now. */
+  readonly name: string;
+  /** The stock here; null for Jasa, which keeps none. */
+  readonly onHand: number | null;
+}
+
+export interface PaketRow extends Paket {
+  readonly items: readonly PaketItemRow[];
+  /** Taken off the list: no sale applies it. */
+  readonly archived: boolean;
+}
+
+export const paketsInput = z
+  .object({
+    /** Also those taken off the list, for the owner's settings. */
+    withArchived: z.boolean().default(false),
+  })
+  .strict();
+
+/** The business's pakets as they stand now, by name, each item with its name and stock here. */
+async function paketsHandler(
+  input: z.output<typeof paketsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PaketRow>> {
+  const all = [...(await paketsAt(qctx.db, qctx.tenantId, null, NOW)).values()].filter(
+    (paket) => input.withArchived || !paket.archived,
+  );
+  const itemIds = [...new Set(all.flatMap((paket) => paket.items.map((item) => item.itemId)))];
+  const items = new Map<string, SaleItemRow>();
+  for (let at = 0; at < itemIds.length; at += MAX_SALE_LINES) {
+    const page = await saleItemsHandler({ itemIds: itemIds.slice(at, at + MAX_SALE_LINES) }, qctx);
+    for (const row of page.rows) items.set(row.id, row);
+  }
+  const stock = await stockHere(qctx, itemIds);
+  return {
+    rows: all
+      .map((paket) => ({
+        ...paket,
+        items: paket.items.map((item) => {
+          const row = items.get(item.itemId);
+          return {
+            ...item,
+            name: row?.name ?? '',
+            onHand: row?.service === true ? null : (stock.get(item.itemId) ?? 0),
+          };
+        }),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id') || a.id.localeCompare(b.id)),
+    nextCursor: null,
+  };
+}
+
+export const paketsQuery = {
+  name: 'pakets',
+  permission: SALES_PERMISSION.read,
+  input: paketsInput,
+  handler: paketsHandler,
 } as const;
 
 export const saleByNumberInput = z

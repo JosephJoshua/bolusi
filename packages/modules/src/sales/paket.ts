@@ -1,0 +1,309 @@
+// "Paket": a few items sold together at one price, set by the main owner for the whole business.
+// Every setting is kept, keyed by its op, so a sale is judged by the paket as it stood when it was
+// made. In the cart its items are ordinary lines at their list prices and the sale names the pakets
+// it applied: each one's saving (what its items come to less its price) comes off the total like a
+// discount. Stock, returns and reports see only the items. Owner decision 2026-12-11.
+import type { Kysely } from 'kysely';
+import { z } from 'zod';
+
+import type {
+  CommandContext,
+  CommandHandlerResult,
+  OperationDeclaration,
+  OpRule,
+  ProjectionApplier,
+} from '@bolusi/core';
+import { zUuid, zUuidV7 } from '@bolusi/schemas';
+
+import {
+  MAX_SALE_LINES,
+  MAX_SALE_QTY,
+  MAX_SELL_PRICE,
+  SALES_OP,
+  SALES_PAKET_ENTITY,
+  SALES_PERMISSION as P,
+} from './constants.js';
+import type { SalesDatabase } from './schema.js';
+import type { InventoryDatabase } from '../inventory/schema.js';
+import { canonicalJson } from '../shared/canonical-json.js';
+
+export const MAX_PAKET_NAME = 100;
+/** Different items in one paket. */
+export const MAX_PAKET_ITEMS = 20;
+
+export const zPaketItem = z
+  .object({ itemId: zUuidV7, qty: z.number().int().min(1).max(MAX_SALE_QTY) })
+  .strict();
+
+/** One paket as set: its name, its items (each once, two pieces at least) and its price. */
+export const paketSetPayload = z
+  .object({
+    name: z.string().trim().min(1).max(MAX_PAKET_NAME),
+    items: z
+      .array(zPaketItem)
+      .min(1)
+      .max(MAX_PAKET_ITEMS)
+      .refine((items) => new Set(items.map((item) => item.itemId)).size === items.length, {
+        message: 'an item twice',
+      })
+      .refine((items) => items.reduce((sum, item) => sum + item.qty, 0) >= 2, {
+        message: 'a paket holds two pieces at least',
+      }),
+    price: z.number().int().min(1).max(MAX_SELL_PRICE),
+    /** Taken off the list: no sale from then on applies it. */
+    archived: z.boolean(),
+  })
+  .strict();
+export type PaketSetPayload = z.infer<typeof paketSetPayload>;
+export type PaketItem = z.infer<typeof zPaketItem>;
+
+/** A paket a sale applied: how many times, under its name then, and what each saved. */
+export const zSalePaket = z
+  .object({
+    paketId: zUuid,
+    name: z.string().trim().min(1).max(MAX_PAKET_NAME),
+    count: z.number().int().min(1).max(MAX_SALE_QTY),
+    /** Whole rupiah one paket saves: its items at the sale's prices, less its price. */
+    saving: z.number().int().min(0).max(MAX_SELL_PRICE),
+  })
+  .strict();
+export type SalePaket = z.infer<typeof zSalePaket>;
+
+export const zSalePakets = z
+  .array(zSalePaket)
+  .max(MAX_SALE_LINES)
+  .refine((pakets) => new Set(pakets.map((one) => one.paketId)).size === pakets.length, {
+    message: 'a paket twice',
+  })
+  .default([]);
+
+/** The pakets a cart makes up, as the counter sends them: the saving is worked out again. */
+export const zCartPakets = z
+  .array(z.object({ paketId: zUuid, count: z.number().int().min(1).max(MAX_SALE_QTY) }).strict())
+  .max(MAX_SALE_LINES)
+  .refine((pakets) => new Set(pakets.map((one) => one.paketId)).size === pakets.length, {
+    message: 'a paket twice',
+  })
+  .default([]);
+
+// ── pure: what a paket saves on a cart ─────────────────────────────────────────────────────────
+
+export interface Paket {
+  readonly id: string;
+  readonly name: string;
+  readonly items: readonly PaketItem[];
+  readonly price: number;
+}
+
+/**
+ * What one paket saves at these prices (by item), or null when an item has no price or the paket
+ * would cost more than its items: then it is not offered.
+ */
+export function paketSaving(
+  paket: Pick<Paket, 'items' | 'price'>,
+  priceOf: (itemId: string) => number | null,
+): number | null {
+  let sum = 0;
+  for (const item of paket.items) {
+    const price = priceOf(item.itemId);
+    if (price === null) return null;
+    sum += price * item.qty;
+  }
+  return sum >= paket.price ? sum - paket.price : null;
+}
+
+/** Whether the lines hold every paket's items, as many times as each is applied. */
+export function linesHoldPakets(
+  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  pakets: readonly { readonly items: readonly PaketItem[]; readonly count: number }[],
+): boolean {
+  const need = new Map<string, number>();
+  for (const paket of pakets) {
+    for (const item of paket.items) {
+      need.set(item.itemId, (need.get(item.itemId) ?? 0) + item.qty * paket.count);
+    }
+  }
+  return [...need].every(
+    ([itemId, qty]) => (lines.find((line) => line.itemId === itemId)?.qty ?? 0) >= qty,
+  );
+}
+
+/** What the pakets take off a sale in all. */
+export function paketsSaving(pakets: readonly Pick<SalePaket, 'count' | 'saving'>[]): number {
+  return pakets.reduce((sum, paket) => sum + paket.count * paket.saving, 0);
+}
+
+/**
+ * The pakets a cart's lines make up, each as many times as its items allow: the one saving most a
+ * time first, so the buyer gets the best price the list offers. Lines with no price yet make none.
+ */
+export function applyPakets(
+  lines: readonly {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly unitPrice: number | null;
+  }[],
+  pakets: readonly Paket[],
+): SalePaket[] {
+  const left = new Map(lines.map((line) => [line.itemId, line.qty]));
+  const priceOf = (itemId: string): number | null =>
+    lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
+  const offered = pakets
+    .map((paket) => ({ paket, saving: paketSaving(paket, priceOf) }))
+    .filter((one): one is { paket: Paket; saving: number } => one.saving !== null && one.saving > 0)
+    .sort((a, b) => b.saving - a.saving || a.paket.id.localeCompare(b.paket.id));
+  const applied: SalePaket[] = [];
+  for (const { paket, saving } of offered) {
+    const count = Math.min(
+      ...paket.items.map((item) => Math.floor((left.get(item.itemId) ?? 0) / item.qty)),
+    );
+    if (count < 1) continue;
+    for (const item of paket.items) {
+      left.set(item.itemId, (left.get(item.itemId) ?? 0) - item.qty * count);
+    }
+    applied.push({ paketId: paket.id, name: paket.name, count, saving });
+  }
+  return applied;
+}
+
+// ── stored ─────────────────────────────────────────────────────────────────────────────────────
+
+export const paketSetApplier: ProjectionApplier<SalesDatabase> = async (db, op) => {
+  const payload = op.payload as unknown as PaketSetPayload;
+  await db
+    .insertInto('salesPaketVersions')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      paketId: op.entityId,
+      name: payload.name,
+      items: canonicalJson(payload.items),
+      price: payload.price,
+      archived: payload.archived ? 1 : 0,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+const zStoredItems = z.array(zPaketItem);
+
+export function paketOf(row: {
+  readonly paketId: string;
+  readonly name: string;
+  readonly items: string;
+  readonly price: number | string;
+}): Paket {
+  const items = zStoredItems.safeParse(JSON.parse(row.items));
+  return {
+    id: row.paketId,
+    name: row.name,
+    items: items.success ? items.data : [],
+    price: Number(row.price),
+  };
+}
+
+/**
+ * Each paket as it stood at `at` (its latest setting at or before it), archived ones included and
+ * marked; absent: not made yet.
+ */
+export async function paketsAt(
+  db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
+  tenantId: string,
+  paketIds: readonly string[] | null,
+  at: number,
+): Promise<Map<string, Paket & { readonly archived: boolean }>> {
+  let query = db
+    .selectFrom('salesPaketVersions')
+    .select(['paketId', 'name', 'items', 'price', 'archived'])
+    .where('tenantId', '=', tenantId)
+    .where('setAt', '<=', at);
+  if (paketIds !== null) {
+    if (paketIds.length === 0) return new Map();
+    query = query.where('paketId', 'in', [...new Set(paketIds)]);
+  }
+  const rows = await query.orderBy('setAt').orderBy('id').execute();
+  return new Map(
+    rows.map((row) => [row.paketId, { ...paketOf(row), archived: Number(row.archived) === 1 }]),
+  );
+}
+
+/** Its items are on the business's list and none is taken off it. */
+export async function paketItemsProblem(
+  db: object,
+  tenantId: string,
+  items: readonly PaketItem[],
+): Promise<string | null> {
+  const rows = await (db as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryItems')
+    .select(['id', 'archived'])
+    .where('tenantId', '=', tenantId)
+    .where(
+      'id',
+      'in',
+      items.map((item) => item.itemId),
+    )
+    .execute();
+  const known = new Map(rows.map((row) => [row.id, Number(row.archived) === 1]));
+  for (const item of items) {
+    if (!known.has(item.itemId)) return `${item.itemId} not on the list`;
+    if (known.get(item.itemId) === true) return `${item.itemId} taken off the list`;
+  }
+  return null;
+}
+
+// ── change ─────────────────────────────────────────────────────────────────────────────────────
+
+export const setPaketInput = z
+  .object({
+    /** Null for a new paket. */
+    paketId: zUuid.nullable(),
+    name: paketSetPayload.shape.name,
+    items: paketSetPayload.shape.items,
+    price: paketSetPayload.shape.price,
+    archived: z.boolean().default(false),
+  })
+  .strict();
+export type SetPaketInput = z.input<typeof setPaketInput>;
+
+export function setPaketHandler(
+  input: z.output<typeof setPaketInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ paketId: string }>> {
+  const paketId = input.paketId ?? ctx.newId();
+  return Promise.resolve({
+    ops: [
+      ctx.op({
+        type: SALES_OP.paketSet,
+        entityType: SALES_PAKET_ENTITY,
+        entityId: paketId,
+        payload: {
+          name: input.name,
+          items: input.items,
+          price: input.price,
+          archived: input.archived,
+        },
+      }),
+    ],
+    result: { paketId },
+  });
+}
+
+export function paketDeclaration(
+  rule: OpRule<SalesDatabase>,
+): Readonly<Record<string, OperationDeclaration<SalesDatabase>>> {
+  return {
+    [SALES_OP.paketSet]: {
+      schemaVersion: 1,
+      payload: paketSetPayload,
+      scope: 'tenant',
+      reversal: 'Reversed by setting the paket as it was, or taking it off the list.',
+      apply: paketSetApplier,
+      rule,
+      // Part of the business's price list: the main owner's.
+      permission: P.setPrices,
+      read: P.read,
+      entityType: SALES_PAKET_ENTITY,
+    },
+  };
+}
