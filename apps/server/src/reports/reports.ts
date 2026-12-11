@@ -28,7 +28,7 @@ import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
-import { payInCosts, profitReport, seesPay } from './profit.js';
+import { payInCosts, profitReport, profitStores, seesPay } from './profit.js';
 import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
 import { salesReport } from './sales.js';
@@ -446,13 +446,21 @@ async function tablesOf(
     month === null || key === null || !isFrozen(report)
       ? undefined
       : closes.find((close) => close.month === month)?.figures[key]?.[report];
-  if (kept !== undefined) return kept;
+  // Kept figures were counted with the closing owner's reads: they are served only to someone who
+  // reads buy prices in every store asked, as the live report is; anyone else gets the live count,
+  // which leaves out what they may not read.
+  if (kept !== undefined && (await readsCostsEverywhere(scope))) return kept;
   const tables = await REPORTS[report](db, scope);
   const opensBooks =
     scope.now.from === monthStart(firstOpen) && scope.now.to <= monthEnd(firstOpen);
   return key === null || !opensBooks
     ? tables
     : withCorrection(db, report, tables, scope, key, closes);
+}
+
+/** Whether the person reads buy prices in every store the report reads. */
+async function readsCostsEverywhere(scope: ReportScope): Promise<boolean> {
+  return (await profitStores(scope)).ids.length === scope.storeIds.length;
 }
 
 /** A report's tables as the person reads them: pay counted in Biaya toko where they do not see it. */
