@@ -90,7 +90,7 @@ test('an owner sees what a customer still owes and takes it from their page', as
   await page.getByTestId('sales.customers.bon.amount.field').first().fill('300000');
   await tap(page, 'sales.customers.bon.primary');
   await expect(page.getByTestId('sales.customers.page.owes').first()).toContainText(
-    'Melebihi batas bon Rp\u00a0300.000.',
+    'Lewat Rp\u00a050.000 dari batas bon.',
   );
   await shoot(page, 'page-over');
 

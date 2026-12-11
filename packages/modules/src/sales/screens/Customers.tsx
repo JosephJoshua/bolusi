@@ -361,6 +361,7 @@ function CustomerList({
         value={text}
         onChangeText={setText}
         placeholder={tsales('sales.customerList.search')}
+        shortPlaceholder={tsales('sales.customerList.searchShort')}
         clearLabel={t('core.action.clearSearch')}
         actions={[]}
         download={download}
@@ -619,7 +620,14 @@ function CustomerBody({
           action={canSetBon ? change(onBon, 'bon') : undefined}
           wide
           testID={`${testID}.bon`}
-        />
+        >
+          {/* Under the limit it is over, not far below at the debts. */}
+          {bonOver(row) === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.owes`}>
+              {bonOver(row)}
+            </Text>
+          )}
+        </Fact>
       </FactGrid>
       {owedRows.length === 0 ? null : (
         <Section
@@ -668,11 +676,6 @@ function CustomerBody({
               );
             })}
           </Rows>
-          {bonOver(row) === null ? null : (
-            <Text style={styles.warning} testID={`${testID}.owes`}>
-              {bonOver(row)}
-            </Text>
-          )}
           {billFailed ? (
             <Text style={styles.billProblem} testID={`${testID}.sendBillFailed`}>
               {tsales('sales.receipt.sendFailed')}
@@ -937,6 +940,6 @@ const styles = StyleSheet.create({
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
-  warning: { ...type.bodySm, color: color.warning, marginTop: space.sm },
+  warning: { ...type.caption, color: color.warning, marginTop: space.xs },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

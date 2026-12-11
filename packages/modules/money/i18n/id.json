@@ -234,7 +234,7 @@
   },
   "receive": {
     "title": "Terima pembayaran",
-    "owed": "Belum dibayar",
+    "owed": "Belum lunas",
     "save": "Terima {amount}",
     "saveEmpty": "Terima pembayaran",
     "hint": "Isi jumlah yang dibayar, maksimal sisa tagihan.",
