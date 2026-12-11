@@ -64,9 +64,18 @@ export const conflictNotaFacts = z
   .strict();
 export type ConflictNotaFacts = z.infer<typeof conflictNotaFacts>;
 
-/** `platform.conflict_detected` payload (01 §6): v2 and, for a nota check, what the nota says. */
-export const conflictDetectedPayload = conflictDetectedPayloadV2
+/** `platform.conflict_detected` v3: v2 and, for a nota check, what the nota says. */
+export const conflictDetectedPayloadV3 = conflictDetectedPayloadV2
   .extend({ nota: conflictNotaFacts.nullable() })
+  .strict();
+
+/**
+ * `platform.conflict_detected` payload (01 §6): v3 and, for a change flagged for reaching the server
+ * late, when its device had last synced before that push (how long it may have been offline).
+ * Null for every other conflict, and for a device that had never synced.
+ */
+export const conflictDetectedPayload = conflictDetectedPayloadV3
+  .extend({ deviceSyncedAt: z.number().int().nonnegative().nullable() })
   .strict();
 
 /** `platform.conflict_acknowledged` payload (01 §6): `note | null`. */
@@ -92,9 +101,13 @@ export const searchWordsChangedPayload = z.object({ groups: shopWordsSchema }).s
 export const platformOperations: Readonly<Record<string, OperationDeclaration<PlatformDatabase>>> =
   {
     [PLATFORM_OP.conflictDetected]: {
-      schemaVersion: 3,
+      schemaVersion: 4,
       payload: conflictDetectedPayload,
-      payloadByVersion: { 1: conflictDetectedPayloadV1, 2: conflictDetectedPayloadV2 },
+      payloadByVersion: {
+        1: conflictDetectedPayloadV1,
+        2: conflictDetectedPayloadV2,
+        3: conflictDetectedPayloadV3,
+      },
       // 01 §5.4 / I-7: "Conflict records are never deleted; `acknowledged` and `auto_resolved` are
       // terminal; an owner decision is expressed only as a new operation." There is no undo.
       reversal:

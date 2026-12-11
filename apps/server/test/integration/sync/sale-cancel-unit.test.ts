@@ -7,6 +7,7 @@
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { formatTicketNumber } from '@bolusi/modules/repair';
+import { SALES_CONFLICT_KEY } from '@bolusi/modules/sales';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
@@ -18,8 +19,10 @@ import {
   UNIT_INCOMPLETE_REASON,
   UNIT_REFUSED_REASON,
 } from '../../../src/oplog/pipeline.js';
+import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
-import { grantRole, provenIdentity, seedWorld } from '../oplog/helpers.js';
+import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
+import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
 let closeDb: (() => Promise<void>) | undefined;
@@ -58,8 +61,11 @@ const id = (n: number): string =>
 const SCREEN = id(0x10);
 const SALE = id(0x20);
 
-/** The owner's PC, with every permission. */
-async function store(seed: number) {
+/**
+ * The owner's PC, with every permission. `detect` records conflicts too, as the server does, through
+ * the tenant's system device; `setNow` moves the server's clock.
+ */
+async function store(seed: number, { detect = false }: { detect?: boolean } = {}) {
   const pc: ChainWorld = makeWorld(seed, serverCryptoPort);
   const chain = new ChainBuilder(pc, serverCryptoPort, T0);
   await seedWorld(db, pc, { lastSeq: 1, lastHash: chain.genesis().hash });
@@ -70,7 +76,28 @@ async function store(seed: number) {
     roleName: 'store_owner',
     permissionIds: SERVER_MODULES.flatMap((module) => Object.keys(module.permissions ?? {})),
   });
-  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => T0 + 3_600_000 });
+  let now = T0 + 3_600_000;
+  const base = resolveDeps({ forTenant: forTenantOn(db), now: () => now });
+  let detectConflicts: OplogPipelineDeps['detectConflicts'];
+  if (detect) {
+    const own = makeWorld(seed + 500, serverCryptoPort);
+    const system: ChainWorld = { ...own, tenantId: pc.tenantId, storeId: pc.storeId };
+    await seedUser(db, pc.tenantId, system.userId);
+    await seedDevice(db, system, { deviceKind: 'system' });
+    await db
+      .insertInto('systemDeviceChainState')
+      .values({ tenantId: pc.tenantId, deviceId: system.deviceId })
+      .execute();
+    await db.updateTable('users').set({ isSystem: true }).where('id', '=', system.userId).execute();
+    const sign: SystemSigner = (hash) => serverCryptoPort.sign(hash, system.secretKey);
+    detectConflicts = buildConflictDetection({
+      modules: SERVER_MODULES,
+      keyStore: { getSystemSigner: () => sign },
+      crypto: serverCryptoPort,
+      now: base.now,
+      newId: base.newOpLogId,
+    });
+  }
   const deps: OplogPipelineDeps = {
     forTenant: base.forTenant,
     crypto: base.serverCrypto,
@@ -78,9 +105,13 @@ async function store(seed: number) {
     newId: base.newOpLogId,
     registry: base.opRegistry,
     projections: base.projections,
+    ...(detectConflicts === undefined ? {} : { detectConflicts }),
   };
   return {
     pc,
+    setNow: (at: number) => {
+      now = at;
+    },
     push: async (specs: OpSpec[]) =>
       (
         await processPushBatch(
@@ -539,4 +570,50 @@ test('a sale keeps the warranty in force when it was made, whatever is set later
     ]),
   ).toEqual([accepted]);
   expect(await s.push(claimedOne(s.pc))).toEqual([accepted, accepted]);
+});
+
+const DAY = 86_400_000;
+
+/** The conflicts recorded under `key`: what they are on and when their device had last synced. */
+async function lateFlags(key: string) {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select(['entityId', 'deviceSyncedAt'])
+    .where('conflictKey', '=', key)
+    .execute();
+  return rows.map((row) => ({
+    entityId: row.entityId,
+    deviceSyncedAt: row.deviceSyncedAt === null ? null : Number(row.deviceSyncedAt),
+  }));
+}
+
+test('a return made within the days stands however late it arrives, and is flagged with when its device last synced', async () => {
+  const s = await store(7720, { detect: true });
+  await s.push(soldTwo(s.pc));
+  // Made a day after the sale; the store's internet was down until well past the return days.
+  await lastSynced(s.pc, T0 + 12);
+  s.setNow(T0 + 9 * DAY);
+  expect(await s.push(returnedOne(s.pc))).toEqual([accepted, accepted, accepted]);
+  expect(await lateFlags(SALES_CONFLICT_KEY.returnArrivedLate)).toEqual([
+    { entityId: RETURN, deviceSyncedAt: T0 + 12 },
+  ]);
+});
+
+test('a return that arrives within the days is not flagged', async () => {
+  const s = await store(7721, { detect: true });
+  expect(await s.push(soldTwo(s.pc))).toEqual(Array(8).fill(accepted));
+  s.setNow(T0 + 2 * DAY);
+  expect(await s.push(returnedOne(s.pc))).toEqual([accepted, accepted, accepted]);
+  expect(await lateFlags(SALES_CONFLICT_KEY.returnArrivedLate)).toEqual([]);
+});
+
+test('a warranty claim made in the warranty that arrives after it ended stands and is flagged', async () => {
+  const s = await store(7722, { detect: true });
+  await s.push(soldTwo(s.pc, { warranty: true }));
+  await lastSynced(s.pc, T0 + 12);
+  s.setNow(T0 + 40 * DAY);
+  expect(await s.push(claimedOne(s.pc))).toEqual([accepted, accepted]);
+  expect(await lateFlags(SALES_CONFLICT_KEY.claimArrivedLate)).toEqual([
+    { entityId: CLAIM, deviceSyncedAt: T0 + 12 },
+  ]);
 });

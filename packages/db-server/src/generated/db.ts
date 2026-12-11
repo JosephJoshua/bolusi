@@ -180,6 +180,7 @@ export interface Conflicts {
   authorsJson: string | null;
   conflictKey: string;
   detectedAt: Int8;
+  deviceSyncedAt: Int8 | null;
   entityId: string;
   entityType: string;
   id: string;

@@ -20,6 +20,10 @@ import { returnAmount, saleSubjectOf } from './returns.js';
 
 type Input = Readonly<Record<string, unknown>>;
 
+/** A return made offline before its days ran out that reached the server after: Perlu dicek lists it. */
+export const DEMO_LATE_RETURN_ID = '01920000-0000-7000-8000-00000000a7e1';
+const HOUR = 60 * 60 * 1000;
+
 export interface DemoSalesDeps {
   /** The business, whose id Umum carries. */
   readonly tenantId: string;
@@ -527,6 +531,27 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           lostCart.paidAt > Number(input['paidBefore'])
             ? []
             : [lostCart];
+        return Promise.resolve({ rows, nextCursor: null });
+      }
+      if (name === 'arrivedLate') {
+        if (!deps.hasPermission(SALES_PERMISSION.read)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        const now = deps.now?.() ?? Date.now();
+        const rows = (input['returnIds'] as readonly string[]).includes(DEMO_LATE_RETURN_ID)
+          ? [
+              {
+                id: DEMO_LATE_RETURN_ID,
+                kind: 'return',
+                saleId: 's-demo-late-return',
+                saleNumber: 'J-K7Q-0019',
+                itemName: null,
+                at: now - 30 * HOUR,
+                deadline: now - 20 * HOUR,
+                byName: 'Siti Rahayu',
+              },
+            ]
+          : [];
         return Promise.resolve({ rows, nextCursor: null });
       }
       if (name === 'bonOverdue') {

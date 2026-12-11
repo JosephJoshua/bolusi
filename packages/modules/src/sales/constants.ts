@@ -68,6 +68,14 @@ export const SALES_TABLE = {
   salePakets: 'sales_sale_pakets',
 } as const;
 
+/** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
+export const SALES_CONFLICT_KEY = {
+  /** A return made within the return days by the phone's clock that reached the server after. */
+  returnArrivedLate: 'sales_sale.return_arrived_late',
+  /** A warranty claim made within the warranty that reached the server after it ended. */
+  claimArrivedLate: 'sales_warranty_claim.arrived_late',
+} as const;
+
 export const SALES_OP = {
   /** The owner saves the category list: names, order and each one's default bon limit. */
   priceCategoriesSet: 'sales.price_categories_set',

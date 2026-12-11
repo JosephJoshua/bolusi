@@ -37,6 +37,7 @@ import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
+import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy } from '../pay/attendance-view.js';
 import {
@@ -270,6 +271,7 @@ export const FLAGGED_KINDS = [
   'clock',
   'transferLost',
   'arrivalVoided',
+  'arrivedLate',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
@@ -768,7 +770,10 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
  * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
-function clockRow({ conflictId, clock, why, detectedAt }: FarClock, readAt: number): FlaggedRow {
+function clockRow(
+  { conflictId, clock, why, detectedAt, syncedAt }: FarClock,
+  readAt: number,
+): FlaggedRow {
   const copy = clockFarCopy(clock);
   const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
   return {
@@ -792,7 +797,17 @@ function clockRow({ conflictId, clock, why, detectedAt }: FarClock, readAt: numb
     facts: [
       { label: tn('repair.attention.fact.recordedAt'), value: wholeDateTime(clock.at) },
       ...(why === 'timeOff'
-        ? [{ label: tn('repair.attention.clockFar.reachedAt'), value: wholeDateTime(detectedAt) }]
+        ? [
+            { label: tn('repair.attention.clockFar.reachedAt'), value: wholeDateTime(detectedAt) },
+            ...(syncedAt === null
+              ? []
+              : [
+                  {
+                    label: tn('repair.attention.arrivedLate.syncedAt'),
+                    value: wholeDateTime(syncedAt),
+                  },
+                ]),
+          ]
         : []),
       ...copy.facts,
     ],
@@ -867,6 +882,84 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
   };
 }
 
+/** A span of time in its largest whole unit: "40 menit", "5 jam", "3 hari". */
+function spanText(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return tn('repair.attention.arrivedLate.minutes', { count: minutes });
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return tn('repair.attention.arrivedLate.hours', { count: hours });
+  return tn('repair.attention.arrivedLate.days', { count: Math.round(hours / 24) });
+}
+
+/**
+ * What the owner checks: a change stamped before its phone last synced was made after that sync, so
+ * the phone's clock was set back; else how long after the deadline it arrived.
+ */
+function arrivedLateNote(late: ArrivedLate): string {
+  if (late.syncedAt !== null && late.syncedAt > late.at) {
+    return tn('repair.attention.arrivedLate.clockBack');
+  }
+  return late.deadline === null
+    ? tn('repair.attention.arrivedLate.noteNoDeadline')
+    : tn('repair.attention.arrivedLate.note', { span: spanText(late.arrivedAt - late.deadline) });
+}
+
+/**
+ * A change that reached the server after its deadline: what it was and on what, how long its phone
+ * had been offline before, its deadline, then who made it and when. The opened record lays the four
+ * times side by side.
+ */
+function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
+  const what = tn(
+    late.kind === 'return'
+      ? 'repair.attention.arrivedLate.return'
+      : 'repair.attention.arrivedLate.claim',
+  );
+  return {
+    conflictId: late.conflictId,
+    entityId: late.entityId,
+    label: `${what} ${late.number}`,
+    photo: null,
+    at: late.at,
+    line: {
+      what,
+      value:
+        late.syncedAt === null
+          ? null
+          : tn('repair.attention.arrivedLate.offline', {
+              span: spanText(late.arrivedAt - late.syncedAt),
+            }),
+      on: late.subject === null ? late.number : unbrokenParts(`${late.number} · ${late.subject}`),
+      note: arrivedLateNote(late),
+      noteWarns: true,
+      meta: metaLine(late.by, late.at, readAt),
+      tone: 'text',
+    },
+    // In the order they happened, so the gap reads as what it was.
+    facts: [
+      ...(late.syncedAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.arrivedLate.syncedAt'),
+              value: wholeDateTime(late.syncedAt),
+            },
+          ]),
+      { label: tn('repair.attention.arrivedLate.madeAt'), value: wholeDateTime(late.at) },
+      ...(late.deadline === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.arrivedLate.deadline'),
+              value: wholeDateTime(late.deadline),
+            },
+          ]),
+      { label: tn('repair.attention.arrivedLate.arrivedAt'), value: wholeDateTime(late.arrivedAt) },
+      ...(late.by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: late.by }]),
+    ],
+  };
+}
+
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
@@ -882,6 +975,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     billPrice,
     clock,
     transfers,
+    arrivedLate,
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
@@ -899,6 +993,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       : null,
     readFarClocks(rt.pay, rt.conflicts),
     readFlaggedTransfers(rt.inventory, rt.conflicts),
+    readArrivedLate(rt, rt.conflicts),
   ]);
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
@@ -933,6 +1028,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'arrivalVoided',
       rows: byTime((transfers?.arrivalVoided ?? []).map((one) => transferRow(one, now))),
+    },
+    {
+      kind: 'arrivedLate',
+      rows: byTime((arrivedLate ?? []).map((late) => arrivedLateRow(late, now))),
     },
   ];
   return groups.filter((group) => group.rows.length > 0);
@@ -1336,6 +1435,7 @@ export const ATTENTION_SECTIONS = [
   'clock',
   'transferLost',
   'arrivalVoided',
+  'arrivedLate',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -1360,6 +1460,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
+  arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },
 };
 
 /** One row of a section, with what it opens. */

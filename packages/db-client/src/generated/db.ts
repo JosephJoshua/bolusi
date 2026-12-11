@@ -61,6 +61,7 @@ export interface Conflicts {
   authorsJson: string | null;
   conflictKey: string;
   detectedAt: number;
+  deviceSyncedAt: number | null;
   entityId: string;
   entityType: string;
   id: string | null;

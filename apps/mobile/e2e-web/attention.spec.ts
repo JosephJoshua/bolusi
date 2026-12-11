@@ -462,6 +462,29 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
   await expect(page.getByTestId('attention.arrivalVoideds')).toHaveCount(0);
 });
 
+test('an owner sees a return that reached the server after its days ran out, and marks it checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.arrivedLates');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Sampai setelah batas waktu');
+  const row = page.locator('[data-testid^="attention.arrivedLate."]').first();
+  await expect(row).toContainText('Retur');
+  await expect(row).toContainText('J-K7Q-0019');
+  await expect(row).toContainText(/2\s?hari\stanpa\sinternet/);
+  await shoot(page, 'phone-arrived-late');
+  await row.click();
+  await sheetUp(page, 'attention.arrivedLates.open');
+  const opened = page.getByTestId('attention.arrivedLates.open').first();
+  await expect(opened).toContainText('Batas waktu');
+  await expect(opened).toContainText('Sinkron terakhir');
+  await shoot(page, 'phone-arrived-late-open');
+  await page.getByTestId('attention.arrivedLates.check').click();
+  await expect(page.getByTestId('attention.arrivedLates')).toHaveCount(0);
+});
+
 test('an owner sees a customer whose bon is overdue and opens their page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');

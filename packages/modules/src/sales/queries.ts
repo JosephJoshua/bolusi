@@ -35,6 +35,7 @@ import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingAt } from './cash-rounding.js';
+import { claimDeadline, returnDeadline } from './arrived-late.js';
 import { paketsAt, type Paket, type SalePaket } from './paket.js';
 import { learnedItems, orderWordKey, type LearnedWord } from './order-words.js';
 
@@ -1367,4 +1368,111 @@ export const orderWordsQuery = {
   permission: SALES_PERMISSION.sell,
   input: orderWordsInput,
   handler: orderWordsHandler,
+} as const;
+
+// ── arrivedLate (returns and warranty claims that reached the server after their deadline) ──────
+// The server flags them (sales/arrived-late.ts); Perlu dicek names each with its sale, the deadline
+// it was made by and who made it.
+
+export interface ArrivedLateSaleRow {
+  /** The return's or the claim's id, which its flag names. */
+  readonly id: string;
+  readonly kind: 'return' | 'claim';
+  readonly saleId: string;
+  readonly saleNumber: string;
+  /** For a claim, the item claimed on; null for a return. */
+  readonly itemName: string | null;
+  /** When it was made, by the phone's clock. */
+  readonly at: number;
+  /** The deadline it was made by: the return days' or the warranty's end. */
+  readonly deadline: number | null;
+  readonly byName: string | null;
+}
+
+export const arrivedLateInput = z
+  .object({
+    returnIds: z.array(zUuid).max(500),
+    claimIds: z.array(zUuid).max(500),
+  })
+  .strict();
+
+export async function arrivedLateHandler(
+  input: z.output<typeof arrivedLateInput>,
+  qctx: Qctx,
+): Promise<QueryPage<ArrivedLateSaleRow>> {
+  const storeId = qctx.storeId ?? '';
+  const returns =
+    input.returnIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('salesReturns as r')
+          .innerJoin('salesSales as s', 's.id', 'r.saleId')
+          .select(['r.id', 'r.saleId', 's.saleNumber', 'r.returnedAt as at', 'r.returnedBy as by'])
+          .where('r.tenantId', '=', qctx.tenantId)
+          .where('r.storeId', '=', storeId)
+          .where('r.id', 'in', input.returnIds)
+          .execute();
+  const claims =
+    input.claimIds.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('salesWarrantyClaims as c')
+          .innerJoin('salesSales as s', 's.id', 'c.saleId')
+          .select([
+            'c.id',
+            'c.saleId',
+            'c.itemId',
+            's.saleNumber',
+            'c.claimedAt as at',
+            'c.claimedBy as by',
+          ])
+          .where('c.tenantId', '=', qctx.tenantId)
+          .where('c.storeId', '=', storeId)
+          .where('c.id', 'in', input.claimIds)
+          .execute();
+  const names = await userNames(
+    qctx.db,
+    [...returns, ...claims].map((row) => row.by),
+  );
+  const db = qctx.db as unknown as Kysely<SalesDatabase>;
+  const rows: ArrivedLateSaleRow[] = [];
+  for (const row of returns) {
+    rows.push({
+      id: row.id,
+      kind: 'return',
+      saleId: row.saleId,
+      saleNumber: row.saleNumber,
+      itemName: null,
+      at: Number(row.at),
+      deadline: await returnDeadline(db, qctx.tenantId, row.saleId),
+      byName: names.get(row.by) ?? null,
+    });
+  }
+  for (const row of claims) {
+    const line = await qctx.db
+      .selectFrom('salesSaleLines')
+      .select('name')
+      .where('saleId', '=', row.saleId)
+      .where('itemId', '=', row.itemId)
+      .where('tenantId', '=', qctx.tenantId)
+      .executeTakeFirst();
+    rows.push({
+      id: row.id,
+      kind: 'claim',
+      saleId: row.saleId,
+      saleNumber: row.saleNumber,
+      itemName: line?.name ?? null,
+      at: Number(row.at),
+      deadline: await claimDeadline(db, qctx.tenantId, row.saleId, row.itemId),
+      byName: names.get(row.by) ?? null,
+    });
+  }
+  return { rows, nextCursor: null };
+}
+
+export const arrivedLateQuery = {
+  name: 'arrivedLate',
+  permission: SALES_PERMISSION.read,
+  input: arrivedLateInput,
+  handler: arrivedLateHandler,
 } as const;
