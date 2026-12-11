@@ -321,6 +321,37 @@ describe('a free repair', () => {
     expect(await location(h, ticketId)).toBe('returned');
   });
 
+  test('the counter asks an owner to let it go free, and hands it over once approved', async () => {
+    h = await openRepairHarness(7253);
+    const ticketId = await repaired(h, {
+      quoteLines: [{ kind: 'labour', description: 'Cek dulu', amount: 0 }],
+    });
+    const ask = async () =>
+      (
+        (await h!.approvals(
+          'requestApproval',
+          { kind: 'repair.freeHandover', input: { ticketId }, reason: 'Pelanggan tetap' },
+          h!.cashierId,
+        )) as { requestId: string }
+      ).requestId;
+    const first = await ask();
+    // Approved for one customer, it lapses once the servisan is put on another.
+    await h.approvals('approveRequest', { requestId: first }, h.storeOwnerId);
+    const other = await openTicket(h, { customer: { name: 'Yakob Wenda', phone: '081299990000' } });
+    const customerId = (await h.query('getTicket', { ticketId: other }, h.ownerId)).rows[0]!
+      .customerId;
+    await h.run('correctTicketDetails', { ticketId, customer: { customerId } }, h.storeOwnerId);
+    await expectRefused(
+      h.run('returnDevice', handover(h, ticketId), h.cashierId),
+      'PERMISSION_DENIED',
+      'repair.refusal.freeHandoverOwnerOnly',
+    );
+    // Asked again for the servisan as it stands, the counter hands it over.
+    await h.approvals('approveRequest', { requestId: await ask() }, h.storeOwnerId);
+    await h.run('returnDevice', handover(h, ticketId), h.cashierId);
+    expect(await location(h, ticketId)).toBe('returned');
+  });
+
   test('a cancelled phone at no fee still goes home with the counter', async () => {
     h = await openRepairHarness(7252);
     const ticketId = await openTicket(h, {

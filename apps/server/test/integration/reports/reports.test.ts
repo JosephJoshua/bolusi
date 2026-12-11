@@ -1535,8 +1535,10 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
 });
 
 test('Pajak counts each month’s omzet and its PPh final once tax is on, for the whole business', async () => {
-  h.clock.set(Date.UTC(2026, 2, 3, 1));
+  // The business started in January.
+  h.clock.set(Date.UTC(2026, 0, 1, 1));
   const { p, storeA, storeB, manager, line, report } = await setup();
+  h.clock.set(Date.UTC(2026, 2, 3, 1));
   const sold = async (storeId: string, at: number, amount: number) => {
     const entryId = uuidv7(at + 11);
     await line(storeId, 'cash', at, amount, 0, null, entryId);
@@ -1546,14 +1548,15 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   await sold(storeB, Date.UTC(2026, 1, 10, 2), 250_000_000);
   await sold(storeA, Date.UTC(2026, 1, 20, 2), 50_000_000);
   const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
-  const set = async (userId: string, settings: unknown) =>
+  /** Changed from the shared store device, proven with the approval PIN (a decision session). */
+  const set = async (userId: string, settings: unknown, decides = true) =>
     (
       await h.app.request('http://srv.test/v1/ai/reports/tax', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${device.token}`,
-          ...(await asPerson(h, device.token, userId)),
+          ...(await asPerson(h, device.token, userId, { decides })),
         },
         body: JSON.stringify({ settings }),
       })
@@ -1568,6 +1571,8 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   expect(await set(manager, { form: 'person', pkp: false })).toBe(403);
   expect((await report(manager, year)).body.tax?.canChange).toBe(false);
 
+  // Signed in with the PIN this shared device checks is no proof: the app asks for the approval PIN.
+  expect(await set(p.ownerUserId, { form: 'person', pkp: false }, false)).toBe(403);
   // An individual: the year's first Rp 500 juta is free, counted from January, every store together.
   expect(await set(p.ownerUserId, { form: 'person', pkp: false })).toBe(200);
   const person = await report(p.ownerUserId, { ...year, storeId: storeA });
@@ -1589,6 +1594,25 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   expect(pt.tax?.settings).toEqual({ form: 'personalPt', pkp: true });
   expect(pt.tables[0]!.total!.values).toEqual([600_000_000, 600_000_000, 3_000_000]);
 
+  // January closed as an individual's keeps its tax when the settings change after.
+  expect(await set(p.ownerUserId, { form: 'person', pkp: false })).toBe(200);
+  const closing = await h.app.request('http://srv.test/v1/ai/reports/month', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${device.token}`,
+      ...(await asPerson(h, device.token, p.ownerUserId, { decides: true })),
+    },
+    body: JSON.stringify({ month: '2026-01', action: 'close' }),
+  });
+  expect(closing.status).toBe(200);
+  expect(await set(p.ownerUserId, { form: 'personalPt', pkp: true, finalUntil: 2030 })).toBe(200);
+  const kept = (await report(p.ownerUserId, year)).body.tables[0]!;
+  expect(kept.rows.map((row) => [row.key, ...row.values])).toEqual([
+    ['2026-01', 300_000_000, 0, 0],
+    ['2026-02', 300_000_000, 300_000_000, 1_500_000],
+  ]);
+
   // Off again: nothing counted; every change is in the audit.
   expect(await set(p.ownerUserId, null)).toBe(200);
   expect((await report(p.ownerUserId, year)).body.tables).toEqual([]);
@@ -1597,5 +1621,5 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
     .select('action')
     .where('entityType', '=', 'tax_settings')
     .execute();
-  expect(audit).toHaveLength(4);
+  expect(audit).toHaveLength(6);
 });

@@ -796,6 +796,46 @@ describe('kasbon', () => {
     );
   });
 
+  test('nobody repays or cancels their own kasbon', async () => {
+    const h = await harness(9206);
+    await h.pay(
+      'giveAdvance',
+      {
+        userId: h.managerId,
+        amount: 500_000,
+        account: 'cash',
+        reason: 'Kontrakan',
+        installment: 100_000,
+      },
+      h.storeOwnerId,
+    );
+    const grant = await lastOp(h, 'pay.advance_granted');
+    await expectRefused(
+      h.pay(
+        'repayAdvance',
+        { userId: h.managerId, amount: 500_000, account: 'cash', note: null },
+        h.managerId,
+      ),
+      'PERMISSION_DENIED',
+      'pay.refusal.self',
+    );
+    await expectRefused(
+      h.pay('voidAdvance', { id: grant.entityId, reason: 'x' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    // Someone else records it.
+    await h.pay(
+      'repayAdvance',
+      { userId: h.managerId, amount: 100_000, account: 'cash', note: null },
+      h.storeOwnerId,
+    );
+    const repayment = await lastOp(h, 'pay.advance_settled');
+    await expectRefused(
+      h.pay('voidRepayment', { id: repayment.entityId, reason: 'x' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+  });
+
   test('only an owner writes off what is left', async () => {
     const h = await harness(9203);
     await h.pay(
@@ -1456,6 +1496,31 @@ describe('someone who left is still paid what they are owed', () => {
         undefined,
         inactive(h),
       ),
+      'VALIDATION_FAILED',
+      'pay.refusal.salaryAboveTerms',
+    );
+  });
+
+  test('a payout made before a pay cut stands at the salary it was paid on', async () => {
+    const h = await harness(9403);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 3_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    // Paid offline at 3.000.000; the cut to 2.000.000 reached the server first.
+    const paid = payout(h, h.technicianId, 3_000_000, '01920000-0000-7000-8000-0000000a1004');
+    h.advance(60_000);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 2_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    await expect(h.checkRule(paid)).resolves.toBeUndefined();
+    // One made after the cut is held to it.
+    h.advance(60_000);
+    await expectRefused(
+      h.checkRule(payout(h, h.technicianId, 3_000_000, '01920000-0000-7000-8000-0000000a1005')),
       'VALIDATION_FAILED',
       'pay.refusal.salaryAboveTerms',
     );

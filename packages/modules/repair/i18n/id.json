@@ -253,7 +253,9 @@
     "payLaterWaiting": "Menunggu persetujuan pemilik toko.",
     "payLaterRejected": "Ditolak {name}.",
     "payLaterRejectedNote": "Ditolak {name}: {note}",
-    "title": "Serah terima HP"
+    "title": "Serah terima HP",
+    "freeReason": "Alasan",
+    "free": "Serah terima gratis"
   },
   "intake": {
     "discard": "Buang",
@@ -473,7 +475,10 @@
     "cancelLimit": "Anda dapat memotong biaya sampai {amount}.",
     "downPaymentWithEarlier": "Bersama perubahan DP sebelumnya, totalnya {amount}.",
     "handoverQris": "Tunggu pembayaran QRIS masuk. Pastikan internet aktif.",
-    "handoverQrOpen": "Batalkan QR yang belum dibayar terlebih dahulu."
+    "handoverQrOpen": "Batalkan QR yang belum dibayar terlebih dahulu.",
+    "freeAsk": "Servisan gratis. Tulis alasan, lalu minta persetujuan.",
+    "freeAskNow": "Servisan gratis. Minta persetujuan pemilik toko.",
+    "freeWaiting": "Menunggu persetujuan pemilik toko."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -1065,7 +1070,11 @@
     "reduceCharge": "Potongan tagihan",
     "cancelWaiting": "Menunggu pembatalan",
     "answer": "Jawab permintaan",
-    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko."
+    "overDiscountLimit": "Melebihi batas diskon Anda ({amount}). Minta persetujuan pemilik toko.",
+    "undoHandover": "Tagihan servisan",
+    "undoHandoverAfter": "Penyerahan HP dibatalkan. Setelah disetujui, HP tercatat kembali di toko dan pembayaran tetap tercatat.",
+    "freeHandover": "Harga daftar yang digratiskan",
+    "freeHandoverAfter": "Setelah disetujui, kasir dapat menyerahkan HP tanpa biaya."
   },
   "basics": {
     "title": "Lengkapi data toko",
@@ -1088,7 +1097,7 @@
   },
   "undoHandover": {
     "title": "Batalkan penyerahan?",
-    "explain": "HP tercatat kembali di toko dan pembayaran tetap tercatat. Jika pembayaran tercatat di servisan yang salah, batalkan di Kas.",
+    "explain": "HP kembali tercatat di toko dan pembayaran tetap ada. Jika pembayaran masuk ke servisan yang salah, batalkan di Kas.",
     "reason": "Alasan pembatalan"
   },
   "changed": {
@@ -1470,6 +1479,7 @@
     "title": "Buka lagi servisan?",
     "explain": "Status servisan menjadi {status}.",
     "explainFee": "Tagihan pembatalan {amount} dihapus dan status servisan menjadi {status}.",
+    "reason": "Alasan",
     "done": "Servisan dibuka lagi."
   },
   "sheet": {

@@ -17,6 +17,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 
+import { ALL_STORES, standingCloses } from './months.js';
 import { summed } from './profit.js';
 import { periodsOf, type ReportScope } from './tables.js';
 
@@ -84,6 +85,16 @@ export async function saveTaxSettings(
  * final, and the year so far as the total. Empty while tax is off, or for anyone who does not keep
  * every store's books.
  */
+/** What came in over the days, as the tax counts it: servisan, sales and other income. */
+async function omzetOf(
+  db: TenantDb,
+  allStores: readonly string[],
+  period: ReturnType<typeof periodsOf>['now'],
+): Promise<number> {
+  const { lines } = await summed(db, allStores, allStores.length > 1, period);
+  return (lines.get('revenue') ?? 0) + (lines.get('sales') ?? 0) + (lines.get('otherIncome') ?? 0);
+}
+
 export async function taxReport(
   db: TenantDb,
   scope: ReportScope,
@@ -100,22 +111,31 @@ export async function taxReport(
   const rows: ReportTable['rows'] = [];
   let before = 0;
   const totals = [0, 0, 0];
+  // A closed month's row stays as it was closed (months.ts): a later change to the settings or a
+  // late record changes the first open month, never a month already reported.
+  const kept = new Map<string, readonly (number | null)[]>();
+  for (const close of await standingCloses(db)) {
+    const row = close.figures[ALL_STORES]?.tax?.[0]?.rows.find((one) => one.key === close.month);
+    if (row !== undefined) kept.set(close.month, row.values);
+  }
   for (let number = 1; number <= last; number += 1) {
     const month = `${String(year)}-${String(number).padStart(2, '0')}`;
     const end = month === scope.now.to.slice(0, 7) ? scope.now.to : monthEnd(month);
-    const { lines } = await summed(
-      db,
-      allStores,
-      allStores.length > 1,
-      periodsOf(monthStart(month), end).now,
-    );
+    const closed = kept.get(month);
     const omzet =
-      (lines.get('revenue') ?? 0) + (lines.get('sales') ?? 0) + (lines.get('otherIncome') ?? 0);
+      closed === undefined
+        ? await omzetOf(db, allStores, periodsOf(monthStart(month), end).now)
+        : Number(closed[0] ?? 0);
     const after = before + omzet;
     // What of the year so far is past the free part, less what was already past it.
-    const taxable = Math.max(0, after - free) - Math.max(0, before - free);
+    const counted = Math.max(0, after - free) - Math.max(0, before - free);
     before = after;
-    const pph = Math.floor((taxable * PPH_FINAL_PERMILLE) / 1000);
+    // Closed with the tax counted, it keeps the tax it was closed with.
+    const taxable = closed !== undefined && closed.length === 3 ? Number(closed[1]) : counted;
+    const pph =
+      closed !== undefined && closed.length === 3
+        ? Number(closed[2])
+        : Math.floor((taxable * PPH_FINAL_PERMILLE) / 1000);
     totals[0]! += omzet;
     totals[1]! += taxable;
     totals[2]! += pph;
