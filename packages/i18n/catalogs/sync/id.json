@@ -20,7 +20,7 @@
     "titleAttention": "Ada yang perlu diperiksa",
     "titlePhotosPending": "Foto & video belum disinkronkan",
     "screenTitle": "Status data",
-    "savedHere": "{count} perubahan disimpan di HP ini dan akan disinkronkan otomatis.",
+    "savedHere": "Perubahan disimpan di HP ini dan akan disinkronkan otomatis.",
     "changesLabel": "Perubahan",
     "photosLabel": "Foto & video",
     "waitingCount": "{count} belum disinkronkan"
@@ -62,7 +62,7 @@
     "retry": "Kirim ulang foto"
   },
   "pc": {
-    "savedHere": "{count} perubahan disimpan di komputer ini dan akan disinkronkan otomatis.",
+    "savedHere": "Perubahan disimpan di komputer ini dan akan disinkronkan otomatis.",
     "offline": "Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.",
     "mediaFailed": "{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.",
     "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",

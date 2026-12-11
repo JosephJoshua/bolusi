@@ -493,7 +493,7 @@
     },
     "action": {
       "receive": "Receive",
-      "settle": "Settle",
+      "settle": "Record what did not arrive",
       "cancel": "Cancel transfer",
       "more": "More"
     },
@@ -722,8 +722,8 @@
     "approve": {
       "action": "Approve",
       "title": "Approve stock take",
-      "missingAsZero": "Count as 0",
-      "missingAsZeroCaption": "{count} uncounted items still have stock. Without this, their stock stays.",
+      "missingAsZero": "Set uncounted stock to 0",
+      "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
       "adjust": "{count} items are set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",

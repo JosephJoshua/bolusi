@@ -5,6 +5,7 @@
  */
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 import {
+  AmountRow,
   Banner,
   ListRow,
   Rows,
@@ -372,18 +373,21 @@ export function ApproveStep({
             : ti('inventory.opname.approve.adjust', { count: ready.adjusted })}
       </Text>
       {review === null ? null : (
-        <Text style={styles.totals} testID={`${testID}.totals`}>
-          {[
-            ti('inventory.opname.review.missing', { count: review.missingQty }) +
-              (review.lossValue === null || review.lossValue === 0
-                ? ''
-                : ` ${formatMoney(review.lossValue)}`),
-            ti('inventory.opname.review.found', { count: review.foundQty }) +
-              (review.gainValue === null || review.gainValue === 0
-                ? ''
-                : ` ${formatMoney(review.gainValue)}`),
-          ].join(' · ')}
-        </Text>
+        // Label and value rows, as on the PC: the Rp each side moves, and what the switch below adds.
+        <View style={styles.block} testID={`${testID}.totals`}>
+          <Rows>
+            <AmountRow
+              label={ti('inventory.opname.review.missing', { count: review.missingQty })}
+              value={review.lossValue === null || review.lossValue === 0 ? '' : review.lossValue}
+              testID={`${testID}.loss`}
+            />
+            <AmountRow
+              label={ti('inventory.opname.review.found', { count: review.foundQty })}
+              value={review.gainValue === null || review.gainValue === 0 ? '' : review.gainValue}
+              testID={`${testID}.gain`}
+            />
+          </Rows>
+        </View>
       )}
       {limit === null ? null : (
         <Text style={styles.hint}>
@@ -460,7 +464,6 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   note: { marginTop: space.xl },
   body: { ...type.body, color: color.text },
-  totals: { ...type.body, color: color.text, marginTop: space.sm },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   hintBelow: { ...type.bodySm, color: color.textMuted, marginTop: space.lg },
   problem: { marginBottom: space.lg },

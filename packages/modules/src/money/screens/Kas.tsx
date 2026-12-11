@@ -241,7 +241,11 @@ export function KasBoard({
             {drawer.status === 'loading' ? (
               <LoadingState variant="spinner" />
             ) : drawerData === null ? null : (
-              <View style={styles.drawer} testID={`${testID}.drawer`}>
+              // A blind count has no figure to frame: its status is one plain line, not a card.
+              <View
+                style={may.seeExpected ? styles.drawer : styles.status}
+                testID={`${testID}.drawer`}
+              >
                 {may.seeExpected ? (
                   <>
                     <Text style={styles.label}>{tm('money.kas.expected')}</Text>
@@ -526,7 +530,8 @@ const styles = StyleSheet.create({
     marginTop: space.xs,
   },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  lead: { ...type.heading, color: color.text },
+  lead: { ...type.body, color: color.text },
+  status: { marginBottom: space.sm },
   drawers: { marginBottom: space.md },
   links: { marginTop: space.md },
 });

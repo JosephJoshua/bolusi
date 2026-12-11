@@ -204,15 +204,6 @@ export function CountCashStep({
       onPrimary={submit}
       primaryDisabled={amount === null || noteMissing}
       primaryHint={tm(noteMissing ? 'money.count.reasonHint' : 'money.count.hint')}
-      secondary={
-        view.mayRecount
-          ? {
-              label: tm('money.count.recount'),
-              onPress: recount,
-              testID: `${testID}.recount`,
-            }
-          : undefined
-      }
       question={view.mayRecount ? tm('money.count.recountHint') : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -238,11 +229,27 @@ export function CountCashStep({
             strong
             testID={`${testID}.countedValue`}
           />
-          {/* Saved when it was checked: the figure stays as it was counted then. */}
-          {view.keptAt === null ? null : (
-            <Text style={styles.kept} testID={`${testID}.keptAt`}>
-              {tm('money.count.keptAt', { time: formatTime(view.keptAt) })}
-            </Text>
+          {/* Saved when it was checked, and counting again sits beside it, so the bar keeps its
+              one action. */}
+          {view.keptAt === null && !view.mayRecount ? null : (
+            <View style={styles.keptRow}>
+              <Text style={styles.kept} testID={`${testID}.keptAt`}>
+                {view.keptAt === null
+                  ? ''
+                  : tm(view.mayRecount ? 'money.count.keptAtOpen' : 'money.count.keptAt', {
+                      time: formatTime(view.keptAt),
+                    })}
+              </Text>
+              {view.mayRecount ? (
+                <TextButton
+                  label={tm('money.count.recount')}
+                  icon="retry"
+                  edge="end"
+                  onPress={recount}
+                  testID={`${testID}.recount`}
+                />
+              ) : null}
+            </View>
           )}
         </View>
       ) : (
@@ -940,7 +947,14 @@ const styles = StyleSheet.create({
   cartsLeft: { marginBottom: space.lg },
   textAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   sum: { marginTop: space.lg, gap: space.sm },
-  kept: { ...type.bodySm, color: color.textMuted },
+  kept: { ...type.bodySm, color: color.textMuted, flex: 1 },
+  // The saved time wraps beside the link, which keeps the end, under the figure it redoes.
+  keptRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
   // When the amount does not fit beside its label (a large font, "Kurang Rp 199.000"), it moves
   // under the label, still at the right edge.
   line: {

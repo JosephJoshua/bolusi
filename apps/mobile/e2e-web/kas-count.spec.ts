@@ -49,10 +49,8 @@ test('a count checked and left is saved: opened again, it shows the same figure 
   // Opened again: the 0 stays, the difference shows, and it may only be counted again.
   await expect(page.getByTestId('money.count.countedValue')).toContainText('Rp 0');
   await expect(page.getByTestId('money.count.recount')).toBeVisible();
-  // Said under the figure: it is the count saved earlier, and stays as it is.
-  await expect(page.getByTestId('money.count.keptAt')).toHaveText(
-    /^Dihitung .* tidak dapat diubah$/,
-  );
+  // Said under the figure: when it was counted, beside counting again.
+  await expect(page.getByTestId('money.count.keptAt')).toHaveText(/^Dihitung \d{2}\.\d{2}$/);
   await shoot(page, 'count-taken-up-again');
   await tap(page, 'money.count.recount');
   await fill(page, 'money.count.counted', '2000');

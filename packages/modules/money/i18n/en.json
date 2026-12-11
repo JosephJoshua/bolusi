@@ -191,7 +191,8 @@
     "hint": "Count the drawer, then enter the amount.",
     "reason": "Reason",
     "reasonHint": "Enter the reason first.",
-    "keptAt": "Counted {time} · cannot be changed"
+    "keptAt": "Counted {time} · cannot be changed",
+    "keptAtOpen": "Counted {time}"
   },
   "move": {
     "drawerUntouched": "The cash in the drawer does not change.",
