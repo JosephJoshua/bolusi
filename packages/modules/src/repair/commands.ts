@@ -1239,7 +1239,9 @@ export async function markDeviceLostHandler(
   };
 }
 
-export const reopenCancelledInput = z.object({ ticketId: z.string().min(1) }).strict();
+export const reopenCancelledInput = z
+  .object({ ticketId: z.string().min(1), reason: zRequiredText(500) })
+  .strict();
 export type ReopenCancelledInput = z.input<typeof reopenCancelledInput>;
 
 /** Buka lagi: an owner takes a cancel back (when: `ticketReopenedRule`). */
@@ -1249,7 +1251,7 @@ export async function reopenCancelledHandler(
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
-    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.ticketReopened, {})],
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.ticketReopened, { reason: input.reason })],
     result: { ticketId: ticket.id },
   };
 }

@@ -147,7 +147,7 @@ import {
   UndoHandoverStep,
   ReleaseDeviceStep,
   MarkLostStep,
-  ReopenCancelledSheet,
+  ReopenCancelledStep,
   ChangeCancelFeeStep,
   DownPaymentStep,
   WaitForPartsStep,
@@ -383,9 +383,18 @@ export function TicketDetail({
           }}
         />
       );
-    // Confirmed in a sheet over the page (below), not a step of its own.
     case 'reopenCancelled':
-      break;
+      if (ticket === undefined) break;
+      return (
+        <ReopenCancelledStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.reopen.done'));
+          }}
+        />
+      );
     case 'changeCancelFee':
       if (ticket === undefined) break;
       return (
@@ -700,15 +709,7 @@ export function TicketDetail({
       banner={banner}
       pageBanner={rejectedBanner ?? undefined}
       overlay={
-        step.kind === 'reopenCancelled' && ticket !== undefined ? (
-          <ReopenCancelledSheet
-            ticket={ticket}
-            runner={runner}
-            onCancel={closeStep}
-            onDone={() => setDone(tn('repair.reopen.done'))}
-            testID={`${testID}.reopenCancelled`}
-          />
-        ) : moreOpen && ticket !== undefined ? (
+        moreOpen && ticket !== undefined ? (
           <Sheet
             title={tn('repair.action.more')}
             closeLabel={t('core.action.close')}

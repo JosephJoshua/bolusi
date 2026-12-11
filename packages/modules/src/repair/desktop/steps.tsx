@@ -830,7 +830,7 @@ export function MarkLostDialog({
 
 // ── Buka lagi (owners) ──────────────────────────────────────────────────────────────────────
 
-/** Take a cancel back, once confirmed: the bill it removes and the status it returns to. */
+/** Take a cancel back, with why: the bill it removes and the status it returns to. */
 export function ReopenCancelledDialog({
   ticket,
   stale,
@@ -839,32 +839,48 @@ export function ReopenCancelledDialog({
 }: Omit<StepDialogProps, 'ticketId'> & {
   readonly ticket: TicketDetailRow;
 }): React.JSX.Element {
-  const { runner, explain, submit } = useReopenCancelled(ticket, onDone);
+  const { runner, explain, reason, setReason, complete, submit } = useReopenCancelled(
+    ticket,
+    onDone,
+  );
+  const leave = useLeaveGuard(stale === null && complete, onClose);
   return (
-    <StepDialog
-      title={tn('repair.reopen.title')}
-      description={explain}
-      runner={runner}
-      stale={stale}
-      onRequestClose={onClose}
-      size="sm"
-      testId="repair.desk.reopenCancelled"
-      footer={
-        <>
-          <CancelButton onClick={onClose} />
-          <Button
-            label={tn('repair.action.reopenCancelled')}
-            variant="primary"
-            onClick={submit}
-            busy={runner.busy}
-            disabled={stale !== null}
-            data-testid="repair.desk.reopenCancelled.submit"
-          />
-        </>
-      }
-    >
-      {null}
-    </StepDialog>
+    <>
+      <StepDialog
+        title={tn('repair.reopen.title')}
+        description={explain}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.reopenCancelled"
+        footer={
+          <>
+            {complete ? null : (
+              <p className="mr-auto text-small text-text-muted">{tn('repair.hint.reason')}</p>
+            )}
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.action.reopenCancelled')}
+              variant="primary"
+              onClick={submit}
+              busy={runner.busy}
+              disabled={!complete || stale !== null}
+              data-testid="repair.desk.reopenCancelled.submit"
+            />
+          </>
+        }
+      >
+        <TextArea
+          label={tn('repair.reopen.reason')}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          autoFocus
+          data-testid="repair.desk.reopenCancelled.reason"
+        />
+      </StepDialog>
+      {leave.confirm}
+    </>
   );
 }
 

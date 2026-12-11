@@ -1470,6 +1470,7 @@
     "title": "Buka lagi servisan?",
     "explain": "Status servisan menjadi {status}.",
     "explainFee": "Tagihan pembatalan {amount} dihapus dan status servisan menjadi {status}.",
+    "reason": "Alasan",
     "done": "Servisan dibuka lagi."
   },
   "sheet": {

@@ -200,9 +200,8 @@ export function reopenExplain(
 }
 
 /**
- * Buka lagi (owners): take a cancel back, once confirmed. The confirm names the bill it removes and
- * the status the servisan returns to. A confirm drawn over the page passes the page's runner, so a
- * refusal shows there.
+ * Buka lagi (owners): take a cancel back with why. The step names the bill it removes and the status
+ * the servisan returns to.
  */
 export function useReopenCancelled(
   ticket: Pick<TicketDetailRow, 'id' | 'events' | 'workStarted' | 'cancelFee'>,
@@ -213,12 +212,15 @@ export function useReopenCancelled(
   const own = useActionRunner();
   const runner = pageRunner ?? own;
   const explain = reopenExplain(ticket);
+  const [reason, setReason] = useState('');
+  const complete = reason.trim() !== '';
   const submit = (): void => {
+    if (!complete) return;
     void runner
-      .run(() => runtime.run('reopenCancelled', { ticketId: ticket.id }))
+      .run(() => runtime.run('reopenCancelled', { ticketId: ticket.id, reason }))
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
-  return { runner, explain, submit };
+  return { runner, explain, reason, setReason, complete, submit };
 }

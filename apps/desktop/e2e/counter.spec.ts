@@ -1151,7 +1151,7 @@ test('a store owner lets go of a phone nobody collected (Lepas HP), with a reaso
   });
 });
 
-test('a store owner reopens a cancelled servisan (Buka lagi) after a confirm', async () => {
+test('a store owner reopens a cancelled servisan (Buka lagi) with why', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
@@ -1176,6 +1176,12 @@ test('a store owner reopens a cancelled servisan (Buka lagi) after a confirm', a
     path: join(import.meta.dirname, 'artifacts', 'reopen', 'confirm-small.png'),
   });
   await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeDisabled();
+  await expect(dialog).toContainText('Tulis alasan terlebih dahulu.');
+  await page.getByTestId('repair.desk.reopenCancelled.reason').fill('Pelanggan jadi servis');
+  await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeEnabled();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'reopen', 'reason.png') });
   await page.getByTestId('repair.desk.reopenCancelled.submit').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Servisan dibuka lagi.').first()).toBeVisible();

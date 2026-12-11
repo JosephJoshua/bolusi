@@ -233,7 +233,7 @@ async function perform(
     case 'changeCancelFee':
       return harness.run('changeCancelFee', { ticketId, fee: 7_000, reason: 'Biaya cek' }, userId);
     case 'reopenCancelled':
-      return harness.run('reopenCancelled', { ticketId }, userId);
+      return harness.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, userId);
     case 'markLost':
       return harness.run('markDeviceLost', { ticketId, reason: 'Dicuri' }, userId);
   }

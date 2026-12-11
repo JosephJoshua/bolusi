@@ -1026,6 +1026,7 @@ export const REPAIR_KEYS = [
   'repair.opType.ticketReopened',
   'repair.action.markLost',
   'repair.action.reopenCancelled',
+  'repair.reopen.reason',
   'repair.status.lost',
   'repair.stale.lost',
   'repair.refusal.lost',

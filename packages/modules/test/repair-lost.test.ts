@@ -151,9 +151,13 @@ describe('HP hilang', () => {
         )
       ).code,
     ).toBe('INVALID_TRANSITION');
-    expect((await failure(h.run('reopenCancelled', { ticketId }, h.storeOwnerId))).code).toBe(
-      'INVALID_TRANSITION',
-    );
+    expect(
+      (
+        await failure(
+          h.run('reopenCancelled', { ticketId, reason: 'Pelanggan jadi servis' }, h.storeOwnerId),
+        )
+      ).code,
+    ).toBe('INVALID_TRANSITION');
   });
 
   test('a phone handed back is not the store’s to lose', async () => {

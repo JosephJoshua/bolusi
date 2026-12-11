@@ -1553,7 +1553,7 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await expect(page.getByText('HP ditandai sudah ditemukan.')).toBeVisible();
 });
 
-test('an owner reopens a cancelled servisan still in the store (Buka lagi), after a confirm', async ({
+test('an owner reopens a cancelled servisan still in the store (Buka lagi), with why', async ({
   page,
 }) => {
   await open(page, 'owner');
@@ -1567,13 +1567,17 @@ test('an owner reopens a cancelled servisan still in the store (Buka lagi), afte
   await page.waitForTimeout(600);
   await shoot(page, 'reopen-offered');
   await tap(page, 'repair.ticket.action.reopenCancelled');
-  // A confirm over the page that names the bill it removes and where the servisan goes back to.
-  await expect(page.getByTestId('repair.ticket.reopenCancelled.message')).toContainText(
+  // A step that names the bill it removes and where the servisan goes back to, and asks why.
+  await expect(page.getByTestId('repair.reopenCancelled.explain')).toContainText(
     /Tagihan pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
   );
+  await expect(page.getByTestId('repair.reopenCancelled.primary')).toBeDisabled();
   await page.waitForTimeout(600);
-  await shoot(page, 'reopen-confirm');
-  await tap(page, 'repair.ticket.reopenCancelled.confirm');
+  await shoot(page, 'reopen-step');
+  await fill(page, 'repair.reopenCancelled.reason', 'Pelanggan jadi servis');
+  await page.waitForTimeout(300);
+  await shoot(page, 'reopen-reason');
+  await tap(page, 'repair.reopenCancelled.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Servisan dibuka lagi.',
   );

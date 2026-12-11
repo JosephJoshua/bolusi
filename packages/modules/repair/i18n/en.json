@@ -1470,6 +1470,7 @@
     "title": "Reopen servisan?",
     "explain": "The servisan goes back to {status}.",
     "explainFee": "The cancellation bill of {amount} is removed and the servisan goes back to {status}.",
+    "reason": "Reason",
     "done": "Servisan reopened."
   },
   "sheet": {
