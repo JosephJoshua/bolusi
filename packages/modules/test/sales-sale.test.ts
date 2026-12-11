@@ -1383,7 +1383,7 @@ describe('Retur barang', () => {
     );
   });
 
-  test('a discounted sale gives back each piece less its share, and all of it adds up to the total', async () => {
+  test('a discounted sale gives back each piece less its share to the cash step, and all of it adds up to the total', async () => {
     const h = await harness(92);
     const { softcase, charger } = await shop(h);
     // Rp 35.000 + Rp 120.000 less Rp 10.000 off: Rp 145.000.
@@ -1413,7 +1413,8 @@ describe('Retur barang', () => {
       [{ itemId: charger, qty: 1, damaged: false }],
       h.storeOwnerId,
     );
-    expect(first.amount).toBe(Math.round((35_000 * 145_000) / 155_000));
+    // Rp 32.742 to the nearest Rp 100 (the default cash step), so the drawer can give it back.
+    expect(first.amount).toBe(32_700);
     expect(first.amount + second.amount).toBe(145_000);
     expect(await balanceOf(h, saleId)).toBe(-145_000);
   });

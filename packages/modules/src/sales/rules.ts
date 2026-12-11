@@ -1131,7 +1131,12 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
       details: { permissionId: SALES_PERMISSION.returnLate },
     });
   }
-  const amount = returnAmount({ total: sale.total, lines }, before.pieces, payload.lines);
+  const amount = returnAmount(
+    { total: sale.total, lines },
+    before.pieces,
+    payload.lines,
+    await cashRoundingAt(db, op.tenantId, op.storeId ?? '', op.timestamp),
+  );
   if (payload.amount !== amount) {
     throw refuse('wrongReturnAmount', {
       code: 'VALIDATION_FAILED',

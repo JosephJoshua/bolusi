@@ -56,6 +56,7 @@ import {
   saleCustomersQuery,
   saleItemsQuery,
   saleQuery,
+  cashRoundingQuery,
   paketsQuery,
 } from './queries.js';
 import { orderWordKey } from './order-words.js';
@@ -667,7 +668,8 @@ export async function returnSaleHandler(
       throw invalid('lines', 'more than is left to return');
     }
   }
-  const amount = returnAmount(sale, before, input.lines);
+  const { step } = (await ctx.query(cashRoundingQuery, {})).rows[0]!;
+  const amount = returnAmount(sale, before, input.lines, step);
   const services = new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId));
   const returnId = ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };

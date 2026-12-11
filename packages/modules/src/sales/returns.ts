@@ -2,9 +2,12 @@
 // rule and the screens, so the figure the counter sees is the one the server accepts.
 //
 // A sale's discount is shared over its pieces: each returned piece takes back its price less its
-// share. Worked out on everything returned so far, so several returns of one sale add up to its
-// total exactly once all of it is back, with no rupiah lost or gained to rounding.
+// share, rounded to the store's cash step so the drawer can give it back. Worked out on everything
+// returned so far, so several returns of one sale add up to its total exactly once all of it is
+// back, with no rupiah lost or gained to rounding.
 import type { ApprovalSubject } from '../approvals/kinds.js';
+
+import { cashRounding } from './cash-rounding.js';
 
 export interface ReturnableLine {
   readonly itemId: string;
@@ -12,30 +15,38 @@ export interface ReturnableLine {
   readonly unitPrice: number;
 }
 
-/** What `returned` pieces (by item) are worth of a sale that cost `total` for these lines. */
+/**
+ * What `returned` pieces (by item) are worth of a sale that cost `total` for these lines: to the
+ * nearest `step` (the store's cash step), and the whole total once every piece is back.
+ */
 function worth(
   lines: readonly ReturnableLine[],
   total: number,
   returned: ReadonlyMap<string, number>,
+  step: number,
 ): number {
   const subtotal = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
   if (subtotal <= 0) return 0;
-  const value = lines.reduce(
-    (sum, line) => sum + Math.min(returned.get(line.itemId) ?? 0, line.qty) * line.unitPrice,
-    0,
-  );
-  return Math.round((value * total) / subtotal);
+  const back = (line: ReturnableLine) => Math.min(returned.get(line.itemId) ?? 0, line.qty);
+  if (lines.every((line) => back(line) === line.qty)) return total;
+  const value = lines.reduce((sum, line) => sum + back(line) * line.unitPrice, 0);
+  const exact = Math.round((value * total) / subtotal);
+  return Math.min(total, exact + cashRounding(exact, step));
 }
 
-/** The amount this return takes off the sale, after the pieces already returned before it. */
+/**
+ * The amount this return takes off the sale, after the pieces already returned before it, at the
+ * cash step in force at the store when it is returned.
+ */
 export function returnAmount(
   sale: { readonly total: number; readonly lines: readonly ReturnableLine[] },
   before: ReadonlyMap<string, number>,
   lines: readonly { readonly itemId: string; readonly qty: number }[],
+  step: number,
 ): number {
   const after = new Map(before);
   for (const line of lines) after.set(line.itemId, (after.get(line.itemId) ?? 0) + line.qty);
-  return worth(sale.lines, sale.total, after) - worth(sale.lines, sale.total, before);
+  return worth(sale.lines, sale.total, after, step) - worth(sale.lines, sale.total, before, step);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
