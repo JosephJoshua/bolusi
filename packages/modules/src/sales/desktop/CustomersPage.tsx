@@ -534,7 +534,7 @@ function CustomerPane({
                           );
                         })}
                       </ul>
-                      {/* Sending the bill and taking the money, side by side under what is owed. */}
+                      {/* Sending the bill and taking the money, side by side under what is owed; taking it leads. */}
                       {bill === null && !canTake ? null : (
                         <div className="flex flex-wrap gap-2">
                           {bill === null ? null : (
@@ -555,6 +555,7 @@ function CustomerPane({
                           {canTake ? (
                             <Button
                               label={tsales('sales.customerList.pay')}
+                              variant="primary"
                               className="flex-1"
                               onClick={() => {
                                 say(null);
