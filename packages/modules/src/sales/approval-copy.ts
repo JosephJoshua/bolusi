@@ -9,6 +9,7 @@ import type { ApprovalSubject } from '../approvals/kinds.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { SALES_APPROVAL_KIND } from './constants.js';
 import { tsales } from './i18n.js';
+import { returnSplit } from './returns.js';
 
 export function isSalesApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   return (
@@ -29,12 +30,10 @@ function moneyNotes(subject: ApprovalSubject | null, amount: number): string[] {
     notes.push(tsales('sales.approval.customer', { name: subject.customer }));
   }
   // With no bon left on the sale the whole amount goes back, as the amount already says.
-  const reduces = Math.min(subject.owed ?? 0, amount);
+  const { reduces, refunds } = returnSplit(amount, subject.owed ?? 0);
   if (reduces === 0) return notes;
   notes.push(tsales('sales.approval.reduces', { amount: formatMoney(reduces) }));
-  if (amount - reduces > 0) {
-    notes.push(tsales('sales.approval.refunds', { amount: formatMoney(amount - reduces) }));
-  }
+  if (refunds > 0) notes.push(tsales('sales.approval.refunds', { amount: formatMoney(refunds) }));
   return notes;
 }
 

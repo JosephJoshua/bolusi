@@ -684,10 +684,26 @@ function ReturnSaleStep({
         )}
       </View>
       <View style={styles.returnTotal}>
-        <Text style={styles.returnTotalLabel}>{tsales('sales.return.amount')}</Text>
-        <Text style={styles.returnTotalAmount} testID={`${testID}.amount`}>
-          {formatMoney(sale.amount)}
-        </Text>
+        {/* The last line is what the counter acts on; any lines above it explain it. */}
+        {sale.totals.map((total, index) => (
+          <View key={total.key} style={styles.returnTotalRow}>
+            <Text
+              style={
+                index === sale.totals.length - 1 ? styles.returnTotalLabel : styles.returnPartLabel
+              }
+            >
+              {total.label}
+            </Text>
+            <Text
+              style={
+                index === sale.totals.length - 1 ? styles.returnTotalAmount : styles.returnPartLabel
+              }
+              testID={`${testID}.${total.key}`}
+            >
+              {formatMoney(total.amount)}
+            </Text>
+          </View>
+        ))}
       </View>
     </FlowScreen>
   );
@@ -979,11 +995,12 @@ const styles = StyleSheet.create({
   returnTotal: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     paddingVertical: space.md,
+    gap: space.xs,
   },
+  returnTotalRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
+  returnPartLabel: { ...type.body, color: color.textMuted },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600' },
   cancelled: {
     marginTop: space.md,

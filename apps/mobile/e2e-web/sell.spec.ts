@@ -397,6 +397,16 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   });
   await invoice.close();
   await shoot(page, 'history-invoice-printed');
+  // A return lowers the bon first: the form shows that part apart from what goes back.
+  await tap(page, 'sales.history.sale.returnOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.history.sale.return.worth').first()).toBeVisible();
+  await expect(page.getByTestId('sales.history.sale.return.reduces').first()).toBeVisible();
+  await page.getByTestId('sales.history.sale.return.reduces').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'return-bon');
 });
 
 test('a customer whose bon is past due gets no new bon until it is paid', async ({ page }) => {
