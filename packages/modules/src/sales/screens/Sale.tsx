@@ -1108,9 +1108,8 @@ function CheckoutStep({
             <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
               <View style={styles.lineTop}>
                 <View style={styles.names}>
-                  <ValueText lines={3} style={styles.lineName}>
-                    {line.name}
-                  </ValueText>
+                  {/* Never cut, as in the list: the model tells two items apart. */}
+                  <Text style={styles.lineName}>{line.name}</Text>
                   {line.unitPrice === null ? null : (
                     <Text style={[styles.details, styles.each]}>
                       {line.onHand === null
