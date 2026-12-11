@@ -1,7 +1,7 @@
 // Bon on the counter PC's cart, the phone's `BonSection` drawn for the cart pane: "Sisanya jadi bon"
 // leaves part or all of the sale owing for a named customer, within the room left on their limit.
 import { formatMoney } from '@bolusi/i18n';
-import { Switch } from '@bolusi/ui-web';
+import { Button, Switch } from '@bolusi/ui-web';
 
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { bonTermsLine } from '../bon-copy.js';
@@ -11,29 +11,50 @@ import type { Sale } from '../sale.js';
 
 export function BonPanel({
   sale,
+  onPayBon,
   testId,
 }: {
   readonly sale: Sale;
+  /** "Terima pembayaran" for the customer's old bon; null for someone who does not take payments. */
+  readonly onPayBon: (() => void) | null;
   readonly testId: string;
 }): React.JSX.Element | null {
   const { bon } = sale;
   if (sale.lines.length === 0 || bon.status === 'unavailable') return null;
+  // An old bon past its due date, and the way to settle it before going on.
+  const overdue =
+    bon.overdue > 0 ? (
+      <div className="flex items-center gap-3" data-testid={`${testId}.overdueRow`}>
+        <p
+          className="min-w-0 flex-1 text-small text-warning"
+          data-testid={`${testId}.${bon.status === 'overdue' ? 'overdue' : 'overdueAllowed'}`}
+        >
+          {tsales(bon.status === 'overdue' ? 'sales.bon.overdue' : 'sales.bon.overdueAllowed', {
+            amount: formatMoney(bon.overdue),
+          })}
+        </p>
+        {onPayBon === null ? null : (
+          <Button
+            label={tsales('sales.bon.payOld')}
+            variant="text"
+            size="sm"
+            className="shrink-0"
+            onClick={onPayBon}
+            data-testid={`${testId}.payOld`}
+          />
+        )}
+      </div>
+    ) : null;
   if (bon.status === 'overdue') {
     return (
       <div className="border-t border-border py-3" data-testid={testId}>
-        <p className="text-body text-danger" data-testid={`${testId}.overdue`}>
-          {tsales('sales.bon.overdue', { amount: formatMoney(bon.overdue) })}
-        </p>
+        {overdue}
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-2 border-t border-border py-3" data-testid={testId}>
-      {bon.overdue > 0 ? (
-        <p className="text-body text-danger" data-testid={`${testId}.overdueAllowed`}>
-          {tsales('sales.bon.overdueAllowed', { amount: formatMoney(bon.overdue) })}
-        </p>
-      ) : null}
+      {overdue}
       <Switch
         label={tsales('sales.bon.toggle')}
         caption={bonTermsLine(bon)}

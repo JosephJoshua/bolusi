@@ -539,6 +539,8 @@ export const SALES_KEYS = [
   'sales.categories.bonDays',
   'sales.bon.overdue',
   'sales.bon.overdueAllowed',
+  'sales.bon.payOld',
+  'sales.bon.oldPaid',
   'sales.opType.paketSet',
   'sales.refusal.wrongPaket',
   'sales.paket.times',
