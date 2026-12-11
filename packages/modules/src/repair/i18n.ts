@@ -30,6 +30,7 @@ export const REPAIR_KEYS = [
   'repair.done.partGradesChecked',
   'repair.attention.requests',
   'repair.attention.elsewhere',
+  'repair.attention.atStore',
   'repair.attention.uncollected',
   'repair.attention.belowZero',
   'repair.attention.partlyReceived',

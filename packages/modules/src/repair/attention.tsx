@@ -1304,6 +1304,18 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   refused: 'repair.attention.refused',
 };
 
+/**
+ * The lists a store visit works on (owner decision 2026-12-11): each is an owner's decision on a
+ * record (settling a Selisih kas, approving an opname, settling a Kiriman), which a visit writes
+ * there. The rest need hands at the store and stay with its own devices.
+ */
+export const VISIT_DECIDES: ReadonlySet<AttentionCount> = new Set<AttentionCount>([
+  'kasDifference',
+  'opnameWaiting',
+  'opnameUnapplied',
+  'transfersOver',
+]);
+
 /** How many of `key` wait; `refused` is this person's own refused changes, which the shell knows. */
 export function attentionCount(key: AttentionCount, attention: Attention, refused: number): number {
   switch (key) {

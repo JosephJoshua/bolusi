@@ -190,6 +190,8 @@ export const TRANSFER_OPERATIONS: Readonly<
     entityType: INVENTORY_TRANSFER_ENTITY,
   },
   [INVENTORY_OP.transferSettled]: {
+    // The sending owner's decision on a Kiriman that came out wrong, made visiting that store too.
+    anyStore: true,
     schemaVersion: 1,
     payload: transferSettledPayload,
     otherStore: field('toStoreId'),

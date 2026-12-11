@@ -1135,6 +1135,7 @@
     "today": "Hari ini {time}",
     "yesterday": "Kemarin {time}",
     "elsewhere": "Juga menunggu",
+    "atStore": "Diselesaikan di perangkat toko",
     "uncollected": "HP belum diambil",
     "belowZero": "Stok minus",
     "partlyReceived": "Belanja diterima sebagian",
