@@ -199,7 +199,8 @@
     "discountTooLarge": "Diskon harus lebih kecil dari total.",
     "discountAsk": "Diskon ini perlu disetujui pemilik atau Manajer.",
     "discountWaiting": "Menunggu persetujuan diskon.",
-    "discountRejected": "Diskon ditolak. Ubah atau hapus diskon."
+    "discountRejected": "Diskon ditolak. Ubah atau hapus diskon.",
+    "paidByQr": "Sudah dibayar lewat QRIS. Simpan penjualannya."
   },
   "done": {
     "title": "Penjualan tersimpan",
@@ -230,7 +231,8 @@
     "qr": "QR untuk {number} sudah dibuat. Selesaikan pembayaran atau batalkan QR terlebih dahulu.",
     "summary": "{pieces} barang · {names}",
     "openCount": "Ditahan ({count})",
-    "when": "Ditahan {time}"
+    "when": "Ditahan {time}",
+    "both": "Keranjang"
   },
   "customerList": {
     "title": "Pelanggan",
@@ -521,6 +523,15 @@
   },
   "everywhere": {
     "sales": "Penjualan"
+  },
+  "paid": {
+    "openCount": "Sudah dibayar ({count})",
+    "title": "Sudah dibayar, belum disimpan",
+    "about": "Pilih untuk menyimpan penjualan.",
+    "when": "Dibayar {time}",
+    "by": "oleh {name}",
+    "noGoods": "Barangnya tidak tercatat. Masukkan lagi barang yang dibeli.",
+    "banner": "{count} keranjang sudah dibayar, belum disimpan"
   },
   "bill": {
     "greeting": "Halo {name}, berikut tagihan Anda:",

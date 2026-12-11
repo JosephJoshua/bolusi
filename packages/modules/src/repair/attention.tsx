@@ -30,6 +30,7 @@ import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
+import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
@@ -221,6 +222,8 @@ export interface Attention {
   readonly opnameUnapplied: number | null;
   /** Customers owing more on bon than their limit (offline sales add up), for owners and Manajer. */
   readonly bonOverLimit: number | null;
+  /** Carts paid by QR that their device lost, not saved as a sale; null for who does not sell. */
+  readonly lostCarts: number | null;
   /** Customers with bon past its due date; null for whoever does not keep customers' terms. */
   readonly bonOverdue: number | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
@@ -943,6 +946,11 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       ? (await sales.query('bonOverdue', { now })).rows.length
       : null;
 
+  const lostCarts =
+    sales?.hasPermission(SALES_PERMISSION.sell) === true
+      ? (await sales.query('lostCarts', { paidBefore: now - LOST_CART_AFTER_MS })).rows.length
+      : null;
+
   const kasDifference = rt.money.hasPermission(MONEY_PERMISSION.adjustCash)
     ? await countKasDifferences(rt.money)
     : null;
@@ -963,6 +971,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     opnameWaiting,
     opnameUnapplied,
     bonOverLimit,
+    lostCarts,
     bonOverdue,
     kasDifference,
     flagged,
@@ -1048,6 +1057,7 @@ export const ATTENTION_COUNTS = [
   'opnameWaiting',
   'opnameUnapplied',
   'bonOverLimit',
+  'lostCarts',
   'bonOverdue',
   'kasDifference',
   'refused',
@@ -1064,6 +1074,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   bonOverLimit: 'repair.attention.bonOverLimit',
+  lostCarts: 'repair.attention.lostCarts',
   bonOverdue: 'repair.attention.bonOverdue',
   kasDifference: 'repair.attention.kasDifference',
   refused: 'repair.attention.refused',
@@ -1090,6 +1101,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.opnameUnapplied ?? 0;
     case 'bonOverLimit':
       return attention.bonOverLimit ?? 0;
+    case 'lostCarts':
+      return attention.lostCarts ?? 0;
     case 'bonOverdue':
       return attention.bonOverdue ?? 0;
     case 'kasDifference':

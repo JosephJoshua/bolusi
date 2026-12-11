@@ -1557,8 +1557,8 @@ export default function App(props: AppProps): React.JSX.Element {
         openSyncStatus();
         return;
       }
-      if (target.place === 'kas') {
-        selectTab('kas', 'attention');
+      if (target.place === 'kas' || target.place === 'sell') {
+        selectTab(target.place, 'attention');
         return;
       }
       askNonce.current += 1;

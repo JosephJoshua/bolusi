@@ -449,6 +449,16 @@ function onlyParts(query: ItemQuery): ItemQuery {
   );
 }
 
+/** This store's stock of each of `itemIds` now, for another module's screen (a sale's cart). */
+export async function stockHere<DB>(
+  qctx: QueryContext<DB>,
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await stockByPart(qctx as unknown as Qctx, 'stock', itemIds).execute();
+  return new Map(rows.map((row) => [row.itemId, Number(row.onHand)]));
+}
+
 /**
  * What is on its way to this store, by part: sent to it on Kiriman still in transit, less what
  * already arrived or was settled. It counts against Hampir habis: the part is coming.

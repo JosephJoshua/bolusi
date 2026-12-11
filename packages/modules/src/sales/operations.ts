@@ -260,13 +260,30 @@ export type OrderWordLearnedPayload = z.infer<typeof orderWordLearnedPayload>;
  * A cart about to be paid by QR: the number its sale will carry and its total now, which caps what
  * the QR may take for it. Opened again, with the same number, when the cart's total changes.
  */
-export const checkoutOpenedPayload = z
+const checkoutOpenedPayloadV1 = z
   .object({
     saleNumber: z.string().min(1).max(30),
     total: z.number().int().min(1),
   })
   .strict();
+/**
+ * The cart as it was opened, its customer, goods and discount besides its total, so another device
+ * of the store can ring it up if this one loses it. They are what the counter had in the cart; the
+ * sale rung up from it is priced and judged on its own.
+ */
+export const checkoutOpenedPayload = checkoutOpenedPayloadV1
+  .extend({
+    customerId: zUuid.nullable(),
+    lines: z
+      .array(z.object({ itemId: zUuidV7, qty: z.number().int().min(1).max(MAX_SALE_QTY) }).strict())
+      .min(1)
+      .max(MAX_SALE_LINES),
+    discount: zSaleDiscount.nullable(),
+  })
+  .strict();
 export type CheckoutOpenedPayload = z.infer<typeof checkoutOpenedPayload>;
+/** An op from an app before the cart's goods were kept: its total only. */
+export type CheckoutOpenedPayloadV1 = z.infer<typeof checkoutOpenedPayloadV1>;
 
 const P = SALES_PERMISSION;
 
@@ -335,8 +352,9 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     entityType: SALES_STORE_PRICES_ENTITY,
   },
   [SALES_OP.checkoutOpened]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: checkoutOpenedPayload,
+    payloadByVersion: { 1: checkoutOpenedPayloadV1 },
     reversal: 'Superseded by the next sales.checkout_opened; the sale rung up takes its place.',
     apply: checkoutOpenedApplier,
     rule: checkoutOpenedRule,

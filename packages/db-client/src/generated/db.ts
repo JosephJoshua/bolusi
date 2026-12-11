@@ -1192,6 +1192,8 @@ export interface RolesDirectory {
 }
 
 export interface SalesCheckouts {
+  cartJson: string | null;
+  customerId: string | null;
   id: string | null;
   openedAt: number;
   openedBy: string;
