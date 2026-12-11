@@ -129,6 +129,8 @@ export interface KasPageProps {
   readonly openDocument?: DocumentOpener | undefined;
   /** Carts still at Jual on this PC, named at Tutup kas. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
 }
 
 export function KasPage({
@@ -138,6 +140,7 @@ export function KasPage({
   onPositions = false,
   openDocument,
   cartsLeft = 0,
+  onOpenSell,
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
@@ -279,7 +282,13 @@ export function KasPage({
       )}
 
       {task?.kind === 'count' ? (
-        <CountCashDialog onDone={close} onClose={close} now={now} cartsLeft={cartsLeft} />
+        <CountCashDialog
+          onDone={close}
+          onClose={close}
+          now={now}
+          cartsLeft={cartsLeft}
+          onOpenSell={onOpenSell}
+        />
       ) : null}
       {task?.kind === 'move' ? (
         <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />

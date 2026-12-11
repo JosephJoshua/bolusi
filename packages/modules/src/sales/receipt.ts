@@ -4,6 +4,7 @@
 import type { PrintHeader, ReceiptDocument } from '@bolusi/core';
 import { formatDateTime, formatMoney } from '@bolusi/i18n';
 
+import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 
 /** A payment as the receipt names it. */
@@ -134,7 +135,10 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       })),
       ...backRows(sale),
     ],
-    footer: [tsales('sales.receipt.thanks')],
+    footer: [
+      tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
+      tsales('sales.receipt.thanks'),
+    ],
   };
 }
 
@@ -162,6 +166,7 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
     ),
     ...backRows(sale).map((row) => `${row.label}: ${row.amount}`),
     '',
+    tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
     tsales('sales.receipt.thanks'),
   ].join('\n');
 }

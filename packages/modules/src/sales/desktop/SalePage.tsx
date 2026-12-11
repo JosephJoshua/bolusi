@@ -274,6 +274,7 @@ export function SalePage({
       {addingItem === null ? null : (
         <PartDialog
           name={addingItem}
+          saveLabel={newItem.priceList === null ? undefined : tsales('sales.sell.newItemNext')}
           onClose={() => setAddingItem(null)}
           onDone={(itemId, name) => {
             setAddingItem(null);

@@ -73,6 +73,8 @@ export interface KasHomeProps {
   readonly now: () => number;
   /** Carts still at Jual on this phone, named at Tutup kas. */
   readonly cartsLeft?: number | undefined;
+  /** Opens Jual, where the carts are; absent where this place cannot. */
+  readonly onOpenSell?: (() => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
@@ -101,6 +103,7 @@ export function KasHome({
   runtime,
   now,
   cartsLeft = 0,
+  onOpenSell,
   syncChip,
   avatar,
   onRegisterSurfaceNav,
@@ -295,6 +298,7 @@ export function KasHome({
             chrome={stepChrome}
             now={now}
             cartsLeft={cartsLeft}
+            onOpenSell={onOpenSell}
             onRegisterDiscardGuard={registerGuard}
             onDone={toBoard}
             onCancel={toBoard}

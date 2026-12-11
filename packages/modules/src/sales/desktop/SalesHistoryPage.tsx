@@ -633,7 +633,10 @@ function SalePane({
                 data-testid={`${pane}.claimOpen`}
               />
             ) : null}
-            {giveBackGoods.status === 'unavailable' || giveBackGoods.status === 'waiting' ? null : (
+            {/* While a cancel is asked, nothing is returned from it: the answer comes first. */}
+            {giveBackGoods.status === 'unavailable' ||
+            giveBackGoods.status === 'waiting' ||
+            cancel.status === 'waiting' ? null : (
               <Button
                 label={tsales('sales.return.action')}
                 variant="secondary"
