@@ -812,7 +812,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
-        const amount = returnAmount(sale, before, lines);
+        const amount = returnAmount(sale, before, lines, roundingStep);
         const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
         deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: amount });
         recorded.set(sale.id, {
