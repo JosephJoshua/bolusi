@@ -20,6 +20,7 @@ import {
   MessageSquareText,
   PauseCircle,
   Plus,
+  QrCode,
   ShoppingCart,
   Tags,
   X,
@@ -50,7 +51,7 @@ import {
   typingInField,
 } from '../../screen-kit/desktop/index.js';
 import { MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
-import { heldLines, heldWhen } from '../held.js';
+import { heldLines, heldWhen, paidLines } from '../held.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
@@ -141,6 +142,16 @@ export function SalePage({
               onClick={() => setReadingOrder(true)}
               className="ml-3 shrink-0"
               data-testid={`${testId}.orderOpen`}
+            />
+          ) : null}
+          {sale.paidCarts.length > 0 ? (
+            <Button
+              label={tsales('sales.paid.openCount', { count: sale.paidCarts.length })}
+              icon={QrCode}
+              variant="secondary"
+              onClick={() => setViewingHeld(true)}
+              className="ml-3 shrink-0"
+              data-testid={`${testId}.paidOpen`}
             />
           ) : null}
           {sale.held.length > 0 ? (
@@ -711,7 +722,10 @@ function CartPane({
   );
 }
 
-/** The carts held on this PC: a click carries on with one. */
+/**
+ * The carts to carry on with: those paid by QR that their device lost, first, then those held on
+ * this PC. A click carries on with one.
+ */
 function HeldDialog({
   sale,
   onClose,
@@ -720,46 +734,100 @@ function HeldDialog({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const dialog = `${testId}.held`;
+  const both = sale.paidCarts.length > 0 && sale.held.length > 0;
+  const carryOn = (key: string): void => {
+    sale.resume(key);
+    onClose();
+  };
+  const rowClass =
+    'flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <Dialog
       open
       onRequestClose={onClose}
-      title={tsales('sales.held.title')}
+      title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
       closeLabel={t('core.action.close')}
       size="md"
       testId={dialog}
     >
-      <ul className="-mx-3 flex flex-col">
-        {sale.held.map((cart) => (
-          <li key={cart.key} className="border-b border-border last:border-b-0">
-            <button
-              type="button"
-              onClick={() => {
-                sale.resume(cart.key);
-                onClose();
-              }}
-              className="flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-              data-testid={`${dialog}.${cart.key}`}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-body font-semibold text-text">{heldLines(cart).title}</span>
-                <span className="text-small text-text-muted">{heldLines(cart).detail}</span>
-                {cart.checkout === null ? null : (
-                  <span className="text-small text-text-muted">
-                    {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}
+      {sale.paidCarts.length === 0 ? null : (
+        <section className="flex flex-col gap-1" data-testid={`${dialog}.paid`}>
+          <h3 className="text-body font-semibold text-text">{tsales('sales.paid.title')}</h3>
+          <p className="mb-1 text-small text-text-muted">{tsales('sales.paid.about')}</p>
+          <ul className="-mx-3 flex flex-col">
+            {sale.paidCarts.map((paid) => {
+              const lines = paidLines(paid);
+              return (
+                <li key={paid.cart.key} className="border-b border-border last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => carryOn(paid.cart.key)}
+                    className={rowClass}
+                    data-testid={`${dialog}.${paid.cart.key}`}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="text-body font-semibold text-text">{lines.title}</span>
+                      <span
+                        className={`text-small ${paid.noGoods ? 'text-warning' : 'text-text-muted'}`}
+                      >
+                        {lines.detail}
+                      </span>
+                      {lines.by === '' ? null : (
+                        <span className="text-small text-text-muted">{lines.by}</span>
+                      )}
+                    </span>
+                    <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                      <span className="text-body font-semibold tabular-nums text-text">
+                        {formatMoney(paid.paid)}
+                      </span>
+                      <span className="text-small tabular-nums text-text-muted">{lines.when}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {sale.held.length === 0 ? null : (
+        <section className={`flex flex-col gap-1 ${both ? 'mt-4' : ''}`}>
+          {both ? (
+            <h3 className="text-body font-semibold text-text">{tsales('sales.held.title')}</h3>
+          ) : null}
+          <ul className="-mx-3 flex flex-col">
+            {sale.held.map((cart) => (
+              <li key={cart.key} className="border-b border-border last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => carryOn(cart.key)}
+                  className={rowClass}
+                  data-testid={`${dialog}.${cart.key}`}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-body font-semibold text-text">
+                      {heldLines(cart).title}
+                    </span>
+                    <span className="text-small text-text-muted">{heldLines(cart).detail}</span>
+                    {cart.checkout === null ? null : (
+                      <span className="text-small text-text-muted">
+                        {tsales('sales.held.qr', { number: cart.checkout.saleNumber })}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-              <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                <span className="text-body font-semibold tabular-nums text-text">
-                  {cart.total === null ? '' : formatMoney(cart.total)}
-                </span>
-                <span className="text-small tabular-nums text-text-muted">{heldWhen(cart)}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                    <span className="text-body font-semibold tabular-nums text-text">
+                      {cart.total === null ? '' : formatMoney(cart.total)}
+                    </span>
+                    <span className="text-small tabular-nums text-text-muted">
+                      {heldWhen(cart)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Dialog>
   );
 }

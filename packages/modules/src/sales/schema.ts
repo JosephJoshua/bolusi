@@ -230,6 +230,10 @@ export interface SalesCheckoutsTable {
   saleNumber: string;
   /** Integer IDR: the cart's total when it was last opened. */
   total: number;
+  /** The cart's customer, goods and discount when last opened; null from an app before they were kept. */
+  customerId: string | null;
+  /** JSON `{ lines: [{ itemId, qty }], discount: { amount, reason } | null }`, lines in order. */
+  cartJson: string | null;
   openedBy: string;
   openedAt: number;
 }
