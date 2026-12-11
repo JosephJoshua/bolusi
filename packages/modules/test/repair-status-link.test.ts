@@ -6,7 +6,13 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { STATUS_PAGE_GRACE_MS } from '@bolusi/schemas';
 import { noblePort } from '@bolusi/test-support';
 
-import { statusPageEndsAt } from '../src/repair/customer-status.js';
+import { initI18n } from '@bolusi/i18n';
+
+import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
+import { customerPageView } from '../src/repair/customer-page.js';
+import { readCustomerStatus, statusPageEndsAt } from '../src/repair/customer-status.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
 import {
   STATUS_CODE_PATTERN,
   displayStatusCode,
@@ -15,7 +21,12 @@ import {
   statusLink,
   statusNonceFrom,
 } from '../src/repair/status-link.js';
-import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import {
+  intake,
+  openRepairHarness,
+  paidHandover,
+  type RepairHarness,
+} from './support/repair-harness.js';
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -72,8 +83,16 @@ describe('the code', () => {
 describe('the servisan', () => {
   test('gets its own code at intake from a nonce, and a second link is refused', async () => {
     h = await openRepairHarness(4201);
-    const first = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
-    const second = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
+    const first = (await h.run(
+      'openTicket',
+      intake(h, { repairTypes: ['screen'] }),
+      h.cashierId,
+    )) as { ticketId: string };
+    const second = (await h.run(
+      'openTicket',
+      intake(h, { repairTypes: ['screen'] }),
+      h.cashierId,
+    )) as { ticketId: string };
 
     const codeOf = async (ticketId: string) =>
       ((await h!.query('getTicket', { ticketId }, h!.cashierId)).rows[0] as { statusCode: string })
@@ -125,5 +144,57 @@ describe('the page', () => {
     expect(statusPageEndsAt([screen, none], pickup)).toBe(pickup + 30 * DAY + STATUS_PAGE_GRACE_MS);
     expect(statusPageEndsAt([none], pickup)).toBe(pickup + STATUS_PAGE_GRACE_MS);
     expect(statusPageEndsAt([], pickup)).toBe(pickup + STATUS_PAGE_GRACE_MS);
+  });
+});
+
+describe('the page of a servisan that ended without a repair', () => {
+  const read = (harness: RepairHarness, ticketId: string, now: number) =>
+    readCustomerStatus(
+      harness.db as never,
+      { tenantId: harness.tenantId, storeId: harness.storeId, ticketId },
+      'Toko',
+      now,
+    );
+
+  test('a cancelled phone handed back shows no warranty and ends 30 days after pickup', async () => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    h = await openRepairHarness(6501);
+    const { ticketId } = (await h.run(
+      'openTicket',
+      intake(h, { repairTypes: ['screen'] }),
+      h.cashierId,
+    )) as {
+      ticketId: string;
+    };
+    await h.run('cancelTicket', { ticketId, reason: 'Pelanggan batal', fee: 0 }, h.storeOwnerId);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    const pickup = h.now();
+    const now = await read(h, ticketId, pickup);
+    expect(now.kind).toBe('found');
+    if (now.kind !== 'found') return;
+    expect(now.status.repairTypes.some((type) => type.warrantyDays > 0)).toBe(true);
+    const view = customerPageView(now.status);
+    expect(view.warranty).toEqual([]);
+    expect(view.warrantyNote).toBeNull();
+    expect((await read(h, ticketId, pickup + STATUS_PAGE_GRACE_MS + DAY)).kind).toBe('ended');
+  });
+
+  test('a lost phone shows no warranty and ends 30 days after it was closed', async () => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    h = await openRepairHarness(6502);
+    const { ticketId } = (await h.run(
+      'openTicket',
+      intake(h, { repairTypes: ['screen'] }),
+      h.cashierId,
+    )) as {
+      ticketId: string;
+    };
+    await h.run('markDeviceLost', { ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    const closed = h.now();
+    const now = await read(h, ticketId, closed + DAY);
+    expect(now.kind === 'found' && customerPageView(now.status).warranty).toEqual([]);
+    expect((await read(h, ticketId, closed + STATUS_PAGE_GRACE_MS + DAY)).kind).toBe('ended');
   });
 });
