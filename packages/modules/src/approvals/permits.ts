@@ -5,7 +5,11 @@ import type { Kysely } from 'kysely';
 
 import type { ApprovalsDatabase } from './schema.js';
 
-/** The most an approved permit of `kind` on `targetId` allows, or null when none was approved. */
+/**
+ * The most an approved permit of `kind` on `targetId` allows, or null when none was approved for
+ * the record as it stands now (`basis`, the kind's basis read now): a permit lapses once its
+ * record moves on.
+ */
 export async function approvedPermit(
   db: Kysely<never>,
   at: {
@@ -13,6 +17,7 @@ export async function approvedPermit(
     readonly storeId: string;
     readonly kind: string;
     readonly targetId: string;
+    readonly basis: string;
   },
 ): Promise<number | null> {
   const rows = await (db as unknown as Kysely<ApprovalsDatabase>)
@@ -22,6 +27,7 @@ export async function approvedPermit(
     .where('storeId', '=', at.storeId)
     .where('kind', '=', at.kind)
     .where('targetId', '=', at.targetId)
+    .where('basis', '=', at.basis)
     .where('status', '=', 'approved')
     .execute();
   return rows.length === 0 ? null : Math.max(...rows.map((row) => Number(row.amount)));

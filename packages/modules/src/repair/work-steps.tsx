@@ -5,15 +5,18 @@ import { formatMoney } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
+import { APPROVAL_PERMISSION } from '../approvals/constants.js';
+import { ta } from '../approvals/i18n.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import type { WorkPhotoStage } from './constants.js';
+import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, type WorkPhotoStage } from './constants.js';
 import { reopenTarget } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { statusLabel } from './labels.js';
 import type { TicketDetailRow } from './queries.js';
-import { useRepairRuntime } from './runtime.js';
+import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
 /** What each work-photo step is called and asks for. */
 export const WORK_STAGE_COPY: Readonly<
@@ -98,20 +101,53 @@ export function useWaitForParts(ticketId: string, onDone: () => void) {
 }
 
 /** The phone is in the store again. A reason is required. */
-export function useUndoHandover(ticketId: string, onDone: () => void) {
+export function useUndoHandover(ticketId: string, onDone: () => void, onAsked: () => void) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const complete = reason.trim() !== '';
+  // A limited role (a manager) takes back only a bill within their cancel limit, else asks. Live,
+  // so a charge that syncs in while the step is open moves the answer with it.
+  const limit = runtime.limitOf(REPAIR_PERMISSION.cancel);
+  const limited = limit !== null && runtime.approvals.hasPermission(APPROVAL_PERMISSION.use);
+  const money = useRepairQuery(
+    async (rt) =>
+      limited
+        ? ((await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId }))
+            .rows[0] ?? null)
+        : null,
+    `undoHandoverMoney:${ticketId}:${String(limited)}`,
+  );
+  const billed =
+    money.status === 'ready' && money.data !== null ? money.data.charged - money.data.reduced : 0;
+  const asking = limited && billed > (limit ?? 0);
   const submit = (): void => {
     if (!complete) return;
+    const input = { ticketId, reason };
     void runner
-      .run(() => runtime.run('undoHandover', { ticketId, reason }))
+      .run<unknown>(() =>
+        asking
+          ? runtime.approvals.run('requestApproval', {
+              kind: REPAIR_APPROVAL_KIND.undoHandover,
+              input,
+              reason,
+            })
+          : runtime.run('undoHandover', input),
+      )
       .then((result) => {
-        if (result !== undefined) onDone();
+        if (result !== undefined) (asking ? onAsked : onDone)();
       });
   };
-  return { runner, reason, setReason, complete, submit };
+  return {
+    runner,
+    reason,
+    setReason,
+    complete,
+    submit,
+    asking,
+    askedBecause: asking ? tn('repair.approval.overLimit') : null,
+    submitLabel: asking ? ta('approvals.action.ask') : tn('repair.action.undoHandover'),
+  };
 }
 
 /**
@@ -200,9 +236,8 @@ export function reopenExplain(
 }
 
 /**
- * Buka lagi (owners): take a cancel back, once confirmed. The confirm names the bill it removes and
- * the status the servisan returns to. A confirm drawn over the page passes the page's runner, so a
- * refusal shows there.
+ * Buka lagi (owners): take a cancel back with why. The step names the bill it removes and the status
+ * the servisan returns to.
  */
 export function useReopenCancelled(
   ticket: Pick<TicketDetailRow, 'id' | 'events' | 'workStarted' | 'cancelFee'>,
@@ -213,12 +248,15 @@ export function useReopenCancelled(
   const own = useActionRunner();
   const runner = pageRunner ?? own;
   const explain = reopenExplain(ticket);
+  const [reason, setReason] = useState('');
+  const complete = reason.trim() !== '';
   const submit = (): void => {
+    if (!complete) return;
     void runner
-      .run(() => runtime.run('reopenCancelled', { ticketId: ticket.id }))
+      .run(() => runtime.run('reopenCancelled', { ticketId: ticket.id, reason }))
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
-  return { runner, explain, submit };
+  return { runner, explain, reason, setReason, complete, submit };
 }

@@ -403,8 +403,8 @@ export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<b
   // The fees in force then, as the log has them: a later change is not what it was charged under.
   const { rows } = await sql<{ signedCoreJcs: string }>`
     SELECT signed_core_jcs AS "signedCoreJcs" FROM operations
-    WHERE type = ${REPAIR_OP.storeCancelFeesChanged} AND entity_id = ${storeOf(op)}
-      AND timestamp_ms <= ${at}
+    WHERE tenant_id = ${op.tenantId} AND type = ${REPAIR_OP.storeCancelFeesChanged}
+      AND entity_id = ${storeOf(op)} AND timestamp_ms <= ${at}
     ORDER BY timestamp_ms DESC, device_id DESC, seq DESC
     LIMIT 1
   `.execute(db);
@@ -639,6 +639,8 @@ export interface TicketState {
   readonly readyAt: number | null;
   /** When it was cancelled; null while it is not. */
   readonly cancelledAt: number | null;
+  /** Whose phone it is. */
+  readonly customerId: string;
 }
 
 export function invalidTransition(
@@ -767,6 +769,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'returnedAt',
       'readyAt',
       'cancelledAt',
+      'customerId',
     ])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
@@ -785,6 +788,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
     readyAt: row.readyAt === null ? null : Number(row.readyAt),
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
+    customerId: row.customerId,
   };
 }
 
@@ -1606,7 +1610,9 @@ async function standardFeeOf(db: Db, ref: TicketRef, ticket: TicketState): Promi
 
 /**
  * What an approval request about a servisan depends on (approvals/kinds.ts): where it is, how it
- * stands and its price. Null when this store has no such servisan.
+ * stands, its price and whose it is. Null when this store has no such servisan. A permit (Bayar
+ * nanti) holds only while this stands, so a debt approved for one customer and price is never
+ * left by another.
  */
 export async function ticketApprovalBasis(db: Db, ref: TicketRef): Promise<string | null> {
   const ticket = await findTicket(db, ref);
@@ -1618,7 +1624,13 @@ export async function ticketApprovalBasis(db: Db, ref: TicketRef): Promise<strin
     .where('ticketId', '=', ref.entityId)
     .where('storeId', '=', storeOf(ref))
     .executeTakeFirst();
-  return [ticket.outcome, ticket.location, ticket.quoteTotal, Number(lines?.count ?? 0)].join('|');
+  return [
+    ticket.outcome,
+    ticket.location,
+    ticket.quoteTotal,
+    Number(lines?.count ?? 0),
+    ticket.customerId,
+  ].join('|');
 }
 
 /** What the discounts standing on a servisan take off (all but declined ones). */
@@ -1652,6 +1664,16 @@ export async function cancelledFeeBasis(db: Db, ref: TicketRef): Promise<CancelB
   return charged > 0 ? null : cancelBasis(db, ref, ticket);
 }
 
+/** What a servisan bills now: what was charged on it, less what was taken off the bill. */
+export async function ticketBilled(db: Db, ref: TicketRef): Promise<number> {
+  const money = db as unknown as Kysely<never>;
+  const document = { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId };
+  return (
+    (await documentTotal(money, storeOf(ref), document, 'charge_recorded')) -
+    (await documentTotal(money, storeOf(ref), document, 'charge_reduced'))
+  );
+}
+
 /**
  * What a cancelled servisan bills now, once it is charged (the charge less what was taken off it):
  * what Ubah biaya lowers then. Null while nothing is charged or when it is not cancelled.
@@ -1659,11 +1681,13 @@ export async function cancelledFeeBasis(db: Db, ref: TicketRef): Promise<CancelB
 export async function cancelledFeeBilled(db: Db, ref: TicketRef): Promise<number | null> {
   const ticket = await findTicket(db, ref);
   if (ticket === undefined || ticket.outcome !== 'cancelled') return null;
-  const money = db as unknown as Kysely<never>;
-  const document = { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId };
-  const charged = await documentTotal(money, storeOf(ref), document, 'charge_recorded');
-  if (charged === 0) return null;
-  return charged - (await documentTotal(money, storeOf(ref), document, 'charge_reduced'));
+  const charged = await documentTotal(
+    db as unknown as Kysely<never>,
+    storeOf(ref),
+    { kind: REPAIR_DOCUMENT_KIND, id: ref.entityId },
+    'charge_recorded',
+  );
+  return charged === 0 ? null : ticketBilled(db, ref);
 }
 
 /** What a fee change is asked against: the servisan, and the fee it has now. */
@@ -1758,7 +1782,15 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   }
   if (
     freeHandoverNeedsOwner(ticket) &&
-    !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException))
+    !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException)) &&
+    // Or an owner's approved "Serah terima gratis", for the servisan as it stands now.
+    (await approvedPermit(ctx.db as unknown as Kysely<never>, {
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      kind: REPAIR_APPROVAL_KIND.freeHandover,
+      targetId: op.entityId,
+      basis: (await ticketApprovalBasis(db, op)) ?? '',
+    })) === null
   ) {
     throw refuse('freeHandoverOwnerOnly', {
       code: 'PERMISSION_DENIED',
@@ -1887,8 +1919,9 @@ export const handoverReversedRule: Rule = async (op, ctx) => {
   if (ticket.returnedAt === null || at - ticket.returnedAt > HANDOVER_UNDO_WINDOW_MS) {
     throw invalidTransition(ticket, op.type, 'undoTooLate', 'the handover was too long ago');
   }
-  // A mistake put right within a day, moving no money: the cancel permission (the op's) is enough,
-  // with no amount to hold a limited role (a Manajer) to.
+  // Like a cancel, a limited role (a Manajer) takes back only a handover of a bill within its
+  // cancel limit: what the customer was charged, less what was taken off it.
+  await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, await ticketBilled(db, op));
   const claim = await db
     .selectFrom('repairTickets')
     .select('id')
@@ -2095,11 +2128,13 @@ async function requirePaid(
     });
   }
   // An owner's approved "Bayar nanti" lets anyone at the counter leave a debt up to its amount.
+  // Only one approved for the servisan as it stands now (`ticketApprovalBasis`).
   const permit = await approvedPermit(ctx.db as unknown as Kysely<never>, {
     tenantId: op.tenantId,
     storeId: storeOf(op),
     kind: REPAIR_APPROVAL_KIND.payLater,
     targetId: op.entityId,
+    basis: (await ticketApprovalBasis(ctx.db, op)) ?? '',
   });
   const permitted = permit !== null && permit >= balance;
   if (!permitted && !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.extendCredit))) {
@@ -2151,6 +2186,31 @@ export async function handoverDebt(db: Db, ref: TicketRef): Promise<number | nul
   }
   const { expected, charged, balance } = await ticketLedger(db, ref);
   return Math.max(0, Math.max(0, expected - charged) + balance);
+}
+
+/**
+ * What a repaired servisan at Rp 0 would cost by the price list now (its repairs on its phone): what
+ * an owner gives away by letting it go free ("Serah terima gratis"). Null when it is not such a
+ * servisan in the store.
+ */
+export async function freeHandoverListPrice(db: Db, ref: TicketRef): Promise<number | null> {
+  const ticket = await findTicket(db, ref);
+  if (ticket === undefined || ticket.location !== 'in_store' || !freeHandoverNeedsOwner(ticket)) {
+    return null;
+  }
+  const row = await db
+    .selectFrom('repairTickets')
+    .select(['deviceBrand', 'deviceModel', 'repairTypesJson'])
+    .where('id', '=', ref.entityId)
+    .where('tenantId', '=', ref.tenantId)
+    .where('storeId', '=', storeOf(ref))
+    .executeTakeFirstOrThrow();
+  const types = JSON.parse(row.repairTypesJson) as RecordedRepairType[];
+  if (types.length === 0) return 0;
+  const rows = await pricesForModels({ db, tenantId: ref.tenantId, storeId: storeOf(ref) }, [
+    { brand: row.deviceBrand, model: row.deviceModel },
+  ]);
+  return types.reduce((sum, type) => sum + (floorRow(rows, type)?.amount ?? 0), 0);
 }
 
 /** One franchise list, written to the tenant's single options record and meeting the list rules. */

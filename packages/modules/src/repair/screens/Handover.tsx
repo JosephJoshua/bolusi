@@ -6,7 +6,7 @@
  * price on a repaired phone or the fee on a cancelled one, less the DP; a DP above it goes back.
  * Only an owner may let the phone go unpaid ("Bayar nanti"), which leaves a debt.
  */
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, keepNumbersWhole } from '@bolusi/i18n';
 import {
   Button,
   Card,
@@ -55,6 +55,7 @@ import {
 import { useDiscardConfirm } from './discard.js';
 import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
+import { freeHandoverLines } from '../free-handover.js';
 import { payLaterLines } from '../handover-payment.js';
 import { ta } from '../../approvals/i18n.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
@@ -236,7 +237,9 @@ export function Handover({
                     <StatusChip status={ticketStatus(shown)} testID={`${testID}.status`} />
                     <Text style={styles.customer}>{shown.customerName}</Text>
                     <Text style={repairStyles.muted}>
-                      {`${shown.deviceBrand} ${shown.deviceModel} · ${shown.ticketNumber}`}
+                      {keepNumbersWhole(
+                        `${shown.deviceBrand} ${shown.deviceModel} · ${shown.ticketNumber}`,
+                      )}
                     </Text>
                     {/* What the customer signs for: the cancellation fee, never the repair price. A
                   ticket cancelled before fees existed charged nothing. */}
@@ -277,6 +280,42 @@ export function Handover({
                 )
               }
             </QueryView>
+            {handover.free !== null && handover.free.access.kind !== 'waiting' && stale === null ? (
+              <Section title={tn('repair.handover.free')} testID={`${testID}.free`}>
+                <View style={styles.payLater}>
+                  {handover.free.access.kind === 'ask' ? (
+                    <TextInput
+                      label={tn('repair.handover.freeReason')}
+                      value={handover.free.reason}
+                      onChangeText={handover.free.setReason}
+                      multiline
+                      testID={`${testID}.freeReason`}
+                    />
+                  ) : null}
+                  {freeHandoverLines(handover.free.access).map((line) => (
+                    <Text
+                      key={line.id}
+                      style={repairStyles.muted}
+                      testID={`${testID}.free.${line.id}`}
+                    >
+                      {line.text}
+                    </Text>
+                  ))}
+                  {handover.free.access.kind === 'ask' ? (
+                    <Button
+                      label={ta('approvals.action.ask')}
+                      variant="secondary"
+                      disabled={handover.free.reason.trim() === '' || runner.busy}
+                      onPress={() => {
+                        const free = handover.free;
+                        if (free !== null) void runner.run(free.ask);
+                      }}
+                      testID={`${testID}.askFree`}
+                    />
+                  ) : null}
+                </View>
+              </Section>
+            ) : null}
             {checks.lines.length === 0 || stale !== null ? null : (
               <Section title={tn('repair.handover.checks')} testID={`${testID}.checks`}>
                 {/* A grid, not a sideways row: every line must be in sight to be gone through. */}

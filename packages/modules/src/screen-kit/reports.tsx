@@ -321,7 +321,8 @@ const LIMITED_FORMS: ReadonlySet<TaxFormKind> = new Set(['cv', 'pt', 'cooperativ
 
 /**
  * Pajak's settings on both apps: off until an owner turns it on, then the business form, PKP and,
- * for a CV, PT or koperasi, the last year of PPh final; saved on the server, then counted again.
+ * for a CV, PT or koperasi, the last year of PPh final; saved on the server with the approval PIN on
+ * a shared device (the app's own prompt), then counted again.
  */
 export function useTaxForm(
   call: (
@@ -375,6 +376,10 @@ export function useTaxForm(
           return;
         }
         setError(t(outcome === 'offline' ? 'auth.reports.tax.offline' : 'auth.reports.tax.failed'));
+      })
+      .catch((failure: unknown) => {
+        // The approval PIN asked and turned down: they chose not to, so nothing to say.
+        if (!needsApprovalPin(failure)) setError(t('auth.reports.tax.failed'));
       })
       .finally(() => setBusy(false));
   }, [busy, call, changed, done, reload, validYear, wanted]);

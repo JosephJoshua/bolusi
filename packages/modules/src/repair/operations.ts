@@ -550,7 +550,10 @@ export const deviceLostPayload = z
  * Buka lagi: nothing to say but that the cancel is taken back. Where the servisan returns to is
  * worked out from its history when the op folds.
  */
-export const ticketReopenedPayload = z.object({}).strict();
+/** Buka lagi, with why (owner decision 2026-12-11): kept in the history beside the cancel's. */
+export const ticketReopenedPayload = z
+  .object({ reason: z.string().trim().min(1).max(500) })
+  .strict();
 
 /**
  * What intake wrote down, corrected while the phone is in the store: only the parts that changed.
@@ -945,8 +948,11 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.ticketReopened]: {
-    schemaVersion: 1,
+    // v2 says why; v1 carried nothing.
+    schemaVersion: 2,
     payload: ticketReopenedPayload,
+    payloadByVersion: { 1: emptyPayload },
+    minPushVersion: 2,
     reversal: 'Reversed by cancelling the servisan again (repair.ticket_cancelled).',
     apply: ticketReopenedApplier,
     rule: ticketReopenedRule,

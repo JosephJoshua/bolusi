@@ -541,6 +541,24 @@ test('takes the customer signature at handover, over the handover dialog', async
   );
 });
 
+test('a free repair: the counter asks an owner, with why, at handover', async () => {
+  await page.getByTestId('repair.desk.board.views.pickup').click();
+  await page.getByText('Paulus Rumbiak').click();
+  await page.getByTestId('repair.desk.ticket.action.handover').click();
+  const dialog = page.getByTestId('repair.desk.handover');
+  await expect(dialog).toContainText('Servisan gratis. Tulis alasan, lalu minta persetujuan.');
+  await expect(page.getByTestId('repair.desk.handover.askFree')).toBeDisabled();
+  await page.getByTestId('repair.desk.handover.freeReason').fill('Pelanggan tetap, update gratis');
+  await page.waitForTimeout(300);
+  const shots = join(import.meta.dirname, 'artifacts', 'free-handover');
+  await page.screenshot({ path: join(shots, 'ask.png') });
+  await page.getByTestId('repair.desk.handover.askFree').click();
+  await expect(dialog).toContainText('Menunggu persetujuan pemilik toko.');
+  await expect(page.getByTestId('repair.desk.handover.askFree')).toHaveCount(0);
+  await expect(page.getByTestId('repair.desk.handover.submit')).toBeDisabled();
+  await page.screenshot({ path: join(shots, 'waiting.png') });
+});
+
 test('the pane lists each repair type with its warranty, and the counter changes them', async () => {
   await page.getByText('Maria Kogoya').click();
   const types = page.getByTestId('repair.desk.ticket.repairTypes');
@@ -1151,7 +1169,7 @@ test('a store owner lets go of a phone nobody collected (Lepas HP), with a reaso
   });
 });
 
-test('a store owner reopens a cancelled servisan (Buka lagi) after a confirm', async () => {
+test('a store owner reopens a cancelled servisan (Buka lagi) with why', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
@@ -1176,6 +1194,12 @@ test('a store owner reopens a cancelled servisan (Buka lagi) after a confirm', a
     path: join(import.meta.dirname, 'artifacts', 'reopen', 'confirm-small.png'),
   });
   await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeDisabled();
+  await expect(dialog).toContainText('Tulis alasan terlebih dahulu.');
+  await page.getByTestId('repair.desk.reopenCancelled.reason').fill('Pelanggan jadi servis');
+  await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeEnabled();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'reopen', 'reason.png') });
   await page.getByTestId('repair.desk.reopenCancelled.submit').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Servisan dibuka lagi.').first()).toBeVisible();

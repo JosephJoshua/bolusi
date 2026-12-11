@@ -134,7 +134,7 @@ export function demoApprovals(options: {
       decidedAt: request.decidedAt,
       note: request.note,
       mine,
-      openPermit: request.status === 'approved' && kind.permit === true,
+      openPermit: request.status === 'approved' && kind.permit === true && stands(request),
       canDecide:
         status === 'waiting' && !mine && me.can(kind.permission) && me.can(kind.commandPermission),
       counted: request.amount,

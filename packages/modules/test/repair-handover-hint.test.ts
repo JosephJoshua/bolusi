@@ -17,8 +17,17 @@ const paid = {
   entry: null,
 } as unknown as Parameters<typeof handoverHint>[0]['payment'];
 
+const notAsked = { access: { kind: 'none' }, reason: '' } as const;
+
 function hint(photo: MediaRef | null, signature: MediaRef | null) {
-  return handoverHint({ ownerNeeded: false, payment: paid, checksBlock: false, photo, signature });
+  return handoverHint({
+    ownerNeeded: false,
+    free: notAsked,
+    payment: paid,
+    checksBlock: false,
+    photo,
+    signature,
+  });
 }
 
 test('names whichever of the photo and the signature is still missing', () => {
@@ -31,10 +40,28 @@ test('the checks come before the photo and signature', () => {
   expect(
     handoverHint({
       ownerNeeded: false,
+      free: notAsked,
       payment: paid,
       checksBlock: true,
       photo: taken,
       signature: null,
     }),
   ).toBe('repair.hint.handoverChecks');
+});
+
+test('a free repair says whether to write why, to ask, to wait, or to call an owner', () => {
+  const free = (access: Parameters<typeof handoverHint>[0]['free']['access'], reason = '') =>
+    handoverHint({
+      ownerNeeded: true,
+      free: { access, reason },
+      payment: paid,
+      checksBlock: false,
+      photo: taken,
+      signature: taken,
+    });
+  const ask = { kind: 'ask', because: 'repair.approval.needsApproval', rejected: null } as const;
+  expect(free(ask)).toBe('repair.hint.freeAsk');
+  expect(free(ask, 'Pelanggan tetap')).toBe('repair.hint.freeAskNow');
+  expect(free({ kind: 'waiting' })).toBe('repair.hint.freeWaiting');
+  expect(free({ kind: 'none' })).toBe('repair.hint.handoverFree');
 });

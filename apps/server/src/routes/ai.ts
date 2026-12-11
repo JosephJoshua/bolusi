@@ -612,7 +612,8 @@ export function createAiRouter(deps: ServerDeps) {
         ),
       )
       // Pajak (reports/tax.ts): an owner who keeps every store's books turns tax on with how the
-      // business is taxed, changes it, or turns it off; each change is kept in the audit.
+      // business is taxed, changes it, or turns it off, with the approval PIN on a shared device;
+      // each change is kept in the audit, and closed months keep the tax they were closed with.
       .put('/reports/tax', zJson(TaxSettingsReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
@@ -624,6 +625,9 @@ export function createAiRouter(deps: ServerDeps) {
             if (!(await keepsAllBooks(scope.readable, stores))) {
               throw new ApiError('PERMISSION_DENIED');
             }
+            // How the business is taxed is the owner's decision: proven on a shared device as
+            // closing a month is.
+            requireDecisionProof(scope.actor, MONEY_PERMISSION.recordAccountMoney);
             const { settings } = c.req.valid('json');
             const now = deps.now();
             const before = await taxSettings(db);

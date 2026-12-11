@@ -154,7 +154,10 @@ export interface OverviewControls {
    * approval-PIN refusal, which the app turns into its PIN prompt (port.ts `askingDecision`).
    */
   readonly month: (req: MonthCloseReq) => Promise<MonthOutcome>;
-  /** Pajak: turns tax on, changes how it is counted, or turns it off (null). Never rejects. */
+  /**
+   * Pajak: turns tax on, changes how it is counted, or turns it off (null). REJECTS only with the
+   * approval-PIN refusal, as `month` does.
+   */
   readonly tax: (settings: TaxSettings | null) => Promise<'saved' | ChartsFailure>;
 }
 
