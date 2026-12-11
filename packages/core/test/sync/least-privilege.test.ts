@@ -36,9 +36,15 @@ import {
   PersonStore,
   projectionTableReads,
   ProjectionRegistry,
+  PLATFORM_ENTITY,
+  PLATFORM_OP,
+  platformModule,
   readSyncState,
+  registerModules,
   runPullPhase,
   signedCoreJcsOf,
+  signOp,
+  type AnyModuleDefinition,
   type ProjectionEngine,
   type ReadScopeRegistry,
 } from '../../src/index.js';
@@ -281,6 +287,100 @@ describe('a device that may no longer read a type', () => {
     });
     await clearHeldText(db, reads.heldTypes());
     expect(await clearedOwn()).toBe(1);
+  });
+});
+
+describe('a device that may no longer read a type drops the conflicts about it', () => {
+  beforeEach(() => {
+    const platform = registerModules([platformModule as unknown as AnyModuleDefinition<never>]);
+    for (const module of platform.projections.modules()) {
+      projections.register(module as never);
+    }
+    engine = createProjectionEngine(db, projections, { invalidation, folds: reads.folds });
+  });
+
+  let flagSeq = 100;
+  /** A conflict the server found about `subject` (`storeId` null: one of no store). */
+  function flag(subject: SignedOperation, at: string | null = storeId): SignedOperation[] {
+    const conflictId = uuidV7(prng, nextAt);
+    const envelope = (type: string, schemaVersion: number, payload: Record<string, unknown>) => {
+      flagSeq += 1;
+      nextAt += 1000;
+      return signOp(
+        {
+          id: uuidV7(prng, nextAt),
+          tenantId,
+          storeId: at as string,
+          userId,
+          deviceId: other.id,
+          seq: flagSeq,
+          type,
+          entityType: PLATFORM_ENTITY.conflict,
+          entityId: conflictId,
+          schemaVersion,
+          payload: payload as SignedOperation['payload'],
+          timestamp: nextAt,
+          location: null,
+          source: 'system',
+          agentInitiated: false,
+          agentConversationId: null,
+          previousHash: '0'.repeat(64),
+        },
+        other.secretKey,
+        noblePort,
+      );
+    };
+    return [
+      envelope(PLATFORM_OP.conflictDetected, 4, {
+        entityType: subject.entityType,
+        entityId: subject.entityId,
+        conflictKey: 'test.flag',
+        severity: 'significant',
+        opAId: subject.id,
+        opBId: subject.id,
+        authors: [userId],
+        nota: null,
+        deviceSyncedAt: null,
+      }),
+      envelope(PLATFORM_OP.conflictAcknowledged, 1, { note: null }),
+    ];
+  }
+
+  const conflicts = () => count('SELECT COUNT(*) AS n FROM main.conflicts');
+  const conflictOps = () =>
+    count(`SELECT COUNT(*) AS n FROM operations WHERE entity_type = 'conflict'`);
+
+  it('about a pulled change or its own sent one; one of no store about changes elsewhere stays', async () => {
+    const pulled = note(other, 1);
+    transport.scriptPull(page([pulled, ...flag(pulled)], 10, [NOTES_READ]));
+    await pull();
+    const mine = await ownNote(1, 'synced');
+    const elsewhere = note(other, 2);
+    transport.scriptPull(page([...flag(mine), ...flag(elsewhere, null)], 20, [NOTES_READ]));
+    await pull();
+    expect(await conflicts()).toBe(3);
+
+    transport.scriptPull(page([], 20, []));
+    await pull();
+
+    expect(await conflicts()).toBe(1);
+    expect(await conflictOps()).toBe(2);
+  });
+
+  it('held from before conflicts followed reads, once its read set is forgotten', async () => {
+    // An older server sent a conflict about a change the device never read.
+    const unread = note(other, 1);
+    transport.scriptPull(page(flag(unread), 10, []));
+    await pull();
+    expect(await conflicts()).toBe(1);
+
+    // Client migration 95 forgets the read set; the next pull drops what lies outside it.
+    await sql`UPDATE sync_state SET read_set = NULL WHERE pull_cursor > 0`.execute(db);
+    transport.scriptPull(page([], 10, []));
+    await pull();
+    expect(await conflicts()).toBe(0);
+    expect(await conflictOps()).toBe(0);
+    expect((await readSyncState(db)).readSet).toEqual([]);
   });
 });
 

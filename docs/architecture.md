@@ -158,6 +158,10 @@ fails a build, a boot or a test rather than waiting for review:
   phone writes nothing more. When the set shrinks, the device drops those pulled ops
   and re-folds; when it grows, it catches up on the older ones. `null` is for records
   every device needs (sign-in, PIN, device).
+- A conflict (and its acknowledgement) is read with the changes it names (2026-12-11): it
+  goes only to a device that may read them, it is dropped with them when the read set
+  shrinks, and a catch-up brings it with them. An owner signed in on a shared device reads
+  the store's conflicts whole in their person store, online.
 - Photos and videos follow the same reads: each accepted op notes the media it names
   under its own type and device (`media_reads`), and `GET /v1/media/:id` and Tanya AI's
   paper reads serve an item only to a reader that may read one of those op types from the
@@ -396,7 +400,7 @@ visible category has its own Android channel, `bolusi.<category>`, which the pho
 creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
 
 - `sync`: data-only wake for devices with no live connection, at most one a minute.
-- `conflict`: every device of the conflict's store.
+- `conflict`: every device of the conflict's store that may read the changes it names.
 - `device` and `summary`: devices whose current person holds `auth.device_read`, or
   asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md).
 - `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,

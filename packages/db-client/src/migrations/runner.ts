@@ -87,6 +87,7 @@ import { salesPaketsMigration } from './091-sales-pakets.js';
 import { purchasingCreditVoidMigration } from './092-purchasing-credit-void.js';
 import { salesCategoryBonLimitsMigration } from './093-sales-category-bon-limits.js';
 import { conflictDeviceSyncedMigration } from './094-conflict-device-synced.js';
+import { conflictReadScopeMigration } from './095-conflict-read-scope.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -178,6 +179,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   purchasingCreditVoidMigration,
   salesCategoryBonLimitsMigration,
   conflictDeviceSyncedMigration,
+  conflictReadScopeMigration,
 ];
 
 export interface RunMigrationsOptions {
