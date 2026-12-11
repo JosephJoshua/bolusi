@@ -60,6 +60,8 @@ export interface ConflictsTable {
   authorsJson: string | null;
   /** JSON of what a store cost's nota says (`ConflictNotaFacts`); null for every other conflict. */
   notaJson: string | null;
+  /** When a change flagged for arriving late had its device last sync before; else null. */
+  deviceSyncedAt: number | null;
 }
 
 /**

@@ -50,6 +50,7 @@ export const SALES_TABLE = {
   priceCategories: 'sales_price_categories',
   customerCategories: 'sales_customer_categories',
   customerBonLimits: 'sales_customer_bon_limits',
+  categoryBonLimits: 'sales_category_bon_limits',
   prices: 'sales_prices',
   storePrices: 'sales_store_prices',
   priceHistory: 'sales_price_history',
@@ -65,6 +66,14 @@ export const SALES_TABLE = {
   cashRounding: 'sales_cash_rounding',
   paketVersions: 'sales_paket_versions',
   salePakets: 'sales_sale_pakets',
+} as const;
+
+/** What the server flags in Perlu dicek about sales (sync/sales-conflicts.ts). */
+export const SALES_CONFLICT_KEY = {
+  /** A return made within the return days by the phone's clock that reached the server after. */
+  returnArrivedLate: 'sales_sale.return_arrived_late',
+  /** A warranty claim made within the warranty that reached the server after it ended. */
+  claimArrivedLate: 'sales_warranty_claim.arrived_late',
 } as const;
 
 export const SALES_OP = {

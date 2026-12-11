@@ -35,7 +35,7 @@ export interface BelowListTicket {
  * for one about this person's own change, which someone else checks. Null for someone who cannot
  * check them: their Perlu dicek leaves it out.
  */
-async function flaggedTickets(
+export async function flaggedTickets(
   rt: RepairRuntime,
   conflicts: ModulePort<typeof platformModule> | undefined,
   conflictKey: string,

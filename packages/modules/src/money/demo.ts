@@ -1048,6 +1048,8 @@ export function demoCountConflicts(options: {
     readonly authors?: readonly string[];
     /** What the nota says, for a store cost flagged by the nota check. */
     readonly nota?: ConflictRow['nota'];
+    /** For a change flagged for arriving late, when its phone had last synced before. */
+    readonly deviceSyncedAt?: number;
   }[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
@@ -1069,6 +1071,7 @@ export function demoCountConflicts(options: {
     acknowledgementOpId: null,
     authors: flag.authors ?? [],
     nota: flag.nota ?? null,
+    deviceSyncedAt: flag.deviceSyncedAt ?? null,
   }));
   const query = (async (
     name: string,

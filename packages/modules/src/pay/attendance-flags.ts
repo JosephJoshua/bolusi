@@ -20,6 +20,8 @@ export interface FarClock {
   readonly why: 'far' | 'timeOff';
   /** When the server flagged it, which is when it reached the server. */
   readonly detectedAt: number;
+  /** For one stamped long before it arrived: when its device had last synced before; else null. */
+  readonly syncedAt: number | null;
 }
 
 /**
@@ -68,6 +70,7 @@ export async function readFarClocks(
             clock,
             why: row.conflictKey === PAY_CONFLICT_KEY.clockTimeOff ? 'timeOff' : 'far',
             detectedAt: row.detectedAt,
+            syncedAt: row.deviceSyncedAt,
           },
         ];
   });

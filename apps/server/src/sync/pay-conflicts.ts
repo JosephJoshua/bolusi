@@ -25,4 +25,5 @@ export const PAY_CLOCK_TIME_OFF: InvariantCheck = {
   conflictKey: PAY_CONFLICT_KEY.clockTimeOff,
   severity: 'significant',
   fires: (db, op) => clockTimeOff(db as unknown as Parameters<typeof clockTimeOff>[0], op),
+  late: true,
 };

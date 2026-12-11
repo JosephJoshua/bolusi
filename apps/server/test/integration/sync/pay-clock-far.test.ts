@@ -198,7 +198,20 @@ test('a clock stamped long before it reached the server is accepted and flagged'
   // The server receives these at 09.10. The phone set back an hour stamps 08.05 on its clock in; one
   // stamped 09.02 is fine. (A clock set forward is refused as ahead of the server's.)
   const s = await store(7403, T0 + 70 * 60_000);
+  // The phone last synced at 09.00: it was online, so its 08.05 is its clock, not the network.
+  await db
+    .updateTable('devices')
+    .set({ lastSyncAt: BigInt(T0 + 60 * 60_000) })
+    .where('id', '=', s.phone.deviceId)
+    .execute();
   await s.pushPhone([clockedAt(s.phone, 0x60, T0 + 5 * 60_000)]);
   await s.pushPc([clockedAt(s.pc, 0x61, T0 + 62 * 60_000)]);
   expect(await flagged(PAY_CONFLICT_KEY.clockTimeOff)).toEqual([id(0x60)]);
+  // The record keeps when the phone had last synced before, for the owner to weigh.
+  const [record] = await db
+    .selectFrom('conflicts')
+    .select('deviceSyncedAt')
+    .where('conflictKey', '=', PAY_CONFLICT_KEY.clockTimeOff)
+    .execute();
+  expect(Number(record?.deviceSyncedAt)).toBe(T0 + 60 * 60_000);
 });
