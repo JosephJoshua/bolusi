@@ -83,7 +83,7 @@ export function QueryPanel<TData>({
         <StatePanel
           icon={FileQuestion}
           tone="danger"
-          title={errorAboveRetry(translateErrorCode(query.code))}
+          title={errorAboveRetry(translateErrorCode(query.code), t('core.action.retry'))}
           action={
             <button
               type="button"

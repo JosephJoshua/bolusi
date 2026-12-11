@@ -78,7 +78,7 @@ export function ErrorState({
   // The code is for support (design guide §2): it waits behind a quiet link, never read out raw.
   const [codeShown, setCodeShown] = useState(false);
   // "Terjadi kesalahan. Coba lagi." above a "Coba lagi" button says it twice: the button says it.
-  const shownTitle = refused === null ? errorAboveRetry(title) : title;
+  const shownTitle = refused === null ? errorAboveRetry(title, retryLabel) : title;
   return (
     <View testID={testID} style={styles.root}>
       <Icon
