@@ -149,6 +149,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'freeHandoverOwnerOnly',
     'notReturned',
     'notCancelled',
+    'beforeCancel',
     'feeBelowCharged',
     'priceBelowCharged',
     'takenElsewhere',
@@ -636,6 +637,8 @@ export interface TicketState {
   readonly returnedAt: number | null;
   /** When it was finished (repaired or cancelled); null while it is worked on. */
   readonly readyAt: number | null;
+  /** When it was cancelled; null while it is not. */
+  readonly cancelledAt: number | null;
 }
 
 export function invalidTransition(
@@ -763,6 +766,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'claimOfTicketId',
       'returnedAt',
       'readyAt',
+      'cancelledAt',
     ])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
@@ -780,6 +784,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     claimOfTicketId: row.claimOfTicketId,
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
     readyAt: row.readyAt === null ? null : Number(row.readyAt),
+    cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
   };
 }
 
@@ -1799,6 +1804,19 @@ export const deviceLostRule: Rule = async (op, ctx) => {
 const OWNERS_ONLY = Number.MAX_SAFE_INTEGER;
 
 /**
+ * A change to a cancelled servisan, dated as the cancel or before it, would fold ahead of the cancel
+ * it changes: only a phone that never saw the cancel, or one whose clock was set back, writes one.
+ */
+function requireCancelled(ticket: TicketState, op: SignedOperation): void {
+  if (ticket.outcome !== 'cancelled') {
+    throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
+  }
+  if (ticket.cancelledAt !== null && op.timestamp <= ticket.cancelledAt) {
+    throw invalidTransition(ticket, op.type, 'beforeCancel', 'it is dated before the cancel');
+  }
+}
+
+/**
  * Buka lagi (owner decision 2026-12-08): an owner takes a cancel back while the phone is still in the
  * store, never handed over, and nothing was charged for the cancel. Owners only: a Manajer's cancel is
  * limited, and so is taking one back.
@@ -1806,9 +1824,7 @@ const OWNERS_ONLY = Number.MAX_SAFE_INTEGER;
 export const ticketReopenedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
   requireInStore(ticket, op.type);
-  if (ticket.outcome !== 'cancelled') {
-    throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
-  }
+  requireCancelled(ticket, op);
   if (ticket.returnedAt !== null) {
     throw invalidTransition(ticket, op.type, 'handedOverBefore', 'it was handed over before');
   }
@@ -1831,9 +1847,7 @@ export const ticketReopenedRule: Rule = async (op, ctx) => {
 export const cancelFeeChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
   requireNotClosed(ticket, op.type);
-  if (ticket.outcome !== 'cancelled') {
-    throw invalidTransition(ticket, op.type, 'notCancelled', 'the servisan is not cancelled');
-  }
+  requireCancelled(ticket, op);
   const { fee } = payloadOf<Payload<typeof cancelFeeChangedPayload>>(op);
   if (fee === (ticket.cancelFee ?? 0)) {
     throw refuse('nothingChanged', {

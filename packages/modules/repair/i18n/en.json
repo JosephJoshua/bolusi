@@ -838,6 +838,7 @@
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
     "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
     "notCancelled": "This repair isn’t cancelled.",
+    "beforeCancel": "This change is dated before the servisan was cancelled. Check the phone’s date and time, then try again.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",

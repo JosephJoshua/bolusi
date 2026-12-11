@@ -836,6 +836,7 @@
     "repairTypeTerms": "Jenis servisan ini sudah diubah pemilik. Pilih kembali jenis servisan.",
     "intakePhotoMissing": "Foto semua sisi HP yang diminta terlebih dahulu.",
     "notCancelled": "Servisan ini tidak dibatalkan.",
+    "beforeCancel": "Perubahan ini bertanggal sebelum servisan dibatalkan. Periksa tanggal dan jam HP, lalu coba lagi.",
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
     "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
