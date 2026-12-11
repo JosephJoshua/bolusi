@@ -88,6 +88,8 @@ export interface AttentionListProps {
   readonly onOpenList?: ((list: AttentionCount) => void) | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
+  readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
@@ -102,6 +104,7 @@ export function AttentionList({
   onOpenTicket,
   onOpenList,
   onOpenOrder,
+  onOpenCustomer,
   onOpenSyncStatus,
   heldWork,
   testID = 'attention',
@@ -142,6 +145,7 @@ export function AttentionList({
     if (item.section === 'requests') onOpenRequest(item.request);
     else if (item.section === 'wrongGrades') onOpenTicket?.(item.ticket.ticket.id);
     else if (item.section === 'margins') setPricing(item.margin);
+    else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
     else {
       setZoomed(false);
       setOpened({ section, row: item.flagged });
@@ -469,7 +473,8 @@ export function AttentionList({
                           onPress={
                             check.runner.busy ||
                             answers.runner.busy ||
-                            (item.section === 'wrongGrades' && onOpenTicket === undefined)
+                            (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
+                            (item.section === 'bon' && onOpenCustomer === undefined)
                               ? undefined
                               : () => open(item, section)
                           }

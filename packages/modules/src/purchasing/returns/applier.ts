@@ -88,6 +88,9 @@ export const purchasingCreditsTable: ProjectionTableManifest = {
     note: 'text',
     created_by: 'text',
     created_at: 'integer',
+    voided_at: 'integer',
+    voided_by: 'text',
+    void_reason: 'text',
   },
   primaryKey: ['id'],
   entityType: PURCHASING_CREDIT_ENTITY,
@@ -207,6 +210,36 @@ export const supplierCreditedApplier: Applier = async (db, op) => {
       note: payload.note,
       createdBy: op.userId,
       createdAt: op.timestamp,
+      voidedAt: null,
+      voidedBy: null,
+      voidReason: null,
     })
+    .execute();
+};
+
+/**
+ * A credited settlement voided with its credit note: its parts are out at the supplier again. The
+ * credit note keeps the record of the void (`supplierCreditVoidedApplier`).
+ */
+export const returnSettlementVoidedApplier: Applier = async (db, op) => {
+  await db
+    .deleteFrom('purchasingReturnSettlementLines')
+    .where('settlementId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+  await db
+    .deleteFrom('purchasingReturnSettlements')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+export const supplierCreditVoidedApplier: Applier = async (db, op) => {
+  const { reason } = payloadOf<{ readonly reason: string }>(op);
+  await db
+    .updateTable('purchasingCredits')
+    .set({ voidedAt: op.timestamp, voidedBy: op.userId, voidReason: reason })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
     .execute();
 };

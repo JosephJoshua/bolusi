@@ -221,6 +221,7 @@ async function bonOpenOf(
 
 export interface BonOverLimitRow {
   readonly customerId: string;
+  readonly name: string;
   readonly bonOwed: number;
   readonly bonLimit: number;
 }
@@ -237,11 +238,39 @@ export async function bonOverLimitHandler(
     const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);
     for (const row of page.rows) {
       if (row.bonOwed > row.bonLimit) {
-        rows.push({ customerId: row.customerId, bonOwed: row.bonOwed, bonLimit: row.bonLimit });
+        rows.push({
+          customerId: row.customerId,
+          name: '',
+          bonOwed: row.bonOwed,
+          bonLimit: row.bonLimit,
+        });
       }
     }
   }
-  return { rows, nextCursor: null };
+  return { rows: await withNames(qctx, rows), nextCursor: null };
+}
+
+/** Each customer's name, as Perlu dicek lists them. */
+async function withNames<Row extends { readonly customerId: string; readonly name: string }>(
+  qctx: Qctx,
+  rows: readonly Row[],
+): Promise<Row[]> {
+  if (rows.length === 0) return [];
+  const names = new Map(
+    (
+      await qctx.db
+        .selectFrom('repairCustomers')
+        .select(['id', 'name'])
+        .where('tenantId', '=', qctx.tenantId)
+        .where(
+          'id',
+          'in',
+          rows.map((row) => row.customerId),
+        )
+        .execute()
+    ).map((row) => [row.id, row.name]),
+  );
+  return rows.map((row) => ({ ...row, name: names.get(row.customerId) ?? '' }));
 }
 
 export const bonOverLimitQuery = {
@@ -257,6 +286,7 @@ export const bonOverLimitQuery = {
 
 export interface BonOverdueRow {
   readonly customerId: string;
+  readonly name: string;
   readonly bonOverdue: number;
   readonly bonDueAt: number;
 }
@@ -278,6 +308,7 @@ export async function bonOverdueHandler(
       if (row.bonOverdue > 0 && row.bonDueAt !== null) {
         rows.push({
           customerId: row.customerId,
+          name: '',
           bonOverdue: row.bonOverdue,
           bonDueAt: row.bonDueAt,
         });
@@ -285,7 +316,7 @@ export async function bonOverdueHandler(
     }
   }
   rows.sort((a, b) => a.bonDueAt - b.bonDueAt);
-  return { rows, nextCursor: null };
+  return { rows: await withNames(qctx, rows), nextCursor: null };
 }
 
 export const bonOverdueQuery = {

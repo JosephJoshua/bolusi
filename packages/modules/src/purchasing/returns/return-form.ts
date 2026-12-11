@@ -2,12 +2,15 @@
 // written, how a return reads in the list, and what settling some of it offers. The commands and
 // rules judge the result again; these only keep the screens from offering what they would refuse.
 // Platform-free and pure.
+import { formatDateTime } from '@bolusi/i18n';
+
 import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderLineRow } from '../queries.js';
-import type { ReturnDetailRow, ReturnRow } from './queries.js';
+import { wholeParts } from '../payments/pay-form.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
 import type { ReturnLineState } from './state.js';
 
 // ── writing a return ───────────────────────────────────────────────────────────────────────────
@@ -315,4 +318,17 @@ export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineSt
         ? 'purchasing.return.settle.refusedRusakHint'
         : 'purchasing.return.settle.refusedHint',
   );
+}
+
+/** Who recorded a voided credit and who voided it, each with when. */
+export function creditWho(credit: ReturnCreditRow): string {
+  const who = (
+    key: 'purchasing.return.creditRecorded' | 'purchasing.return.creditVoidedBy',
+    name: string | null,
+    at: number,
+  ) => (name === null ? formatDateTime(at) : tp(key, { name, date: formatDateTime(at) }));
+  return wholeParts([
+    who('purchasing.return.creditRecorded', credit.createdByName, credit.createdAt),
+    who('purchasing.return.creditVoidedBy', credit.voidedByName, credit.voidedAt ?? 0),
+  ]);
 }

@@ -27,7 +27,7 @@ import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
-import { useSendReturn, useSettleReturn } from '../actions.js';
+import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
 import {
   MAX_PAYMENT,
   MAX_PAYMENT_REFERENCE,
@@ -39,7 +39,7 @@ import {
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../payments/pay-form.js';
-import type { ReturnDetailRow, ReturnRow } from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from '../returns/queries.js';
 import {
   EMPTY_RETURN,
   OUTCOME_LABEL,
@@ -62,6 +62,7 @@ import {
   setReturnPlace,
   setReturnQty,
   type ReturnDraft,
+  creditWho,
 } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { STAGE_ICON } from './stage.js';
@@ -150,6 +151,7 @@ export function ReturnPane({
 }: ReturnPaneProps): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
   const [settling, setSettling] = useState(false);
+  const [voiding, setVoiding] = useState<ReturnCreditRow | null>(null);
   const runtime = usePurchasingRuntime();
   const settles = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
   const readsCredit = runtime.hasPermission(PURCHASING_PERMISSION.bills);
@@ -163,6 +165,9 @@ export function ReturnPane({
     `desk.returnCredits:${returnId}:${String(readsCredit)}:${String(reloadNonce)}`,
   );
   const found = query.status === 'ready' ? query.data : undefined;
+  // A voided credit's result is gone with it; the note stays in the history with why.
+  const voided =
+    credits.status === 'ready' ? credits.data.filter((credit) => credit.voidedAt !== null) : [];
   const shown = done ?? notice;
   const testId = 'purchasing.desk.return';
   const say = (key: PurchasingKey | null): void => {
@@ -268,13 +273,15 @@ export function ReturnPane({
                       ))}
                     </ul>
                   </Section>
-                  {row.settlements.length === 0 ? null : (
+                  {row.settlements.length === 0 && voided.length === 0 ? null : (
                     <Section title={tp('purchasing.return.history')} testId={`${testId}.history`}>
                       <ul className="flex flex-col">
                         {row.settlements.map((settlement) => {
                           const credit =
                             credits.status === 'ready'
-                              ? credits.data.find((one) => one.id === settlement.id)
+                              ? credits.data.find(
+                                  (one) => one.id === settlement.id && one.voidedAt === null,
+                                )
                               : undefined;
                           return (
                             <li
@@ -294,17 +301,32 @@ export function ReturnPane({
                                 </span>
                               ))}
                               {credit === undefined ? null : (
-                                <span className="tabular text-small text-text-muted">
-                                  {wholeParts([
-                                    tp('purchasing.return.creditLine', {
-                                      amount: formatMoney(credit.amount),
-                                    }),
-                                    credit.billNumber === null
-                                      ? tp('purchasing.return.creditHeld')
-                                      : tp('purchasing.return.creditBill', {
-                                          bill: credit.billNumber,
-                                        }),
-                                  ])}
+                                // The credit and its one action share a row, the text wrapping.
+                                <span className="flex items-start gap-3">
+                                  <span className="tabular flex min-w-0 flex-1 flex-col text-small text-text-muted">
+                                    <span>
+                                      {tp('purchasing.return.creditLine', {
+                                        amount: formatMoney(credit.amount),
+                                      })}
+                                    </span>
+                                    <span>
+                                      {credit.billNumber === null
+                                        ? tp('purchasing.return.creditHeld')
+                                        : tp('purchasing.return.creditBill', {
+                                            bill: credit.billNumber,
+                                          })}
+                                    </span>
+                                  </span>
+                                  <Button
+                                    label={tp('purchasing.return.voidCredit')}
+                                    variant="dangerText"
+                                    className="shrink-0"
+                                    onClick={() => {
+                                      say(null);
+                                      setVoiding(credit);
+                                    }}
+                                    data-testid={`${testId}.voidCredit.${credit.id}`}
+                                  />
                                 </span>
                               )}
                               {settlement.note === null ? null : (
@@ -320,11 +342,41 @@ export function ReturnPane({
                             </li>
                           );
                         })}
+                        {voided.map((credit) => (
+                          <li
+                            key={credit.id}
+                            className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0"
+                            data-testid={`${testId}.voidedCredit.${credit.id}`}
+                          >
+                            <span className="tabular text-body font-semibold text-text-muted">
+                              {tp('purchasing.return.creditVoided', {
+                                amount: formatMoney(credit.amount),
+                              })}
+                            </span>
+                            <span className="text-small text-text-muted">
+                              {tp('purchasing.return.reasonLine', {
+                                reason: credit.voidReason ?? '',
+                              })}
+                            </span>
+                            <span className="text-small text-text-muted">{creditWho(credit)}</span>
+                          </li>
+                        ))}
                       </ul>
                     </Section>
                   )}
                 </div>
               </div>
+              {voiding === null ? null : (
+                <VoidCreditDialog
+                  credit={voiding}
+                  supplierName={row.supplierName}
+                  onClose={() => setVoiding(null)}
+                  onDone={() => {
+                    setVoiding(null);
+                    say('purchasing.return.done.creditVoided');
+                  }}
+                />
+              )}
               {settling ? (
                 <SettleReturnDialog
                   row={row}
@@ -598,6 +650,49 @@ export function SettleReturnDialog({
         maxLength={MAX_PURCHASING_NOTE}
         rows={2}
         data-testid={`${testId}.note`}
+      />
+    </TaskDialog>
+  );
+}
+
+/** Batalkan kredit: a credit note entered wrong, with why. Its result goes with it. */
+function VoidCreditDialog({
+  credit,
+  supplierName,
+  onClose,
+  onDone,
+}: {
+  readonly credit: ReturnCreditRow;
+  readonly supplierName: string;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const { runner, reason, setReason, save } = useVoidSupplierCredit(credit, onDone);
+  const testId = 'purchasing.desk.voidCredit';
+  return (
+    <TaskDialog
+      title={tp('purchasing.return.voidCreditTitle')}
+      description={wholeParts([formatMoney(credit.amount), supplierName])}
+      runner={runner}
+      dirty={reason.trim() !== ''}
+      discard={discardCopy()}
+      onClose={onClose}
+      submitLabel={tp('purchasing.return.voidCredit')}
+      destructive
+      onSubmit={save}
+      submitDisabled={reason.trim() === ''}
+      hint={reason.trim() === '' ? tp('purchasing.bill.voidReasonFirst') : null}
+      size="sm"
+      testId={testId}
+    >
+      <p className="text-body text-text-muted">{tp('purchasing.return.voidCreditHint')}</p>
+      <TextArea
+        label={tp('purchasing.bill.voidReason')}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        maxLength={MAX_RETURN_REASON}
+        rows={2}
+        data-testid={`${testId}.reason`}
       />
     </TaskDialog>
   );

@@ -26,6 +26,7 @@ import {
   transferHistory,
 } from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import { settlesLost, type FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 import { transferLate } from '../src/inventory/transfers/tracking-forms.js';
 
@@ -439,6 +440,28 @@ describe('settling what did not arrive', () => {
     // Each entry names its parts under a short title; the reason is the write-off's alone, so the
     // part back on the shelf reads without it.
     const settledRow = await transfer(a, transferId);
+    // Written off on an owner's word: the server flags it for the business owner (Kiriman hilang),
+    // and Perlu dicek names the part lost, its Kiriman and why.
+    const settledOp = (await a.ownOps()).find((op) => op.type === 'inventory.transfer_settled')!;
+    expect(settlesLost(settledOp)).toBe(true);
+    expect(
+      settlesLost({ ...settledOp, payload: { ...(settledOp.payload as object), lines: [] } }),
+    ).toBe(false);
+    const flagged = (
+      await a.queryInventory(
+        'flaggedTransferRecords',
+        { ids: [settledRow.settlements[0]!.id] },
+        a.storeOwnerId,
+      )
+    ).rows as FlaggedTransferRecord[];
+    expect(flagged).toMatchObject([
+      {
+        kind: 'lost',
+        transferId,
+        lines: [{ name: 'LCD Redmi Note 10 + frame', qty: 1 }],
+        reason: 'Satu pecah di jalan',
+      },
+    ]);
     const settled = transferHistory(settledRow).filter((entry) =>
       entry.key.startsWith(`${settledRow.settlements[0]!.id}:`),
     );

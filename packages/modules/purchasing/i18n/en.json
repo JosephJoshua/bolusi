@@ -20,7 +20,9 @@
     "supplierWordsKept": "Supplier’s nota wording kept",
     "receiptVoided": "Delivery receipt voided",
     "gudangPaid": "Payment to Gudang",
-    "gudangPaymentVoided": "Payment to Gudang cancelled"
+    "gudangPaymentVoided": "Payment to Gudang cancelled",
+    "returnSettlementVoided": "Return result voided",
+    "supplierCreditVoided": "Supplier credit voided"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -61,7 +63,11 @@
     "moneyNotRecorded": "This payment is saved only together with its money in Kas.",
     "receiptNotFound": "This delivery is not in this store.",
     "receiptVoided": "This delivery has already been voided.",
-    "notAGudang": "This store is not a Gudang. Pick one of the business’s Gudangs."
+    "notAGudang": "This store is not a Gudang. Pick one of the business’s Gudangs.",
+    "creditNotFound": "This supplier credit isn’t in this store.",
+    "creditVoided": "This supplier credit is already voided.",
+    "creditRefunded": "The supplier already paid this credit back, so it cannot be voided.",
+    "settlementNotCredit": "This return result isn’t a credit."
   },
   "stage": {
     "draft": "Draft",
@@ -471,7 +477,8 @@
     "settleAction": "Record outcome",
     "done": {
       "sent": "Return sent. Stock is lowered.",
-      "settled": "Outcome recorded."
+      "settled": "Outcome recorded.",
+      "creditVoided": "Credit voided."
     },
     "form": {
       "title": "New return",
@@ -518,7 +525,13 @@
     },
     "pickPart": "Pick a part",
     "pickOne": "Pick a return to see it.",
-    "overReason": "Over order {order}"
+    "overReason": "Over order {order}",
+    "voidCredit": "Void credit",
+    "voidCreditTitle": "Void credit",
+    "voidCreditHint": "The return result is voided too and the parts count as at the supplier again. Record it again with the right credit.",
+    "creditVoided": "Credit {amount} voided",
+    "creditRecorded": "Recorded by {name}, {date}",
+    "creditVoidedBy": "Voided by {name}, {date}"
   },
   "receiptVoid": {
     "choice": "{when} · {count} items",

@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
 import { zUuidV7 } from '@bolusi/schemas';
+import { entityUnit } from '@bolusi/core';
 
 import { INVENTORY_PERMISSION, STOCK_PLACES } from '../../inventory/constants.js';
 import {
@@ -25,8 +26,20 @@ import {
 } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
-import { returnSentApplier, returnSettledApplier, supplierCreditedApplier } from './applier.js';
-import { returnSentRule, returnSettledRule, supplierCreditedRule } from './rules.js';
+import {
+  returnSentApplier,
+  returnSettledApplier,
+  returnSettlementVoidedApplier,
+  supplierCreditVoidedApplier,
+  supplierCreditedApplier,
+} from './applier.js';
+import {
+  returnSentRule,
+  returnSettledRule,
+  returnSettlementVoidedRule,
+  supplierCreditVoidedRule,
+  supplierCreditedRule,
+} from './rules.js';
 
 /** `RT-K7Q-0001`: the recording device's code and its own counter. */
 export const RETURN_NUMBER_PATTERN = /^RT-[0-9A-Z]{3}-\d{4,9}$/;
@@ -87,6 +100,11 @@ export const supplierCreditedPayload = z
   })
   .strict();
 
+/** Why a credit note entered wrong is voided, kept with it. */
+export const creditVoidedPayload = z
+  .object({ reason: z.string().trim().min(1).max(MAX_RETURN_REASON) })
+  .strict();
+
 const P = PURCHASING_PERMISSION;
 
 export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<PurchasingDatabase>>> =
@@ -118,6 +136,30 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
       apply: supplierCreditedApplier,
       rule: supplierCreditedRule,
       // Credit lowers what the store owes: whoever records the store's bills.
+      permission: P.bills,
+      read: P.bills,
+      entityType: PURCHASING_CREDIT_ENTITY,
+    },
+    // A credit note voided comes with its settlement (the two share an id), so neither stands
+    // alone: the settlement first, read by whoever buys, then the credit, read with the bills.
+    [PURCHASING_OP.returnSettlementVoided]: {
+      schemaVersion: 1,
+      unit: entityUnit('part'),
+      payload: creditVoidedPayload,
+      reversal: 'Final: the parts are out again and are settled anew with the right credit.',
+      apply: returnSettlementVoidedApplier,
+      rule: returnSettlementVoidedRule,
+      permission: P.bills,
+      read: P.buy,
+      entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+    },
+    [PURCHASING_OP.supplierCreditVoided]: {
+      schemaVersion: 1,
+      unit: entityUnit('close'),
+      payload: creditVoidedPayload,
+      reversal: 'Final: the right credit is recorded with a new settlement.',
+      apply: supplierCreditVoidedApplier,
+      rule: supplierCreditVoidedRule,
       permission: P.bills,
       read: P.bills,
       entityType: PURCHASING_CREDIT_ENTITY,

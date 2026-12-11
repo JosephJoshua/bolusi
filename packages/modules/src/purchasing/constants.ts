@@ -76,6 +76,12 @@ export const PURCHASING_OP = {
   returnSent: 'purchasing.return_sent',
   returnSettled: 'purchasing.return_settled',
   supplierCredited: 'purchasing.supplier_credited',
+  /**
+   * A credit note entered wrong, voided by an owner with why, with the settlement it closed parts
+   * with: those parts are out at the supplier again, to settle with the right credit.
+   */
+  returnSettlementVoided: 'purchasing.return_settlement_voided',
+  supplierCreditVoided: 'purchasing.supplier_credit_voided',
   gudangPaid: 'purchasing.gudang_paid',
   gudangPaymentVoided: 'purchasing.gudang_payment_voided',
   /** Money a supplier gave back out of the store's credit with them, into a drawer or a bank. */

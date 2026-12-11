@@ -429,3 +429,50 @@ test('an owner sees a clock its phone stamped long before it reached the server,
   await expect(page.getByTestId('attention.clockFars.open').first()).toContainText('Diterima');
   await shoot(page, 'phone-clock-time-off-open');
 });
+
+test('an owner sees a Kiriman written off as lost and an arrival voided, and marks them checked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const lost = page.getByTestId('attention.transferLosts');
+  await lost.scrollIntoViewIfNeeded();
+  await expect(lost).toContainText('Hilang dalam Kiriman');
+  const lostRow = page.locator('[data-testid^="attention.transferLost."]').first();
+  await expect(lostRow).toContainText('1 hilang');
+  await expect(lostRow).toContainText('Pecah di kapal');
+  await shoot(page, 'phone-transfer-lost');
+  await lostRow.click();
+  await sheetUp(page, 'attention.transferLosts.open');
+  await shoot(page, 'phone-transfer-lost-open');
+  await page.getByTestId('attention.transferLosts.check').click();
+  await expect(page.getByTestId('attention.transferLosts')).toHaveCount(0);
+
+  const voided = page.getByTestId('attention.arrivalVoideds');
+  await voided.scrollIntoViewIfNeeded();
+  await expect(voided).toContainText('Kiriman batal diterima');
+  const voidedRow = page.locator('[data-testid^="attention.arrivalVoided."]').first();
+  await expect(voidedRow).toContainText('TR-M2X-0018');
+  await expect(voidedRow).toContainText('Dicatat di Kiriman yang salah');
+  await shoot(page, 'phone-arrival-voided');
+  await voidedRow.click();
+  await sheetUp(page, 'attention.arrivalVoideds.open');
+  await shoot(page, 'phone-arrival-voided-open');
+  await page.getByTestId('attention.arrivalVoideds.check').click();
+  await expect(page.getByTestId('attention.arrivalVoideds')).toHaveCount(0);
+});
+
+test('an owner sees a customer whose bon is overdue and opens their page', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.bonCustomers');
+  await expect(section).toContainText('Bon perlu ditagih');
+  const row = page.locator('[data-testid^="attention.bonCustomer."]').first();
+  await expect(row).toContainText('Yulianus Wenda');
+  await expect(row).toContainText(/Lewat\sjatuh\stempo\s\d+\shari/);
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-bon');
+  await row.click();
+  await expect(page.getByText('Yulianus Wenda').first()).toBeVisible();
+  await shoot(page, 'phone-bon-customer');
+});
