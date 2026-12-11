@@ -1523,7 +1523,14 @@ export const ticketReopenedApplier: ProjectionApplier<RepairDatabase> = async (d
     .execute();
   const upTo = events.filter((event) => Number(event.at) <= op.timestamp);
   const { outcome, outcomeNote, readyAt } = stateBeforeLatestCancel(upTo);
-  await changeTicket(db, op, { outcome, outcomeNote, readyAt });
+  // Why, shown in the history as a cancel's reason is (v1 said none).
+  const { reason } = payloadOf<{ reason?: string }>(op);
+  await changeTicket(db, op, {
+    outcome,
+    outcomeNote,
+    readyAt,
+    ...(reason === undefined ? {} : { reason }),
+  });
 };
 
 /**

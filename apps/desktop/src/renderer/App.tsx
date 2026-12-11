@@ -545,10 +545,15 @@ function LiveCounter({
                 if (needsApprovalPin(error)) throw error;
                 return 'unavailable';
               }),
+            // So is Pajak's settings.
             tax: (settings) =>
-              client
-                .call<'saved' | ChartsFailure>('assistant.tax', userId, settings)
-                .catch((): ChartsFailure => 'unavailable'),
+              retryAfterDecision(
+                () => client.call<'saved' | ChartsFailure>('assistant.tax', userId, settings),
+                (about) => askDecision.current(about),
+              ).catch((error: unknown): ChartsFailure => {
+                if (needsApprovalPin(error)) throw error;
+                return 'unavailable';
+              }),
           }
         : undefined,
     [canSeeOverview, client, userId],

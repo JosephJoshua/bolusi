@@ -5,7 +5,11 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
-import { HANDOVER_UNDO_WINDOW_MS, REPAIR_OP } from '../src/repair/constants.js';
+import {
+  HANDOVER_UNDO_WINDOW_MS,
+  REPAIR_APPROVAL_KIND,
+  REPAIR_OP,
+} from '../src/repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/money-document.js';
 import { maxTicketCounter } from '../src/repair/queries.js';
 
@@ -1151,7 +1155,7 @@ describe('undoing a handover', () => {
     expect(signatureOf(t)).not.toBe(wrongSignature);
   });
 
-  test('only within a day of the first handover; a manager’s cancel limit does not measure it', async () => {
+  test('only within a day of the first handover; a manager takes back a bill within the cancel limit, else asks', async () => {
     h = await openRepairHarness(36);
     const handedOver = async (amount: number) => {
       const { ticketId } = await open(h!, {
@@ -1164,8 +1168,22 @@ describe('undoing a handover', () => {
     };
     const reason = (ticketId: string) => ({ ticketId, reason: 'Salah servisan' });
     const dear = await handedOver(750_000);
-    // Taking a handover back moves no money, so a price far past the Manajer's limit is no bar.
-    await h.run('undoHandover', reason(dear), h.managerId);
+    // Taking a handover back puts its bill in play again, so it is held to the cancel limit, as a
+    // cancel is: past the Manajer's Rp 50.000 they ask, and the owner's yes takes it back.
+    await expectCode(
+      h.run('undoHandover', reason(dear), h.managerId),
+      'PERMISSION_DENIED',
+      'overLimit',
+    );
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      { kind: REPAIR_APPROVAL_KIND.undoHandover, input: reason(dear), reason: 'Salah servisan' },
+      h.managerId,
+    )) as { requestId: string };
+    const asked = await h.approvalsQuery('approvalRequest', { requestId }, h.storeOwnerId);
+    expect(asked.rows[0]).toMatchObject({ amount: 750_000 });
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    expect((await ticket(h, dear)).location).toBe('in_store');
     await h.run('returnDevice', (await paidHandover(h, dear, {}, [11, 12])) as never, h.cashierId);
     const cheap = await handedOver(40_000);
     await h.run('undoHandover', reason(cheap), h.managerId);
