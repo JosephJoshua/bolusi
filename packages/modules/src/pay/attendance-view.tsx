@@ -11,6 +11,7 @@ import { listDownload, type ListDownload, type Sheet } from '../screen-kit/sheet
 import {
   LATE_GRACE_MINUTES,
   lateMinutes,
+  startAt,
   parseSpot,
   parseStartTime,
   spotOf,
@@ -77,11 +78,18 @@ function storeDayKey(at: number): string {
   return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** How late a first clock in was, by the start time in force when it was made. */
+function lateOf(firstIn: ClockRow | null, starts: AttendanceRead['starts']): number {
+  if (firstIn === null) return 0;
+  const start = startAt(starts, firstIn.at);
+  return start === null ? 0 : lateMinutes(firstIn.at, start);
+}
+
 function personDay(
   userId: string,
   name: string,
   clocks: readonly ClockRow[],
-  setting: AttendanceSetting,
+  starts: AttendanceRead['starts'],
 ): PersonDay {
   const firstIn = clocks.find((clock) => clock.kind === 'in') ?? null;
   const last = clocks[clocks.length - 1];
@@ -92,10 +100,7 @@ function personDay(
     firstIn,
     lastOut,
     inNow: last?.kind === 'in',
-    late:
-      firstIn === null || setting.startMinutes === null
-        ? 0
-        : lateMinutes(firstIn.at, setting.startMinutes),
+    late: lateOf(firstIn, starts),
     far: clocks.filter((clock) => clock.distance?.far === true),
     clocks,
   };
@@ -126,7 +131,7 @@ export function attendanceDays(
             userId,
             nameOf(userId) ?? clocks[0]?.name ?? tpay('pay.attendance.someone'),
             clocks,
-            read.setting,
+            read.starts,
           ),
         )
         .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0)),

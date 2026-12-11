@@ -11,6 +11,7 @@ import { PAY_OP } from '../src/pay/index.js';
 import {
   clockDistance,
   lateMinutes,
+  startAt,
   parseSpot,
   parseStartTime,
   spotText,
@@ -84,6 +85,7 @@ describe('late and far', () => {
     });
     const read: AttendanceRead = {
       setting: { startMinutes: 8 * 60, spot: null },
+      starts: [{ from: 0, startMinutes: 8 * 60 }],
       clocks: [
         clock('a', 'Ani', 'in', at(8, 25)),
         clock('b', 'Budi', 'in', at(7, 58)),
@@ -104,6 +106,38 @@ describe('late and far', () => {
     expect(budi?.late).toBe(0);
     expect(budi?.lastOut?.id).toBe('e');
     expect(lateTallies(days)).toEqual([{ userId: 'Ani', name: 'Ani', times: 2, minutes: 65 }]);
+  });
+
+  test('a clock in is judged by the start time in force then, so a later change never rewrites it', () => {
+    const clock = (id: string, when: number): ClockRow => ({
+      id,
+      userId: 'Ani',
+      name: 'Ani',
+      kind: 'in',
+      at: when,
+      photo: null,
+      place: null,
+      distance: null,
+    });
+    const day = 86_400_000;
+    const read: AttendanceRead = {
+      // Now 09.00; it was 08.00 from the morning of the 10th, and nothing before that.
+      setting: { startMinutes: 9 * 60, spot: null },
+      starts: [
+        { from: at(6, 0), startMinutes: 8 * 60 },
+        { from: at(6, 0) + 2 * day, startMinutes: 9 * 60 },
+      ],
+      clocks: [
+        clock('before', at(8, 40) - day),
+        clock('eight', at(8, 40)),
+        clock('nine', at(8, 40) + 2 * day),
+      ],
+    };
+    const late = attendanceDays(read, () => null).map((one) => one.people[0]?.late);
+    // Newest day first: 08.40 under 09.00 is on time; under 08.00 it is 40 minutes late; before
+    // any start time was set, nobody is late.
+    expect(late).toEqual([0, 40, 0]);
+    expect(startAt(read.starts, at(5, 0))).toBeNull();
   });
 });
 
