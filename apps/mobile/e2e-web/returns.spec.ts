@@ -54,7 +54,28 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await expect(page.getByTestId('purchasing.return.stage')).toContainText('Selesai');
   await expect(page.getByTestId('purchasing.return.history')).toContainText('Kredit');
   await expect(page.getByTestId('purchasing.return.settle')).toHaveCount(0);
+  await page.getByTestId('purchasing.return.history').scrollIntoViewIfNeeded();
   await shoot(page, '05-settled');
+
+  // The credit note was entered wrong: voided with why, the parts are out at the supplier again.
+  await page.locator('[data-testid^="purchasing.return.voidCredit."]').first().click();
+  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await page.getByTestId('purchasing.voidCredit.reason.field').first().fill('Nominal salah ketik');
+  await shoot(page, '05b-void-credit');
+  await page.getByText('Batalkan kredit', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Kredit dibatalkan.',
+  );
+  await expect(page.getByTestId('purchasing.return.stage')).toContainText('Di supplier');
+  await expect(page.getByTestId('purchasing.return.history')).toContainText(
+    'Alasan: Nominal salah ketik',
+  );
+  await expect(page.getByTestId('purchasing.return.settle')).toBeVisible();
+  await page
+    .locator('[data-testid^="purchasing.return.voidedCredit."]')
+    .first()
+    .scrollIntoViewIfNeeded();
+  await shoot(page, '05c-credit-voided');
 });
 
 test('a refused return says what came back', async ({ page }) => {

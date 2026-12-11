@@ -308,7 +308,7 @@ describe('runClientMigrations against a fresh database', () => {
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
-      80, 81, 82, 83, 84, 85, 86, 87, 88, 89,
+      80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -397,6 +397,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 87, name: 'pay_attendance', applied_at: 1_700_000_000_000 },
       { version: 88, name: 'sales_checkout_cart', applied_at: 1_700_000_000_000 },
       { version: 89, name: 'sales_cash_rounding', applied_at: 1_700_000_000_000 },
+      { version: 90, name: 'purchasing_credit_void', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -410,12 +411,12 @@ describe('runner is idempotent', () => {
       1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 24, 28, 29, 31, 32, 33,
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
-      80, 81, 82, 83, 84, 85, 86, 87, 88, 89,
+      80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 82 }]);
+    expect(rows.rows).toEqual([{ c: 83 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);
