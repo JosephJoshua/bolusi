@@ -1,7 +1,7 @@
 // `pay:clock_far`: a clock in or out made far from the store's spot, by the place the device signed
 // onto the op (owner decision 2026-12-10). A phone indoors may have only a rough fix, so a clock is
 // never refused for its place; the owner looks at the photo and the distance in Perlu dicek.
-import { PAY_CONFLICT_KEY, PAY_OP, clockFar } from '@bolusi/modules/pay';
+import { PAY_CONFLICT_KEY, PAY_OP, clockFar, clockTimeOff } from '@bolusi/modules/pay';
 
 import type { InvariantCheck } from './conflict-detection.js';
 
@@ -12,4 +12,17 @@ export const PAY_CLOCK_FAR: InvariantCheck = {
   severity: 'significant',
   // The tenant's database holds pay's tables, which the module's check reads by their own types.
   fires: (db, op) => clockFar(db as unknown as Parameters<typeof clockFar>[0], op),
+};
+
+/**
+ * `pay:clock_time_off`: a clock that reached the server more than 15 minutes after the time its
+ * device stamped on it (a phone's clock set back to clock in "on time", or one that sat offline).
+ * Accepted, since a store's internet does go down; the owner sees both times in Perlu dicek.
+ */
+export const PAY_CLOCK_TIME_OFF: InvariantCheck = {
+  name: 'pay:clock_time_off',
+  appliesTo: [PAY_OP.clocked],
+  conflictKey: PAY_CONFLICT_KEY.clockTimeOff,
+  severity: 'significant',
+  fires: (db, op) => clockTimeOff(db as unknown as Parameters<typeof clockTimeOff>[0], op),
 };

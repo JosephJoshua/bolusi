@@ -95,7 +95,12 @@ import {
   PAY_EMPLOYEE_ENTITY,
   PAY_PERMISSION,
 } from '../pay/constants.js';
-import { DEMO_FAR_CLOCK_ID, demoPayRuntime } from '../pay/demo.js';
+import {
+  DEMO_FAR_CLOCK_ID,
+  DEMO_TIME_OFF_CLOCK_ID,
+  demoPayRuntime,
+  demoTimeOffReached,
+} from '../pay/demo.js';
 import {
   SALES_APPROVAL_KIND,
   SALES_DOCUMENT_KIND,
@@ -2501,6 +2506,15 @@ export function demoRepairRuntime(
         conflictKey: PAY_CONFLICT_KEY.clockFar,
         entityType: PAY_ATTENDANCE_ENTITY,
         authors: ['u-yosua'],
+      },
+      // Siti's phone, set back an hour, stamped 07.58 on her clock in yesterday; it reached the
+      // server at 09.06.
+      {
+        entryId: DEMO_TIME_OFF_CLOCK_ID,
+        detectedAt: demoTimeOffReached(now),
+        conflictKey: PAY_CONFLICT_KEY.clockTimeOff,
+        entityType: PAY_ATTENDANCE_ENTITY,
+        authors: ['u-siti'],
       },
       // A delivery that brought a part in over its order.
       {
