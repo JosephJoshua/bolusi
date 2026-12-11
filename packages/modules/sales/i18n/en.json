@@ -99,7 +99,7 @@
     "bonDaysUnit": "days",
     "bonDaysHint": "Past this, the bon goes to Perlu dicek and the customer gets no new bon.",
     "bonDaysInvalid": "Enter 1 to 365 days.",
-    "bonDaysShort": "Bon\u00a0{days}\u00a0days"
+    "bonDaysShort": "Bon {days} days"
   },
   "discard": {
     "title": "Leave without saving?",
@@ -149,6 +149,7 @@
   "sell": {
     "title": "Sell",
     "search": "Search item or phone model",
+    "searchShort": "Item, phone model",
     "customer": "Customer",
     "anyone": "Walk-in, no name",
     "pickCustomer": "Pick",
@@ -245,6 +246,7 @@
   "customerList": {
     "title": "Customers",
     "search": "Search name or phone",
+    "searchShort": "Name or phone number",
     "empty": "No customers yet",
     "showAll": "All",
     "showOwing": "Owing",
@@ -303,7 +305,7 @@
     "owedRepair": "Servisan {number}",
     "owedSale": "Bon {number}",
     "nothingOwed": "Everything is paid.",
-    "bonOver": "Over the bon limit of {limit}.",
+    "bonOver": "{amount} over the bon limit.",
     "owedShort": "Unpaid {amount}",
     "due": "Due {date}",
     "overdue": "Overdue since {date}",

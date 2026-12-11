@@ -195,10 +195,10 @@ export function useCustomerBill(
   return customer === null ? null : customerBill(customer, debts, customer.bonDays, storeName);
 }
 
-/** Their bon over its limit, in words; null when within it. */
+/** How far their bon is over its limit, in words; null when within it. */
 export function bonOver(row: Pick<CustomerRow, 'bonOwed' | 'bonLimit'>): string | null {
   return row.bonOwed > row.bonLimit
-    ? tsales('sales.customerList.bonOver', { limit: formatMoney(row.bonLimit) })
+    ? tsales('sales.customerList.bonOver', { amount: formatMoney(row.bonOwed - row.bonLimit) })
     : null;
 }
 

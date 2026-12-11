@@ -11,6 +11,7 @@ import {
   Button,
   color,
   ConfirmSheet,
+  Icon,
   List,
   ListRow,
   type ListState,
@@ -20,6 +21,7 @@ import {
   radius,
   Rows,
   SearchField,
+  size,
   space,
   Text,
   TextButton,
@@ -409,6 +411,7 @@ function SaleList({
           value={text}
           onChangeText={setText}
           placeholder={tsales('sales.sell.search')}
+          shortPlaceholder={tsales('sales.sell.searchShort')}
           clearLabel={t('core.action.clearSearch')}
           actions={[
             ...(sale.paketList.length === 0
@@ -525,8 +528,9 @@ function CustomerLine({
       style={({ pressed }) => [styles.customer, pressed ? styles.pressed : null]}
       testID={testID}
     >
+      {/* An icon, not a "Pelanggan" caption: one line less over the list at a large font. */}
+      <Icon name="customer" size={size.iconInline} color={color.textMuted} />
       <View style={styles.customerText}>
-        <Text style={styles.customerLabel}>{tsales('sales.sell.customer')}</Text>
         <ValueText lines={2} style={styles.customerName}>
           {name}
         </ValueText>
@@ -1275,7 +1279,7 @@ const styles = StyleSheet.create({
   customer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
+    gap: space.sm,
     minHeight: touch.min,
     paddingVertical: space.xs,
     paddingHorizontal: space.md,
@@ -1285,10 +1289,9 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   customerText: { flex: 1 },
-  customerLabel: { ...type.caption, color: color.textMuted },
-  customerName: { ...type.bodyBold, color: color.text },
+  customerName: { ...type.bodySm, fontWeight: '600', color: color.text },
   customerCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
-  customerAction: { ...type.bodyBold, color: color.primary },
+  customerAction: { ...type.bodySm, fontWeight: '600', color: color.primary },
   pressed: { opacity: 0.7 },
   cartBar: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   cartText: { flex: 1 },

@@ -443,7 +443,20 @@ function CustomerPane({
                     />
                     <Fact
                       label={tsales('sales.customerList.bon')}
-                      value={bonLimitText(row)}
+                      value={
+                        <>
+                          {bonLimitText(row)}
+                          {/* Under the limit it is over, not far below at the debts. */}
+                          {bonOver(row) === null ? null : (
+                            <span
+                              className="mt-1 block text-small font-semibold text-warning"
+                              data-testid={`${pane}.owes`}
+                            >
+                              {bonOver(row)}
+                            </span>
+                          )}
+                        </>
+                      }
                       action={
                         form.canSetBon ? (
                           <Button
@@ -521,14 +534,6 @@ function CustomerPane({
                           );
                         })}
                       </ul>
-                      {bonOver(row) === null ? null : (
-                        <p
-                          className="text-small font-semibold text-warning"
-                          data-testid={`${pane}.owes`}
-                        >
-                          {bonOver(row)}
-                        </p>
-                      )}
                       {/* Sending the bill and taking the money, side by side under what is owed. */}
                       {bill === null && !canTake ? null : (
                         <div className="flex flex-wrap gap-2">
