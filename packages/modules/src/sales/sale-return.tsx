@@ -142,6 +142,11 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     `saleToReturn:${saleId}`,
   );
   const sale: SaleRow | null = read.status === 'ready' ? read.data : null;
+  const roundingRead = useSalesQuery(
+    async (rt) => (await rt.query('cashRounding', {})).rows[0]?.step ?? 0,
+    'cashRounding',
+  );
+  const step = roundingRead.status === 'ready' ? roundingRead.data : 0;
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
       saleId === ''
@@ -210,7 +215,12 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   const amount =
     sale === null
       ? 0
-      : returnAmount(sale, new Map(sale.lines.map((line) => [line.itemId, line.returned])), chosen);
+      : returnAmount(
+          sale,
+          new Map(sale.lines.map((line) => [line.itemId, line.returned])),
+          chosen,
+          step,
+        );
   const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
   const status =
     sale === null
