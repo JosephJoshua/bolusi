@@ -585,9 +585,9 @@ const ProductRow = memo(function ProductRow({
     <>
       <View style={styles.top}>
         <View style={styles.names}>
-          <ValueText lines={3} style={styles.name}>
-            {product.name}
-          </ValueText>
+          {/* Never cut: the model at the end of a name ("… Galaxy A14") is what tells two items
+              apart, so a cut name could put the wrong one in the cart. */}
+          <Text style={styles.name}>{product.name}</Text>
           {details === '' ? null : (
             <ValueText lines={2} style={styles.details}>
               {details}
