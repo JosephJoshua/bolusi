@@ -10,6 +10,7 @@
  * The code is rendered verbatim and is NOT localized — it is an identifier (07-i18n §4.2: `code` is
  * the contract, `message` is developer-facing and never rendered).
  */
+import { errorAboveRetry } from '@bolusi/i18n';
 import { useState } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
@@ -76,6 +77,8 @@ export function ErrorState({
   const quiet = notHere || refused !== null;
   // The code is for support (design guide §2): it waits behind a quiet link, never read out raw.
   const [codeShown, setCodeShown] = useState(false);
+  // "Terjadi kesalahan. Coba lagi." above a "Coba lagi" button says it twice: the button says it.
+  const shownTitle = refused === null ? errorAboveRetry(title, retryLabel) : title;
   return (
     <View testID={testID} style={styles.root}>
       <Icon
@@ -84,7 +87,7 @@ export function ErrorState({
         color={quiet ? color.textMuted : color.danger}
       />
       <Text testID={`${testID}.title`} style={styles.title}>
-        {title}
+        {shownTitle}
       </Text>
       {shownHint === undefined ? null : (
         <Text testID={`${testID}.hint`} style={styles.hint}>
