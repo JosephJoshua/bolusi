@@ -274,6 +274,7 @@ export const SALES_KEYS = [
   'sales.refusal.wrongReturnAmount',
   'sales.refusal.returnOverLimit',
   'sales.opType.warrantySet',
+  'sales.opType.cashRoundingSet',
   'sales.opType.warrantyClaimed',
   'sales.opType.orderWordLearned',
   'sales.opType.serviceTakenBack',

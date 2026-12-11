@@ -11,6 +11,7 @@
     "checkoutOpened": "Cart opened for QRIS",
     "saleReturned": "Goods returned",
     "warrantySet": "Warranty set",
+    "cashRoundingSet": "Cash rounding set",
     "warrantyClaimed": "Warranty claim",
     "orderWordLearned": "Buyer’s words matched",
     "serviceTakenBack": "Service taken back"
@@ -32,7 +33,7 @@
     "noPrice": "The item has no sell price yet.",
     "wrongPrice": "The price does not match the store’s sell price.",
     "wrongTotal": "The sale total does not add up.",
-    "wrongRounding": "The cash rounding does not match the store's setting.",
+    "wrongRounding": "The cash rounding does not match the store’s setting.",
     "saleNotFound": "The sale is not in this store.",
     "alreadySettled": "This sale is already paid in full.",
     "notCharged": "The sale is not charged in full.",
