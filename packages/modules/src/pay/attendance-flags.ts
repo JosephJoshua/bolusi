@@ -23,7 +23,7 @@ export interface FarClock {
 }
 
 /**
- * The clocks flagged far from the store and still to be checked, but for one this person made,
+ * The clocks flagged (far from the store, or stamped long before they arrived) still to be checked, but for one this person made,
  * which someone else checks. Null for someone who cannot check them: their Perlu dicek leaves the
  * section out.
  */
