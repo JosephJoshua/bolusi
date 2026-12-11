@@ -100,6 +100,8 @@ export interface DemoMoneyLedger {
   }): void;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** The QRIS account's ref, where a QR payment lands. */
+  qrisAccount(): string;
   /** A deposit found missing made a kasbon (pay's demo): its money, naming the deposit. */
   recordDepositKasbon(kasbon: {
     readonly id: string;
@@ -498,6 +500,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
 
   return {
     documentMoney,
+    qrisAccount: () => (qris === undefined ? CASH_ACCOUNT : `account:${qris.id}`),
     recordDepositKasbon: ({ id, depositId, amount, account }) => {
       missingDeposit(depositId);
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
