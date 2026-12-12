@@ -791,7 +791,46 @@ export function paidUpByQr(
   return paidByQr === total || (paidByQr > total && openedTotal === total);
 }
 
-/** What the save button waits on, said under it. */
+/**
+ * The line over the save: the change to give, else what the customer pays now, so the amount and (for a QR) the way it is taken are
+ * read where the button is pressed, never scrolled away above it.
+ */
+export function checkoutLine(sale: Sale): string | undefined {
+  // The change to hand back, once it is all paid: said over the save so it is never below the fold.
+  if (sale.ready && sale.payment.entry.change > 0) {
+    return tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) });
+  }
+  if (sale.total === null) return undefined;
+  const now = sale.total + sale.rounding - sale.bon.applied;
+  const amount = formatMoney(now);
+  const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);
+  if (qrLine !== undefined) {
+    const method =
+      sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
+    return tsales('sales.checkout.qrLine', { amount, method });
+  }
+  return sale.bon.applied > 0
+    ? tsales('sales.checkout.dueNowLine', { amount })
+    : tsales('sales.checkout.dueLine', { amount });
+}
+
+/**
+ * What saving does, in words that hold for how it is paid: money into Kas only when some comes in
+ * (a sale paid from the customer's Titipan or on bon takes none), and the bon when there is one.
+ */
+function readyHintKey(sale: Pick<Sale, 'payment' | 'bon'>): SalesKey {
+  let intoKas = sale.payment.paidByQr;
+  let fromDeposit = 0;
+  for (const payment of sale.payment.entry.payments) {
+    if (payment.account === DEPOSIT_METHOD) fromDeposit += payment.amount;
+    else intoKas += payment.amount;
+  }
+  const onBon = sale.bon.status === 'ok';
+  if (intoKas > 0) return onBon ? 'sales.hint.readyBon' : 'sales.hint.ready';
+  if (fromDeposit > 0) return onBon ? 'sales.hint.readyDepositBon' : 'sales.hint.readyDeposit';
+  return onBon ? 'sales.hint.readyAllBon' : 'sales.hint.ready';
+}
+
 export function saleHintKey(
   sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon'>,
 ): SalesKey {
@@ -826,7 +865,7 @@ export function saleHintKey(
     if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
     // Paid in full by QR already (a cart carried on, or paid here): nothing more is taken.
     if (sale.payment.paidByQr === sale.total) return 'sales.hint.paidByQr';
-    return sale.bon.status === 'ok' ? 'sales.hint.readyBon' : 'sales.hint.ready';
+    return readyHintKey(sale);
   }
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
   if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
@@ -853,13 +892,6 @@ export function saleHint(
   // Something is in, not all of it: say how much is missing.
   if (key === 'sales.hint.payment' && entry.remaining > 0 && entry.payments.length > 0) {
     return tsales('sales.hint.short', { amount: formatMoney(entry.remaining) });
-  }
-  if (
-    key === 'sales.hint.ready' &&
-    entry.payments.length > 0 &&
-    entry.payments.every((payment) => payment.account === DEPOSIT_METHOD)
-  ) {
-    return tsales('sales.hint.readyDeposit');
   }
   return tsales(key);
 }

@@ -93,7 +93,7 @@ test('an owner sends parts back with a reason', async ({ page }) => {
   await shoot(page, '07-form-empty');
   await tap(page, 'purchasing.returnForm.supplier.open');
   await page.locator('[data-testid^="purchasing.supplierPick.sup-"]').first().click();
-  await expect(page.getByText('Tambahkan sparepart terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tambahkan barang terlebih dahulu.')).toBeVisible();
   await tap(page, 'purchasing.returnForm.addPart');
   await expect(page.getByTestId('purchasing.returnPick').first()).toBeVisible();
   await shoot(page, '08-pick-part');

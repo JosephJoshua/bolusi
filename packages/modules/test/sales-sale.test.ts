@@ -11,6 +11,8 @@ import { initI18n } from '@bolusi/i18n';
 import { cashBackAfter, handCashBack } from '../src/sales/sale-cancel.js';
 import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
+import { CASH_ACCOUNT } from '../src/money/constants.js';
+import { DEPOSIT_METHOD } from '../src/money/payment-entry.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
 import { discountStatus } from '../src/sales/sale-discount.js';
 import type { SaleRow } from '../src/sales/queries.js';
@@ -769,7 +771,7 @@ describe('a cart paid by QR before it is rung up', () => {
         total: 70_000,
         unpriced: [],
         ready: true,
-        payment: { paidByQr },
+        payment: { paidByQr, entry: { payments: [] } },
         discount: { status: 'none' },
         bon: { status: 'off' },
       }) as unknown as Parameters<typeof saleHintKey>[0];
@@ -777,6 +779,26 @@ describe('a cart paid by QR before it is rung up', () => {
     // Paid exactly by QR: only saving is left, and the hint says it was paid.
     expect(saleHintKey(sale(70_000))).toBe('sales.hint.paidByQr');
     expect(saleHintKey(sale(0))).toBe('sales.hint.ready');
+  });
+
+  test('the save footnote says money goes into Kas only when some does', () => {
+    const sale = (payments: { account: string; amount: number }[], bon: boolean) =>
+      ({
+        lines: [{}],
+        total: 70_000,
+        unpriced: [],
+        ready: true,
+        payment: { paidByQr: 0, entry: { payments } },
+        discount: { status: 'none' },
+        bon: { status: bon ? 'ok' : 'off' },
+      }) as unknown as Parameters<typeof saleHintKey>[0];
+    const cash = { account: CASH_ACCOUNT, amount: 30_000 };
+    const titipan = { account: DEPOSIT_METHOD, amount: 30_000 };
+    expect(saleHintKey(sale([cash], false))).toBe('sales.hint.ready');
+    expect(saleHintKey(sale([cash, titipan], true))).toBe('sales.hint.readyBon');
+    expect(saleHintKey(sale([titipan], false))).toBe('sales.hint.readyDeposit');
+    expect(saleHintKey(sale([titipan], true))).toBe('sales.hint.readyDepositBon');
+    expect(saleHintKey(sale([], true))).toBe('sales.hint.readyAllBon');
   });
 
   test('a cart keeps its number, and its sale is rung up under it', async () => {

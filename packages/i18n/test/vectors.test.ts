@@ -9,7 +9,7 @@ describe('07-i18n §5.4 golden vectors (Node)', () => {
   const results = runI18nVectors();
 
   it('runs every vector in the §5.4 table', () => {
-    expect(results).toHaveLength(12);
+    expect(results).toHaveLength(13);
   });
 
   for (const result of results) {

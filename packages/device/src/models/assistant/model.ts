@@ -14,6 +14,7 @@ import {
   type ConversationsRes,
   type MeasureRes,
   type SummaryRes,
+  storeDayOf,
 } from '@bolusi/schemas';
 import type { CommandFrom } from '@bolusi/core';
 import { formatMoney, formatNumber, formatShortAmount, t } from '@bolusi/i18n';
@@ -460,15 +461,13 @@ export interface AssistantTurn {
 export interface AssistantConversation {
   readonly id: string;
   readonly title: string;
-  /** "Hari ini", "Kemarin" or "28 November 2026", by the device's own day. */
+  /** "Hari ini", "Kemarin" or "28 November 2026", by the store day. */
   readonly when: string;
 }
 
-/** The device's own day of an epoch-ms time, `2026-11-30`. */
+/** The store day of an epoch-ms time, `2026-11-30`. */
 function localDay(at: number): string {
-  const date = new Date(at);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return storeDayOf(at);
 }
 
 /** When a conversation was last asked in, as the history says it. */

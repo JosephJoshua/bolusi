@@ -102,7 +102,7 @@ describe('restockParts', () => {
     ]);
   });
 
-  test('needs Belanja sparepart', async () => {
+  test('needs Belanja barang', async () => {
     const h = await openRepairHarness(7802);
     open.push(h);
     await expect(h.purchasingQuery('restockParts', { itemIds: [] }, h.cashierId)).rejects.toThrow();
@@ -217,9 +217,7 @@ describe('adding to a draft already started', () => {
         ],
       },
     ]);
-    expect(done).toBe(
-      '1 draf pesanan disimpan. 1 sparepart yang sudah diarsipkan dihapus dari draf.',
-    );
+    expect(done).toBe('1 draf pesanan disimpan. 1 barang yang sudah diarsipkan dihapus dari draf.');
     const order = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId))
       .rows[0] as OrderDetailRow;
     expect(order.lines.map((line) => [line.itemId, line.qty])).toEqual([

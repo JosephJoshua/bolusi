@@ -210,6 +210,9 @@
     "payment": "Isi pembayaran sampai pas dengan total.",
     "ready": "Stok berkurang dan uang masuk ke Kas.",
     "readyBon": "Stok berkurang, uang masuk ke Kas, dan sisanya dicatat sebagai bon.",
+    "readyDeposit": "Stok berkurang dan dibayar dari titipan pelanggan.",
+    "readyDepositBon": "Stok berkurang, sebagian dibayar dari titipan, dan sisanya dicatat sebagai bon.",
+    "readyAllBon": "Stok berkurang dan seluruh total dicatat sebagai bon.",
     "paidTwice": "QRIS terbayar lebih dari total. Kembalikan kelebihannya di Kas.",
     "showQr": "Tampilkan QR untuk dipindai pelanggan.",
     "qrOpen": "Menunggu pembayaran QR. Batalkan QR jika pelanggan tidak jadi membayar.",
@@ -221,8 +224,7 @@
     "discountWaiting": "Menunggu persetujuan diskon.",
     "discountRejected": "Diskon ditolak. Ubah atau hapus diskon.",
     "paidByQr": "Sudah dibayar lewat QRIS.",
-    "short": "Kurang {amount}. Tambah pembayaran lain.",
-    "readyDeposit": "Stok berkurang dan titipan pelanggan terpakai."
+    "short": "Kurang {amount}. Tambah pembayaran lain."
   },
   "done": {
     "title": "Penjualan tersimpan",
@@ -255,7 +257,8 @@
     "summary": "{pieces} barang · {names}",
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}",
-    "both": "Keranjang"
+    "both": "Keranjang",
+    "bothCount": "Keranjang lain ({count})"
   },
   "customerList": {
     "title": "Pelanggan",
@@ -478,7 +481,7 @@
     "paketBroken": "Potongan {name} {amount} tidak berlaku karena paketnya tidak utuh lagi.",
     "title": "Retur barang",
     "action": "Retur barang",
-    "hint": "Barang yang rusak masuk ke Rusak, yang lain kembali ke stok.",
+    "hint": "Barang rusak dicatat sebagai stok rusak, yang lain kembali ke stok.",
     "sold": "Terjual {count}",
     "returnedBefore": "Sudah diretur {count}",
     "damaged": "Rusak",
@@ -591,11 +594,11 @@
   "claim": {
     "action": "Klaim garansi",
     "title": "Klaim garansi",
-    "hint": "Barang yang rusak masuk ke Rusak. Uang tidak dikembalikan.",
+    "hint": "Barang rusak dicatat sebagai stok rusak. Uang tidak dikembalikan.",
     "until": "Garansi sampai {date}",
     "ended": "Garansi berakhir {date}",
     "noWarranty": "Tanpa garansi",
-    "held": "Dipegang pelanggan {count}",
+    "held": "Terjual {count}",
     "reason": "Kerusakan",
     "reasonHint": "Pilih barang dan tulis kerusakannya.",
     "primary": "Ganti barang",
