@@ -41,53 +41,11 @@ import {
   type PayStatement,
   type PayTerms,
 } from './queries.js';
+import { payAbilities } from './access.js';
 import { formerStillListed } from './leavers.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 
-/** What this person may see and do with pay here; for showing actions, the rules decide. */
-export interface PayAbilities {
-  /** Salaries, commission and payouts. */
-  readonly view: boolean;
-  /** Kasbon: give, take repayments, see balances. */
-  readonly kasbon: boolean;
-  /** Pay the month. */
-  readonly pay: boolean;
-  /** Salaries and rates, writing off kasbon, commission by hand, cancelling a payout. */
-  readonly manage: boolean;
-  /** BPJS for the whole business: the main owner's. */
-  readonly bpjs: boolean;
-}
-
-export function payAbilities(hasPermission: (permissionId: string) => boolean): PayAbilities {
-  return {
-    view: hasPermission(PAY_PERMISSION.read),
-    kasbon: hasPermission(PAY_PERMISSION.advances),
-    pay: hasPermission(PAY_PERMISSION.pay),
-    manage: hasPermission(PAY_PERMISSION.manage),
-    bpjs: hasPermission(PAY_PERMISSION.managePayroll),
-  };
-}
-
-/** Whether the Gaji section shows: for whoever reads pay or keeps kasbon. */
-export function opensPay(runtime: { hasPermission(permissionId: string): boolean }): boolean {
-  const can = payAbilities((id) => runtime.hasPermission(id));
-  return can.view || can.kasbon;
-}
-
-/**
- * Whether "Gaji saya" shows: for whoever is paid here, where a server can be asked. Owners are not
- * paid through Gaji, so they have none.
- */
-export function opensOwnPay(runtime: {
-  readonly own?: unknown;
-  hasPermission(permissionId: string): boolean;
-}): boolean {
-  return (
-    runtime.own !== undefined &&
-    runtime.hasPermission(PAY_PERMISSION.own) &&
-    !runtime.hasPermission(PAY_PERMISSION.manage)
-  );
-}
+export type { PayAbilities } from './access.js';
 
 /** `2026-11` as people say it: "November 2026". */
 export function monthLabel(month: string, t: (key: PayKey) => string): string {

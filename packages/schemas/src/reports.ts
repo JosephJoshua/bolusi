@@ -140,9 +140,17 @@ export const REPORT_TERMS = [
   'asset.receivable',
   'asset.advances',
   'asset.stock',
+  /** Damaged parts set aside as Rusak: still worth their cost until written off or returned. */
+  'asset.rusak',
+  /** Parts sent back to a supplier whose return is not settled yet: still the store's, at cost. */
+  'asset.returns',
+  /** Paid to suppliers ahead of their bills, and their credit notes not used yet. */
+  'asset.suppliers',
   'asset.equipment',
   'asset.gudang',
   'debt.suppliers',
+  /** Parts counted in from an order whose bill is not recorded yet. */
+  'debt.unbilled',
   'debt.loans',
   'debt.deposits',
   /** Money customers left with the stores to buy from later (Titipan). */
@@ -176,9 +184,13 @@ export const REPORT_TERMS = [
   'acct.receivable',
   'acct.advances',
   'acct.stock',
+  'acct.rusak',
+  'acct.returns',
+  'acct.supplierCredit',
   'acct.equipment',
   'acct.gudangOwed',
   'acct.suppliers',
+  'acct.unbilled',
   'acct.loans',
   'acct.deposits',
   'acct.customerDeposits',

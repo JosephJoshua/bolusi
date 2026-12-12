@@ -28,14 +28,13 @@ import {
   type NamedBalance,
 } from '@bolusi/modules/money/screens';
 import type { DocumentOpener } from '@bolusi/modules/money';
+import type { PlaceSections } from '@bolusi/modules/repair';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
   AttendanceSurface,
-  opensAttendance,
-  opensPay,
   PayRuntimeProvider,
   PaySurface,
   tpay,
@@ -84,10 +83,10 @@ export interface KasHomeProps {
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
-  /** Gaji's runtime; its section shows only for whoever reads pay or keeps kasbon. */
+  /** Gaji's and Absensi's runtime, where the place shows either. */
   readonly pay?: PayRuntime | null | undefined;
-  /** Whether this person works the drawer; without it the place is Gaji alone. */
-  readonly showsDrawer?: boolean | undefined;
+  /** The sections the place map shows here; without the drawer the place is Gaji alone. */
+  readonly sections?: readonly PlaceSections['kas'][] | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
   readonly open?: PlaceOpen<CostPrefill> | null | undefined;
@@ -102,7 +101,9 @@ export interface KasHomeProps {
   readonly openDocument?: DocumentOpener | undefined;
 }
 
-type Section = 'kas' | 'pay' | 'attendance';
+type Section = PlaceSections['kas'];
+
+const DRAWER_ONLY: readonly Section[] = ['kas'];
 
 export function KasHome({
   runtime,
@@ -113,23 +114,18 @@ export function KasHome({
   avatar,
   onRegisterSurfaceNav,
   pay = null,
-  showsDrawer = true,
+  sections: shown = DRAWER_ONLY,
   onOpenSyncStatus,
   open,
   visiting = false,
   banner,
   openDocument,
 }: KasHomeProps): React.JSX.Element {
-  const paid = pay !== null && opensPay(pay);
-  // Absensi, beside Gaji, for owners and Manajer.
-  const attends = pay !== null && opensAttendance(pay);
+  const showsDrawer = shown.includes('kas');
+  const paid = shown.includes('pay');
+  const attends = shown.includes('attendance');
   const [picked, setPicked] = useState<Section>('kas');
   // A section taken away (a grant changed) falls back to one still here.
-  const shown: readonly Section[] = [
-    ...(showsDrawer ? (['kas'] as const) : []),
-    ...(paid ? (['pay'] as const) : []),
-    ...(attends ? (['attendance'] as const) : []),
-  ];
   const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'kas');
   const [attendanceBack, setAttendanceBack] = useState<(() => void) | null>(null);
   const attendanceGuard = useRef<DiscardGuard | null>(null);
