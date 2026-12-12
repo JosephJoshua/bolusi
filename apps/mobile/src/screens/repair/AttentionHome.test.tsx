@@ -221,7 +221,7 @@ describe('Perlu dicek', () => {
   });
 });
 
-describe('Catatan karyawan nonaktif', () => {
+describe('Catatan tertahan', () => {
   const GROUP: HeldWorkGroup = {
     deviceId: '00000000-0000-4000-8000-0000000000d1',
     deviceName: 'HP Kasir Depan',

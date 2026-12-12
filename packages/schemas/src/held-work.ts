@@ -38,6 +38,8 @@ export const zHeldWorkGroup = z.object({
   storeId: zUuid,
   /** When they left the store, ending the membership the changes were made in. */
   leftAt: zMsEpoch,
+  /** They still work there: the owner changed their roles at `leftAt`, not let them go. */
+  rolesChanged: z.boolean().optional(),
   changes: z.array(zHeldChange).min(1),
 });
 export type HeldWorkGroup = z.infer<typeof zHeldWorkGroup>;

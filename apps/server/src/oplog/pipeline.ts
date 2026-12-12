@@ -465,11 +465,10 @@ async function judgeBatch(
         departure === undefined ? authors : asTheyWere(db, identity.tenantId, authors, departure);
       const permission = await checkPermission(op, device, deps.registry, author);
       if (permission !== null) {
-        // Refused only because its author left, and made before they did: kept for the owner.
+        // Refused only because its author left, or the owner changed their roles, after they made
+        // it (identity/departures.ts): kept for the owner.
         const holding =
-          held === null && permission.departed === true
-            ? await departureHolding(db, op, device, deps.registry, authors)
-            : null;
+          held === null ? await departureHolding(db, op, device, deps.registry, authors) : null;
         await refuse(op, 'PERMISSION_DENIED', permission.reason);
         if (holding !== null) await holdOp(db, op, device, deps.now());
         return;

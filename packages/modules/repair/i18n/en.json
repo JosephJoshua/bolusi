@@ -1144,12 +1144,13 @@
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "heldWork": {
-      "title": "Records from deactivated staff",
+      "title": "Held records",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
       "part": "{name} × {qty}",
       "otherChanges": "Other",
       "left": "Deactivated {time}",
+      "rolesChanged": "Role changed {time}",
       "kind": {
         "repair": "{count} repairs",
         "money": "{count} money",
@@ -1157,6 +1158,7 @@
         "other": "{count} other"
       },
       "made": "From {device}, before deactivation.",
+      "madeBeforeRoles": "From {device}, before their role changed.",
       "ask": "Accept these records?",
       "accept": "Accept",
       "decline": "Decline",
