@@ -505,6 +505,7 @@ export async function recordSaleHandler(
           amount: payment.amount,
           reference: payment.reference,
           tendered: payment.tendered,
+          ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
         }),
       ),
       saleOp(SALES_OP.saleSettled, {}),

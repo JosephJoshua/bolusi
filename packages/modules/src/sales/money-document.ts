@@ -15,7 +15,7 @@ function saleQuery(
 ) {
   return (db as unknown as Kysely<SalesDatabase>)
     .selectFrom('salesSales')
-    .select(['total'])
+    .select(['total', 'customerId', 'cancelledAt'])
     .where('id', '=', lookup.documentId)
     .where('tenantId', '=', lookup.tenantId)
     .where('storeId', '=', lookup.storeId)
@@ -58,5 +58,12 @@ export const salesMoneyDocument: MoneyDocumentSource = {
 
   async delivered(db, lookup) {
     return (await saleQuery(db, lookup)) !== undefined;
+  },
+
+  // A rung-up sale to a named customer, still standing, may be paid from their deposit; a cart
+  // before it is rung up names nobody yet.
+  async customer(db, lookup) {
+    const sale = await saleQuery(db, lookup);
+    return sale === undefined || sale.cancelledAt !== null ? null : sale.customerId;
   },
 };

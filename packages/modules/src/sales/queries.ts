@@ -18,7 +18,7 @@ import { stockHere } from '../inventory/queries.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
-import { SYSTEM_ACCOUNT } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import {
   DAY_MS,
@@ -119,6 +119,8 @@ export interface CustomerTermsRow {
   readonly bonOverdue: number;
   /** When the oldest bon still open falls due; null when nothing is owed. */
   readonly bonDueAt: number | null;
+  /** Money they left with this store ("Titipan") still unspent; 0 for none. */
+  readonly deposit: number;
 }
 
 export const customerTermsInput = z
@@ -163,6 +165,7 @@ export async function customerTermsHandler(
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
   const open = await bonOpenOf(qctx, storeId, input.customerIds);
+  const deposits = await depositsOf(qctx, storeId, input.customerIds);
   const rows = input.customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
@@ -183,9 +186,40 @@ export async function customerTermsHandler(
               .filter((sale) => dueAt(sale) <= input.now!)
               .reduce((sum, sale) => sum + sale.owed, 0),
       bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
+      deposit: deposits.get(customerId) ?? 0,
     };
   });
   return { rows, nextCursor: null };
+}
+
+/**
+ * What each customer (all of this store's when null) has left with it as a deposit: the receivable
+ * on their deposit document, paid in less what paid their sales or went back (money/rules.ts
+ * `depositLeft` reads one the same way). Only those with something left.
+ */
+export async function depositsOf(
+  qctx: Qctx,
+  storeId: string,
+  customerIds: readonly string[] | null,
+): Promise<ReadonlyMap<string, number>> {
+  const db = qctx.db as unknown as Kysely<MoneyDatabase>;
+  let query = db
+    .selectFrom('moneyLines')
+    .select([
+      'documentId',
+      sql<string | number>`COALESCE(SUM(credit - debit), 0)`.as('left'),
+    ])
+    .where('storeId', '=', storeId)
+    .where('account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+    .groupBy('documentId');
+  if (customerIds !== null) query = query.where('documentId', 'in', [...customerIds]);
+  const left = new Map<string, number>();
+  for (const row of await query.execute()) {
+    const amount = Number(row.left);
+    if (row.documentId !== null && amount > 0) left.set(row.documentId, amount);
+  }
+  return left;
 }
 
 interface OpenBon {

@@ -25,6 +25,7 @@ import {
   MONEY_PERMISSION,
   PAYMENT_ACCOUNT_KINDS,
   PAYMENT_CHECK_OUTCOMES,
+  SYSTEM_ACCOUNT,
   drawerAccountId,
   drawerRef,
   hasCategory,
@@ -34,7 +35,13 @@ import {
 } from './constants.js';
 import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
-import { zAccountRef, zAmount, zReason, zRoleId } from './operations.js';
+import {
+  zAccountRef,
+  zAmount,
+  zPaymentAccountRef,
+  zReason,
+  zRoleId,
+} from './operations.js';
 import {
   countDrawerQuery,
   documentMoneyQuery,
@@ -74,6 +81,8 @@ export interface PaymentDraft {
   readonly tendered: number | null;
   /** The payment this one is recorded in place of; void that one right after. */
   readonly replaces?: string;
+  /** Paid from this customer's deposit (`account` is `customerDeposits`). */
+  readonly depositOf?: string | undefined;
 }
 
 /** What a customer is charged for a document: exactly what its module says (documents.ts). */
@@ -104,6 +113,7 @@ export function paymentOp(ctx: CommandContext, document: MoneyDocument, payment:
     reference: payment.reference,
     tendered: payment.tendered,
     ...(payment.replaces === undefined ? {} : { replaces: payment.replaces }),
+    ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
   });
 }
 
@@ -123,12 +133,19 @@ export function refundOp(
 /** One payment as a screen sends it. */
 export const zPaymentInput = z
   .object({
-    account: zAccountRef,
+    account: zPaymentAccountRef,
     amount: zAmount,
     reference: zReference,
     tendered: zAmount.nullable().default(null),
+    /** With the customer's deposit ("Titipan") only: whose deposit pays. */
+    depositOf: zUuid.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (payment) =>
+      (payment.account === SYSTEM_ACCOUNT.customerDeposits) === (payment.depositOf !== undefined),
+    { path: ['depositOf'], message: 'a deposit payment names whose deposit pays, and only it' },
+  );
 export type PaymentInput = z.input<typeof zPaymentInput>;
 
 // ── accounts ───────────────────────────────────────────────────────────────────────────────────

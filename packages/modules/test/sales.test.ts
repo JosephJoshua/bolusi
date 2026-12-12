@@ -219,6 +219,7 @@ describe("a customer's category", () => {
       bonDays: 30,
       bonOverdue: 0,
       bonDueAt: null,
+      deposit: 0,
     });
 
     await h.sales('setCustomerCategory', { customerId, categoryId: reseller }, h.managerId);

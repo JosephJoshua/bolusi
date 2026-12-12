@@ -61,6 +61,8 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.loanPayable]: null,
   [SYSTEM_ACCOUNT.interest]: 'interest',
   [SYSTEM_ACCOUNT.openingBalance]: null,
+  // Never posted to: a deposit payment's lines are on the deposit's and the sale's documents.
+  [SYSTEM_ACCOUNT.customerDeposits]: null,
 } as const satisfies Record<SystemAccount, ProfitLine | null>;
 
 /** The ledger accounts that are profit, each with its line. */
