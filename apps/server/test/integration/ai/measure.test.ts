@@ -2402,6 +2402,22 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   expect(card.current).toMatchObject({ by: 'line', from: '2026-11-01', total: 320_000 });
   expect(card.previous).toMatchObject({ from: '2026-10-01', to: '2026-10-31', total: 400_000 });
   expect(card.aside).toMatchObject({ measure: 'inventory.unpriced', total: 0 });
+  expect(card.asideStoreIds).toBeUndefined();
+  // Every store: the unpriced part is named with the store it is counted in.
+  const everyRes = await h.app.request('http://srv.test/v1/ai/overview', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${ownerDevice.token}`,
+      ...(await asPerson(h, ownerDevice.token, owner)),
+    },
+    body: JSON.stringify({ period: 'today' }),
+  });
+  const everyCard = ((await everyRes.json()) as OverviewRes).cards.find(
+    (one) => one.id === 'profit',
+  )!;
+  expect(everyCard.aside).toMatchObject({ by: 'item', total: 1 });
+  expect(everyCard.asideStoreIds).toStrictEqual([storeB]);
 
   // Profit shows what parts cost: a Manajer reads none of it.
   const managerView = await measure(device.token, manager, {

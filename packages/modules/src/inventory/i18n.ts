@@ -468,6 +468,7 @@ export const INVENTORY_KEYS = [
   'inventory.transfer.outcome.arrived',
   'inventory.transfer.action.receive',
   'inventory.transfer.action.settle',
+  'inventory.transfer.action.settleOver',
   'inventory.transfer.action.cancel',
   'inventory.transfer.cancel.title',
   'inventory.transfer.cancel.message',

@@ -204,7 +204,20 @@ export async function overviewCards(
             to: cardDays.to,
             ...stores,
           });
-    cards.push({ id: card.id, current, previous, aside });
+    // Which stores an aside listed by item is counted in: its rows name items, not stores.
+    const asideIn =
+      card.aside === undefined || card.asideBy !== 'item' || input.storeId !== undefined
+        ? null
+        : await count({ measure: card.aside, by: 'store', from: cardDays.from, to: cardDays.to });
+    cards.push({
+      id: card.id,
+      current,
+      previous,
+      aside,
+      ...(asideIn === null
+        ? {}
+        : { asideStoreIds: asideIn.rows.filter((row) => row.value !== 0).map((row) => row.key) }),
+    });
   }
   return { from: days.from, to: days.to, cards };
 }

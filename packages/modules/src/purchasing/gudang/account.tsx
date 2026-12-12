@@ -15,7 +15,8 @@ export function useGudangs(): readonly GudangChoice[] {
   const [gudangs, setGudangs] = useState<readonly GudangChoice[]>([]);
   useEffect(() => {
     let live = true;
-    void (runtime.gudangs?.() ?? Promise.resolve([]))
+    void runtime
+      .gudangs()
       .then((rows) => {
         if (live) setGudangs(rows);
       })

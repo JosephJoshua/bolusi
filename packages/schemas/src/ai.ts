@@ -822,6 +822,11 @@ export const OverviewCard = z.object({
   current: MeasureRes,
   previous: MeasureRes.nullable(),
   aside: MeasureRes.nullable(),
+  /**
+   * For an aside listed by item over several stores: the stores it is counted in, so the card can
+   * say where to act on it. Absent for one store and for every other aside.
+   */
+  asideStoreIds: z.array(z.string()).optional(),
 });
 export type OverviewCard = z.infer<typeof OverviewCard>;
 

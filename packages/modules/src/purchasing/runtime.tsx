@@ -29,8 +29,8 @@ export type PurchasingRuntime = ModulePort<PurchasingModule> &
     readonly readNota?: ((mediaId: string) => Promise<NotaReadOutcome>) | undefined;
     /** Show a photo kept on an order, checked against its signed hash; absent ⇒ none is shown. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
-    /** The business's Gudangs other than this store, as the device last heard; absent ⇒ none. */
-    readonly gudangs?: (() => Promise<readonly GudangChoice[]>) | undefined;
+    /** The business's Gudangs other than this store, as the device last heard. */
+    readonly gudangs: () => Promise<readonly GudangChoice[]>;
   };
 
 /** A Gudang this store may owe for parts it sent. */
