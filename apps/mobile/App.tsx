@@ -1102,18 +1102,16 @@ export default function App(props: AppProps): React.JSX.Element {
   // visit refuses, so the screens leave out what only that store's own devices may do.
   const visiting = props.stores?.visiting != null;
   // The places and sections this person sees, from the map the PC's sidebar draws from too.
-  const placesShown = useMemo(
-    () =>
-      props.repair === undefined
-        ? []
-        : placeMap({
-            runtime: props.repair,
-            storeKind: props.deviceInfo.storeKind,
-            visiting,
-            overview: props.overview !== undefined,
-          }),
-    [props.repair, props.deviceInfo.storeKind, visiting, props.overview],
-  );
+  // Read each render: the runtime stays the same object when another person signs in.
+  const placesShown =
+    props.repair === undefined
+      ? []
+      : placeMap({
+          runtime: props.repair,
+          storeKind: props.deviceInfo.storeKind,
+          visiting,
+          overview: props.overview !== undefined,
+        });
   const showsRepair = shows(placesShown, 'repair');
   // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
   const showsDrawer = shows(placesShown, 'kas', 'kas');
@@ -1159,16 +1157,24 @@ export default function App(props: AppProps): React.JSX.Element {
     [props.repair],
   );
   // Perlu dicek leads for whoever answers requests: it is where their day starts.
-  const showsAttention = shows(placesShown, 'attention');
+  // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own. Either way
+  // it is a tab of the home surface; the tab bar names it Beranda when it sits inside.
+  const attentionInBeranda = sectionsOf(placesShown, 'beranda').includes('attention');
+  const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
   // Jual, for whoever may sell, wherever the store keeps a counter; on a visit, its records to read.
   const showsSell = shows(placesShown, 'sell', 'sale');
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = shows(placesShown, 'beranda');
   // Beranda's sections: the cards (Ringkasan), and Laporan.
-  const [berandaSection, setBerandaSection] = useState<BerandaSection>('summary');
-  const berandaSections = <BerandaSections value={berandaSection} onChange={setBerandaSection} />;
-  const homeTabs: readonly HomeTab[] = placesShown.map((place) => place.key);
+  const [berandaSection, setBerandaSection] =
+    useState<Exclude<BerandaSection, 'attention'>>('summary');
+  const homeTabs: readonly HomeTab[] = [
+    ...placesShown.map((place) => place.key),
+    ...(attentionInBeranda ? (['attention'] as const) : []),
+  ];
+  // The tabs along the bottom (or the rail): Perlu dicek inside Beranda has none of its own.
+  const barTabs = attentionInBeranda ? homeTabs.filter((key) => key !== 'attention') : homeTabs;
   // The stores this person may open, read once per store visits; a Beranda card of another store
   // opens its Kas once the visit has landed.
   const afterVisit = useRef<(() => void) | null>(null);
@@ -1218,10 +1224,11 @@ export default function App(props: AppProps): React.JSX.Element {
     // Once per tapped request: the store it is opening is shown when it lands.
   }, [approvalOpen]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
-  // starts: Beranda for owners, else the first place where work waits (Perlu dicek, then Servisan,
-  // or Barang at a Gudang).
-  const startTab: HomeTab =
-    showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
+  // starts: Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
+  // owners, else the first place where work waits (Servisan, or Barang at a Gudang).
+  const startTab: HomeTab = attentionInBeranda
+    ? 'attention'
+    : showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
       ? 'beranda'
       : (homeTabs.find(
           (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
@@ -1237,6 +1244,33 @@ export default function App(props: AppProps): React.JSX.Element {
     (next: HomeTab, returnTo: HomeTab | null = null): void =>
       setHomeTab({ userId: currentUser?.id ?? '', tab: next, returnTo }),
     [currentUser],
+  );
+  // Beranda's tab comes back to the section it was left on, Perlu dicek included.
+  const [berandaOnAttention, setBerandaOnAttention] = useState(true);
+  useEffect(() => {
+    if (tab === 'attention') setBerandaOnAttention(true);
+    else if (tab === 'beranda') setBerandaOnAttention(false);
+  }, [tab]);
+  const selectBarTab = useCallback(
+    (next: HomeTab): void =>
+      selectTab(
+        next === 'beranda' && attentionInBeranda && berandaOnAttention ? 'attention' : next,
+      ),
+    [selectTab, attentionInBeranda, berandaOnAttention],
+  );
+  const berandaSections = (
+    <BerandaSections
+      value={tab === 'attention' ? 'attention' : berandaSection}
+      attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
+      onChange={(next) => {
+        if (next === 'attention') {
+          selectTab('attention');
+          return;
+        }
+        setBerandaSection(next);
+        selectTab('beranda');
+      }}
+    />
   );
   // A tapped approval notification shows Perlu dicek, which opens the request; someone who
   // cannot answer requests here stays where their day starts.
@@ -2641,11 +2675,11 @@ export default function App(props: AppProps): React.JSX.Element {
                                 ? sellTabs
                                 : itemsTabs;
                       const tabs =
-                        tabsShow && homeTabs.length > 1 ? (
+                        tabsShow && barTabs.length > 1 ? (
                           <TabBar
-                            tabs={homeTabs.map((key) => homeTabItem(key, showsDrawer))}
-                            selected={tab}
-                            onSelect={selectTab}
+                            tabs={barTabs.map((key) => homeTabItem(key, showsDrawer))}
+                            selected={tab === 'attention' && attentionInBeranda ? 'beranda' : tab}
+                            onSelect={selectBarTab}
                             variant={tabsAsRail ? 'rail' : 'bar'}
                             testID="shell-tabs"
                           />
@@ -2654,6 +2688,10 @@ export default function App(props: AppProps): React.JSX.Element {
                       // its action, under its sheets); only the place in front gets them.
                       const bottomTabs = (place: HomeTab): React.ReactNode =>
                         !tabsAsRail && tab === place ? tabs : null;
+                      // Perlu dicek inside Beranda carries Beranda's name and sections.
+                      const attentionPlace = attentionInBeranda
+                        ? { title: t('auth.charts.title'), sections: berandaSections }
+                        : undefined;
                       return (
                         <View style={FILL}>
                           {searching ? (
@@ -2742,6 +2780,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                           }
                                           onOpenedRequest={() => setApprovalOpen(null)}
                                           heldWork={props.staff?.heldWork}
+                                          place={attentionPlace}
                                         />
                                       </ShellTabsProvider>
                                     </View>

@@ -367,11 +367,16 @@ function CounterPages({
   // Whoever answers requests starts on Perlu dicek, as on the phone.
   const repair = useRepairRuntime();
   // The places and sections this person sees, from the map the phone's tabs draw from too.
-  const placesShown = useMemo(
-    () => placeMap({ runtime: repair, storeKind, visiting, overview: overview !== undefined }),
-    [repair, storeKind, visiting, overview],
-  );
-  const showsAttention = shows(placesShown, 'attention');
+  // Read each render: what the person may do can change under the same runtime.
+  const placesShown = placeMap({
+    runtime: repair,
+    storeKind,
+    visiting,
+    overview: overview !== undefined,
+  });
+  // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
+  const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
+  const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
   // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
   const places = placesAt(storeKind);
   const showsRepair = shows(placesShown, 'repair');
@@ -383,14 +388,17 @@ function CounterPages({
     : showsParts
       ? { kind: 'parts' }
       : { kind: 'settings' };
-  // Owners start on Beranda, as on the phone; everyone else where work waits.
+  // Whoever decides starts on Perlu dicek (Beranda's first section), as on the phone; other owners
+  // on Beranda; everyone else where work waits.
   const home: Page = visiting
     ? { kind: showsAttention && !landsOnKas ? 'attention' : 'kas' }
-    : overview !== undefined && landsOnBeranda(repair)
-      ? { kind: 'beranda' }
-      : showsAttention
-        ? { kind: 'attention' }
-        : firstPlace;
+    : attentionInBeranda
+      ? { kind: 'attention' }
+      : overview !== undefined && landsOnBeranda(repair)
+        ? { kind: 'beranda' }
+        : showsAttention
+          ? { kind: 'attention' }
+          : firstPlace;
   // The intake belongs to the PC; it names who started it the first time it is kept.
   const { userId: personId, name: personName } = person;
   const keepDraft = useCallback(
@@ -816,9 +824,20 @@ function CounterPages({
                     key: 'berandaPlace',
                     label: t('auth.charts.title'),
                     items: [
+                      ...(attentionInBeranda
+                        ? [
+                            {
+                              key: 'attention',
+                              label: tn('repair.attention.title'),
+                              icon: ClipboardList,
+                              active: page.kind === 'attention',
+                              onSelect: () => go({ kind: 'attention' }),
+                            },
+                          ]
+                        : []),
                       {
                         key: 'beranda',
-                        label: t('auth.charts.title'),
+                        label: t('auth.reports.summary'),
                         icon: LayoutDashboard,
                         active: page.kind === 'beranda' || page.kind === 'assistant',
                         onSelect: () => go({ kind: 'beranda' }),
@@ -848,7 +867,7 @@ function CounterPages({
                         go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
                     },
                   ]),
-            ...(showsAttention
+            ...(showsAttention && !attentionInBeranda
               ? [
                   {
                     key: 'attention',

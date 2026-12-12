@@ -20,8 +20,8 @@ type Permissions = { hasPermission(permissionId: string): boolean };
 
 /** Each place's sections, in the order they show. */
 export interface PlaceSections {
-  /** Beranda: the cards, and Laporan. */
-  readonly beranda: 'summary' | 'reports';
+  /** Beranda: Perlu dicek for whoever answers requests, the cards, and Laporan. */
+  readonly beranda: 'attention' | 'summary' | 'reports';
   readonly attention: never;
   /** Jual: the counter, the day's sales (Riwayat), and Pelanggan. */
   readonly sell: 'sale' | 'history' | 'customers';
@@ -75,10 +75,16 @@ export function placeMap({
     places.counter && sales !== undefined && inventory !== undefined && opensSalesRecords(sales);
   // Barang is for whoever reads the store's items; its other sections build on that.
   const items = inventory !== undefined && opensParts(inventory) ? inventory : undefined;
+  const decides = opensAttention(runtime);
+  // Beranda is for whoever reads the business's figures; a visit reads the other store only. Its
+  // first section is Perlu dicek, so the day starts on what waits for a decision.
+  const beranda = overview && !visiting;
   const all: Place[] = [
-    // Laporan sits beside the cards, for whoever reads Beranda; a visit reads the other store only.
-    { key: 'beranda', sections: overview && !visiting ? ['summary', 'reports'] : [] },
-    // Perlu dicek is one list with no sections; it shows for whoever answers requests.
+    {
+      key: 'beranda',
+      sections: beranda ? [...(decides ? (['attention'] as const) : []), 'summary', 'reports'] : [],
+    },
+    // Perlu dicek stands alone for whoever decides without Beranda (a visit, a made role).
     { key: 'attention', sections: [] },
     {
       key: 'sell',
@@ -112,7 +118,7 @@ export function placeMap({
     },
   ];
   return all.filter((place) =>
-    place.key === 'attention' ? opensAttention(runtime) : place.sections.length > 0,
+    place.key === 'attention' ? decides && !beranda : place.sections.length > 0,
   );
 }
 

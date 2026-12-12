@@ -489,7 +489,8 @@ for (const [width, height] of [
     // The owner's pages under Barang: Belanja and Kiriman, each with its first row open.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-    // An owner opens on Beranda; Perlu dicek is a tab away and keeps the rules too.
+    // An owner opens on Perlu dicek, Beranda's first section; the cards are under Ringkasan.
+    await page.getByTestId('nav.beranda').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
     // The owner sets a customer's price category and own bon limit on Pelanggan.
     await page.getByTestId('nav.customers').click();
@@ -1193,7 +1194,7 @@ for (const [width, height] of [
     // Beranda holds the charts kept before; Tanya AI opens from it, with a way back.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Beranda', exact: true })
+      .getByRole('button', { name: 'Ringkasan', exact: true })
       .first()
       .click();
     await expect(page.getByTestId('desktop.beranda.chart')).toHaveCount(2);
@@ -1339,7 +1340,7 @@ for (const [width, height] of [
     await check(`assistant-draft-kas-${size}`);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Keluar', exact: true }).last().click();
-    await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    await page.getByTestId('nav.beranda').click();
     // A supplier order asked for is drafted, and opens filled on Belanja to check and place.
     // Tanya AI opens on a fresh conversation.
     await page.getByTestId('desktop.beranda.ask').click();
@@ -1362,7 +1363,7 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     const leave = page.getByRole('button', { name: 'Keluar', exact: true });
     if (await leave.last().isVisible()) await leave.last().click();
-    await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    await page.getByTestId('nav.beranda').click();
     // A message to a customer is written, and opens in WhatsApp on their number to send there.
     await app.evaluate(({ shell }) => {
       const opened: string[] = [];
@@ -1386,7 +1387,7 @@ for (const [width, height] of [
     await expect
       .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
       .toEqual([expect.stringMatching(/^https:\/\/wa\.me\/6281244556677\?text=Halo%20Yohanis/)]);
-    await page.getByRole('button', { name: 'Beranda', exact: true }).first().click();
+    await page.getByTestId('nav.beranda').click();
     // Today's cards lead, each said against the same weekday last week.
     await expect(page.getByTestId('desktop.beranda.card.payments')).toContainText('Senin');
     await check(`beranda-today-${size}`);
@@ -1427,7 +1428,7 @@ for (const [width, height] of [
     // Laba rugi waits on a buy price: its card opens that part in Stok, where the price is filled in.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Beranda', exact: true })
+      .getByRole('button', { name: 'Ringkasan', exact: true })
       .first()
       .click();
     await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
@@ -1444,7 +1445,7 @@ for (const [width, height] of [
     // Another store's Kas card opens that store's Kas as a visit; its other lists stay closed.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Beranda', exact: true })
+      .getByRole('button', { name: 'Ringkasan', exact: true })
       .first()
       .click();
     await page.getByTestId('desktop.beranda.store').getByText('Toko Abepura').click();
@@ -1467,7 +1468,7 @@ for (const [width, height] of [
     // The latest evening summary on Beranda opens in Tanya AI.
     await page
       .getByRole('navigation')
-      .getByRole('button', { name: 'Beranda', exact: true })
+      .getByRole('button', { name: 'Ringkasan', exact: true })
       .first()
       .click();
     await expect(page.getByTestId('desktop.beranda.summaryLook')).toHaveCount(3);

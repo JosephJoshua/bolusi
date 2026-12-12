@@ -74,6 +74,8 @@ export interface AttentionHomeProps {
   readonly banner?: ReactNode;
   /** Work of staff who have since left, for an owner (online; absent for everyone else). */
   readonly heldWork?: HeldWorkPort | undefined;
+  /** Beranda's name and sections, where Perlu dicek is Beranda's first section. */
+  readonly place?: { readonly title: string; readonly sections: ReactNode } | undefined;
 }
 
 export function AttentionHome({
@@ -89,6 +91,7 @@ export function AttentionHome({
   visiting = false,
   banner,
   heldWork,
+  place,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
   const openRequest = (item: AttentionRequest): void => {
@@ -159,6 +162,7 @@ export function AttentionHome({
         }
         onOpenSyncStatus={onOpenSyncStatus}
         heldWork={heldWork}
+        place={place}
       />
     </RepairRuntimeProvider>
   );

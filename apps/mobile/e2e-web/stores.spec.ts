@@ -141,7 +141,8 @@ test("a request's notification from another store opens that store, then the req
 test("Beranda opens another store's Kas from its card, as a visit there", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner-ai&visits=1');
-  // Owners land on Beranda.
+  // Owners land on Beranda, on Perlu dicek; the cards are under Ringkasan.
+  await page.getByTestId('beranda-sections.summary').first().click();
   await expect(page.getByTestId('beranda-cards')).toBeVisible();
   // Every store together: no card opens a list.
   await expect(page.getByTestId('beranda-open-payments')).toHaveCount(0);
