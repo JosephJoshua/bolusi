@@ -26,6 +26,7 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   DRAWER_KIND,
   MONEY_APPROVAL_KIND,
+  MONEY_CONFLICT_KEY,
   MONEY_ENTRY_ENTITY,
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_PERMISSION,
@@ -74,6 +75,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'alreadyVoided',
     'replacementNotFound',
     'refundAboveCredit',
+    'refundAwaitsOwner',
     'notCharged',
     'refundAbovePaid',
     'paymentRefunded',
@@ -270,6 +272,39 @@ export async function documentBalance(
     .where('documentId', '=', document.id)
     .executeTakeFirst();
   return Number(row?.balance ?? 0);
+}
+
+/** The flags a rule reads: the platform's conflicts table, as far as this needs it. */
+interface FlagsDatabase {
+  conflicts: { conflictKey: string; entityId: string; status: string };
+}
+
+/** Whether a payment on this document is flagged and no owner has looked at it yet. */
+async function paymentAwaitsOwner(
+  db: Db,
+  storeId: string,
+  document: { readonly kind: string; readonly id: string },
+): Promise<boolean> {
+  const flagged = await (db as unknown as Kysely<FlagsDatabase>)
+    .selectFrom('conflicts')
+    .select('entityId')
+    .where('conflictKey', '=', MONEY_CONFLICT_KEY.paidAfterCancel)
+    .where('status', 'in', ['detected', 'surfaced'])
+    .execute();
+  if (flagged.length === 0) return false;
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeId)
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .where(
+      'id',
+      'in',
+      flagged.map((row) => row.entityId),
+    )
+    .executeTakeFirst();
+  return entry !== undefined;
 }
 
 /**
@@ -1492,6 +1527,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       }
     }
     const counterRefusal = await (async () => {
+      // Money that arrived after the document was called off waits for an owner to look.
+      if (await paymentAwaitsOwner(db, store, document)) {
+        return refuse('refundAwaitsOwner', {
+          code: 'PERMISSION_DENIED',
+          details: {
+            permissionId: MONEY_PERMISSION.refund,
+            issue: 'a payment on this document waits for an owner to check it',
+          },
+        });
+      }
       if (!(await chargedInFull(db, source, document, lookup))) {
         return refuse('notCharged', {
           code: 'PERMISSION_DENIED',

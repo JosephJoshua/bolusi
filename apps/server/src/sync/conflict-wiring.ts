@@ -52,7 +52,7 @@ import {
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
   INVENTORY_TRANSFER_LOST,
 } from './inventory-conflicts.js';
-import { MONEY_CHANGED_AFTER_COUNT } from './money-conflicts.js';
+import { MONEY_CHANGED_AFTER_COUNT, MONEY_PAID_AFTER_CANCEL } from './money-conflicts.js';
 import { PAY_CLOCK_FAR, PAY_CLOCK_TIME_OFF } from './pay-conflicts.js';
 import { PURCHASING_BILL_REPRICED, PURCHASING_ORDER_OVER } from './purchasing-conflicts.js';
 import { SALES_CLAIM_ARRIVED_LATE, SALES_RETURN_ARRIVED_LATE } from './sales-conflicts.js';
@@ -180,8 +180,9 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
     registry,
     invariantChecks: [
       NOTES_EDIT_AFTER_ARCHIVE,
-      // Before the count check: one op carries one Rule-2 flag, and money with no record of why it
-      // moved is the graver of the two.
+      // One op carries one Rule-2 flag: money paid on a cancelled servisan is graver than a record
+      // that came in after a count.
+      MONEY_PAID_AFTER_CANCEL,
       MONEY_CHANGED_AFTER_COUNT,
       INVENTORY_STOCK_LOWERED,
       INVENTORY_INTO_RUSAK,

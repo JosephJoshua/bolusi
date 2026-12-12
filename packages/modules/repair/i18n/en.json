@@ -1225,6 +1225,10 @@
     "opnameUnapplied": "Stock opname not fully applied",
     "lostCarts": "Paid by QRIS, sale not saved",
     "kasDifference": "Cash differences to settle",
+    "paidAfterCancel": {
+      "title": "Paid after the cancel",
+      "note": "Set the cancel fee or give the money back on the repair. The counter cannot give it back yet."
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",
