@@ -95,3 +95,18 @@ test('Posisi kas names the customers money the drawers hold', async ({ page }) =
   await expect(page.getByTestId('money.positions.deposits')).toContainText('1 pelanggan');
   await shoot(page, 'positions');
 });
+
+test('the Pelanggan list names each deposit and narrows to those who left one', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.shown').getByText('Ada titipan').click();
+  const rows = page.getByTestId(/^sales\.customers\.row\./);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Rp\u00a0150.000');
+  await expect(rows.first()).toContainText('Titipan');
+  await shoot(page, 'list-deposits');
+});

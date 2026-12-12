@@ -525,6 +525,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             bonOwed: termsOf(row.id).bonOwed,
             owed: termsOf(row.id).bonOwed + (deps.repairOwed?.(row.id) ?? 0),
             bonLimit: termsOf(row.id).bonLimit,
+            deposit: termsOf(row.id).deposit,
             repairs: row.repairs ?? 0,
             purchases: bought.length,
             lastAt: Math.max(

@@ -272,7 +272,8 @@ export function TableFrame<T, V extends TableView<unknown>>({
           data-scroll-x="row"
           className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
         >
-          {lead}
+          {/* Kept whole: the row scrolls rather than squeeze it under the filters after it. */}
+          {lead === undefined ? null : <div className="flex shrink-0 items-center">{lead}</div>}
           {filters}
           {filtered ? (
             <Button
