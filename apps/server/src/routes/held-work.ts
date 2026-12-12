@@ -261,6 +261,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
               .where('id', '=', first.deviceId)
               .executeTakeFirstOrThrow();
             const departures = await departuresOf(db, first.userId, first.storeId);
+            const ending = departureEnding(departures, first.opAt);
             const details = await heldDetails(db, held);
             out.push({
               deviceId: first.deviceId,
@@ -268,7 +269,8 @@ export function createHeldWorkRouter(deps: ServerDeps) {
               userId: first.userId,
               userName: person.name,
               storeId: first.storeId,
-              leftAt: departureEnding(departures, first.opAt)?.leftAt ?? first.opAt,
+              leftAt: ending?.leftAt ?? first.opAt,
+              rolesChanged: ending !== null && ending.returnedAt === ending.leftAt,
               changes: held.map((row) => ({
                 id: row.id,
                 type: row.type,

@@ -1144,12 +1144,13 @@
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "heldWork": {
-      "title": "Catatan karyawan nonaktif",
+      "title": "Catatan tertahan",
       "count": "{count} catatan",
       "unnamedDevice": "Perangkat tanpa nama",
       "part": "{name} × {qty}",
       "otherChanges": "Lainnya",
       "left": "Nonaktif {time}",
+      "rolesChanged": "Jabatan diubah {time}",
       "kind": {
         "repair": "{count} servisan",
         "money": "{count} kas",
@@ -1157,6 +1158,7 @@
         "other": "{count} lainnya"
       },
       "made": "Dari {device}, sebelum dinonaktifkan.",
+      "madeBeforeRoles": "Dari {device}, sebelum jabatannya diubah.",
       "ask": "Terima catatan ini?",
       "accept": "Terima",
       "decline": "Tolak",

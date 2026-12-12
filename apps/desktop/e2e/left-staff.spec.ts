@@ -1,6 +1,6 @@
 // Staff who leave, on the counter PC over the seeded demo: deactivating someone names the store
 // device that has not synced since, and a former cashier's changes wait in the owner's Perlu dicek
-// as "Catatan karyawan nonaktif", taken in or turned down. The server's side has its own
+// as "Catatan tertahan", taken in or turned down. The server's side has its own
 // integration tests (held-work, unsynced-devices).
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +17,7 @@ import {
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = join(import.meta.dirname, 'artifacts', 'left-staff');
 const HELD_ROW = 'repair.desk.attention.heldWork.00000000-0000-4000-8000-0000000000a1';
+const ROLES_ROW = 'repair.desk.attention.heldWork.00000000-0000-4000-8000-0000000000a2';
 
 let app: ElectronApplication;
 let page: Page;
@@ -73,9 +74,23 @@ test('the owner reads a former cashier’s changes and takes them in', async () 
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held-open.png') });
 
   await page.getByTestId('repair.desk.attention.heldWork.accept').click();
-  await expect(page.getByTestId('repair.desk.attention.heldWork')).toHaveCount(0);
+  await expect(page.getByTestId(HELD_ROW)).toHaveCount(0);
   await expect(page.getByText('Catatan Selfina Ayomi diterima.')).toBeVisible();
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held-accepted.png') });
+});
+
+test('a sale made before the owner changed a cashier’s role waits beside a leaver’s work', async () => {
+  await page.getByTestId('nav.attention').click();
+  const row = page.getByTestId(ROLES_ROW);
+  await expect(row).toContainText('Maria Kambu');
+  await expect(row).toContainText('Jabatan diubah');
+  await row.click();
+  await expect(page.getByTestId('repair.desk.attention.heldWork.open')).toContainText(
+    'sebelum jabatannya diubah',
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(ARTIFACTS, 'attention-held-roles-open.png') });
+  await page.keyboard.press('Escape');
 });
 
 test('turning the changes down asks first', async () => {
@@ -87,6 +102,6 @@ test('turning the changes down asks first', async () => {
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(ARTIFACTS, 'attention-held-decline-ask.png') });
   await ask.getByRole('button', { name: 'Tolak' }).click();
-  await expect(page.getByTestId('repair.desk.attention.heldWork')).toHaveCount(0);
+  await expect(page.getByTestId(HELD_ROW)).toHaveCount(0);
   await expect(page.getByText('Catatan Selfina Ayomi ditolak.')).toBeVisible();
 });

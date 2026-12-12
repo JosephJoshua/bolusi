@@ -1,6 +1,6 @@
-// The staff demos of the visual harnesses (PC demo, phone web gallery): "Catatan karyawan
-// nonaktif", one former cashier's changes from a store device, held in memory until the owner
-// answers; and "Toko & Gudang", the business's stores, added and renamed in memory. NODE-SAFE.
+// The staff demos of the visual harnesses (PC demo, phone web gallery): "Catatan menunggu
+// diterima", a former cashier's changes from a store device and a sale made on the counter before
+// the owner moved its cashier to the bench, held in memory until the owner answers; and "Toko & Gudang", the business's stores, added and renamed in memory. NODE-SAFE.
 import { StaffAdminError, type StoreName } from '@bolusi/core';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 
@@ -14,6 +14,7 @@ export function createDemoHeldWork(
   wait: () => Promise<void> = () => Promise.resolve(),
 ): HeldWorkControls {
   const leftAt = now - 26 * 60 * MINUTE;
+  const rolesChangedAt = now - 50 * MINUTE;
   let groups: readonly HeldWorkGroup[] = [
     {
       deviceId: '00000000-0000-4000-8000-0000000000d1',
@@ -40,6 +41,23 @@ export function createDemoHeldWork(
         change(5, 'money.cash_moved', 'money_move', leftAt - 20 * MINUTE, {
           kind: 'expense',
           amount: 25_000,
+        }),
+      ],
+    },
+    {
+      deviceId: '00000000-0000-4000-8000-0000000000d2',
+      deviceName: 'Komputer Kasir',
+      userId: '00000000-0000-4000-8000-0000000000a2',
+      userName: 'Maria Kambu',
+      storeId: '00000000-0000-4000-8000-0000000000c1',
+      leftAt: rolesChangedAt,
+      rolesChanged: true,
+      changes: [
+        change(6, 'sales.sale_recorded', 'sales_sale', rolesChangedAt - 12 * MINUTE, {
+          amount: 85_000,
+        }),
+        change(7, 'money.payment_received', 'money_payment', rolesChangedAt - 12 * MINUTE, {
+          amount: 85_000,
         }),
       ],
     },
