@@ -69,7 +69,8 @@ export function ReturnSaleDialog({
             })}
           </span>
           <Button
-            label={t('core.action.back')}
+            // Only looking at a request someone else decides: closing, not leaving a task.
+            label={waiting ? t('core.action.close') : t('core.action.back')}
             variant="secondary"
             onClick={onClose}
             data-testid={`${testId}.close`}
