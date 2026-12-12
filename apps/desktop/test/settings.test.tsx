@@ -26,7 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoreView } from '../src/renderer/use-core.js';
 
 import { ALL, FakeCore, OWNER, ready, session, signedIn, TECH } from './fake-core.js';
-import { onBoard } from './desk.js';
+import { onBoard, openPlace } from './desk.js';
 
 let core: FakeCore;
 
@@ -121,11 +121,28 @@ function typePin(pin: string): void {
   for (const key of pin) fireEvent.keyDown(window, { key });
 }
 
+/** The colleagues' pages, which are Tim's Karyawan rather than Pengaturan's. */
+const STAFF_PAGES = new Set(['staff', 'staffPins', 'limits', 'roles']);
+
 async function openSettings(page?: string): Promise<void> {
   await screen.findByTestId('desktop.shell');
-  fireEvent.click(byTestId('nav.settings'));
-  await screen.findByTestId('desktop.settings.nav');
+  if (page !== undefined && STAFF_PAGES.has(page)) {
+    await openStaff();
+  } else {
+    fireEvent.click(byTestId('nav.settings'));
+    await screen.findByTestId('desktop.settings.nav');
+  }
   if (page !== undefined) fireEvent.click(byTestId(`desktop.settings.nav.${page}`));
+}
+
+/** Tim › Karyawan: the colleagues' pages down the left. */
+async function openStaff(): Promise<void> {
+  // Karyawan opens on the list of people.
+  core.answers['staff.list'] ??= () => DIRECTORY;
+  await screen.findByTestId('desktop.shell');
+  await openPlace('Tim');
+  fireEvent.click(await screen.findByTestId('nav.team'));
+  await screen.findByTestId('desktop.settings.nav');
 }
 
 function callsTo(method: string): unknown[][] {
@@ -143,14 +160,18 @@ describe('Settings on the PC', () => {
   it("gives an owner the store's people and repair settings, a cashier only their own", async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     renderApp();
+    // The store's people are Tim's Karyawan.
+    await openStaff();
+    const people = byTestId('desktop.settings.nav');
+    for (const page of ['staff', 'staffPins', 'limits', 'roles']) {
+      expect(within(people).getByTestId(`desktop.settings.nav.${page}`)).toBeTruthy();
+    }
     await openSettings();
     const nav = byTestId('desktop.settings.nav');
+    // ...and none of them in Pengaturan.
+    expect(within(nav).queryByTestId('desktop.settings.nav.staff')).toBeNull();
     for (const page of [
       'account',
-      'staff',
-      'staffPins',
-      'limits',
-      'roles',
       'devices',
       'fees',
       'uncollected',
@@ -253,7 +274,7 @@ describe('Settings on the PC', () => {
       }),
     );
     renderApp();
-    await openSettings();
+    await openStaff();
     expect(byTestId('desktop.settings.nav.staffPins').textContent).toContain('1 terkunci');
   });
 
