@@ -1,0 +1,1300 @@
+// @vitest-environment node
+// A random shop day across the modules, over the real offline core and a real server: a counter
+// PC (owner and Kasir) and a technician's phone that drop off the network at random, running a
+// seeded random walk of the commands the screens run (sales in cash, by transfer, on bon and from
+// a deposit; returns and cancels with their money back; servisan from intake to handover or
+// cancel; restock with and without a nota; supplier returns; store costs, owner's draws and their
+// voids; bank deposits found or missing on the statement; blind drawer counts that come out short
+// or over; kasbon, pay). Whatever the walk, the books must hold together:
+//
+// - every Kas record's lines balance, and the drawer, the bank and each part's stock are what the
+//   walk put there, on the server and on both devices;
+// - nothing the walk sent is refused;
+// - Neraca moves by exactly Laba rugi plus what the owner put in and took out (and the stock the
+//   owner counted onto the shelves at the start), so no rupiah appears or vanishes between them;
+// - Arus kas ends at the money Neraca holds.
+//
+// `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
+import { appendFileSync } from 'node:fs';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+
+import {
+  act,
+  approve,
+  JourneyRig,
+  OWNER_APPROVAL,
+  photo,
+  read,
+  settle,
+  signature,
+  signIn,
+  switchTo,
+  until,
+  type Device,
+  type Row,
+} from './journey-kit.js';
+
+const rig = new JourneyRig();
+
+beforeAll(() => rig.start(), 120_000);
+afterAll(() => rig.close());
+
+const SEED = Number(process.env['SHOP_FUZZ_SEED'] ?? 20261212);
+const STEPS = Number(process.env['SHOP_FUZZ_STEPS'] ?? 40);
+
+const CASHIER_PIN = '135790';
+const TECH_PIN = '246813';
+const FLOAT = 1_000_000;
+
+/** A small seeded generator (mulberry32), so a failing walk replays exactly. */
+function random(seed: number) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  return {
+    next,
+    int: (min: number, max: number) => min + Math.floor(next() * (max - min + 1)),
+    pick: <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)]!,
+    chance: (p: number) => next() < p,
+  };
+}
+
+/** Today in the store's calendar (WIT, UTC+9). */
+function witDay(at = Date.now()): string {
+  return new Date(at + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+interface ReportTable {
+  readonly id: string;
+  readonly columns: readonly { readonly id: string }[];
+  readonly rows: readonly { readonly key: string; readonly cells: readonly { value: number }[] }[];
+  readonly total: { readonly cells: readonly { value: number }[] } | null;
+}
+
+interface Item {
+  readonly id: string;
+  readonly name: string;
+  readonly price: number;
+  readonly cost: number;
+  /** Sold at the counter, or taken into a servisan. */
+  readonly use: 'sale' | 'part';
+}
+
+interface Sale {
+  readonly id: string;
+  readonly number: string;
+  readonly account: string;
+  readonly lines: { itemId: string; qty: number }[];
+  /** Pieces brought back so far, per part. */
+  readonly back: Map<string, number>;
+  cancelled: boolean;
+  /** The drawer was counted since: the sale is closed with the day and goes back by a return. */
+  counted: boolean;
+  readonly customerId: string | null;
+  bon: number;
+  /** Bon payments taken later, newest last. */
+  readonly paidBack: string[];
+}
+
+interface Ticket {
+  readonly id: string;
+  readonly number: string;
+  readonly price: number;
+  readonly dp: number;
+  stage: 'received' | 'repaired' | 'cancelled' | 'done';
+  /** How it ended before it went home: what a handover taken back returns it to. */
+  outcome: 'repaired' | 'cancelled';
+  /** A handover taken back once: the next one charges nothing more. */
+  undone: boolean;
+}
+
+test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
+  const { lane, running } = rig;
+  const owner = lane.ownerUserId;
+  const rnd = random(SEED);
+  const startedDay = witDay();
+  const log: string[] = [];
+  // SHOP_FUZZ_LOG names a file the walk is written to as it goes, for a seed that hangs.
+  const trace = process.env['SHOP_FUZZ_LOG'];
+  const note = (line: string) => {
+    if (trace !== undefined) appendFileSync(trace, `${line}\n`);
+    return log.push(line);
+  };
+
+  // ── Setting up ──────────────────────────────────────────────────────────────────────────────
+  const counter = await rig.openDevice('PC Kasir');
+  await signIn(counter, owner, lane.pin);
+  await settle(counter);
+  await counter.call('approvalPin.set', owner, OWNER_APPROVAL, {
+    kind: 'password',
+    password: lane.oneTimePassword,
+  });
+  const staff = await counter.call<{ roles: { id: string; key: string }[] }>('staff.list', owner);
+  const roleId = (key: string) => staff.roles.find((role) => role.key === key)!.id;
+  const { userId: cashier } = await counter.call<{ userId: string }>('staff.create', owner, {
+    name: 'Maria Kambu',
+    roleIds: [roleId('cashier')],
+  });
+  const { userId: technician } = await counter.call<{ userId: string }>('staff.create', owner, {
+    name: 'Yosep Rumbiak',
+    roleIds: [roleId('technician')],
+  });
+  await counter.call('session.resetPin', owner, cashier, CASHIER_PIN);
+  await counter.call('session.resetPin', owner, technician, TECH_PIN);
+  await settle(counter);
+  expect(await approve(counter)).toBe('opened');
+  const ownerAt = (module: string) => act(counter, module);
+
+  const ITEMS: { name: string; price: number; cost: number; use: Item['use']; on: number }[] = [
+    { name: 'Tempered glass A15', price: 25_000, cost: 5_000, use: 'sale', on: 30 },
+    { name: 'Softcase A15', price: 40_000, cost: 15_000, use: 'sale', on: 12 },
+    { name: 'Charger 20W', price: 85_000, cost: 52_500, use: 'sale', on: 6 },
+    { name: 'LCD Samsung A14', price: 0, cost: 400_000, use: 'part', on: 3 },
+    { name: 'Baterai Oppo A58', price: 0, cost: 135_000, use: 'part', on: 4 },
+  ];
+  const items: Item[] = [];
+  const stock = new Map<string, number>();
+  for (const spec of ITEMS) {
+    const { itemId } = (await ownerAt('inventory')('addItem', {
+      name: spec.name,
+      code: null,
+      fits: [],
+    })) as { itemId: string };
+    await ownerAt('inventory')('countStock', {
+      counts: [{ itemId, counted: spec.on }],
+      note: null,
+    });
+    items.push({ id: itemId, name: spec.name, price: spec.price, cost: spec.cost, use: spec.use });
+    stock.set(itemId, spec.on);
+  }
+  await until(
+    () =>
+      read(counter, 'inventory', 'itemCost', { itemId: items[0]!.id }).then(
+        () => 'readable',
+        (error: unknown) => String(error),
+      ),
+    (outcome) => outcome === 'readable',
+    "the owner's buy prices to open on the counter PC",
+    10_000,
+  );
+  for (const item of items) {
+    await ownerAt('inventory')('setOpeningCost', { itemId: item.id, unitCost: item.cost });
+  }
+  /** What the owner put on the shelves at the start: equity with no money behind it. */
+  const openingStock = ITEMS.reduce((sum, spec) => sum + spec.on * spec.cost, 0);
+  const categories = await read(counter, 'sales', 'priceCategories', {});
+  const umum = categories.find((row) => row['isUmum'] === true) ?? categories[0]!;
+  for (const item of items.filter((one) => one.use === 'sale')) {
+    await ownerAt('sales')('setPrices', {
+      itemId: item.id,
+      prices: [{ categoryId: umum['id'], price: item.price }],
+    });
+  }
+  const { accountId: bankId } = (await ownerAt('money')('saveAccount', {
+    kind: 'transfer',
+    name: 'BRI Wamena',
+  })) as { accountId: string };
+  const bank = `account:${bankId}`;
+  const customers: string[] = [];
+  for (const [name, phone] of [
+    ['Yakobus Mandowen', '0813-4455-6677'],
+    ['Ruth Wanma', '0812-9988-7766'],
+  ] as const) {
+    const { customerId } = (await ownerAt('sales')('addSaleCustomer', { name, phone })) as {
+      customerId: string;
+    };
+    await ownerAt('sales')('setCustomerBonLimit', { customerId, bonLimit: 2_000_000 });
+    customers.push(customerId);
+  }
+  const { supplierId } = (await ownerAt('purchasing')('addSupplier', {
+    name: 'Sumber Jaya',
+    phone: null,
+    note: null,
+  })) as { supplierId: string };
+  await ownerAt('pay')('setTerms', {
+    userId: technician,
+    salary: 1_500_000,
+    commissionPercent: 10,
+  });
+  await settle(counter);
+
+  const bench = await rig.openDevice('HP Teknisi');
+  await until(
+    async () => (await bench.state()).session?.users ?? [],
+    (users) => users.some((user) => user.id === technician),
+    'the technician to reach the bench phone',
+  );
+  await settle(bench);
+  await signIn(bench, technician, TECH_PIN);
+
+  // ── The walk's own account of what should be where ─────────────────────────────────────────
+  let cash = 0;
+  let inBank = 0;
+  const deposits = new Map<string, number>();
+  const sales: Sale[] = [];
+  const tickets: Ticket[] = [];
+  const bills: { id: string; owed: number }[] = [];
+  /** Deliveries counted in whose bill has not come yet. */
+  const unbilled: { orderId: string; itemId: string; qty: number; unit: number }[] = [];
+  /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
+  const rusak = new Map<string, number>();
+  const returns: { id: string; itemId: string; open: number }[] = [];
+  let kasbon = 0;
+  /** Cash moves an owner may void, and bank deposits still to be found on the statement. */
+  const moves: { id: string; kind: 'expense' | 'income' | 'withdrawal'; amount: number }[] = [];
+  const banked: { id: string; amount: number }[] = [];
+  let costsToday = 0;
+  let receipts = 0;
+  let counterAs: 'owner' | 'cashier' = 'owner';
+  let counterOnline = true;
+  let benchOnline = true;
+  const surprises: string[] = [];
+
+  async function asOwner(): Promise<void> {
+    if (!counterOnline) {
+      await counter.setOnline(true);
+      counterOnline = true;
+    }
+    await settle(counter);
+    if (counterAs !== 'owner') await switchTo(counter, owner, lane.pin);
+    counterAs = 'owner';
+    // The walk runs a day's work in minutes, past the server's requests-per-minute cap for one
+    // device; the cap's answer reads as 'locked', and a moment later the approval opens.
+    await until(
+      async () => {
+        const opened = await approve(counter);
+        if (opened === 'locked') await new Promise((resolve) => setTimeout(resolve, 1_000));
+        return opened;
+      },
+      (opened) => opened === 'opened',
+      "the owner's approval",
+      60_000,
+    );
+    // The owner's own reads (bills, kasbon) come down after they sign in, as their screens wait for.
+    const lastBill = bills.at(-1)?.id;
+    await until(
+      async () => {
+        const supplier =
+          lastBill === undefined
+            ? true
+            : await read(counter, 'purchasing', 'getBill', { billId: lastBill }).then(
+                (rows) => rows.length === 1,
+                () => false,
+              );
+        const pay = await read(counter, 'pay', 'kasbon', { userId: technician }).then(
+          (rows) => rows[0]?.['balance'],
+          () => undefined,
+        );
+        return { supplier, pay };
+      },
+      (seen) => seen.supplier && (seen.pay ?? 0) === kasbon,
+      "the owner's bills and kasbon to reach the counter PC",
+    );
+  }
+  async function asCashier(): Promise<void> {
+    if (counterAs !== 'cashier') await switchTo(counter, cashier, CASHIER_PIN);
+    counterAs = 'cashier';
+  }
+  const kasir = (module: string) => act(counter, module);
+  const tech = (module: string) => act(bench, module);
+  const ref = (sale: Sale) => ({ kind: 'sales.sale', id: sale.id, label: sale.number });
+  const moneyOf = async (document: { kind: string; id: string }) =>
+    (await read(counter, 'money', 'documentMoney', document))[0]!;
+  const credit = (account: string, amount: number) => {
+    if (account === 'cash') cash += amount;
+    else inBank += amount;
+  };
+  const photos = async (device: Device) => {
+    const out = [];
+    for (const slot of ['front', 'back', 'left', 'right', 'top', 'bottom']) {
+      out.push({ slot, label: null, ref: await photo(device) });
+    }
+    return out;
+  };
+  /** Money the store owes back on a sale after a return or cancel: given back where it came from. */
+  async function giveBack(sale: Sale): Promise<void> {
+    const money = await moneyOf({ kind: 'sales.sale', id: sale.id });
+    const balance = Number(money['balance']);
+    if (balance >= 0) return;
+    await ownerAt('money')('refund', {
+      document: ref(sale),
+      account: sale.account,
+      amount: -balance,
+      reason: 'Retur barang',
+      reference: sale.account === 'cash' ? null : '0099',
+    });
+    if (sale.account === 'customer_deposits') {
+      deposits.set(sale.customerId!, (deposits.get(sale.customerId!) ?? 0) - balance);
+    } else credit(sale.account, balance);
+    note(`  gave back ${-balance} by ${sale.account}`);
+  }
+
+  // ── Opening: the cashier puts the float in the drawer ──────────────────────────────────────
+  await asCashier();
+  await kasir('money')('moveCash', {
+    kind: 'float',
+    amount: FLOAT,
+    reason: 'Modal',
+    account: null,
+  });
+  cash += FLOAT;
+
+  /** The nota comes: the owner records the bill of a delivery counted in before. */
+  async function recordBill(index: number): Promise<void> {
+    const delivery = unbilled[index]!;
+    await asOwner();
+    const now = new Date();
+    const { billId } = (await ownerAt('purchasing')('recordBill', {
+      supplierId,
+      orderId: delivery.orderId,
+      supplierRef: `SJ-${String(bills.length + 1)}`,
+      billedOn: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+      dueOn: null,
+      lines: [{ itemId: delivery.itemId, qty: delivery.qty, unitPrice: delivery.unit }],
+    })) as { billId: string };
+    bills.push({ id: billId, owed: delivery.qty * delivery.unit });
+    unbilled.splice(index, 1);
+    note(`  bill ${String(delivery.qty * delivery.unit)}`);
+  }
+
+  type Step = { readonly name: string; readonly weight: number; run(): Promise<boolean> };
+  const saleItems = items.filter((item) => item.use === 'sale');
+  const partItems = items.filter((item) => item.use === 'part');
+
+  const steps: Step[] = [
+    {
+      name: 'sell',
+      weight: 8,
+      async run() {
+        const lines = new Map<string, number>();
+        for (let n = rnd.int(1, 2); n > 0; n -= 1) {
+          const item = rnd.pick(saleItems);
+          if ((stock.get(item.id) ?? 0) - (lines.get(item.id) ?? 0) < 1) continue;
+          lines.set(item.id, (lines.get(item.id) ?? 0) + 1);
+        }
+        if (lines.size === 0) return false;
+        const total = [...lines].reduce(
+          (sum, [id, qty]) => sum + qty * items.find((item) => item.id === id)!.price,
+          0,
+        );
+        const customerId = rnd.chance(0.5) ? rnd.pick(customers) : null;
+        const how = rnd.pick(
+          customerId === null
+            ? (['cash', 'cash', 'bank'] as const)
+            : (['cash', 'bank', 'bon', 'deposit'] as const),
+        );
+        if (how === 'deposit' && (deposits.get(customerId!) ?? 0) < total) return false;
+        await asCashier();
+        const bon = how === 'bon' ? total - Math.floor(total / 2) : 0;
+        const paid = total - bon;
+        const account =
+          how === 'bank' ? bank : how === 'deposit' ? 'customer_deposits' : ('cash' as string);
+        const payments =
+          paid === 0
+            ? []
+            : how === 'deposit'
+              ? [{ account, amount: paid, depositOf: customerId }]
+              : account === 'cash'
+                ? [{ account, amount: paid, tendered: paid }]
+                : [{ account, amount: paid, reference: '0045' }];
+        const sold = (await kasir('sales')('recordSale', {
+          customerId,
+          lines: [...lines].map(([itemId, qty]) => ({ itemId, qty })),
+          payments,
+          ...(bon > 0 ? { bon } : {}),
+        })) as { saleId: string; saleNumber: string; total: number };
+        if (sold.total !== total) surprises.push(`sale total ${sold.total} != ${total}`);
+        for (const [id, qty] of lines) stock.set(id, stock.get(id)! - qty);
+        if (how === 'deposit') deposits.set(customerId!, deposits.get(customerId!)! - paid);
+        else credit(account, paid);
+        sales.push({
+          id: sold.saleId,
+          number: sold.saleNumber,
+          account,
+          lines: [...lines].map(([itemId, qty]) => ({ itemId, qty })),
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId,
+          bon,
+          paidBack: [],
+        });
+        note(`  ${sold.saleNumber} ${total} ${how} ${JSON.stringify([...lines.values()])}`);
+        return true;
+      },
+    },
+    {
+      name: 'pay bon',
+      weight: 3,
+      async run() {
+        const sale = sales.find((one) => one.bon > 0 && !one.cancelled);
+        if (sale === undefined) return false;
+        await asCashier();
+        const money = await moneyOf({ kind: 'sales.sale', id: sale.id });
+        const owed = Number(money['balance']);
+        if (owed <= 0) return false;
+        const amount = rnd.chance(0.5) ? owed : Math.max(1, Math.floor(owed / 2));
+        await kasir('money')('receivePayments', {
+          document: ref(sale),
+          payments: [{ account: 'cash', amount, tendered: amount }],
+        });
+        cash += amount;
+        sale.bon = owed - amount;
+        const after = await moneyOf({ kind: 'sales.sale', id: sale.id });
+        const entries = after['entries'] as { id: string; kind: string; voidedAt: number | null }[];
+        const known = new Set(sale.paidBack);
+        const newest = entries.filter(
+          (one) => one.kind === 'payment_received' && one.voidedAt === null && !known.has(one.id),
+        );
+        sale.paidBack.push(...newest.map((one) => one.id).slice(-1));
+        note(`  ${sale.number} bon paid ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'leave a deposit',
+      weight: 2,
+      async run() {
+        const customerId = rnd.pick(customers);
+        const amount = rnd.int(1, 8) * 25_000;
+        await asCashier();
+        await kasir('money')('receivePayments', {
+          document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+          payments: [{ account: 'cash', amount, tendered: amount }],
+        });
+        cash += amount;
+        deposits.set(customerId, (deposits.get(customerId) ?? 0) + amount);
+        note(`  deposit ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'return part of a sale',
+      weight: 3,
+      async run() {
+        const open = sales.filter(
+          (sale) =>
+            !sale.cancelled && sale.lines.some((l) => l.qty > (sale.back.get(l.itemId) ?? 0)),
+        );
+        if (open.length === 0) return false;
+        const sale = rnd.pick(open);
+        const line = rnd.pick(sale.lines.filter((l) => l.qty > (sale.back.get(l.itemId) ?? 0)));
+        const damaged = rnd.chance(0.3);
+        await asOwner();
+        await ownerAt('sales')('returnSale', {
+          saleId: sale.id,
+          reason: 'Tidak cocok',
+          lines: [{ itemId: line.itemId, qty: 1, damaged }],
+        });
+        sale.back.set(line.itemId, (sale.back.get(line.itemId) ?? 0) + 1);
+        if (!damaged) stock.set(line.itemId, stock.get(line.itemId)! + 1);
+        else rusak.set(line.itemId, (rusak.get(line.itemId) ?? 0) + 1);
+        note(`  ${sale.number} 1 back${damaged ? ' damaged' : ''}`);
+        await giveBack(sale);
+        return true;
+      },
+    },
+    {
+      name: 'cancel a sale',
+      weight: 1,
+      async run() {
+        const open = sales.filter(
+          (sale) => !sale.cancelled && !sale.counted && sale.back.size === 0,
+        );
+        if (open.length === 0) return false;
+        const sale = rnd.pick(open);
+        await asOwner();
+        await ownerAt('sales')('cancelSale', { saleId: sale.id, reason: 'Salah input' });
+        sale.cancelled = true;
+        for (const line of sale.lines) stock.set(line.itemId, stock.get(line.itemId)! + line.qty);
+        note(`  ${sale.number} cancelled`);
+        await giveBack(sale);
+        return true;
+      },
+    },
+    {
+      name: 'take in a phone',
+      weight: 3,
+      async run() {
+        const price = rnd.int(3, 12) * 50_000;
+        const dp = rnd.chance(0.6) ? rnd.int(1, 3) * 50_000 : 0;
+        await asCashier();
+        const { ticketId } = (await kasir('repair')('openTicket', {
+          customer: { name: 'Ester Mandowen', phone: '0812-3456-7890' },
+          device: { brand: 'Oppo', model: 'A58', color: 'Hitam', imei: '' },
+          complaint: 'Mati total',
+          checklist: [],
+          peripherals: [],
+          quoteLines: [{ kind: 'part', description: 'Ganti part', amount: price }],
+          repairTypes: [],
+          photos: await photos(counter),
+          downPayment: dp,
+        })) as { ticketId: string };
+        cash += dp;
+        const { ticketNumber } = (await read(counter, 'repair', 'getTicket', { ticketId }))[0] as {
+          ticketNumber: string;
+        };
+        tickets.push({
+          id: ticketId,
+          number: ticketNumber,
+          price,
+          dp,
+          stage: 'received',
+          outcome: 'repaired',
+          undone: false,
+        });
+        note(`  ${ticketNumber} price ${price} dp ${dp}`);
+        return true;
+      },
+    },
+    {
+      name: 'repair a phone',
+      weight: 3,
+      async run() {
+        const waiting = tickets.filter((one) => one.stage === 'received');
+        if (waiting.length === 0) return false;
+        const ticket = rnd.pick(waiting);
+        // The bench needs the servisan before it can work on it.
+        if (!benchOnline) {
+          await bench.setOnline(true);
+          benchOnline = true;
+        }
+        if (!counterOnline) {
+          await counter.setOnline(true);
+          counterOnline = true;
+        }
+        await settle(counter);
+        await settle(bench);
+        if (rnd.chance(0.5)) {
+          await bench.setOnline(false);
+          benchOnline = false;
+        }
+        await tech('repair')('claimTicket', { ticketId: ticket.id });
+        await tech('repair')('startWork', {
+          ticketId: ticket.id,
+          beforePhotos: [await photo(bench)],
+        });
+        const part = rnd.pick(partItems);
+        await tech('inventory')('takePart', {
+          itemId: part.id,
+          qty: 1,
+          use: { kind: 'repair_ticket', id: ticket.id, label: ticket.number },
+        });
+        stock.set(part.id, stock.get(part.id)! - 1);
+        await tech('repair')('markRepaired', {
+          ticketId: ticket.id,
+          afterPhotos: [await photo(bench)],
+        });
+        ticket.stage = 'repaired';
+        note(`  ${ticket.number} repaired with ${part.name}${benchOnline ? '' : ' offline'}`);
+        return true;
+      },
+    },
+    {
+      name: 'cancel a servisan',
+      weight: 1,
+      async run() {
+        const open = tickets.filter((one) => one.stage === 'received');
+        if (open.length === 0) return false;
+        const ticket = rnd.pick(open);
+        await asOwner();
+        await ownerAt('repair')('cancelTicket', {
+          ticketId: ticket.id,
+          reason: 'Pelanggan batal servis',
+          fee: 0,
+        });
+        ticket.stage = 'cancelled';
+        ticket.outcome = 'cancelled';
+        note(`  ${ticket.number} cancelled`);
+        return true;
+      },
+    },
+    {
+      name: 'hand a phone back',
+      weight: 3,
+      async run() {
+        const ready = tickets.filter(
+          (one) => one.stage === 'repaired' || one.stage === 'cancelled',
+        );
+        if (ready.length === 0) return false;
+        const ticket = rnd.pick(ready);
+        if (!benchOnline) {
+          await bench.setOnline(true);
+          benchOnline = true;
+        }
+        await settle(bench);
+        if (!counterOnline) {
+          await counter.setOnline(true);
+          counterOnline = true;
+        }
+        await asCashier();
+        await settle(counter);
+        const rest = ticket.stage === 'repaired' && !ticket.undone ? ticket.price - ticket.dp : 0;
+        await kasir('repair')('returnDevice', {
+          ticketId: ticket.id,
+          handoverPhoto: await photo(counter),
+          signature: await signature(counter),
+          payments: rest > 0 ? [{ account: 'cash', amount: rest, tendered: rest }] : [],
+          checklist:
+            ticket.stage === 'repaired'
+              ? [
+                  { kind: 'check', item: 'customerTried', label: null, done: true },
+                  { kind: 'check', item: 'repairWorks', label: null, done: true },
+                ]
+              : [],
+        });
+        // A cancelled servisan's DP goes back from the drawer at the handover.
+        if (!ticket.undone) cash += ticket.stage === 'repaired' ? rest : -ticket.dp;
+        note(`  ${ticket.number} handed over (${ticket.stage})`);
+        ticket.stage = 'done';
+        return true;
+      },
+    },
+    {
+      name: 'restock',
+      weight: 2,
+      async run() {
+        const item = rnd.pick(items);
+        const qty = rnd.int(2, 6);
+        const unit = item.cost + rnd.int(-2, 3) * 1_000;
+        await asOwner();
+        const { orderId } = (await ownerAt('purchasing')('draftOrder', {
+          supplierId,
+          note: null,
+          lines: [{ itemId: item.id, qty }],
+          place: true,
+        })) as { orderId: string };
+        await settle(counter);
+        // The owner counts it in with the nota's price, or the Kasir without one.
+        const priced = rnd.chance(0.5);
+        if (!priced) await asCashier();
+        await act(counter, 'purchasing')('receiveOrder', {
+          orderId,
+          lines: [{ itemId: item.id, qty, unitCost: priced ? unit : null }],
+          note: null,
+        });
+        stock.set(item.id, stock.get(item.id)! + qty);
+        unbilled.push({ orderId, itemId: item.id, qty, unit });
+        if (rnd.chance(0.7)) await recordBill(unbilled.length - 1);
+        note(`  ${item.name} +${qty} at ${unit}${priced ? '' : ' (no price yet)'}`);
+        return true;
+      },
+    },
+    {
+      name: 'pay a supplier',
+      weight: 2,
+      async run() {
+        if (bills.length === 0) return false;
+        await asOwner();
+        // What is still owed, as the bill reads it: money paid ahead and credit notes pay it too.
+        for (const one of bills) {
+          const row = (await read(counter, 'purchasing', 'getBill', { billId: one.id }))[0]!;
+          one.owed = Number(row['balance']);
+        }
+        const bill = bills.find((one) => one.owed > 0);
+        if (bill === undefined) return false;
+        const amount = rnd.chance(0.6) ? bill.owed : Math.ceil(bill.owed / 2);
+        const source = rnd.chance(0.5) && cash >= amount ? 'cash' : bank;
+        await ownerAt('purchasing')('paySupplier', {
+          supplierId,
+          billId: bill.id,
+          amount,
+          source,
+        });
+        bill.owed -= amount;
+        credit(source, -amount);
+        note(`  paid ${amount} from ${source === 'cash' ? 'cash' : 'bank'}`);
+        return true;
+      },
+    },
+    {
+      name: 'store cost',
+      weight: 2,
+      async run() {
+        const amount = rnd.int(1, 8) * 5_000;
+        if (costsToday + amount > 300_000 || cash < amount) return false;
+        await asCashier();
+        const { entryId } = (await kasir('money')('moveCash', {
+          kind: 'expense',
+          amount,
+          reason: 'Beli lakban dan tisu',
+          account: null,
+          receipt: await photo(counter, (receipts += 1)),
+        })) as { entryId: string };
+        moves.push({ id: entryId, kind: 'expense', amount });
+        costsToday += amount;
+        cash -= amount;
+        note(`  cost ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'other income',
+      weight: 1,
+      async run() {
+        const amount = rnd.int(1, 4) * 10_000;
+        await asOwner();
+        const { entryId } = (await ownerAt('money')('moveCash', {
+          kind: 'income',
+          amount,
+          reason: 'Jual kardus bekas',
+          account: null,
+        })) as { entryId: string };
+        moves.push({ id: entryId, kind: 'income', amount });
+        cash += amount;
+        note(`  income ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'owner takes cash',
+      weight: 1,
+      async run() {
+        const amount = rnd.int(1, 4) * 100_000;
+        if (cash < amount) return false;
+        await asOwner();
+        const { entryId } = (await ownerAt('money')('moveCash', {
+          kind: 'withdrawal',
+          amount,
+          reason: 'Ambil untuk belanja rumah',
+          account: null,
+        })) as { entryId: string };
+        moves.push({ id: entryId, kind: 'withdrawal', amount });
+        cash -= amount;
+        note(`  owner took ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'kasbon',
+      weight: 1,
+      async run() {
+        const amount = rnd.int(1, 4) * 50_000;
+        if (cash < amount) return false;
+        await asOwner();
+        await ownerAt('pay')('giveAdvance', {
+          userId: technician,
+          amount,
+          account: 'cash',
+          reason: 'Biaya sekolah anak',
+          installment: 50_000,
+        });
+        kasbon += amount;
+        cash -= amount;
+        note(`  kasbon ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'kasbon paid back',
+      weight: 1,
+      async run() {
+        if (kasbon === 0) return false;
+        const amount = Math.min(kasbon, 50_000);
+        await asOwner();
+        await ownerAt('pay')('repayAdvance', {
+          userId: technician,
+          amount,
+          account: 'cash',
+          note: null,
+        });
+        kasbon -= amount;
+        cash += amount;
+        note(`  kasbon back ${amount}`);
+        return true;
+      },
+    },
+    {
+      name: 'record a bill',
+      weight: 1,
+      async run() {
+        if (unbilled.length === 0) return false;
+        await recordBill(rnd.int(0, unbilled.length - 1));
+        return true;
+      },
+    },
+    {
+      name: 'pay a supplier ahead',
+      weight: 1,
+      async run() {
+        const amount = rnd.int(1, 6) * 50_000;
+        await asOwner();
+        await ownerAt('purchasing')('paySupplier', {
+          supplierId,
+          billId: null,
+          amount,
+          source: bank,
+        });
+        inBank -= amount;
+        note(`  paid ${String(amount)} ahead`);
+        return true;
+      },
+    },
+    {
+      name: 'void a bon payment',
+      weight: 1,
+      async run() {
+        // Once money went back on a return, the payments it came from stand.
+        const sale = sales.find(
+          (one) => !one.cancelled && one.back.size === 0 && one.paidBack.length > 0,
+        );
+        if (sale === undefined) return false;
+        const entryId = sale.paidBack.pop()!;
+        await asOwner();
+        const money = await moneyOf({ kind: 'sales.sale', id: sale.id });
+        const entry = (money['entries'] as { id: string; amount: number }[]).find(
+          (one) => one.id === entryId,
+        )!;
+        await ownerAt('money')('voidPayment', { entryId, reason: 'Salah catat' });
+        cash -= entry.amount;
+        sale.bon += entry.amount;
+        note(`  ${sale.number} bon payment ${String(entry.amount)} voided`);
+        return true;
+      },
+    },
+    {
+      name: 'count stock',
+      weight: 1,
+      async run() {
+        const item = rnd.pick(items);
+        // Everything is in before the count, so the shelf and the book can be compared.
+        for (const [device, online] of [
+          [counter, counterOnline],
+          [bench, benchOnline],
+        ] as const) {
+          if (!online) await device.setOnline(true);
+        }
+        counterOnline = benchOnline = true;
+        await settle(bench);
+        const counted = Math.max(0, stock.get(item.id)! + rnd.int(-2, 1));
+        await asOwner();
+        await ownerAt('inventory')('countStock', {
+          counts: [{ itemId: item.id, counted }],
+          note: counted < stock.get(item.id)! ? 'Hilang di rak' : null,
+        });
+        note(`  ${item.name} counted ${String(counted)} (book ${String(stock.get(item.id))})`);
+        stock.set(item.id, counted);
+        return true;
+      },
+    },
+    {
+      name: 'send Rusak back',
+      weight: 1,
+      async run() {
+        const held = [...rusak].filter(([, qty]) => qty > 0);
+        if (held.length === 0) return false;
+        const [itemId] = rnd.pick(held);
+        await asOwner();
+        const { returnId } = (await ownerAt('purchasing')('sendReturn', {
+          supplierId,
+          orderId: null,
+          reason: 'Rusak dari pabrik',
+          lines: [{ itemId, qty: 1, place: 'rusak' }],
+        })) as { returnId: string };
+        rusak.set(itemId, rusak.get(itemId)! - 1);
+        returns.push({ id: returnId, itemId, open: 1 });
+        note(`  1 ${items.find((one) => one.id === itemId)!.name} sent back`);
+        return true;
+      },
+    },
+    {
+      name: 'settle a return',
+      weight: 1,
+      async run() {
+        const open = returns.filter((one) => one.open > 0);
+        if (open.length === 0) return false;
+        const back = rnd.pick(open);
+        const outcome = rnd.pick(['credited', 'replaced', 'refused'] as const);
+        const item = items.find((one) => one.id === back.itemId)!;
+        const open_bill = bills.find((one) => one.owed > 0);
+        const amount = Math.round(item.cost * (0.5 + rnd.next() / 2));
+        const toBill = outcome === 'credited' && open_bill !== undefined && rnd.chance(0.5);
+        await asOwner();
+        await ownerAt('purchasing')('settleReturn', {
+          returnId: back.id,
+          outcome,
+          lines: [{ itemId: back.itemId, qty: 1 }],
+          note: null,
+          credit:
+            outcome === 'credited'
+              ? { amount, billId: toBill ? open_bill.id : null, reference: null }
+              : null,
+        });
+        back.open = 0;
+        if (outcome === 'replaced') stock.set(item.id, stock.get(item.id)! + 1);
+        if (outcome === 'refused') rusak.set(item.id, (rusak.get(item.id) ?? 0) + 1);
+        if (toBill) open_bill.owed -= Math.min(open_bill.owed, amount);
+        note(
+          `  ${outcome}${outcome === 'credited' ? ` ${String(amount)}${toBill ? ' on a bill' : ''}` : ''}`,
+        );
+        return true;
+      },
+    },
+    {
+      name: 'give a phone back again',
+      weight: 1,
+      async run() {
+        const done = tickets.filter((one) => one.stage === 'done' && !one.undone);
+        if (done.length === 0) return false;
+        const ticket = rnd.pick(done);
+        await asOwner();
+        await ownerAt('repair')('undoHandover', {
+          ticketId: ticket.id,
+          reason: 'Salah servisan',
+        });
+        ticket.undone = true;
+        ticket.stage = ticket.outcome;
+        note(`  ${ticket.number} handover taken back`);
+        return true;
+      },
+    },
+    {
+      name: 'Buka lagi',
+      weight: 1,
+      async run() {
+        const cancelled = tickets.filter(
+          (one) => one.stage === 'cancelled' && one.dp === 0 && !one.undone,
+        );
+        if (cancelled.length === 0) return false;
+        const ticket = rnd.pick(cancelled);
+        await asOwner();
+        await ownerAt('repair')('reopenCancelled', { ticketId: ticket.id, reason: 'Jadi servis' });
+        ticket.stage = 'received';
+        ticket.outcome = 'repaired';
+        note(`  ${ticket.number} reopened`);
+        return true;
+      },
+    },
+    {
+      name: 'Setor ke bank',
+      weight: 1,
+      async run() {
+        const amount = rnd.int(1, 6) * 50_000;
+        if (cash < amount) return false;
+        await asCashier();
+        const { entryId } = (await kasir('money')('moveCash', {
+          kind: 'deposit',
+          amount,
+          reason: 'Setor harian',
+          account: bank,
+        })) as { entryId: string };
+        banked.push({ id: entryId, amount });
+        cash -= amount;
+        inBank += amount;
+        note(`  banked ${String(amount)}`);
+        return true;
+      },
+    },
+    {
+      name: 'deposit missing from the statement',
+      weight: 0.3,
+      async run() {
+        const deposit = banked.shift();
+        if (deposit === undefined || inBank < deposit.amount) return false;
+        await asOwner();
+        await ownerAt('money')('checkPayment', { entryId: deposit.id, outcome: 'missing' });
+        await ownerAt('money')('writeOffDeposit', {
+          depositId: deposit.id,
+          amount: deposit.amount,
+          account: bank,
+          reason: 'Tidak ada di mutasi',
+        });
+        inBank -= deposit.amount;
+        note(`  deposit ${String(deposit.amount)} written off`);
+        return true;
+      },
+    },
+    {
+      name: 'deposit found on the statement',
+      weight: 0.5,
+      async run() {
+        const deposit = banked.shift();
+        if (deposit === undefined) return false;
+        await asOwner();
+        await ownerAt('money')('checkPayment', { entryId: deposit.id, outcome: 'matched' });
+        note(`  deposit ${String(deposit.amount)} matched`);
+        return true;
+      },
+    },
+    {
+      name: 'void a cash move',
+      weight: 1,
+      async run() {
+        if (moves.length === 0) return false;
+        const index = rnd.int(0, moves.length - 1);
+        const move = moves[index]!;
+        // Taking back income takes its cash out of the drawer again.
+        if (move.kind === 'income' && cash < move.amount) return false;
+        await asOwner();
+        await ownerAt('money')('voidCashMove', { entryId: move.id, reason: 'Salah catat' });
+        moves.splice(index, 1);
+        cash += move.kind === 'income' ? -move.amount : move.amount;
+        note(`  ${move.kind} ${String(move.amount)} voided`);
+        return true;
+      },
+    },
+    {
+      name: 'count the drawer',
+      weight: 1,
+      async run() {
+        // Everything the drawer saw is in before it is counted.
+        if (!benchOnline) await bench.setOnline(true);
+        benchOnline = true;
+        await settle(bench);
+        await asCashier();
+        if (!counterOnline) await counter.setOnline(true);
+        counterOnline = true;
+        await settle(counter);
+        const off = rnd.pick([0, 0, -5_000, -20_000, 3_000]);
+        if (cash + off < 0) return false;
+        const counted = cash + off;
+        const first = (await kasir('money')('countCash', { counted, note: '' })) as {
+          entryId: string;
+        };
+        let countId = first.entryId;
+        if (off !== 0) {
+          // Counting blind, the cashier is told it is off and counts again, saying why.
+          const again = (await kasir('money')('countCash', {
+            counted,
+            note: 'Uang kecil kurang',
+            firstCounted: counted,
+            checkedCount: first.entryId,
+          })) as { entryId: string };
+          countId = again.entryId;
+          await asOwner();
+          await ownerAt('money')('adjustCash', { amount: off, countId, reason: 'Selisih hitung' });
+          cash += off;
+        }
+        // A void of a move from before the count would change what the count found: the walk
+        // voids only moves the drawer has not been counted since.
+        moves.length = 0;
+        for (const sale of sales) sale.counted = true;
+        note(`  counted ${String(counted)} (${String(off)})`);
+        return true;
+      },
+    },
+    {
+      name: 'network',
+      weight: 2,
+      async run() {
+        if (rnd.chance(0.5)) {
+          benchOnline = !benchOnline;
+          await bench.setOnline(benchOnline);
+          note(`  bench ${benchOnline ? 'online' : 'offline'}`);
+        } else if (counterAs === 'cashier') {
+          counterOnline = !counterOnline;
+          await counter.setOnline(counterOnline);
+          note(`  counter ${counterOnline ? 'online' : 'offline'}`);
+        } else return false;
+        return true;
+      },
+    },
+  ];
+
+  const total = steps.reduce((sum, step) => sum + step.weight, 0);
+  for (let n = 0; n < STEPS; n += 1) {
+    let roll = rnd.next() * total;
+    const step = steps.find((one) => (roll -= one.weight) < 0) ?? steps[0]!;
+    note(`${String(n)}. ${step.name}`);
+    try {
+      if (!(await step.run())) log.pop();
+    } catch (error) {
+      surprises.push(`step ${String(n)} ${step.name}: ${String(error)}`);
+      note(`  FAILED ${String(error)}`);
+    }
+  }
+
+  // ── Closing: everything reaches the server, the owner pays the month ────────────────────────
+  for (const [device, online] of [
+    [counter, counterOnline],
+    [bench, benchOnline],
+  ] as const) {
+    if (!online) await device.setOnline(true);
+  }
+  counterOnline = benchOnline = true;
+  await settle(bench);
+  await settle(counter);
+  await settle(bench);
+  await asOwner();
+  const at = Date.now();
+  if (rnd.chance(0.7)) {
+    const statement = (await until(
+      () =>
+        read(counter, 'pay', 'payPerson', { userId: technician, at }).then(
+          (rows) => rows[0],
+          () => undefined,
+        ),
+      (row) => row !== undefined,
+      "the owner's pay reads",
+      10_000,
+    ))!;
+    // From the drawer only when it holds the month's pay; a bank account may run below zero.
+    const source = rnd.chance(0.5) && cash >= 2_500_000 ? 'cash' : bank;
+    const payout = (await ownerAt('pay')('payMonth', {
+      userId: technician,
+      month: new Date(at + 9 * 3_600_000).toISOString().slice(0, 7),
+      salary: 1_500_000,
+      deduction: kasbon > 0 ? Math.min(kasbon, 50_000) : 0,
+      account: source,
+      note: null,
+      at,
+    })) as { paid: number; deduction?: number };
+    credit(source, -payout.paid);
+    kasbon -= kasbon > 0 ? Math.min(kasbon, 50_000) : 0;
+    note(
+      `month paid ${String(payout.paid)} from ${source} ${JSON.stringify(statement['commission'])}`,
+    );
+  }
+  await settle(counter);
+  await settle(bench);
+
+  const why = `seed ${String(SEED)}\n${log.join('\n')}`;
+  expect(surprises, why).toEqual([]);
+
+  // ── Nothing was refused or set aside ────────────────────────────────────────────────────────
+  for (const device of [counter, bench]) {
+    const sync = (await device.state()).sync!;
+    expect(
+      { device: device.name, rejected: sync.rejected, quarantined: sync.quarantined },
+      why,
+    ).toEqual({ device: device.name, rejected: [], quarantined: [] });
+  }
+  const db = running.server.db;
+  const refused = await sql<{ op: string; code: string }>`
+    SELECT type AS op, code, reason FROM refused_operations WHERE tenant_id = ${lane.tenantId}
+  `.execute(db);
+  expect(refused.rows, why).toEqual([]);
+
+  // ── The server's books: every record balances; the drawer, bank and stock are the walk's ────
+  // Kas's lines and the owners' book's (payouts from a bank or the owner's own money).
+  const lines = sql`(SELECT entry_id, account, debit, credit, tenant_id FROM money_lines
+    UNION ALL SELECT entry_id, account, debit, credit, tenant_id FROM money_owner_lines)`;
+  const unbalanced = await sql<{ entry: string; net: string }>`
+    SELECT entry_id AS entry, sum(debit - credit)::text AS net FROM ${lines} l
+    WHERE tenant_id = ${lane.tenantId} GROUP BY entry_id HAVING sum(debit - credit) <> 0
+  `.execute(db);
+  expect(unbalanced.rows, why).toEqual([]);
+  const held = await sql<{ cash: string | null; bank: string | null }>`
+    SELECT sum(debit - credit) FILTER (WHERE account = 'cash')::text AS cash,
+           sum(debit - credit) FILTER (WHERE account = ${bank})::text AS bank
+    FROM ${lines} l WHERE tenant_id = ${lane.tenantId}
+  `.execute(db);
+  expect(
+    { cash: Number(held.rows[0]!.cash ?? 0), bank: Number(held.rows[0]!.bank ?? 0) },
+    why,
+  ).toEqual({ cash, bank: inBank });
+  // As the stock reads it: the latest count of the shelf, then every movement after it.
+  const onShelf = await sql<{ itemId: string; qty: number }>`
+    WITH m AS (SELECT * FROM inventory_movements WHERE tenant_id = ${lane.tenantId}),
+    l AS (SELECT DISTINCT ON (item_id) item_id, counted, at, id FROM m
+          WHERE kind = 'counted' AND place = 'stock' ORDER BY item_id, at DESC, id DESC)
+    SELECT m.item_id, (coalesce(max(l.counted), 0) + coalesce(sum(CASE
+      WHEN m.kind <> 'counted' AND (l.at IS NULL OR m.at > l.at OR (m.at = l.at AND m.id > l.id))
+      THEN (CASE WHEN m.place = 'stock' THEN m.qty ELSE 0 END)
+        - (CASE WHEN m.from_place = 'stock' THEN m.qty ELSE 0 END)
+      ELSE 0 END), 0))::int AS qty
+    FROM m LEFT JOIN l ON l.item_id = m.item_id GROUP BY m.item_id
+  `.execute(db);
+  expect(Object.fromEntries(onShelf.rows.map((row) => [row.itemId, row.qty])), why).toEqual(
+    Object.fromEntries(stock),
+  );
+  const inRusak = await sql<{ itemId: string; qty: number }>`
+    SELECT item_id, sum(CASE WHEN place = 'rusak' THEN qty ELSE 0 END
+      - CASE WHEN from_place = 'rusak' THEN qty ELSE 0 END)::int AS qty
+    FROM inventory_movements WHERE tenant_id = ${lane.tenantId} GROUP BY item_id
+  `.execute(db);
+  expect(
+    Object.fromEntries(
+      inRusak.rows.filter((row) => row.qty !== 0).map((row) => [row.itemId, row.qty]),
+    ),
+    why,
+  ).toEqual(Object.fromEntries([...rusak].filter(([, qty]) => qty !== 0)));
+
+  // ── Both devices hold the same ──────────────────────────────────────────────────────────────
+  await switchTo(bench, owner, lane.pin);
+  await settle(bench);
+  for (const device of [counter, bench]) {
+    expect(
+      {
+        device: device.name,
+        drawer: (await read(device, 'money', 'cashDrawer', {}))[0]?.['expected'],
+      },
+      why,
+    ).toEqual({ device: device.name, drawer: cash });
+    for (const item of items) {
+      const row = (await read(device, 'inventory', 'getItem', { itemId: item.id }))[0] as Row;
+      expect({ device: device.name, item: item.name, onHand: row['onHand'] }, why).toEqual({
+        device: device.name,
+        item: item.name,
+        onHand: stock.get(item.id),
+      });
+    }
+  }
+  for (const [customerId, left] of deposits) {
+    const terms = (await read(counter, 'sales', 'customerTerms', { customerIds: [customerId] }))[0];
+    expect(terms?.['deposit'], why).toBe(left);
+  }
+
+  // ── Laporan: Neraca moves by exactly Laba rugi and what the owner put in and took out ───────
+  const range = { from: startedDay, to: witDay() };
+  // Read again when the device's requests-per-minute cap answered instead of the report.
+  const report = async (id: string) =>
+    (
+      await until(
+        async () => {
+          const answer = await counter.call<{ overview?: { tables: ReportTable[] } }>(
+            'assistant.report',
+            owner,
+            id,
+            range,
+            null,
+            null,
+          );
+          if (answer.overview === undefined) await new Promise((done) => setTimeout(done, 2_000));
+          return answer;
+        },
+        (answer) => answer.overview !== undefined,
+        `the ${id} report`,
+        90_000,
+      )
+    ).overview!.tables;
+  const rowsOf = (table: ReportTable | undefined) =>
+    Object.fromEntries((table?.rows ?? []).map((row) => [row.key, row.cells[0]?.value ?? 0]));
+  const profitTables = await report('profit');
+  const profit = profitTables.find((table) => table.id === 'profit')!;
+  const netProfit = profit.total?.cells[0]?.value ?? 0;
+  expect(
+    profitTables.find((table) => table.id === 'unpriced'),
+    why,
+  ).toBeUndefined();
+  const balance = await report('balance');
+  const equity = balance.find((table) => table.id === 'equity')!.total!.cells[0]!.value;
+  const assets = rowsOf(balance.find((table) => table.id === 'assets'));
+  const debts = rowsOf(balance.find((table) => table.id === 'debts'));
+  const flowTable = (await report('cashflow'))[0]!;
+  const flows = rowsOf(flowTable);
+  const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0);
+  const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
+  expect(
+    { equity, fromProfit: netProfit + ownerFlows + (flows['flow.started'] ?? 0) + openingStock },
+    `${why}\n${breakdown}`,
+  ).toEqual({ equity, fromProfit: equity });
+  // Arus kas ends at the money Neraca holds, and that is the drawer and the bank.
+  expect(flowTable.total?.cells[0]?.value, breakdown).toBe(assets['asset.money']);
+  expect(assets['asset.money'], breakdown).toBe(cash + inBank);
+  // What customers still owe on bon, and what they left with the store.
+  let bonLeft = 0;
+  for (const sale of sales) {
+    bonLeft += Math.max(0, Number((await moneyOf({ kind: 'sales.sale', id: sale.id }))['balance']));
+  }
+  expect(assets['asset.receivable'] ?? 0, breakdown).toBe(bonLeft);
+  const supplierBook = (await read(counter, 'purchasing', 'supplierCredit', { supplierId }))[0]!;
+  expect(debts['debt.suppliers'] ?? 0, breakdown).toBe(supplierBook['owed']);
+  expect(assets['asset.advances'] ?? 0, breakdown).toBe(kasbon);
+}, 900_000);
