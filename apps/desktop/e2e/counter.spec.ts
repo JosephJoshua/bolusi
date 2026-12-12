@@ -1018,6 +1018,22 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   await expect(flagged).toHaveCount(0);
 });
 
+test('an owner sees a bill that was paid on a servisan already cancelled', async () => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.attention').click();
+  await page.getByRole('tab', { name: /Dibayar setelah batal/ }).click();
+  const row = page.getByTestId('repair.desk.attention.paidAfterCancels.row.m-paid-cancelled');
+  await expect(row).toContainText('K7Q-0007');
+  await row.click();
+  await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
+    'Kasir belum dapat mengembalikannya.',
+  );
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'e2e/artifacts/attention-paid-after-cancel.png' });
+});
+
 test('the owner answers a price whose part now costs too much for the margin', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();

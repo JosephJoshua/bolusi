@@ -258,6 +258,7 @@ export interface Attention {
  * servisan's list. Each is checked off the same way.
  */
 export const FLAGGED_KINDS = [
+  'paidAfterCancel',
   'cash',
   'nota',
   'stock',
@@ -406,6 +407,18 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
       { label: tn('repair.attention.fact.arrivedAt'), value: wholeDateTime(change.detectedAt) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
+  };
+}
+
+/**
+ * A payment that came in on a servisan already cancelled: the payment as a cash row reads it, and
+ * under it that the counter does not give it back until this is checked.
+ */
+function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.paidAfterCancel.note'), noteWarns: true },
   };
 }
 
@@ -963,6 +976,7 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
+    paidAfterCancel,
     cash,
     nota,
     stock,
@@ -977,6 +991,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     transfers,
     arrivedLate,
   ] = await Promise.all([
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
@@ -998,6 +1013,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
+    {
+      kind: 'paidAfterCancel',
+      rows: byTime((paidAfterCancel ?? []).map((change) => paidAfterCancelRow(change, now))),
+    },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
@@ -1433,6 +1452,7 @@ export const ATTENTION_SECTIONS = [
   'requests',
   'wrongGrades',
   'bon',
+  'paidAfterCancel',
   'cash',
   'nota',
   'stock',
@@ -1458,6 +1478,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   requests: { title: 'repair.attention.requests', id: 'request' },
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
+  paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
