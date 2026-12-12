@@ -5,6 +5,7 @@ import { t } from '@bolusi/i18n';
 import { Button, Dialog, TextField } from '@bolusi/ui-web';
 
 import { ActionError } from '../../screen-kit/desktop/index.js';
+import { useToastScope } from '../../screen-kit/index.js';
 import { tsales } from '../i18n.js';
 import type { SaleCancel } from '../sale-cancel.js';
 import { CancelStatus } from './CancelStatus.js';
@@ -21,6 +22,8 @@ export function CancelSaleDialog({
 }): React.JSX.Element {
   const own = cancel.status === 'own';
   const waiting = cancel.status === 'waiting';
+  // A dialog over the sale is a step of its own: the sale's note goes when it opens.
+  useToastScope(`dialog:${testId}`, { over: true });
   return (
     <Dialog
       open
@@ -57,7 +60,7 @@ export function CancelSaleDialog({
     >
       <div className="flex flex-col gap-3">
         <CancelStatus cancel={cancel} testId={`${testId}.status`} />
-        <p className="text-body text-text-muted">{tsales('sales.cancel.hint')}</p>
+        <p className="text-body text-text-muted">{cancel.hint}</p>
         <BackByList lines={cancel.backBy} testId={`${testId}.backBy`} />
         <TextField
           label={tsales('sales.cancel.reason')}

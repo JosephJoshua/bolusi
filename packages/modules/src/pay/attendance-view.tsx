@@ -9,9 +9,11 @@ import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/i
 import { listDownload, type ListDownload, type Sheet } from '../screen-kit/sheet.js';
 
 import {
-  LATE_GRACE_MINUTES,
+  FAR_METERS,
+  LATE_GRACE_MAX,
   lateMinutes,
   startAt,
+  inIndonesia,
   parseSpot,
   parseStartTime,
   spotOf,
@@ -20,6 +22,7 @@ import {
   type AttendanceKind,
   type Spot,
 } from './attendance.js';
+import { readFarClocks, type FarClock } from './attendance-flags.js';
 import type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
 import { setsAttendance } from './access.js';
 import { tpay } from './i18n.js';
@@ -42,6 +45,11 @@ export interface PersonDay {
   readonly late: number;
   /** Their clocks made far from the store's spot. */
   readonly far: readonly ClockRow[];
+  /**
+   * Their clocks the server flagged (far, or stamped long before they arrived) that are still to be
+   * checked by whoever reads this: empty for someone who cannot check them, and for one's own.
+   */
+  readonly open: readonly FarClock[];
   /** Every clock of theirs that day, oldest first. */
   readonly clocks: readonly ClockRow[];
 }
@@ -73,6 +81,7 @@ function personDay(
   name: string,
   clocks: readonly ClockRow[],
   starts: AttendanceRead['starts'],
+  open: ReadonlyMap<string, FarClock>,
 ): PersonDay {
   const firstIn = clocks.find((clock) => clock.kind === 'in') ?? null;
   const last = clocks[clocks.length - 1];
@@ -85,15 +94,24 @@ function personDay(
     inNow: last?.kind === 'in',
     late: lateOf(firstIn, starts),
     far: clocks.filter((clock) => clock.distance?.far === true),
+    open: clocks.flatMap((clock) => {
+      const flag = open.get(clock.id);
+      return flag === undefined ? [] : [flag];
+    }),
     clocks,
   };
 }
 
-/** The clocks read, by store day (newest first) and person (first in first). */
+/**
+ * The clocks read, by store day (newest first) and person (first in first), with the flags still to
+ * be checked among them.
+ */
 export function attendanceDays(
   read: AttendanceRead,
   nameOf: (userId: string) => string | null,
+  flags: readonly FarClock[] = [],
 ): readonly AttendanceDay[] {
+  const open = new Map(flags.map((flag) => [flag.clock.id, flag]));
   const byDay = new Map<string, Map<string, ClockRow[]>>();
   for (const clock of read.clocks) {
     const day = storeDayKey(clock.at);
@@ -115,6 +133,7 @@ export function attendanceDays(
             nameOf(userId) ?? clocks[0]?.name ?? tpay('pay.attendance.someone'),
             clocks,
             read.starts,
+            open,
           ),
         )
         .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0)),
@@ -203,14 +222,23 @@ export function tallyText(tally: LateTally): string {
   });
 }
 
-/** What an owner checks on a day: late, and each clock far from the store. Empty when neither. */
+/**
+ * What an owner checks on a day: late, each clock far from the store, and each clock whose time is
+ * to be checked. Empty when none. How far stays with the clock itself (placeText).
+ */
 export function dayNotes(person: PersonDay): readonly string[] {
+  return [...(person.late > 0 ? [lateText(person.late)] : []), ...flagNotes(person)];
+}
+
+/** A day's clocks far from the store, and those whose time is still to be checked. */
+export function flagNotes(person: PersonDay): readonly string[] {
+  const timeOff = person.open.filter((flag) => flag.why === 'timeOff');
   return [
-    ...(person.late > 0 ? [lateText(person.late)] : []),
     ...person.far.map((clock) =>
-      tpay(clock.kind === 'in' ? 'pay.attendance.farIn' : 'pay.attendance.farOut', {
-        distance: distanceText(clock.distance?.meters ?? 0),
-      }),
+      tpay(clock.kind === 'in' ? 'pay.attendance.farIn' : 'pay.attendance.farOut'),
+    ),
+    ...timeOff.map((flag) =>
+      tpay(flag.clock.kind === 'in' ? 'pay.attendance.timeOffIn' : 'pay.attendance.timeOffOut'),
     ),
   ];
 }
@@ -247,14 +275,26 @@ export function clockFarCopy(clock: ClockRow): {
   };
 }
 
-/** "Jam masuk 08.00, lewat 10 menit terlambat"; null while no start time is set. */
+/** "Masuk 08.00 · toleransi 10 menit"; null while no start time is set. */
 export function startLine(setting: AttendanceSetting): string | null {
   return setting.startMinutes === null
     ? null
-    : tpay('pay.attendance.startLine', {
+    : tpay(setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine', {
         time: startTimeText(setting.startMinutes),
-        grace: LATE_GRACE_MINUTES,
+        grace: setting.graceMinutes,
       });
+}
+
+/** What the store's spot does: how far a clock may be from it before it is flagged. */
+export function spotLine(setting: AttendanceSetting): string {
+  return setting.spot === null
+    ? tpay('pay.attendance.noSpot')
+    : tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) });
+}
+
+/** A spot on Google Maps, to check it is the store; the PC opens it outside the app. */
+export function spotMapUrl(spot: Spot): string {
+  return `https://maps.google.com/?q=${String(spot.latE6 / 1e6)},${String(spot.lngE6 / 1e6)}`;
 }
 
 // ── clocking ───────────────────────────────────────────────────────────────────────────────────
@@ -375,8 +415,21 @@ function shiftMonth(month: string, by: number): string {
   return `${String(date.getUTCFullYear())}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Which days a month's list shows: every one, or only those someone came late or clocked far. */
-export type AttendanceFilter = 'all' | 'notes';
+/**
+ * Which days a month's list shows: every one, those someone came late, or those with a flagged clock
+ * still to be checked (only for whoever checks them).
+ */
+export type AttendanceFilter = 'all' | 'late' | 'open';
+
+/** A day whose flagged clocks are being marked checked, and how it went. */
+export interface DayCheck {
+  readonly runner: ActionRunner;
+  /**
+   * Marks every flagged clock of this day checked, then `onDone`; null for someone who checks none
+   * of them.
+   */
+  readonly check: (person: PersonDay, onDone: () => void) => (() => void) | null;
+}
 
 /** A month of clocks for Gaji: the days, who came late how often, and the store's setting. */
 export function useAttendance(now: () => number) {
@@ -390,22 +443,60 @@ export function useAttendance(now: () => number) {
     (rt) => rt.query('attendance', bounds).then((page) => page.rows[0]!),
     `pay.attendance.${month}.${String(tries)}`,
   );
-  const days = useMemo(
-    () => (read.status === 'ready' ? attendanceDays(read.data, (id) => runtime.nameOf(id)) : []),
-    [read, runtime],
+  // The flags this person may check; null for someone who checks none (no filter, no action).
+  const flags = usePayQuery(
+    (rt) => readFarClocks(rt, rt.conflicts),
+    `pay.attendance.flags.${String(tries)}`,
   );
+  const checks = flags.status === 'ready' && flags.data !== null;
+  const days = useMemo(
+    () =>
+      read.status === 'ready'
+        ? attendanceDays(
+            read.data,
+            (id) => runtime.nameOf(id),
+            flags.status === 'ready' ? (flags.data ?? []) : [],
+          )
+        : [],
+    [read, flags, runtime],
+  );
+  const shownFilter: AttendanceFilter = filter === 'open' && !checks ? 'all' : filter;
   const shown = useMemo(
     () =>
-      filter === 'all'
+      shownFilter === 'all'
         ? days
         : days
             .map((day) => ({
               ...day,
-              people: day.people.filter((person) => dayNotes(person).length > 0),
+              people: day.people.filter((person) =>
+                shownFilter === 'late' ? person.late > 0 : person.open.length > 0,
+              ),
             }))
             .filter((day) => day.people.length > 0),
-    [days, filter],
+    [days, shownFilter],
   );
+  const checkRunner = useActionRunner();
+  const conflicts = runtime.conflicts;
+  const dayCheck: DayCheck = {
+    runner: checkRunner,
+    check: (person, onDone) =>
+      conflicts === undefined || person.open.length === 0
+        ? null
+        : () =>
+            void checkRunner
+              .run(async () => {
+                for (const flag of person.open) {
+                  await conflicts.run('acknowledgeConflict', {
+                    conflictId: flag.conflictId,
+                    note: null,
+                  });
+                }
+                return true;
+              })
+              .then((done) => {
+                if (done === true) onDone();
+              }),
+  };
   return {
     read,
     retry: () => setTries((n) => n + 1),
@@ -413,8 +504,16 @@ export function useAttendance(now: () => number) {
     /** Earlier months go back as far as there are; a later one stops at this month. */
     earlier: () => setMonth((current) => shiftMonth(current, -1)),
     later: month < thisMonth ? () => setMonth((current) => shiftMonth(current, 1)) : null,
-    filter,
+    filter: shownFilter,
     setFilter,
+    /** The filters offered: "Belum dicek" only for whoever checks flagged clocks. */
+    filters: checks ? (['all', 'late', 'open'] as const) : (['all', 'late'] as const),
+    /** How many people's days still have a flagged clock to check, this month. */
+    openCount: days.reduce(
+      (count, day) => count + day.people.filter((person) => person.open.length > 0).length,
+      0,
+    ),
+    dayCheck,
     days: shown,
     rows: attendanceRows(shown),
     /** "Unduh Excel": the days shown, under the month's name. */
@@ -427,6 +526,37 @@ export function useAttendance(now: () => number) {
     setting: read.status === 'ready' ? read.data.setting : null,
     canSet: setsAttendance(runtime),
   };
+}
+
+const FILTER_LABEL = {
+  all: 'pay.attendance.filterAll',
+  late: 'pay.attendance.filterLate',
+  open: 'pay.attendance.filterOpen',
+} as const;
+
+const FILTER_EMPTY = {
+  all: 'pay.attendance.empty',
+  late: 'pay.attendance.emptyLate',
+  open: 'pay.attendance.emptyOpen',
+} as const;
+
+/** The month's filters as a segmented control lists them; "Belum dicek" counts what is left. */
+export function filterOptions(
+  filters: readonly AttendanceFilter[],
+  openCount: number,
+): readonly { readonly value: AttendanceFilter; readonly label: string }[] {
+  return filters.map((value) => ({
+    value,
+    label:
+      value === 'open' && openCount > 0
+        ? `${tpay(FILTER_LABEL[value])} (${formatNumber(openCount)})`
+        : tpay(FILTER_LABEL[value]),
+  }));
+}
+
+/** What a filter with no days says. */
+export function filterEmpty(filter: AttendanceFilter): string {
+  return tpay(FILTER_EMPTY[filter]);
 }
 
 // ── Unduh Excel ────────────────────────────────────────────────────────────────────────────────
@@ -470,8 +600,8 @@ export function attendanceSheet(title: string): Sheet<AttendanceRow> {
         kind: 'text',
         header: tpay('pay.attendance.col.notes'),
         value: (row) => {
-          const far = dayNotes(row.person).slice(row.person.late > 0 ? 1 : 0);
-          return far.length === 0 ? null : far.join('; ');
+          const notes = flagNotes(row.person);
+          return notes.length === 0 ? null : notes.join('; ');
         },
       },
     ],
@@ -481,7 +611,19 @@ export function attendanceSheet(title: string): Sheet<AttendanceRow> {
 // ── the owner's setting ────────────────────────────────────────────────────────────────────────
 
 /** What the setting form says is wrong, by key; null when it can be saved. */
-type SettingProblem = 'pay.attendanceSet.badStart' | 'pay.attendanceSet.badSpot' | null;
+type SettingProblem =
+  | 'pay.attendanceSet.badStart'
+  | 'pay.attendanceSet.badGrace'
+  | 'pay.attendanceSet.badSpot'
+  | 'pay.attendanceSet.spotAbroad'
+  | null;
+
+/** Typed minutes of grace ("10"), or null when they are no whole number from 0 to the most. */
+export function parseGrace(text: string): number | null {
+  if (!/^\s*\d{1,3}\s*$/.test(text)) return null;
+  const minutes = Number(text.trim());
+  return minutes <= LATE_GRACE_MAX ? minutes : null;
+}
 
 /**
  * The store's start time and spot. A spot is pasted from a map, or taken from where this device is
@@ -493,7 +635,9 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
   const runner = useActionRunner();
   const initialStart = current.startMinutes === null ? '' : startTimeText(current.startMinutes);
   const initialSpot = current.spot === null ? '' : spotText(current.spot);
+  const initialGrace = String(current.graceMinutes);
   const [start, setStart] = useState(initialStart);
+  const [grace, setGrace] = useState(initialGrace);
   const [spot, setSpot] = useState(initialSpot);
   const [locating, setLocating] = useState(false);
   const [hereNote, setHereNote] = useState<
@@ -501,12 +645,17 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
   >(null);
   const startMinutes = start.trim() === '' ? null : parseStartTime(start);
   const parsedSpot: Spot | null = spot.trim() === '' ? null : parseSpot(spot);
+  const graceMinutes = parseGrace(grace);
   const problem: SettingProblem =
     start.trim() !== '' && startMinutes === null
       ? 'pay.attendanceSet.badStart'
-      : spot.trim() !== '' && parsedSpot === null
-        ? 'pay.attendanceSet.badSpot'
-        : null;
+      : graceMinutes === null
+        ? 'pay.attendanceSet.badGrace'
+        : spot.trim() !== '' && parsedSpot === null
+          ? 'pay.attendanceSet.badSpot'
+          : parsedSpot !== null && !inIndonesia(parsedSpot)
+            ? 'pay.attendanceSet.spotAbroad'
+            : null;
   const location = runtime.location;
   const useHere =
     location === undefined
@@ -528,9 +677,11 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
           }
         };
   const submit = (): void => {
-    if (problem !== null) return;
+    if (problem !== null || graceMinutes === null) return;
     void runner
-      .run(() => runtime.run('setAttendance', { startMinutes, spot: parsedSpot }))
+      .run(() =>
+        runtime.run('setAttendance', { startMinutes, graceMinutes, spot: parsedSpot }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });
@@ -539,13 +690,17 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
     runner,
     start,
     setStart,
+    grace,
+    setGrace,
     spot,
     setSpot,
+    /** The spot typed, on a map, once it reads as one. */
+    mapUrl: parsedSpot === null ? null : spotMapUrl(parsedSpot),
     useHere: useHere === null ? null : () => void useHere(),
     locating,
     hereNote,
     problem,
-    dirty: start !== initialStart || spot !== initialSpot,
+    dirty: start !== initialStart || grace !== initialGrace || spot !== initialSpot,
     submit,
   };
 }

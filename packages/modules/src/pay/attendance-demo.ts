@@ -5,13 +5,19 @@ import { DomainError } from '@bolusi/core';
 import { STORE_UTC_OFFSET_MS, storeDayBounds, type MediaRef } from '@bolusi/schemas';
 
 import {
+  LATE_GRACE_MINUTES,
   clockDistance,
   spotOf,
   type AttendanceKind,
   type ClockPlace,
   type Spot,
 } from './attendance.js';
-import type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
+import type {
+  AttendanceRead,
+  AttendanceSetting,
+  ClockRow,
+  StartTimeSet,
+} from './attendance-queries.js';
 import { PAY_PERMISSION } from './constants.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
@@ -72,10 +78,14 @@ export function demoAttendance(options: {
     spot: { latE6: STORE_SPOT.latE6 + (n % 7) * 40, lngE6: STORE_SPOT.lngE6 - (n % 5) * 30 },
     accuracyMeters: 12 + (n % 4) * 6,
   });
-  let setting: AttendanceSetting = { startMinutes: 8 * 60, spot: STORE_SPOT };
+  let setting: AttendanceSetting = {
+    startMinutes: 8 * 60,
+    graceMinutes: LATE_GRACE_MINUTES,
+    spot: STORE_SPOT,
+  };
   // Set long before the demo's month, so every demo day is judged by it.
-  const starts: { from: number; startMinutes: number | null }[] = [
-    { from: 0, startMinutes: setting.startMinutes },
+  const starts: StartTimeSet[] = [
+    { from: 0, startMinutes: setting.startMinutes, graceMinutes: setting.graceMinutes },
   ];
   const clocks: DemoClock[] = [];
   const today = storeDayBounds(now).start;
@@ -203,9 +213,14 @@ export function demoAttendance(options: {
       require(PAY_PERMISSION.manage);
       setting = {
         startMinutes: (input['startMinutes'] as number | null) ?? null,
+        graceMinutes: (input['graceMinutes'] as number | undefined) ?? LATE_GRACE_MINUTES,
         spot: (input['spot'] as Spot | null) ?? null,
       };
-      starts.push({ from: now + (ticks += 1) * MINUTE, startMinutes: setting.startMinutes });
+      starts.push({
+        from: now + (ticks += 1) * MINUTE,
+        startMinutes: setting.startMinutes,
+        graceMinutes: setting.graceMinutes,
+      });
       notify();
       return null;
     },

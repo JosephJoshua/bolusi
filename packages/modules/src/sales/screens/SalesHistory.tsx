@@ -331,13 +331,28 @@ export function SaleDetailStep({
       }
       onPrimary={cashBack ? cancel.giveCashBack : takesBon ? () => onOver('pay') : undefined}
       busy={cancel.runner.busy}
-      errorCode={cancel.runner.errorCode ?? giveBackGoods.withdraw.runner.errorCode}
+      errorCode={
+        cancel.runner.errorCode ??
+        cancel.withdraw.runner.errorCode ??
+        giveBackGoods.withdraw.runner.errorCode
+      }
       onClearError={() => {
         cancel.runner.clearError();
+        cancel.withdraw.runner.clearError();
         giveBackGoods.withdraw.runner.clearError();
       }}
       overlay={
-        <WithdrawReturnConfirm sale={giveBackGoods} testID={`${testID}.returnWithdrawConfirm`} />
+        cancel.withdraw.confirming !== null ? (
+          <WithdrawConfirm
+            withdraw={cancel.withdraw}
+            testID={`${testID}.cancelWithdrawConfirm`}
+          />
+        ) : (
+          <WithdrawConfirm
+            withdraw={giveBackGoods.withdraw}
+            testID={`${testID}.returnWithdrawConfirm`}
+          />
+        )
       }
       testID={testID}
     >
@@ -611,13 +626,17 @@ function CancelSaleStep({
       onPrimary={waiting ? undefined : () => cancel.run(onBack)}
       primaryDisabled={empty}
       primaryHint={tsales('sales.cancel.reasonHint')}
-      busy={cancel.runner.busy}
-      errorCode={cancel.runner.errorCode}
-      onClearError={cancel.runner.clearError}
+      busy={cancel.runner.busy || cancel.withdraw.runner.busy}
+      errorCode={cancel.runner.errorCode ?? cancel.withdraw.runner.errorCode}
+      onClearError={() => {
+        cancel.runner.clearError();
+        cancel.withdraw.runner.clearError();
+      }}
+      overlay={<WithdrawConfirm withdraw={cancel.withdraw} testID={`${testID}.withdrawConfirm`} />}
       testID={testID}
     >
       <CancelStatus cancel={cancel} testID={`${testID}.status`} />
-      <Text style={styles.facts}>{tsales('sales.cancel.hint')}</Text>
+      <Text style={styles.facts}>{cancel.hint}</Text>
       <BackByList lines={cancel.backBy} testID={`${testID}.backBy`} />
       <View style={styles.reason}>
         <TextInput
@@ -668,7 +687,7 @@ function ReturnSaleStep({
       }}
       overlay={
         sale.confirming === null ? (
-          <WithdrawReturnConfirm sale={sale} testID={`${testID}.withdrawConfirm`} />
+          <WithdrawConfirm withdraw={sale.withdraw} testID={`${testID}.withdrawConfirm`} />
         ) : (
           <ConfirmSheet
             title={sale.confirming.title}
@@ -955,15 +974,14 @@ function SaleClaims({
   );
 }
 
-/** The confirm before taking a waiting return ask back, over the sale or the return step. */
-function WithdrawReturnConfirm({
-  sale,
+/** The confirm before taking a waiting ask back, over the sale or the step that asked. */
+function WithdrawConfirm({
+  withdraw,
   testID,
 }: {
-  readonly sale: SaleReturn;
+  readonly withdraw: SaleReturn['withdraw'];
   readonly testID: string;
 }): React.JSX.Element | null {
-  const { withdraw } = sale;
   if (withdraw.confirming === null) return null;
   return (
     <ConfirmSheet
@@ -1047,6 +1065,7 @@ function CancelStatus({
         rejected: (note) => tsales('sales.cancel.rejected', { note }),
         rejectedNoNote: tsales('sales.cancel.rejectedNoNote'),
       }}
+      onWithdraw={cancel.askWithdraw}
       testID={testID}
     />
   );

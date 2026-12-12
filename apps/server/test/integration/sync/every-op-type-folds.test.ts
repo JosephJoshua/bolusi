@@ -1611,8 +1611,13 @@ function journey(world: ChainWorld): OpSpec[] {
     {
       type: 'pay.attendance_set',
       entityType: 'pay_store_attendance',
+      schemaVersion: 2,
       entityId: world.storeId,
-      payload: { startMinutes: 480, spot: { latE6: -861_453, lngE6: 134_062_042 } },
+      payload: {
+        startMinutes: 480,
+        graceMinutes: 5,
+        spot: { latE6: -861_453, lngE6: 134_062_042 },
+      },
     },
     {
       type: 'pay.attendance_clocked',

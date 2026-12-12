@@ -6,6 +6,7 @@ import { Banner, Button, ConfirmDialog, Dialog, Switch, TextField } from '@bolus
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
+import { useToastScope } from '../../screen-kit/index.js';
 import { tsales } from '../i18n.js';
 import {
   pickedLine,
@@ -25,48 +26,32 @@ export function ReturnSaleDialog({
   readonly testId: string;
 }): React.JSX.Element {
   const waiting = sale.status === 'waiting';
+  const last = sale.totals[sale.totals.length - 1];
+  const sums = sale.totals.slice(0, -1);
+  // A dialog over the sale is a step of its own: the sale's note goes when it opens.
+  useToastScope(`dialog:${testId}`, { over: true });
   return (
     <Dialog
       open
       onRequestClose={onClose}
-      title={tsales('sales.return.title')}
+      title={tsales(waiting ? 'sales.return.titleWaiting' : 'sales.return.title')}
       closeLabel={t('core.action.close')}
       size="md"
       banner={<ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />}
       footer={
         <>
-          {/* The amount stays in view however long the list of items is: labels left, amounts in
-              one right-aligned column, so the lines read as a sum. */}
-          <span className="mr-auto grid min-w-0 grid-cols-[minmax(0,auto)_auto] items-baseline gap-x-3">
-            {/* Why the refund is smaller, right over it. */}
-            {sale.paketNote === null ? null : (
-              <span
-                className="col-span-2 max-w-[360px] pb-1 text-small text-text-muted"
-                data-testid={`${testId}.paketBroken`}
-              >
-                {sale.paketNote}
+          {/* What goes back stays in view however long the list of items is; how it adds up is
+              said in the body, above it. */}
+          {last === undefined ? null : (
+            <span className="mr-auto flex min-w-0 flex-col" data-testid={`${testId}.${last.key}`}>
+              <span className="text-small text-text-muted">
+                {waiting ? tsales('sales.return.willGive') : last.label}
               </span>
-            )}
-            {sale.totals.map((total, index) => {
-              const last = index === sale.totals.length - 1;
-              return (
-                <span key={total.key} className="contents" data-testid={`${testId}.${total.key}`}>
-                  <span className={last ? 'text-small text-text' : 'text-small text-text-muted'}>
-                    {total.label}
-                  </span>
-                  <span
-                    className={
-                      last
-                        ? 'tabular text-right text-heading font-semibold text-text'
-                        : 'tabular text-right text-small text-text-muted'
-                    }
-                  >
-                    {formatMoney(total.amount)}
-                  </span>
-                </span>
-              );
-            })}
-          </span>
+              <span className="tabular text-heading font-semibold text-text">
+                {formatMoney(last.amount)}
+              </span>
+            </span>
+          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"
@@ -162,13 +147,40 @@ export function ReturnSaleDialog({
             </ul>
           </>
         )}
-        <TextField
-          label={tsales('sales.return.reason')}
-          value={sale.reason}
-          onChange={(event) => sale.setReason(event.target.value)}
-          disabled={waiting}
-          data-testid={`${testId}.reason`}
-        />
+        {waiting ? (
+          // Asked, the reason is what was asked with: words, not a field.
+          <p className="flex flex-col text-body" data-testid={`${testId}.reason`}>
+            <span className="text-small text-text-muted">{tsales('sales.return.reason')}</span>
+            <span className="break-words text-text">{sale.reason}</span>
+          </p>
+        ) : (
+          <TextField
+            label={tsales('sales.return.reason')}
+            value={sale.reason}
+            onChange={(event) => sale.setReason(event.target.value)}
+            data-testid={`${testId}.reason`}
+          />
+        )}
+        {/* Why the refund is smaller, then how what goes back adds up. */}
+        {sale.paketNote === null ? null : (
+          <p className="text-small text-text-muted" data-testid={`${testId}.paketBroken`}>
+            {sale.paketNote}
+          </p>
+        )}
+        {sums.length === 0 ? null : (
+          <div className="flex flex-col gap-1" data-testid={`${testId}.sums`}>
+            {sums.map((total) => (
+              <p
+                key={total.key}
+                className="flex flex-wrap justify-between gap-x-3 text-body"
+                data-testid={`${testId}.${total.key}`}
+              >
+                <span className="text-text-muted">{total.label}</span>
+                <span className="tabular text-text">{formatMoney(total.amount)}</span>
+              </p>
+            ))}
+          </div>
+        )}
         {/* How what goes back goes: each way the sale was paid. */}
         <BackByList lines={sale.backBy} testId={`${testId}.backBy`} />
       </div>

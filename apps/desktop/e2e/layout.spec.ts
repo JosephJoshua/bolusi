@@ -365,7 +365,8 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.invoice')).toBeEnabled();
     await check(`jual-history-sale-${size}`);
     // Retur barang: the counter picks a piece that came back damaged and asks for it.
-    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await page.getByRole('menuitem', { name: 'Retur barang' }).click();
     await page
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
       .first()
@@ -400,30 +401,34 @@ for (const [width, height] of [
     ).toContainText('Tarik permintaan');
     await page.getByTestId('sales.desk.history.sale.returnStatus.withdrawConfirm.confirm').click();
     await expect(page.getByTestId('sales.desk.history.sale.returnStatus')).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.history.sale.returnOpen')).toBeVisible();
+    await expect(page.getByTestId('sales.desk.history.sale.more')).toBeVisible();
     // Klaim garansi: the tempered glass cracked by itself, swapped for the same one at once.
-    await page.getByTestId('sales.desk.history.sale.claimOpen').click();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await page.getByRole('menuitem', { name: 'Klaim garansi' }).click();
     await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
     await check(`jual-claim-${size}`);
     await page.getByTestId('sales.desk.history.sale.claim.primary').click();
     await expect(page.getByTestId('sales.desk.history.sale.claims')).toContainText('Retak sendiri');
     await check(`jual-claimed-${size}`);
     // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
-    await page.getByTestId('sales.desk.history.sale.cancelOpen').click();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan penjualan' }).click();
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
     await check(`jual-cancel-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.cancel.primary').click();
     // Asked: the dialog closes, and the sale says it is waiting in place of the cancel button;
     // nothing is returned from it meanwhile.
     await expect(page.getByTestId('sales.desk.history.sale.cancel')).toHaveCount(0);
-    await expect(page.getByTestId('sales.desk.history.sale.returnOpen')).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.history.sale.more')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.history.sale.cancelStatus')).toContainText(
       'Menunggu',
     );
-    await expect(page.getByTestId('sales.desk.history.sale.cancelOpen')).toHaveCount(0);
-    await check(`jual-cancel-waiting-sale-${size}`);
+    await expect(page.getByTestId('sales.desk.history.sale.more')).toHaveCount(0);
+    // The asker may take it back: a danger text button set apart under the banner's words.
+    await expect(page.getByTestId('sales.desk.history.sale.cancelStatus.withdraw')).toBeVisible();
+    await check(`jual-cancel-waiting-sale-${size}`, ['stranded-action']);
     await page.getByTestId('sales.desk.history.sale.close').click();
-    // Today's sale by its number from yesterday: the found sale alone, with its amount.
+    // Today's sale by its number from yesterday: the found sale alone in the table, with its amount.
     // The number column (J-<device code>-<counter>) runs into the items column's first word.
     const number =
       /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
@@ -431,8 +436,9 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.history.previous').click();
     await page.getByTestId('sales.desk.history.search').fill(number);
     await expect(page.getByTestId('sales.desk.history.byNumber')).toContainText(number);
-    await expect(page.getByTestId('sales.desk.history.byNumber.total')).toContainText('Rp');
-    await expect(page.getByTestId('sales.desk.history.table')).toHaveCount(0);
+    // Found in the same table, alone, its row opening the sale beside it.
+    await expect(page.getByTestId('sales.desk.history.table')).toContainText(number);
+    await expect(page.getByTestId('sales.desk.history.table')).toContainText('Rp');
     await check(`jual-by-number-${size}`);
     await page.getByTestId('sales.desk.history.search').fill('');
     await page.getByTestId('sales.desk.history.today').click();
@@ -444,7 +450,8 @@ for (const [width, height] of [
       .filter({ hasText: 'Bon Rp 20.000' })
       .first()
       .click();
-    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await page.getByRole('menuitem', { name: 'Retur barang' }).click();
     await page
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
       .first()
@@ -1137,7 +1144,8 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.attendance.desk.table')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.late')).toBeVisible();
     await check(`attendance-${size}`);
-    await page.getByTestId('pay.attendance.desk.filter').getByText('Perlu dilihat').click();
+    // The flagged clocks still to check: opened, looked at, and marked checked, so the list empties.
+    await page.getByTestId('pay.attendance.desk.filter').getByText(/Belum dicek/).click();
     await expect(
       page
         .getByTestId('pay.attendance.desk.table')
@@ -1145,13 +1153,25 @@ for (const [width, height] of [
         .first(),
     ).toBeVisible();
     await check(`attendance-notes-${size}`);
-    await page.getByTestId('pay.attendance.desk.table').getByText('Yosua Wonda').first().click();
+    await page.getByTestId('pay.attendance.desk.table').getByText(/jauh dari toko/).first().click();
     await expect(page.getByTestId('pay.attendance.desk.day')).toBeVisible();
+    await expect(page.getByTestId('pay.attendance.desk.day.check')).toBeVisible();
     await check(`attendance-day-${size}`);
-    await page.keyboard.press('Escape');
+    await page.getByTestId('pay.attendance.desk.day.check').click();
     await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
+    await expect(page.getByTestId('pay.attendance.desk.notice')).toContainText('sudah dicek');
+    // The far clock left the list; the demo's other flag (a clock stamped long before it arrived)
+    // still waits.
+    await expect(
+      page.getByTestId('pay.attendance.desk.table').getByText(/jauh dari toko/),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('pay.attendance.desk.table')).toContainText('perlu dicek');
+    await check(`attendance-checked-${size}`);
+    await page.getByTestId('pay.attendance.desk.filter').getByText('Semua').click();
     await page.getByTestId('pay.attendance.desk.set').click();
     await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();
+    await expect(page.getByTestId('pay.attendance.desk.setting.grace')).toHaveValue('10');
+    await expect(page.getByTestId('pay.attendance.desk.setting.map')).toBeVisible();
     await check(`attendance-setting-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pay.attendance.desk.setting')).toHaveCount(0);

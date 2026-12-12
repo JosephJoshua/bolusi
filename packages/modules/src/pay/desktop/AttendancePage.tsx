@@ -7,6 +7,7 @@ import { formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import {
   Button,
+  ButtonLink,
   Chip,
   Dialog,
   IconButton,
@@ -24,6 +25,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Clock,
   MapPin,
   TriangleAlert,
@@ -31,7 +33,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
@@ -42,9 +44,13 @@ import {
   dayNotes,
   distanceText,
   durationText,
+  filterEmpty,
+  filterOptions,
+  flagNotes,
   lateText,
   tallyText,
   placeText,
+  spotLine,
   startLine,
   useAttendance,
   useAttendanceForm,
@@ -52,8 +58,10 @@ import {
   type AttendanceDay,
   type AttendanceFilter,
   type AttendanceRow,
+  type DayCheck,
   type PersonDay,
 } from '../attendance-view.js';
+import { FAR_METERS } from '../attendance.js';
 import type { AttendanceSetting, ClockRow } from '../attendance-queries.js';
 import { tpay } from '../i18n.js';
 import { usePayRuntime } from '../runtime.js';
@@ -172,6 +180,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const [view, setView] = useTableView('pay.attendance', () => tableView(NO_FACETS));
   const [opened, setOpened] = useState<DayRowItem | null>(null);
   const [setOpen, setSetOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const testId = 'pay.attendance.desk';
   const columns = useMemo(() => attendanceColumns(), []);
   const start = setting === null ? null : startLine(setting);
@@ -220,6 +229,21 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
             {start ?? tpay('pay.attendance.noStart')}
           </span>
         )}
+        {setting === null ? null : (
+          <span className="text-body text-text-muted" data-testid={`${testId}.spot`}>
+            {spotLine(setting)}
+          </span>
+        )}
+        {notice === null ? null : (
+          <span
+            role="status"
+            className="flex items-center gap-1 text-body text-success-text"
+            data-testid={`${testId}.notice`}
+          >
+            <CircleCheck size={16} aria-hidden className="shrink-0" />
+            {notice}
+          </span>
+        )}
       </div>
       {read.status === 'ready' && setting?.startMinutes != null ? (
         <section
@@ -258,10 +282,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           getRowId={(row) => row.key}
           lead={
             <Segmented<AttendanceFilter>
-              options={[
-                { value: 'all', label: tpay('pay.attendance.filterAll') },
-                { value: 'notes', label: tpay('pay.attendance.filterNotes') },
-              ]}
+              options={filterOptions(attendance.filters, attendance.openCount)}
               value={attendance.filter}
               onChange={attendance.setFilter}
               label={tpay('pay.attendance.title')}
@@ -277,13 +298,10 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           onSelect={setOpened}
           activateOnClick
           onActivate={setOpened}
-          rowAlign="start"
           empty={
             <StatePanel
               icon={UserCheck}
-              title={tpay(
-                attendance.filter === 'all' ? 'pay.attendance.empty' : 'pay.attendance.emptyNotes',
-              )}
+              title={filterEmpty(attendance.filter)}
             />
           }
           problem={
@@ -298,7 +316,16 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
         />
       </div>
       {opened === null ? null : (
-        <PersonDayDialog day={opened.day} person={opened.person} onClose={() => setOpened(null)} />
+        <PersonDayDialog
+          day={opened.day}
+          person={opened.person}
+          dayCheck={attendance.dayCheck}
+          onClose={() => setOpened(null)}
+          onChecked={() => {
+            setOpened(null);
+            setNotice(tpay('pay.attendance.checked'));
+          }}
+        />
       )}
       {setOpen && setting !== null ? (
         <AttendanceSettingDialog current={setting} onClose={() => setSetOpen(false)} />
@@ -367,18 +394,16 @@ function attendanceColumns(): Column[] {
     },
     {
       id: 'notes',
-      accessorFn: (row) => row.person.far.length,
+      accessorFn: (row) => row.person.far.length + row.person.open.length,
       header: tpay('pay.attendance.col.notes'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)', fold: 1 },
       cell: ({ row: { original: row } }) => (
         <span className="flex flex-col gap-1">
-          {row.person.far.map((clock) => (
-            <span key={clock.id} className="flex items-center gap-1 text-body text-warning-text">
+          {flagNotes(row.person).map((note) => (
+            <span key={note} className="flex items-center gap-1 text-body text-warning-text">
               <MapPin size={14} aria-hidden className="shrink-0" />
-              {tpay(clock.kind === 'in' ? 'pay.attendance.farIn' : 'pay.attendance.farOut', {
-                distance: distanceText(clock.distance?.meters ?? 0),
-              })}
+              {note}
             </span>
           ))}
         </span>
@@ -391,12 +416,17 @@ function attendanceColumns(): Column[] {
 function PersonDayDialog({
   day,
   person,
+  dayCheck,
   onClose,
+  onChecked,
 }: {
   readonly day: AttendanceDay;
   readonly person: PersonDay;
+  readonly dayCheck: DayCheck;
   readonly onClose: () => void;
+  readonly onChecked: () => void;
 }): React.JSX.Element {
+  const check = dayCheck.check(person, onChecked);
   const [zoomed, setZoomed] = useState<number | null>(null);
   const runtime = usePayRuntime();
   const photos = person.clocks.filter(
@@ -412,9 +442,30 @@ function PersonDayDialog({
       description={dayHeading(day)}
       closeLabel={t('core.action.close')}
       size="md"
+      footer={
+        check === null ? undefined : (
+          <>
+            <Button
+              label={t('core.action.close')}
+              variant="secondary"
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+            <Button
+              label={tpay('pay.attendance.check')}
+              variant="primary"
+              icon={CircleCheck}
+              busy={dayCheck.runner.busy}
+              onClick={check}
+              data-testid={`${testId}.check`}
+            />
+          </>
+        )
+      }
       testId={testId}
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 pb-4">
+        <ActionError errorCode={dayCheck.runner.errorCode} onDismiss={dayCheck.runner.clearError} />
         {notes.length === 0 ? null : (
           <ul className="flex flex-col gap-1">
             {notes.map((note) => (
@@ -569,27 +620,60 @@ function AttendanceSettingDialog({
       submitDisabled={form.problem !== null || !form.dirty}
       testId={testId}
     >
-      <TextField
-        label={tpay('pay.attendanceSet.start')}
-        placeholder={tpay('pay.attendanceSet.startPlaceholder')}
-        value={form.start}
-        onChange={(event) => form.setStart(event.target.value)}
-        error={form.problem === 'pay.attendanceSet.badStart' ? tpay(form.problem) : undefined}
-        inputMode="numeric"
-        autoComplete="off"
-        className="max-w-40"
-        data-testid={`${testId}.start`}
-      />
+      <div className="flex flex-wrap items-start gap-4">
+        <TextField
+          label={tpay('pay.attendanceSet.start')}
+          placeholder={tpay('pay.attendanceSet.startPlaceholder')}
+          value={form.start}
+          onChange={(event) => form.setStart(event.target.value)}
+          error={form.problem === 'pay.attendanceSet.badStart' ? tpay(form.problem) : undefined}
+          inputMode="numeric"
+          autoComplete="off"
+          className="w-40"
+          data-testid={`${testId}.start`}
+        />
+        <TextField
+          label={tpay('pay.attendanceSet.grace')}
+          value={form.grace}
+          onChange={(event) => form.setGrace(event.target.value)}
+          error={form.problem === 'pay.attendanceSet.badGrace' ? tpay(form.problem) : undefined}
+          suffix={tpay('pay.attendanceSet.graceUnit')}
+          inputMode="numeric"
+          autoComplete="off"
+          className="w-48"
+          data-testid={`${testId}.grace`}
+        />
+      </div>
       <TextField
         label={tpay('pay.attendanceSet.spot')}
+        labelAside={
+          form.mapUrl === null ? undefined : (
+            <ButtonLink
+              label={tpay('pay.attendance.seeMap')}
+              href={form.mapUrl}
+              target="_blank"
+              rel="noopener"
+              variant="text"
+              size="sm"
+              icon={MapPin}
+              data-testid={`${testId}.map`}
+            />
+          )
+        }
         hint={tpay('pay.attendanceSet.spotHint')}
         placeholder={tpay('pay.attendanceSet.spotPlaceholder')}
         value={form.spot}
         onChange={(event) => form.setSpot(event.target.value)}
-        error={form.problem === 'pay.attendanceSet.badSpot' ? tpay(form.problem) : undefined}
+        error={
+          form.problem === 'pay.attendanceSet.badSpot' ||
+          form.problem === 'pay.attendanceSet.spotAbroad'
+            ? tpay(form.problem)
+            : undefined
+        }
         autoComplete="off"
         data-testid={`${testId}.spot`}
       />
+      <p className="text-small text-text-muted">{tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}</p>
     </TaskDialog>
   );
 }

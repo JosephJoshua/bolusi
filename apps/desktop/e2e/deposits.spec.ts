@@ -136,7 +136,8 @@ for (const [width, height] of [
       .first()
       .click();
     await page.getByTestId('sales.desk.history.table').getByRole('row').nth(1).click();
-    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page.getByTestId('sales.desk.history.sale.more').click();
+    await page.getByRole('menuitem', { name: 'Retur barang' }).click();
     await page
       .locator(
         '[data-testid^="sales.desk.history.sale.return.line."][data-testid$=".qty.increase"]',

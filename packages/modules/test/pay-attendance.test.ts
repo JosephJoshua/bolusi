@@ -8,15 +8,23 @@ import { initI18n } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, type SignedOperation } from '@bolusi/schemas';
 
 import { PAY_OP } from '../src/pay/index.js';
+import { tpay } from '../src/pay/i18n.js';
 import {
   clockDistance,
+  inIndonesia,
   lateMinutes,
   startAt,
   parseSpot,
   parseStartTime,
   spotText,
 } from '../src/pay/attendance.js';
-import { attendanceDays, lateTallies } from '../src/pay/attendance-view.js';
+import {
+  attendanceDays,
+  dayNotes,
+  lateTallies,
+  parseGrace,
+  spotMapUrl,
+} from '../src/pay/attendance-view.js';
 import type { AttendanceRead, ClockRow } from '../src/pay/attendance-queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -42,11 +50,36 @@ const STORE = { latE6: -861_453, lngE6: 134_062_042 };
 
 describe('late and far', () => {
   test('late counts from the start time, after a 10-minute grace, in store time', () => {
-    const eight = 8 * 60;
+    const eight = { startMinutes: 8 * 60, graceMinutes: 10 };
     expect(lateMinutes(at(7, 55), eight)).toBe(0);
     expect(lateMinutes(at(8, 10), eight)).toBe(0);
     expect(lateMinutes(at(8, 11), eight)).toBe(11);
     expect(lateMinutes(at(9, 30), eight)).toBe(90);
+  });
+
+  test('the owner’s grace decides when late starts; none makes a minute late', () => {
+    const strict = { startMinutes: 8 * 60, graceMinutes: 0 };
+    expect(lateMinutes(at(8, 0), strict)).toBe(0);
+    expect(lateMinutes(at(8, 1), strict)).toBe(1);
+    const easy = { startMinutes: 8 * 60, graceMinutes: 30 };
+    expect(lateMinutes(at(8, 30), easy)).toBe(0);
+    expect(lateMinutes(at(8, 31), easy)).toBe(31);
+    expect(parseGrace('15')).toBe(15);
+    expect(parseGrace(' 0 ')).toBe(0);
+    expect(parseGrace('121')).toBeNull();
+    expect(parseGrace('5.5')).toBeNull();
+    expect(parseGrace('')).toBeNull();
+  });
+
+  test('a spot outside Indonesia is refused as mistyped', () => {
+    expect(inIndonesia(STORE)).toBe(true);
+    // Merauke, Sabang.
+    expect(inIndonesia(parseSpot('-8.4932, 140.4018')!)).toBe(true);
+    expect(inIndonesia(parseSpot('5.8926, 95.3238')!)).toBe(true);
+    // The minus sign lost: the Pacific north of the equator, still fine; 0,0 and a swapped pair are not.
+    expect(inIndonesia(parseSpot('0, 0')!)).toBe(false);
+    expect(inIndonesia(parseSpot('-0.861453, 34.062042')!)).toBe(false);
+    expect(spotMapUrl(STORE)).toBe('https://maps.google.com/?q=-0.861453,134.062042');
   });
 
   test('far is beyond 300 m once the fix’s own doubt is taken off; no fix or no spot is never far', () => {
@@ -84,8 +117,8 @@ describe('late and far', () => {
       distance: null,
     });
     const read: AttendanceRead = {
-      setting: { startMinutes: 8 * 60, spot: null },
-      starts: [{ from: 0, startMinutes: 8 * 60 }],
+      setting: { startMinutes: 8 * 60, graceMinutes: 10, spot: null },
+      starts: [{ from: 0, startMinutes: 8 * 60, graceMinutes: 10 }],
       clocks: [
         clock('a', 'Ani', 'in', at(8, 25)),
         clock('b', 'Budi', 'in', at(7, 58)),
@@ -108,6 +141,31 @@ describe('late and far', () => {
     expect(lateTallies(days)).toEqual([{ userId: 'Ani', name: 'Ani', times: 2, minutes: 65 }]);
   });
 
+  test('flagged clocks still to check stay on the day until checked; the distance is said once', () => {
+    const far: ClockRow = {
+      id: 'far',
+      userId: 'Ani',
+      name: 'Ani',
+      kind: 'out',
+      at: at(17, 0),
+      photo: null,
+      place: { spot: STORE, accuracyMeters: 10 },
+      distance: { meters: 2_400, far: true },
+    };
+    const read: AttendanceRead = {
+      setting: { startMinutes: null, graceMinutes: 10, spot: STORE },
+      starts: [],
+      clocks: [far],
+    };
+    const flag = { conflictId: 'c1', clock: far, why: 'far' as const, detectedAt: 0, syncedAt: null };
+    const [open] = attendanceDays(read, () => null, [flag])[0]!.people;
+    expect(open?.open.map((one) => one.conflictId)).toEqual(['c1']);
+    expect(dayNotes(open!)).toEqual([tpay('pay.attendance.farOut')]);
+    // Once checked the flag is gone from the read: the day keeps its note but leaves "Belum dicek".
+    const [checked] = attendanceDays(read, () => null, [])[0]!.people;
+    expect(checked?.open).toEqual([]);
+  });
+
   test('a clock in is judged by the start time in force then, so a later change never rewrites it', () => {
     const clock = (id: string, when: number): ClockRow => ({
       id,
@@ -122,20 +180,20 @@ describe('late and far', () => {
     const day = 86_400_000;
     const read: AttendanceRead = {
       // Now 09.00; it was 08.00 from the morning of the 10th, and nothing before that.
-      setting: { startMinutes: 9 * 60, spot: null },
+      setting: { startMinutes: 9 * 60, graceMinutes: 30, spot: null },
       starts: [
-        { from: at(6, 0), startMinutes: 8 * 60 },
-        { from: at(6, 0) + 2 * day, startMinutes: 9 * 60 },
+        { from: at(6, 0), startMinutes: 8 * 60, graceMinutes: 10 },
+        { from: at(6, 0) + 2 * day, startMinutes: 9 * 60, graceMinutes: 30 },
       ],
       clocks: [
         clock('before', at(8, 40) - day),
         clock('eight', at(8, 40)),
-        clock('nine', at(8, 40) + 2 * day),
+        clock('nine', at(9, 25) + 2 * day),
       ],
     };
     const late = attendanceDays(read, () => null).map((one) => one.people[0]?.late);
-    // Newest day first: 08.40 under 09.00 is on time; under 08.00 it is 40 minutes late; before
-    // any start time was set, nobody is late.
+    // Newest day first: 09.25 under 09.00 with 30 minutes' grace is on time; 08.40 under 08.00 with
+    // 10 is 40 minutes late (the later grace does not reach back); before any start time, nobody is.
     expect(late).toEqual([0, 40, 0]);
     expect(startAt(read.starts, at(5, 0))).toBeNull();
   });
@@ -231,11 +289,14 @@ describe('clocking', () => {
   test('only an owner sets the start time and spot; the place on the op is judged against it', async () => {
     const h = await harness(9603);
     await expect(
-      h.pay('setAttendance', { startMinutes: 480, spot: STORE }, h.cashierId),
+      h.pay('setAttendance', { startMinutes: 480, graceMinutes: 5, spot: STORE }, h.cashierId),
     ).rejects.toBeInstanceOf(DomainError);
-    await h.pay('setAttendance', { startMinutes: 480, spot: STORE }, h.storeOwnerId);
+    await expect(
+      h.pay('setAttendance', { startMinutes: 480, graceMinutes: 121, spot: STORE }, h.storeOwnerId),
+    ).rejects.toBeInstanceOf(DomainError);
+    await h.pay('setAttendance', { startMinutes: 480, graceMinutes: 5, spot: STORE }, h.storeOwnerId);
     const setting = (await h.payQuery('attendanceSetting', {}, h.cashierId)).rows[0];
-    expect(setting).toEqual({ startMinutes: 480, spot: STORE });
+    expect(setting).toEqual({ startMinutes: 480, graceMinutes: 5, spot: STORE });
 
     await h.pay('clock', { kind: 'in', photo: h.photo(1) }, h.cashierId);
     const op = (await h.ownOps()).filter((o) => o.type === PAY_OP.clocked).at(-1)!;

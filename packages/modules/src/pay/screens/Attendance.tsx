@@ -7,6 +7,7 @@ import { formatTime, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  Button,
   color,
   EmptyState,
   ErrorState,
@@ -29,7 +30,7 @@ import {
 } from '@bolusi/ui';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import {
   capturedThumbnailRef,
@@ -41,6 +42,7 @@ import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
+  ActionErrorBanner,
   FlowScreen,
   Section,
   type PlaceHeader,
@@ -51,17 +53,23 @@ import {
   clockTimes,
   dayHeading,
   dayNotes,
+  distanceText,
+  filterEmpty,
+  filterOptions,
   lateText,
   placeText,
   tallyText,
+  spotLine,
   startLine,
   useAttendance,
   useAttendanceForm,
   useClock,
   type AttendanceDay,
   type AttendanceFilter,
+  type DayCheck,
   type PersonDay,
 } from '../attendance-view.js';
+import { FAR_METERS } from '../attendance.js';
 import type { AttendanceSetting, ClockRow } from '../attendance-queries.js';
 import { tpay } from '../i18n.js';
 import { usePayRuntime } from '../runtime.js';
@@ -238,6 +246,7 @@ export function AttendanceSurface({
       place={place}
       now={now}
       notice={notice}
+      onNotice={setNotice}
       onClearNotice={() => setNotice(null)}
       onSet={(current) => {
         setNotice(null);
@@ -253,6 +262,7 @@ function AttendanceList({
   place,
   now,
   notice,
+  onNotice,
   onClearNotice,
   onSet,
   testID = 'pay.attendance',
@@ -261,6 +271,7 @@ function AttendanceList({
   readonly place: PlaceHeader;
   readonly now: () => number;
   readonly notice: string | null;
+  readonly onNotice: (notice: string) => void;
   readonly onClearNotice: () => void;
   readonly onSet: (current: AttendanceSetting) => void;
   readonly testID?: string | undefined;
@@ -296,7 +307,12 @@ function AttendanceList({
           <PersonDaySheet
             day={opened.day}
             person={opened.person}
+            dayCheck={attendance.dayCheck}
             onClose={() => setOpened(null)}
+            onChecked={() => {
+              setOpened(null);
+              onNotice(tpay('pay.attendance.checked'));
+            }}
             testID={`${testID}.open`}
           />
         )
@@ -314,9 +330,14 @@ function AttendanceList({
       />
       {setting === null ? null : (
         <View style={styles.startRow}>
-          <Text style={[styles.muted, styles.startText]} testID={`${testID}.start`}>
-            {start ?? tpay('pay.attendance.noStart')}
-          </Text>
+          <View style={styles.startText}>
+            <Text style={styles.muted} testID={`${testID}.start`}>
+              {start ?? tpay('pay.attendance.noStart')}
+            </Text>
+            <Text style={styles.caption} testID={`${testID}.spot`}>
+              {spotLine(setting)}
+            </Text>
+          </View>
           {attendance.canSet ? (
             <View style={styles.startAction}>
               <TextButton
@@ -369,10 +390,7 @@ function AttendanceList({
           )}
           <View style={styles.filter}>
             <SegmentedControl<AttendanceFilter>
-              options={[
-                { value: 'all', label: tpay('pay.attendance.filterAll') },
-                { value: 'notes', label: tpay('pay.attendance.filterNotes') },
-              ]}
+              options={filterOptions(attendance.filters, attendance.openCount)}
               value={attendance.filter}
               onChange={attendance.setFilter}
               // A view of the list, not an answer: one compact line above it.
@@ -382,7 +400,9 @@ function AttendanceList({
             />
           </View>
           {days.length === 0 ? (
-            <Text style={styles.muted}>{tpay('pay.attendance.emptyNotes')}</Text>
+            <Text style={styles.muted} testID={`${testID}.filterEmpty`}>
+              {filterEmpty(attendance.filter)}
+            </Text>
           ) : (
             days.map((day, index) => (
               <Section
@@ -460,14 +480,19 @@ function DayRow({
 function PersonDaySheet({
   day,
   person,
+  dayCheck,
   onClose,
+  onChecked,
   testID,
 }: {
   readonly day: AttendanceDay;
   readonly person: PersonDay;
+  readonly dayCheck: DayCheck;
   readonly onClose: () => void;
+  readonly onChecked: () => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const check = dayCheck.check(person, onChecked);
   const [zoomed, setZoomed] = useState<number | null>(null);
   const photos = person.clocks.filter(
     (clock): clock is ClockRow & { photo: MediaRef } => clock.photo !== null,
@@ -505,9 +530,27 @@ function PersonDaySheet({
       subtitle={dayHeading(day)}
       closeLabel={t('core.action.close')}
       onClose={onClose}
+      footer={
+        check === null ? undefined : (
+          <Button
+            label={tpay('pay.attendance.check')}
+            onPress={check}
+            busy={dayCheck.runner.busy}
+            fill
+            testID={`${testID}.check`}
+          />
+        )
+      }
       testID={testID}
     >
       <View style={styles.sheetBody}>
+        {dayCheck.runner.errorCode === null ? null : (
+          <ActionErrorBanner
+            errorCode={dayCheck.runner.errorCode}
+            onDismiss={dayCheck.runner.clearError}
+            testID={`${testID}.error`}
+          />
+        )}
         {notes.length === 0 ? null : (
           <View style={styles.notes}>
             {notes.map((note) => (
@@ -620,6 +663,17 @@ function AttendanceSettingStep({
       />
       <View style={styles.field}>
         <TextInput
+          label={tpay('pay.attendanceSet.grace')}
+          value={form.grace}
+          onChangeText={form.setGrace}
+          suffix={tpay('pay.attendanceSet.graceUnit')}
+          keyboardType="number-pad"
+          maxLength={3}
+          testID={`${testID}.grace`}
+        />
+      </View>
+      <View style={styles.spotField}>
+        <TextInput
           label={tpay('pay.attendanceSet.spot')}
           labelAction={
             form.useHere === null ? undefined : (
@@ -638,6 +692,20 @@ function AttendanceSettingStep({
           errorMessage={form.hereNote === null ? undefined : tpay(form.hereNote)}
           testID={`${testID}.spot`}
         />
+        <Text style={styles.caption}>
+          {tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}
+        </Text>
+        {form.mapUrl === null ? null : (
+          <View style={styles.mapLink}>
+            <TextButton
+              label={tpay('pay.attendance.seeMap')}
+              onPress={() => {
+                if (form.mapUrl !== null) void Linking.openURL(form.mapUrl);
+              }}
+              testID={`${testID}.map`}
+            />
+          </View>
+        )}
       </View>
     </FlowScreen>
   );
@@ -674,7 +742,7 @@ const styles = StyleSheet.create({
     columnGap: space.sm,
     minHeight: touch.min,
   },
-  startText: { flex: 1, minWidth: 160 },
+  startText: { flex: 1, minWidth: 160, gap: space.xs },
   startAction: { marginRight: -space.sm, marginLeft: 'auto' },
   filter: { marginTop: space['2xl'], marginBottom: space.lg },
   download: { marginTop: space.xl, alignItems: 'flex-start' },
@@ -689,4 +757,6 @@ const styles = StyleSheet.create({
     backgroundColor: color.surfaceAlt,
   },
   field: { marginTop: space.md },
+  spotField: { marginTop: space.md, gap: space.xs },
+  mapLink: { alignItems: 'flex-start', marginLeft: -space.sm },
 });

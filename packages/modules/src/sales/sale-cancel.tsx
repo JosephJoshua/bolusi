@@ -3,6 +3,7 @@
 // the limit) asks with "Minta persetujuan" and the approval cancels it. The server judges both the
 // same way and refuses once the drawer is counted (rules.ts, `saleCancelledRule`). Once cancelled,
 // what was paid waits to be given back: cash from the drawer here, the rest by an owner from Kas.
+import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { useState } from 'react';
 
@@ -60,6 +61,12 @@ export interface SaleCancel {
   readonly backBy: readonly ReturnBackLine[];
   /** Hands the cash back from its drawers. */
   readonly giveCashBack: () => void;
+  /** What the step says it does: at once for one's own, once approved for an ask. */
+  readonly hint: string;
+  /** Taking back this person's waiting ask: its confirm, and what it says. */
+  readonly withdraw: ReturnType<typeof useWithdrawRequest>;
+  /** Takes back this person's waiting ask; undefined while none of theirs waits. */
+  readonly askWithdraw: (() => void) | undefined;
 }
 
 export function saleCancelStatus(
@@ -162,7 +169,14 @@ export function useSaleCancel(saleId: string): SaleCancel {
     sale === null ? 'unavailable' : saleCancelStatus(sale, { holds, limit, sells }, request);
   const giveBack = owed.status === 'ready' ? owed.data : null;
   const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);
+  const withdraw = useWithdrawRequest(money.approvals, SALES_APPROVAL_KIND.cancel);
   return {
+    hint: tsales(status === 'own' ? 'sales.cancel.hint' : 'sales.cancel.hintAsk'),
+    withdraw,
+    askWithdraw:
+      status !== 'waiting' || request === null || withdraw.runner.busy
+        ? undefined
+        : () => withdraw.ask({ id: request.id, status: 'waiting', amount: request.amount }),
     backBy: sale === null || cancelled !== null ? [] : back.lines(sale.total - sale.returnedAmount),
     status,
     reason,
