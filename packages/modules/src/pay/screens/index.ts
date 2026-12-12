@@ -9,7 +9,7 @@ export {
   type PayRuntime,
   type PayPort,
 } from '../runtime.js';
-export { opensOwnPay, opensPay, payAbilities } from '../forms.js';
+export { opensOwnPay, opensPay, payAbilities } from '../access.js';
 export { PAY_PERMISSION } from '../constants.js';
 export { describePayApproval, isPayApproval } from '../approval-copy.js';
 export {
@@ -18,4 +18,5 @@ export {
   type AttendanceSurfaceProps,
   type ClockScreenProps,
 } from './Attendance.js';
-export { opensAttendance, opensClock, useClock } from '../attendance-view.js';
+export { opensAttendance, opensClock } from '../access.js';
+export { useClock } from '../attendance-view.js';

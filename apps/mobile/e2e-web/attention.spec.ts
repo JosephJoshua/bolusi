@@ -396,7 +396,8 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   for (const digit of '123456') {
     await page.getByRole('button', { name: digit, exact: true }).click();
   }
-  await tap('shell-tabs.attention');
+  // The owner lands on Perlu dicek, Beranda's first section.
+  await expect(page.getByTestId('attention')).toBeVisible();
   const request = page.locator('[data-testid^="attention.request."]', {
     hasText: 'Ganti kaca etalase',
   });
@@ -414,7 +415,7 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   await expect(page.getByTestId('approvals.step.reason')).toContainText('Ganti kaca etalase');
   // When it was asked reads as on the row; the step owns the bottom, so no place tabs under it.
   await expect(page.getByTestId('approvals.step.asked')).toContainText('Hari ini');
-  await expect(page.getByTestId('shell-tabs.attention').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId('shell-tabs').filter({ visible: true })).toHaveCount(0);
   await shoot(page, 'phone-cash-out-answer');
   await tap('approvals.step.primary');
   await expect(page.getByTestId('attention')).toBeVisible();

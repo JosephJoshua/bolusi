@@ -43,6 +43,7 @@ import {
   ActionErrorBanner,
   QueryView,
   Section,
+  type PlaceHeader,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import {
@@ -99,6 +100,8 @@ export interface AttentionListProps {
   readonly onOpenSyncStatus: () => void;
   /** Work of staff who have since left, for an owner who may take it in; online only. */
   readonly heldWork?: HeldWorkPort | undefined;
+  /** Beranda's name and sections over the list, where Perlu dicek is Beranda's first section. */
+  readonly place?: Pick<PlaceHeader, 'title' | 'sections'> | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -114,6 +117,7 @@ export function AttentionList({
   onOpenCustomer,
   onOpenSyncStatus,
   heldWork,
+  place,
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
@@ -177,7 +181,7 @@ export function AttentionList({
 
   return (
     <AppShell
-      title={tn('repair.attention.title')}
+      title={place?.title ?? tn('repair.attention.title')}
       titleVariant="root"
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
@@ -373,6 +377,10 @@ export function AttentionList({
       }
       testID={testID}
     >
+      {place?.sections === undefined ? null : (
+        // Spaced as on Beranda's other sections, so the row keeps its place when switching.
+        <View style={styles.placeSections}>{place.sections}</View>
+      )}
       <QueryView
         query={query}
         onBack={onOpenSyncStatus}
@@ -865,6 +873,7 @@ const SECTION_ROWS = 5;
 const META_UNBROKEN = 32;
 
 const styles = StyleSheet.create({
+  placeSections: { paddingTop: space.md, paddingBottom: space.md },
   row: {
     minHeight: touch.rowMin,
     paddingVertical: space.md,

@@ -105,7 +105,7 @@ export function ReportsDemo({
         <BerandaSections
           value={report}
           onChange={(section) => {
-            if (section !== 'summary') setReport(section);
+            if (section !== 'summary' && section !== 'attention') setReport(section);
           }}
         />
       }
