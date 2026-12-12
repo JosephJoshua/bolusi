@@ -659,11 +659,7 @@ function ReturnSaleStep({
       onPrimary={waiting ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
       // Names only what is still missing: with a reason written, the pieces.
-      primaryHint={
-        sale.reason.trim() !== '' && sale.lines.every((line) => line.qty === 0)
-          ? tsales('sales.return.pickHint')
-          : tsales('sales.return.reasonHint')
-      }
+      primaryHint={returnHint(sale)}
       busy={sale.runner.busy || sale.withdraw.runner.busy}
       errorCode={sale.runner.errorCode ?? sale.withdraw.runner.errorCode}
       onClearError={() => {
@@ -782,6 +778,15 @@ function ReturnSaleStep({
       </View>
     </FlowScreen>
   );
+}
+
+/** What the return still needs before it can go: the pieces, the reason, or both. */
+function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
+  const picked = sale.lines.some((line) => line.qty > 0);
+  const reasoned = sale.reason.trim() !== '';
+  if (picked && !reasoned) return tsales('sales.return.reasonOnlyHint');
+  if (!picked && reasoned) return tsales('sales.return.pickHint');
+  return tsales('sales.return.reasonHint');
 }
 
 /** The returns already taken off a sale: who, when, why, which pieces and how much. */

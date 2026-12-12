@@ -366,6 +366,7 @@ export const SALES_KEYS = [
   'sales.return.reason',
   'sales.return.reasonHint',
   'sales.return.pickHint',
+  'sales.return.reasonOnlyHint',
   'sales.return.amount',
   'sales.return.worth',
   'sales.return.reducesBon',
