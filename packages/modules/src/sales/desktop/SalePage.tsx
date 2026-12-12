@@ -63,6 +63,7 @@ import { tsales } from '../i18n.js';
 import {
   qtyInCart,
   saleHintKey,
+  checkoutLine,
   saleNextStep,
   useSale,
   useSellTo,
@@ -727,6 +728,12 @@ function CartPane({
           errorCode={sale.discount.runner.errorCode}
           onDismiss={sale.discount.runner.clearError}
         />
+        {/* What is paid now (or the change to give), where the button is pressed. */}
+        {checkoutLine(sale) === undefined ? null : (
+          <p className="tabular text-body font-semibold text-text" data-testid={`${pane}.due`}>
+            {checkoutLine(sale)}
+          </p>
+        )}
         <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>
           {tsales(saleHintKey(sale))}
         </p>

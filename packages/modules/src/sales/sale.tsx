@@ -8,6 +8,7 @@
 // number its sale will carry; the QR's payment reaches this device by sync, and the sale is rung up
 // after it under the same id, the QR counted. Nothing leaves stock before the money is in.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatMoney } from '@bolusi/i18n';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import { useCashDrawer } from '../money/drawers.js';
@@ -779,6 +780,29 @@ export function paidUpByQr(
 }
 
 /** What the save button waits on, said under it. */
+/**
+ * The line over the save: the change to give, else what the customer pays now, so the amount and (for a QR) the way it is taken are
+ * read where the button is pressed, never scrolled away above it.
+ */
+export function checkoutLine(sale: Sale): string | undefined {
+  // The change to hand back, once it is all paid: said over the save so it is never below the fold.
+  if (sale.ready && sale.payment.entry.change > 0) {
+    return tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) });
+  }
+  if (sale.total === null) return undefined;
+  const now = sale.total + sale.rounding - sale.bon.applied;
+  const amount = formatMoney(now);
+  const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);
+  if (qrLine !== undefined) {
+    const method =
+      sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
+    return tsales('sales.checkout.qrLine', { amount, method });
+  }
+  return sale.bon.applied > 0
+    ? tsales('sales.checkout.dueNowLine', { amount })
+    : tsales('sales.checkout.dueLine', { amount });
+}
+
 export function saleHintKey(
   sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon'>,
 ): SalesKey {

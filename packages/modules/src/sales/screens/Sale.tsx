@@ -76,6 +76,7 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
   saleHintKey,
+  checkoutLine,
   saleNextStep,
   useSale,
   useSellTo,
@@ -1076,13 +1077,7 @@ function CheckoutStep({
           : undefined
       }
       // The change to hand back, said over the save so it is never below the fold.
-      question={
-        sale.ready && sale.payment.entry.change > 0
-          ? tsales('sales.checkout.changeLine', {
-              amount: formatMoney(sale.payment.entry.change),
-            })
-          : dueLine(sale)
-      }
+      question={checkoutLine(sale)}
       primaryHint={tsales(saleHintKey(sale))}
       busy={sale.runner.busy || sale.discount.runner.busy}
       errorCode={sale.runner.errorCode ?? sale.discount.runner.errorCode}
@@ -1230,25 +1225,6 @@ function CheckoutStep({
       ) : null}
     </FlowScreen>
   );
-}
-
-/**
- * What the customer pays now, over the save, so the amount and (for a QR) the way it is taken are
- * read where the button is pressed, never scrolled away above it.
- */
-function dueLine(sale: Sale): string | undefined {
-  if (sale.total === null) return undefined;
-  const now = sale.total + sale.rounding - sale.bon.applied;
-  const amount = formatMoney(now);
-  const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);
-  if (qrLine !== undefined) {
-    const method =
-      sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
-    return tsales('sales.checkout.qrLine', { amount, method });
-  }
-  return sale.bon.applied > 0
-    ? tsales('sales.checkout.dueNowLine', { amount })
-    : tsales('sales.checkout.dueLine', { amount });
 }
 
 function DoneStep({
