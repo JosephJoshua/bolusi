@@ -320,17 +320,23 @@ test('an owner reads Absensi beside Gaji: late this month, a day, and the settin
   await tap(page, 'kas.sections.attendance');
   await expect(page.getByTestId('pay.attendance.late')).toBeVisible();
   await shoot(page, '22-attendance');
-  await page.getByTestId('pay.attendance.filter').getByText('Perlu dilihat').click();
-  await shoot(page, '23-attendance-notes');
+  // The flagged clocks still to check: one opened and marked checked, so it leaves the list.
   await page
-    .locator('[data-testid^="pay.attendance.day."][data-testid$=".u-yosua"]')
-    .first()
+    .getByTestId('pay.attendance.filter')
+    .getByText(/Belum dicek/)
     .click();
+  await shoot(page, '23-attendance-notes');
+  await page.getByText('Pulang jauh dari toko').first().click();
   await sheetUp(page, 'pay.attendance.open');
+  await expect(page.getByTestId('pay.attendance.open.check')).toBeVisible();
   await shoot(page, '24-attendance-day');
-  await tap(page, 'pay.attendance.open.close');
+  await tap(page, 'pay.attendance.open.check');
+  await expect(toast(page)).toContainText('sudah dicek');
+  await expect(page.getByText('Pulang jauh dari toko')).toHaveCount(0);
+  await shoot(page, '24b-attendance-checked');
   await page.getByTestId('pay.attendance.filter').getByText('Semua').click();
   await tap(page, 'pay.attendance.set');
   await expect(page.getByTestId('pay.attendanceSet.start')).toBeVisible();
+  await expect(page.getByTestId('pay.attendanceSet.grace')).toBeVisible();
   await shoot(page, '25-attendance-setting');
 });

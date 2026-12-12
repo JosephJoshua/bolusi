@@ -75,7 +75,8 @@ import type { SaleCustomerRow } from '../queries.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
-  saleHintKey,
+  saleHint,
+  totalIfApproved,
   saleNextStep,
   useSale,
   useSellTo,
@@ -1083,7 +1084,7 @@ function CheckoutStep({
             })
           : dueLine(sale)
       }
-      primaryHint={tsales(saleHintKey(sale))}
+      primaryHint={saleHint(sale) ?? undefined}
       busy={sale.runner.busy || sale.discount.runner.busy}
       errorCode={sale.runner.errorCode ?? sale.discount.runner.errorCode}
       onClearError={() => {
@@ -1200,6 +1201,11 @@ function CheckoutStep({
             {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
           </Text>
         </View>
+        {totalIfApproved(sale) === null ? null : (
+          <Text style={styles.ifApproved} testID={`${testID}.ifApproved`}>
+            {totalIfApproved(sale)}
+          </Text>
+        )}
         <DiscountOpener
           sale={sale}
           opened={discounting}
@@ -1421,6 +1427,7 @@ const styles = StyleSheet.create({
     borderTopColor: color.border,
   },
   totalLabel: { ...type.bodyBold, color: color.text },
+  ifApproved: { ...type.bodySm, color: color.textMuted, textAlign: 'right', marginTop: space.xs },
   totalAmount: { ...type.heading, color: color.text, ...numeric },
   clear: {
     marginTop: space.md,

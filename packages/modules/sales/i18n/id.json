@@ -190,8 +190,8 @@
     "noPrice": "Belum ada harga {category}. Minta pemilik mengisinya di Barang.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Jumlah {qty}",
-    "lockedPaid": "Sudah dibayar lewat QR, jadi isi keranjang tidak dapat diubah.",
-    "lockedDiscount": "Diskon menunggu persetujuan, jadi isi keranjang tidak dapat diubah.",
+    "lockedPaid": "Isi keranjang tidak dapat diubah setelah dibayar.",
+    "lockedDiscount": "Isi keranjang tidak dapat diubah selama diskon menunggu persetujuan.",
     "overStock": "Stok tercatat {stock}. Penjualan tetap dapat disimpan dan stok minus akan dicek pemilik.",
     "save": "Simpan penjualan",
     "clear": "Kosongkan",
@@ -220,7 +220,9 @@
     "discountAsk": "Diskon ini perlu disetujui pemilik atau Manajer.",
     "discountWaiting": "Menunggu persetujuan diskon.",
     "discountRejected": "Diskon ditolak. Ubah atau hapus diskon.",
-    "paidByQr": "Sudah dibayar lewat QRIS. Simpan penjualannya."
+    "paidByQr": "Sudah dibayar lewat QRIS.",
+    "short": "Kurang {amount}. Tambah pembayaran lain.",
+    "readyDeposit": "Stok berkurang dan titipan pelanggan terpakai."
   },
   "done": {
     "title": "Penjualan tersimpan",
@@ -427,7 +429,9 @@
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
-    "openSale": "Buka penjualan"
+    "openSale": "Buka penjualan",
+    "actions": "Lainnya",
+    "foundOn": "Penjualan {number} dari tanggal {date}."
   },
   "discount": {
     "open": "Beri diskon",
@@ -448,13 +452,15 @@
     "approvalTitle": "Penjualan {total}",
     "approvalAfter": "Pelanggan membayar {amount}.",
     "cancelTitle": "Penjualan {total} dibatalkan",
-    "cancelTitleOf": "Penjualan {number} dibatalkan"
+    "cancelTitleOf": "Penjualan {number} dibatalkan",
+    "pendingRow": "Diskon, menunggu persetujuan",
+    "ifApproved": "{amount} jika disetujui"
   },
   "cancel": {
     "title": "Batalkan penjualan",
     "action": "Batalkan penjualan",
     "reason": "Alasan",
-    "hint": "Barang kembali ke stok dan uangnya dikembalikan ke pelanggan. Langkah ini tidak dapat dibatalkan.",
+    "hint": "Barang kembali ke stok dan uang dikembalikan ke pelanggan. Penjualan ini tidak dapat dipulihkan.",
     "ask": "Minta persetujuan",
     "waiting": "Menunggu persetujuan pembatalan.",
     "rejected": "Pembatalan ditolak: {note}",
@@ -465,7 +471,8 @@
     "giveBackOther": "{amount} lewat QRIS, EDC atau transfer dikembalikan pemilik dari Kas.",
     "refundReason": "Penjualan dibatalkan",
     "badge": "Dibatalkan",
-    "reasonHint": "Tulis alasan pembatalan."
+    "reasonHint": "Tulis alasan pembatalan.",
+    "hintAsk": "Setelah disetujui, barang kembali ke stok dan uang dikembalikan ke pelanggan."
   },
   "return": {
     "paketBroken": "Potongan {name} {amount} tidak berlaku karena paketnya tidak utuh lagi.",
@@ -509,7 +516,9 @@
     "confirmBon": "Bon berkurang {amount}.",
     "confirm": "Retur barang",
     "keep": "Periksa lagi",
-    "actionMoney": "Retur dan kembalikan {amount}"
+    "actionMoney": "Retur dan kembalikan {amount}",
+    "titleWaiting": "Retur menunggu persetujuan",
+    "willGive": "Akan dikembalikan"
   },
   "paket": {
     "times": "{name} ×{count}",
@@ -590,7 +599,7 @@
     "reason": "Kerusakan",
     "reasonHint": "Pilih barang dan tulis kerusakannya.",
     "primary": "Ganti barang",
-    "done": "Barang sudah diganti.",
+    "done": "Garansi diklaim. Barang pengganti diambil dari stok.",
     "byLine": "Diganti oleh {name}",
     "byLineUnknown": "Diganti",
     "line": "{qty} × {name}",

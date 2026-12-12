@@ -9,7 +9,13 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { storeDayBounds, zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import { userNames } from '../shared/user-names.js';
-import { clockDistance, type AttendanceKind, type ClockPlace, type Spot } from './attendance.js';
+import {
+  LATE_GRACE_MINUTES,
+  clockDistance,
+  type AttendanceKind,
+  type ClockPlace,
+  type Spot,
+} from './attendance.js';
 import { PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
 
@@ -18,15 +24,21 @@ type Qctx = QueryContext<PayDatabase>;
 /** The store's attendance setting now: each part null until an owner sets it. */
 export interface AttendanceSetting {
   readonly startMinutes: number | null;
+  /** Minutes after the start time before a clock in counts as late. */
+  readonly graceMinutes: number;
   readonly spot: Spot | null;
 }
 
-export const NO_ATTENDANCE_SETTING: AttendanceSetting = { startMinutes: null, spot: null };
+export const NO_ATTENDANCE_SETTING: AttendanceSetting = {
+  startMinutes: null,
+  graceMinutes: LATE_GRACE_MINUTES,
+  spot: null,
+};
 
 async function settingOf(qctx: Qctx): Promise<AttendanceSetting> {
   const row = await qctx.db
     .selectFrom('payStoreAttendance')
-    .select(['startMinutes', 'latE6', 'lngE6'])
+    .select(['startMinutes', 'graceMinutes', 'latE6', 'lngE6'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .orderBy('setAt', 'desc')
@@ -35,6 +47,7 @@ async function settingOf(qctx: Qctx): Promise<AttendanceSetting> {
   if (row === undefined) return NO_ATTENDANCE_SETTING;
   return {
     startMinutes: row.startMinutes === null ? null : Number(row.startMinutes),
+    graceMinutes: Number(row.graceMinutes),
     spot:
       row.latE6 === null || row.lngE6 === null
         ? null
@@ -75,6 +88,7 @@ export interface ClockRow {
 export interface StartTimeSet {
   readonly from: number;
   readonly startMinutes: number | null;
+  readonly graceMinutes: number;
 }
 
 export interface AttendanceRead {
@@ -100,7 +114,7 @@ function photoOf(json: string): MediaRef | null {
 async function startsOf(qctx: Qctx): Promise<StartTimeSet[]> {
   const rows = await qctx.db
     .selectFrom('payStoreAttendance')
-    .select(['startMinutes', 'setAt'])
+    .select(['startMinutes', 'graceMinutes', 'setAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .orderBy('setAt')
@@ -109,6 +123,7 @@ async function startsOf(qctx: Qctx): Promise<StartTimeSet[]> {
   return rows.map((row) => ({
     from: Number(row.setAt),
     startMinutes: row.startMinutes === null ? null : Number(row.startMinutes),
+    graceMinutes: Number(row.graceMinutes),
   }));
 }
 

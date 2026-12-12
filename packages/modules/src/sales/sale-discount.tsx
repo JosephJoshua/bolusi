@@ -181,3 +181,8 @@ export function discountStatusLine(
       return limit === null ? null : { text: limit, tone: 'muted' };
   }
 }
+
+/** A discount asked and still waiting: what it would take off once approved; 0 otherwise. */
+export function pendingDiscount(discount: Pick<SaleDiscount, 'status' | 'draft'>): number {
+  return discount.status === 'waiting' ? (discount.draft.amount ?? 0) : 0;
+}

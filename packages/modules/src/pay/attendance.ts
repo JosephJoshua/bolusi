@@ -3,13 +3,21 @@
 // carries it, and the server compares it with the store's spot: a clock far from it goes to Perlu
 // dicek, never refused, since a phone indoors may only have a rough fix. A device without a fix (a
 // PC) clocks without one and nothing is flagged for it. Who came in late is counted on read, from
-// the store's start time and a fixed grace, in store time (WIT).
+// the store's start time and the grace the owner set with it, in store time (WIT).
 import { z } from 'zod';
 
 import { storeDayBounds, type Location } from '@bolusi/schemas';
 
-/** Minutes after the start time before a clock in counts as late (owner default 2026-12-10). */
+/**
+ * Minutes after the start time before a clock in counts as late, until the owner sets another
+ * (owner default 2026-12-10); start times set before the grace could be set keep it.
+ */
 export const LATE_GRACE_MINUTES = 10;
+
+/** The most grace an owner may give: past two hours a start time says little. */
+export const LATE_GRACE_MAX = 120;
+
+export const zGraceMinutes = z.number().int().min(0).max(LATE_GRACE_MAX);
 
 /**
  * How far from the store's spot a clock is flagged, beyond what the fix itself may be off by: a fix
@@ -95,27 +103,43 @@ export function clockDistance(
   return { meters, far: meters - place.accuracyMeters > FAR_METERS };
 }
 
+/** A start time and the grace given with it. */
+export interface StartTime {
+  readonly startMinutes: number;
+  readonly graceMinutes: number;
+}
+
 /**
- * Minutes a first clock in of the day came after the start time; 0 within the grace or before it.
- * Late is counted from the start time itself: 08.27 against 08.00 is 27 minutes.
+ * The start time in force at `at`: the last one set at or before it; null before any was set or
+ * while the last one cleared it.
  */
-/** The start time in force at `at`: the last one set at or before it; null before any was set. */
 export function startAt(
-  starts: readonly { readonly from: number; readonly startMinutes: number | null }[],
+  starts: readonly {
+    readonly from: number;
+    readonly startMinutes: number | null;
+    readonly graceMinutes: number;
+  }[],
   at: number,
-): number | null {
-  let start: number | null = null;
+): StartTime | null {
+  let start: StartTime | null = null;
   for (const set of starts) {
     if (set.from > at) break;
-    start = set.startMinutes;
+    start =
+      set.startMinutes === null
+        ? null
+        : { startMinutes: set.startMinutes, graceMinutes: set.graceMinutes };
   }
   return start;
 }
 
-export function lateMinutes(clockedInAt: number, startMinutes: number): number {
-  const start = storeDayBounds(clockedInAt).start + startMinutes * 60_000;
-  const minutes = Math.floor((clockedInAt - start) / 60_000);
-  return minutes > LATE_GRACE_MINUTES ? minutes : 0;
+/**
+ * Minutes a first clock in of the day came after the start time; 0 within the grace or before it.
+ * Late is counted from the start time itself: 08.27 against 08.00 is 27 minutes.
+ */
+export function lateMinutes(clockedInAt: number, start: StartTime): number {
+  const from = storeDayBounds(clockedInAt).start + start.startMinutes * 60_000;
+  const minutes = Math.floor((clockedInAt - from) / 60_000);
+  return minutes > start.graceMinutes ? minutes : 0;
 }
 
 /** "08.30" for a start time, as the store's clock shows it. */
@@ -146,6 +170,20 @@ export function parseSpot(text: string): Spot | null {
   const lng = Number(match[2]);
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   return spotOf({ lat, lng });
+}
+
+/**
+ * Whether a spot lies within Indonesia's bounds, from Sabang to Merauke and Rote to Miangas: a spot
+ * outside them was typed wrong (a lost minus sign, the two numbers swapped), and would flag every
+ * clock as far.
+ */
+export function inIndonesia(spot: Spot): boolean {
+  return (
+    spot.latE6 >= -11_500_000 &&
+    spot.latE6 <= 6_500_000 &&
+    spot.lngE6 >= 94_500_000 &&
+    spot.lngE6 <= 141_500_000
+  );
 }
 
 /** "-0.861453, 134.062042": a spot as it is typed and as maps take it. */

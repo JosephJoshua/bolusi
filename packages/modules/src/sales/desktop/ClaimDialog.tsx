@@ -7,6 +7,7 @@ import { Check } from 'lucide-react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
+import { useToastScope } from '../../screen-kit/index.js';
 import { tsales } from '../i18n.js';
 import { claimTerm, type WarrantyClaim } from '../warranty-claim.js';
 
@@ -20,6 +21,8 @@ export function ClaimDialog({
   readonly testId: string;
 }): React.JSX.Element {
   const chosen = claim.lines.find((line) => line.itemId === claim.itemId) ?? null;
+  // A dialog over the sale is a step of its own: the sale's note goes when it opens.
+  useToastScope(`dialog:${testId}`, { over: true });
   return (
     <Dialog
       open

@@ -105,10 +105,11 @@
     "fromSalary": "Dipotong dari gaji",
     "writtenOff": "Dihapus pemilik",
     "customerDeposits": "Titipan",
-    "otherAccount": "Akun lain"
+    "otherAccount": "Akun lain",
+    "customerDepositsLeft": "Titipan ({amount})"
   },
   "pay": {
-    "depositLeft": "Sisa titipan {amount}",
+    "depositLeft": "Saldo titipan {amount}",
     "amount": "Jumlah",
     "tendered": "Uang diterima",
     "change": "Kembalian",
@@ -435,7 +436,7 @@
     "confirmMessage": "Diberikan ke {name} melalui {method}.",
     "keep": "Periksa lagi",
     "titleDeposit": "Kembalikan titipan",
-    "depositLeft": "Sisa titipan"
+    "depositLeft": "Saldo titipan"
   },
   "reduce": {
     "limit": "Batas potongan Anda {amount}.",

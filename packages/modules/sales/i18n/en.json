@@ -190,8 +190,8 @@
     "noPrice": "No {category} price yet. Ask an owner to set it in Items.",
     "qtyTimes": "{qty} × {price}",
     "qtyLocked": "Quantity {qty}",
-    "lockedPaid": "Paid by QR, so the cart cannot change.",
-    "lockedDiscount": "The discount is waiting for approval, so the cart cannot change.",
+    "lockedPaid": "The cart cannot change once it is paid.",
+    "lockedDiscount": "The cart cannot change while the discount waits for approval.",
     "overStock": "Stock on record is {stock}. The sale can still be saved; the owner checks stock below zero.",
     "save": "Save sale",
     "clear": "Empty cart",
@@ -220,7 +220,9 @@
     "discountAsk": "This discount needs an owner or Manajer to approve it.",
     "discountWaiting": "Waiting for the discount to be approved.",
     "discountRejected": "The discount was turned down. Change or remove it.",
-    "paidByQr": "Already paid by QRIS. Save the sale."
+    "paidByQr": "Already paid by QRIS.",
+    "short": "{amount} short. Add another payment.",
+    "readyDeposit": "Stock goes down and the customer deposit is used."
   },
   "done": {
     "title": "Sale saved",
@@ -427,7 +429,9 @@
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}",
-    "openSale": "Open the sale"
+    "openSale": "Open the sale",
+    "actions": "More",
+    "foundOn": "Sale {number} from {date}."
   },
   "discount": {
     "open": "Add discount",
@@ -448,13 +452,15 @@
     "approvalTitle": "Sale of {total}",
     "approvalAfter": "The customer pays {amount}.",
     "cancelTitle": "Cancel a sale of {total}",
-    "cancelTitleOf": "Cancel sale {number}"
+    "cancelTitleOf": "Cancel sale {number}",
+    "pendingRow": "Discount, awaiting approval",
+    "ifApproved": "{amount} if approved"
   },
   "cancel": {
     "title": "Cancel sale",
     "action": "Cancel sale",
     "reason": "Reason",
-    "hint": "Goods go back to stock and the money goes back to the customer. This cannot be undone.",
+    "hint": "The goods go back to stock and the money back to the customer. This sale cannot be restored.",
     "ask": "Ask for approval",
     "waiting": "Waiting for the cancel to be approved.",
     "rejected": "Cancel turned down: {note}",
@@ -465,7 +471,8 @@
     "giveBackOther": "{amount} paid by QRIS, EDC or transfer is given back by an owner from Kas.",
     "refundReason": "Sale cancelled",
     "badge": "Cancelled",
-    "reasonHint": "Write why the sale is cancelled."
+    "reasonHint": "Write why the sale is cancelled.",
+    "hintAsk": "Once approved, the goods go back to stock and the money back to the customer."
   },
   "return": {
     "paketBroken": "The {amount} off for {name} no longer applies: it is no longer whole.",
@@ -509,7 +516,9 @@
     "confirmBon": "Bon goes down by {amount}.",
     "confirm": "Return items",
     "keep": "Check again",
-    "actionMoney": "Return and give back {amount}"
+    "actionMoney": "Return and give back {amount}",
+    "titleWaiting": "Return awaiting approval",
+    "willGive": "To be given back"
   },
   "paket": {
     "times": "{name} ×{count}",
@@ -590,7 +599,7 @@
     "reason": "Fault",
     "reasonHint": "Pick the item and describe the fault.",
     "primary": "Swap item",
-    "done": "The item was swapped.",
+    "done": "Warranty claimed. The replacement was taken from stock.",
     "byLine": "Swapped by {name}",
     "byLineUnknown": "Swapped",
     "line": "{qty} × {name}",

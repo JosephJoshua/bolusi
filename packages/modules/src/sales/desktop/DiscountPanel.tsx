@@ -11,7 +11,7 @@ import { MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
 import { roundingText } from '../cash-rounding.js';
 import { paketLabel } from '../paket-copy.js';
-import { discountStatusLine } from '../sale-discount.js';
+import { discountStatusLine, pendingDiscount } from '../sale-discount.js';
 import type { Sale } from '../sale.js';
 
 export function DiscountPanel({
@@ -120,8 +120,12 @@ export function DiscountRows({
   readonly sale: Pick<Sale, 'gross' | 'discount' | 'rounding' | 'roundingStep' | 'pakets'>;
   readonly testId: string;
 }): React.JSX.Element | null {
+  const pending = pendingDiscount(sale.discount);
   if (
-    (sale.discount.applied === 0 && sale.rounding === 0 && sale.pakets.length === 0) ||
+    (sale.discount.applied === 0 &&
+      pending === 0 &&
+      sale.rounding === 0 &&
+      sale.pakets.length === 0) ||
     sale.gross === null
   ) {
     return null;
@@ -146,6 +150,12 @@ export function DiscountRows({
         <div className="flex justify-between gap-2" data-testid={`${testId}.discount`}>
           <span className="text-text-muted">{tsales('sales.receipt.discount')}</span>
           <span className="tabular text-text">{`−${formatMoney(sale.discount.applied)}`}</span>
+        </div>
+      ) : null}
+      {pending > 0 ? (
+        <div className="flex justify-between gap-2" data-testid={`${testId}.discountPending`}>
+          <span className="min-w-0 text-text-muted">{tsales('sales.discount.pendingRow')}</span>
+          <span className="tabular text-text-muted">{`(−${formatMoney(pending)})`}</span>
         </div>
       ) : null}
       {sale.rounding !== 0 ? (

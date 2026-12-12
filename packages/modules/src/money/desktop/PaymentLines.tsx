@@ -178,7 +178,7 @@ export function PaymentLines({
                   <p className="self-end text-small text-danger" data-testid={`${id}.methodGone`}>
                     {tm('money.pay.problem.method')}
                   </p>
-                ) : fromDeposit && deposit !== null ? (
+                ) : fromDeposit && deposit !== null && entry.problems[line.key] === 'deposit' ? (
                   <p
                     className={`self-end pb-2 text-small ${
                       entry.problems[line.key] === 'deposit' ? 'text-danger' : 'text-text-muted'

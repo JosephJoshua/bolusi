@@ -62,7 +62,8 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   qtyInCart,
-  saleHintKey,
+  saleHint,
+  totalIfApproved,
   saleNextStep,
   useSale,
   useSellTo,
@@ -549,6 +550,8 @@ function CartPane({
   const [payingOld, setPayingOld] = useState(false);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
+  const hint = saleHint(sale);
+  const ifApproved = totalIfApproved(sale);
   const frame = 'flex w-[360px] xl:w-[400px] shrink-0 flex-col border-l border-border bg-surface';
   if (sale.done !== null) {
     return (
@@ -623,76 +626,95 @@ function CartPane({
               </p>
             ) : null}
             <ul className="flex flex-col" data-testid={`${pane}.lines`}>
-              {sale.lines.map((line) => (
-                <li
-                  key={line.itemId}
-                  className="border-b border-border py-2"
-                  data-testid={`${pane}.line.${line.itemId}`}
-                >
-                  <div className="flex items-start gap-2">
-                    {/* The item's name labels its count, so each line reads as one thing. */}
-                    <div className="min-w-0 flex-1">
+              {sale.lines.map((line) => {
+                const lineHint =
+                  line.unitPrice === null
+                    ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
+                    : line.onHand !== null && overStock(line)
+                      ? tsales('sales.checkout.overStock', { stock: stockText(line.onHand) })
+                      : undefined;
+                return (
+                  <li
+                    key={line.itemId}
+                    className="border-b border-border py-2"
+                    data-testid={`${pane}.line.${line.itemId}`}
+                  >
+                    {/* The name on a line of its own, so it wraps at most once; the count, the
+                      price and the amount below it. */}
+                    <div
+                      className="break-words text-body font-semibold text-text"
+                      data-testid={`${pane}.line.${line.itemId}.name`}
+                    >
+                      {line.name}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
                       {sale.locked ? (
-                        <div
-                          className="text-body font-semibold text-text"
+                        <span
+                          className="tabular min-w-0 flex-1 text-body text-text-muted"
                           data-testid={`${pane}.line.${line.itemId}.qtyText`}
                         >
-                          {line.name}
-                        </div>
-                      ) : (
-                        <QtyField
-                          label={line.name}
-                          value={line.qty}
-                          onChange={(qty) => sale.setQty(line.itemId, qty)}
-                          min={1}
-                          max={MAX_SALE_QTY}
-                          hint={
-                            line.unitPrice === null
-                              ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
-                              : line.onHand !== null && overStock(line)
-                                ? tsales('sales.checkout.overStock', {
-                                    stock: stockText(line.onHand),
-                                  })
-                                : undefined
-                          }
-                          testId={`${pane}.line.${line.itemId}.qty`}
-                        />
-                      )}
-                    </div>
-                    {/* Beside the count field, level with its box; beside a locked line, with its name. */}
-                    <div className={`shrink-0 text-right ${sale.locked ? '' : 'pt-6'}`}>
-                      <div className="tabular text-body font-semibold text-text">
-                        {line.amount === null ? '' : formatMoney(line.amount)}
-                      </div>
-                      {line.unitPrice === null ? null : (
-                        <div className="tabular text-small text-text-muted">
-                          {sale.locked
-                            ? tsales('sales.checkout.qtyTimes', {
+                          {line.unitPrice === null
+                            ? tsales('sales.checkout.qtyLocked', { qty: line.qty })
+                            : tsales('sales.checkout.qtyTimes', {
                                 qty: line.qty,
                                 price: formatMoney(line.unitPrice),
-                              })
-                            : line.onHand === null
+                              })}
+                        </span>
+                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <QtyField
+                            label={line.name}
+                            labelHidden
+                            value={line.qty}
+                            onChange={(qty) => sale.setQty(line.itemId, qty)}
+                            min={1}
+                            max={MAX_SALE_QTY}
+                            testId={`${pane}.line.${line.itemId}.qty`}
+                          />
+                        </div>
+                      )}
+                      <div className="shrink-0 text-right">
+                        <div className="tabular text-body font-semibold text-text">
+                          {line.amount === null ? '' : formatMoney(line.amount)}
+                        </div>
+                        {line.unitPrice === null || sale.locked ? null : (
+                          <div className="tabular text-small text-text-muted">
+                            {line.onHand === null
                               ? formatMoney(line.unitPrice)
                               : tsales('sales.checkout.each', {
                                   price: formatMoney(line.unitPrice),
                                 })}
-                        </div>
-                      )}
-                    </div>
-                    {sale.locked ? null : (
-                      <div className="shrink-0 pt-5">
+                          </div>
+                        )}
+                      </div>
+                      {sale.locked ? null : (
                         <IconButton
                           icon={X}
                           label={`${tsales('sales.checkout.remove')} ${line.name}`}
                           onClick={() => sale.remove(line.itemId)}
                           data-testid={`${pane}.line.${line.itemId}.remove`}
                         />
-                      </div>
+                      )}
+                    </div>
+                    {lineHint === undefined ? null : (
+                      <p
+                        className="mt-1 text-small text-warning-text"
+                        data-testid={`${pane}.line.${line.itemId}.hint`}
+                      >
+                        {lineHint}
+                      </p>
                     )}
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
+            <DiscountPanel
+              sale={sale}
+              opened={discounting}
+              onOpen={() => setDiscounting(true)}
+              onClose={() => setDiscounting(false)}
+              testId={`${pane}.discount`}
+            />
             <DiscountRows sale={sale} testId={pane} />
             <div
               className={
@@ -709,13 +731,14 @@ function CartPane({
                 {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
-            <DiscountPanel
-              sale={sale}
-              opened={discounting}
-              onOpen={() => setDiscounting(true)}
-              onClose={() => setDiscounting(false)}
-              testId={`${pane}.discount`}
-            />
+            {ifApproved === null ? null : (
+              <p
+                className="-mt-2 pb-3 text-right text-small text-text-muted"
+                data-testid={`${pane}.ifApproved`}
+              >
+                {ifApproved}
+              </p>
+            )}
             <BonPanel
               sale={sale}
               onPayBon={canTake && sale.customer !== null ? () => setPayingOld(true) : null}
@@ -755,9 +778,11 @@ function CartPane({
           errorCode={sale.discount.runner.errorCode}
           onDismiss={sale.discount.runner.clearError}
         />
-        <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>
-          {tsales(saleHintKey(sale))}
-        </p>
+        {hint === null ? null : (
+          <p className="text-small text-text-muted" data-testid={`${pane}.hint`}>
+            {hint}
+          </p>
+        )}
         <Button
           label={next.label}
           variant="primary"

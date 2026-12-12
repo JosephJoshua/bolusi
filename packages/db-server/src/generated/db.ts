@@ -828,6 +828,7 @@ export interface PayRepayments {
 }
 
 export interface PayStoreAttendance {
+  graceMinutes: Generated<number>;
   id: string;
   latE6: number | null;
   lngE6: number | null;

@@ -61,7 +61,7 @@ import {
   termsSetRule,
   clockedRule,
 } from './rules.js';
-import { zAttendanceKind, zSpot, zStartMinutes } from './attendance.js';
+import { zAttendanceKind, zGraceMinutes, zSpot, zStartMinutes } from './attendance.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 import { zPtkpStatus } from './pph21.js';
@@ -179,9 +179,18 @@ export const voidedPayload = z.object({ reason: zReason }).strict();
 /** In or out, with the photo taken then. Where the device was is the envelope's, not the payload's. */
 export const clockedPayload = z.object({ kind: zAttendanceKind, photo: zMediaRef }).strict();
 
-/** The store's start time and spot; null leaves each unset. */
-export const attendanceSetPayload = z
+/** The store's start time and spot; null leaves each unset. Version 1 had no grace: it kept 10. */
+export const attendanceSetPayloadV1 = z
   .object({ startMinutes: zStartMinutes.nullable(), spot: zSpot.nullable() })
+  .strict();
+
+/** The store's start time with the minutes of grace before late, and its spot. */
+export const attendanceSetPayload = z
+  .object({
+    startMinutes: zStartMinutes.nullable(),
+    graceMinutes: zGraceMinutes,
+    spot: zSpot.nullable(),
+  })
   .strict();
 
 const P = PAY_PERMISSION;
@@ -365,8 +374,9 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_ATTENDANCE_ENTITY,
   },
   [PAY_OP.attendanceSet]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: attendanceSetPayload,
+    payloadByVersion: { 1: attendanceSetPayloadV1 },
     reversal: 'Superseded by the next pay.attendance_set.',
     apply: attendanceSetApplier,
     // A store's start time is set at that store only, as its commission is.

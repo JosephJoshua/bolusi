@@ -105,10 +105,11 @@
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
-    "otherAccount": "Another account"
+    "otherAccount": "Another account",
+    "customerDepositsLeft": "Deposit ({amount})"
   },
   "pay": {
-    "depositLeft": "Deposit left: {amount}",
+    "depositLeft": "Deposit balance: {amount}",
     "amount": "Amount",
     "tendered": "Cash received",
     "change": "Change",
@@ -435,7 +436,7 @@
     "confirmMessage": "Given to {name} through {method}.",
     "keep": "Check again",
     "titleDeposit": "Give back deposit",
-    "depositLeft": "Deposit left"
+    "depositLeft": "Deposit balance"
   },
   "reduce": {
     "limit": "Your limit for lowering a bill is {amount}.",
