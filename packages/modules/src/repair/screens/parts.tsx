@@ -13,8 +13,10 @@ import {
   RollingText,
   size,
   space,
+  STACK_AMOUNT_SCALE,
   Text,
   type,
+  useViewport,
 } from '@bolusi/ui';
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
@@ -225,6 +227,14 @@ export function Field({
 export { Fact, FactGrid };
 
 /**
+ * At a large font a money row's label takes the whole line and its amount goes under it at the end,
+ * the same scale `AmountRow` stacks at: a long label ("Biaya pembatalan") never breaks mid-word.
+ */
+export function useStackedRows(): boolean {
+  return useViewport().textScale >= STACK_AMOUNT_SCALE;
+}
+
+/**
  * Under a total: what an owner took off it, the down payment taken off it, then what the customer
  * still pays, or what the store gives back when they paid more, through each method it goes back
  * by when `refunds` says. Nothing when neither was taken. `total` is what is owed, already less
@@ -256,40 +266,48 @@ export function DownPaymentRows({
   readonly typing?: boolean;
   readonly testID: string;
 }): React.JSX.Element | null {
+  const stacked = useStackedRows();
   const paid = downPayment ?? 0;
   if (paid === 0 && reduced === 0) return null;
+  const label = [repairStyles.rowText, stacked && repairStyles.rowTextStacked];
   const balance = balanceAfterDownPayment(total, paid);
   const split = balance.kind === 'refund' ? refunds : [];
   const paidText = paidRow(paid, paidLabel);
   return (
     <View style={styles.paidRows} testID={`${testID}.downPaymentRows`}>
       {reduced === 0 ? null : (
-        <View style={[repairStyles.row, styles.paidRow]}>
-          <Text style={[styles.paidText, repairStyles.rowText]}>{tn('repair.price.reduced')}</Text>
-          <Text style={[styles.paidText, styles.amount]} testID={`${testID}.reduced`}>
+        <View style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}>
+          <Text style={[styles.paidText, ...label]}>{tn('repair.price.reduced')}</Text>
+          <Text
+            style={[styles.paidText, styles.amount, repairStyles.rowValue]}
+            testID={`${testID}.reduced`}
+          >
             {formatMoney(-reduced)}
           </Text>
         </View>
       )}
       {reduced === 0 ? null : (
         // What the bill is after the cut, so a fee that was cut never reads as what is billed.
-        <View style={[repairStyles.row, styles.paidRow]}>
-          <Text style={[styles.billedText, repairStyles.rowText]}>{tn('repair.price.billed')}</Text>
-          <Text style={[styles.billedText, styles.amount]} testID={`${testID}.billed`}>
+        <View style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}>
+          <Text style={[styles.billedText, ...label]}>{tn('repair.price.billed')}</Text>
+          <Text
+            style={[styles.billedText, styles.amount, repairStyles.rowValue]}
+            testID={`${testID}.billed`}
+          >
             {formatMoney(total)}
           </Text>
         </View>
       )}
       {paid === 0 ? null : (
-        <View style={[repairStyles.row, styles.paidRow]}>
-          <View style={styles.paidLabel}>
+        <View style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}>
+          <View style={[styles.paidLabel, stacked && repairStyles.rowTextStacked]}>
             <Text style={styles.paidText}>{paidText.label}</Text>
             {action}
           </View>
           <RollingText
             value={paid}
             still={typing}
-            style={[styles.paidText, styles.amount]}
+            style={[styles.paidText, styles.amount, repairStyles.rowValue]}
             testID={`${testID}.downPayment`}
           >
             {paidText.amount}
@@ -297,14 +315,14 @@ export function DownPaymentRows({
         </View>
       )}
       {split.length === 0 ? (
-        <View style={[repairStyles.row, styles.paidRow]}>
-          <Text style={[styles.balanceLabel, repairStyles.rowText]}>
+        <View style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}>
+          <Text style={[styles.balanceLabel, ...label]}>
             {tn(balanceLabelKey(balance.kind, returned))}
           </Text>
           <RollingText
             value={balance.kind === 'due' ? balance.amount : -balance.amount}
             still={typing}
-            style={[styles.balanceValue, styles.amount]}
+            style={[styles.balanceValue, styles.amount, repairStyles.rowValue]}
             testID={`${testID}.balance`}
           >
             {formatMoney(balance.amount)}
@@ -314,12 +332,10 @@ export function DownPaymentRows({
         split.map((refund) => (
           <View
             key={refund.account}
-            style={[repairStyles.row, styles.paidRow]}
+            style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}
             testID={`${testID}.refund.${refund.account}`}
           >
-            <Text style={[styles.balanceLabel, repairStyles.rowText]}>
-              {refundLabel(refund, 'screen')}
-            </Text>
+            <Text style={[styles.balanceLabel, ...label]}>{refundLabel(refund, 'screen')}</Text>
             <Text style={[styles.balanceValue, styles.amount, repairStyles.rowValue]}>
               {formatMoney(refund.amount)}
             </Text>
@@ -337,10 +353,14 @@ export const repairStyles = StyleSheet.create({
   heading: { ...type.heading, color: color.text },
   gap: { marginTop: space.md },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  /** A `row` whose label sits over its amount (`useStackedRows`). */
+  rowStacked: { flexWrap: 'wrap', rowGap: space.xs },
   /** The growing side of a `row`: wraps instead of pushing the amount beside it off screen. */
   rowText: { flexShrink: 1, marginRight: space.md },
+  /** A label over its amount at a large font (`useStackedRows`), so no word breaks mid-word. */
+  rowTextStacked: { minWidth: '100%', marginRight: 0 },
   /** The amount side of a `row`: never shrinks, so "Rp" and its number stay on one line. */
-  rowValue: { flexShrink: 0 },
+  rowValue: { flexShrink: 0, marginLeft: 'auto' },
   warning: { ...type.bodySm, color: color.warning },
   /** Choice chips that wrap, where a whole screen holds them (not a strip in a long form). */
 });
