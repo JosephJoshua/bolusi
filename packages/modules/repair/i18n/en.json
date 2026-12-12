@@ -1230,6 +1230,10 @@
       "title": "Paid after the cancel",
       "note": "Set the cancel fee or give the money back on the repair. The counter cannot give it back yet."
     },
+    "countRedone": {
+      "title": "Cash counted twice",
+      "note": "Matched only on the second count. Check the drawer."
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

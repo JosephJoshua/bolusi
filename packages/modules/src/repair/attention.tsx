@@ -260,6 +260,7 @@ export interface Attention {
 export const FLAGGED_KINDS = [
   'paidAfterCancel',
   'cash',
+  'countRedone',
   'nota',
   'stock',
   'rusak',
@@ -419,6 +420,24 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.paidAfterCancel.note'), noteWarns: true },
+  };
+}
+
+/**
+ * A drawer counted again to exactly its figure after a first count that was off: the count as a
+ * cash row reads it (its first figure under it), and that the drawer is worth counting.
+ */
+function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const on = [row.line.on, change.line.firstCount].filter((part) => part !== null);
+  return {
+    ...row,
+    line: {
+      ...row.line,
+      on: on.length === 0 ? null : on.join(' · '),
+      note: tn('repair.attention.countRedone.note'),
+      noteWarns: true,
+    },
   };
 }
 
@@ -978,6 +997,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   const [
     paidAfterCancel,
     cash,
+    countRedone,
     nota,
     stock,
     rusak,
@@ -993,6 +1013,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readCountChanges(rt.money, rt.conflicts),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readIntoRusak(rt.inventory, rt.conflicts),
@@ -1018,6 +1039,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((paidAfterCancel ?? []).map((change) => paidAfterCancelRow(change, now))),
     },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
+    {
+      kind: 'countRedone',
+      rows: byTime((countRedone ?? []).map((change) => countRedoneRow(change, now))),
+    },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
     { kind: 'rusak', rows: byTime((rusak ?? []).map((move) => rusakRow(move, now))) },
@@ -1454,6 +1479,7 @@ export const ATTENTION_SECTIONS = [
   'bon',
   'paidAfterCancel',
   'cash',
+  'countRedone',
   'nota',
   'stock',
   'rusak',
@@ -1480,6 +1506,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
+  countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },

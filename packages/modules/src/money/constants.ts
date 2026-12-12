@@ -132,6 +132,12 @@ export const MONEY_CONFLICT_KEY = {
    * looked (owner decision 2026-12-12).
    */
   paidAfterCancel: 'money.paid_after_cancel',
+  /**
+   * A blind count that came out off at its check and was then counted again to exactly what the
+   * drawer should hold. The check showed that figure, so the second count may be the screen's
+   * rather than the drawer's: an owner counts the drawer to be sure.
+   */
+  countRedone: 'money.count_redone',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

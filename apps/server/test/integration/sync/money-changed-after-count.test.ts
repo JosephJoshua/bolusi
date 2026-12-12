@@ -498,3 +498,41 @@ test('a full push that ends on an op its unit command carries sends the command 
   const second = await s.pushSigned(ops.slice(MAX_PUSH_OPS - 2));
   expect(statuses(second)).toEqual(['accepted', 'accepted', 'accepted']);
 }, 120_000);
+
+test('a blind count counted again to exactly the drawer figure is flagged for the owner', async () => {
+  const s = await store(7111);
+  const redone = async (): Promise<string[]> =>
+    (
+      await db
+        .selectFrom('conflicts')
+        .select(['entityId', 'severity'])
+        .where('conflictKey', '=', MONEY_CONFLICT_KEY.countRedone)
+        .execute()
+    ).map((row) => row.entityId);
+  const check = (n: number, at: number, amount: number) =>
+    counted(n, at, { counted: amount, note: '' });
+  // The drawer holds nothing by the book. A check that is off shows that; nothing is flagged yet.
+  await s.pushPc([check(0x10, T0 + 600_000, 50_000)]);
+  expect(await redone()).toEqual([]);
+  // Counted again to another figure that is still off: the difference itself waits for the owner.
+  await s.pushPc([
+    counted(0x11, T0 + 660_000, {
+      counted: 10_000,
+      note: 'Salah hitung',
+      firstCounted: 50_000,
+      checkedCount: id(0x10),
+    }),
+  ]);
+  expect(await redone()).toEqual([]);
+  // Off at the check again, then exactly what the screen had just shown.
+  await s.pushPc([check(0x12, T0 + 700_000, 70_000)]);
+  await s.pushPc([
+    counted(0x13, T0 + 760_000, {
+      counted: 0,
+      note: '',
+      firstCounted: 70_000,
+      checkedCount: id(0x12),
+    }),
+  ]);
+  expect(await redone()).toEqual([id(0x13)]);
+});

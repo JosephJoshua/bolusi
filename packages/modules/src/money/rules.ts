@@ -368,6 +368,28 @@ export async function countExpected(
   return Number(row?.balance ?? 0);
 }
 
+/**
+ * Whether this accepted count follows a blind check that was off and lands exactly on what the
+ * drawer should hold (`MONEY_CONFLICT_KEY.countRedone`). Asked on the server, after the count is in
+ * the records.
+ */
+export async function countRedoneToMatch(db: Db, op: SignedOperation): Promise<boolean> {
+  const { firstCounted } = op.payload as { firstCounted?: number | null };
+  if ((firstCounted ?? null) === null || op.storeId === null) return false;
+  const count = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount', 'drawer', 'createdAt'])
+    .where('id', '=', op.entityId)
+    .where('kind', '=', 'cash_counted')
+    .executeTakeFirst();
+  if (count === undefined) return false;
+  const expected = await countExpected(db, op.storeId, count.drawer ?? CASH_ACCOUNT, {
+    id: count.id,
+    createdAt: Number(count.createdAt),
+  });
+  return Number(count.amount) === expected;
+}
+
 /** A drawer's latest count, as a new count of it is judged against. */
 interface LatestCount extends OpenCheckFacts {
   readonly id: string;
