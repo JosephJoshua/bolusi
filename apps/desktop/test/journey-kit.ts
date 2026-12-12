@@ -134,12 +134,16 @@ export class JourneyRig {
       },
     });
     // A device that dies fails the test at once instead of leaving its calls hanging.
+    let stopped: unknown = null;
     worker.once('error', (error) => {
       console.error(`${name} stopped:`, error);
+      stopped = error;
       client.close();
     });
     const call = <T>(method: string, ...args: readonly unknown[]) =>
-      client.call<T>(method, ...args);
+      stopped === null
+        ? client.call<T>(method, ...args)
+        : Promise.reject(new Error(`${name} stopped: ${String(stopped)}`));
     const device: Device = {
       name,
       dataDir,
@@ -261,11 +265,16 @@ export async function read(
   return rows;
 }
 
-export async function photo(device: Device): Promise<MediaRef> {
+/** A photo as the window gives it; `salt` makes it another picture (a receipt is used once). */
+export async function photo(device: Device, salt?: number): Promise<MediaRef> {
+  const bytes =
+    salt === undefined
+      ? new Uint8Array(JPEG)
+      : new Uint8Array([...JPEG, ...new TextEncoder().encode(String(salt))]);
   const outcome = await device.call<{ kind: string; mediaRef: MediaRef }>(
     'media.importImage',
     await activeUser(device),
-    { bytes: new Uint8Array(JPEG), mime: 'image/jpeg' },
+    { bytes, mime: 'image/jpeg' },
   );
   expect(outcome.kind).toBe('captured');
   return outcome.mediaRef;
