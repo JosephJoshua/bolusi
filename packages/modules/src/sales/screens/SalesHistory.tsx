@@ -658,7 +658,12 @@ function ReturnSaleStep({
       }
       onPrimary={waiting ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
-      primaryHint={tsales('sales.return.reasonHint')}
+      // Names only what is still missing: with a reason written, the pieces.
+      primaryHint={
+        sale.reason.trim() !== '' && sale.lines.every((line) => line.qty === 0)
+          ? tsales('sales.return.pickHint')
+          : tsales('sales.return.reasonHint')
+      }
       busy={sale.runner.busy || sale.withdraw.runner.busy}
       errorCode={sale.runner.errorCode ?? sale.withdraw.runner.errorCode}
       onClearError={() => {

@@ -363,6 +363,7 @@ export const SALES_KEYS = [
   'sales.return.damaged',
   'sales.return.reason',
   'sales.return.reasonHint',
+  'sales.return.pickHint',
   'sales.return.amount',
   'sales.return.worth',
   'sales.return.reducesBon',
