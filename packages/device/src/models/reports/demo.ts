@@ -86,6 +86,7 @@ interface StoreStanding {
   readonly stockBefore: number;
   readonly suppliers: number;
   readonly deposits: number;
+  readonly customerDeposits: number;
 }
 const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: StoreStanding }> = {
   [STORES[0].id]: {
@@ -136,6 +137,7 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
       stockBefore: 60_900_000,
       suppliers: 12_400_000,
       deposits: 1_300_000,
+      customerDeposits: 450_000,
     },
   },
   [STORES[1].id]: {
@@ -186,6 +188,7 @@ const BOOKS: Record<string, { now: StoreBook; before: StoreBook; standing: Store
       stockBefore: 30_900_000,
       suppliers: 4_730_000,
       deposits: 850_000,
+      customerDeposits: 150_000,
     },
   },
 };
@@ -236,6 +239,7 @@ function standingOf(store: DemoStore, scale: number) {
     advances: standing.advances,
     suppliers: standing.suppliers,
     deposits: standing.deposits,
+    customerDeposits: standing.customerDeposits,
   };
   const start = {
     money: standing.money - flows,
@@ -243,6 +247,7 @@ function standingOf(store: DemoStore, scale: number) {
     advances: standing.advances - k(now.advancesPaid * scale),
     suppliers: standing.suppliers - k(1_200_000 * scale),
     deposits: standing.deposits - k(150_000 * scale),
+    customerDeposits: standing.customerDeposits - k(50_000 * scale),
   };
   const ownerMoved = k(now.ownerIn * scale) + k(now.ownerOut * scale);
   const stockAt =
@@ -253,7 +258,8 @@ function standingOf(store: DemoStore, scale: number) {
     (at.receivable - start.receivable) -
     (at.advances - start.advances) +
     (at.suppliers - start.suppliers) +
-    (at.deposits - start.deposits);
+    (at.deposits - start.deposits) +
+    (at.customerDeposits - start.customerDeposits);
   return {
     at: { ...at, stock: stockAt },
     start: { ...start, stock: standing.stockBefore },
@@ -377,6 +383,7 @@ function balanceTables({ stores, scale }: Counted): ReportTable[] {
   const debts = section('debts', 'debtsTotal', [
     ['debt.suppliers', at((one) => one.suppliers)],
     ['debt.deposits', at((one) => one.deposits)],
+    ['debt.customerDeposits', at((one) => one.customerDeposits)],
   ]);
   const owner = (pick: 'values' | 'before') =>
     (assets.total![pick][0] ?? 0) - (debts.total![pick][0] ?? 0);
@@ -454,6 +461,7 @@ function accountantTables(counted: Counted): ReportTable[] {
     ['stock', '', 'acct.stock', held((one) => one.stock)],
     ['suppliers', '', 'acct.suppliers', -held((one) => one.suppliers)],
     ['deposits', '', 'acct.deposits', -held((one) => one.deposits)],
+    ['customerDeposits', '', 'acct.customerDeposits', -held((one) => one.customerDeposits)],
     ['capital', '', 'acct.capital', -sumOver(stores, (s) => k(BOOKS[s.id]!.now.ownerIn * scale))],
     ['draw', '', 'acct.draw', -sumOver(stores, (s) => k(BOOKS[s.id]!.now.ownerOut * scale))],
     ...LINES.map(

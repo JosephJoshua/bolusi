@@ -58,7 +58,8 @@ import {
   customersShown,
   BON_MODES,
   BON_MODE_LABEL,
-  CUSTOMERS_SHOWN,
+  CUSTOMERS_SHOWN_NONE,
+  customersShownOptions,
   CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
@@ -300,7 +301,7 @@ function CustomerList({
     () => (everyone === null ? null : customersShown(everyone, which)),
     [everyone, which],
   );
-  const owing = everyone !== null && everyone.some((row) => row.owed > 0);
+  const choices = customersShownOptions(everyone, which);
   const shown = useMemo(
     () =>
       all === null
@@ -356,12 +357,12 @@ function CustomerList({
         if (query.data.length === 0)
           return { kind: 'empty', empty: { title: tsales('sales.customerList.empty') } };
         if (all !== null && all.length === 0)
-          return { kind: 'empty', empty: { title: tsales('sales.customerList.noneOwing') } };
+          return { kind: 'empty', empty: { title: tsales(CUSTOMERS_SHOWN_NONE[which]) } };
         if (shown !== null && shown.rows.length === 0)
           return { kind: 'empty', empty: { title: t('core.status.noMatches') } };
         return { kind: 'ready', items: shown?.rows ?? [] };
     }
-  }, [query, all, shown, place.onOpenSyncStatus]);
+  }, [query, all, shown, which, place.onOpenSyncStatus]);
 
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
@@ -392,12 +393,13 @@ function CustomerList({
         narrowed={text.trim() !== '' || which !== 'all'}
         testID={testID}
       />
-      {/* Who still owes, a press away: only once anyone does. */}
-      {owing || which !== 'all' ? (
+      {/* Who still owes or has a deposit, a press away: only once anyone does. */}
+      {choices.length > 1 ? (
         <View style={styles.shown}>
           <SegmentedControl
             size="compact"
-            options={CUSTOMERS_SHOWN.map((value) => ({
+            layout="scroll"
+            options={choices.map((value) => ({
               value,
               label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
             }))}
@@ -431,21 +433,32 @@ const CustomerListRowView = memo(function CustomerListRowView({
   readonly testID: string;
 }): React.JSX.Element {
   const details = customerRowDetails(row, categories);
+  // The money that matters sits beside the name: what they owe first, else what they left.
+  const aside =
+    row.owed > 0
+      ? { value: row.owed, label: tsales('sales.customerList.owed'), spoken: 'owedShort' as const }
+      : row.deposit > 0
+        ? {
+            value: row.deposit,
+            label: tsales('sales.customerList.col.deposit'),
+            spoken: 'depositShort' as const,
+          }
+        : null;
   return (
     <RecordRow
       title={row.name}
       trailing={
-        row.owed > 0 ? (
+        aside === null ? undefined : (
           <View style={styles.owedAside}>
-            <Amount value={row.owed} />
-            <Text style={styles.owedLabel}>{tsales('sales.customerList.owed')}</Text>
+            <Amount value={aside.value} />
+            <Text style={styles.owedLabel}>{aside.label}</Text>
           </View>
-        ) : undefined
+        )
       }
       spoken={
-        row.owed > 0
-          ? tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })
-          : undefined
+        aside === null
+          ? undefined
+          : tsales(`sales.customerList.${aside.spoken}`, { amount: formatMoney(aside.value) })
       }
       chip={null}
       details={details === '' ? null : details}

@@ -43,6 +43,8 @@ export interface CustomerListRow {
   readonly owed: number;
   /** The bon limit in force for them, to say when they owe past it. */
   readonly bonLimit: number;
+  /** What they left with the store as a deposit and have not spent or taken back. */
+  readonly deposit: number;
 }
 
 async function termsOf(qctx: Qctx, ids: readonly string[]): Promise<Map<string, CustomerTermsRow>> {
@@ -148,6 +150,7 @@ async function customersHandler(
       bonOwed: terms.get(row.id)?.bonOwed ?? 0,
       owed: (terms.get(row.id)?.bonOwed ?? 0) + (repairOwed.get(row.id) ?? 0),
       bonLimit: terms.get(row.id)?.bonLimit ?? 0,
+      deposit: terms.get(row.id)?.deposit ?? 0,
     };
   });
   // The ones seen last come first.

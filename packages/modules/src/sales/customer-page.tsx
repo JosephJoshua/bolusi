@@ -50,21 +50,53 @@ export function categoryLabel(
   return row === undefined || row.isUmum ? null : categoryName(row);
 }
 
-export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'owed';
+export type CustomerColumn = 'name' | 'repairs' | 'purchases' | 'lastAt' | 'owed' | 'deposit';
 
-/** Which customers the list shows: everyone, or only those still owing ("Belum lunas"). */
-export type CustomersShown = 'all' | 'owing';
-export const CUSTOMERS_SHOWN: readonly CustomersShown[] = ['all', 'owing'];
+/**
+ * Which customers the list shows: everyone, those still owing ("Belum lunas"), or those with a
+ * deposit left ("Ada titipan").
+ */
+export type CustomersShown = 'all' | 'owing' | 'deposit';
+export const CUSTOMERS_SHOWN: readonly CustomersShown[] = ['all', 'owing', 'deposit'];
 export const CUSTOMERS_SHOWN_LABEL = {
   all: 'sales.customerList.showAll',
   owing: 'sales.customerList.showOwing',
+  deposit: 'sales.customerList.showDeposit',
 } as const satisfies Record<CustomersShown, SalesKey>;
 
-export function customersShown<T extends Pick<CustomerListRow, 'owed'>>(
+/** What an empty "Belum lunas" or "Ada titipan" list says. */
+export const CUSTOMERS_SHOWN_NONE = {
+  all: 'sales.customerList.empty',
+  owing: 'sales.customerList.noneOwing',
+  deposit: 'sales.customerList.noneDeposit',
+} as const satisfies Record<CustomersShown, SalesKey>;
+
+type ShownRow = Pick<CustomerListRow, 'owed' | 'deposit'>;
+
+const SHOWN_TEST: Readonly<Record<CustomersShown, (row: ShownRow) => boolean>> = {
+  all: () => true,
+  owing: (row) => row.owed > 0,
+  deposit: (row) => row.deposit > 0,
+};
+
+export function customersShown<T extends ShownRow>(
   rows: readonly T[],
   shown: CustomersShown,
 ): readonly T[] {
-  return shown === 'all' ? rows : rows.filter((row) => row.owed > 0);
+  return shown === 'all' ? rows : rows.filter(SHOWN_TEST[shown]);
+}
+
+/**
+ * The choices worth offering: "Semua" and each narrowing some customer fits (or the one picked).
+ * A single choice is no choice, so the screens draw none then.
+ */
+export function customersShownOptions(
+  rows: readonly ShownRow[] | null,
+  picked: CustomersShown,
+): readonly CustomersShown[] {
+  return CUSTOMERS_SHOWN.filter(
+    (value) => value === 'all' || value === picked || (rows ?? []).some(SHOWN_TEST[value]),
+  );
 }
 
 /** Searched by name or number; a number matches by its digits too ("0812 3" finds 0812-3...). */
@@ -87,6 +119,8 @@ export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>
           return row.lastAt;
         case 'owed':
           return row.owed;
+        case 'deposit':
+          return row.deposit;
       }
     },
   };
@@ -104,11 +138,18 @@ function visitFacts(row: Pick<CustomerListRow, 'repairs' | 'purchases'>): string
 
 /** A list row's line under the name: each fact kept whole, the line wrapping between them. */
 export function customerRowDetails(
-  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases'>,
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases' | 'deposit' | 'owed'>,
   categories: readonly PriceCategoryRow[],
 ): string {
-  // What they owe sits beside the name, so the line under it keeps to who they are.
-  return joinFactsWhole([...detailFacts({ ...row, owed: 0 }, categories), ...visitFacts(row)]);
+  // What they owe sits beside the name, else what they left with the store; a deposit beside
+  // a debt goes on the line under it.
+  return joinFactsWhole([
+    ...detailFacts({ ...row, owed: 0 }, categories),
+    ...(row.deposit > 0 && row.owed > 0
+      ? [tsales('sales.customerList.depositShort', { amount: formatMoney(row.deposit) })]
+      : []),
+    ...visitFacts(row),
+  ]);
 }
 
 /** The number, the category and anything still owed, as a row shows them under the name. */
@@ -163,6 +204,11 @@ export function customerSheet(
       },
       { kind: 'date', header: tsales('sales.customerList.col.lastAt'), value: (row) => row.lastAt },
       { kind: 'rp', header: tsales('sales.customerList.col.owed'), value: (row) => row.owed },
+      {
+        kind: 'rp',
+        header: tsales('sales.customerList.col.deposit'),
+        value: (row) => row.deposit,
+      },
     ],
   };
 }

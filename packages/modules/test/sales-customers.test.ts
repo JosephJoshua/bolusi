@@ -5,6 +5,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { DomainError } from '@bolusi/core';
 import { refusalKeyOf } from '@bolusi/core';
 
+import { depositDocument } from '../src/money/constants.js';
+import { customersShown, customersShownOptions } from '../src/sales/customer-page.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from '../src/sales/customers.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -76,6 +78,31 @@ describe('Pelanggan', () => {
       [240_000, 2, ['Charger Samsung 25W']],
       [120_000, 1, ['Charger Samsung 25W']],
     ]);
+  });
+
+  test('the list carries what each customer left as a deposit, and narrows to them', async () => {
+    const h = await harness(43);
+    const { customerId: konter } = (await h.run(
+      'registerCustomer',
+      { name: 'Konter Maju', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    await h.run('registerCustomer', { name: 'Debora Yoku', phone: '081298765432' }, h.cashierId);
+    const list = async () =>
+      (await h.salesQuery('customers', {}, h.cashierId)).rows as CustomerListRow[];
+    // Nobody owes or left money yet: "Semua" is the only choice, so none is drawn.
+    expect(customersShownOptions(await list(), 'all')).toEqual(['all']);
+
+    await h.money(
+      'receivePayments',
+      { document: depositDocument(konter), payments: [{ account: 'cash', amount: 300_000 }] },
+      h.cashierId,
+    );
+    const rows = await list();
+    expect(rows.find((row) => row.id === konter)).toMatchObject({ deposit: 300_000, owed: 0 });
+    expect(rows.find((row) => row.name === 'Debora Yoku')).toMatchObject({ deposit: 0 });
+    expect(customersShownOptions(rows, 'all')).toEqual(['all', 'deposit']);
+    expect(customersShown(rows, 'deposit').map((row) => row.id)).toEqual([konter]);
   });
 
   test("a customer's own bon limit wins over the category's, and clearing it gives it back", async () => {

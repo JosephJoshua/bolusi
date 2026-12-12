@@ -77,6 +77,16 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
     const fact = page.getByTestId('sales.desk.customers.pane.deposit');
     await expect(fact).toBeVisible();
+    // The list carries each deposit in its own column, and narrows to those who left one.
+    await page.getByTestId('sales.desk.customers.search').fill('');
+    await page.getByTestId('sales.desk.customers.shown').getByText('Ada titipan').click();
+    const listed = page.getByTestId('sales.desk.customers.table').getByRole('row');
+    await expect(listed).toHaveCount(2);
+    await expect(listed.nth(1)).toContainText('Rp\u00a0150.000');
+    await check(`list-deposits-${size}`);
+    await page.getByTestId('sales.desk.customers.shown').getByText('Semua').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await listed.nth(1).click();
     await check(`pane-${size}`);
     await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
     await page.getByTestId('sales.desk.deposit.pay.line0.methods.cash').click();
@@ -123,5 +133,14 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'Kembalikan Rp 350.000' }).click();
     await expect(page.getByTestId('sales.desk.deposit.back')).toHaveCount(0);
     await expect(page.getByTestId('sales.desk.customers.pane.deposit')).toContainText('Tidak ada');
+
+    // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
+    await page.getByTestId('nav.reports').click();
+    await page.getByRole('tab', { name: 'Neraca' }).click();
+    await expect(page.getByTestId('desktop.reports.table.debts')).toContainText(
+      'Titipan pelanggan',
+    );
+    await page.getByTestId('desktop.reports.table.debts').scrollIntoViewIfNeeded();
+    await check(`neraca-${size}`);
   });
 }
