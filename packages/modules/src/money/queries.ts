@@ -487,21 +487,20 @@ export const drawerForMoveQuery = {
 } as const;
 
 /**
- * What the reader took out of a drawer today as one kind of cash-out, so the form asks a store owner
+ * What the reader took out of a drawer today, for the owner and as costs, so the form asks a store owner
  * by the day's total, as the rule judges it (rules.ts `requireCashOutAllowed`).
  */
 export const cashedOutTodayQuery = {
   name: 'cashedOutToday',
   permission: MONEY_PERMISSION.moveCash,
-  input: z.object({ kind: z.string().min(1), drawer: z.string().min(1), at: zMsEpoch }).strict(),
+  input: z.object({ drawer: z.string().min(1), at: zMsEpoch }).strict(),
   handler: async (
-    input: { readonly kind: string; readonly drawer: string; readonly at: number },
+    input: { readonly drawer: string; readonly at: number },
     qctx: Qctx,
   ): Promise<QueryPage<{ readonly total: number }>> => {
     const day = storeDayBounds(input.at);
     const total = await cashedOut(qctx.db, storeOf(qctx), {
       userId: qctx.userId,
-      kind: input.kind,
       drawer: input.drawer,
       from: day.start,
       before: day.end,
