@@ -6,6 +6,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { initI18n } from '@bolusi/i18n';
+
+import { cashBackAfter, handCashBack } from '../src/sales/sale-cancel.js';
 import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
@@ -1374,6 +1377,35 @@ describe('Retur barang', () => {
         balance: number;
       }[]
     ).find((one) => one.documentId === saleId)?.balance ?? 0;
+
+  test('the cash of a return goes back from its drawer in the same step, once', async () => {
+    initI18n({ locale: 'id' });
+    const h = await harness(96);
+    const { softcase } = await shop(h);
+    const sale = await sell(h, {
+      lines: [{ itemId: softcase, qty: 2 }],
+      payments: [{ account: 'cash', amount: 70_000 }],
+    });
+    await giveBack(h, sale.saleId, [{ itemId: softcase, qty: 1, damaged: false }], h.storeOwnerId);
+    expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
+    const as = (userId: string, holds: boolean) =>
+      ({
+        hasPermission: () => holds,
+        query: (name: never, input: unknown) => h.moneyQuery(name, input as never, userId),
+        run: (name: never, input: unknown) => h.money(name, input as never, userId),
+      }) as never;
+    const row = { id: sale.saleId, saleNumber: 'P-1' };
+    // Someone who may not refund hands nothing back; the owner's step does, and only once.
+    await cashBackAfter(as(h.cashierId, false), row, false);
+    expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
+    await handCashBack(as(h.storeOwnerId, true), row, false);
+    await cashBackAfter(as(h.storeOwnerId, true), row, false);
+    expect(await balanceOf(h, sale.saleId)).toBe(0);
+    const drawer = (await h.moneyQuery('cashDrawer', { drawer: 'cash' }, h.ownerId)).rows[0] as {
+      expected: number;
+    };
+    expect(drawer.expected).toBe(35_000);
+  });
 
   test('a Manajer takes back part of a sale: a good piece to stock, a damaged one to Rusak', async () => {
     const h = await harness(91);

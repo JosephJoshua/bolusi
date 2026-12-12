@@ -24,6 +24,7 @@ import {
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
+import { cashBackAfter } from './sale-cancel.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /**
@@ -317,6 +318,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       if (status === 'own') {
         void runner.run(async () => {
           await sales.run('returnSale', input);
+          await cashBackAfter(money, sale, false);
           setPicked(new Map());
           setReason('');
           onDone?.();
