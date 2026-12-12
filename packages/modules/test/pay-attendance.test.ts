@@ -157,7 +157,13 @@ describe('late and far', () => {
       starts: [],
       clocks: [far],
     };
-    const flag = { conflictId: 'c1', clock: far, why: 'far' as const, detectedAt: 0, syncedAt: null };
+    const flag = {
+      conflictId: 'c1',
+      clock: far,
+      why: 'far' as const,
+      detectedAt: 0,
+      syncedAt: null,
+    };
     const [open] = attendanceDays(read, () => null, [flag])[0]!.people;
     expect(open?.open.map((one) => one.conflictId)).toEqual(['c1']);
     expect(dayNotes(open!)).toEqual([tpay('pay.attendance.farOut')]);
@@ -294,7 +300,11 @@ describe('clocking', () => {
     await expect(
       h.pay('setAttendance', { startMinutes: 480, graceMinutes: 121, spot: STORE }, h.storeOwnerId),
     ).rejects.toBeInstanceOf(DomainError);
-    await h.pay('setAttendance', { startMinutes: 480, graceMinutes: 5, spot: STORE }, h.storeOwnerId);
+    await h.pay(
+      'setAttendance',
+      { startMinutes: 480, graceMinutes: 5, spot: STORE },
+      h.storeOwnerId,
+    );
     const setting = (await h.payQuery('attendanceSetting', {}, h.cashierId)).rows[0];
     expect(setting).toEqual({ startMinutes: 480, graceMinutes: 5, spot: STORE });
 

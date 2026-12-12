@@ -343,10 +343,7 @@ export function SaleDetailStep({
       }}
       overlay={
         cancel.withdraw.confirming !== null ? (
-          <WithdrawConfirm
-            withdraw={cancel.withdraw}
-            testID={`${testID}.cancelWithdrawConfirm`}
-          />
+          <WithdrawConfirm withdraw={cancel.withdraw} testID={`${testID}.cancelWithdrawConfirm`} />
         ) : (
           <WithdrawConfirm
             withdraw={giveBackGoods.withdraw}

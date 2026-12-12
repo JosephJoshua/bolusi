@@ -279,10 +279,13 @@ export function clockFarCopy(clock: ClockRow): {
 export function startLine(setting: AttendanceSetting): string | null {
   return setting.startMinutes === null
     ? null
-    : tpay(setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine', {
-        time: startTimeText(setting.startMinutes),
-        grace: setting.graceMinutes,
-      });
+    : tpay(
+        setting.graceMinutes === 0 ? 'pay.attendance.startLineNoGrace' : 'pay.attendance.startLine',
+        {
+          time: startTimeText(setting.startMinutes),
+          grace: setting.graceMinutes,
+        },
+      );
 }
 
 /** What the store's spot does: how far a clock may be from it before it is flagged. */
@@ -679,9 +682,7 @@ export function useAttendanceForm(current: AttendanceSetting, onDone: () => void
   const submit = (): void => {
     if (problem !== null || graceMinutes === null) return;
     void runner
-      .run(() =>
-        runtime.run('setAttendance', { startMinutes, graceMinutes, spot: parsedSpot }),
-      )
+      .run(() => runtime.run('setAttendance', { startMinutes, graceMinutes, spot: parsedSpot }))
       .then((result) => {
         if (result !== undefined) onDone();
       });

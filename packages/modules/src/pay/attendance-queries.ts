@@ -12,7 +12,10 @@ import { userNames } from '../shared/user-names.js';
 import {
   LATE_GRACE_MINUTES,
   clockDistance,
-  type AttendanceKind, type ClockPlace, type Spot } from './attendance.js';
+  type AttendanceKind,
+  type ClockPlace,
+  type Spot,
+} from './attendance.js';
 import { PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
 

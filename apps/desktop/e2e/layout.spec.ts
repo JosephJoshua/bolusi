@@ -1145,7 +1145,10 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.attendance.desk.late')).toBeVisible();
     await check(`attendance-${size}`);
     // The flagged clocks still to check: opened, looked at, and marked checked, so the list empties.
-    await page.getByTestId('pay.attendance.desk.filter').getByText(/Belum dicek/).click();
+    await page
+      .getByTestId('pay.attendance.desk.filter')
+      .getByText(/Belum dicek/)
+      .click();
     await expect(
       page
         .getByTestId('pay.attendance.desk.table')
@@ -1153,7 +1156,11 @@ for (const [width, height] of [
         .first(),
     ).toBeVisible();
     await check(`attendance-notes-${size}`);
-    await page.getByTestId('pay.attendance.desk.table').getByText(/jauh dari toko/).first().click();
+    await page
+      .getByTestId('pay.attendance.desk.table')
+      .getByText(/jauh dari toko/)
+      .first()
+      .click();
     await expect(page.getByTestId('pay.attendance.desk.day')).toBeVisible();
     await expect(page.getByTestId('pay.attendance.desk.day.check')).toBeVisible();
     await check(`attendance-day-${size}`);

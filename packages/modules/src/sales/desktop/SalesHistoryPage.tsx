@@ -49,8 +49,6 @@ import {
 import {
   SALE_ROWS,
   saleFlag,
-  saleItemsLine,
-  saleRowDetail,
   saleWhoLine,
   useSaleByNumber,
   useSalesDay,

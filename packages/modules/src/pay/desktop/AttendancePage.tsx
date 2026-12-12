@@ -298,12 +298,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           onSelect={setOpened}
           activateOnClick
           onActivate={setOpened}
-          empty={
-            <StatePanel
-              icon={UserCheck}
-              title={filterEmpty(attendance.filter)}
-            />
-          }
+          empty={<StatePanel icon={UserCheck} title={filterEmpty(attendance.filter)} />}
           problem={
             read.status === 'unauthorized' || read.status === 'error' ? (
               <QueryPanel query={read} onRetry={attendance.retry}>
@@ -673,7 +668,9 @@ function AttendanceSettingDialog({
         autoComplete="off"
         data-testid={`${testId}.spot`}
       />
-      <p className="text-small text-text-muted">{tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}</p>
+      <p className="text-small text-text-muted">
+        {tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) })}
+      </p>
     </TaskDialog>
   );
 }
