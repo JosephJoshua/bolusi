@@ -16,6 +16,7 @@ import {
   type BusinessStores,
   type StaffDirectory,
 } from '@bolusi/core';
+import { noteSignIn } from '@bolusi/modules/pay/desktop';
 import type { DecisionOpening } from '@bolusi/device/bootstrap/person-access';
 import type { PinOutcome } from '@bolusi/device/bootstrap/session';
 import { proofKindsFor, type ProofKind } from '@bolusi/device/models/approval-pin/model';
@@ -267,6 +268,8 @@ function LiveApp({
           user={users?.find((user) => user.id === zone.userId)}
           session={session}
           onOpened={() => {
+            // Absen masuk is asked of whoever opens the PC with their PIN.
+            noteSignIn(zone.userId);
             setPinFor(null);
             setSwitching(false);
           }}

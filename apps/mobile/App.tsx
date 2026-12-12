@@ -211,6 +211,8 @@ import {
   opensOwnPay,
   ClockScreen,
   opensClock,
+  ClockAsk,
+  noteSignIn,
   PayRuntimeProvider,
   tpay,
   type PayRuntime,
@@ -1912,6 +1914,8 @@ export default function App(props: AppProps): React.JSX.Element {
                           }));
                         }
                         if (opened) {
+                          // Absen masuk is asked of whoever opens the app with their PIN.
+                          noteSignIn(pinZone.userId);
                           // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
                           // the pending target AND the switch intent, so the gate lands on the incoming
                           // user's shell rather than re-rendering the roster over their session (task 143).
@@ -3029,6 +3033,21 @@ export default function App(props: AppProps): React.JSX.Element {
           </ToastHost>
         </ToastProvider>
       </View>
+      {/* Asked once a day of whoever signs in here without having clocked in. */}
+      {showsClock &&
+      payRuntime !== null &&
+      currentUser !== null &&
+      zone.kind === 'shell' &&
+      zone.route === 'home' &&
+      !accountMenu ? (
+        <PayRuntimeProvider runtime={payRuntime}>
+          <ClockAsk
+            key={currentUser.id}
+            now={props.clock ?? systemClock.now}
+            onClock={() => setRoute('clock')}
+          />
+        </PayRuntimeProvider>
+      ) : null}
       {accountMenu && currentUser !== null && zone.kind === 'shell' ? (
         <Sheet
           title={currentUser.name}

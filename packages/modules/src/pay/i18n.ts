@@ -333,6 +333,8 @@ export const PAY_KEYS = [
   'pay.clock.locationDenied',
   'pay.clock.locationOff',
   'pay.clock.notYet',
+  'pay.clock.askMessage',
+  'pay.clock.later',
   'pay.clock.inAt',
   'pay.clock.outAt',
   'pay.clock.late',

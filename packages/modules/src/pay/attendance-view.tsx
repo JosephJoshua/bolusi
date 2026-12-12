@@ -393,6 +393,46 @@ export function useClock(now: () => number): Clock {
   return { today, mine, people, next, phase, runner, locationNote, clock, retry };
 }
 
+// ── the ask after signing in ───────────────────────────────────────────────────────────────────
+
+/** Who was asked today on this device, by person and store day: asked once, whatever the answer. */
+const askedToday = new Set<string>();
+/** Who signed in with their PIN since the app started: only they are asked, not a kept session. */
+const signedIn = new Set<string>();
+
+/** Called by the shell when someone's PIN opens the app for them. */
+export function noteSignIn(userId: string): void {
+  signedIn.add(userId);
+}
+
+/**
+ * "Belum absen hari ini": asked once a store day of whoever signs in with their PIN (noteSignIn)
+ * and has not clocked in yet,
+ * on the device they use. "Nanti" or clocking in both end it for the day; the menu's Absen stays.
+ */
+export function useClockAsk(now: () => number): {
+  readonly ask: boolean;
+  readonly answered: () => void;
+} {
+  const runtime = usePayRuntime();
+  const at = now();
+  const key = `${runtime.userId}:${storeDayKey(at)}`;
+  const [, setAnswers] = useState(0);
+  const today = usePayQuery(
+    (rt) => rt.query('attendanceToday', { at }).then((page) => page.rows[0]!),
+    `pay.attendanceToday.${storeDayKey(at)}`,
+  );
+  const clockedIn =
+    today.status === 'ready' && today.data.clocks.some((clock) => clock.userId === runtime.userId);
+  const ask =
+    signedIn.has(runtime.userId) && today.status === 'ready' && !clockedIn && !askedToday.has(key);
+  const answered = (): void => {
+    askedToday.add(key);
+    setAnswers((n) => n + 1);
+  };
+  return { ask, answered };
+}
+
 // ── the month's late list ──────────────────────────────────────────────────────────────────────
 
 /** A store month's first moment and the next month's. */

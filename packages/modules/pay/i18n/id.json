@@ -372,6 +372,8 @@
     "locationDenied": "Lokasi tidak diizinkan. Absen tercatat tanpa lokasi.",
     "locationOff": "Lokasi perangkat mati. Absen tercatat tanpa lokasi.",
     "notYet": "Belum absen hari ini",
+    "askMessage": "Absen sekarang agar jam masuk Anda tercatat.",
+    "later": "Nanti",
     "inAt": "Masuk {time}",
     "outAt": "Pulang {time}",
     "late": "Terlambat {duration}",

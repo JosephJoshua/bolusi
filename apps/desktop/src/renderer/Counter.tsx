@@ -31,6 +31,7 @@ import {
 import {
   GajiPage,
   AttendancePage,
+  ClockAsk,
   ClockDialog,
   OwnPayDialog,
   PayRuntimeProvider,
@@ -1407,6 +1408,12 @@ function CounterPages({
       {clockOpen && showsClock && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
+        </PayRuntimeProvider>
+      ) : null}
+      {/* Asked once a day of whoever signs in here without having clocked in. */}
+      {showsClock && pay !== null && !clockOpen ? (
+        <PayRuntimeProvider runtime={pay}>
+          <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
         </PayRuntimeProvider>
       ) : null}
     </AppShell>
