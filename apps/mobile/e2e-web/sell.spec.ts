@@ -793,8 +793,17 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
   await fill(page, 'sales.pakets.edit.price', '1000');
   await expect(page.getByTestId('sales.pakets.edit.priceLine').first()).toContainText('hemat');
+  // Rp 1.000 for a charger and a connector is far below their normal price: said, then asked.
+  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText(
+    'di bawah harga normal',
+  );
   await shoot(page, 'paket-form');
   await tap(page, 'sales.pakets.edit.primary');
+  await expect(page.getByTestId('sales.pakets.edit.steepConfirm.message').first()).toContainText(
+    'hemat',
+  );
+  await shoot(page, 'paket-steep');
+  await tap(page, 'sales.pakets.edit.steepConfirm.confirm');
   await expect(page.getByText('Paket disimpan.').first()).toBeVisible();
   await expect(page.getByText('Paket charger').first()).toBeVisible();
 });

@@ -234,7 +234,17 @@ function PaketStep({
       title={tsales(row === null ? 'sales.pakets.newTitle' : 'sales.pakets.editTitle')}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
-        archiving && row !== null ? (
+        form.confirming !== null ? (
+          <ConfirmSheet
+            title={form.confirming.title}
+            message={form.confirming.message}
+            confirmLabel={tsales('sales.pakets.steepSave')}
+            onConfirm={form.confirm}
+            cancelLabel={tsales('sales.pakets.steepKeep')}
+            onCancel={form.keep}
+            testID={`${testID}.steepConfirm`}
+          />
+        ) : archiving && row !== null ? (
           <ConfirmSheet
             title={tsales('sales.pakets.archive')}
             message={row.name}
@@ -354,6 +364,11 @@ function PaketStep({
             testID={`${testID}.priceLine`}
           >
             {form.priceLine.text}
+          </Text>
+        )}
+        {form.steep === null ? null : (
+          <Text style={[styles.hint, styles.warning]} testID={`${testID}.steep`}>
+            {form.steep}
           </Text>
         )}
         {row === null ? null : row.archived ? (

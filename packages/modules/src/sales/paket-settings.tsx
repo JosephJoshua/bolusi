@@ -80,6 +80,12 @@ export interface PaketForm {
   readonly normal: number | null;
   /** "Harga satuan Rp 45.000 · hemat Rp 10.000", or why the price does not work. */
   readonly priceLine: { readonly text: string; readonly tone: 'muted' | 'warning' } | null;
+  /** The price takes more than half off its items: said beside the field and asked again on save. */
+  readonly steep: string | null;
+  /** The ask before a steep price is saved. */
+  readonly confirming: { readonly title: string; readonly message: string } | null;
+  readonly confirm: () => void;
+  readonly keep: () => void;
   readonly nameError: string | null;
   readonly itemsError: string | null;
   readonly priceError: string | null;
@@ -102,6 +108,7 @@ export function usePaketForm(paket: PaketRow | null): PaketForm {
   );
   const [price, setPrice] = useState<number | null>(paket?.price ?? null);
   const [tried, setTried] = useState(false);
+  const [asking, setAsking] = useState<((notice: string) => void) | null>(null);
 
   const umum = useSalesQuery(
     async (rt) =>
@@ -147,6 +154,14 @@ export function usePaketForm(paket: PaketRow | null): PaketForm {
       : normal !== null && price >= normal
         ? tsales('sales.pakets.tooHigh', { amount: formatMoney(normal) })
         : null;
+  // More than half off the items alone: likely a typo (Rp 1.000 for Rp 700.000), so it is said
+  // in the warning colour and asked again before it is saved.
+  const steep =
+    priceError === null && normal !== null && price !== null && (normal - price) * 2 > normal
+      ? tsales('sales.pakets.steep', {
+          percent: Math.round(((normal - price) / normal) * 100),
+        })
+      : null;
   const unpriced = pricesKnown ? priced.find((item) => item.price === null) : undefined;
   const priceLine =
     unpriced !== undefined
@@ -175,6 +190,13 @@ export function usePaketForm(paket: PaketRow | null): PaketForm {
       ? trimmed !== '' || items.length > 0 || price !== null
       : trimmed !== paket.name || !sameItems || price !== paket.price;
   const valid = nameError === null && itemsError === null && priceError === null;
+  const saveNow = (onDone: (notice: string) => void): void => {
+    send(
+      { name: trimmed, items, price: price ?? 0, archived: paket?.archived ?? false },
+      tsales('sales.pakets.saved'),
+      onDone,
+    );
+  };
 
   const send = (
     set: {
@@ -229,6 +251,23 @@ export function usePaketForm(paket: PaketRow | null): PaketForm {
     setPrice,
     normal,
     priceLine,
+    steep,
+    confirming:
+      asking === null || price === null || normal === null
+        ? null
+        : {
+            title: tsales('sales.pakets.steepTitle', { price: formatMoney(price) }),
+            message: tsales('sales.pakets.steepMessage', {
+              normal: formatMoney(normal),
+              saving: formatMoney(normal - price),
+            }),
+          },
+    confirm: () => {
+      if (asking === null) return;
+      setAsking(null);
+      saveNow(asking);
+    },
+    keep: () => setAsking(null),
     // Said once a save was tried, so a new form does not open in red.
     nameError: tried ? nameError : null,
     itemsError: tried ? itemsError : null,
@@ -239,11 +278,11 @@ export function usePaketForm(paket: PaketRow | null): PaketForm {
     save: (onDone) => {
       setTried(true);
       if (!valid) return;
-      send(
-        { name: trimmed, items, price: price ?? 0, archived: paket?.archived ?? false },
-        tsales('sales.pakets.saved'),
-        onDone,
-      );
+      if (steep !== null) {
+        setAsking(() => onDone);
+        return;
+      }
+      saveNow(onDone);
     },
     setArchived: (archived, onDone) => {
       if (paket === null) return;
