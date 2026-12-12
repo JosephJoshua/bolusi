@@ -80,7 +80,7 @@ import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 
-import { tsales, type SalesKey } from '../i18n.js';
+import { tsales } from '../i18n.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};

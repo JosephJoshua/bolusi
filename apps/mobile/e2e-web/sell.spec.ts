@@ -577,20 +577,23 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
     .click();
   await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
   await expect(page.getByTestId('sales.history.sale.return.amount').first()).not.toHaveText('Rp 0');
+  await expect(page.getByTestId('sales.history.sale.return.backBy').first()).toBeVisible();
+  await expect(primary).toContainText('Retur dan kembalikan');
   await shoot(page, 'return');
   await primary.click();
-  // Back on the sale: the return is listed and its cash waits to be handed back.
+  await expect(page.getByTestId('sales.history.sale.return.confirm.message').first()).toContainText(
+    'diberikan melalui',
+  );
+  await shoot(page, 'return-confirm');
+  await tap(page, 'sales.history.sale.return.confirm.confirm');
+  // Back on the sale: the return is listed and its cash was given back in the same step.
   await expect(page.getByTestId('sales.history.sale.returns').first()).toContainText(
     'Retak di sudut',
   );
   await expect(page.getByTestId('sales.history.sale.returns').first()).toContainText('rusak');
   await expect(page.getByTestId('sales.history.sale.returnOpen')).toHaveCount(0);
-  await expect(page.getByTestId('sales.history.sale.primary').first()).toContainText(
-    'Kembalikan tunai',
-  );
-  await shoot(page, 'returned');
-  await tap(page, 'sales.history.sale.primary');
   await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
+  await shoot(page, 'returned');
   await tap(page, 'sales.history.sale.back');
   await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/).first()).toContainText('Retur');
   await shoot(page, 'history-returned');

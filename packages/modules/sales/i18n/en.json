@@ -488,7 +488,18 @@
     "refundReason": "Goods returned",
     "none": "Everything on this sale has been returned.",
     "approvalTitleOf": "Return of {count} items from {number}",
-    "byAsked": "Asked by {asker}, approved by {name}"
+    "byAsked": "Asked by {asker}, approved by {name}",
+    "backBy": "Given back through",
+    "backDeposit": "Customer deposit",
+    "backOther": "QRIS, EDC or transfer, by an owner from Kas",
+    "confirmTitleMoney": "Return {count} items and give back {amount}?",
+    "confirmTitle": "Return {count} items?",
+    "confirmNow": "{amount} goes back through {method}.",
+    "confirmLater": "{amount} paid by QRIS, EDC or transfer is given back by an owner from Kas.",
+    "confirmBon": "Bon goes down by {amount}.",
+    "confirm": "Return items",
+    "keep": "Check again",
+    "actionMoney": "Return and give back {amount}"
   },
   "paket": {
     "times": "{name} ×{count}",

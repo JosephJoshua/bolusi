@@ -56,7 +56,13 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
-import { pickedLine, returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
+import {
+  pickedLine,
+  returnActionLabel,
+  returnByLine,
+  useSaleReturn,
+  type SaleReturn,
+} from '../sale-return.js';
 import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
@@ -649,13 +655,7 @@ function ReturnSaleStep({
       chrome={chrome}
       title={tsales('sales.return.title')}
       onBack={onBack}
-      primaryLabel={
-        waiting
-          ? undefined
-          : sale.status === 'own'
-            ? tsales('sales.return.action')
-            : tsales('sales.return.ask')
-      }
+      primaryLabel={waiting ? undefined : returnActionLabel(sale)}
       onPrimary={waiting ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
       // Names only what is still missing: with a reason written, the pieces.
@@ -666,7 +666,22 @@ function ReturnSaleStep({
         sale.runner.clearError();
         sale.withdraw.runner.clearError();
       }}
-      overlay={<WithdrawReturnConfirm sale={sale} testID={`${testID}.withdrawConfirm`} />}
+      overlay={
+        sale.confirming === null ? (
+          <WithdrawReturnConfirm sale={sale} testID={`${testID}.withdrawConfirm`} />
+        ) : (
+          <ConfirmSheet
+            title={sale.confirming.title}
+            message={sale.confirming.message}
+            confirmLabel={tsales('sales.return.confirm')}
+            tone="primary"
+            onConfirm={sale.confirm}
+            cancelLabel={tsales('sales.return.keep')}
+            onCancel={sale.keep}
+            testID={`${testID}.confirm`}
+          />
+        )
+      }
       testID={testID}
     >
       <ReturnStatus sale={sale} testID={`${testID}.status`} />
@@ -780,6 +795,20 @@ function ReturnSaleStep({
             </Text>
           </View>
         ))}
+        {/* How what goes back goes: each way the sale was paid. */}
+        {sale.backBy.length === 0 ? null : (
+          <View style={styles.backBy} testID={`${testID}.backBy`}>
+            <Text style={styles.returnPartLabel}>{tsales('sales.return.backBy')}</Text>
+            {sale.backBy.map((line) => (
+              <View key={line.key} style={styles.returnTotalRow}>
+                <Text style={styles.returnPartLabel}>{line.label}</Text>
+                <Text style={styles.returnPartAmount} testID={`${testID}.backBy.${line.key}`}>
+                  {formatMoney(line.amount)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     </FlowScreen>
   );
@@ -1087,6 +1116,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   // At a large font an amount that no longer fits beside its label moves under it, to the right.
+  backBy: { marginTop: space.sm, gap: space.xs },
   returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },

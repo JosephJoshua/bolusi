@@ -2,12 +2,12 @@
 // whether it is damaged, why, and what goes back to the customer. The rules live in
 // `useSaleReturn`; this only draws them.
 import { formatMoney, t } from '@bolusi/i18n';
-import { Banner, Button, Dialog, Switch, TextField } from '@bolusi/ui-web';
+import { Banner, Button, ConfirmDialog, Dialog, Switch, TextField } from '@bolusi/ui-web';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { tsales } from '../i18n.js';
-import { pickedLine, type SaleReturn } from '../sale-return.js';
+import { pickedLine, returnActionLabel, type SaleReturn } from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
 
 export function ReturnSaleDialog({
@@ -76,9 +76,7 @@ export function ReturnSaleDialog({
           />
           {waiting ? null : (
             <Button
-              label={
-                sale.status === 'own' ? tsales('sales.return.action') : tsales('sales.return.ask')
-              }
+              label={returnActionLabel(sale)}
               variant="primary"
               disabled={!sale.ready}
               busy={sale.runner.busy}
@@ -90,6 +88,19 @@ export function ReturnSaleDialog({
       }
       testId={testId}
     >
+      {sale.confirming === null ? null : (
+        <ConfirmDialog
+          open
+          title={sale.confirming.title}
+          message={sale.confirming.message}
+          confirmLabel={tsales('sales.return.confirm')}
+          cancelLabel={tsales('sales.return.keep')}
+          closeLabel={t('core.action.close')}
+          onConfirm={sale.confirm}
+          onCancel={sale.keep}
+          testId={`${testId}.confirm`}
+        />
+      )}
       <div className="flex flex-col gap-3">
         <ReturnStatus sale={sale} testId={`${testId}.status`} />
         {sale.late ? (
@@ -159,6 +170,24 @@ export function ReturnSaleDialog({
           disabled={waiting}
           data-testid={`${testId}.reason`}
         />
+        {/* How what goes back goes: each way the sale was paid. */}
+        {sale.backBy.length === 0 ? null : (
+          <div className="flex flex-col gap-1" data-testid={`${testId}.backBy`}>
+            <span className="text-small font-semibold text-text">
+              {tsales('sales.return.backBy')}
+            </span>
+            {sale.backBy.map((line) => (
+              <p
+                key={line.key}
+                className="flex flex-wrap justify-between gap-x-3 text-body"
+                data-testid={`${testId}.backBy.${line.key}`}
+              >
+                <span className="text-text-muted">{line.label}</span>
+                <span className="tabular text-text">{formatMoney(line.amount)}</span>
+              </p>
+            ))}
+          </div>
+        )}
       </div>
     </Dialog>
   );

@@ -488,7 +488,18 @@
     "refundReason": "Retur barang",
     "none": "Semua barang penjualan ini sudah diretur.",
     "approvalTitleOf": "Retur {count} barang dari {number}",
-    "byAsked": "Diminta {asker}, disetujui {name}"
+    "byAsked": "Diminta {asker}, disetujui {name}",
+    "backBy": "Dikembalikan melalui",
+    "backDeposit": "Titipan pelanggan",
+    "backOther": "QRIS, EDC atau transfer, oleh pemilik dari Kas",
+    "confirmTitleMoney": "Retur {count} barang dan kembalikan {amount}?",
+    "confirmTitle": "Retur {count} barang?",
+    "confirmNow": "{amount} diberikan melalui {method}.",
+    "confirmLater": "{amount} lewat QRIS, EDC atau transfer dikembalikan pemilik dari Kas.",
+    "confirmBon": "Bon berkurang {amount}.",
+    "confirm": "Retur barang",
+    "keep": "Periksa lagi",
+    "actionMoney": "Retur dan kembalikan {amount}"
   },
   "paket": {
     "times": "{name} ×{count}",

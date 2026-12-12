@@ -29,7 +29,10 @@ export type SaleCancelStatus = 'unavailable' | 'own' | 'ask' | 'waiting' | 'reje
 
 /** What a cancelled sale still owes the customer back, by where it was paid. */
 export interface SaleGiveBack {
-  /** Cash, drawer by drawer, that this person may hand back now. */
+  /**
+   * What this person may give back now: cash drawer by drawer, and what a deposit paid back onto
+   * it (`customer_deposits`).
+   */
   readonly cash: readonly { readonly account: string; readonly amount: number }[];
   readonly cashTotal: number;
   /** Paid by QRIS, EDC or transfer: an owner gives it back from Kas. */
@@ -97,7 +100,12 @@ export function giveBackOf(
     const take = Math.min(left, Math.max(0, amount));
     if (take === 0) continue;
     left -= take;
-    if (drawers.has(account) && usable.has(account)) cash.push({ account, amount: take });
+    // Cash from a drawer this person uses, or back onto the customer's deposit, is given back now.
+    if (
+      (drawers.has(account) && usable.has(account)) ||
+      account === SYSTEM_ACCOUNT.customerDeposits
+    )
+      cash.push({ account, amount: take });
     else other += take;
   }
   const cashTotal = cash.reduce((sum, line) => sum + line.amount, 0);
