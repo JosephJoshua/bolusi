@@ -119,6 +119,19 @@ function ApprovalPinAskDialog({
   const portRef = useRef(port);
   portRef.current = port;
 
+  // Read whether they have one as the pad opens; offline or failing, the pad stays and the PIN
+  // itself answers.
+  useEffect(() => {
+    let cancelled = false;
+    void portRef.current.isSet().then(
+      (set) => !cancelled && dispatch({ kind: 'known', set }),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (phase.kind !== 'checking') return;
     let cancelled = false;

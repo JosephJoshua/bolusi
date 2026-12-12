@@ -608,7 +608,11 @@ function approvalPinScreen(
         mode={mode}
         {...extra}
         person={{ id: 'u-andi', name: 'Andi Pratama', roleKeys: ['main_owner'] }}
-        port={{ open: () => Promise.resolve('wrong'), set: () => Promise.resolve() }}
+        port={{
+          open: () => Promise.resolve('wrong'),
+          set: () => Promise.resolve(),
+          isSet: () => Promise.resolve({ set: true }),
+        }}
         proofKinds={['current', 'password', 'owner']}
         owners={[]}
         onDone={noop}
