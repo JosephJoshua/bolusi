@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { PageHeader } from './Shell.js';
+import { Package, ShoppingCart, Wrench } from 'lucide-react';
+
+import { PageHeader, Sidebar, type NavGroup, type NavItem } from './Shell.js';
 import { TooltipProvider } from './Tooltip.js';
 
 function header(onBack: () => void, crumb = vi.fn()) {
@@ -64,5 +66,52 @@ describe('PageHeader', () => {
     } finally {
       dialog.remove();
     }
+  });
+});
+
+describe('Sidebar', () => {
+  function places(active: string, select = vi.fn()): (NavItem | NavGroup)[] {
+    const item = (key: string, label: string, icon = Package): NavItem => ({
+      key,
+      label,
+      icon,
+      active: active === key,
+      onSelect: () => select(key),
+    });
+    return [
+      item('repair', 'Servisan', Wrench),
+      {
+        key: 'items',
+        label: 'Barang',
+        icon: Package,
+        items: [item('parts', 'Stok'), item('purchasing', 'Belanja', ShoppingCart)],
+      },
+    ];
+  }
+
+  test('a place not on show is one row that opens its first section', () => {
+    const select = vi.fn();
+    const r = render(
+      <TooltipProvider>
+        <Sidebar label="Menu" nav={places('repair', select)} />
+      </TooltipProvider>,
+    );
+    const row = r.getByTestId('nav.parts');
+    expect(row.textContent).toBe('Barang');
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(r.queryByTestId('nav.purchasing')).toBeNull();
+    fireEvent.click(row);
+    expect(select).toHaveBeenCalledWith('parts');
+  });
+
+  test('the place on show unfolds its sections under its name', () => {
+    const r = render(
+      <TooltipProvider>
+        <Sidebar label="Menu" nav={places('purchasing')} />
+      </TooltipProvider>,
+    );
+    expect(r.getByRole('group', { name: 'Barang' })).toBeTruthy();
+    expect(r.getByTestId('nav.parts').textContent).toBe('Stok');
+    expect(r.getByTestId('nav.purchasing').getAttribute('aria-current')).toBe('page');
   });
 });
