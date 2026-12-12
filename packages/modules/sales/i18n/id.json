@@ -655,5 +655,20 @@
     "issuedBy": "Hormat kami",
     "copyStore": "Untuk toko",
     "copyBuyer": "Untuk pembeli"
+  },
+  "deposit": {
+    "label": "Titipan uang",
+    "left": "Titipan {amount}",
+    "none": "Tidak ada",
+    "take": "Terima titipan",
+    "giveBack": "Kembalikan titipan",
+    "title": "Terima titipan",
+    "amount": "Jumlah titipan",
+    "amountHint": "Isi jumlah yang dititipkan.",
+    "save": "Simpan titipan {amount}",
+    "saveEmpty": "Simpan titipan",
+    "taken": "Titipan diterima.",
+    "givenBack": "Titipan dikembalikan.",
+    "explain": "Uang yang dititipkan dapat digunakan untuk belanja di toko ini atau diambil kembali."
   }
 }

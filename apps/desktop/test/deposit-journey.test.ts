@@ -35,8 +35,10 @@ const LEFT = 200_000;
 const SALE_FROM_DEPOSIT = 3 * GLASS_PRICE;
 /** What the owner gives back at the regular's request. */
 const GIVEN_BACK = 25_000;
-const DEPOSIT_AT_CLOSING = LEFT - SALE_FROM_DEPOSIT - GIVEN_BACK;
-const AT_CLOSING = FLOAT + LEFT - GIVEN_BACK;
+/** One glass brought back: its price goes back to the deposit that paid it. */
+const RETURNED = GLASS_PRICE;
+const DEPOSIT_AT_CLOSING = LEFT - SALE_FROM_DEPOSIT - GIVEN_BACK + RETURNED;
+const AT_CLOSING = FLOAT + LEFT - GIVEN_BACK + GLASS_PRICE;
 
 test('a deposit taken in cash pays a sale, never more than is left, and goes back in part', async () => {
   const { lane, running } = rig;
@@ -93,7 +95,12 @@ test('a deposit taken in cash pays a sale, never more than is left, and goes bac
   // ── 1. Opening: the cashier puts the float in the drawer ─────────────────────────────────────
   await switchTo(counter, cashier, CASHIER_PIN);
   const kasir = (module: string) => act(counter, module);
-  await kasir('money')('moveCash', { kind: 'float', amount: FLOAT, reason: 'Modal', account: null });
+  await kasir('money')('moveCash', {
+    kind: 'float',
+    amount: FLOAT,
+    reason: 'Modal',
+    account: null,
+  });
 
   // ── 2. The regular leaves money with the store, in cash ──────────────────────────────────────
   const deposit = (id: string) => ({ kind: 'customer_deposit', id, label: 'Titipan' });
@@ -180,9 +187,38 @@ test('a deposit taken in cash pays a sale, never more than is left, and goes bac
   await expect(
     ownerAt('money')('voidPayment', { entryId: taken.id, reason: 'Salah catat' }),
   ).rejects.toThrow();
+
+  // ── 5. A glass comes back: its price goes back to the deposit that paid, not out of the drawer ─
+  await ownerAt('sales')('returnSale', {
+    saleId: sold.saleId,
+    reason: 'Tidak cocok',
+    lines: [{ itemId: glass, qty: 1, damaged: false }],
+  });
+  await ownerAt('money')('refund', {
+    document: { kind: 'sales.sale', id: sold.saleId, label: sold.saleNumber },
+    account: 'customer_deposits',
+    amount: RETURNED,
+    reason: 'Retur barang',
+    reference: null,
+  });
+  // A sale paid in cash has no deposit to give back to.
+  const { saleId: cashSale, saleNumber: cashNumber } = (await ownerAt('sales')('recordSale', {
+    customerId,
+    lines: [{ itemId: glass, qty: 1 }],
+    payments: [{ account: 'cash', amount: GLASS_PRICE, tendered: GLASS_PRICE }],
+  })) as { saleId: string; saleNumber: string };
+  await expect(
+    ownerAt('money')('refund', {
+      document: { kind: 'sales.sale', id: cashSale, label: cashNumber },
+      account: 'customer_deposits',
+      amount: GLASS_PRICE,
+      reason: 'Salah',
+      reference: null,
+    }),
+  ).rejects.toThrow();
   await settle(counter);
 
-  // ── 5. Closing: the drawer holds the float, the deposit, less what went back ─────────────────
+  // ── 6. Closing: the drawer holds the float, the deposit, less what went back ─────────────────
   await switchTo(counter, cashier, CASHIER_PIN);
   expect((await read(counter, 'money', 'cashDrawer', {}))[0]).toMatchObject({
     expected: AT_CLOSING,
@@ -196,7 +232,7 @@ test('a deposit taken in cash pays a sale, never more than is left, and goes bac
   expect(await terms(other)).toMatchObject({ deposit: 0 });
   expect(
     (await read(counter, 'money', 'documentMoney', { kind: 'sales.sale', id: sold.saleId }))[0],
-  ).toMatchObject({ charged: SALE_FROM_DEPOSIT, balance: 0 });
+  ).toMatchObject({ charged: SALE_FROM_DEPOSIT, reduced: RETURNED, balance: 0 });
   expect((await read(counter, 'sales', 'sale', { saleId: sold.saleId }))[0]).toMatchObject({
     settledAt: expect.any(Number),
   });

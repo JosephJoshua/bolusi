@@ -75,6 +75,8 @@ import {
 import type { NamedBalance } from '../../money/kas.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
+import { depositAccess } from '../customer-deposit.js';
+import { DepositDialog } from './CustomerDeposit.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 
 import { tsales, type SalesKey } from '../i18n.js';
@@ -334,7 +336,10 @@ function CustomerPane({
   const money = useCustomerMoneyRuntime();
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly NamedBalance[] | null>(null);
-  const [task, setTask] = useState<'none' | 'category' | 'bon' | 'edit'>('none');
+  const [task, setTask] = useState<
+    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack'
+  >('none');
+  const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<SalesKey>((key) => tsales(key));
   const pane = `${testId}.pane`;
 
@@ -474,6 +479,48 @@ function CustomerPane({
                       wide
                       testId={`${pane}.bon`}
                     />
+                    {/* Money is left only by someone the store can reach. */}
+                    {(row.phone ?? '').trim() !== '' && (row.deposit > 0 || deposits.take) ? (
+                      <Fact
+                        label={tsales('sales.deposit.label')}
+                        value={
+                          <>
+                            {row.deposit > 0
+                              ? formatMoney(row.deposit)
+                              : tsales('sales.deposit.none')}
+                            {row.deposit > 0 && deposits.giveBack ? (
+                              <span className="mt-1 block">
+                                <Button
+                                  variant="text"
+                                  edge="start"
+                                  label={tsales('sales.deposit.giveBack')}
+                                  onClick={() => {
+                                    say(null);
+                                    setTask('depositBack');
+                                  }}
+                                  data-testid={`${pane}.deposit.back`}
+                                />
+                              </span>
+                            ) : null}
+                          </>
+                        }
+                        action={
+                          deposits.take ? (
+                            <Button
+                              variant="text"
+                              label={tsales('sales.deposit.take')}
+                              onClick={() => {
+                                say(null);
+                                setTask('depositTake');
+                              }}
+                              data-testid={`${pane}.deposit.take`}
+                            />
+                          ) : undefined
+                        }
+                        wide
+                        testId={`${pane}.deposit`}
+                      />
+                    ) : null}
                   </FactGrid>
                   {owedRows.length === 0 ? null : (
                     <Section
@@ -634,6 +681,17 @@ function CustomerPane({
                   />
                 </MoneyRuntimeProvider>
               )}
+              {task === 'depositTake' || task === 'depositBack' ? (
+                <DepositDialog
+                  mode={task === 'depositTake' ? 'take' : 'back'}
+                  customer={row}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    say(task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack');
+                    setTask('none');
+                  }}
+                />
+              ) : null}
               {task === 'edit' ? (
                 <EditDialog
                   row={row}

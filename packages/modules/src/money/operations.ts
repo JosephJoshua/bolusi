@@ -144,7 +144,8 @@ export const paymentVoidedPayload = z.object({ reason: zReason }).strict();
 export const refundPaidPayload = z
   .object({
     document: zDocument,
-    account: zAccountRef,
+    /** `customerDeposits`: back to the deposit that paid the document. */
+    account: zPaymentAccountRef,
     amount: zAmount,
     reason: zReason,
     reference: zReference,

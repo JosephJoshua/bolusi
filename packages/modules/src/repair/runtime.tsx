@@ -15,6 +15,7 @@ import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
 import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
@@ -541,6 +542,23 @@ async function saleCustomers(
   return names;
 }
 
+/** Whose each deposit among `documents` is ("Titipan"): the document is the customer. */
+async function depositCustomers(
+  port: SalesPort | undefined,
+  documents: readonly { readonly kind: string; readonly id: string }[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [
+    ...new Set(documents.filter((d) => d.kind === DEPOSIT_DOCUMENT_KIND).map((d) => d.id)),
+  ];
+  const names = new Map<string, string>();
+  if (port === undefined) return names;
+  for (const customerId of ids) {
+    const row = (await port.query('customer', { customerId }).catch(() => null))?.rows[0];
+    if (row !== undefined) names.set(customerId, row.name);
+  }
+  return names;
+}
+
 /**
  * The ledger as the Kas screens read it, from a repair runtime: its money port, live on the same
  * change feed, naming each servisan's customer. `nameOf` names a colleague ("counted by").
@@ -560,6 +578,7 @@ export function moneyRuntimeOf(
       new Map([
         ...(await servisanCustomers(repair, documents)),
         ...(await saleCustomers(repair.sales, documents)),
+        ...(await depositCustomers(repair.sales, documents)),
       ]),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
   };

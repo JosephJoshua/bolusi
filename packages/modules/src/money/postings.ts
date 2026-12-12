@@ -4,7 +4,10 @@
 import {
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
-  SYSTEM_ACCOUNT, type CashMoveKind, type EntryKind } from './constants.js';
+  SYSTEM_ACCOUNT,
+  type CashMoveKind,
+  type EntryKind,
+} from './constants.js';
 
 export interface Posting {
   readonly account: string;
@@ -35,7 +38,8 @@ export interface PostingInput {
  * document on `receivable`, so its balance is the money they still have with the store.
  */
 function depositSide(input: PostingInput): Pick<Posting, 'account' | 'document'> {
-  if (input.account !== SYSTEM_ACCOUNT.customerDeposits) return { account: input.account ?? CASH_ACCOUNT };
+  if (input.account !== SYSTEM_ACCOUNT.customerDeposits)
+    return { account: input.account ?? CASH_ACCOUNT };
   if (input.depositOf == null) throw new Error('postingsFor: a deposit payment names no customer');
   return {
     account: SYSTEM_ACCOUNT.receivable,

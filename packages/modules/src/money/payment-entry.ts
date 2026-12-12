@@ -37,13 +37,7 @@ export interface PaymentLine {
  * picked. `qr`: still to be paid by the customer scanning its QR.
  */
 export type PaymentLineProblem =
-  | 'amount'
-  | 'pick'
-  | 'method'
-  | 'reference'
-  | 'tendered'
-  | 'qr'
-  | 'deposit';
+  'amount' | 'pick' | 'method' | 'reference' | 'tendered' | 'qr' | 'deposit';
 
 /** The method a line names to pay from the customer's deposit ("Titipan"). */
 export const DEPOSIT_METHOD = SYSTEM_ACCOUNT.customerDeposits;

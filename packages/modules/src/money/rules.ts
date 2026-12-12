@@ -41,6 +41,7 @@ import {
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
+import { depositThatPaid } from './deposits.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type {
   DocumentLookup,
@@ -1453,6 +1454,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     await requireFreshEntry(db, op);
     const { source, lookup } = await requireDocument(db, op, document);
     const store = storeOf(op);
+    // Back to a deposit only on a document a deposit paid: the money goes back where it came from.
+    if (
+      account === SYSTEM_ACCOUNT.customerDeposits &&
+      (await depositThatPaid(db, store, document)) === null
+    ) {
+      throw refuse('notDepositCustomer', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'account', issue: 'no deposit paid this document' },
+      });
+    }
     // An account the customer paid this document through gives it back, even one since
     // deactivated or no longer shared with this store; any other is one this store may use.
     if (!(await paidThroughOnDocument(db, store, document, account))) {

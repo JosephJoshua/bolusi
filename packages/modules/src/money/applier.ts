@@ -27,6 +27,7 @@ import {
   LOAN_DOCUMENT,
   type BookRecorded,
 } from './books.js';
+import { depositThatPaid } from './deposits.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
 import type { PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
@@ -347,7 +348,18 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
   await insertLines(
     db,
     op,
-    postingsFor({ kind, amount, account, subKind, drawer, depositOf: payload.depositOf ?? null }),
+    postingsFor({
+      kind,
+      amount,
+      account,
+      subKind,
+      drawer,
+      // Given back through "Titipan": to the deposit that paid the document.
+      depositOf:
+        kind === 'refund_paid' && account === SYSTEM_ACCOUNT.customerDeposits && document !== null
+          ? await depositThatPaid(db, storeIdOf(op), document)
+          : (payload.depositOf ?? null),
+    }),
     document,
     op.entityId,
     linesAt(op, payload),

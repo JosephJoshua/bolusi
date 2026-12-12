@@ -80,6 +80,8 @@ import {
 } from '../customer-owed.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
+import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
+import { depositAccess } from '../customer-deposit.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import { tsales } from '../i18n.js';
@@ -111,6 +113,8 @@ export interface CustomersSurfaceProps {
 type Shown =
   | { readonly kind: 'list' }
   | { readonly kind: 'pay'; readonly id: string }
+  | { readonly kind: 'depositTake'; readonly id: string }
+  | { readonly kind: 'depositBack'; readonly id: string }
   | { readonly kind: 'customer'; readonly id: string }
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
@@ -197,6 +201,8 @@ export function CustomersSurface({
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
+          onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
+          onDepositBack={() => setShown({ kind: 'depositBack', id: shown.id })}
           onSell={onSell}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
@@ -225,6 +231,24 @@ export function CustomersSurface({
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.pay`}
+        />
+      );
+    case 'depositTake':
+      return (
+        <DepositTakeStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.depositTake`}
+        />
+      );
+    case 'depositBack':
+      return (
+        <DepositBackStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.depositBack`}
         />
       );
     case 'edit':
@@ -442,6 +466,8 @@ function CustomerPage({
   onBon,
   onEdit,
   onPay,
+  onDepositTake,
+  onDepositBack,
   onSell,
   onOpenTicket,
   onOpenSale,
@@ -456,6 +482,8 @@ function CustomerPage({
   readonly onBon: () => void;
   readonly onEdit: () => void;
   readonly onPay: () => void;
+  readonly onDepositTake: () => void;
+  readonly onDepositBack: () => void;
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
@@ -523,6 +551,8 @@ function CustomerPage({
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
               owedRows={owedRows}
+              onDepositTake={onDepositTake}
+              onDepositBack={onDepositBack}
               onOpenTicket={onOpenTicket}
               onOpenSale={onOpenSale}
               now={now}
@@ -544,6 +574,8 @@ function CustomerBody({
   onBon,
   onEdit,
   owedRows,
+  onDepositTake,
+  onDepositBack,
   onOpenTicket,
   onOpenSale,
   now: clock,
@@ -558,12 +590,17 @@ function CustomerBody({
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
   readonly owedRows: readonly NamedBalance[];
+  readonly onDepositTake: () => void;
+  readonly onDepositBack: () => void;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
+  const deposits = depositAccess(useRepairRuntime().hasPermission);
+  // Money is left only by someone the store can reach.
+  const reachable = (row.phone ?? '').trim() !== '';
   const bill = useCustomerBill(row, owedRows);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
@@ -628,6 +665,34 @@ function CustomerBody({
             </Text>
           )}
         </Fact>
+        {reachable && (row.deposit > 0 || deposits.take) ? (
+          <Fact
+            label={tsales('sales.deposit.label')}
+            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
+            action={
+              deposits.take ? (
+                <TextButton
+                  label={tsales('sales.deposit.take')}
+                  onPress={onDepositTake}
+                  testID={`${testID}.deposit.take`}
+                />
+              ) : undefined
+            }
+            wide
+            testID={`${testID}.deposit`}
+          >
+            {row.deposit > 0 && deposits.giveBack ? (
+              <View style={styles.depositBack}>
+                <TextButton
+                  label={tsales('sales.deposit.giveBack')}
+                  onPress={onDepositBack}
+                  edge="start"
+                  testID={`${testID}.deposit.back`}
+                />
+              </View>
+            ) : null}
+          </Fact>
+        ) : null}
       </FactGrid>
       {owedRows.length === 0 ? null : (
         <Section
@@ -941,5 +1006,6 @@ const styles = StyleSheet.create({
   fields: { gap: space.lg },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },
+  depositBack: { marginTop: space.xs, alignItems: 'flex-start' },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

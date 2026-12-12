@@ -7,6 +7,19 @@ import {
 } from '../screen-kit/i18n.js';
 
 export const SALES_KEYS = [
+  'sales.deposit.label',
+  'sales.deposit.left',
+  'sales.deposit.none',
+  'sales.deposit.take',
+  'sales.deposit.giveBack',
+  'sales.deposit.title',
+  'sales.deposit.amount',
+  'sales.deposit.amountHint',
+  'sales.deposit.save',
+  'sales.deposit.saveEmpty',
+  'sales.deposit.taken',
+  'sales.deposit.givenBack',
+  'sales.deposit.explain',
   'sales.opType.priceCategoriesSet',
   'sales.opType.customerCategorySet',
   'sales.opType.customerBonLimitSet',

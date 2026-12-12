@@ -205,10 +205,7 @@ export async function depositsOf(
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   let query = db
     .selectFrom('moneyLines')
-    .select([
-      'documentId',
-      sql<string | number>`COALESCE(SUM(credit - debit), 0)`.as('left'),
-    ])
+    .select(['documentId', sql<string | number>`COALESCE(SUM(credit - debit), 0)`.as('left')])
     .where('storeId', '=', storeId)
     .where('account', '=', SYSTEM_ACCOUNT.receivable)
     .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)

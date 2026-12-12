@@ -35,13 +35,7 @@ import {
 } from './constants.js';
 import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
-import {
-  zAccountRef,
-  zAmount,
-  zPaymentAccountRef,
-  zReason,
-  zRoleId,
-} from './operations.js';
+import { zAccountRef, zAmount, zPaymentAccountRef, zReason, zRoleId } from './operations.js';
 import {
   countDrawerQuery,
   documentMoneyQuery,
@@ -346,7 +340,7 @@ export function voidCashMoveHandler(
 export const refundInput = z
   .object({
     document: zDocument,
-    account: zAccountRef,
+    account: zPaymentAccountRef,
     amount: zAmount,
     reason: zReason,
     reference: zReference,

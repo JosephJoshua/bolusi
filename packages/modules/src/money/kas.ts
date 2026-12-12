@@ -161,6 +161,8 @@ export function moneyIn(
   let refunded = 0;
   for (const entry of entries) {
     if (entry.account === null || !counts(entry.account)) continue;
+    // Paid from a deposit: that money came in when it was left with the store.
+    if (entry.account === SYSTEM_ACCOUNT.customerDeposits) continue;
     if (entry.kind === 'payment_received' && entry.voidedAt === null) {
       totals.set(entry.account, (totals.get(entry.account) ?? 0) + entry.amount);
     }
