@@ -11,6 +11,7 @@ import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
 
 import { Text } from '../text.js';
 import { color, numeric, space, touch, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
 import { FreshGlow } from './FreshGlow.js';
 
 /** `struck`: a record that no longer counts (a cancelled payment). */
@@ -92,6 +93,9 @@ interface AmountRowBase {
   readonly testID: string;
 }
 
+/** The text size from which every amount row puts its amount under its label. */
+export const STACK_AMOUNT_SCALE = 1.6;
+
 export function AmountRow({
   label,
   detail,
@@ -112,6 +116,9 @@ export function AmountRow({
 }: AmountRowProps): React.JSX.Element {
   // A footer takes the row's whole width under the label and amount, so the detail goes with it.
   const below = detailWide || footer !== undefined;
+  // At a very large font every row's amount goes under its label, so a list reads one way whatever
+  // each amount's width; below that, only an amount with no room beside the label moves.
+  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
   const detailText =
@@ -143,7 +150,7 @@ export function AmountRow({
       {freshId === undefined ? null : <FreshGlow id={freshId} />}
       {/* The amount sits level with the label's first line, however far the detail wraps. */}
       <View style={styles.rowContent}>
-        <View style={styles.rowText}>
+        <View style={[styles.rowText, stacked && styles.rowTextStacked]}>
           <Text style={strong ? styles.rowLabelStrong : styles.rowLabel}>{label}</Text>
           {below ? null : (
             <>
@@ -245,6 +252,7 @@ const styles = StyleSheet.create({
   // The label keeps a fair share of a narrow row: a value in words ("Kurang Rp 5.000") wraps at
   // its spaces instead of squeezing the label to a few letters a line at a large font.
   rowText: { flex: 1, minWidth: '55%' },
+  rowTextStacked: { minWidth: '100%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },
   rowWithFooter: { flexWrap: 'wrap', rowGap: space.xs },
