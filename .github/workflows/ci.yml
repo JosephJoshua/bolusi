@@ -45,7 +45,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: postgres:16-alpine
+        image: mirror.gcr.io/postgres:16-alpine
         env:
           POSTGRES_USER: bolusi
           POSTGRES_PASSWORD: bolusi
@@ -59,6 +59,10 @@ jobs:
           --health-retries 30
     env:
       DATABASE_URL: postgres://bolusi:bolusi@localhost:5432/bolusi_dev
+      # The server suites start their own postgres:16 (and Ryuk) through testcontainers. Docker Hub
+      # refuses or times out anonymous pulls now and then, which failed every shard at once; Google's
+      # mirror of Docker Hub serves the same images.
+      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,10 +83,20 @@ jobs:
           pnpm --filter @bolusi/db-client db:codegen
           git diff --exit-code -- packages/db-client/src/generated
 
-  # The counter PC app in a real Electron window (keyboard handling, layout at common sizes).
+  # The counter PC app in a real Electron window (keyboard handling, layout at common sizes). Each
+  # layout walk takes minutes, so it gets a runner of its own; the rest is split in two.
   desktop-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: &desktop-e2e-parts
+          - --project=layout-1024x520
+          - --project=layout-1366x768
+          - --project=layout-1920x1080
+          - --project=rest --shard=1/2
+          - --project=rest --shard=2/2
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,7 +108,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc -b
-      - run: xvfb-run -a pnpm --filter @bolusi/desktop e2e
+      - run: xvfb-run -a pnpm --filter @bolusi/desktop e2e ${{ matrix.part }}
 
   # The one check branch protection requires: green only when every Linux job above is.
   checks:
@@ -110,6 +124,10 @@ jobs:
   desktop-windows:
     runs-on: windows-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: *desktop-e2e-parts
     steps:
       - uses: actions/checkout@v4
         with:
@@ -142,8 +160,9 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\bolusi\Bolusi.exe'
           if (-not (Test-Path $exe)) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter Bolusi.exe | Select-Object -First 1 | ForEach-Object { $exe = $_.FullName } }
           "BOLUSI_E2E_EXECUTABLE=$exe" >> $env:GITHUB_ENV
-      - run: pnpm --filter @bolusi/desktop exec playwright test -c e2e/playwright.config.ts
-      - uses: actions/upload-artifact@v4
+      - run: pnpm --filter @bolusi/desktop exec playwright test -c e2e/playwright.config.ts ${{ matrix.part }}
+      - if: matrix.part == '--project=rest --shard=1/2'
+        uses: actions/upload-artifact@v4
         with:
           name: bolusi-desktop-installer
           path: apps/desktop/release/Bolusi-Setup-*.exe
@@ -153,6 +172,10 @@ jobs:
   mobile-web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,11 +187,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bolusi/mobile exec playwright install --with-deps --only-shell chromium
-      - run: pnpm --filter @bolusi/mobile test:visual
+      - run: pnpm --filter @bolusi/mobile test:visual --shard=${{ matrix.shard }}/3
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: mobile-web-results
+          name: mobile-web-results-${{ matrix.shard }}
           path: |
             apps/mobile/e2e-web/test-results
             apps/mobile/e2e-web/artifacts
