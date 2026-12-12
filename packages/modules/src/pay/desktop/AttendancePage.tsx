@@ -1,6 +1,6 @@
 // Attendance on the counter PC ("Absen", owner decision 2026-12-10): a dialog that clocks the
 // signed-in person in or out with a photo from the PC's camera (the PC has no place, so none is
-// kept and nothing is flagged for it); and for the owners, Absensi under Kas, with who came late
+// kept and nothing is flagged for it); and for the owners, Absensi in Tim, with who came late
 // this month, each day's clocks in a table, their photos, and the store's start time and spot. The
 // rules and copy are the phone's (../attendance-view.tsx).
 import { formatTime, t } from '@bolusi/i18n';
@@ -163,7 +163,7 @@ export function ClockDialog({
 
 export interface AttendancePageProps {
   readonly now: () => number;
-  /** Where the page sits under Kas: the place above it. */
+  /** Where the page sits in Tim: the place above it. */
   readonly trail?: readonly Crumb[] | undefined;
 }
 

@@ -87,22 +87,6 @@ export interface SettingsScreenProps {
   readonly onRenameDevice?: (() => void) | undefined;
   /** Open this phone's setup guide again (permissions, paper); absent where there is none. */
   readonly onOpenSetup?: (() => void) | undefined;
-  /**
-   * Open the owner's staff PIN screen (unlock / reset) — present ONLY when the acting user may do
-   * either, so the row is absent for everyone else rather than shown-and-denied. Core still enforces.
-   */
-  readonly onOpenStaffPins?: (() => void) | undefined;
-  /** How many colleagues' PINs are locked right now, so the owner sees it without opening the row. */
-  readonly lockedStaffCount?: number | undefined;
-  /**
-   * Open "Karyawan" (add, change, deactivate staff) — present ONLY for someone who may add staff
-   * here (`auth.user_create`), so the row is absent for everyone else. The server still decides.
-   */
-  readonly onOpenStaff?: (() => void) | undefined;
-  /** Open "Batas wewenang" — present ONLY for someone who may set limits here. */
-  readonly onOpenLimits?: (() => void) | undefined;
-  /** The main owner's role editor ("Tugas karyawan"); absent for anyone else. */
-  readonly onOpenRoles?: (() => void) | undefined;
   /** The main owner's "Toko & Gudang": add a store or rename one. */
   readonly onOpenStores?: (() => void) | undefined;
   /** "Perangkat": the store's devices, and blocking a lost one; absent for anyone who may not block. */
@@ -134,11 +118,6 @@ export function SettingsScreen({
   onOpenChangePassword,
   onRenameDevice,
   onOpenSetup,
-  onOpenStaffPins,
-  lockedStaffCount = 0,
-  onOpenStaff,
-  onOpenLimits,
-  onOpenRoles,
   onOpenStores,
   onOpenDevices,
   modules = [],
@@ -209,41 +188,9 @@ export function SettingsScreen({
         )}
       </Section>
 
-      {onOpenStaff === undefined &&
-      onOpenStaffPins === undefined &&
-      onOpenLimits === undefined &&
-      onOpenRoles === undefined &&
-      onOpenStores === undefined &&
-      onOpenDevices === undefined ? null : (
-        // The owner's people: who works here, and their PINs.
-        <Section title={t('core.settings.team')} testID="settings-section-team">
-          {onOpenStaff === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="staff" />}
-              primaryText={t('auth.staff.title')}
-              secondaryText={t('auth.staff.settingsSummary')}
-              onPress={onOpenStaff}
-              testID="settings-staff"
-            />
-          )}
-          {onOpenLimits === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="limits" />}
-              primaryText={t('auth.limits.title')}
-              secondaryText={t('auth.limits.settingsSummary')}
-              onPress={onOpenLimits}
-              testID="settings-limits"
-            />
-          )}
-          {onOpenRoles === undefined ? null : (
-            <ListRow
-              leading={<RowIcon name="roles" />}
-              primaryText={t('auth.roles.title')}
-              secondaryText={t('auth.roles.settingsSummary')}
-              onPress={onOpenRoles}
-              testID="settings-roles"
-            />
-          )}
+      {onOpenStores === undefined && onOpenDevices === undefined ? null : (
+        // The business's stores and devices; its people are in Tim.
+        <Section title={t('core.settings.business')} testID="settings-section-business">
           {onOpenStores === undefined ? null : (
             <ListRow
               leading={<RowIcon name="store" />}
@@ -251,20 +198,6 @@ export function SettingsScreen({
               secondaryText={t('auth.stores.settingsSummary')}
               onPress={onOpenStores}
               testID="settings-stores"
-            />
-          )}
-          {onOpenStaffPins === undefined ? null : (
-            // Owner-only: shown only when the acting user may unlock or reset a colleague's PIN.
-            <ListRow
-              leading={<RowIcon name="pin" />}
-              primaryText={t('auth.pin.staff.title')}
-              secondaryText={
-                lockedStaffCount > 0
-                  ? t('core.settings.staffPinsLocked', { count: lockedStaffCount })
-                  : t('core.settings.staffPinsSummary')
-              }
-              onPress={onOpenStaffPins}
-              testID="settings-staff-pins"
             />
           )}
           {onOpenDevices === undefined ? null : (
@@ -456,7 +389,8 @@ function Section({
   );
 }
 
-function RowIcon({ name }: { readonly name: IconName }): React.JSX.Element {
+/** A settings row's mark: the icon in a soft circle, for rows like these elsewhere (Tim). */
+export function RowIcon({ name }: { readonly name: IconName }): React.JSX.Element {
   return (
     <View style={styles.rowIcon}>
       <Icon name={name} size={size.iconInline} color={color.textMuted} />

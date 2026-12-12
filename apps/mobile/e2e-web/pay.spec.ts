@@ -23,11 +23,18 @@ const toast = (page: Page) => page.getByTestId('toast').filter({ visible: true }
 const fill = (page: Page, testID: string, value: string) =>
   page.getByTestId(`${testID}.field`).first().fill(value);
 
+/** Tim, from the account menu, at one of its sections. */
+async function openTeam(page: Page, section: 'pay' | 'attendance'): Promise<void> {
+  // Each mounted place has its own header; only the one on show answers.
+  await page.getByTestId('ui.avatarButton').filter({ visible: true }).first().click();
+  await tap(page, 'account-menu-team');
+  await tap(page, `team.sections.${section}`);
+}
+
 async function openPay(page: Page, role: string): Promise<void> {
   await page.goto(`/?screen=repair&state=${role}`);
   await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
-  await tap(page, 'shell-tabs.kas');
-  await tap(page, 'kas.sections.pay');
+  await openTeam(page, 'pay');
   await expect(page.getByTestId('pay.list')).toBeVisible();
 }
 
@@ -257,7 +264,7 @@ test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {
     await page.getByRole('button', { name: 'Kembali' }).first().click();
   }
   await kasTab.click();
-  await tap(page, 'kas.sections.pay');
+  await openTeam(page, 'pay');
   await tap(page, 'pay.list.giveKasbon');
   await tap(page, 'pay.kasbon.person.u-maria');
   await fill(page, 'pay.kasbon.amount', '500000');
@@ -316,8 +323,8 @@ test('an owner reads Absensi beside Gaji: late this month, a day, and the settin
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner');
-  await tap(page, 'shell-tabs.kas');
-  await tap(page, 'kas.sections.attendance');
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await openTeam(page, 'attendance');
   await expect(page.getByTestId('pay.attendance.late')).toBeVisible();
   await shoot(page, '22-attendance');
   // The flagged clocks still to check: one opened and marked checked, so it leaves the list.

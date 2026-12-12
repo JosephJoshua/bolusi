@@ -100,6 +100,14 @@ async function openSettings(screen: RenderResult): Promise<void> {
   expect(screen.query('settings-screen')).not.toBeNull();
 }
 
+/** Tim, from the account menu: where the colleagues' pages are. */
+async function openTeam(screen: RenderResult): Promise<void> {
+  fireOn(screen, 'ui.avatarButton');
+  fireOn(screen, 'account-menu-team');
+  await settle();
+  expect(screen.query('team.staff')).not.toBeNull();
+}
+
 /** Press the six digits of `pin` on the Reset pad (fires `onComplete` on the 6th). */
 function enterOnResetPad(screen: RenderResult, pin: string): void {
   for (const digit of pin) fireOn(screen, `staff-pin-entry-pad.key.${digit}`);
@@ -128,10 +136,9 @@ describe('Owner Reset reaches the screen and POSTs the verifier as the OWNER (ta
     });
     await signInAsOwner(screen);
 
-    // Settings → Staff PINs (the owner holds `auth.user_reset_pin`, so the row is offered).
-    await openSettings(screen);
-    expect(screen.query('settings-staff-pins')).not.toBeNull();
-    fireOn(screen, 'settings-staff-pins');
+    // Tim → Staff PINs (the owner holds `auth.user_reset_pin`, so the row is offered).
+    await openTeam(screen);
+    fireOn(screen, 'team.staff.pins');
     await settle();
     expect(screen.query('staff-pin-screen')).not.toBeNull();
 
@@ -179,7 +186,9 @@ describe('Owner Reset reaches the screen and POSTs the verifier as the OWNER (ta
 
     await openSettings(screen);
     expect(screen.query('settings-change-pin')).not.toBeNull(); // Security section rendered
-    expect(screen.query('settings-staff-pins')).toBeNull(); // but the owner row is gated out
+    // Tim, where the staff PIN row lives, is not offered to them at all.
+    fireOn(screen, 'ui.avatarButton');
+    expect(screen.query('account-menu-team')).toBeNull(); // but the owner row is gated out
   });
 });
 

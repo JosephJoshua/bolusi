@@ -104,7 +104,7 @@ import {
 
 export interface GajiPageProps {
   readonly now: () => number;
-  /** Where the page sits under Kas: its name as the title and the place above it. */
+  /** Where the page sits in Tim: its name as the title and the place above it. */
   readonly place?: { readonly title: string; readonly trail: readonly Crumb[] } | undefined;
 }
 

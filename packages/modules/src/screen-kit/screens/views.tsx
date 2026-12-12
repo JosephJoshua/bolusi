@@ -129,7 +129,11 @@ export interface PlaceHeader {
   readonly title: string;
   readonly sections?: ReactNode;
   /** A list refused for lack of access points here: a new grant arrives by sync. */
-  readonly onOpenSyncStatus: () => void;
+  readonly onOpenSyncStatus: () => void; /**
+   * Leaves the place, for one opened from the account menu rather than a tab (Tim on the phone):
+   * the title keeps its root size, with a back arrow before it.
+   */
+  readonly onBack?: (() => void) | undefined;
 }
 
 /**

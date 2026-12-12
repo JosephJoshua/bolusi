@@ -279,17 +279,9 @@ describe('backTarget — hardware back IS the header back (§8.1)', () => {
     });
   });
 
-  test('Karyawan backs to Settings, where it is opened from', () => {
-    expect(backTarget({ kind: 'shell', route: 'staff' })).toEqual({
-      kind: 'shellRoute',
-      route: 'settings',
-    });
-  });
-
-  test('Staff PINs back to Settings — reached from the Settings owner row, not Home', () => {
-    expect(backTarget({ kind: 'shell', route: 'staffPins' })).toEqual({
-      kind: 'shellRoute',
-      route: 'settings',
-    });
+  test("Tim's colleague pages back to Tim, where they are opened from", () => {
+    for (const route of ['staff', 'staffPins', 'roles', 'limits'] as const) {
+      expect(backTarget({ kind: 'shell', route })).toEqual({ kind: 'shellRoute', route: 'team' });
+    }
   });
 });

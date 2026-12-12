@@ -39,6 +39,7 @@ import {
   VisitBanner,
 } from './src/screens/stores/StoreSwitch.js';
 import { KasHome } from './src/screens/money/KasHome.js';
+import { TeamHome } from './src/screens/team/TeamHome.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
@@ -1122,9 +1123,18 @@ export default function App(props: AppProps): React.JSX.Element {
           storeKind: props.deviceInfo.storeKind,
           visiting,
           overview: props.overview !== undefined,
+          managesStaff: props.staff !== undefined || props.canUnlock || props.canReset,
         });
+  // Tim opens from the account menu: Absensi, Gaji and the colleagues' pages. A build without the
+  // modules still has the colleagues' pages.
+  const teamSections =
+    props.repair === undefined
+      ? props.staff !== undefined || props.canUnlock || props.canReset
+        ? (['staff'] as const)
+        : []
+      : sectionsOf(placesShown, 'team');
   const showsRepair = shows(placesShown, 'repair');
-  // Kas is a tab for whoever counts the drawer or reads the store's money, or keeps pay.
+  // Kas is a tab for whoever counts the drawer or reads the store's money.
   const showsDrawer = shows(placesShown, 'kas', 'kas');
   // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
   const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
@@ -1183,7 +1193,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [berandaSection, setBerandaSection] =
     useState<Exclude<BerandaSection, 'attention'>>('summary');
   const homeTabs: readonly HomeTab[] = [
-    ...placesShown.map((place) => place.key),
+    // Tim is no tab: it opens from the account menu.
+    ...placesShown.flatMap((place) => (place.key === 'team' ? [] : [place.key])),
     ...(attentionInBeranda ? (['attention'] as const) : []),
   ];
   // The tabs along the bottom (or the rail): Perlu dicek inside Beranda has none of its own.
@@ -2055,33 +2066,11 @@ export default function App(props: AppProps): React.JSX.Element {
                           setSetupReturn('settings');
                           setRoute('deviceSetup');
                         }}
-                        // Owner-only: offered ONLY when the acting user may unlock or reset a colleague's PIN
-                        // (`auth.pin_unlock` / `auth.user_reset_pin`); otherwise the row is absent.
-                        onOpenStaffPins={
-                          props.canUnlock || props.canReset
-                            ? () => setRoute('staffPins')
-                            : undefined
-                        }
-                        onOpenStaff={
-                          props.staff === undefined ? undefined : () => setRoute('staff')
-                        }
-                        onOpenLimits={
-                          props.staff?.canSetLimits === true ? () => setRoute('limits') : undefined
-                        }
-                        // The role editor is the main owner's alone.
-                        onOpenRoles={
-                          props.staff?.tenantAdmin === true ? () => setRoute('roles') : undefined
-                        }
                         onOpenStores={
                           props.staff?.tenantAdmin === true ? () => setRoute('stores') : undefined
                         }
                         onOpenDevices={
                           props.devices === undefined ? undefined : () => setRoute('devices')
-                        }
-                        lockedStaffCount={
-                          [...lockedUserIds(props.users, props.pinRow, props.now)].filter(
-                            (id) => id !== currentUser.id,
-                          ).length
                         }
                         // Each row for whoever may change it here: the store's settings for owners, the
                         // phone's paper for anyone who prints.
@@ -2317,6 +2306,38 @@ export default function App(props: AppProps): React.JSX.Element {
                         syncChip={routeSyncChip}
                         onClose={backToSettings}
                         onRegisterSurfaceNav={registerSurfaceNav}
+                      />
+                    );
+                  }
+                  if (shellZone.route === 'team' && currentUser !== null) {
+                    return (
+                      <TeamHome
+                        sections={teamSections}
+                        pay={payRuntime}
+                        now={props.clock ?? systemClock.now}
+                        syncChip={routeSyncChip}
+                        onBack={() => setRoute('home')}
+                        onOpenSyncStatus={() => leaveHome(() => setRoute('syncStatus'))}
+                        onRegisterSurfaceNav={registerSurfaceNav}
+                        staff={{
+                          onOpenStaff:
+                            props.staff === undefined ? undefined : () => setRoute('staff'),
+                          // Only for whoever may unlock or reset a colleague's PIN.
+                          onOpenStaffPins:
+                            props.canUnlock || props.canReset
+                              ? () => setRoute('staffPins')
+                              : undefined,
+                          // The role editor is the main owner's alone.
+                          onOpenRoles:
+                            props.staff?.tenantAdmin === true ? () => setRoute('roles') : undefined,
+                          onOpenLimits:
+                            props.staff?.canSetLimits === true
+                              ? () => setRoute('limits')
+                              : undefined,
+                          lockedStaffCount: [
+                            ...lockedUserIds(props.users, props.pinRow, props.now),
+                          ].filter((id) => id !== currentUser.id).length,
+                        }}
                       />
                     );
                   }
@@ -2571,7 +2592,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         onReload={loadPinTargets}
                         startWith={staffPinFor}
                         onClose={() => {
-                          setRoute(staffPinFor === null ? 'settings' : 'staff');
+                          setRoute(staffPinFor === null ? 'team' : 'staff');
                           setStaffPinFor(null);
                         }}
                         onRegisterSurfaceNav={registerSurfaceNav}
@@ -2602,7 +2623,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               }
                             : undefined
                         }
-                        onClose={() => setRoute('settings')}
+                        onClose={() => setRoute('team')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
                     );
@@ -2619,7 +2640,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
                         load={staff.load}
                         onSave={staff.onSetLimits}
-                        onClose={() => setRoute('settings')}
+                        onClose={() => setRoute('team')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
                     );
@@ -2633,7 +2654,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         onCreate={staff.onCreateRole}
                         onUpdate={staff.onUpdateRole}
                         onDelete={staff.onDeleteRole}
-                        onClose={() => setRoute('settings')}
+                        onClose={() => setRoute('team')}
                         onRegisterSurfaceNav={registerSurfaceNav}
                       />
                     );
@@ -2929,9 +2950,6 @@ export default function App(props: AppProps): React.JSX.Element {
                                           visiting={visiting}
                                           banner={visitBanner}
                                           onRegisterSurfaceNav={registerKasNav}
-                                          pay={payRuntime}
-                                          sections={sectionsOf(placesShown, 'kas')}
-                                          onOpenSyncStatus={openSyncStatus}
                                           open={kasOpen}
                                           openDocument={kasDocuments}
                                         />
@@ -3059,6 +3077,18 @@ export default function App(props: AppProps): React.JSX.Element {
                 testID="account-menu-assistant"
               />
             )}
+            {/* Tim sits apart from Absen, which is the person's own clocking. */}
+            {teamSections.length === 0 ? null : (
+              <ListRow
+                leading={<Icon name="staff" size={size.iconInline} color={color.text} />}
+                primaryText={t('core.nav.team')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(() => setRoute('team'));
+                }}
+                testID="account-menu-team"
+              />
+            )}
             <ListRow
               leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
               primaryText={t('core.settings.title')}
@@ -3140,7 +3170,7 @@ function sameMediaRef(a: NoteDraft['mediaRef'], b: NoteDraft['mediaRef']): boole
 }
 
 /** The home surface's tabs, shown when the person may see Kas. */
-type HomeTab = PlaceKey;
+type HomeTab = Exclude<PlaceKey, 'team'>;
 
 /** A place's tab: its name, read at render so it follows the language, and its icon. */
 /** The home tabs; Kas without the drawer is Gaji alone, as on the PC. */
