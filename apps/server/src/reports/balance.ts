@@ -17,7 +17,7 @@ import {
 import { sql } from 'kysely';
 
 import { measureRows, paidAheadToGudangs, standingBills, supplierCreditAt } from '../ai/catalog.js';
-import { equipmentOf, heldParts, unbilledDeliveries } from '../ai/profit.js';
+import { equipmentOf, heldParts, partsOutOnReturns, unbilledDeliveries } from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -129,6 +129,7 @@ export async function standingAt(
       ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
       ['asset.stock', stock],
       ['asset.rusak', rusak],
+      ['asset.returns', await partsOutOnReturns(db, ids, at)],
       // Paid to suppliers ahead of their bills, and credit notes not used yet: theirs to deliver.
       ['asset.suppliers', await supplierCreditAt(db, ids, at)],
       // Equipment at what it cost, less what it has worn down so far.

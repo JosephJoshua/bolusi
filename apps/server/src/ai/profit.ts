@@ -655,3 +655,56 @@ export async function unbilledDeliveries(
   }
   return owed;
 }
+
+/**
+ * What the parts the stores sent back to suppliers were worth when they left, for the pieces whose
+ * return was not settled yet just before `beforeMs`: no longer on a shelf or in Rusak, not yet a
+ * credit, a replacement or back. Neraca holds them as Harta, so a return never reads as a loss.
+ */
+export async function partsOutOnReturns(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<number> {
+  if (storeIds.length === 0) return 0;
+  const sent = await db
+    .selectFrom('purchasingReturns as r')
+    .innerJoin('inventoryMovements as m', (join) =>
+      join
+        .onRef('m.useId', '=', 'r.id')
+        .onRef('m.storeId', '=', 'r.storeId')
+        .on('m.useKind', '=', 'supplier_return')
+        .on('m.kind', '=', 'sent'),
+    )
+    .select(['r.tenantId', 'r.storeId', 'r.id as returnId', 'm.id', 'm.itemId', 'm.qty'])
+    .where('r.storeId', 'in', [...storeIds])
+    .where('m.at', '<', String(beforeMs))
+    .execute();
+  const first = sent[0];
+  if (first === undefined) return 0;
+  const settled = await db
+    .selectFrom('purchasingReturnSettlementLines as l')
+    .innerJoin('purchasingReturnSettlements as s', 's.id', 'l.settlementId')
+    .select(['s.returnId', 'l.itemId', sql<string>`SUM(l.qty)`.as('pieces')])
+    .where('s.storeId', 'in', [...storeIds])
+    .where('s.at', '<', String(beforeMs))
+    .groupBy(['s.returnId', 'l.itemId'])
+    .execute();
+  const key = (returnId: string, itemId: string) => `${returnId}:${itemId}`;
+  const done = new Map(settled.map((row) => [key(row.returnId, row.itemId), Number(row.pieces)]));
+  const needed = new Map<string, Set<string>>();
+  for (const row of sent) need(needed, row.storeId, row.itemId);
+  const folds = await foldsOf(db, first.tenantId, needed);
+  let out = 0;
+  for (const row of sent) {
+    const k = key(row.returnId, row.itemId);
+    const qty = Math.abs(Number(row.qty));
+    const settledHere = Math.min(done.get(k) ?? 0, qty);
+    done.set(k, (done.get(k) ?? 0) - settledHere);
+    const open = qty - settledHere;
+    if (open <= 0) continue;
+    const left = folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null;
+    if (left !== null) out += open === qty ? -left : shareOf(-left, open, qty);
+  }
+  return out;
+}
