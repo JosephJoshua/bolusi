@@ -46,16 +46,16 @@ it('asks an owner for a cancelled servisan’s fee beyond the manager’s limit'
   await screen.findByTestId('repair.desk.cancelFee');
   // QA round E: owners think in what the customer pays, so the dialog is about the bill.
   expect(byTestId('repair.desk.cancelFee').textContent).toContain(
-    'Tagihan sekarang Rp\u00A0150.000, sudah dibayar Rp\u00A0100.000.',
+    'Biaya sekarang Rp\u00A0150.000, sudah dibayar Rp\u00A0100.000.',
   );
-  expect(screen.getByLabelText('Tagihan baru')).toBe(byTestId('repair.desk.cancelFee.feeInput'));
+  expect(screen.getByLabelText('Biaya baru')).toBe(byTestId('repair.desk.cancelFee.feeInput'));
   const fee = byTestId('repair.desk.cancelFee.feeInput');
   fireEvent.change(fee, { target: { value: '100000' } });
   fireEvent.change(byTestId('repair.desk.cancelFee.reason'), {
     target: { value: 'Pelanggan lama' },
   });
   await waitFor(() => expect(screen.queryByTestId('repair.desk.cancelFee.asks')).toBeNull());
-  expect(byTestId('repair.desk.cancelFee.submit').textContent).toBe('Simpan tagihan');
+  expect(byTestId('repair.desk.cancelFee.submit').textContent).toBe('Simpan biaya');
   fireEvent.change(fee, { target: { value: '90000' } });
   await waitFor(() =>
     expect(byTestId('repair.desk.cancelFee.asks').textContent).toBe(

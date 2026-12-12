@@ -1116,13 +1116,13 @@
   },
   "cancelFee": {
     "title": "Biaya pembatalan",
-    "paid": "Tagihan sekarang {bill}, sudah dibayar {amount}.",
-    "unpaid": "Tagihan sekarang {bill}.",
-    "input": "Tagihan baru",
+    "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",
+    "unpaid": "Biaya sekarang {bill}.",
+    "input": "Biaya baru",
     "reason": "Alasan perubahan",
-    "save": "Simpan tagihan",
-    "same": "Ubah tagihan terlebih dahulu.",
-    "short": "Ubah tagihan"
+    "save": "Simpan biaya",
+    "same": "Ubah biayanya terlebih dahulu.",
+    "short": "Ubah biaya"
   },
   "grade": {
     "original": "Original",

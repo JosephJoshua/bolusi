@@ -167,8 +167,13 @@ function totals(
   withBalance = true,
   /** What goes back through each method, when more was paid (`TicketDetailRow.refunds`). */
   refunds: readonly TicketRefund[] = [],
+  /** What already went back once the phone went home (`TicketDetailRow.givenBack`). */
+  givenBack: readonly TicketRefund[] = [],
 ): PrintAmountRow[] {
-  const paid = paidSoFar ?? 0;
+  const net = paidSoFar ?? 0;
+  const back = givenBack.reduce((sum, refund) => sum + refund.amount, 0);
+  // What came in: the net paid plus what was handed back out of it.
+  const paid = net + back;
   const rows: PrintAmountRow[] = [
     {
       label: totalLabel,
@@ -178,6 +183,24 @@ function totals(
   ];
   if (!withBalance) {
     if (paid > 0) rows.push({ label: paidLabel, amount: formatMoney(-paid) });
+    return rows;
+  }
+  if (back > 0) {
+    if (reduced > 0) {
+      rows.push({ label: tn('repair.price.reduced'), amount: formatMoney(-reduced) });
+    }
+    rows.push({ label: paidLabel, amount: formatMoney(-paid) });
+    for (const refund of givenBack) {
+      rows.push({
+        label: refundLabel(refund, 'slip'),
+        amount: formatMoney(refund.amount),
+        strong: true,
+      });
+    }
+    const due = total - reduced - net;
+    if (due > 0) {
+      rows.push({ label: tn('repair.slip.balance'), amount: formatMoney(due), strong: true });
+    }
     return rows;
   }
   // What an owner took off once charged, so the rest adds up to what the customer owes.
@@ -340,6 +363,7 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
           ticket.reduced,
           true,
           ticket.refunds,
+          ticket.givenBack,
         ),
       }
     : {
@@ -356,6 +380,7 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
           ticket.reduced,
           true,
           ticket.refunds,
+          ticket.givenBack,
         ),
       };
   const aside: PrintBlock[] = [

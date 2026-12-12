@@ -226,6 +226,7 @@
     "receipt": "Receipt photo",
     "receiptHint": "If there is no receipt, photograph what was bought.",
     "hintReceipt": "Take a photo of the receipt.",
+    "saved": "{kind} {amount} recorded.",
     "receiptTake": "Take photo",
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
@@ -267,7 +268,7 @@
     "noneDay": "Nothing was recorded that day.",
     "voided": "Cancelled: {reason}",
     "fromAi": "Filled in by Tanya AI",
-    "handoverRefund": "Rest of the DP, at pickup",
+    "handoverRefund": "Money given back at pickup",
     "more": "Load more",
     "void": "Cancel",
     "col": {

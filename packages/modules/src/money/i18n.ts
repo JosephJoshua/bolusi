@@ -303,6 +303,7 @@ export const MONEY_KEYS = [
   'money.move.receiptHint',
   'money.move.receiptHintScan',
   'money.move.hintReceipt',
+  'money.move.saved',
   'money.move.receiptTake',
   'money.move.receiptRetake',
   'money.receiptScan.reading',

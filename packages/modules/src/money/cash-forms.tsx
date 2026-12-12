@@ -12,6 +12,7 @@ import {
   cashMoveCheck,
   countToSave,
   drawerSourceLabel,
+  CASH_MOVE_LABEL,
   NEW_CASH_COUNT,
   recountCash,
   resumeCount,
@@ -355,7 +356,14 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
         ),
       )
       .then((result) => {
-        if (result !== undefined) onDone();
+        if (result === undefined) return;
+        toast?.({
+          message: tm('money.move.saved', {
+            kind: tm(CASH_MOVE_LABEL[kind]),
+            amount: formatMoney(amount),
+          }),
+        });
+        onDone();
       });
   };
   return {

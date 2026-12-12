@@ -203,6 +203,21 @@ describe('handover slip', () => {
     expect(text).toMatch(/Dikembalikan melalui QRIS toko\s+Rp 100\.000/);
   });
 
+  it('a nota printed after a cancelled phone went home still shows the DP and what went back', () => {
+    // The DP was handed back in full, so what is paid nets to nothing.
+    const home = sampleTicket({
+      outcome: 'cancelled',
+      location: 'returned',
+      cancelFee: 0,
+      downPayment: null,
+      givenBack: [{ account: 'cash', name: null, amount: 50_000 }],
+    });
+    const text = allText(handoverSlip(home, { ...ctx, handedOverByName: null, signature: null }));
+    expect(text).toMatch(/Sudah dibayar\s+-Rp 50\.000/);
+    expect(text).toMatch(/Dikembalikan tunai\s+Rp 50\.000/);
+    expect(text).not.toContain('Sisa bayar');
+  });
+
   it('takes what an owner lowered off the bill, so a reprint after a refund owes nothing', () => {
     const text = allText(
       handoverSlip(

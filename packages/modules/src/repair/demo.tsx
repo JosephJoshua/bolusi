@@ -560,6 +560,7 @@ function ticket(spec: {
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
     refunds: spec.refunds ?? [],
+    givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
     events: [
@@ -1718,6 +1719,7 @@ export function demoRepairRuntime(
         downPayment: Number(input['downPayment'] ?? 0) > 0 ? Number(input['downPayment']) : null,
         slipPrints: { intake: 0, handover: 0 },
         refunds: [],
+        givenBack: [],
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: HARNESS_NOW }),
         ),
