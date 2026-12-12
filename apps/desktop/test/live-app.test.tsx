@@ -654,6 +654,8 @@ describe('setting up a newly registered PC', () => {
     expect(panel.textContent).not.toContain('Perlu internet');
     fireEvent.click(within(panel).getByRole('button', { name: 'Masuk lagi' }));
     expect(core.methods()).toEqual(expect.arrayContaining(['sync.requestManual', 'session.lock']));
+    // Belanja asks the core which Gudangs the store may owe, so its bills can list them.
+    expect(core.methods()).toContain('purchasing.gudangs');
   });
 
   it('does not stop anyone else with it', async () => {
