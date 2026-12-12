@@ -457,6 +457,7 @@ describe('Kas on the PC', () => {
     fireEvent.change(byTestId('money.desk.refund.amount'), { target: { value: '50000' } });
     fireEvent.change(byTestId('money.desk.refund.reason'), { target: { value: 'Kelebihan' } });
     fireEvent.click(byTestId('money.desk.refund.submit'));
+    fireEvent.click(await screen.findByTestId('money.desk.refund.confirm.confirm'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.refund')).toBeNull());
     await waitFor(() => expect(screen.queryByTestId('money.desk.kas.owedBack')).toBeNull());
     expect(Number(text('money.desk.kas.expected').replace(/\D/g, ''))).toBe(drawer - 50_000);

@@ -430,7 +430,12 @@
       "reason": "Tulis alasan terlebih dahulu."
     },
     "rejected": "{name} menolak mengembalikan {amount}.",
-    "rejectedNote": "{name} menolak mengembalikan {amount}: {note}"
+    "rejectedNote": "{name} menolak mengembalikan {amount}: {note}",
+    "confirmTitle": "Kembalikan {amount}?",
+    "confirmMessage": "Diberikan ke {name} melalui {method}.",
+    "keep": "Periksa lagi",
+    "titleDeposit": "Kembalikan titipan",
+    "depositLeft": "Sisa titipan"
   },
   "reduce": {
     "limit": "Batas potongan Anda {amount}.",

@@ -159,7 +159,7 @@ function PaketDialog({
   return (
     <>
       <Dialog
-        open={!archiving}
+        open={!archiving && form.confirming === null}
         onRequestClose={() => {
           if (!busy) onClose();
         }}
@@ -302,6 +302,14 @@ function PaketDialog({
             onChange={form.setPrice}
             data-testid={`${testId}.price`}
           />
+          {form.steep === null ? null : (
+            <p
+              className="-mt-2 text-small font-semibold text-warning"
+              data-testid={`${testId}.steep`}
+            >
+              {form.steep}
+            </p>
+          )}
         </form>
       </Dialog>
       <ConfirmDialog
@@ -318,6 +326,17 @@ function PaketDialog({
         }}
         onCancel={() => setArchiving(false)}
         testId={`${testId}.archiveConfirm`}
+      />
+      <ConfirmDialog
+        open={form.confirming !== null}
+        title={form.confirming?.title ?? ''}
+        message={form.confirming?.message ?? ''}
+        confirmLabel={tsales('sales.pakets.steepSave')}
+        cancelLabel={tsales('sales.pakets.steepKeep')}
+        closeLabel={t('core.action.close')}
+        onConfirm={form.confirm}
+        onCancel={form.keep}
+        testId={`${testId}.steepConfirm`}
       />
     </>
   );
