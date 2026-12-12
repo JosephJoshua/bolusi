@@ -7,7 +7,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { createApp } from '../../src/app.js';
 import { resolveDeps, type ServerDeps } from '../../src/deps.js';
 import { sweepUnpaidCharges } from '../../src/qris/service.js';
-import { noblePasswordKdf, sha256Hex, type PasswordKdf } from '../../src/crypto/index.js';
+import { argon2PasswordKdf, sha256Hex, type PasswordKdf } from '../../src/crypto/index.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
   provisionTenant,
@@ -48,7 +48,7 @@ export async function makeIdentityHarness(
   const idb = await makeIdentityDb();
   const clock = makeFakeClock();
   const { kdf, dummyCalls } = opts.realKdf
-    ? { kdf: noblePasswordKdf, dummyCalls: () => 0 }
+    ? { kdf: argon2PasswordKdf, dummyCalls: () => 0 }
     : makeStubKdf();
   const rateStore = new InMemoryWindowLimitStore();
   const hooks = new RevocationHooks();

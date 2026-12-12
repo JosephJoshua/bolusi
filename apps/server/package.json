@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Hono app on Node 22 \u2014 sub-routers, middleware chain, WS/SSE, push sender (08 \u00a73.2; endpoints owned by api/00)",
+  "description": "Hono app on Node 22 — sub-routers, middleware chain, WS/SSE, push sender (08 §3.2; endpoints owned by api/00)",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -39,6 +39,7 @@
     "@hono/zod-validator": "catalog:",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
+    "hash-wasm": "4.12.0",
     "hono": "catalog:",
     "ws": "catalog:",
     "zod": "catalog:"
