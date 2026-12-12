@@ -31,38 +31,32 @@ export async function depositThatPaid(
   return row?.documentId ?? null;
 }
 
-/** The op log and devices as the server keeps them: who sent each op, when it arrived, and how far
- *  each device has pulled. */
+/** The op log as the server keeps it: who sent each op and when it arrived. */
 interface ArrivalDatabase {
   readonly operations: {
     readonly entityId: string;
     readonly type: string;
     readonly deviceId: string;
     readonly receivedAt: string | number | bigint;
-    readonly serverSeq: string | number | bigint;
-  };
-  readonly devices: {
-    readonly id: string;
-    readonly lastPullCursor: string | number | bigint;
   };
 }
 
 /**
  * What other devices took out of this customer's deposit (spent on a sale or gave back in cash) that
- * this phone had not pulled when it sent `op`, or that reached the server after `op` was made: money
- * the phone could not have known was gone. (Its last push says nothing of what it had pulled.) Two phones offline that each spend or hand back the same deposit both stand, as
+ * reached the server after `knownFrom` (what this phone had pulled by the time it made the op): money
+ * the phone could not have known was gone. Two phones offline that each spend or hand back the same deposit both stand, as
  * the goods or the cash have left; the customer then owes the difference.
  */
 export async function depositTakenUnseen(
   db: Kysely<MoneyDatabase & ArrivalDatabase>,
-  op: Pick<SignedOperation, 'storeId' | 'deviceId' | 'timestamp'>,
+  op: Pick<SignedOperation, 'storeId' | 'deviceId'>,
   customerId: string,
+  knownFrom: number,
 ): Promise<number> {
   const row = await db
     .selectFrom('moneyLines as l')
     .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
     .innerJoin('operations as o', 'o.entityId', 'e.id')
-    .innerJoin('devices as d', (join) => join.on('d.id', '=', op.deviceId))
     .select(sql<string | number>`COALESCE(SUM(l.debit), 0)`.as('taken'))
     .where('l.storeId', '=', op.storeId ?? '')
     .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
@@ -80,12 +74,7 @@ export async function depositTakenUnseen(
       ]),
     )
     .where('o.deviceId', '!=', op.deviceId)
-    .where((eb) =>
-      eb.or([
-        eb('o.serverSeq', '>', eb.ref('d.lastPullCursor')),
-        eb('o.receivedAt', '>', op.timestamp),
-      ]),
-    )
+    .where('o.receivedAt', '>', knownFrom)
     .executeTakeFirst();
   return Number(row?.taken ?? 0);
 }

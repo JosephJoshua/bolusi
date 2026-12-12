@@ -104,6 +104,9 @@ test('Titipan spent, taken back and returned on two PCs offline ends as the mone
     (await read(device, 'sales', 'customerTerms', { customerIds: [customerId] }))[0]!;
   const deposit = (id: string) => ({ kind: 'customer_deposit', id, label: 'Titipan' });
 
+  /** The PC's own check refusing what changed under the screen (a pull landed between reading and
+   *  saving): nothing was recorded, so nothing was handed over. */
+  const shownStale = (error: unknown) => String(error).includes('money.refusal.aboveDeposit');
   for (let step = 0; step < STEPS; step += 1) {
     try {
       await walkStep();
@@ -111,9 +114,6 @@ test('Titipan spent, taken back and returned on two PCs offline ends as the mone
       throw new Error(`${why()} :: ${String(error)}`);
     }
   }
-  /** The PC's own check refusing what changed under the screen (a pull landed between reading and
-   *  saving): nothing was recorded, so nothing was handed over. */
-  const shownStale = (error: unknown) => String(error).includes('money.refusal.aboveDeposit');
   async function walkStep() {
     const device = pick(devices);
     const customerId = pick(customers);
@@ -215,6 +215,14 @@ test('Titipan spent, taken back and returned on two PCs offline ends as the mone
       why(),
     ).toEqual({ device: device.name, rejected: [], quarantined: [] });
   }
+
+  // Each PC's pulls are recorded, so what it could have known is judged by what it pulled.
+  const cursors = await sql<{ cursor: string }>`
+    SELECT last_pull_cursor::text AS cursor FROM devices
+    WHERE tenant_id = ${lane.tenantId} AND kind = 'member'
+  `.execute(db);
+  expect(cursors.rows.length).toBeGreaterThanOrEqual(2);
+  for (const row of cursors.rows) expect(Number(row.cursor)).toBeGreaterThan(0);
 
   // ── Every PC reads each Titipan, or what is owed, and the drawer as handed over ─────────────
   for (const device of devices) {

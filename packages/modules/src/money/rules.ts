@@ -1229,6 +1229,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
             db as unknown as Parameters<typeof depositTakenUnseen>[0],
             op,
             customerId,
+            Math.min(deviceSyncedAt, op.timestamp),
           );
     return (await depositLeft(db, storeOf(op), customerId)) + unseen;
   }

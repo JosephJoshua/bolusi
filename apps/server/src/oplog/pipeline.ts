@@ -64,7 +64,7 @@ import {
 import { asTheyWere, departureHolding, holdOp } from './steps/departed.js';
 import { checkPermission, createAuthorLookup } from './steps/permission.js';
 import type { Departure } from '../identity/departures.js';
-import { checkRules } from './steps/rules.js';
+import { checkRules, deviceKnewUntil } from './steps/rules.js';
 import { classifySchema } from './steps/schema.js';
 import { checkScope, createScopeLookup, visitsAnotherStore } from './steps/scope.js';
 import { verifyPushedSignature } from './steps/signature.js';
@@ -91,6 +91,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
       'lastSeq',
       'lastHash',
       'lastSyncAt',
+      'lastPullCursor',
       'personalUserId',
     ])
     .where('id', '=', deviceId)
@@ -107,6 +108,7 @@ async function loadDevice(db: TenantDb, deviceId: string): Promise<DeviceRecord 
     lastSeq: Number(row.lastSeq),
     lastHash: row.lastHash,
     lastSyncAt: row.lastSyncAt === null ? null : Number(row.lastSyncAt),
+    lastPullCursor: Number(row.lastPullCursor),
     personalUserId: row.personalUserId,
   };
 }
@@ -221,6 +223,9 @@ async function judgeBatch(
       // absent row is an invariant break, not a per-op rejection.
       throw new Error(`push for unknown device ${identity.deviceId}`);
     }
+
+    // What the device had pulled before this push, for rules weighing what it could have known.
+    const knewUntil = await deviceKnewUntil(db, device, deps.now());
 
     // Revoked device: every op received after revocation → DEVICE_REVOKED (05 §8, receipt-time
     // cut, api/02-auth §7.2). No anomaly rows of tamper kinds; nothing allocated or inserted.
@@ -480,7 +485,7 @@ async function judgeBatch(
       const rules = await checkRules(
         db,
         op,
-        device,
+        { ...device, knewUntil },
         deps.registry,
         author,
         deps.crypto,
