@@ -180,7 +180,7 @@ export function PaymentLines({
               <Text style={styles.problem} testID={`${id}.methodGone`}>
                 {tm('money.pay.problem.method')}
               </Text>
-            ) : fromDeposit && deposit !== null ? (
+            ) : fromDeposit && deposit !== null && problem === 'deposit' ? (
               <Text
                 style={problem === 'deposit' ? styles.problem : styles.qrNote}
                 testID={`${id}.depositLeft`}

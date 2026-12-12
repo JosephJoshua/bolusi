@@ -606,6 +606,7 @@ export function payRuntimeOf(
     capturePhoto: repair.capturePhoto,
     loadThumbnail: repair.loadThumbnail,
     location: repair.location,
+    conflicts: repair.conflicts,
   };
 }
 

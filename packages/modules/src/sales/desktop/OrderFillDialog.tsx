@@ -32,6 +32,10 @@ export function OrderFillDialog({
 }): React.JSX.Element {
   const [changing, setChanging] = useState<string | null>(null);
   const status = orderFillStatus(fill);
+  const canRead =
+    fill.text.trim() !== '' && fill.textStage !== 'reading' && fill.textStage !== 'read';
+  // Until something is read, "Baca pesan" leads; a screenshot reads itself once picked.
+  const readFirst = fill.lines.length === 0 && fill.text.trim() !== '' && fill.textStage !== 'read';
   return (
     <Dialog
       open
@@ -52,16 +56,28 @@ export function OrderFillDialog({
             onClick={onClose}
             data-testid={`${testId}.close`}
           />
-          <Button
-            label={orderApplyLabel(fill)}
-            variant="primary"
-            disabled={fill.ready === 0 || fill.busy}
-            onClick={() => {
-              fill.apply();
-              onClose();
-            }}
-            data-testid={`${testId}.apply`}
-          />
+          {readFirst ? (
+            // Nothing read yet: reading the message is the step, not filling the cart.
+            <Button
+              label={tsales('sales.order.read')}
+              variant="primary"
+              disabled={!canRead}
+              busy={fill.textStage === 'reading'}
+              onClick={fill.readText}
+              data-testid={`${testId}.read`}
+            />
+          ) : (
+            <Button
+              label={orderApplyLabel(fill)}
+              variant="primary"
+              disabled={fill.ready === 0 || fill.busy}
+              onClick={() => {
+                fill.apply();
+                onClose();
+              }}
+              data-testid={`${testId}.apply`}
+            />
+          )}
         </>
       }
       testId={testId}
@@ -79,15 +95,15 @@ export function OrderFillDialog({
           data-testid={`${testId}.text`}
         />
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            label={tsales('sales.order.read')}
-            variant="secondary"
-            disabled={
-              fill.text.trim() === '' || fill.textStage === 'reading' || fill.textStage === 'read'
-            }
-            onClick={fill.readText}
-            data-testid={`${testId}.read`}
-          />
+          {readFirst ? null : (
+            <Button
+              label={tsales('sales.order.read')}
+              variant="secondary"
+              disabled={!canRead}
+              onClick={fill.readText}
+              data-testid={`${testId}.read`}
+            />
+          )}
           {fill.shots === null ? null : (
             <Button
               label={tsales('sales.order.shot')}

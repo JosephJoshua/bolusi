@@ -64,6 +64,7 @@ export {
 export {
   ATTENDANCE_KINDS,
   FAR_METERS,
+  LATE_GRACE_MAX,
   LATE_GRACE_MINUTES,
   clockDistance,
   clockPlaceOf,

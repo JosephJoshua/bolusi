@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type { ModulePort } from '@bolusi/core';
 
 import type { ApprovalsPort } from '../approvals/runtime.js';
+import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort } from '../money/runtime.js';
 import {
   createRuntimeContext,
@@ -57,6 +58,8 @@ export interface PayRuntime extends PayPort, LiveSource {
   readonly loadThumbnail: ThumbnailLoader;
   /** Asked for at "Absen"; absent on a device with no location (a PC): clocks carry none. */
   readonly location?: LocationAccess | undefined;
+  /** The clocks the server flagged, which Absensi marks checked; absent where nobody checks. */
+  readonly conflicts?: ConflictsPort | undefined;
 }
 
 const PayRuntimeContext = createRuntimeContext<PayRuntime>('pay');
