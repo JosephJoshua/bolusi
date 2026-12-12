@@ -364,6 +364,7 @@ function Page({
         <AccountPanel
           person={person}
           changePin={access.changePin}
+          changePassword={access.changePassword}
           approvalPin={
             access.approvalPin === undefined ? undefined : (
               <ApprovalPinCard person={person} {...access.approvalPin} />

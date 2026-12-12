@@ -40,6 +40,7 @@ function port(): StaffAdminPort {
     setApprovalPin: vi.fn(() => Promise.resolve()),
     approvalPinSet: vi.fn(() => Promise.resolve({ set: false, ownPhone: false })),
     clearApprovalPin: vi.fn(() => Promise.resolve()),
+    changePassword: vi.fn(() => Promise.resolve()),
     unsyncedDevices: vi.fn(() => Promise.resolve([])),
     heldWork: vi.fn(() => Promise.resolve([])),
     decideHeldWork: vi.fn(() => Promise.resolve({ accepted: 0, declined: 0, refused: [] })),
