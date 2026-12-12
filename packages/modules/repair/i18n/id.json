@@ -1151,6 +1151,7 @@
       "otherChanges": "Lainnya",
       "left": "Nonaktif {time}",
       "rolesChanged": "Jabatan diubah {time}",
+      "rightsChanged": "Hak jabatan diubah {time}",
       "kind": {
         "repair": "{count} servisan",
         "money": "{count} kas",
@@ -1159,6 +1160,7 @@
       },
       "made": "Dari {device}, sebelum dinonaktifkan.",
       "madeBeforeRoles": "Dari {device}, sebelum jabatannya diubah.",
+      "madeBeforeRights": "Dari {device}, sebelum hak jabatannya diubah.",
       "ask": "Terima catatan ini?",
       "accept": "Terima",
       "decline": "Tolak",

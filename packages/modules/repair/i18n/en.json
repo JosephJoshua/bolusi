@@ -1151,6 +1151,7 @@
       "otherChanges": "Other",
       "left": "Deactivated {time}",
       "rolesChanged": "Role changed {time}",
+      "rightsChanged": "Role rights changed {time}",
       "kind": {
         "repair": "{count} repairs",
         "money": "{count} money",
@@ -1159,6 +1160,7 @@
       },
       "made": "From {device}, before deactivation.",
       "madeBeforeRoles": "From {device}, before their role changed.",
+      "madeBeforeRights": "From {device}, before their role’s rights changed.",
       "ask": "Accept these records?",
       "accept": "Accept",
       "decline": "Decline",

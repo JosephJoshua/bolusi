@@ -15,6 +15,7 @@ import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { appendAudit } from '../identity/audit.js';
+import { closeDepartures, recordDepartures } from '../identity/departures.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { DEFAULT_ROLES } from '../identity/permissions.js';
 import { zJson } from '../middleware/validator-hook.js';
@@ -86,6 +87,39 @@ async function writePermissions(
     .insertInto('rolePermissions')
     .values(permissionIds.map((permissionId) => ({ roleId, permissionId, tenantId })))
     .execute();
+}
+
+/**
+ * Rights are being taken from `roleId`: everyone active who holds it keeps, at each store they hold
+ * it, a departure that ends and begins again now with what the role allowed until now. Work they
+ * made offline before it, refused now, waits for the owner as a role change's does (departures.ts).
+ */
+async function noteRightsTaken(
+  db: TenantDb,
+  tenantId: string,
+  roleId: string,
+  at: number,
+): Promise<void> {
+  // A store role is granted per store, and counts only where the person is a member.
+  const grants = await db
+    .selectFrom('userRoles')
+    .innerJoin('users', 'users.id', 'userRoles.userId')
+    .innerJoin('userStores', (join) =>
+      join
+        .onRef('userStores.userId', '=', 'userRoles.userId')
+        .onRef('userStores.storeId', '=', 'userRoles.storeId'),
+    )
+    .select(['userRoles.userId', 'userRoles.storeId'])
+    .where('userRoles.roleId', '=', roleId)
+    .where('users.status', '=', 'active')
+    .execute();
+  for (const userId of new Set(grants.map((grant) => grant.userId))) {
+    const storeIds = grants
+      .filter((grant) => grant.userId === userId)
+      .flatMap((grant) => (grant.storeId === null ? [] : [grant.storeId]));
+    await recordDepartures(db, { tenantId, userId, storeIds, at, rightsChanged: true });
+    await closeDepartures(db, { userId, storeIds, at });
+  }
 }
 
 export function createRolesRouter(deps: ServerDeps) {
@@ -193,6 +227,10 @@ export function createRolesRouter(deps: ServerDeps) {
                 .execute();
             }
             if (changes['permissionIds'] !== undefined) {
+              const kept = new Set(changes['permissionIds'] as readonly string[]);
+              if (role.permissionIds.some((id) => !kept.has(id))) {
+                await noteRightsTaken(db, tenantId, role.id, t);
+              }
               await writePermissions(
                 db,
                 tenantId,

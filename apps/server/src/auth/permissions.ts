@@ -66,9 +66,14 @@ export async function loadUserDirectory(
   userId: string,
   /**
    * Load them as they were at a store they have left (identity/departures.ts): active, at that
-   * store, with the store roles they held there then. Their other grants are as they are now.
+   * store, with the store roles they held there then and, when kept, what those roles allowed then.
+   * Their other grants are as they are now.
    */
-  asAt?: { readonly storeId: string; readonly roleIds: readonly string[] },
+  asAt?: {
+    readonly storeId: string;
+    readonly roleIds: readonly string[];
+    readonly rolePermissions?: Readonly<Record<string, readonly string[]>> | null;
+  },
 ): Promise<DirectorySnapshot> {
   const user = await db
     .selectFrom('users')
@@ -124,7 +129,10 @@ export async function loadUserDirectory(
 
   const roles = new Map<string, DirectoryRole>();
   for (const role of roleRows) {
-    const ids = permissionRows.filter((p) => p.roleId === role.id).map((p) => p.permissionId);
+    const then =
+      asAt?.roleIds.includes(role.id) === true ? asAt.rolePermissions?.[role.id] : undefined;
+    const ids =
+      then ?? permissionRows.filter((p) => p.roleId === role.id).map((p) => p.permissionId);
     roles.set(role.id, {
       scopeType: role.scopeType,
       permissionIdsJson: JSON.stringify(ids),

@@ -11,12 +11,20 @@ export interface Departure {
   readonly storeId: string;
   readonly leftAt: number;
   readonly roleIds: readonly string[];
+  /**
+   * What each of `roleIds` allowed when the membership ended (role id to permission ids). Null for
+   * a departure recorded before rights were kept: its roles count as they are now.
+   */
+  readonly rolePermissions: Readonly<Record<string, readonly string[]>> | null;
+  /** The owner edited the rights of a role they keep at `leftAt`, rather than their roles. */
+  readonly rightsChanged: boolean;
   readonly returnedAt: number | null;
 }
 
 /**
- * Note that `userId` left each of `storeIds` at `at`, with the store roles they hold there now.
- * Call it before their grants at those stores change.
+ * Note that `userId` left each of `storeIds` at `at`, with the store roles they hold there now and
+ * what those roles allow now. Call it before their grants at those stores, or those roles' rights,
+ * change.
  */
 export async function recordDepartures(
   db: TenantDb,
@@ -25,6 +33,8 @@ export async function recordDepartures(
     readonly userId: string;
     readonly storeIds: readonly string[];
     readonly at: number;
+    /** The owner is editing a role's rights, not ending or changing the person's membership. */
+    readonly rightsChanged?: boolean;
   },
 ): Promise<void> {
   if (params.storeIds.length === 0) return;
@@ -34,16 +44,37 @@ export async function recordDepartures(
     .where('userId', '=', params.userId)
     .where('storeId', 'in', [...params.storeIds])
     .execute();
+  const roleIds = [...new Set(grants.map((grant) => grant.roleId))];
+  const rights =
+    roleIds.length === 0
+      ? []
+      : await db
+          .selectFrom('rolePermissions')
+          .select(['roleId', 'permissionId'])
+          .where('roleId', 'in', roleIds)
+          .execute();
   await db
     .insertInto('staffDepartures')
     .values(
-      params.storeIds.map((storeId) => ({
-        tenantId: params.tenantId,
-        userId: params.userId,
-        storeId,
-        leftAt: params.at,
-        roleIds: grants.filter((grant) => grant.storeId === storeId).map((g) => g.roleId),
-      })),
+      params.storeIds.map((storeId) => {
+        const held = grants.filter((grant) => grant.storeId === storeId).map((g) => g.roleId);
+        return {
+          tenantId: params.tenantId,
+          userId: params.userId,
+          storeId,
+          leftAt: params.at,
+          roleIds: held,
+          rolePermissions: JSON.stringify(
+            Object.fromEntries(
+              held.map((roleId) => [
+                roleId,
+                rights.filter((r) => r.roleId === roleId).map((r) => r.permissionId),
+              ]),
+            ),
+          ),
+          rightsChanged: params.rightsChanged === true,
+        };
+      }),
     )
     .execute();
 }
@@ -71,7 +102,15 @@ export async function departuresOf(
 ): Promise<readonly Departure[]> {
   const rows = await db
     .selectFrom('staffDepartures')
-    .select(['userId', 'storeId', 'leftAt', 'roleIds', 'returnedAt'])
+    .select([
+      'userId',
+      'storeId',
+      'leftAt',
+      'roleIds',
+      'rolePermissions',
+      'rightsChanged',
+      'returnedAt',
+    ])
     .where('userId', '=', userId)
     .where('storeId', '=', storeId)
     .orderBy('leftAt', 'asc')
@@ -81,6 +120,8 @@ export async function departuresOf(
     storeId: row.storeId,
     leftAt: Number(row.leftAt),
     roleIds: row.roleIds,
+    rolePermissions: row.rolePermissions as Departure['rolePermissions'],
+    rightsChanged: row.rightsChanged,
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
   }));
 }

@@ -260,6 +260,8 @@ async function judgeBatch(
     );
 
     const results: PushOpResult[] = [];
+    /** Ops of this batch kept for the owner (departed.ts). */
+    const heldNow = new Set<string>();
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
@@ -465,12 +467,15 @@ async function judgeBatch(
         departure === undefined ? authors : asTheyWere(db, identity.tenantId, authors, departure);
       const permission = await checkPermission(op, device, deps.registry, author);
       if (permission !== null) {
-        // Refused only because its author left, or the owner changed their roles, after they made
-        // it (identity/departures.ts): kept for the owner.
+        // Refused only because its author left, or the owner changed their roles or what one of
+        // them may do, after they made it (identity/departures.ts): kept for the owner.
         const holding =
           held === null ? await departureHolding(db, op, device, deps.registry, authors) : null;
         await refuse(op, 'PERMISSION_DENIED', permission.reason);
-        if (holding !== null) await holdOp(db, op, device, deps.now());
+        if (holding !== null) {
+          await holdOp(db, op, device, deps.now());
+          heldNow.add(op.id);
+        }
         return;
       }
       // An op written into another store from a shared device (a store visit) is taken only with
@@ -687,6 +692,19 @@ async function judgeBatch(
         halted = before.halted;
         const why = failed !== null ? `${UNIT_REFUSED_REASON}: ${failed}` : UNIT_INCOMPLETE_REASON;
         for (const op of span) await processOp(op, carried.has(op.id) ? null : why);
+      }
+      // A unit stands or falls whole for the owner too: when one of its ops is kept for them, every
+      // op of the command refused with it (a sale's payment, which its author may still take) waits
+      // beside it, so the owner takes the change in whole.
+      if (span.some((op) => heldNow.has(op.id))) {
+        const refusedIds = new Set(
+          results.slice(before.results).flatMap((r) => (r.status === 'rejected' ? [r.id] : [])),
+        );
+        for (const op of span) {
+          if (heldNow.has(op.id) || !refusedIds.has(op.id)) continue;
+          await holdOp(db, op, device, deps.now());
+          heldNow.add(op.id);
+        }
       }
       await sql`RELEASE SAVEPOINT push_unit`.execute(db);
     }
