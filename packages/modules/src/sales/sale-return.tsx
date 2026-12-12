@@ -10,7 +10,7 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { MONEY_PERMISSION } from '../money/constants.js';
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -18,14 +18,13 @@ import {
   MAX_DISCOUNT_REASON,
   RETURN_DAYS,
   SALES_APPROVAL_KIND,
-  SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
-import { cashBackAfter } from './sale-cancel.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
+import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
 
 /**
  * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
@@ -80,7 +79,22 @@ export interface SaleReturn {
   readonly withdraw: ReturnType<typeof useWithdrawRequest>;
   /** Asks to take back the waiting ask; undefined when there is none of this person's. */
   readonly askWithdraw: (() => void) | undefined;
+  /**
+   * How what goes back to the customer goes: each way it was paid, given back with the return
+   * (`now`), or by an owner from Kas (QRIS, EDC, transfer). Empty while nothing goes back.
+   */
+  readonly backBy: readonly ReturnBackLine[];
+  /** What the confirm says before an own return takes the pieces and gives the money; else null. */
+  readonly confirming: {
+    readonly title: string;
+    readonly message: string;
+    readonly confirmLabel: string;
+  } | null;
+  readonly confirm: () => void;
+  readonly keep: () => void;
 }
+
+export type { ReturnBackLine } from './sale-cancel.js';
 
 /** One line of a return's money at the foot of its form. */
 export interface ReturnTotal {
@@ -101,6 +115,54 @@ export function returnTotals(amount: number, owed: number): readonly ReturnTotal
       ? [{ key: 'refunds' as const, label: tsales('sales.return.amount'), amount: refunds }]
       : []),
   ];
+}
+
+/** The return's button: what it does, and the money it gives back with it. */
+export function returnActionLabel(
+  sale: Pick<SaleReturn, 'status' | 'backBy'>,
+  /** False where the amount stands beside the button already (the PC footer). */
+  withAmount = true,
+): string {
+  if (sale.status !== 'own') return tsales('sales.return.ask');
+  const now = sale.backBy.filter((line) => line.now).reduce((sum, line) => sum + line.amount, 0);
+  if (now === 0) return tsales('sales.return.action');
+  return withAmount
+    ? tsales('sales.return.actionMoney', { amount: formatMoney(now) })
+    : tsales('sales.return.actionGive');
+}
+
+/** What an own return says before it takes the pieces back and gives the money. */
+export function returnConfirm(
+  pieces: number,
+  backBy: readonly ReturnBackLine[],
+  reducesBon: number,
+): { readonly title: string; readonly message: string; readonly confirmLabel: string } {
+  const now = backBy.filter((line) => line.now);
+  const later = backBy.filter((line) => !line.now);
+  const refunds = backBy.reduce((sum, line) => sum + line.amount, 0);
+  return {
+    title:
+      refunds > 0
+        ? tsales('sales.return.confirmTitleMoney', { count: pieces, amount: formatMoney(refunds) })
+        : tsales('sales.return.confirmTitle', { count: pieces }),
+    message: [
+      ...now.map((line) =>
+        tsales(
+          line.key === SYSTEM_ACCOUNT.customerDeposits
+            ? 'sales.return.confirmDeposit'
+            : 'sales.return.confirmNow',
+          { amount: formatMoney(line.amount) },
+        ),
+      ),
+      ...later.map((line) =>
+        tsales('sales.return.confirmLater', { amount: formatMoney(line.amount) }),
+      ),
+      ...(reducesBon > 0
+        ? [tsales('sales.return.confirmBon', { amount: formatMoney(reducesBon) })]
+        : []),
+    ].join(' '),
+    confirmLabel: tsales(now.length > 0 ? 'sales.return.actionGive' : 'sales.return.confirm'),
+  };
 }
 
 /** The pieces and reason an ask named, as its stored input holds them. */
@@ -179,21 +241,12 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     'cashRounding',
   );
   const step = roundingRead.status === 'ready' ? roundingRead.data : 0;
-  // What the customer still owes on this sale's bon: a return lowers that first, and only the rest
-  // goes back to them, so the counter never hands back money that was never paid.
+  // How the sale was paid: a return lowers what is still owed on its bon first, and only the rest
+  // goes back to the customer, each way it came in, so the counter never hands back money that was
+  // never paid, nor through a way it did not come.
   const returnsDone = sale?.returns.length ?? 0;
-  const owedRead = useMoneyQuery(
-    async (rt) =>
-      saleId === ''
-        ? 0
-        : Math.max(
-            0,
-            (await rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: saleId })).rows[0]
-              ?.balance ?? 0,
-          ),
-    `saleReturnOwed:${saleId}:${String(returnsDone)}`,
-  );
-  const owed = owedRead.status === 'ready' ? owedRead.data : 0;
+  const back = useMoneyBack(saleId, `return:${String(returnsDone)}`);
+  const [confirmingRun, setConfirmingRun] = useState<(() => void) | null>(null);
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
       saleId === ''
@@ -273,6 +326,9 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     sale === null
       ? { names: [], saving: 0 }
       : paketsBroken(sale, new Map(sale.lines.map((line) => [line.itemId, line.returned])), chosen);
+  // What this return gives back, by way; money already waiting from an earlier return is not
+  // counted again.
+  const backBy = back.lines(amount);
   const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
   const status =
     sale === null
@@ -292,7 +348,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
     setDamaged: (itemId, damaged) => set(itemId, { damaged }),
     amount,
-    totals: returnTotals(amount, owed),
+    totals: returnTotals(amount, back.owed),
     paketNote:
       broken.saving === 0
         ? null
@@ -312,16 +368,34 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       asked === null || request === null || !request.mine || withdraw.runner.busy
         ? undefined
         : () => withdraw.ask({ id: request.id, status: 'waiting', amount: request.amount }),
+    backBy,
+    confirming:
+      confirmingRun === null
+        ? null
+        : returnConfirm(
+            chosen.reduce((sum, line) => sum + line.qty, 0),
+            backBy,
+            returnSplit(amount, back.owed).reduces,
+          ),
+    confirm: () => {
+      const go = confirmingRun;
+      setConfirmingRun(null);
+      go?.();
+    },
+    keep: () => setConfirmingRun(null),
     run: (onDone) => {
       if (sale === null || !ready) return;
       const input = { saleId: sale.id, reason: reason.trim(), lines: chosen };
       if (status === 'own') {
-        void runner.run(async () => {
-          await sales.run('returnSale', input);
-          await cashBackAfter(money, sale, false);
-          setPicked(new Map());
-          setReason('');
-          onDone?.();
+        // Pieces back and money out: said before it is done, then the cash given back with it.
+        setConfirmingRun(() => () => {
+          void runner.run(async () => {
+            await sales.run('returnSale', input);
+            await cashBackAfter(money, sale, false);
+            setPicked(new Map());
+            setReason('');
+            onDone?.();
+          });
         });
       } else if (status === 'ask' || status === 'rejected') {
         afterAsk.current = onDone;

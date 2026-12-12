@@ -8,7 +8,15 @@
 import { askingDecision, type CommandIdentity, type DecisionAbout } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
 import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
-import type { OrderReader } from '@bolusi/modules/sales';
+import { DEPOSIT_DOCUMENT_KIND } from '@bolusi/modules/money';
+import {
+  refusedDepositSubject,
+  refusedSaleSubject,
+  SALES_DOCUMENT_KIND,
+  SALES_OP,
+  SALES_SALE_ENTITY,
+  type OrderReader,
+} from '@bolusi/modules/sales';
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
   REPAIR_DOCUMENT_KIND,
@@ -238,26 +246,117 @@ export const REPAIR_REJECTED_SUBJECTS: RejectedSubjectReaders = {
       .where('entityId', 'in', ids)
       .execute();
     const subjects = new Map<string, string>();
+    const onSale = new Map<string, string>();
+    const onDeposit = new Map<string, string>();
     for (const row of rows) {
-      const number = repairDocumentNumber(row.signedCoreJcs);
-      if (number !== null) {
-        subjects.set(row.entityId, tn('repair.ticket.numbered', { number }));
+      const document = documentOf(row.signedCoreJcs);
+      if (document?.kind === REPAIR_DOCUMENT_KIND && document.label !== null) {
+        subjects.set(row.entityId, tn('repair.ticket.numbered', { number: document.label }));
+      } else if (document?.kind === SALES_DOCUMENT_KIND) {
+        onSale.set(row.entityId, document.id);
+      } else if (document?.kind === DEPOSIT_DOCUMENT_KIND) {
+        onDeposit.set(row.entityId, document.id);
       }
+    }
+    // A sale's money names the sale; a deposit's, whose deposit it is.
+    const sales = await saleSubjects(db, [...new Set(onSale.values())]);
+    for (const [entryId, saleId] of onSale) {
+      const subject = sales.get(saleId);
+      if (subject !== undefined) subjects.set(entryId, subject);
+    }
+    const names = await customerNames(db, [...new Set(onDeposit.values())]);
+    for (const [entryId, customerId] of onDeposit) {
+      subjects.set(entryId, refusedDepositSubject(names.get(customerId) ?? null));
     }
     return subjects;
   },
+  // A refused sale leaves no row: its own signed op names its number, customer and total.
+  [SALES_SALE_ENTITY]: (db: Kysely<ClientDatabase>, ids: readonly string[]) =>
+    saleSubjects(db, ids),
 };
 
-/** The servisan number a money entry's signed op names, if it is for a servisan. */
-function repairDocumentNumber(signedCoreJcs: string): string | null {
+/** Each sale's subject, from its `sale_recorded` op, by sale id. */
+async function saleSubjects(
+  db: Kysely<ClientDatabase>,
+  saleIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  if (saleIds.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('operations')
+    .select(['entityId', 'signedCoreJcs'])
+    .where('entityType', '=', SALES_SALE_ENTITY)
+    .where('type', '=', SALES_OP.saleRecorded)
+    .where('entityId', 'in', saleIds)
+    .execute();
+  const recorded: {
+    saleId: string;
+    saleNumber: string;
+    total: number;
+    customerId: string | null;
+  }[] = [];
+  for (const row of rows) {
+    const payload = payloadOf(row.signedCoreJcs);
+    if (typeof payload?.['saleNumber'] !== 'string' || typeof payload['total'] !== 'number') {
+      continue;
+    }
+    recorded.push({
+      saleId: row.entityId,
+      saleNumber: payload['saleNumber'],
+      total: payload['total'],
+      customerId: typeof payload['customerId'] === 'string' ? payload['customerId'] : null,
+    });
+  }
+  const names = await customerNames(
+    db,
+    recorded.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId])),
+  );
+  return new Map(
+    recorded.map((sale) => [
+      sale.saleId,
+      refusedSaleSubject({
+        saleNumber: sale.saleNumber,
+        total: sale.total,
+        customerName: sale.customerId === null ? null : (names.get(sale.customerId) ?? null),
+      }),
+    ]),
+  );
+}
+
+async function customerNames(
+  db: Kysely<ClientDatabase>,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('repairCustomers')
+    .select(['id', 'name'])
+    .where('id', 'in', ids)
+    .execute();
+  return new Map(rows.flatMap((row) => (row.id === null ? [] : [[row.id, row.name] as const])));
+}
+
+/** A signed op's payload, or null when it does not parse. */
+function payloadOf(signedCoreJcs: string): Readonly<Record<string, unknown>> | null {
   try {
     const { payload } = JSON.parse(signedCoreJcs) as { readonly payload?: unknown };
-    const document = (payload as { readonly document?: unknown } | null)?.document as
-      { readonly kind?: unknown; readonly label?: unknown } | null | undefined;
-    return document?.kind === REPAIR_DOCUMENT_KIND && typeof document.label === 'string'
-      ? document.label
+    return typeof payload === 'object' && payload !== null
+      ? (payload as Readonly<Record<string, unknown>>)
       : null;
   } catch {
     return null;
   }
+}
+
+/** The document a money entry's signed op is for, if it names one. */
+function documentOf(
+  signedCoreJcs: string,
+): { readonly kind: string; readonly id: string; readonly label: string | null } | null {
+  const document = payloadOf(signedCoreJcs)?.['document'] as
+    { readonly kind?: unknown; readonly id?: unknown; readonly label?: unknown } | null | undefined;
+  if (typeof document?.kind !== 'string' || typeof document.id !== 'string') return null;
+  return {
+    kind: document.kind,
+    id: document.id,
+    label: typeof document.label === 'string' ? document.label : null,
+  };
 }

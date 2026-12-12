@@ -430,7 +430,12 @@
       "reason": "Write the reason first."
     },
     "rejected": "{name} turned down giving back {amount}.",
-    "rejectedNote": "{name} turned down giving back {amount}: {note}"
+    "rejectedNote": "{name} turned down giving back {amount}: {note}",
+    "confirmTitle": "Give back {amount}?",
+    "confirmMessage": "Given to {name} through {method}.",
+    "keep": "Check again",
+    "titleDeposit": "Give back deposit",
+    "depositLeft": "Deposit left"
   },
   "reduce": {
     "limit": "Your limit for lowering a bill is {amount}.",

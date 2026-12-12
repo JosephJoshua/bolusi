@@ -108,7 +108,7 @@ describe('opening a claim', () => {
     expect(opened.repairTypes).toEqual([]);
     expect(opened.quoteTotal).toBe(0);
     expect((await ticket(h, original)).claims).toEqual([
-      { id: claimId, ticketNumber: opened.ticketNumber },
+      { id: claimId, ticketNumber: opened.ticketNumber, inStore: true },
     ]);
   });
 
@@ -157,6 +157,11 @@ describe('opening a claim', () => {
       'claimWithTypes',
     );
     const first = await claim(h, original, h.cashierId);
+    // The phone is in the store for that claim: no second one until it has gone home.
+    await expectRefusal(claim(h, original, h.ownerId), 'VALIDATION_FAILED', 'claimStillOpen');
+    expect((await ticket(h, original)).claims).toEqual([
+      expect.objectContaining({ id: first, inStore: true }),
+    ]);
     await h.run('startWork', { ticketId: first, beforePhotos: [h.photo(5)] }, h.technicianId);
     await h.run('markRepaired', { ticketId: first, afterPhotos: [h.photo(6)] }, h.technicianId);
     await h.run('returnDevice', (await paidHandover(h, first, {}, [7, 8])) as never, h.cashierId);
@@ -194,7 +199,10 @@ describe('whose phone, and when', () => {
       'claimOtherImei',
     );
     // A phone whose IMEI was not written down can still be claimed on.
-    await claim(h, original, h.cashierId, { device: { ...otherPhone, imei: '' } });
+    const first = await claim(h, original, h.cashierId, { device: { ...otherPhone, imei: '' } });
+    await h.run('startWork', { ticketId: first, beforePhotos: [h.photo(5)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId: first, afterPhotos: [h.photo(6)] }, h.technicianId);
+    await h.run('returnDevice', (await paidHandover(h, first, {}, [7, 8])) as never, h.cashierId);
     // But not another model brought in under its number (PC exploratory QA, F6).
     await expectRefusal(
       claim(h, original, h.ownerId, {
@@ -332,6 +340,12 @@ describe('the counter’s claim button and intake', () => {
     expect(warrantyClaimAction({ ...home, location: 'in_store' }, owner, returnedAt)).toBeNull();
     expect(warrantyClaimAction({ ...home, outcome: 'cancelled' }, owner, returnedAt)).toBeNull();
     expect(warrantyClaimAction({ ...home, claimOfTicketId: 't0' }, owner, returnedAt)).toBeNull();
+    const claimed = (inStore: boolean) => ({
+      ...home,
+      claims: [{ id: 'c1', ticketNumber: 'WPA-0002', inStore }],
+    });
+    expect(warrantyClaimAction(claimed(true), owner, returnedAt)).toBeNull();
+    expect(warrantyClaimAction(claimed(false), counter, returnedAt)).toBe('free');
     expect(warrantyClaimAction(home, { intake: false, warrantyException: true }, returnedAt)).toBe(
       null,
     );

@@ -8,6 +8,7 @@ import { ActionError } from '../../screen-kit/desktop/index.js';
 import { tsales } from '../i18n.js';
 import type { SaleCancel } from '../sale-cancel.js';
 import { CancelStatus } from './CancelStatus.js';
+import { BackByList } from './ReturnSaleDialog.js';
 
 export function CancelSaleDialog({
   cancel,
@@ -58,6 +59,7 @@ export function CancelSaleDialog({
       <div className="flex flex-col gap-3">
         <CancelStatus cancel={cancel} testId={`${testId}.status`} />
         <p className="text-body text-text-muted">{tsales('sales.cancel.hint')}</p>
+        <BackByList lines={cancel.backBy} testId={`${testId}.backBy`} />
         <TextField
           label={tsales('sales.cancel.reason')}
           value={cancel.reason}

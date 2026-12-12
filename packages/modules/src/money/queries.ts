@@ -1124,7 +1124,11 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
         const documentKind = group.documentKind ?? '';
         const documentId = group.documentId ?? '';
         let balance = Number(group.balance);
-        if (group.chargedAt === null) {
+        if (documentKind === DEPOSIT_DOCUMENT_KIND) {
+          // A deposit is the store's to hold; only one spent past what was in it (two phones
+          // offline) is listed, as the customer owes it.
+          if (balance <= 0) continue;
+        } else if (group.chargedAt === null) {
           // Uncharged: a DP on an unfinished repair is money paid ahead, not a debt. Only a
           // delivered document counts, against the charge it should have had.
           const source = sources[documentKind];

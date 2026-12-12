@@ -5,9 +5,9 @@ import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDateTime, formatMoney, formatTime } from '@bolusi/i18n';
+import { formatDateTime, formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
-import { Banner, Button, CaptureTile, Segmented, TextField } from '@bolusi/ui-web';
+import { Banner, Button, CaptureTile, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
 
 import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
@@ -597,8 +597,10 @@ export function RefundDialog({
   onDone,
   onAsked,
   onClose,
-}: TaskProps & {
+}: Omit<TaskProps, 'onDone'> & {
   readonly target: MoneyTarget;
+  /** With the amount given back. */
+  readonly onDone: (amount: number) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
@@ -610,8 +612,8 @@ export function RefundDialog({
 
   return (
     <MoneyDialog
-      title={tm('money.refund.title')}
-      description={targetText(target)}
+      title={tm(form.deposit ? 'money.refund.titleDeposit' : 'money.refund.title')}
+      description={form.deposit ? (target.customer ?? '') : targetText(target)}
       runner={runner}
       dirty={form.dirty}
       onClose={onClose}
@@ -628,9 +630,22 @@ export function RefundDialog({
       size="md"
       testId={testId}
     >
-      {form.owner || form.credit > 0 ? (
+      {form.confirming === null ? null : (
+        <ConfirmDialog
+          open
+          title={form.confirming.title}
+          message={form.confirming.message}
+          confirmLabel={tm('money.refund.action')}
+          cancelLabel={tm('money.refund.keep')}
+          closeLabel={t('core.action.close')}
+          onConfirm={form.confirm}
+          onCancel={form.keep}
+          testId={`${testId}.confirm`}
+        />
+      )}
+      {(form.owner && !form.deposit) || form.credit > 0 ? (
         <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
-          {form.owner ? (
+          {form.owner && !form.deposit ? (
             <AmountLine
               label={tm('money.refund.paid')}
               value={formatMoney(form.paid)}
@@ -639,7 +654,7 @@ export function RefundDialog({
           ) : null}
           {form.credit > 0 ? (
             <AmountLine
-              label={tm('money.refund.credit')}
+              label={tm(form.deposit ? 'money.refund.depositLeft' : 'money.refund.credit')}
               value={formatMoney(form.credit)}
               strong
               testId={`${testId}.credit`}

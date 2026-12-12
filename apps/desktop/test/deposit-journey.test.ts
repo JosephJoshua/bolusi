@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
   act,
   approve,
+  type Device,
   expectNothingRefused,
   JourneyRig,
   OWNER_APPROVAL,
@@ -18,6 +19,7 @@ import {
   settle,
   signIn,
   switchTo,
+  waitForPeople,
 } from './journey-kit.js';
 
 const rig = new JourneyRig();
@@ -258,4 +260,112 @@ test('a deposit taken in cash pays a sale, never more than is left, and goes bac
     cash: String(AT_CLOSING),
     deposit: String(DEPOSIT_AT_CLOSING),
   });
+}, 300_000);
+
+// Two counters of one store spend the same deposit while one is offline: both sales stand (their
+// goods have gone), the customer owes what the deposit was short, and Kas and Perlu dicek say so.
+test('a deposit spent twice offline keeps both sales and leaves the customer owing the rest', async () => {
+  const { lane } = rig;
+  const owner = lane.ownerUserId;
+  const CHARGER = 85_000;
+  const TAKEN = 100_000;
+  const SHORT = 2 * CHARGER - TAKEN;
+
+  const front = await rig.openDevice('PC Depan');
+  await signIn(front, owner, lane.pin);
+  await settle(front);
+  await front.call('approvalPin.set', owner, OWNER_APPROVAL, {
+    kind: 'password',
+    password: lane.oneTimePassword,
+  });
+  expect(await approve(front)).toBe('opened');
+  const at = (device: Device, module: string) => act(device, module);
+  const { itemId: charger } = (await at(front, 'inventory')('addItem', {
+    name: 'Charger Robot 10W',
+    code: null,
+    fits: [],
+  })) as { itemId: string };
+  await at(front, 'inventory')('countStock', {
+    counts: [{ itemId: charger, counted: 5 }],
+    note: null,
+  });
+  const categories = await read(front, 'sales', 'priceCategories', {});
+  const umum = categories.find((row) => row['isUmum'] === true) ?? categories[0]!;
+  await at(front, 'sales')('setPrices', {
+    itemId: charger,
+    prices: [{ categoryId: umum['id'], price: CHARGER }],
+  });
+  const { customerId } = (await at(front, 'sales')('addSaleCustomer', {
+    name: 'Yohanis Wenda',
+    phone: '0812-4455-6677',
+  })) as { customerId: string };
+  await at(front, 'money')('receivePayments', {
+    document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+    payments: [{ account: 'cash', amount: TAKEN, tendered: TAKEN }],
+  });
+  await settle(front);
+
+  const back = await rig.openDevice('PC Belakang');
+  await waitForPeople(back);
+  await settle(back);
+  await signIn(back, owner, lane.pin);
+  await settle(back);
+
+  const sale = (device: Device) =>
+    at(device, 'sales')('recordSale', {
+      customerId,
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'customer_deposits', amount: CHARGER, depositOf: customerId }],
+    }) as Promise<{ saleId: string }>;
+
+  // The front counter loses the internet and sells from the deposit it last saw.
+  await front.setOnline(false);
+  const offline = await sale(front);
+  // Meanwhile the back counter, online, sells the same customer the same from the same deposit.
+  await sale(back);
+  await settle(back);
+  await front.setOnline(true);
+  await settle(front);
+  await settle(back);
+
+  // Both sales stand on both counters; nothing was refused.
+  await expectNothingRefused(front);
+  await expectNothingRefused(back);
+  for (const device of [front, back]) {
+    expect((await read(device, 'sales', 'sale', { saleId: offline.saleId }))[0]).toMatchObject({
+      settledAt: expect.any(Number),
+    });
+    // The deposit is gone, and the customer owes what it was short.
+    expect(
+      (await read(device, 'sales', 'customerTerms', { customerIds: [customerId] }))[0],
+    ).toMatchObject({ deposit: 0, bonOwed: SHORT });
+    expect(await read(device, 'money', 'openBalances', {})).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          documentKind: 'customer_deposit',
+          documentId: customerId,
+          balance: SHORT,
+        }),
+      ]),
+    );
+    expect(await read(device, 'sales', 'bonOverLimit', {})).toEqual(
+      expect.arrayContaining([expect.objectContaining({ customerId, bonOwed: SHORT })]),
+    );
+  }
+
+  // A phone that never synced cannot spend money it never had, and the shortfall is paid in Kas.
+  await expect(sale(back)).rejects.toThrow();
+  await at(front, 'money')('receivePayments', {
+    document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+    payments: [{ account: 'cash', amount: SHORT, tendered: SHORT }],
+  });
+  await settle(front);
+  expect(
+    (await read(front, 'sales', 'customerTerms', { customerIds: [customerId] }))[0],
+  ).toMatchObject({ deposit: 0, bonOwed: 0 });
+  expect(
+    (await read(front, 'money', 'openBalances', {})).filter(
+      (row) => row['documentKind'] === 'customer_deposit',
+    ),
+  ).toEqual([]);
 }, 300_000);

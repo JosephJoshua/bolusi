@@ -82,13 +82,14 @@ export interface MoneyAsk {
 
 /** What a form does once saved: `onAsked` is set where it may ask an owner instead. */
 export interface MoneyFormDone {
-  readonly onDone: () => void;
+  /** With the amount saved, for the done note. */
+  readonly onDone: (amount: number) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }
 
 /** Saves `input` with `command`, or sends `ask` instead; then `onDone`, or `onAsked` once asked. */
-function useSaveOrAsk<I>(
+function useSaveOrAsk<I extends { readonly amount: number }>(
   command: 'refund' | 'reduceCharge',
   done: MoneyFormDone,
 ): {
@@ -106,7 +107,9 @@ function useSaveOrAsk<I>(
           : null;
     if (run === null) return;
     void runner.run<unknown>(run).then((result) => {
-      if (result !== undefined) (ask !== null ? (done.onAsked ?? done.onDone) : done.onDone)();
+      if (result === undefined) return;
+      if (ask !== null && done.onAsked !== undefined) done.onAsked();
+      else done.onDone(input?.amount ?? 0);
     });
   };
   return { runner, save };
@@ -122,6 +125,8 @@ export type RefundProblem = 'method' | 'amount' | 'tooMuch' | 'reason';
 export interface RefundForm {
   /** The document's money and the store's methods have loaded. */
   readonly ready: boolean;
+  /** A customer's deposit (Titipan): what is left of it goes back, nothing was charged. */
+  readonly deposit: boolean;
   /** Gives back beyond the overpayment, after pickup too. */
   readonly owner: boolean;
   /** What the customer paid beyond their bill. */
@@ -160,8 +165,15 @@ export interface RefundForm {
   /** What saving asks for when `asking`. */
   readonly ask: MoneyAsk | null;
   readonly runner: ActionRunner;
-  /** Gives the money back, or asks an owner for it. */
+  /**
+   * Asks an owner for it at once; money going out is said first (`confirming`) and given back on
+   * `confirm`.
+   */
   readonly submit: () => void;
+  /** What the confirm says before the money goes out; null until asked. */
+  readonly confirming: { readonly title: string; readonly message: string } | null;
+  readonly confirm: () => void;
+  readonly keep: () => void;
 }
 
 /** With `done.onAsked` the step can send an approval request, and says where its answer shows. */
@@ -187,6 +199,8 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
   const [typed, setDigits] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const deposit = target.document.kind === DEPOSIT_DOCUMENT_KIND;
 
   // A method picked by hand stays picked: if a refund through it syncs in and uses it up, nothing
   // else is chosen in its place, so the money never goes back some way the counter did not pick.
@@ -196,8 +210,9 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
   const methodMax = method?.limit ?? 0;
   const max =
     money === null || limit === null ? methodMax : withinRefundLimit(money, methodMax, limit);
-  // Until typed, the overpayment (all of it that this method can give back).
-  const digits = typed ?? (credit > 0 ? String(Math.min(credit, max)) : '');
+  // Until typed, the overpayment (all of it that this method can give back). A deposit starts
+  // empty: how much of it goes back is the customer's to say.
+  const digits = typed ?? (credit > 0 && !deposit ? String(Math.min(credit, max)) : '');
   const amount = rupiah(digits);
   // Beyond the limit is asked for, when it can be; never beyond what the method can give back.
   const most = mayAsk ? methodMax : max;
@@ -233,8 +248,10 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
           reason: input.reason,
         }
       : null;
+  const who = target.customer ?? target.document.label;
   return {
     ready: money !== null && accounts !== null,
+    deposit,
     owner,
     credit,
     paid: money?.paid ?? 0,
@@ -262,7 +279,26 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
     input: asking ? null : input,
     ask: refundAsk,
     runner,
-    submit: () => save(asking ? null : input, refundAsk),
+    submit: () => {
+      if (asking) save(null, refundAsk);
+      else if (input !== null) setConfirming(true);
+    },
+    confirming:
+      confirming && input !== null && method !== null
+        ? {
+            title: tm('money.refund.confirmTitle', { amount: formatMoney(input.amount) }),
+            message: tm('money.refund.confirmMessage', {
+              amount: formatMoney(input.amount),
+              name: who,
+              method: method.label,
+            }),
+          }
+        : null,
+    confirm: () => {
+      setConfirming(false);
+      save(input, null);
+    },
+    keep: () => setConfirming(false),
   };
 }
 

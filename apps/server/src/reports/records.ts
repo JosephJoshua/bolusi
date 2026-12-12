@@ -25,7 +25,7 @@ import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
-import { standingBills } from '../ai/catalog.js';
+import { NOT_THROUGH_DEPOSITS, standingBills } from '../ai/catalog.js';
 import { equipmentOf, storeProfits, type ProfitPart } from '../ai/profit.js';
 import { ApiError } from '../errors.js';
 import { profitStores, seesPay } from './profit.js';
@@ -100,6 +100,7 @@ async function payments(db: TenantDb, scope: ReportScope, open: Open): Promise<L
     ])
     .where('e.storeId', 'in', ids)
     .where('e.kind', '=', 'payment_received')
+    .where(NOT_THROUGH_DEPOSITS)
     .where('e.voidedAt', 'is', null);
   query = inPeriod(query, 'e.created_at', scope.now);
   if (open.table === 'stores' && open.row !== '') query = query.where('e.storeId', '=', open.row);

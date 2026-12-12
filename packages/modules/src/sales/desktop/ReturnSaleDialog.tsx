@@ -2,12 +2,17 @@
 // whether it is damaged, why, and what goes back to the customer. The rules live in
 // `useSaleReturn`; this only draws them.
 import { formatMoney, t } from '@bolusi/i18n';
-import { Banner, Button, Dialog, Switch, TextField } from '@bolusi/ui-web';
+import { Banner, Button, ConfirmDialog, Dialog, Switch, TextField } from '@bolusi/ui-web';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { tsales } from '../i18n.js';
-import { pickedLine, type SaleReturn } from '../sale-return.js';
+import {
+  pickedLine,
+  returnActionLabel,
+  type ReturnBackLine,
+  type SaleReturn,
+} from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
 
 export function ReturnSaleDialog({
@@ -32,7 +37,7 @@ export function ReturnSaleDialog({
         <>
           {/* The amount stays in view however long the list of items is: labels left, amounts in
               one right-aligned column, so the lines read as a sum. */}
-          <span className="mr-auto grid grid-cols-[auto_auto] items-baseline gap-x-3">
+          <span className="mr-auto grid min-w-0 grid-cols-[minmax(0,auto)_auto] items-baseline gap-x-3">
             {/* Why the refund is smaller, right over it. */}
             {sale.paketNote === null ? null : (
               <span
@@ -46,13 +51,7 @@ export function ReturnSaleDialog({
               const last = index === sale.totals.length - 1;
               return (
                 <span key={total.key} className="contents" data-testid={`${testId}.${total.key}`}>
-                  <span
-                    className={
-                      last
-                        ? 'whitespace-nowrap text-small text-text'
-                        : 'whitespace-nowrap text-small text-text-muted'
-                    }
-                  >
+                  <span className={last ? 'text-small text-text' : 'text-small text-text-muted'}>
                     {total.label}
                   </span>
                   <span
@@ -77,9 +76,7 @@ export function ReturnSaleDialog({
           />
           {waiting ? null : (
             <Button
-              label={
-                sale.status === 'own' ? tsales('sales.return.action') : tsales('sales.return.ask')
-              }
+              label={returnActionLabel(sale, false)}
               variant="primary"
               disabled={!sale.ready}
               busy={sale.runner.busy}
@@ -91,6 +88,19 @@ export function ReturnSaleDialog({
       }
       testId={testId}
     >
+      {sale.confirming === null ? null : (
+        <ConfirmDialog
+          open
+          title={sale.confirming.title}
+          message={sale.confirming.message}
+          confirmLabel={sale.confirming.confirmLabel}
+          cancelLabel={tsales('sales.return.keep')}
+          closeLabel={t('core.action.close')}
+          onConfirm={sale.confirm}
+          onCancel={sale.keep}
+          testId={`${testId}.confirm`}
+        />
+      )}
       <div className="flex flex-col gap-3">
         <ReturnStatus sale={sale} testId={`${testId}.status`} />
         {sale.late ? (
@@ -160,7 +170,35 @@ export function ReturnSaleDialog({
           disabled={waiting}
           data-testid={`${testId}.reason`}
         />
+        {/* How what goes back goes: each way the sale was paid. */}
+        <BackByList lines={sale.backBy} testId={`${testId}.backBy`} />
       </div>
     </Dialog>
+  );
+}
+
+/** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
+export function BackByList({
+  lines,
+  testId,
+}: {
+  readonly lines: readonly ReturnBackLine[];
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (lines.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid={testId}>
+      <span className="text-small font-semibold text-text">{tsales('sales.return.backBy')}</span>
+      {lines.map((line) => (
+        <p
+          key={line.key}
+          className="flex flex-wrap justify-between gap-x-3 text-body"
+          data-testid={`${testId}.${line.key}`}
+        >
+          <span className="text-text-muted">{line.label}</span>
+          <span className="tabular text-text">{formatMoney(line.amount)}</span>
+        </p>
+      ))}
+    </div>
   );
 }

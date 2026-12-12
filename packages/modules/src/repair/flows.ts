@@ -942,18 +942,20 @@ export function canSetRepairTypes(
 /**
  * Whether the counter can open a warranty claim on this servisan now: `free` while its warranty
  * runs, `owner` once it ended (only an owner may still open one), null when it cannot be claimed
- * (still in the store, cancelled, itself a claim) or not by this user. Mirrors the claim rule.
+ * (still in the store, cancelled, itself a claim, a claim on it still in the store) or not by this
+ * user. Mirrors the claim rule.
  */
 export function warrantyClaimAction(
   ticket: Pick<
     TicketDetailRow,
-    'outcome' | 'location' | 'claimOfTicketId' | 'repairTypes' | 'returnedAt'
+    'outcome' | 'location' | 'claimOfTicketId' | 'repairTypes' | 'returnedAt' | 'claims'
   >,
   can: Pick<RepairAbilities, 'intake' | 'warrantyException'>,
   now: number,
 ): 'free' | 'owner' | null {
   if (!can.intake || ticket.location !== 'returned' || ticket.outcome !== 'repaired') return null;
   if (ticket.claimOfTicketId !== null) return null;
+  if (ticket.claims.some((claim) => claim.inStore)) return null;
   const until = warrantyUntil(ticket.repairTypes, ticket.returnedAt);
   if (until !== null && now <= until) return 'free';
   return can.warrantyException ? 'owner' : null;

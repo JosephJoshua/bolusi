@@ -1113,15 +1113,22 @@ function CheckoutStep({
       <Section
         title={tsales('sales.checkout.items')}
         action={
-          <TextButton
-            label={tsales('sales.checkout.addMore')}
-            icon="add"
-            onPress={onBack}
-            testID={`${testID}.addMore`}
-          />
+          sale.locked ? undefined : (
+            <TextButton
+              label={tsales('sales.checkout.addMore')}
+              icon="add"
+              onPress={onBack}
+              testID={`${testID}.addMore`}
+            />
+          )
         }
         testID={`${testID}.items`}
       >
+        {sale.locked ? (
+          <Text style={styles.details} testID={`${testID}.locked`}>
+            {tsales(sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount')}
+          </Text>
+        ) : null}
         <Rows>
           {sale.lines.map((line) => (
             <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
@@ -1142,26 +1149,32 @@ function CheckoutStep({
                     : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
                 </Text>
               )}
-              <View style={styles.lineQty}>
-                <QuantityStepper
-                  label={tsales('sales.checkout.qtyOf', { name: line.name })}
-                  labelShown={false}
-                  value={line.qty}
-                  onChange={(qty) => sale.setQty(line.itemId, qty)}
-                  min={1}
-                  decreaseLabel={ti('inventory.stepper.decrease')}
-                  increaseLabel={ti('inventory.stepper.increase')}
-                  testID={`${testID}.line.${line.itemId}.qty`}
-                />
-                <TextButton
-                  label={tsales('sales.checkout.remove')}
-                  accessibilityLabel={`${tsales('sales.checkout.remove')} ${line.name}`}
-                  tone="danger"
-                  onPress={() => sale.remove(line.itemId)}
-                  edge="end"
-                  testID={`${testID}.line.${line.itemId}.remove`}
-                />
-              </View>
+              {sale.locked ? (
+                <Text style={styles.details} testID={`${testID}.line.${line.itemId}.qtyText`}>
+                  {tsales('sales.checkout.qtyLocked', { qty: line.qty })}
+                </Text>
+              ) : (
+                <View style={styles.lineQty}>
+                  <QuantityStepper
+                    label={tsales('sales.checkout.qtyOf', { name: line.name })}
+                    labelShown={false}
+                    value={line.qty}
+                    onChange={(qty) => sale.setQty(line.itemId, qty)}
+                    min={1}
+                    decreaseLabel={ti('inventory.stepper.decrease')}
+                    increaseLabel={ti('inventory.stepper.increase')}
+                    testID={`${testID}.line.${line.itemId}.qty`}
+                  />
+                  <TextButton
+                    label={tsales('sales.checkout.remove')}
+                    accessibilityLabel={`${tsales('sales.checkout.remove')} ${line.name}`}
+                    tone="danger"
+                    onPress={() => sale.remove(line.itemId)}
+                    edge="end"
+                    testID={`${testID}.line.${line.itemId}.remove`}
+                  />
+                </View>
+              )}
               {line.unitPrice === null ? (
                 <Text style={styles.warning}>
                   {tsales('sales.checkout.noPrice', { category: sale.categoryName })}
@@ -1190,7 +1203,7 @@ function CheckoutStep({
         />
         {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
             the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
-        {sale.lines.length > 0 && !sale.heldByQr ? (
+        {sale.lines.length > 0 && !sale.locked ? (
           <View style={styles.clear}>
             <TextButton
               label={tsales('sales.checkout.clear')}

@@ -2193,6 +2193,8 @@ describe('money once the phone went home', () => {
     type(screen, 'money.refund.reason', 'Garansi kaca');
     await settle();
     await press(screen, 'money.refund.primary');
+    // Money out is said first, then given.
+    await press(screen, 'money.refund.confirm.confirm');
 
     expect(text(screen, 'repair.ticket.done')).toContain('Uang sudah dikembalikan.');
     expect(text(screen, 'repair.ticket.reduced')).toBe('−Rp\u00A050.000');

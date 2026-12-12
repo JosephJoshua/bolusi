@@ -1305,7 +1305,11 @@ export function demoRepairRuntime(
             },
       claims: tickets
         .filter((other) => other.claimOfTicketId === t.id)
-        .map(({ id, ticketNumber }) => ({ id, ticketNumber }))
+        .map(({ id, ticketNumber, location }) => ({
+          id,
+          ticketNumber,
+          inStore: location === 'in_store',
+        }))
         .reverse(),
     };
   };
@@ -1652,15 +1656,21 @@ export function demoRepairRuntime(
       }[];
       if (claimOf !== null) {
         // As the claim rule judges it.
-        const problem = claimProblem(find(claimOf), {
-          customerId: customer.customerId ?? '',
-          imei: (input['device'] as { imei?: string | null }).imei ?? null,
-          brand: device.brand,
-          model: device.model,
-          repairTypes: (input['repairTypes'] as string[] | undefined) ?? [],
-          total: lines.reduce((sum, l) => sum + l.amount, 0),
-          at: HARNESS_NOW,
-        });
+        const claimInStore = tickets.some(
+          (t) => t.claimOfTicketId === claimOf && t.location === 'in_store',
+        );
+        const problem = claimProblem(
+          { ...find(claimOf), claimInStore },
+          {
+            customerId: customer.customerId ?? '',
+            imei: (input['device'] as { imei?: string | null }).imei ?? null,
+            brand: device.brand,
+            model: device.model,
+            repairTypes: (input['repairTypes'] as string[] | undefined) ?? [],
+            total: lines.reduce((sum, l) => sum + l.amount, 0),
+            at: HARNESS_NOW,
+          },
+        );
         if (problem !== null && !(problem.owner && permitted.has(P.warrantyException))) {
           throw REPAIR_REFUSALS.refuse(problem.reason);
         }

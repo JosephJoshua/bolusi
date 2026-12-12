@@ -55,8 +55,14 @@ import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { receiptChange } from '../receipt.js';
-import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
-import { pickedLine, returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
+import { useSaleCancel, type ReturnBackLine, type SaleCancel } from '../sale-cancel.js';
+import {
+  pickedLine,
+  returnActionLabel,
+  returnByLine,
+  useSaleReturn,
+  type SaleReturn,
+} from '../sale-return.js';
 import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
@@ -252,6 +258,8 @@ export function SaleDetailStep({
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
+  // A cancel or a return waiting for its answer: no other correction of this sale meanwhile.
+  const asked = cancel.status === 'waiting' || giveBackGoods.status === 'waiting';
   const sale = receipt.sale;
   const change = sale === null ? 0 : receiptChange(sale);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
@@ -507,26 +515,23 @@ export function SaleDetailStep({
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
           <View style={styles.saleActions}>
-            {claim.available ? (
+            {claim.available && !asked ? (
               <TextButton
                 label={tsales('sales.claim.action')}
                 onPress={() => onOver('claim')}
                 testID={`${testID}.claimOpen`}
               />
             ) : null}
-            {/* While a cancel is asked, nothing is returned from it: the answer comes first. */}
-            {giveBackGoods.status === 'unavailable' ||
-            giveBackGoods.status === 'waiting' ||
-            cancel.status === 'waiting' ? null : (
+            {/* While a cancel or a return is asked, nothing else is taken back from the sale: the
+                answer comes first, so two approvals never pay out or move the same pieces twice. */}
+            {giveBackGoods.status === 'unavailable' || asked ? null : (
               <TextButton
                 label={tsales('sales.return.action')}
                 onPress={() => onOver('return')}
                 testID={`${testID}.returnOpen`}
               />
             )}
-            {cancel.status === 'unavailable' ||
-            cancel.status === 'cancelled' ||
-            cancel.status === 'waiting' ? null : (
+            {cancel.status === 'unavailable' || cancel.status === 'cancelled' || asked ? null : (
               <TextButton
                 label={tsales('sales.cancel.action')}
                 tone="danger"
@@ -613,6 +618,7 @@ function CancelSaleStep({
     >
       <CancelStatus cancel={cancel} testID={`${testID}.status`} />
       <Text style={styles.facts}>{tsales('sales.cancel.hint')}</Text>
+      <BackByList lines={cancel.backBy} testID={`${testID}.backBy`} />
       <View style={styles.reason}>
         <TextInput
           label={tsales('sales.cancel.reason')}
@@ -649,13 +655,7 @@ function ReturnSaleStep({
       chrome={chrome}
       title={tsales('sales.return.title')}
       onBack={onBack}
-      primaryLabel={
-        waiting
-          ? undefined
-          : sale.status === 'own'
-            ? tsales('sales.return.action')
-            : tsales('sales.return.ask')
-      }
+      primaryLabel={waiting ? undefined : returnActionLabel(sale)}
       onPrimary={waiting ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
       // Names only what is still missing: with a reason written, the pieces.
@@ -666,7 +666,22 @@ function ReturnSaleStep({
         sale.runner.clearError();
         sale.withdraw.runner.clearError();
       }}
-      overlay={<WithdrawReturnConfirm sale={sale} testID={`${testID}.withdrawConfirm`} />}
+      overlay={
+        sale.confirming === null ? (
+          <WithdrawReturnConfirm sale={sale} testID={`${testID}.withdrawConfirm`} />
+        ) : (
+          <ConfirmSheet
+            title={sale.confirming.title}
+            message={sale.confirming.message}
+            confirmLabel={sale.confirming.confirmLabel}
+            tone="primary"
+            onConfirm={sale.confirm}
+            cancelLabel={tsales('sales.return.keep')}
+            onCancel={sale.keep}
+            testID={`${testID}.confirm`}
+          />
+        )
+      }
       testID={testID}
     >
       <ReturnStatus sale={sale} testID={`${testID}.status`} />
@@ -780,6 +795,8 @@ function ReturnSaleStep({
             </Text>
           </View>
         ))}
+        {/* How what goes back goes: each way the sale was paid. */}
+        <BackByList lines={sale.backBy} testID={`${testID}.backBy`} />
       </View>
     </FlowScreen>
   );
@@ -1087,6 +1104,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   // At a large font an amount that no longer fits beside its label moves under it, to the right.
+  backBy: { marginTop: space.sm, gap: space.xs },
   returnTotalRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md },
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
@@ -1104,3 +1122,27 @@ const styles = StyleSheet.create({
   cancelledReason: { ...type.bodySm, color: color.onDangerBg },
   summary: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginBottom: space.sm },
 });
+
+/** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
+function BackByList({
+  lines,
+  testID,
+}: {
+  readonly lines: readonly ReturnBackLine[];
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (lines.length === 0) return null;
+  return (
+    <View style={styles.backBy} testID={testID}>
+      <Text style={styles.returnPartLabel}>{tsales('sales.return.backBy')}</Text>
+      {lines.map((line) => (
+        <View key={line.key} style={styles.returnTotalRow}>
+          <Text style={styles.returnPartLabel}>{line.label}</Text>
+          <Text style={styles.returnPartAmount} testID={`${testID}.${line.key}`}>
+            {formatMoney(line.amount)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}

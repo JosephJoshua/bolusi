@@ -816,6 +816,7 @@
     "repairTypesNotYours": "Hanya kasir atau teknisi yang dapat mengubah jenis servisan.",
     "claimNotReturned": "Klaim garansi hanya untuk HP yang sudah selesai diservis dan diambil.",
     "claimOfClaim": "Klaim garansi dibuat dari servisan aslinya, bukan dari klaim lain.",
+    "claimStillOpen": "HP ini masih di toko untuk klaim garansi sebelumnya. Selesaikan klaim itu terlebih dahulu.",
     "claimWithTypes": "Klaim garansi menggunakan jenis servisan dari servisan aslinya.",
     "warrantyEnded": "Garansi sudah habis. Hanya pemilik yang dapat membuka klaim ini.",
     "claimChargeOwnerOnly": "Klaim garansi gratis. Hanya pemilik yang dapat menagih biaya.",
