@@ -444,6 +444,27 @@ test('an owner sees a clock its phone stamped long before it reached the server,
   await shoot(page, 'phone-clock-time-off-open');
 });
 
+test('an owner sees kasbon paid back after it was written off, and what the store owes now', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.kasbonOverpaids');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Lebih bayar kasbon');
+  // Budi paid 200.000 at the counter, offline, after his kasbon was written off.
+  const row = page.getByTestId('attention.kasbonOverpaid.kr-over');
+  await expect(row).toContainText('Lebih Rp\u00a0200.000');
+  await expect(row).toContainText('Bayar kasbon Rp\u00a0200.000');
+  await expect(row).toContainText('di Gaji');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-kasbon-overpaid');
+  await row.click();
+  await sheetUp(page, 'attention.kasbonOverpaids.open');
+  await expect(page.getByTestId('attention.kasbonOverpaids.open').first()).toContainText('Oleh');
+  await shoot(page, 'phone-kasbon-overpaid-open');
+});
+
 test('an owner sees a Kiriman written off as lost and an arrival voided, and marks them checked', async ({
   page,
 }) => {

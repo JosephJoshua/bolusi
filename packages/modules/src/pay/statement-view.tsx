@@ -436,3 +436,20 @@ export function taxHowLine(statement: PayStatement, figures: PayoutFigures): str
     amount: formatMoney(figures.taxGross),
   });
 }
+
+/**
+ * A person's kasbon as one fact: what is left to pay back, or, when more came back than was handed
+ * out (paid on a phone that had not heard of an installment or a write-off), what the store owes them.
+ */
+export function kasbonFact(balance: number): { readonly label: string; readonly value: string } {
+  return balance < 0
+    ? { label: tpay('pay.person.kasbonOver'), value: formatMoney(-balance) }
+    : { label: tpay('pay.person.kasbon'), value: formatMoney(balance) };
+}
+
+/** The board's kasbon line: what is left, what the store owes back, or null for none. */
+export function kasbonBoardLine(balance: number): string | null {
+  if (balance > 0) return tpay('pay.board.kasbon', { amount: formatMoney(balance) });
+  if (balance < 0) return tpay('pay.board.kasbonOver', { amount: formatMoney(-balance) });
+  return null;
+}

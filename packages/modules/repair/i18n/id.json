@@ -1280,6 +1280,14 @@
       "timeOffNote": "Jam di HP tidak cocok dengan waktu diterima",
       "reachedAt": "Diterima"
     },
+    "kasbonOverpaid": {
+      "title": "Lebih bayar kasbon",
+      "value": "Lebih {amount}",
+      "settled": "Sudah sesuai",
+      "paid": "Bayar kasbon {amount}",
+      "note": "Kembalikan kelebihannya ke karyawan, lalu batalkan pembayaran ini di Gaji.",
+      "someone": "Karyawan"
+    },
     "transferLost": {
       "title": "Hilang dalam Kiriman",
       "value": "{count} hilang",

@@ -7,14 +7,13 @@
 // - all three read the same stock;
 // - each part's stock is what is really there, plus what went missing after the count an approved
 //   opname applied (the shop cannot know that yet), and Rusak is exactly what is there.
-import { markSyncResult, refusalKeyOf } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
 import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, expect, test } from 'vitest';
 
 import type { OpnameSheet } from '../src/inventory/opname/queries.js';
 import { countBlocked } from '../src/inventory/opname/view.js';
-import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import type { RepairHarness } from './support/repair-harness.js';
+import { walkStore } from './support/walk-store.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -33,74 +32,6 @@ const EXPECTED_REFUSALS = new Set([
   'inventory.opname_counted: inventory.refusal.opnameNotCounting',
   'inventory.opname_submitted: inventory.refusal.opnameNotCounting',
 ]);
-
-async function store(seed: number) {
-  const owner = await openRepairHarness(seed);
-  const users = [
-    owner.cashierId,
-    owner.technicianId,
-    owner.technician2Id,
-    owner.zeroUserId,
-    owner.ownerId,
-    owner.storeOwnerId,
-  ];
-  const shared = { tenantId: owner.tenantId, storeId: owner.storeId, users };
-  const counter = await openRepairHarness(seed + 1, shared);
-  const server = await openRepairHarness(seed + 2, shared);
-  open.push(owner, counter, server);
-  const arrival = new Map<RepairHarness, number>();
-  const deliver = async (to: RepairHarness, op: SignedOperation) => {
-    const n = (arrival.get(to) ?? 0) + 1;
-    arrival.set(to, n);
-    await to.deliverPulled(op, n);
-  };
-  const pushed = new Set<string>();
-  const accepted: SignedOperation[] = [];
-  const refused: string[] = [];
-  const push = async (from: RepairHarness) => {
-    for (const op of await from.ownOps()) {
-      if (pushed.has(op.id)) continue;
-      pushed.add(op.id);
-      try {
-        await server.checkRule(op);
-      } catch (error) {
-        const why = `${op.type}: ${refusalKeyOf(error) ?? String(error)}`;
-        if (!EXPECTED_REFUSALS.has(why)) refused.push(why);
-        await markSyncResult(from.db as never, {
-          id: op.id,
-          currentStatus: 'local',
-          event: { kind: 'rejected', rejectionCode: 'INVALID_TRANSITION', rejectionReason: why },
-        });
-        await from.engine.refoldRefused(op as never);
-        continue;
-      }
-      accepted.push(op);
-      await deliver(server, op);
-    }
-  };
-  const got = new Map<RepairHarness, Set<string>>([
-    [owner, new Set()],
-    [counter, new Set()],
-  ]);
-  const pull = async (to: RepairHarness) => {
-    const seen = got.get(to)!;
-    const own = new Set((await to.ownOps()).map((op) => op.id));
-    for (const op of accepted) {
-      if (seen.has(op.id) || own.has(op.id)) continue;
-      seen.add(op.id);
-      await deliver(to, op);
-    }
-  };
-  const syncAll = async () => {
-    for (let i = 0; i < 2; i += 1) {
-      await push(owner);
-      await push(counter);
-      await pull(owner);
-      await pull(counter);
-    }
-  };
-  return { owner, counter, server, push, pull, syncAll, refused };
-}
 
 async function stockOf(h: RepairHarness, itemId: string) {
   const row = (await h.queryInventory('getItem', { itemId }, h.storeOwnerId)).rows[0] as
@@ -129,7 +60,11 @@ test('stock opname while the store works offline: what is approved is what is th
   for (let seed = FIRST_SEED; seed < FIRST_SEED + WALKS && problems.length === 0; seed += 1) {
     const prng = mulberry32(seed);
     const pick = <T>(items: readonly T[]): T => items[Math.floor(prng() * items.length)]!;
-    const { owner, counter, server, push, pull, syncAll, refused } = await store(seed * 10);
+    const { owner, counter, server, push, pull, syncAll, tick, refused } = await walkStore(
+      seed * 10,
+      open,
+      EXPECTED_REFUSALS,
+    );
     const items: string[] = [];
     for (const name of ['LCD Redmi Note 10', 'Baterai A12', 'Softcase iPhone 13']) {
       const { itemId } = (await owner.runInventory(
@@ -150,9 +85,7 @@ test('stock opname while the store works offline: what is approved is what is th
       items.push(itemId);
     }
     await syncAll();
-    // One clock for the shop: the phones start at the same moment.
-    const first = Math.max(owner.now(), counter.now(), server.now());
-    for (const h of [owner, counter, server]) h.advance(first - h.now());
+    tick(0);
 
     // What is really there, and what went missing unrecorded, each with when.
     const shelf = new Map(items.map((id) => [id, START]));
@@ -167,10 +100,7 @@ test('stock opname while the store works offline: what is approved is what is th
 
     for (let step = 0; step < STEPS; step += 1) {
       // One clock for the shop: both phones move on together.
-      const tick = 1_000 + Math.floor(prng() * 60_000);
-      owner.advance(tick);
-      counter.advance(tick);
-      server.advance(tick);
+      tick(1_000 + Math.floor(prng() * 60_000));
       const roll = prng();
       const itemId = pick(items);
       const name = `#${items.indexOf(itemId)}`;

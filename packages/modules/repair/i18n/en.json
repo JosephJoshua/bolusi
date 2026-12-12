@@ -1280,6 +1280,14 @@
       "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
     },
+    "kasbonOverpaid": {
+      "title": "Kasbon paid back over",
+      "value": "Over {amount}",
+      "settled": "Back in order",
+      "paid": "Kasbon paid {amount}",
+      "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
+      "someone": "Employee"
+    },
     "transferLost": {
       "title": "Lost in transfer",
       "value": "{count} lost",
