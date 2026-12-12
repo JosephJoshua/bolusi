@@ -1693,6 +1693,74 @@ describe('Pembulatan tunai', () => {
     expect((await h.salesQuery('cashRounding', {}, h.cashierId)).rows).toEqual([{ step: 0 }]);
   });
 
+  test('a phone that had not heard of a new step rounds by the one it knew', async () => {
+    const h = await harness(74);
+    const itemId = await cable(h);
+    // Rounded by Rp 100, the default the phone knew when it last synced.
+    await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId, qty: 1 }],
+        payments: [{ account: 'cash', amount: 25_000 }],
+        rounding: -30,
+      },
+      h.cashierId,
+    );
+    const [recorded] = await ops(h, 'sales.sale_recorded');
+    const lastSynced = h.now();
+    h.advance(60_000);
+    // The owner turns rounding off before the sale reaches the server.
+    await h.sales('setCashRounding', { step: 0 }, h.storeOwnerId);
+    h.advance(60_000);
+    const later = withPayload(
+      { ...recorded!, entityId: '0191e000-0000-7000-8000-0000000000c8', timestamp: h.now() },
+      {
+        saleNumber: (recorded!.payload as { saleNumber: string }).saleNumber.replace(
+          /0001$/,
+          '0002',
+        ),
+      },
+    );
+    const judged = (deviceSyncedAt: number | null) =>
+      h.checkRule(later, undefined, { deviceSyncedAt }).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    expect(await judged(lastSynced)).toBeNull();
+    expect(await judged(h.now())).toBe('sales.refusal.wrongRounding');
+  });
+
+  test('an approved discount still stands when the cash total rounds down', async () => {
+    const h = await harness(75);
+    const itemId = await cable(h);
+    const cartId = '0191e000-0000-7000-8000-0000000000c9';
+    // Asked on the cart as it stood (Rp 25.030), Rp 1.000 off; paid in cash it rounds to 24.000.
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.discount',
+        input: { saleId: cartId, total: 25_030, discount: 1_000 },
+        reason: 'Pelanggan tetap',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    await h.approvals('approveRequest', { requestId, note: 'Oke' }, h.storeOwnerId);
+    const sale = (await h.sales(
+      'recordSale',
+      {
+        saleId: cartId,
+        customerId: null,
+        lines: [{ itemId, qty: 1 }],
+        payments: [{ account: 'cash', amount: 24_000 }],
+        discount: { amount: 1_000, reason: 'Disetujui' },
+        rounding: -30,
+      },
+      h.cashierId,
+    )) as { total: number };
+    expect(sale.total).toBe(24_000);
+  });
+
   test('the server refuses rounding off the store step, and rounding with bon', async () => {
     const h = await harness(72);
     const itemId = await cable(h);
@@ -1731,6 +1799,8 @@ describe('Pembulatan tunai', () => {
     expect(await refusalOf(h, fresh({ rounding: -30, total: 25_030 }))).toBe(
       'sales.refusal.wrongTotal',
     );
+    // A modified app cannot round what goes on bon either.
+    expect(await refusalOf(h, fresh({ bon: 5_000 }))).toBe('sales.refusal.wrongRounding');
     const { customerId } = (await h.run(
       'registerCustomer',
       { name: 'Toko Maju', phone: '081234567890' },

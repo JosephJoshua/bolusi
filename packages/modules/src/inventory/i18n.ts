@@ -970,6 +970,7 @@ export const INVENTORY_KEYS = [
   'inventory.label.noPrinters',
   'inventory.label.pickParts',
   'inventory.label.noneFit',
+  'inventory.label.priceFirst',
   'inventory.label.pickPrinter',
   'inventory.label.footer',
   'inventory.label.print',

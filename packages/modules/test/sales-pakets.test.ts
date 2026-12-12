@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { itemDetails, type ItemDetailRow } from '../src/inventory/queries.js';
 import { applyPakets, linesHoldPakets, paketSaving } from '../src/sales/paket.js';
 import type { PaketRow, SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -316,10 +317,49 @@ describe('Paket at the counter', () => {
       h.ownerId,
     );
     expect((await h.salesQuery('pakets', {}, h.cashierId)).rows).toEqual([]);
-    const later = fresh({});
+    const later = { ...fresh({}), timestamp: fresh({}).timestamp + 3_600_000 } as SignedOperation;
+    expect(await refusal(later)).toBe('sales.refusal.wrongPaket');
+    // A phone offline since before it was taken off the list still sold it as it knew it.
     expect(
-      await refusal({ ...later, timestamp: later.timestamp + 3_600_000 } as SignedOperation),
+      await h.checkRule(later, undefined, { deviceSyncedAt: recorded!.timestamp }).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      ),
+    ).toBeNull();
+    // Under another name, never: the receipt prints the name the owner gave it.
+    expect(
+      await refusal(
+        fresh({ pakets: [{ paketId, name: 'Paket gratis', count: 1, saving: 10_000 }] }),
+      ),
     ).toBe('sales.refusal.wrongPaket');
+  });
+
+  test('a paket is taken off the list even once one of its items is', async () => {
+    const h = await harness(96);
+    const s = await shop(h);
+    const paketId = await paket(h, s);
+    const glass = (await h.queryInventory('getItem', { itemId: s.glass }, h.ownerId))
+      .rows[0] as unknown as ItemDetailRow;
+    await h.runInventory(
+      'editItem',
+      { itemId: s.glass, archived: true, ...itemDetails(glass) },
+      h.storeOwnerId,
+    );
+    await h.sales(
+      'setPaket',
+      {
+        paketId,
+        name: 'Paket iPhone 13',
+        items: [
+          { itemId: s.glass, qty: 1 },
+          { itemId: s.softcase, qty: 1 },
+        ],
+        price: 50_000,
+        archived: true,
+      },
+      h.ownerId,
+    );
+    expect((await h.salesQuery('pakets', {}, h.cashierId)).rows).toEqual([]);
   });
 
   test('a paket names only items on the business list', async () => {

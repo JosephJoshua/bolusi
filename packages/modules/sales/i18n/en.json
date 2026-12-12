@@ -154,6 +154,7 @@
     "anyone": "Walk-in, no name",
     "pickCustomer": "Pick",
     "changeCustomer": "Change",
+    "sellToWaits": "Finish this cart first, then pick {name} as the customer.",
     "buysAt": "{category} prices",
     "inCart": "{count} in cart",
     "add": "Add {name}",

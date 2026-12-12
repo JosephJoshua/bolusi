@@ -107,6 +107,7 @@ export const SALES_KEYS = [
   'sales.sell.anyone',
   'sales.sell.pickCustomer',
   'sales.sell.changeCustomer',
+  'sales.sell.sellToWaits',
   'sales.sell.buysAt',
   'sales.sell.inCart',
   'sales.sell.add',

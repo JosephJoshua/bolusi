@@ -154,6 +154,7 @@
     "anyone": "Umum, tanpa nama",
     "pickCustomer": "Pilih",
     "changeCustomer": "Ganti",
+    "sellToWaits": "Selesaikan keranjang ini dulu, lalu pilih {name} sebagai pelanggan.",
     "buysAt": "Harga {category}",
     "inCart": "{count} di keranjang",
     "add": "Tambah {name}",
