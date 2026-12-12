@@ -49,8 +49,6 @@ import { StyleSheet, View } from 'react-native';
 import App from '../../App.js';
 import { BrandIntro } from '../bootstrap/BrandIntro.js';
 import { CaptureScreen, type CaptureScreenState } from '../media/CaptureScreen.js';
-import type { ScanScreenState } from '../media/ScanHost.js';
-import { ScanScreen } from '../media/ScanScreen.js';
 import { SignaturePadScreen, type SignaturePadState } from '../media/SignaturePadScreen.js';
 import {
   initialEnrollmentState,
@@ -631,27 +629,6 @@ function pinScreen(
         syncChip="synced"
         pendingCount={0}
         onOpenSync={noop}
-      />
-    </ApproxFrame>
-  );
-}
-
-function scanScreen(state: string, kind: ScanScreenState): React.JSX.Element {
-  return (
-    <ApproxFrame screen="scan" state={state}>
-      <ScanScreen
-        state={kind}
-        preview={
-          <View testID="scan-web-placeholder" style={styles.scanPlaceholder}>
-            <Text style={styles.cameraPlaceholderText}>
-              Camera preview unavailable on web (device-only) — RNW approximation
-            </Text>
-          </View>
-        }
-        onTyped={() => false}
-        syncChip={slot('harness-scan-chip')}
-        avatar={slot('harness-scan-avatar')}
-        onBack={noop}
       />
     </ApproxFrame>
   );
@@ -1440,14 +1417,6 @@ export const ENTRIES: readonly HarnessEntry[] = [
     render: () => captureScreen('lowStorage', { kind: 'refused_low_storage' }),
   },
 
-  // Scan (media) — the viewfinder dimmed round its frame, and a code typed by hand.
-  { screen: 'scan', state: 'ready', render: () => scanScreen('ready', { kind: 'scanning' }) },
-  {
-    screen: 'scan',
-    state: 'unauthorized',
-    render: () => scanScreen('unauthorized', { kind: 'permission_denied' }),
-  },
-
   // Signature (media) — loading / unauthorized / ready / error.
   {
     screen: 'signature',
@@ -1543,14 +1512,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   labelText: { ...type.caption, color: color.onDanger, fontWeight: '700' },
-  // Fills the viewfinder, its words at the top, clear of the frame in the middle.
-  scanPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    padding: space.lg,
-    backgroundColor: color.surfaceAlt,
-  },
   cameraPlaceholder: {
     flex: 1,
     alignItems: 'center',
