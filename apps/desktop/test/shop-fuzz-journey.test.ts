@@ -16,6 +16,7 @@
 //
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
+import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -358,12 +359,11 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   async function recordBill(index: number): Promise<void> {
     const delivery = unbilled[index]!;
     await asOwner();
-    const now = new Date();
     const { billId } = (await ownerAt('purchasing')('recordBill', {
       supplierId,
       orderId: delivery.orderId,
       supplierRef: `SJ-${String(bills.length + 1)}`,
-      billedOn: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+      billedOn: storeDayBounds(Date.now()).start,
       dueOn: null,
       lines: [{ itemId: delivery.itemId, qty: delivery.qty, unitPrice: delivery.unit }],
     })) as { billId: string };

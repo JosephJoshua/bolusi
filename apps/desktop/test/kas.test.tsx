@@ -2,6 +2,7 @@
 // difference, a customer paying a debt, Riwayat with an owner's cancel, and the payment methods in
 // Settings. The rules are the module's; these check the PC asks for and shows the right things.
 import { initI18n } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
@@ -46,11 +47,10 @@ vi.mock('../src/renderer/capture.js', async (importOriginal) => ({
 }));
 
 beforeEach(() => {
-  // The demo's payments are a few hours old, so "today" must not have just begun: run at noon.
-  const noon = new Date();
-  noon.setHours(12, 0, 0, 0);
+  // The demo's payments are a few hours old, so the store's day must not have just begun: run at
+  // noon on the store's clock (WIT).
   vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
-  vi.setSystemTime(noon);
+  vi.setSystemTime(storeDayBounds(Date.now()).start + 12 * 3_600_000);
   window.localStorage.clear();
   // The demo keeps a photo taken as a blob URL, which jsdom cannot make.
   URL.createObjectURL = () => 'blob:photo';

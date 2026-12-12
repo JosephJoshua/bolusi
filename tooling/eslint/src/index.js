@@ -345,6 +345,13 @@ export default tseslint.config(
     },
   },
   {
+    // Where `bolusi/store-clock` does not reach: a test's today comes from the store clock too.
+    name: 'bolusi/test-store-day',
+    files: ['**/*.test.{ts,tsx,js}', '**/test/**', '**/e2e/**', '**/e2e-web/**'],
+    ignores: ['tooling/**'],
+    rules: { 'bolusi/test-store-day': 'error' },
+  },
+  {
     name: 'bolusi/app-typed',
     files: [
       'apps/server/src/**/*.ts',
