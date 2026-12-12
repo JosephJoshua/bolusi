@@ -153,7 +153,7 @@ stateDiagram-v2
 
 `partial`, `received` and `over` are folded from deliveries (`orderStage`); two
 phones receiving offline never clash. An order stays `partial` while anything is
-still to come, even when another line already came over (`cameOver` flags it). A delivery recorded before a cancel still counts.
+still to come, even when another line already came over (`cameOver` flags it). A delivery a phone counted in before it heard of a cancel still counts; one dated after the cancel is flagged as extra (`receiptMakesOrderOver`). A Kiriman arrival crossing a cancel stands the same way and reads `over`.
 A delivery that brings a part above the order is flagged by the server
 (`purchasing:order_over`) and waits in Perlu dicek until marked checked; the
 order offers "Retur kelebihan", a return prefilled with the extra.

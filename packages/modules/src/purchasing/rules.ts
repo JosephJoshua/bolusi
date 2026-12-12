@@ -316,14 +316,16 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
     readonly lines: readonly { readonly itemId: string }[];
   }>(op);
   const order = await requireOrder(db, op, payload.orderId);
-  // Only an order that was placed, received while it still stood.
-  const receivedBeforeCancel =
-    order.status === 'cancelled' &&
-    order.orderedAt !== null &&
-    order.cancelledAt !== null &&
-    op.timestamp >= Number(order.orderedAt) &&
-    op.timestamp < Number(order.cancelledAt);
-  if (order.status !== 'ordered' && !receivedBeforeCancel) {
+  // Only an order that was placed. One cancelled meanwhile still takes a delivery a phone counted
+  // in before it heard of the cancel: the parts are on the shelf, so they go into stock, and the
+  // server flags it for the owner to send back or bill (receiptMakesOrderOver). A phone that knew
+  // of the cancel is not offered receiving.
+  const placed =
+    order.status === 'ordered' ||
+    (order.status === 'cancelled' &&
+      order.orderedAt !== null &&
+      op.timestamp >= Number(order.orderedAt));
+  if (!placed) {
     throw refuse('notOrdered', {
       details: { entityType: PURCHASING_ORDER_ENTITY, entityId: payload.orderId },
       message: `order ${order.orderNumber} is ${order.status}`,
@@ -397,6 +399,16 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     readonly lines: readonly { readonly itemId: string }[];
   }>(op);
   const brought = new Set(payload.lines.map((line) => line.itemId));
+  // After a cancel nothing more was ordered, so all of it is extra.
+  const order = await db
+    .selectFrom('purchasingOrders')
+    .select(['status', 'cancelledAt'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', payload.orderId)
+    .executeTakeFirst();
+  if (order?.status === 'cancelled' && op.timestamp >= Number(order.cancelledAt ?? Infinity)) {
+    return true;
+  }
   const ordered = await db
     .selectFrom('purchasingOrderLines')
     .select(['itemId', 'qty'])

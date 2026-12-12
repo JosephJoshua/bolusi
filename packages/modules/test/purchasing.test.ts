@@ -545,6 +545,56 @@ describe('two phones receiving one order offline', () => {
   });
 });
 
+describe('a delivery counted in after the order was cancelled elsewhere', () => {
+  test('stands, since the parts are on the shelf, and is flagged for the owner as extra', async () => {
+    const owner = await harness(7117);
+    const { lcd, orderId } = await placed(owner);
+    const counter = await openRepairHarness(7118, {
+      tenantId: owner.tenantId,
+      storeId: owner.storeId,
+      users: [
+        owner.cashierId,
+        owner.technicianId,
+        owner.technician2Id,
+        owner.zeroUserId,
+        owner.ownerId,
+        owner.storeOwnerId,
+      ],
+    });
+    open.push(counter);
+    let arrival = 1;
+    for (const op of await owner.ownOps()) await counter.deliverPulled(op, arrival++);
+    await owner.purchasing('cancelOrder', { orderId, reason: 'Tidak jadi' }, owner.storeOwnerId);
+    // The counter has not heard of the cancel and counts the box in later by its own clock.
+    counter.advance(owner.now() - counter.now() + 60_000);
+    await counter.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 3 }] },
+      counter.cashierId,
+    );
+    const received = (await counter.ownOps()).filter((op) => op.type.endsWith('received'));
+    for (const op of received) {
+      await owner.checkRule(op);
+      await owner.deliverPulled(op, 1000 + arrival++);
+    }
+    expect(await onHand(owner, lcd)).toBe(4);
+    const receipt = received.find((op) => op.type === PURCHASING_OP.orderReceived)!;
+    expect(await receiptMakesOrderOver(owner.db as never, receipt)).toBe(true);
+    const current = await order(owner, orderId);
+    expect(current.stage).toBe('cancelled');
+    expect(current.receipts).toHaveLength(1);
+    // The owner's phone, which knew of the cancel, is not offered receiving.
+    await expectRefused(
+      owner.purchasing(
+        'receiveOrder',
+        { orderId, lines: [{ itemId: lcd, qty: 1 }] },
+        owner.storeOwnerId,
+      ),
+      'VALIDATION_FAILED',
+    );
+  });
+});
+
 describe('a Kasir counting a delivery in', () => {
   test('receives what came, without prices or nota words; ordering stays with the buyers', async () => {
     const h = await harness(7114);
