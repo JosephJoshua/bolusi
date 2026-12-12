@@ -474,4 +474,108 @@ describe('with the production registry', () => {
     expect(results[1]).toMatchObject({ status: 'rejected', code: 'SCOPE_VIOLATION' });
     expect(await noteStore(op.entityId)).toBeUndefined();
   });
+
+  test('owner decisions on a record are written from a visit; hands-at-store work is not', async () => {
+    for (const type of [
+      'money.cash_adjusted',
+      'money.cash_move_voided',
+      'inventory.opname_approved',
+      'inventory.opname_stock_adjusted',
+      'inventory.transfer_settled',
+    ]) {
+      expect(serverOpRegistry.anyStore(type), type).toBe(true);
+    }
+    for (const type of ['money.cash_moved', 'money.cash_counted', 'inventory.opname_counted']) {
+      expect(serverOpRegistry.anyStore(type), type).toBe(false);
+    }
+  });
+
+  test('the owner settles store B’s Selisih kas and cancels its cash move from their phone at A', async () => {
+    const w = await world();
+    const at = h.clock.now();
+    const entry = (n: number) => `0198f400-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+    const moneyAtB = (
+      dev: SeededDevice,
+      type: string,
+      id: string,
+      schemaVersion: number,
+      payload: Record<string, unknown>,
+      userId: string,
+      timestamp: number,
+    ) =>
+      dev.builder.append({
+        type,
+        entityType: 'money_entry',
+        entityId: id,
+        schemaVersion,
+        payload,
+        storeId: w.storeB,
+        userId,
+        timestamp,
+      });
+    const staffB = w.counterB.world.userId;
+    const count = moneyAtB(
+      w.counterB,
+      'money.cash_counted',
+      entry(2),
+      3,
+      { counted: 10_000, note: 'Dihitung', firstCounted: null, checkedCount: null },
+      staffB,
+      at - 3_000,
+    );
+    const move = moneyAtB(
+      w.counterB,
+      'money.cash_moved',
+      entry(1),
+      3,
+      {
+        kind: 'float',
+        amount: 50_000,
+        reason: 'Uang kembalian',
+        account: null,
+        category: null,
+        receipt: null,
+      },
+      staffB,
+      at - 2_000,
+    );
+    // Counted first; the float put in after it is the one typed wrong.
+    expect((await push(w.counterB, [count, move])).map((r) => r.status)).toEqual([
+      'accepted',
+      'accepted',
+    ]);
+
+    const phone = await ownerPhone(w);
+    const genesis = phone.builder.genesis({ userId: w.owner });
+    const settle = moneyAtB(
+      phone,
+      'money.cash_adjusted',
+      entry(3),
+      3,
+      { amount: 10_000, countId: entry(2), reason: 'Lebih', drawer: 'cash', countedAt: at - 3_000 },
+      w.owner,
+      at - 1_000,
+    );
+    const cancel = moneyAtB(
+      phone,
+      'money.cash_move_voided',
+      entry(1),
+      1,
+      { reason: 'Salah catat' },
+      w.owner,
+      at - 500,
+    );
+    const results = await push(phone, [genesis, settle, cancel]);
+    expect(results.map((r) => r.status)).toEqual(['accepted', 'accepted', 'accepted']);
+    const rows = await h.db
+      .selectFrom('moneyEntries')
+      .select(['id', 'storeId', 'voidedAt'])
+      .where('id', 'in', [entry(1), entry(3)])
+      .orderBy('id')
+      .execute();
+    expect(rows.map((row) => [row.storeId, row.voidedAt === null])).toEqual([
+      [w.storeB, false],
+      [w.storeB, true],
+    ]);
+  });
 });

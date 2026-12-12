@@ -2,7 +2,7 @@
 // + RLS via appForTenant), FakePushPort (NO real Expo — CLAUDE.md §6), fake clock + a capturing
 // receipt scheduler. The SEC-RT-04 push leg lives here (security-guide §9.2). Assertions read the
 // WHOLE captured send-set (T-14), never a sample.
-import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { PLATFORM_PERMISSION, registerModules } from '@bolusi/core';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { eveningTenantsQuery } from '@bolusi/db-server';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
@@ -18,10 +18,13 @@ import {
   type LiveConnectionRegistry,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { SERVER_MODULES } from '../../../src/deps.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { RECEIPT_POLL_DELAY_MS, type ReceiptScheduler } from '../../../src/push/receipts.js';
 import { detUuid, expoToken, makePushHarness, type PushHarness } from '../../helpers/push.js';
+
+const READ_SCOPE = registerModules(SERVER_MODULES).operations;
 
 let h: PushHarness;
 let port: FakePushPort;
@@ -176,12 +179,16 @@ test('conflict targets every active device of the conflict store; carries channe
     seed: 'c1',
   });
 
-  await sendConflictSurfaced(deps(), {
-    conflictId,
-    tenantId: d1.tenantId,
-    storeId: d1.storeId,
-    category: 'conflict',
-  });
+  await sendConflictSurfaced(
+    deps(),
+    {
+      conflictId,
+      tenantId: d1.tenantId,
+      storeId: d1.storeId,
+      category: 'conflict',
+    },
+    READ_SCOPE,
+  );
 
   // Only the conflict store's two devices — NOT the other store's device.
   expect(sentTokens()).toEqual([t1, t2].sort());

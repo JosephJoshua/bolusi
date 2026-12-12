@@ -7,6 +7,8 @@
 // and its signing chain runs through them, so removing one would break every later push.
 import { sql, type Kysely } from 'kysely';
 
+import { PLATFORM_ENTITY, PLATFORM_OP } from '../platform/constants.js';
+
 /** The record an op belongs to, enough for the projection engine to re-fold it. */
 export interface PurgedRecord {
   readonly type: string;
@@ -51,4 +53,46 @@ export async function purgePulledOps<DB>(
   }
   await deps.catchUpWatermarks();
   return removed;
+}
+
+/**
+ * Remove the conflicts this device may no longer read, with their acknowledgements, and re-fold
+ * them. A conflict is read with the changes it names: it goes once either is gone from the log (a
+ * pulled change of a dropped type) or held only as a chain link (an own change, its text cleared).
+ * A conflict of no store may name changes made at other stores, which no device of this one
+ * holds, so only a missing change of its own store's conflict counts. Run after the purge and the
+ * clearing of a shrunk read set.
+ */
+export async function purgeUnreadableConflicts<DB>(deps: PurgeDeps<DB>): Promise<number> {
+  const found = await sql<{ id: string }>`
+    SELECT c.id AS "id" FROM conflicts AS c
+    WHERE EXISTS (
+        SELECT 1 FROM operations AS o
+        WHERE o.id IN (c.op_a_id, c.op_b_id) AND o.signed_core_jcs = ''
+      )
+      OR (
+        c.store_id IS NOT NULL
+        AND (
+          NOT EXISTS (SELECT 1 FROM operations AS o WHERE o.id = c.op_a_id)
+          OR NOT EXISTS (SELECT 1 FROM operations AS o WHERE o.id = c.op_b_id)
+        )
+      )
+  `.execute(deps.db);
+  if (found.rows.length === 0) return 0;
+  const ids = found.rows.map((row) => row.id);
+  await sql`
+    DELETE FROM operations
+    WHERE arrival_seq IS NOT NULL
+      AND entity_type = ${PLATFORM_ENTITY.conflict}
+      AND entity_id IN (${sql.join(ids)})
+  `.execute(deps.db);
+  for (const id of ids) {
+    await deps.refold({
+      type: PLATFORM_OP.conflictDetected,
+      entityType: PLATFORM_ENTITY.conflict,
+      entityId: id,
+    });
+  }
+  await deps.catchUpWatermarks();
+  return ids.length;
 }

@@ -65,7 +65,8 @@ export interface AttentionHomeProps {
   readonly onOpenedRequest?: () => void;
   /**
    * Another store's Perlu dicek, opened from this phone (a store visit): every request is answered
-   * here, and what is worked off in its other places only reads, since those are its own devices'.
+   * here, its owner decisions open where they are made, and the rest, which needs hands at the
+   * store, only counts.
    */
   readonly visiting?: boolean | undefined;
   /** The place's lasting banner (another store open). */
@@ -148,7 +149,8 @@ export function AttentionHome({
             ? undefined
             : (ticketId) => onOpen({ place: 'repair', open: { kind: 'ticket', ticketId } })
         }
-        onOpenList={visiting ? undefined : (list) => onOpen(LIST_TARGET[list])}
+        onOpenList={(list) => onOpen(LIST_TARGET[list])}
+        visiting={visiting}
         onOpenOrder={
           visiting
             ? undefined

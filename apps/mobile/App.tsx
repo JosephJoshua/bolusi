@@ -1410,6 +1410,15 @@ export default function App(props: AppProps): React.JSX.Element {
     ],
     [props.repair, salesRuntime, itemsRuntime, homeTabs],
   );
+  // A part taken for a servisan opens on its Barang page; back returns to the servisan.
+  const openPart = useCallback(
+    (itemId: string): void => {
+      askNonce.current += 1;
+      setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', part: itemId } });
+      selectTab('items', 'repair');
+    },
+    [selectTab],
+  );
   const openHit = useCallback(
     (hit: SearchHit): void => {
       setSearching(false);
@@ -2693,6 +2702,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           avatar={placeAvatar}
                           open={repairOpen}
                           onReturn={returnFromRepair}
+                          onOpenPart={homeTabs.includes('items') ? openPart : undefined}
                         />
                       );
                       if (homeTabs.length === 1 && showsRepair) return repairHome;

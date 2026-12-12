@@ -108,6 +108,8 @@ export interface RepairBoardPageProps {
   readonly waitingDraft?: 'intake' | 'claim' | null | undefined;
   /** Starts a warranty claim's intake from the open servisan. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** Opens the check of the phones in the store, from Di toko and Tidak ditemukan. */
   readonly onCheckPhones?: (() => void) | undefined;
@@ -175,6 +177,7 @@ export function RepairBoardPage({
   onNewIntake,
   waitingDraft = null,
   onStartClaim,
+  onOpenPart,
   onOpenSyncStatus,
   onCheckPhones,
   filters,
@@ -724,6 +727,7 @@ export function RepairBoardPage({
                 onOpenSyncStatus={onOpenSyncStatus}
                 onStartClaim={onStartClaim}
                 onOpenTicket={onSelectTicket}
+                onOpenPart={onOpenPart}
                 printFirst={openedTicketId === selectedTicketId}
                 onPrintOffered={onOpenedShown}
               />

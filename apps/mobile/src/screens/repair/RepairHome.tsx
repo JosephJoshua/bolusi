@@ -94,6 +94,8 @@ export interface RepairHomeProps {
   readonly open?: PlaceOpen<RepairOpenTarget> | null | undefined;
   /** Backing out of a servisan another place opened: the shell goes back to that place. */
   readonly onReturn?: (() => void) | undefined;
+  /** Opens a part taken for a servisan on its Barang page; absent where Barang does not open. */
+  readonly onOpenPart?: ((itemId: string) => void) | undefined;
 }
 
 export function RepairHome({
@@ -108,6 +110,7 @@ export function RepairHome({
   onDraftChange,
   open = null,
   onReturn,
+  onOpenPart,
 }: RepairHomeProps): React.JSX.Element {
   // Read once at mount: the lock unmounts this surface and the unlock remounts it.
   const [view, setView] = useState<RepairView>(() =>
@@ -325,6 +328,7 @@ export function RepairHome({
         onHandover={(ticketId) => setView({ kind: 'handover', ticketId })}
         onStartClaim={(draft) => setView({ kind: 'intake', draft })}
         onOpenTicket={(ticketId) => setView({ kind: 'ticket', ticketId })}
+        onOpenPart={onOpenPart}
         onOpenSyncStatus={onOpenSyncStatus}
         onRegisterStepBack={registerStepBack}
         onRegisterDiscardGuard={registerDiscardGuard}

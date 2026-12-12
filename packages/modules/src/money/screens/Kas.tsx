@@ -52,7 +52,7 @@ import {
   owedDetail,
   type NamedBalance,
 } from '../kas.js';
-import { useKasDay } from '../kas-day.js';
+import { useDrawerDifferences, useKasDay, type OtherDifference } from '../kas-day.js';
 import type { CashCountRow, DrawerRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
@@ -386,21 +386,12 @@ export function KasBoard({
                   />
                 )}
                 {/* Other drawers' counts wait too: the drawer leads, and this phone's stays its own. */}
-                {otherDifferences.map(({ drawer: other, count }) => (
-                  <AmountRow
-                    key={count.id}
-                    label={drawerLabel(other)}
-                    detail={[
-                      countedLine(count.countedAt, runtime.nameOf(count.countedBy)),
-                      firstCountLine(count.firstCounted),
-                    ]
-                      .filter((part) => part !== null)
-                      .join('\n')}
-                    detailWide
-                    value={differenceText(count.difference)}
-                    tone={count.difference < 0 ? 'danger' : 'text'}
-                    onPress={() => onSettle(count, other)}
-                    testID={`${testID}.difference.${count.id}`}
+                {otherDifferences.map((waiting) => (
+                  <DrawerDifferenceRow
+                    key={waiting.count.id}
+                    waiting={waiting}
+                    onSettle={onSettle}
+                    testID={testID}
                   />
                 ))}
               </Section>
@@ -628,22 +619,58 @@ function KasLinks({
   );
 }
 
+/** A drawer's counted difference waiting to be settled: the drawer leads, who counted under it. */
+function DrawerDifferenceRow({
+  waiting: { drawer, count },
+  onSettle,
+  testID,
+}: {
+  readonly waiting: OtherDifference;
+  readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const runtime = useMoneyRuntime();
+  return (
+    <AmountRow
+      label={drawerLabel(drawer)}
+      detail={[
+        countedLine(count.countedAt, runtime.nameOf(count.countedBy)),
+        firstCountLine(count.firstCounted),
+      ]
+        .filter((part) => part !== null)
+        .join('\n')}
+      detailWide
+      value={differenceText(count.difference)}
+      tone={count.difference < 0 ? 'danger' : 'text'}
+      onPress={() => onSettle(count, drawer)}
+      testID={`${testID}.difference.${count.id}`}
+    />
+  );
+}
+
 export interface KasVisitBoardProps {
   readonly chrome: ScreenChrome;
   readonly now: () => number;
   readonly onChecks: () => void;
+  /** Settles a counted difference: the owner's decision, made from the visit. */
+  readonly onSettle: (count: CashCountRow, drawer?: DrawerRow) => void;
+  /** The store's records, where a cash move typed wrong is cancelled. */
+  readonly onHistory: () => void;
   readonly testID?: string | undefined;
 }
 
 /**
- * Kas of another store opened from this device (a store visit): where its money sits, shown in
- * place, then the payments its owner still has to find on the statement. No drawer: counting and
- * moving that store's cash is done on its own devices.
+ * Kas of another store opened from this device (a store visit): every drawer's difference waiting
+ * to be settled, where its money sits, shown in place, then its records and the payments its owner
+ * still has to find on the statement. No drawer of its own: counting and moving that store's cash
+ * is done on its own devices; settling a count and cancelling a record are the owner's decisions.
  */
 export function KasVisitBoard({
   chrome,
   now,
   onChecks,
+  onSettle,
+  onHistory,
   testID = 'money.kas',
 }: KasVisitBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
@@ -651,6 +678,7 @@ export function KasVisitBoard({
   const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
   const mayRead = runtime.hasPermission(MONEY_PERMISSION.read);
   const open = toCheck !== null && toCheck.open > 0 ? toCheck : null;
+  const differences = useDrawerDifferences(null);
   return (
     <AppShell
       scrollable
@@ -662,12 +690,29 @@ export function KasVisitBoard({
     >
       {/* Where the money sits leads, as the drawer figure leads the home Kas; the payments still
           to find on the statement follow. */}
+      {differences.length === 0 ? null : (
+        <Section first title={tm('money.kas.difference')} testID={`${testID}.differences`}>
+          {differences.map((waiting) => (
+            <DrawerDifferenceRow
+              key={waiting.count.id}
+              waiting={waiting}
+              onSettle={onSettle}
+              testID={testID}
+            />
+          ))}
+        </Section>
+      )}
       {mayRead ? (
-        <KasPositionsBody now={now} onBack={() => undefined} testID={`${testID}.positions`} />
+        <KasPositionsBody
+          now={now}
+          onBack={() => undefined}
+          first={differences.length === 0}
+          testID={`${testID}.positions`}
+        />
       ) : null}
       <KasLinks
         onMove={undefined}
-        onHistory={undefined}
+        onHistory={mayRead ? onHistory : undefined}
         onPositions={undefined}
         checks={open}
         onChecks={onChecks}

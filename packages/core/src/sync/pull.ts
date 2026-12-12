@@ -56,7 +56,7 @@ import { markSyncResult, type OpBookkeepingDatabase } from '../oplog/bookkeeping
 import { clearHeldText, isClearedOp, restoreClearedOp, type DeviceReads } from './device-reads.js';
 import type { ClockPort } from '../runtime/ports.js';
 import { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
-import { purgePulledOps, type PurgedRecord } from './read-purge.js';
+import { purgePulledOps, purgeUnreadableConflicts, type PurgedRecord } from './read-purge.js';
 import {
   readPermissionsOf,
   readSetChange,
@@ -568,6 +568,12 @@ async function followReadSet<DB>(
         await deleteQuarantinedOp(deps.db, row.id);
       }
     }
+    // And the conflicts about what it dropped: a conflict is read with the changes it names.
+    await purgeUnreadableConflicts({
+      db: deps.db,
+      refold: scope.refold,
+      catchUpWatermarks: scope.catchUpWatermarks,
+    });
   }
 
   // The device's own changes of a newly readable type fold on disk now. Pulled ops come with the

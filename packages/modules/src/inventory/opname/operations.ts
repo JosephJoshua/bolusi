@@ -184,6 +184,8 @@ export const OPNAME_OPERATIONS: Readonly<Record<string, OperationDeclaration<Inv
       entityType: INVENTORY_OPNAME_ENTITY,
     },
     [INVENTORY_OP.opnameApproved]: {
+      // Approving a store's finished count is the owner's decision, made visiting it too.
+      anyStore: true,
       schemaVersion: 1,
       payload: opnameApprovedPayload,
       reversal: 'Final: a later count or opname corrects the stock.',
@@ -204,6 +206,8 @@ export const OPNAME_OPERATIONS: Readonly<Record<string, OperationDeclaration<Inv
       entityType: INVENTORY_OPNAME_ENTITY,
     },
     [INVENTORY_OP.opnameStockAdjusted]: {
+      // Written with the approval, or applying it later: the counting was done at the store.
+      anyStore: true,
       schemaVersion: 1,
       payload: opnameStockAdjustedPayload,
       reversal: 'Corrected by a later count of the same part.',

@@ -741,6 +741,9 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Servis Ponsel Maju Abepura Kotaraja' }).click();
     await page.getByTestId('desktop.stores.banner').waitFor();
     await page.getByTestId('repair.desk.attention').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.atStore')).toContainText(
+      'Diselesaikan di perangkat toko',
+    );
     await check(`perlu-dicek-visit-${size}`);
     await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board').waitFor();
@@ -768,6 +771,9 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.kas').waitFor();
     await expect(page.getByTestId('money.desk.kas.count')).toHaveCount(0);
     await check(`kas-visit-${size}`);
+    // Its records stay open on a visit: a cash move is cancelled from there.
+    await page.getByRole('tab', { name: 'Riwayat' }).click();
+    await check(`kas-visit-history-${size}`);
     await page.getByTestId('desktop.stores.back').click();
     await expect(page.getByTestId('desktop.stores.banner')).toHaveCount(0);
     // Posisi kas: every drawer and account, as an owner reads it.
@@ -1980,7 +1986,7 @@ for (const [width, height] of [
     await page.getByTestId('inventory.desk.search').fill('a14 original');
     await page
       .getByTestId('inventory.desk.parts')
-      .getByRole('row', { name: /LCD Samsung Galaxy A14/ })
+      .getByRole('row', { name: /LCD Samsung Galaxy A14.*Original/ })
       .first()
       .click();
     const sentLine = page

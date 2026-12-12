@@ -92,8 +92,8 @@ export interface KasHomeProps {
   /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
   readonly open?: PlaceOpen<CostPrefill> | null | undefined;
   /**
-   * Another store's Kas, opened from this phone (a store visit): its payments to check and where its
-   * money sits, nothing of a drawer.
+   * Another store's Kas, opened from this phone (a store visit): its differences to settle, its
+   * records, its payments to check and where its money sits, nothing of a drawer.
    */
   readonly visiting?: boolean | undefined;
   /** The place's lasting banner (another store open). */
@@ -272,6 +272,11 @@ export function KasHome({
             chrome={{ syncChip, avatar, banner }}
             now={now}
             onChecks={() => setView({ kind: 'checks' })}
+            onSettle={(count, drawer) => setView({ kind: 'settle', count, drawer })}
+            onHistory={() => {
+              setHistoryDay(null);
+              toHistory();
+            }}
           />
         ) : (
           <KasBoard

@@ -74,7 +74,7 @@ import {
   voidKind,
   type NamedBalance,
 } from '../kas.js';
-import { useKasDay } from '../kas-day.js';
+import { useDrawerDifferences, useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
 import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
@@ -176,13 +176,9 @@ export function KasPage({
   const mayCheck = useMayCheckPayments();
   const checks = usePaymentChecks(1, 0);
   const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
-  // A visit has no day of a drawer: it opens on the statement check, or where the money sits.
-  const tab: KasTab =
-    visiting && (picked === 'today' || picked === 'history')
-      ? mayCheck
-        ? 'checks'
-        : 'positions'
-      : picked;
+  // A visit has no day of a drawer: it opens on the statement check, or where the money sits (with
+  // the drawers' differences to settle). Its records stay, where a cash move is cancelled.
+  const tab: KasTab = visiting && picked === 'today' ? (mayCheck ? 'checks' : 'positions') : picked;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="money.desk.kas">
@@ -240,12 +236,8 @@ export function KasPage({
         <div className="px-6">
           <Tabs
             items={[
-              ...(visiting
-                ? []
-                : [
-                    { value: 'today' as const, label: tm('money.history.today') },
-                    { value: 'history' as const, label: tm('money.history.open') },
-                  ]),
+              ...(visiting ? [] : [{ value: 'today' as const, label: tm('money.history.today') }]),
+              { value: 'history' as const, label: tm('money.history.open') },
               { value: 'positions', label: tm('money.positions.open') },
               ...(mayCheck
                 ? [
@@ -267,7 +259,14 @@ export function KasPage({
       {tab === 'checks' && mayCheck ? (
         <PaymentChecks now={now} />
       ) : tab === 'positions' && may.read ? (
-        <KasPositions now={now} />
+        <>
+          {visiting ? (
+            <VisitDifferences
+              onSettle={(count, drawer) => setTask({ kind: 'settle', count, drawer })}
+            />
+          ) : null}
+          <KasPositions now={now} />
+        </>
       ) : tab === 'history' && may.read ? (
         <History
           now={now}
@@ -395,6 +394,37 @@ function DifferenceLine({
           {firstCountLine(count.firstCounted)}
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * On a store visit, every drawer's counted difference waiting to be settled, above where the money
+ * sits: settling one is the owner's decision, made from here; each line names its drawer.
+ */
+function VisitDifferences({
+  onSettle,
+}: {
+  readonly onSettle: (count: CashCountRow, drawer: DrawerRow) => void;
+}): React.JSX.Element | null {
+  const differences = useDrawerDifferences(null);
+  if (differences.length === 0) return null;
+  return (
+    <div className="px-6 pt-4">
+      <Section title={tm('money.kas.difference')} testId="money.desk.kas.differences">
+        <Card>
+          {differences.map(({ drawer, count }) => (
+            <DifferenceLine
+              key={count.id}
+              count={count}
+              drawerName={drawerLabel(drawer)}
+              own={false}
+              maySettle
+              onSettle={() => onSettle(count, drawer)}
+            />
+          ))}
+        </Card>
+      </Section>
     </div>
   );
 }

@@ -338,6 +338,13 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
   await page.screenshot({
     path: join(import.meta.dirname, 'artifacts', 'grades-wrong-ticket.png'),
   });
+  // A part's name opens its page in Stok, then the servisan is one click away again.
+  await page.locator('[data-testid^="repair.desk.ticket.parts.open."]').first().click();
+  await expect(page.getByTestId('inventory.desk.part.name')).toContainText('KW');
+  await page.screenshot({
+    path: join(import.meta.dirname, 'artifacts', 'parts-open-item.png'),
+  });
+  await page.getByTestId('nav.repair').click();
 
   await page.getByTestId('nav.attention').click();
   // Each section is a tab; requests lead, so the part's own tab is picked.
