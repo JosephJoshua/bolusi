@@ -145,6 +145,8 @@ export const REPORT_TERMS = [
   'debt.suppliers',
   'debt.loans',
   'debt.deposits',
+  /** Money customers left with the stores to buy from later (Titipan). */
+  'debt.customerDeposits',
   'debt.gudang',
   'equity.owner',
   'assetsTotal',
@@ -179,6 +181,7 @@ export const REPORT_TERMS = [
   'acct.suppliers',
   'acct.loans',
   'acct.deposits',
+  'acct.customerDeposits',
   'acct.gudang',
 ] as const;
 export type ReportTerm = (typeof REPORT_TERMS)[number];

@@ -52,7 +52,8 @@ import {
   customersShown,
   BON_MODES,
   BON_MODE_LABEL,
-  CUSTOMERS_SHOWN,
+  CUSTOMERS_SHOWN_NONE,
+  customersShownOptions,
   CUSTOMERS_SHOWN_LABEL,
   useCustomer,
   useCustomerSales,
@@ -130,7 +131,7 @@ export function CustomersPage({
     () => (everyone === null ? null : customersShown(everyone, which)),
     [everyone, which],
   );
-  const owing = everyone !== null && everyone.some((row) => row.owed > 0);
+  const choices = customersShownOptions(everyone, which);
   const shown = useMemo(
     () => (all === null ? { rows: [], total: 0 } : viewRows(all, view, how, synonyms)),
     [all, view, how, synonyms],
@@ -194,6 +195,16 @@ export function CustomersPage({
           ),
       },
       {
+        id: 'deposit',
+        header: tsales('sales.customerList.col.deposit'),
+        enableSorting: true,
+        meta: { track: '136px', align: 'end' },
+        cell: ({ row }) =>
+          row.original.deposit === 0 ? null : (
+            <span className="tabular">{formatMoney(row.original.deposit)}</span>
+          ),
+      },
+      {
         id: 'lastAt',
         header: tsales('sales.customerList.col.lastAt'),
         enableSorting: true,
@@ -232,10 +243,10 @@ export function CustomersPage({
               getRowId={(row) => row.id}
               filtered={which !== 'all'}
               lead={
-                owing || which !== 'all' ? (
+                choices.length > 1 ? (
                   <Segmented
                     label={tsales('sales.customerList.shown')}
-                    options={CUSTOMERS_SHOWN.map((value) => ({
+                    options={choices.map((value) => ({
                       value,
                       label: tsales(CUSTOMERS_SHOWN_LABEL[value]),
                     }))}
@@ -265,7 +276,7 @@ export function CustomersPage({
                     all !== null && all.length > 0
                       ? t('core.status.noMatches')
                       : everyone !== null && everyone.length > 0
-                        ? tsales('sales.customerList.noneOwing')
+                        ? tsales(CUSTOMERS_SHOWN_NONE[which])
                         : tsales('sales.customerList.empty')
                   }
                 />
