@@ -5,6 +5,7 @@ import {
   ApprovalPinError,
   DomainError,
   isDomainErrorCode,
+  PasswordChangeError,
   RuleRefusal,
   StaffAdminError,
   type ApprovalPinFailure,
@@ -59,6 +60,16 @@ export function reviveCoreError(wire: WireError): Error {
       APPROVAL_FAILURES.includes(reason as ApprovalPinFailure)
         ? (reason as ApprovalPinFailure)
         : 'unexpected',
+    );
+  }
+  // A refused password change says whether the current password was wrong.
+  if (wire.name === 'PasswordChangeError') {
+    return new PasswordChangeError(
+      reason === 'wrongPassword'
+        ? reason
+        : STAFF_FAILURES.includes(reason as StaffAdminFailure)
+          ? (reason as StaffAdminFailure)
+          : 'unexpected',
     );
   }
   // So the QR and Xendit's settings can say offline, refused or Xendit down.
