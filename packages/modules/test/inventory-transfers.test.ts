@@ -682,24 +682,31 @@ describe('cancelling', () => {
     }
   });
 
-  test('an arrival recorded after the cancel (by the phone’s clock) is refused', async () => {
+  test('an arrival counted after the cancel, on a phone that had not heard of it, stands too', async () => {
     const { a, b, sync, lcd, transferId } = await sent(7344);
     await a.runInventory('cancelTransfer', { transferId, reason: null }, a.storeOwnerId);
-    // B's phone did not hear of the cancel and receives later by its clock.
+    // B's phone did not hear of the cancel and counts the box in later by its clock: the parts are
+    // at B, so refusing it would leave A counting them as back on its shelf.
     b.advance(a.now() - b.now() + 10 * 60_000);
     await b.runInventory(
       'receiveTransfer',
       { transferId, lines: [{ itemId: lcd, qty: 5 }], note: null },
       b.storeOwnerId,
     );
-    const arrival = await lastOp(b, 'inventory.transfer_received');
+    await a.checkRule(await lastOp(b, 'inventory.transfer_received'));
+    await sync(b, a);
     await sync(a, b);
-    // Judged on A's side, where the cancel is.
-    await expectRefused(
-      a.checkRule(arrival),
-      'INVALID_TRANSITION',
-      'inventory.refusal.transferCancelled',
+    for (const phone of [a, b]) expect((await transfer(phone, transferId)).stage).toBe('over');
+    expect(await onHand(b, lcd)).toBe(5);
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 5 }] },
+      a.storeOwnerId,
     );
+    expect(await onHand(a, lcd)).toBe(5);
+    // A phone that heard of the cancel is not offered receiving.
+    await sync(a, b);
+    expect((await transfer(b, transferId)).can.receive).toBe(false);
   });
 });
 
