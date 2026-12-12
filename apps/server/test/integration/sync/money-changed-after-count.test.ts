@@ -498,3 +498,43 @@ test('a full push that ends on an op its unit command carries sends the command 
   const second = await s.pushSigned(ops.slice(MAX_PUSH_OPS - 2));
   expect(statuses(second)).toEqual(['accepted', 'accepted', 'accepted']);
 }, 120_000);
+
+test('a count showing less of a difference than an unsettled one before it is flagged', async () => {
+  const s = await store(7111);
+  const redone = async (): Promise<string[]> =>
+    (
+      await db
+        .selectFrom('conflicts')
+        .select(['entityId', 'severity'])
+        .where('conflictKey', '=', MONEY_CONFLICT_KEY.countRedone)
+        .orderBy('entityId')
+        .execute()
+    ).map((row) => row.entityId);
+  const check = (n: number, at: number, amount: number) =>
+    counted(n, at, { counted: amount, note: '' });
+  // The drawer holds nothing by the book. A check that is over by 50.000 flags nothing itself.
+  await s.pushPc([check(0x10, T0 + 600_000, 50_000)]);
+  expect(await redone()).toEqual([]);
+  // Counted again in the form to exactly what the check had just shown.
+  await s.pushPc([
+    counted(0x11, T0 + 660_000, {
+      counted: 0,
+      note: '',
+      firstCounted: 50_000,
+      checkedCount: id(0x10),
+    }),
+  ]);
+  expect(await redone()).toEqual([id(0x11)]);
+  // A count saved off with its reason, and found again as it was: an honest later count.
+  await s.pushPc([counted(0x12, T0 + 700_000, { counted: 30_000, note: 'Belum tahu' })]);
+  await s.pushPc([counted(0x13, T0 + 760_000, { counted: 30_000, note: 'Masih sama' })]);
+  expect(await redone()).toEqual([id(0x11)]);
+  // Counted away later, in part and then to nothing, with no owner settling it in between.
+  await s.pushPc([counted(0x14, T0 + 820_000, { counted: 5_000, note: 'Ketemu' })]);
+  await s.pushPc([counted(0x15, T0 + 880_000, { counted: 0 })]);
+  expect(await redone()).toEqual([id(0x11), id(0x14), id(0x15)]);
+  // Further off than before is a difference of its own, which already waits for the owner.
+  await s.pushPc([counted(0x16, T0 + 900_000, { counted: 20_000, note: 'Lebih' })]);
+  await s.pushPc([counted(0x17, T0 + 960_000, { counted: 40_000, note: 'Lebih lagi' })]);
+  expect(await redone()).toEqual([id(0x11), id(0x14), id(0x15)]);
+});
