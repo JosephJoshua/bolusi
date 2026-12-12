@@ -398,6 +398,7 @@ function ProductRow({
                   <button
                     type="button"
                     onClick={() => onAdd({ itemId: option.id, name, onHand: option.onHand })}
+                    disabled={sale.locked}
                     aria-label={tsales('sales.sell.add', { name })}
                     className={`flex min-h-8 items-center gap-1.5 rounded-xs border px-2 text-small hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${inCart > 0 ? 'border-primary' : 'border-border'}`}
                     data-testid={`${row}.option.${option.id}`}
@@ -451,6 +452,7 @@ function ProductRow({
               event.stopPropagation();
               add();
             }}
+            disabled={sale.locked}
             data-testid={`${row}.add`}
           />
         ) : null}
@@ -608,11 +610,18 @@ function CartPane({
                   size="sm"
                   edge="end"
                   onClick={() => setClearing(true)}
-                  disabled={sale.heldByQr}
+                  disabled={sale.locked}
                   data-testid={`${pane}.clear`}
                 />
               </span>
             </div>
+            {sale.locked ? (
+              <p className="pt-1 text-small text-text-muted" data-testid={`${pane}.locked`}>
+                {tsales(
+                  sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount',
+                )}
+              </p>
+            ) : null}
             <ul className="flex flex-col" data-testid={`${pane}.lines`}>
               {sale.lines.map((line) => (
                 <li
@@ -623,44 +632,63 @@ function CartPane({
                   <div className="flex items-start gap-2">
                     {/* The item's name labels its count, so each line reads as one thing. */}
                     <div className="min-w-0 flex-1">
-                      <QtyField
-                        label={line.name}
-                        value={line.qty}
-                        onChange={(qty) => sale.setQty(line.itemId, qty)}
-                        min={1}
-                        max={MAX_SALE_QTY}
-                        hint={
-                          line.unitPrice === null
-                            ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
-                            : line.onHand !== null && overStock(line)
-                              ? tsales('sales.checkout.overStock', {
-                                  stock: stockText(line.onHand),
-                                })
-                              : undefined
-                        }
-                        testId={`${pane}.line.${line.itemId}.qty`}
-                      />
+                      {sale.locked ? (
+                        <div
+                          className="text-body font-semibold text-text"
+                          data-testid={`${pane}.line.${line.itemId}.qtyText`}
+                        >
+                          {line.name}
+                        </div>
+                      ) : (
+                        <QtyField
+                          label={line.name}
+                          value={line.qty}
+                          onChange={(qty) => sale.setQty(line.itemId, qty)}
+                          min={1}
+                          max={MAX_SALE_QTY}
+                          hint={
+                            line.unitPrice === null
+                              ? tsales('sales.checkout.noPrice', { category: sale.categoryName })
+                              : line.onHand !== null && overStock(line)
+                                ? tsales('sales.checkout.overStock', {
+                                    stock: stockText(line.onHand),
+                                  })
+                                : undefined
+                          }
+                          testId={`${pane}.line.${line.itemId}.qty`}
+                        />
+                      )}
                     </div>
-                    <div className="shrink-0 pt-6 text-right">
+                    {/* Beside the count field, level with its box; beside a locked line, with its name. */}
+                    <div className={`shrink-0 text-right ${sale.locked ? '' : 'pt-6'}`}>
                       <div className="tabular text-body font-semibold text-text">
                         {line.amount === null ? '' : formatMoney(line.amount)}
                       </div>
                       {line.unitPrice === null ? null : (
                         <div className="tabular text-small text-text-muted">
-                          {line.onHand === null
-                            ? formatMoney(line.unitPrice)
-                            : tsales('sales.checkout.each', { price: formatMoney(line.unitPrice) })}
+                          {sale.locked
+                            ? tsales('sales.checkout.qtyTimes', {
+                                qty: line.qty,
+                                price: formatMoney(line.unitPrice),
+                              })
+                            : line.onHand === null
+                              ? formatMoney(line.unitPrice)
+                              : tsales('sales.checkout.each', {
+                                  price: formatMoney(line.unitPrice),
+                                })}
                         </div>
                       )}
                     </div>
-                    <div className="shrink-0 pt-5">
-                      <IconButton
-                        icon={X}
-                        label={`${tsales('sales.checkout.remove')} ${line.name}`}
-                        onClick={() => sale.remove(line.itemId)}
-                        data-testid={`${pane}.line.${line.itemId}.remove`}
-                      />
-                    </div>
+                    {sale.locked ? null : (
+                      <div className="shrink-0 pt-5">
+                        <IconButton
+                          icon={X}
+                          label={`${tsales('sales.checkout.remove')} ${line.name}`}
+                          onClick={() => sale.remove(line.itemId)}
+                          data-testid={`${pane}.line.${line.itemId}.remove`}
+                        />
+                      </div>
+                    )}
                   </div>
                 </li>
               ))}

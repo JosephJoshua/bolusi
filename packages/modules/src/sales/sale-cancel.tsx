@@ -7,7 +7,8 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
-import type { DocumentMoney, DrawerRow } from '../money/queries.js';
+import { accountLabel } from '../money/kas.js';
+import type { DocumentMoney, DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -55,6 +56,8 @@ export interface SaleCancel {
   readonly cancelled: SaleRow['cancelled'];
   /** Null until cancelled, and once nothing is left to give back. */
   readonly giveBack: SaleGiveBack | null;
+  /** Before it is cancelled: how its money would go back, by way (a bon owed is lowered first). */
+  readonly backBy: readonly ReturnBackLine[];
   /** Hands the cash back from its drawers. */
   readonly giveCashBack: () => void;
 }
@@ -158,7 +161,9 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const status =
     sale === null ? 'unavailable' : saleCancelStatus(sale, { holds, limit, sells }, request);
   const giveBack = owed.status === 'ready' ? owed.data : null;
+  const back = useMoneyBack(saleId, `cancel:${String(sale?.returns.length ?? 0)}`);
   return {
+    backBy: sale === null || cancelled !== null ? [] : back.lines(sale.total - sale.returnedAmount),
     status,
     reason,
     setReason: setReasonState,
@@ -243,4 +248,78 @@ export async function cashBackAfter(
 function useReason(): [string, (reason: string) => void] {
   const [reason, setReason] = useState('');
   return [reason, (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON))];
+}
+
+/** One way money taken back from a sale goes back to the customer. */
+export interface ReturnBackLine {
+  readonly key: string;
+  readonly label: string;
+  readonly amount: number;
+  /** Given back in the same step; false for an owner to give back from Kas. */
+  readonly now: boolean;
+}
+
+/**
+ * How a sale was paid, for saying how money taken off it would go back: `owed` is what its bon still
+ * owes, and `lines(amount)` splits `amount` taken off the sale by way (a bon owed is lowered first;
+ * money already waiting from an earlier return or cancel is not counted again).
+ */
+export function useMoneyBack(
+  saleId: string,
+  /** Changes whenever the sale's money may have. */
+  key: string,
+): { readonly owed: number; readonly lines: (amount: number) => readonly ReturnBackLine[] } {
+  const read = useMoneyQuery(async (rt) => {
+    if (saleId === '') return null;
+    const [document, drawers, accounts] = await Promise.all([
+      rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: saleId }),
+      rt.query('drawers', { includeInactive: true }),
+      rt.query('paymentAccounts', { includeInactive: true }),
+    ]);
+    const money = (document.rows[0] as DocumentMoney | undefined) ?? null;
+    return money === null
+      ? null
+      : {
+          money,
+          drawers: drawers.rows as readonly DrawerRow[],
+          accounts: accounts.rows as readonly PaymentAccountRow[],
+        };
+  }, `saleMoneyBack:${saleId}:${key}`);
+  const paid = read.status === 'ready' ? read.data : null;
+  const owed = Math.max(0, paid?.money.balance ?? 0);
+  return {
+    owed,
+    lines: (amount) => {
+      const plan =
+        paid === null || amount <= 0
+          ? null
+          : giveBackOf(
+              { balance: owed - amount, entries: paid.money.entries },
+              new Set(paid.drawers.map((row) => row.ref)),
+              new Set(paid.drawers.filter((row) => row.usable).map((row) => row.ref)),
+            );
+      if (plan === null || paid === null) return [];
+      return [
+        ...plan.cash.map((line) => ({
+          key: line.account,
+          label:
+            line.account === SYSTEM_ACCOUNT.customerDeposits
+              ? tsales('sales.return.backDeposit')
+              : accountLabel(line.account, paid.accounts, paid.drawers),
+          amount: line.amount,
+          now: true,
+        })),
+        ...(plan.other > 0
+          ? [
+              {
+                key: 'other',
+                label: tsales('sales.return.backOther'),
+                amount: plan.other,
+                now: false,
+              },
+            ]
+          : []),
+      ];
+    },
+  };
 }

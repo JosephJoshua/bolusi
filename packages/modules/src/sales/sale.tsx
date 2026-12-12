@@ -178,6 +178,8 @@ export interface Sale {
    * cannot drop below what was paid.
    */
   readonly heldByQr: boolean;
+  /** Paid or being paid by QR, or its discount waiting: no line may change, nor may it be held. */
+  readonly locked: boolean;
   readonly accounts: readonly PaymentAccountRow[];
   /** Everything is in: a cart, every price, and payments of exactly the total. */
   readonly ready: boolean;
@@ -441,6 +443,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     deposit,
   );
   const heldByQr = paidByQr > 0 || qris.pending > 0 || qris.blocking > 0;
+  // Paid (or being paid) by QR, or its discount waiting for an answer: the lines stay as they are,
+  // so what is saved is what the customer paid for and what the discount was asked on.
+  const locked = heldByQr || discount.status === 'waiting';
+  const editCart: typeof setCart = (update) => {
+    if (!locked) setCart(update);
+  };
   const qrProblems = Object.entries(entry.problems);
   const nextQr =
     discountReady &&
@@ -536,6 +544,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
   const canHold =
     cart.length > 0 &&
+    !locked &&
     done === null &&
     held.length < MAX_HELD_CARTS &&
     qris.blocking === 0 &&
@@ -644,7 +653,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   };
 
   const addLines: Sale['addLines'] = (picked) =>
-    setCart((all) => {
+    editCart((all) => {
       let next = [...all];
       for (const { pick, qty } of picked) {
         const at = next.findIndex((line) => line.itemId === pick.itemId);
@@ -667,7 +676,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     });
 
   const setQty = (itemId: string, qty: number): void =>
-    setCart((all) =>
+    editCart((all) =>
       all.map((line) =>
         line.itemId === itemId ? { ...line, qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)) } : line,
       ),
@@ -705,7 +714,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setAmount: (amount) => setBonDraft({ on: true, amount }),
     },
     add: (pick) =>
-      setCart((all) => {
+      editCart((all) => {
         const found = all.find((line) => line.itemId === pick.itemId);
         if (found !== undefined) {
           return all.map((line) =>
@@ -717,7 +726,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       }),
     addLines,
     setQty,
-    remove: (itemId) => setCart((all) => all.filter((line) => line.itemId !== itemId)),
+    remove: (itemId) => editCart((all) => all.filter((line) => line.itemId !== itemId)),
     full: cart.length >= MAX_SALE_LINES,
     pieces,
     total,
@@ -739,6 +748,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       deposit,
     },
     heldByQr,
+    locked,
     accounts,
     ready,
     touched: cart.length > 0 || customer !== null,

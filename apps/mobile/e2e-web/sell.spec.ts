@@ -294,6 +294,9 @@ test('the counter asks for a discount it may not give, and waits for the approva
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
     'Simpan penjualan',
   );
+  // While the discount waits, the cart stays as it was asked on.
+  await expect(page.getByTestId('sales.sell.checkout.locked').first()).toContainText('menunggu');
+  await expect(page.getByTestId(/^sales\.sell\.checkout\.line\.[^.]+\.remove$/)).toHaveCount(0);
   await shoot(page, 'discount-waiting');
 });
 

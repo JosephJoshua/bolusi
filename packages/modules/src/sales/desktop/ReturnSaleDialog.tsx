@@ -7,7 +7,12 @@ import { Banner, Button, ConfirmDialog, Dialog, Switch, TextField } from '@bolus
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { tsales } from '../i18n.js';
-import { pickedLine, returnActionLabel, type SaleReturn } from '../sale-return.js';
+import {
+  pickedLine,
+  returnActionLabel,
+  type ReturnBackLine,
+  type SaleReturn,
+} from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
 
 export function ReturnSaleDialog({
@@ -46,13 +51,7 @@ export function ReturnSaleDialog({
               const last = index === sale.totals.length - 1;
               return (
                 <span key={total.key} className="contents" data-testid={`${testId}.${total.key}`}>
-                  <span
-                    className={
-                      last
-                        ? 'text-small text-text'
-                        : 'text-small text-text-muted'
-                    }
-                  >
+                  <span className={last ? 'text-small text-text' : 'text-small text-text-muted'}>
                     {total.label}
                   </span>
                   <span
@@ -171,24 +170,34 @@ export function ReturnSaleDialog({
           data-testid={`${testId}.reason`}
         />
         {/* How what goes back goes: each way the sale was paid. */}
-        {sale.backBy.length === 0 ? null : (
-          <div className="flex flex-col gap-1" data-testid={`${testId}.backBy`}>
-            <span className="text-small font-semibold text-text">
-              {tsales('sales.return.backBy')}
-            </span>
-            {sale.backBy.map((line) => (
-              <p
-                key={line.key}
-                className="flex flex-wrap justify-between gap-x-3 text-body"
-                data-testid={`${testId}.backBy.${line.key}`}
-              >
-                <span className="text-text-muted">{line.label}</span>
-                <span className="tabular text-text">{formatMoney(line.amount)}</span>
-              </p>
-            ))}
-          </div>
-        )}
+        <BackByList lines={sale.backBy} testId={`${testId}.backBy`} />
       </div>
     </Dialog>
+  );
+}
+
+/** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
+export function BackByList({
+  lines,
+  testId,
+}: {
+  readonly lines: readonly ReturnBackLine[];
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (lines.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1" data-testid={testId}>
+      <span className="text-small font-semibold text-text">{tsales('sales.return.backBy')}</span>
+      {lines.map((line) => (
+        <p
+          key={line.key}
+          className="flex flex-wrap justify-between gap-x-3 text-body"
+          data-testid={`${testId}.${line.key}`}
+        >
+          <span className="text-text-muted">{line.label}</span>
+          <span className="tabular text-text">{formatMoney(line.amount)}</span>
+        </p>
+      ))}
+    </div>
   );
 }

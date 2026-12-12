@@ -11,8 +11,6 @@ import { formatMoney } from '@bolusi/i18n';
 import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
-import { accountLabel } from '../money/kas.js';
-import type { DocumentMoney, DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -20,14 +18,13 @@ import {
   MAX_DISCOUNT_REASON,
   RETURN_DAYS,
   SALES_APPROVAL_KIND,
-  SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
 import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
-import { cashBackAfter, giveBackOf } from './sale-cancel.js';
+import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
 
 /**
  * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
@@ -97,14 +94,7 @@ export interface SaleReturn {
   readonly keep: () => void;
 }
 
-/** One way a return's money goes back. */
-export interface ReturnBackLine {
-  readonly key: string;
-  readonly label: string;
-  readonly amount: number;
-  /** Given back with the return; false for an owner to give back from Kas. */
-  readonly now: boolean;
-}
+export type { ReturnBackLine } from './sale-cancel.js';
 
 /** One line of a return's money at the foot of its form. */
 export interface ReturnTotal {
@@ -255,27 +245,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   // goes back to the customer, each way it came in, so the counter never hands back money that was
   // never paid, nor through a way it did not come.
   const returnsDone = sale?.returns.length ?? 0;
-  const paidRead = useMoneyQuery(
-    async (rt) => {
-      if (saleId === '') return null;
-      const [document, drawers, accounts] = await Promise.all([
-        rt.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: saleId }),
-        rt.query('drawers', { includeInactive: true }),
-        rt.query('paymentAccounts', { includeInactive: true }),
-      ]);
-      const money = (document.rows[0] as DocumentMoney | undefined) ?? null;
-      return money === null
-        ? null
-        : {
-            money,
-            drawers: drawers.rows as readonly DrawerRow[],
-            accounts: accounts.rows as readonly PaymentAccountRow[],
-          };
-    },
-    `saleReturnPaid:${saleId}:${String(returnsDone)}`,
-  );
-  const paid = paidRead.status === 'ready' ? paidRead.data : null;
-  const owed = Math.max(0, paid?.money.balance ?? 0);
+  const back = useMoneyBack(saleId, `return:${String(returnsDone)}`);
   const [confirmingRun, setConfirmingRun] = useState<(() => void) | null>(null);
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
@@ -356,40 +326,9 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     sale === null
       ? { names: [], saving: 0 }
       : paketsBroken(sale, new Map(sale.lines.map((line) => [line.itemId, line.returned])), chosen);
-  // What this return gives back, by way: the sale as it stands, with this return taken off
-  // (giveBackOf); money already waiting from an earlier return is not counted again.
-  const plan =
-    paid === null || amount <= 0
-      ? null
-      : giveBackOf(
-          { balance: owed - amount, entries: paid.money.entries },
-          new Set(paid.drawers.map((row) => row.ref)),
-          new Set(paid.drawers.filter((row) => row.usable).map((row) => row.ref)),
-        );
-  const backBy: ReturnBackLine[] =
-    plan === null || paid === null
-      ? []
-      : [
-          ...plan.cash.map((line) => ({
-            key: line.account,
-            label:
-              line.account === SYSTEM_ACCOUNT.customerDeposits
-                ? tsales('sales.return.backDeposit')
-                : accountLabel(line.account, paid.accounts, paid.drawers),
-            amount: line.amount,
-            now: true,
-          })),
-          ...(plan.other > 0
-            ? [
-                {
-                  key: 'other',
-                  label: tsales('sales.return.backOther'),
-                  amount: plan.other,
-                  now: false,
-                },
-              ]
-            : []),
-        ];
+  // What this return gives back, by way; money already waiting from an earlier return is not
+  // counted again.
+  const backBy = back.lines(amount);
   const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
   const status =
     sale === null
@@ -409,7 +348,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
     setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
     setDamaged: (itemId, damaged) => set(itemId, { damaged }),
     amount,
-    totals: returnTotals(amount, owed),
+    totals: returnTotals(amount, back.owed),
     paketNote:
       broken.saving === 0
         ? null
@@ -436,7 +375,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
         : returnConfirm(
             chosen.reduce((sum, line) => sum + line.qty, 0),
             backBy,
-            returnSplit(amount, owed).reduces,
+            returnSplit(amount, back.owed).reduces,
           ),
     confirm: () => {
       const go = confirmingRun;
