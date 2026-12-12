@@ -9,7 +9,7 @@
     "unknownKind": "Permintaan ini tidak dikenal. Perbarui aplikasi.",
     "notNeeded": "Ini tidak memerlukan persetujuan.",
     "cannotAsk": "Anda tidak dapat meminta ini.",
-    "targetNotFound": "Yang diminta sudah tidak ada di toko ini.",
+    "targetNotFound": "Ini sudah tidak dapat diminta. Datanya sudah diproses atau tidak ada di toko ini.",
     "changed": "Data sudah berubah sejak diminta. Minta kembali jika masih perlu.",
     "alreadyAsked": "Sudah ada permintaan yang sama dan masih menunggu.",
     "requestNotFound": "Permintaan ini tidak ada.",

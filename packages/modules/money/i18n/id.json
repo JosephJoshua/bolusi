@@ -48,6 +48,7 @@
     "alreadyVoided": "Pembayaran ini sudah dibatalkan.",
     "replacementNotFound": "Pembayaran pengganti tidak ditemukan.",
     "refundAboveCredit": "Uang yang dikembalikan melebihi kelebihan bayar. Minta pemilik.",
+    "refundAwaitsOwner": "Pembayaran di servisan ini perlu dicek pemilik terlebih dahulu. Minta pemilik.",
     "notCharged": "Tagihan belum dicatat. Minta pemilik untuk mengembalikan uang.",
     "refundAbovePaid": "Uang yang dikembalikan melebihi yang dibayar pelanggan.",
     "paymentRefunded": "Uang dari pembayaran ini sudah dikembalikan ke pelanggan, jadi tidak dapat dibatalkan.",

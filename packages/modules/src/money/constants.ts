@@ -125,6 +125,13 @@ export const MONEY_CONFLICT_KEY = {
    * nota's total, or the nota is dated well before the cost ("nota tidak cocok").
    */
   notaMismatch: 'money.nota_mismatch',
+  /**
+   * A payment that reached the server on a document already called off (a cancelled servisan) and
+   * left more paid than it costs: most often a handover's money taken on a phone that had not heard
+   * of the cancel. The money stays recorded, and the counter does not give it back until an owner
+   * looked (owner decision 2026-12-12).
+   */
+  paidAfterCancel: 'money.paid_after_cancel',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */
