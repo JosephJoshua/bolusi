@@ -12,6 +12,10 @@ import idCatalog from '../repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { amountOwed, repairAbilities, ticketActions } from '../src/repair/flows.js';
+import { paidAfterCancel } from '../src/index.js';
+import { MONEY_CONFLICT_KEY } from '../src/money/constants.js';
+import type { MoneyDatabase } from '../src/money/schema.js';
+import type { SignedOperation } from '@bolusi/schemas';
 
 import {
   intake,
@@ -419,4 +423,60 @@ test('a fee op alone never puts a charged fee below its charge', async () => {
   await expectRefused(h.checkRule(feeChange(50_000)), 'repair.refusal.feeBelowCharged');
   await h.checkRule(feeChange(80_000));
   expect(ticketId).toBeTruthy();
+});
+
+test('money paid after the cancel is flagged, and the counter gives none of it back until an owner looked', async () => {
+  const { server, owner, ticketId } = await handedOverWhileCancelled(861, false);
+  const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
+  const payment = await (server.db as unknown as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select(['id'])
+    .where('documentId', '=', ticketId)
+    .where('kind', '=', 'payment_received')
+    .executeTakeFirstOrThrow();
+  const op = {
+    tenantId: server.tenantId,
+    storeId: server.storeId,
+    payload: { document },
+  } as unknown as SignedOperation;
+  // The server's check: the servisan is called off and holds more than it charges.
+  await expect(paidAfterCancel(server.db as never, op)).resolves.toBe(true);
+
+  // The flag as the owner's phone holds it once the server wrote it.
+  const flag = (status: string) =>
+    sql`
+      INSERT OR REPLACE INTO conflicts
+        (id, tenant_id, store_id, entity_type, entity_id, conflict_key, severity, status,
+         op_a_id, op_b_id, detected_at)
+      VALUES ('01920000-0000-7000-8000-0000000f0861', ${owner.tenantId}, ${owner.storeId},
+              'money_entry', ${payment.id}, ${MONEY_CONFLICT_KEY.paidAfterCancel}, 'significant',
+              ${status}, ${payment.id}, ${payment.id}, ${owner.now()})
+    `.execute(owner.db);
+  await flag('surfaced');
+  const refund = (amount: number, by: string) =>
+    owner.money('refund', { document, account: 'cash', amount, reason: 'Dikembalikan' }, by);
+  await expectRefused(refund(100_000, owner.cashierId), 'money.refusal.refundAwaitsOwner');
+  // Someone who may refund still does.
+  await refund(100_000, owner.storeOwnerId);
+  // Checked off, what is left goes back at the counter as any overpayment does.
+  await flag('acknowledged');
+  await refund(TOTAL - 100_000, owner.cashierId);
+  expect(await openBalances(owner)).toEqual([]);
+});
+
+test('a payment on a servisan that still stands, or one its cancel fee covers, is not flagged', async () => {
+  const h = await openRepairHarness(862);
+  open.push(h);
+  const { ticketId } = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
+  const op = {
+    tenantId: h.tenantId,
+    storeId: h.storeId,
+    payload: { document: { kind: 'repair.ticket', id: ticketId, label: 'x' } },
+  } as unknown as SignedOperation;
+  await h.run('recordDownPayment', { ticketId, amount: 20_000 }, h.cashierId);
+  await expect(paidAfterCancel(h.db as never, op)).resolves.toBe(false);
+  // Cancelled for a fee, which the customer pays the rest of on taking the phone home.
+  await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 50_000 }, h.storeOwnerId);
+  await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+  await expect(paidAfterCancel(h.db as never, op)).resolves.toBe(false);
 });

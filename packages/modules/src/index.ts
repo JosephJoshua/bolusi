@@ -48,6 +48,7 @@ import { systemStockCost } from './inventory/system-cost.js';
 import { TRANSFER_STOCK_SOURCES } from './inventory/transfers/sources.js';
 import { createMoneyApprovalKinds } from './money/approval-kinds.js';
 import { createMoneyModule } from './money/manifest.js';
+import { createPaidAfterCancel, type PaidAfterCancel } from './money/paid-after-cancel.js';
 import { notesModule } from './notes/manifest.js';
 import { payModule } from './pay/manifest.js';
 import { purchasingModule } from './purchasing/manifest.js';
@@ -136,6 +137,9 @@ export const moneyModule = createMoneyModule(moneyDocumentSources, {
   salary_paid: salaryPaidPayout,
   supplier_refunded: supplierRefundPayout,
 });
+
+/** Whether an accepted payment landed on a called-off document and overpaid it (the server's flag). */
+export const paidAfterCancel: PaidAfterCancel = createPaidAfterCancel(moneyDocumentSources);
 
 /**
  * Approval requests, for the decisions each module lets an owner hand out. A module with such

@@ -50,6 +50,10 @@ export function ScanScreen({
 }: ScanScreenProps): React.JSX.Element {
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState(false);
+  // While the keyboard is up for a typed code the viewfinder is a strip: the frame then fits its
+  // height and the hint, read already, steps aside, so neither is cut in half.
+  const [finderHeight, setFinderHeight] = useState(0);
+  const strip = finderHeight > 0 && finderHeight < ROOM_FOR_HINT;
   const scanning = state.kind === 'scanning';
   const use = () => setRefused(!onTyped(typed));
   return (
@@ -83,16 +87,22 @@ export function ScanScreen({
           testID="scan-unauthorized"
         />
       ) : (
-        <View style={styles.viewfinder} testID="scan-viewfinder">
+        <View
+          style={styles.viewfinder}
+          onLayout={(event) => setFinderHeight(event.nativeEvent.layout.height)}
+          testID="scan-viewfinder"
+        >
           {preview}
           <View style={styles.overlay} pointerEvents="none">
             {/* A dark edge around the light one, so the frame shows on a bright or a pale view. */}
-            <View style={styles.frameEdge}>
+            <View style={[styles.frameEdge, strip && styles.frameEdgeStrip]}>
               <View style={styles.frame} />
             </View>
-            <Text style={styles.hint} testID="scan-hint">
-              {hint ?? t('media.scan.hint')}
-            </Text>
+            {strip ? null : (
+              <Text style={styles.hint} testID="scan-hint">
+                {hint ?? t('media.scan.hint')}
+              </Text>
+            )}
           </View>
         </View>
       )}
@@ -117,6 +127,9 @@ export function ScanScreen({
     </AppShell>
   );
 }
+
+/** Below this height the viewfinder shows the frame alone. */
+const ROOM_FOR_HINT = 280;
 
 const styles = StyleSheet.create({
   viewfinder: {
@@ -151,6 +164,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   typed: { marginTop: space.md },
+  // Fits the strip's height, at the same shape, rather than a width the strip cannot hold.
+  frameEdgeStrip: { width: undefined, height: '100%' },
   hint: {
     ...type.bodySm,
     color: color.text,

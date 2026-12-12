@@ -4,6 +4,7 @@
 // shortfall can vanish behind a cash out dated before it. Only the server knows which arrived
 // first, so it flags the change for the owner as a significant conflict; it never refuses it,
 // because a phone that was offline when it took a cash payment sends it late quite properly.
+import { paidAfterCancel } from '@bolusi/modules';
 import { DRAWER_CHANGING_OPS, MONEY_CONFLICT_KEY, MONEY_OP } from '@bolusi/modules/money';
 import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
@@ -46,4 +47,18 @@ export const MONEY_CHANGED_AFTER_COUNT: InvariantCheck = {
   conflictKey: MONEY_CONFLICT_KEY.beforeCount,
   severity: 'significant',
   fires: landedAfterALaterCount,
+};
+
+/**
+ * `money:paid_after_cancel`: a payment that reached the server on a document already called off (a
+ * cancelled servisan) and left it overpaid (modules money/paid-after-cancel.ts): a handover's money
+ * taken on a phone that had not heard of the cancel. The payment stands, since the customer did
+ * pay; an owner decides what happens to it, and until they looked the counter does not give it back.
+ */
+export const MONEY_PAID_AFTER_CANCEL: InvariantCheck = {
+  name: 'money:paid_after_cancel',
+  appliesTo: [MONEY_OP.paymentReceived],
+  conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
+  severity: 'significant',
+  fires: (db, op) => paidAfterCancel(db as unknown as Parameters<typeof paidAfterCancel>[0], op),
 };

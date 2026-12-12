@@ -51,6 +51,19 @@ test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
   await shoot(page, 'tablet-attention');
 });
 
+test('an owner sees a bill that was paid on a servisan already cancelled', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const row = page.getByTestId('attention.paidAfterCancel.m-paid-cancelled');
+  await row.scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('attention.paidAfterCancels')).toContainText(
+    'Dibayar setelah batal',
+  );
+  await expect(row).toContainText('K7Q-0007');
+  await expect(row).toContainText('Kasir belum dapat mengembalikannya.');
+  await shoot(page, 'phone-paid-after-cancel');
+});
+
 test('an owner marks a cash record that changed a count as checked', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');

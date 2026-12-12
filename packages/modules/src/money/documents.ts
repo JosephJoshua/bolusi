@@ -59,6 +59,11 @@ export interface MoneyDocumentSource {
    */
   delivered(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
   /**
+   * Whether the document was called off (a cancelled servisan); absent for a kind that never is.
+   * Money that arrives on it afterwards beyond its fee is flagged for an owner (`paidAfterCancel`).
+   */
+  calledOff?(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
+  /**
    * The customer the document is for, whose deposit ("Titipan") may pay it; null, or absent, when
    * no deposit may (an anonymous sale, a cart before it is rung up, a servisan).
    */
