@@ -8,8 +8,8 @@
 // so a 500-op backlog stalled every other request on the server for over a second (measured by the
 // sync load test, docs/development.md). Keys stay RAW RFC 8032 bytes at this interface; core's fixed
 // DER prefixes frame them for OpenSSL. The shared golden vectors pin the result
-// (test/oplog/crypto.test.ts). kdf is unused server-side (PIN verification is on-device) and stays
-// on noble's argon2id, present only to satisfy the interface.
+// (test/oplog/crypto.test.ts). kdf is argon2id through hash-wasm (crypto/argon2.ts): the server
+// checks sign-in and approval PINs.
 import {
   createHash,
   createPrivateKey,
@@ -19,8 +19,6 @@ import {
   verify,
 } from 'node:crypto';
 
-import { argon2idAsync } from '@noble/hashes/argon2.js';
-
 import {
   frameEd25519Pkcs8,
   frameEd25519Spki,
@@ -29,6 +27,8 @@ import {
   type Ed25519KeyPair,
   type KdfParams,
 } from '@bolusi/core';
+
+import { argon2idKdf } from '../crypto/argon2.js';
 
 /** Node returns Buffers; core's surface speaks plain Uint8Array. */
 function toBytes(buffer: Buffer): Uint8Array {
@@ -84,14 +84,7 @@ export const serverCryptoPort: CryptoPort = {
   },
 
   async kdf(password: Uint8Array, salt: Uint8Array, params: KdfParams): Promise<Uint8Array> {
-    return argon2idAsync(password, salt, {
-      m: params.memoryCost,
-      t: params.timeCost,
-      p: params.parallelism,
-      dkLen: params.outputLength,
-      ...(params.secret ? { key: params.secret } : {}),
-      ...(params.associatedData ? { personalization: params.associatedData } : {}),
-    });
+    return argon2idKdf(password, salt, params);
   },
 
   randomBytes(length: number): Uint8Array {

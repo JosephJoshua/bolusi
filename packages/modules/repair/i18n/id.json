@@ -28,7 +28,7 @@
     "ticketRepairTypesChanged": "Jenis servisan diubah",
     "handoverReversed": "Penyerahan dibatalkan",
     "ticketDetailsCorrected": "Data servisan diubah",
-    "cancelFeeChanged": "Tagihan pembatalan diubah",
+    "cancelFeeChanged": "Biaya pembatalan diubah",
     "changeReverted": "Perubahan dibatalkan",
     "phonesChecked": "HP di toko dicek",
     "priceSaved": "Harga servisan disimpan",
@@ -76,7 +76,7 @@
     "more": "Lainnya",
     "correctDetails": "Ubah data",
     "undoHandover": "Batalkan penyerahan",
-    "changeCancelFee": "Ubah tagihan pembatalan",
+    "changeCancelFee": "Ubah biaya pembatalan",
     "release": "Lepas HP",
     "markLost": "Tandai HP hilang",
     "reopenCancelled": "Buka lagi"
@@ -438,7 +438,7 @@
     "refund": "Uang sudah dikembalikan.",
     "reduce": "Tagihan sudah dikurangi.",
     "repairedPriceWaiting": "Selesai dikerjakan. Harga baru masih perlu dikonfirmasi pelanggan.",
-    "cancelFeeChanged": "Tagihan pembatalan diubah.",
+    "cancelFeeChanged": "Biaya pembatalan diubah.",
     "waitForParts": "Ditandai tunggu sparepart.",
     "assigned": "Teknisi ditunjuk.",
     "partGradesChecked": "Ditandai sudah dicek."
@@ -1109,13 +1109,13 @@
   },
   "history": {
     "technician": "Teknisi: {name}",
-    "fee": "Tagihan pembatalan: {amount}",
-    "noFee": "Tagihan pembatalan: tanpa biaya",
+    "fee": "Biaya pembatalan: {amount}",
+    "noFee": "Tanpa biaya pembatalan",
     "settlement": "Penyelesaian: {text}",
     "reopenedTo": "Kembali ke: {status}"
   },
   "cancelFee": {
-    "title": "Tagihan pembatalan",
+    "title": "Biaya pembatalan",
     "paid": "Tagihan sekarang {bill}, sudah dibayar {amount}.",
     "unpaid": "Tagihan sekarang {bill}.",
     "input": "Tagihan baru",
@@ -1519,7 +1519,7 @@
   "reopen": {
     "title": "Buka lagi servisan?",
     "explain": "Status servisan menjadi {status}.",
-    "explainFee": "Tagihan pembatalan {amount} dihapus dan status servisan menjadi {status}.",
+    "explainFee": "Biaya pembatalan {amount} dihapus dan status servisan menjadi {status}.",
     "reason": "Alasan",
     "done": "Servisan dibuka lagi."
   },

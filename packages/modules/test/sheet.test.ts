@@ -1,4 +1,5 @@
 // "Unduh Excel": the workbook a list writes, read back as Excel would.
+import { storeTime } from '@bolusi/schemas';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
@@ -43,7 +44,7 @@ function parts(bytes: Uint8Array): Record<string, string> {
 
 describe('writeSheet', () => {
   it('writes a workbook whose cells keep their type', () => {
-    const at = new Date(2026, 11, 9, 14, 5).getTime();
+    const at = storeTime(2026, 12, 9, 14, 5);
     const files = parts(
       writeSheet(
         SHEET,
@@ -69,7 +70,7 @@ describe('writeSheet', () => {
     expect(sheet).toContain('<c r="B3" s="2"><v>3</v></c>');
     expect(sheet).toContain('<c r="C3" s="3"><v>450000</v></c>');
     expect(sheet).toContain('<c r="D3" s="4"><v>46357</v></c>');
-    // 14.05 on this device's clock, whatever its time zone.
+    // 14.05 on the store's clock, whatever the device's time zone.
     expect(sheet).toMatch(/<c r="E3" s="5"><v>46365\.5868055555\d*<\/v><\/c>/);
     expect(files['xl/workbook.xml']).toContain('name="Barang - Hampir habis"');
   });
@@ -85,7 +86,7 @@ describe('writeSheet', () => {
   });
 
   it('names the file after the list and the minute, without characters Windows refuses', () => {
-    expect(sheetFileName('Servisan - Siap/diambil', new Date(2026, 11, 9, 8, 3))).toBe(
+    expect(sheetFileName('Servisan - Siap/diambil', storeTime(2026, 12, 9, 8, 3))).toBe(
       'Servisan - Siap diambil 2026-12-09 08.03.xlsx',
     );
   });

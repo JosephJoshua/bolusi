@@ -682,27 +682,27 @@ function CustomerBody({
           <Fact
             label={tsales('sales.deposit.label')}
             value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            action={
-              <View style={styles.depositActions}>
-                {row.deposit > 0 && deposits.giveBack ? (
-                  <TextButton
-                    label={tsales('sales.deposit.giveBack')}
-                    onPress={onDepositBack}
-                    testID={`${testID}.deposit.back`}
-                  />
-                ) : null}
-                {deposits.take ? (
-                  <TextButton
-                    label={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
-                    onPress={onDepositTake}
-                    testID={`${testID}.deposit.take`}
-                  />
-                ) : null}
-              </View>
-            }
             wide
             testID={`${testID}.deposit`}
-          />
+          >
+            {/* Two actions do not fit on the label's line at a large font: they wrap under the amount. */}
+            <View style={styles.depositActions}>
+              {row.deposit > 0 && deposits.giveBack ? (
+                <TextButton
+                  label={tsales('sales.deposit.giveBack')}
+                  onPress={onDepositBack}
+                  testID={`${testID}.deposit.back`}
+                />
+              ) : null}
+              {deposits.take ? (
+                <TextButton
+                  label={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
+                  onPress={onDepositTake}
+                  testID={`${testID}.deposit.take`}
+                />
+              ) : null}
+            </View>
+          </Fact>
         ) : null}
       </FactGrid>
       {owedRows.length === 0 ? null : (
@@ -1020,8 +1020,8 @@ const styles = StyleSheet.create({
   depositActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    columnGap: space.md,
+    columnGap: space.lg,
+    marginTop: space.xs,
   },
   billProblem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
 });

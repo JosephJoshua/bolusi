@@ -3,9 +3,11 @@
 // ready, and a phone that went home repaired can be followed by a review ask. Nothing is sent by
 // the app: the counter opens WhatsApp and presses send, and that tap is recorded.
 //
-// Days are the store's days, counted on this device's clock and time zone, so a phone ready at
+// Days are the store's days, counted on the store's clock (WIT) whatever the device's zone, so a phone ready at
 // 21:00 is due on the morning three days later, not at 21:00. Platform-free: the phone, the PC
 // and the queries share it.
+import { STORE_UTC_OFFSET_MS } from '@bolusi/schemas';
+
 import {
   DEFAULT_PICKUP_REMINDER_DAYS,
   DEFAULT_REVIEW_DAYS,
@@ -34,11 +36,6 @@ export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   reviewLink: null,
 };
 
-/** How far this device's clock is ahead of UTC at `now`, in ms (WIT: 9 hours). */
-export function utcOffsetMs(now: number): number {
-  return -new Date(now).getTimezoneOffset() * 60_000;
-}
-
 /** The store day `ms` falls on, as a whole number of days: equal for two times on one local day. */
 export function storeDay(ms: number, offsetMs: number): number {
   return Math.floor((ms + offsetMs) / DAY_MS);
@@ -51,7 +48,8 @@ export interface DayClock {
 }
 
 export function dayClock(now: number): DayClock {
-  const offsetMs = utcOffsetMs(now);
+  // The store's clock (WIT), whatever the device's own zone.
+  const offsetMs = STORE_UTC_OFFSET_MS;
   return { today: storeDay(now, offsetMs), offsetMs };
 }
 

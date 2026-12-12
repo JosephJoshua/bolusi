@@ -1208,7 +1208,7 @@ test('a store owner reopens a cancelled servisan (Buka lagi) with why', async ()
   await page.getByRole('menuitem', { name: 'Buka lagi' }).click();
   const dialog = page.getByTestId('repair.desk.reopenCancelled');
   await expect(dialog).toContainText(
-    /Tagihan pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
+    /Biaya pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
   );
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(import.meta.dirname, 'artifacts', 'reopen', 'confirm.png') });

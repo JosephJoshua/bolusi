@@ -54,6 +54,8 @@ export function ScanScreen({
   // height and the hint, read already, steps aside, so neither is cut in half.
   const [finderHeight, setFinderHeight] = useState(0);
   const strip = finderHeight > 0 && finderHeight < ROOM_FOR_HINT;
+  // A long refusal under the field can leave only a sliver: a frame squeezed into it reads as a pill.
+  const sliver = finderHeight > 0 && finderHeight < ROOM_FOR_FRAME;
   const scanning = state.kind === 'scanning';
   const use = () => setRefused(!onTyped(typed));
   return (
@@ -95,9 +97,11 @@ export function ScanScreen({
           {preview}
           <View style={styles.overlay} pointerEvents="none">
             {/* A dark edge around the light one, so the frame shows on a bright or a pale view. */}
-            <View style={[styles.frameEdge, strip && styles.frameEdgeStrip]}>
-              <View style={styles.frame} />
-            </View>
+            {sliver ? null : (
+              <View style={[styles.frameEdge, strip && styles.frameEdgeStrip]}>
+                <View style={styles.frame} />
+              </View>
+            )}
             {strip ? null : (
               <Text style={styles.hint} testID="scan-hint">
                 {hint ?? t('media.scan.hint')}
@@ -130,6 +134,8 @@ export function ScanScreen({
 
 /** Below this height the viewfinder shows the frame alone. */
 const ROOM_FOR_HINT = 280;
+/** Below this height the viewfinder shows the camera alone. */
+const ROOM_FOR_FRAME = 120;
 
 const styles = StyleSheet.create({
   viewfinder: {

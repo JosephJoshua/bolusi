@@ -527,7 +527,7 @@ test('an owner changes a cancelled servisan’s fee beside it', async ({ page })
   await shoot(page, 'cancel-fee-step');
   await tap(page, 'repair.cancelFee.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Tagihan pembatalan diubah.',
+    'Biaya pembatalan diubah.',
   );
   // The DP less the new fee goes back at pickup.
   await expect(page.getByText('Rp 90.000').first()).toBeVisible();
@@ -1621,7 +1621,7 @@ test('an owner reopens a cancelled servisan still in the store (Buka lagi), with
   await tap(page, 'repair.ticket.action.reopenCancelled');
   // A step that names the bill it removes and where the servisan goes back to, and asks why.
   await expect(page.getByTestId('repair.reopenCancelled.explain')).toContainText(
-    /Tagihan pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
+    /Biaya pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
   );
   await expect(page.getByTestId('repair.reopenCancelled.primary')).toBeDisabled();
   await page.waitForTimeout(600);
