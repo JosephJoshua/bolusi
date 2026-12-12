@@ -186,6 +186,8 @@
   "count": {
     "counted": "Cash in the drawer",
     "difference": "Difference",
+    "outcome": "Count result",
+    "off": "Off",
     "firstCountedWas": "First count {amount}",
     "finalCounted": "Final count",
     "note": "Note (optional)",

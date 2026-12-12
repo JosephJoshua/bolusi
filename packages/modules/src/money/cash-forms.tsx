@@ -49,7 +49,7 @@ export function useDrawer(drawer: string) {
 }
 
 /** A Kasir counts blind: what should be in the drawer is not shown to them. */
-function countsBlind(runtime: MoneyRuntime): boolean {
+export function countsBlind(runtime: MoneyRuntime): boolean {
   return !seesExpected(
     (id) => runtime.hasPermission(id),
     (id) => runtime.limitOf(id),
