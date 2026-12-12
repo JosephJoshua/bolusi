@@ -278,6 +278,12 @@ describe('the server checks the person itself', () => {
     expect((await signIn(shop, owner)).status).toBe(200);
     expect((await signIn(shop, owner, '000000')).status).toBe(401);
   });
+
+  test('right PINs give the device’s slot back, so staff taking turns all day never lock it', async () => {
+    const { shop, owner } = await world();
+    // One past the device's 30 PIN checks in 15 minutes.
+    for (let i = 0; i < 31; i += 1) expect((await signIn(shop, owner)).status).toBe(200);
+  }, 180_000);
 });
 
 describe('a person session is only good for its device, its person, and its time', () => {

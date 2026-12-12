@@ -1284,6 +1284,350 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills, DP
   expect(theirs.body.tables).toStrictEqual([]);
 });
 
+test('Neraca holds Rusak parts at their cost beside the usable stock', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  // Two of the ten set aside as Rusak in November: still the store's, at what they cost, until a
+  // count writes them off or a supplier takes them back.
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'moved',
+      qty: 2,
+      place: 'rusak',
+      fromPlace: 'stock',
+      at: String(NOV15),
+      userId: p.ownerUserId,
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, , equity] = (await report(p.ownerUserId, { report: 'balance', ...november })).body
+    .tables;
+  expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['asset.money', 0, 0],
+    ['asset.stock', 800_000, 1_000_000],
+    ['asset.rusak', 200_000, 0],
+  ]);
+  // Setting parts aside earns and loses nothing: what the owner has is as it was.
+  expect(equity!.total).toMatchObject({ values: [1_000_000], before: [1_000_000] });
+  const profit = (await report(p.ownerUserId, { report: 'profit', ...november })).body.tables[0];
+  expect(profit?.total?.values[0] ?? 0).toBe(0);
+  const [trial] = (await report(p.ownerUserId, { report: 'accountant', ...november })).body.tables;
+  expect(trial!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
+    ['acct.stock', [800_000, 0]],
+    ['acct.rusak', [200_000, 0]],
+    ['acct.opening', [0, 1_000_000]],
+  ]);
+});
+
+test('Neraca holds parts sent back to a supplier at their cost until the return is settled', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  // Three of the ten go back to the supplier in November; the supplier answers for one of them
+  // before the month ends, the other two are still with them.
+  const returnId = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('purchasingReturns')
+    .values({
+      id: returnId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      returnNumber: 'RT-0001',
+      supplierId: uuidv7(OCT15),
+      orderId: null,
+      reason: 'Rusak dari pabrik',
+      sentBy: p.ownerUserId,
+      sentAt: String(NOV15),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + 1),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'sent',
+      qty: -3,
+      place: 'stock',
+      at: String(NOV15),
+      userId: p.ownerUserId,
+      useKind: 'supplier_return',
+      useId: returnId,
+    })
+    .execute();
+  const settlementId = uuidv7(NOV15 + DAY);
+  await h.idb.db
+    .insertInto('purchasingReturnSettlements')
+    .values({
+      id: settlementId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      returnId,
+      outcome: 'refused',
+      note: null,
+      userId: p.ownerUserId,
+      at: String(NOV15 + DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReturnSettlementLines')
+    .values({ settlementId, tenantId: p.tenantId, itemId, qty: 1 })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + DAY + 1),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'received',
+      qty: 1,
+      place: 'rusak',
+      at: String(NOV15 + DAY),
+      userId: p.ownerUserId,
+      useKind: 'supplier_return',
+      useId: returnId,
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, , equity] = (await report(p.ownerUserId, { report: 'balance', ...november })).body
+    .tables;
+  expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['asset.money', 0, 0],
+    ['asset.stock', 700_000, 1_000_000],
+    ['asset.rusak', 100_000, 0],
+    ['asset.returns', 200_000, 0],
+  ]);
+  // Parts out with the supplier are still the owner's: nothing earned or lost yet.
+  expect(equity!.total).toMatchObject({ values: [1_000_000], before: [1_000_000] });
+  const [trial] = (await report(p.ownerUserId, { report: 'accountant', ...november })).body.tables;
+  expect(trial!.rows.map((row) => [row.term ?? row.label, row.values])).toStrictEqual([
+    ['acct.stock', [700_000, 0]],
+    ['acct.rusak', [100_000, 0]],
+    ['acct.returns', [200_000, 0]],
+    ['acct.opening', [0, 1_000_000]],
+  ]);
+});
+
+test('Neraca holds money paid to a supplier ahead of their bills as Harta', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, line, report } = await setup();
+  const supplierId = uuidv7(OCT15);
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId: p.tenantId,
+      name: 'Jaya Cell',
+      archived: 0,
+      createdAt: String(OCT15),
+      createdBy: p.ownerUserId,
+      updatedAt: String(OCT15),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  // 300.000 paid from the drawer in November before any bill; a bill of 120.000 comes the same month.
+  const paymentId = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('purchasingPayments')
+    .values({
+      id: paymentId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      supplierId,
+      billId: null,
+      amount: '300000',
+      source: 'cash',
+      createdBy: p.ownerUserId,
+      createdAt: String(NOV15),
+    })
+    .execute();
+  await line(storeA, 'cash', OCT15, 1_000_000);
+  await line(storeA, 'owner_capital', OCT15, 0, 1_000_000);
+  await line(storeA, 'payable', NOV15, 300_000, 0, null, paymentId);
+  await line(storeA, 'cash', NOV15, 0, 300_000, null, paymentId);
+  await h.idb.db
+    .insertInto('purchasingBills')
+    .values({
+      id: uuidv7(NOV15 + 1),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      supplierId,
+      billNumber: 'B-1',
+      billedOn: String(NOV15 + DAY),
+      dueOn: null,
+      charges: '120000',
+      status: 'open',
+      createdAt: String(NOV15 + DAY),
+      createdBy: p.ownerUserId,
+      updatedAt: String(NOV15 + DAY),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, debts, equity] = (await report(p.ownerUserId, { report: 'balance', ...november }))
+    .body.tables;
+  expect(assets!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['asset.money', 700_000, 1_000_000],
+    // What is left once the bill is paid from it: the supplier still owes the store goods for it.
+    ['asset.suppliers', 180_000, 0],
+  ]);
+  expect(debts!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
+    ['debt.suppliers', 0],
+  ]);
+  // No parts came in here, so only the bill's 120.000 lowers what is the owner's.
+  expect(equity!.total).toMatchObject({ values: [880_000], before: [1_000_000] });
+  const [trial] = (await report(p.ownerUserId, { report: 'accountant', ...november })).body.tables;
+  expect(trial!.rows.find((row) => row.term === 'acct.supplierCredit')?.values).toStrictEqual([
+    180_000, 0,
+  ]);
+});
+
+test('Neraca owes parts counted in before their bill at what they added, then the bill', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, report } = await setup();
+  const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
+  const by = p.ownerUserId;
+  const supplierId = uuidv7(OCT15 + 7);
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({
+      id: supplierId,
+      tenantId: p.tenantId,
+      name: 'Jaya Cell',
+      archived: 0,
+      createdAt: String(OCT15),
+      createdBy: by,
+      updatedAt: String(OCT15),
+      updatedBy: by,
+    })
+    .execute();
+  const orderId = uuidv7(NOV15 - 2 * DAY);
+  await h.idb.db
+    .insertInto('purchasingOrders')
+    .values({
+      id: orderId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      supplierId,
+      orderNumber: 'PO-1',
+      status: 'ordered',
+      createdAt: String(NOV15 - 2 * DAY),
+      createdBy: by,
+      updatedAt: String(NOV15 - 2 * DAY),
+    })
+    .execute();
+  // Five more counted in on 15 Nov with no price yet: they come in at the average, 100.000.
+  const receiptId = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('purchasingReceipts')
+    .values({
+      id: receiptId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      orderId,
+      at: String(NOV15),
+      userId: by,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(NOV15 + 1),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'received',
+      qty: 5,
+      at: String(NOV15),
+      userId: by,
+      useKind: 'purchase_receipt',
+      useId: receiptId,
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const standing = async () => {
+    const [assets, debts, equity] = (await report(by, { report: 'balance', ...november })).body
+      .tables;
+    return {
+      stock: assets!.rows.find((row) => row.term === 'asset.stock')?.values[0],
+      debts: debts!.rows.map((row) => [row.term, row.values[0]]),
+      equity: equity!.total!.values[0],
+    };
+  };
+  // Bought, not given: the owner has what they had before the delivery.
+  expect(await standing()).toStrictEqual({
+    stock: 1_500_000,
+    debts: [
+      ['debt.suppliers', 0],
+      ['debt.unbilled', 500_000],
+    ],
+    equity: 1_000_000,
+  });
+  // The nota comes on 20 Nov at 90.000 a piece: owed on the bill now, and the parts are worth it.
+  const billId = uuidv7(NOV15 + 5 * DAY);
+  await h.idb.db
+    .insertInto('purchasingBills')
+    .values({
+      id: billId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      supplierId,
+      orderId,
+      billNumber: 'B-1',
+      billedOn: String(NOV15 + 5 * DAY),
+      dueOn: null,
+      charges: '0',
+      status: 'open',
+      createdAt: String(NOV15 + 5 * DAY),
+      createdBy: by,
+      updatedAt: String(NOV15 + 5 * DAY),
+      updatedBy: by,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingBillLines')
+    .values({
+      billId,
+      tenantId: p.tenantId,
+      itemId,
+      itemName: 'LCD Oppo A3s',
+      position: 0,
+      qty: 5,
+      unitPrice: '90000',
+    })
+    .execute();
+  const movement = await h.idb.db
+    .selectFrom('inventoryMovements')
+    .select('id')
+    .where('useId', '=', receiptId)
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId: movement.id,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      unitCost: '90000',
+      userId: by,
+      at: String(NOV15 + 5 * DAY),
+    })
+    .execute();
+  expect(await standing()).toStrictEqual({
+    stock: 1_450_000,
+    debts: [['debt.suppliers', 450_000]],
+    equity: 1_000_000,
+  });
+});
+
 test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
