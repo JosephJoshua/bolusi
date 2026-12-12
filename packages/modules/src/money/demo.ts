@@ -29,6 +29,7 @@ import {
   SYSTEM_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
+  isCashOut,
   MONEY_CONFLICT_KEY,
   movesOut,
   paymentAccountRef,
@@ -352,6 +353,18 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       }),
     );
   }
+  // Yesterday's bill of a servisan the owner had cancelled, taken on a phone that was offline:
+  // Perlu dicek asks an owner what happens to the money.
+  entries.push(
+    entry({
+      id: DEMO_PAID_AFTER_CANCEL_ID,
+      kind: 'payment_received',
+      account: CASH_ACCOUNT,
+      amount: 60_000,
+      createdAt: now - 18 * HOUR,
+      ...document('t-demo-g', 'K7Q-0007'),
+    }),
+  );
 
   const drawerRows: DrawerRow[] = [
     {
@@ -585,7 +598,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             .filter(
               (e) =>
                 e.kind === 'cash_moved' &&
-                e.subKind === input['kind'] &&
+                e.subKind !== null &&
+                isCashOut(e.subKind) &&
                 inDrawer(e) === input['drawer'] &&
                 e.voidedBy === null &&
                 e.createdAt >= from,
@@ -1081,6 +1095,8 @@ export function demoQris(options: {
 
 /** Today's store cost in the demo ledger, which the demo's nota check finds above its nota. */
 export const DEMO_COST_ENTRY_ID = 'm-cost';
+/** A bill the demo's counter took on a servisan its owner had already cancelled. */
+export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
 /** Its nota photo; the demo draws it as a small fuel nota. */
 export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
 

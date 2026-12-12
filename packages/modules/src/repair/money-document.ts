@@ -63,6 +63,10 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return ticketCharge(ticket)?.amount ?? Number(ticket.quoteTotal);
   },
 
+  async calledOff(db, lookup) {
+    return (await ticketQuery(db, lookup))?.outcome === 'cancelled';
+  },
+
   // A lost phone is settled too: nothing is charged, so what was paid on it is owed back.
   async delivered(db, lookup) {
     const location = (await ticketQuery(db, lookup))?.location;

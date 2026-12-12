@@ -27,7 +27,7 @@ import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
-import { giveBackOf } from './sale-cancel.js';
+import { cashBackAfter, giveBackOf } from './sale-cancel.js';
 
 /**
  * Where a return stands for this person: nothing left or not theirs; theirs to take; to ask; asked
@@ -448,23 +448,13 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       if (sale === null || !ready) return;
       const input = { saleId: sale.id, reason: reason.trim(), lines: chosen };
       if (status === 'own') {
-        // Pieces back and money out: said before it is done, then the money given back with it.
-        const giving = backBy.filter((line) => line.now);
-        const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
+        // Pieces back and money out: said before it is done, then the cash given back with it.
         setConfirmingRun(() => () => {
           void runner.run(async () => {
             await sales.run('returnSale', input);
+            await cashBackAfter(money, sale, false);
             setPicked(new Map());
             setReason('');
-            for (const line of giving) {
-              await money.run('refund', {
-                document,
-                account: line.key,
-                amount: line.amount,
-                reason: tsales('sales.return.refundReason'),
-                reference: null,
-              });
-            }
             onDone?.();
           });
         });

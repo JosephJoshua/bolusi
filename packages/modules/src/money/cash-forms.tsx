@@ -216,15 +216,16 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     to: to?.ref ?? null,
     category,
   });
-  // What this person already took out of this drawer as this kind today: the limit is for the day.
+  // What this person already took out of this drawer today, for the owner and as costs together:
+  // the limit is for the day.
   const drawerRef = cash.current?.ref ?? CASH_ACCOUNT;
   const takenToday = useMoneyQuery(
     async (rt) =>
       isCashOut(kind)
-        ? ((await rt.query('cashedOutToday', { kind, drawer: drawerRef, at: Date.now() })).rows[0]
+        ? ((await rt.query('cashedOutToday', { drawer: drawerRef, at: Date.now() })).rows[0]
             ?.total ?? 0)
         : 0,
-    `cashedOutToday:${kind}:${drawerRef}`,
+    `cashedOutToday:${isCashOut(kind)}:${drawerRef}`,
   );
   const ask = cashOutAsk(
     runtime,

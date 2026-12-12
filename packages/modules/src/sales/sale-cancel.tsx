@@ -8,7 +8,7 @@ import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { DocumentMoney, DrawerRow } from '../money/queries.js';
-import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
+import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 import {
@@ -170,7 +170,10 @@ export function useSaleCancel(saleId: string): SaleCancel {
       if (sale === null || reason.trim() === '') return;
       const input = { saleId: sale.id, reason: reason.trim() };
       if (status === 'own') {
-        void runner.run(() => sales.run('cancelSale', input));
+        void runner.run(async () => {
+          await sales.run('cancelSale', input);
+          await cashBackAfter(money, sale, true);
+        });
       } else if (status === 'ask' || status === 'rejected') {
         void runner
           .run(() =>
@@ -187,24 +190,54 @@ export function useSaleCancel(saleId: string): SaleCancel {
       }
     },
     giveCashBack: () => {
-      if (sale === null || giveBack === null) return;
-      const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
-      void runner.run(async () => {
-        for (const line of giveBack.cash) {
-          await money.run('refund', {
-            document,
-            account: line.account,
-            amount: line.amount,
-            reason:
-              cancelled === null
-                ? tsales('sales.return.refundReason')
-                : tsales('sales.cancel.refundReason'),
-            reference: null,
-          });
-        }
-      });
+      if (sale === null) return;
+      void runner.run(() => handCashBack(money, sale, cancelled !== null));
     },
   };
+}
+
+/**
+ * Hands back, from the drawers it was paid into, the cash a cancelled or returned sale now owes
+ * the customer. What was paid by QRIS, EDC or transfer stays for an owner to give back from Kas.
+ */
+export async function handCashBack(
+  money: MoneyRuntime,
+  sale: Pick<SaleRow, 'id' | 'saleNumber'>,
+  cancelled: boolean,
+): Promise<void> {
+  const [document, drawers] = await Promise.all([
+    money.query('documentMoney', { kind: SALES_DOCUMENT_KIND, id: sale.id }),
+    money.query('drawers', { includeInactive: true }),
+  ]);
+  const rows = drawers.rows as readonly DrawerRow[];
+  const giveBack = giveBackOf(
+    document.rows[0] as DocumentMoney,
+    new Set(rows.map((row) => row.ref)),
+    new Set(rows.filter((row) => row.usable).map((row) => row.ref)),
+  );
+  for (const line of giveBack?.cash ?? []) {
+    await money.run('refund', {
+      document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
+      account: line.account,
+      amount: line.amount,
+      reason: tsales(cancelled ? 'sales.cancel.refundReason' : 'sales.return.refundReason'),
+      reference: null,
+    });
+  }
+}
+
+/**
+ * Right after this person took a sale or its pieces back, its cash goes back in the same step
+ * (owner decision 2026-12-12). The sale is already taken back when this runs: if the cash cannot
+ * go now (the drawer is short, say), the sale keeps offering "Kembalikan tunai".
+ */
+export async function cashBackAfter(
+  money: MoneyRuntime,
+  sale: Pick<SaleRow, 'id' | 'saleNumber'>,
+  cancelled: boolean,
+): Promise<void> {
+  if (!money.hasPermission(MONEY_PERMISSION.refund)) return;
+  await handCashBack(money, sale, cancelled).catch(() => undefined);
 }
 
 function useReason(): [string, (reason: string) => void] {

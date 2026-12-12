@@ -497,12 +497,9 @@ test('an owner cancels a sale from Riwayat, its cash is given back, and the day 
   await expect(page.getByTestId('sales.history.sale.cancelled').first()).toContainText(
     'Salah barang',
   );
-  await expect(page.getByTestId('sales.history.sale.primary').first()).toContainText(
-    'Kembalikan tunai',
-  );
-  await shoot(page, 'cancelled');
-  await tap(page, 'sales.history.sale.primary');
+  // Its cash went back in the same step: nothing is left to hand back.
   await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
+  await shoot(page, 'cancelled');
   await tap(page, 'sales.history.sale.back');
   await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/).first()).toContainText(
     'Dibatalkan',

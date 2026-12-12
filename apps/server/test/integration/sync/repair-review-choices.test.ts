@@ -5,6 +5,7 @@
 // finished a repair that someone else reopened and finished again.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
+import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { earnedServisan } from '@bolusi/modules/pay';
 import { REPAIR_CONFLICT_KEY, formatTicketNumber } from '@bolusi/modules/repair';
 import type { MediaRef } from '@bolusi/schemas';
@@ -464,4 +465,27 @@ test('a finished servisan cancelled at its price is not flagged', async () => {
   await s.pushAni(worked(s.ani, null, true));
   await s.pushBudi([cancel(750_000, 100_000)]);
   expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([]);
+});
+
+test('a payment reaching the server on a cancelled servisan is flagged for the owner', async () => {
+  const s = await store(7409);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni(worked(s.ani, null, true));
+  const document = { kind: 'repair.ticket', id: TICKET, label: 'x' };
+  const payment = (entityId: string, amount: number, n: number): OpSpec => ({
+    type: 'money.payment_received',
+    entityType: 'money_entry',
+    entityId,
+    timestamp: T0 + 400_000 + n,
+    payload: { document, account: 'cash', amount, reference: null, tendered: null },
+  });
+  // A DP while the servisan stands is an ordinary payment.
+  await s.pushPc([payment(id(0x40), 100_000, 1)]);
+  expect(await flags(MONEY_CONFLICT_KEY.paidAfterCancel)).toEqual([]);
+  await s.pushBudi([cancel(0, 0)]);
+  // The counter, which had not heard of the cancel, took the rest of the bill at its handover.
+  const [late] = await s.pushPc([payment(id(0x41), 650_000, 2)]);
+  expect(await flags(MONEY_CONFLICT_KEY.paidAfterCancel)).toEqual([
+    expect.objectContaining({ entityId: id(0x41), severity: 'significant', opAId: late!.id }),
+  ]);
 });
