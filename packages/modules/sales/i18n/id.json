@@ -252,7 +252,8 @@
     "summary": "{pieces} barang · {names}",
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}",
-    "both": "Keranjang"
+    "both": "Keranjang",
+    "bothCount": "Keranjang lain ({count})"
   },
   "customerList": {
     "title": "Pelanggan",

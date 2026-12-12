@@ -133,6 +133,15 @@ export function SalePage({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  const otherCarts =
+    sale.paidCarts.length > 0 && sale.held.length > 0
+      ? tsales('sales.held.bothCount', { count: sale.paidCarts.length + sale.held.length })
+      : sale.paidCarts.length > 0
+        ? tsales('sales.paid.openCount', { count: sale.paidCarts.length })
+        : sale.held.length > 0
+          ? tsales('sales.held.openCount', { count: sale.held.length })
+          : null;
+
   return (
     <div className="flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -155,7 +164,7 @@ export function SalePage({
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full max-w-[520px]"
+            className="w-full min-w-[260px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
@@ -170,35 +179,27 @@ export function SalePage({
             </span>
           ) : null}
           {fill.available ? (
-            <Button
-              label={tsales('sales.order.open')}
-              icon={MessageSquareText}
-              variant="secondary"
-              onClick={() => setReadingOrder(true)}
-              className="ml-3 shrink-0"
-              data-testid={`${testId}.orderOpen`}
-            />
+            // An icon with its name as the tooltip, like Paket: the search keeps its room.
+            <span className="ml-3 shrink-0">
+              <IconButton
+                icon={MessageSquareText}
+                label={tsales('sales.order.open')}
+                onClick={() => setReadingOrder(true)}
+                data-testid={`${testId}.orderOpen`}
+              />
+            </span>
           ) : null}
-          {sale.paidCarts.length > 0 ? (
+          {otherCarts === null ? null : (
+            // Paid and held carts open the same list: one button, so the bar never squeezes the search.
             <Button
-              label={tsales('sales.paid.openCount', { count: sale.paidCarts.length })}
-              icon={QrCode}
-              variant="secondary"
-              onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0"
-              data-testid={`${testId}.paidOpen`}
-            />
-          ) : null}
-          {sale.held.length > 0 ? (
-            <Button
-              label={tsales('sales.held.openCount', { count: sale.held.length })}
-              icon={PauseCircle}
+              label={otherCarts}
+              icon={sale.paidCarts.length > 0 ? QrCode : PauseCircle}
               variant="secondary"
               onClick={() => setViewingHeld(true)}
               className="ml-3 shrink-0"
               data-testid={`${testId}.heldOpen`}
             />
-          ) : null}
+          )}
         </PageHeader>
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
           {sale.full ? (

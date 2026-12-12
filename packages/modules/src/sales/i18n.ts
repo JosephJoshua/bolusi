@@ -191,6 +191,7 @@ export const SALES_KEYS = [
   'sales.invoice.copyStore',
   'sales.invoice.copyBuyer',
   'sales.held.both',
+  'sales.held.bothCount',
   'sales.paid.openCount',
   'sales.paid.title',
   'sales.paid.about',
