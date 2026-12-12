@@ -13,7 +13,6 @@ import {
   Text,
   TextButton,
   TextInput,
-  ValueText,
   color,
   numeric,
   space,
@@ -289,15 +288,14 @@ function PaketStep({
           <Rows>
             {form.items.map((item) => (
               <View key={item.itemId} style={styles.item} testID={`${testID}.item.${item.itemId}`}>
+                {/* The name whole, as everywhere a sale names an item; its price on the line under it. */}
                 <View style={styles.itemTop}>
-                  <ValueText lines={3} style={styles.itemName}>
-                    {item.name}
-                  </ValueText>
-                  <Text style={styles.itemPrice}>
-                    {item.price === null
-                      ? ''
-                      : tsales('sales.checkout.each', { price: formatMoney(item.price) })}
-                  </Text>
+                  <Text style={styles.itemName}>{item.name}</Text>
+                  {item.price === null ? null : (
+                    <Text style={styles.itemPrice}>
+                      {tsales('sales.checkout.each', { price: formatMoney(item.price) })}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.itemQty}>
                   <QuantityStepper
@@ -393,8 +391,8 @@ const styles = StyleSheet.create({
   hint: { ...type.caption, color: color.textMuted, marginTop: -space.sm },
   warning: { ...type.caption, color: color.warning, fontWeight: '600', marginTop: space.sm },
   item: { paddingVertical: space.md, gap: space.sm },
-  itemTop: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+  itemTop: { gap: space.xs },
   itemName: { ...type.body, color: color.text, flexShrink: 1 },
-  itemPrice: { ...type.body, color: color.textMuted, ...numeric },
+  itemPrice: { ...type.bodySm, color: color.textMuted, ...numeric },
   itemQty: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

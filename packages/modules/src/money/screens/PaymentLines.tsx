@@ -77,6 +77,7 @@ export function PaymentLines({
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
   // Another method is offered once every line has its own.
   const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
+  const overDeposit = Object.values(entry.problems).includes('deposit');
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
@@ -289,7 +290,8 @@ export function PaymentLines({
           </Text>
         </View>
       ) : null}
-      {entry.overpaid > 0 ? (
+      {/* Too much from a deposit is said on its line, once. */}
+      {entry.overpaid > 0 && !overDeposit ? (
         <Text style={styles.overpaid} testID={`${testID}.overpaid`}>
           {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
         </Text>
@@ -344,7 +346,7 @@ const styles = StyleSheet.create({
   // The text, not the hit box, lines up with the line above.
   strayActions: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -space.sm },
   remaining: { marginTop: -space.md },
-  remainingText: { ...type.bodySm, color: color.textMuted },
+  remainingText: { ...type.bodySm, fontWeight: '600', color: color.warning },
   overpaid: { ...type.bodySm, color: color.danger, marginTop: -space.md },
   problem: { ...type.bodySm, color: color.danger },
   // The text, not the hit box, lines up with the fields above.
