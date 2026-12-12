@@ -312,6 +312,17 @@ export function PartForm({
         <View>
           <TextInput
             label={ti('inventory.form.barcode')}
+            labelAction={
+              runtime.scanCode === undefined ? undefined : (
+                <TextButton
+                  label={ti('inventory.form.scan')}
+                  icon="scan"
+                  edge="end"
+                  onPress={() => void scan()}
+                  testID={`${testID}.scan`}
+                />
+              )
+            }
             value={draft.barcode}
             onChangeText={(barcode) => set({ barcode })}
             maxLength={MAX_BARCODE}
@@ -319,15 +330,10 @@ export function PartForm({
             autoCapitalize="none"
             testID={`${testID}.barcode`}
           />
-          {runtime.scanCode === undefined ? null : (
-            <View style={styles.inlineAction}>
-              <TextButton
-                label={ti('inventory.form.scan')}
-                icon="scan"
-                onPress={() => void scan()}
-                testID={`${testID}.scan`}
-              />
-            </View>
+          {form.barcodeNote === null ? null : (
+            <Text style={styles.hint} testID={`${testID}.barcodeUsed`}>
+              {form.barcodeNote}
+            </Text>
           )}
         </View>
         <ChoiceChips

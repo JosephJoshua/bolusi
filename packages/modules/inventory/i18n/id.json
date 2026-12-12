@@ -173,6 +173,8 @@
     "editName": "Ubah nama",
     "useAutoName": "Gunakan nama otomatis",
     "barcode": "Barcode (opsional)",
+    "barcodeUsed": "Barcode ini juga digunakan {name}. Saat dipindai, pilih salah satunya.",
+    "barcodeUsedMany": "Barcode ini juga digunakan {name} dan {count} barang lain. Saat dipindai, pilih salah satunya.",
     "scan": "Pindai",
     "tags": "Label (opsional)",
     "addTag": "Tambah label",

@@ -270,6 +270,7 @@ export function PartDialog({
           label={ti('inventory.form.barcode')}
           value={draft.barcode}
           onChange={(event) => set({ barcode: event.target.value })}
+          hint={form.barcodeNote ?? undefined}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.preventDefault();
           }}
