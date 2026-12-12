@@ -149,6 +149,7 @@ export function FlowScreen({
   account = false,
   title,
   onBack,
+  hideBack = false,
   primaryLabel,
   onPrimary,
   primaryDisabled,
@@ -177,6 +178,8 @@ export function FlowScreen({
   readonly account?: boolean | undefined;
   readonly title: string;
   readonly onBack: () => void;
+  /** A page beside its list on a wide screen: the list is the way back, so no back arrow. */
+  readonly hideBack?: boolean | undefined;
   readonly primaryLabel?: string | undefined;
   readonly onPrimary?: (() => void) | undefined;
   readonly primaryDisabled?: boolean | undefined;
@@ -227,7 +230,7 @@ export function FlowScreen({
       wide={wide}
       title={title}
       titleVariant="detail"
-      onBack={onBack}
+      onBack={hideBack ? undefined : onBack}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={account ? chrome.avatar : null}

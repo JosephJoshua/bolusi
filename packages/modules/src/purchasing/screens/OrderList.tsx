@@ -16,7 +16,6 @@ import {
   AppShell,
   Button,
   List,
-  ListRow,
   type ListState,
   SegmentedControl,
   TextButton,
@@ -298,6 +297,7 @@ export function OrderList({
       ) : listed.kind === 'supplier' ? (
         <SupplierListRow
           row={listed.row}
+          selected={listed.row.id === selectedId}
           onOpen={openSupplier}
           testID={`${testID}.supplier.${listed.row.id}`}
         />
@@ -361,6 +361,7 @@ export function OrderList({
         notHere(query) ? undefined : keepsSuppliers ? (
           <Button
             label={tp('purchasing.supplier.add')}
+            variant={selectedId === null ? 'primary' : 'secondary'}
             onPress={onAddSupplier}
             testID={`${testID}.addSupplier`}
           />
@@ -392,8 +393,9 @@ export function OrderList({
           setPages(1);
         }}
         placeholder={tp(
-          keepsSuppliers ? 'purchasing.supplier.searchHint' : 'purchasing.list.searchShort',
+          keepsSuppliers ? 'purchasing.supplier.searchHint' : 'purchasing.desk.searchHint',
         )}
+        shortPlaceholder={keepsSuppliers ? undefined : tp('purchasing.list.searchShort')}
         clearLabel={t('core.action.clearSearch')}
         actions={
           // The suppliers are what the filter picks from: nothing to narrow them by.
@@ -527,20 +529,27 @@ function receivedText(row: OrderRow): string | null {
   return tp('purchasing.list.progress', { received: row.receivedQty, ordered: row.orderedQty });
 }
 
-/** A supplier in the Supplier view: their name, and their WhatsApp number when one is kept. */
+/** A supplier in the Supplier view: their name, with their WhatsApp number and note when kept. */
 const SupplierListRow = memo(function SupplierListRow({
   row,
+  selected,
   onOpen,
   testID,
 }: {
   readonly row: SupplierRow;
+  readonly selected: boolean;
   readonly onOpen: (supplierId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
   return (
-    <ListRow
-      primaryText={row.name}
-      secondaryText={row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))}
+    <RecordRow
+      title={row.name}
+      chip={null}
+      meta={wholeParts([
+        row.phone === null ? null : keepNumbersWhole(formatPhone(row.phone)),
+        row.note,
+      ])}
+      selected={selected}
       onPress={() => onOpen(row.id)}
       testID={testID}
     />

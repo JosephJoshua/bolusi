@@ -254,6 +254,7 @@
     "noArchived": "Tidak ada supplier yang diarsipkan.",
     "showArchived": "Lihat supplier diarsipkan",
     "showActive": "Lihat supplier aktif",
+    "pickOne": "Pilih supplier untuk melihat detailnya.",
     "name": "Nama",
     "phone": "Nomor WhatsApp",
     "note": "Catatan",
@@ -293,7 +294,7 @@
     "copyFailed": "Pesan tidak dapat disalin.",
     "emptyHint": "Pesanan ke supplier akan muncul di sini.",
     "currency": "Rp",
-    "searchHint": "Cari pesanan",
+    "searchHint": "Cari supplier atau nomor",
     "filter": {
       "supplier": "Supplier",
       "stage": "Status",

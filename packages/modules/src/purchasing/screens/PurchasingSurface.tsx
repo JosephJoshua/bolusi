@@ -267,7 +267,8 @@ export function PurchasingSurface({
     view.kind === 'order' ||
     view.kind === 'bill' ||
     view.kind === 'return' ||
-    view.kind === 'gudang';
+    view.kind === 'gudang' ||
+    view.kind === 'supplierPage';
   const split = useListDetailSplit() && beside;
 
   useEffect(() => {
@@ -426,7 +427,9 @@ export function PurchasingSurface({
           ? view.returnId
           : view.kind === 'gudang'
             ? view.gudang.id
-            : null;
+            : view.kind === 'supplierPage'
+              ? view.supplierId
+              : null;
 
   const list = (
     <OrderList
@@ -453,7 +456,7 @@ export function PurchasingSurface({
       }}
       onOpenSupplier={(supplierId) => {
         setFromSupplier(null);
-        setView({ kind: 'supplierPage', supplierId });
+        if (supplierId !== openId) setView({ kind: 'supplierPage', supplierId });
       }}
       onAddSupplier={() => setView({ kind: 'supplier' })}
       onOpenReturn={(returnId) => {
@@ -538,6 +541,32 @@ export function PurchasingSurface({
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
+    ) : view.kind === 'supplierPage' ? (
+      <SupplierPage
+        key={view.supplierId}
+        chrome={paneChrome}
+        hideBack={split}
+        supplierId={view.supplierId}
+        onBack={() => {
+          setFromSupplier(null);
+          setView({ kind: 'list' });
+        }}
+        onEdit={(supplier) => setView({ kind: 'supplier', supplier })}
+        onNewOrder={(supplierId) => write({ ...EMPTY_ORDER, supplierId })}
+        onOpenOrder={(orderId) => {
+          setFromSupplier(view.supplierId);
+          openOrder(orderId);
+        }}
+        onOpenBill={(billId) => {
+          setFromSupplier(view.supplierId);
+          openBill(billId);
+        }}
+        onOpenReturn={(returnId) => {
+          setFromSupplier(view.supplierId);
+          openReturn(returnId);
+        }}
+        onRefund={(supplier, credit) => setView({ kind: 'supplierRefund', supplier, credit })}
+      />
     ) : split ? (
       <EmptyState
         title={tp(
@@ -545,7 +574,9 @@ export function PurchasingSurface({
             ? 'purchasing.bill.pickOne'
             : filter === 'returns'
               ? 'purchasing.return.pickOne'
-              : 'purchasing.list.pickOrder',
+              : filter === 'suppliers'
+                ? 'purchasing.supplier.pickOne'
+                : 'purchasing.list.pickOrder',
         )}
         testID="purchasing.noOrderOpen"
       />
@@ -570,6 +601,7 @@ export function PurchasingSurface({
       case 'bill':
       case 'return':
       case 'gudang':
+      case 'supplierPage':
         return null;
       case 'returnForm':
         return (
@@ -873,32 +905,6 @@ export function PurchasingSurface({
               toast?.({ message: done });
             }}
             onCancel={() => setView({ kind: 'list' })}
-          />
-        );
-      case 'supplierPage':
-        return (
-          <SupplierPage
-            chrome={chrome}
-            supplierId={view.supplierId}
-            onBack={() => {
-              setFromSupplier(null);
-              setView({ kind: 'list' });
-            }}
-            onEdit={(supplier) => setView({ kind: 'supplier', supplier })}
-            onNewOrder={(supplierId) => write({ ...EMPTY_ORDER, supplierId })}
-            onOpenOrder={(orderId) => {
-              setFromSupplier(view.supplierId);
-              openOrder(orderId);
-            }}
-            onOpenBill={(billId) => {
-              setFromSupplier(view.supplierId);
-              openBill(billId);
-            }}
-            onOpenReturn={(returnId) => {
-              setFromSupplier(view.supplierId);
-              openReturn(returnId);
-            }}
-            onRefund={(supplier, credit) => setView({ kind: 'supplierRefund', supplier, credit })}
           />
         );
       case 'supplier': {

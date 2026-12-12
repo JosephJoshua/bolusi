@@ -254,6 +254,7 @@
     "noArchived": "No archived suppliers.",
     "showArchived": "Show archived suppliers",
     "showActive": "Show active suppliers",
+    "pickOne": "Pick a supplier to see their details.",
     "name": "Name",
     "phone": "WhatsApp number",
     "note": "Note",

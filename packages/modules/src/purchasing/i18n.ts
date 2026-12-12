@@ -140,6 +140,7 @@ export const PURCHASING_KEYS = [
   'purchasing.supplier.noArchived',
   'purchasing.supplier.showArchived',
   'purchasing.supplier.showActive',
+  'purchasing.supplier.pickOne',
   'purchasing.supplier.name',
   'purchasing.supplier.phone',
   'purchasing.supplier.note',
