@@ -200,6 +200,13 @@ export function createApprovalRules(kinds: ApprovalKinds) {
       });
     }
     await requireUnchanged(ctx.db, op, kind, input, payload);
+    const scope = { tenantId: op.tenantId, storeId: storeOf(op) };
+    if (
+      kind.open !== undefined &&
+      !(await kind.open(asNever(ctx.db), scope, input, op.timestamp))
+    ) {
+      throw refuse('targetNotFound', { code: 'ENTITY_NOT_FOUND' });
+    }
     // One open question per decision on a record: a second would be answered twice.
     const open = await ctx.db
       .selectFrom('approvalRequests')

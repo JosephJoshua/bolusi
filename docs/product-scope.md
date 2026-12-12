@@ -733,8 +733,9 @@ Designed so a later warehouse is just another place stock moves between.
   supplier, the parts (from stock or Rusak) and the reason; the parts leave at
   once. Each part is later settled as replaced (good stock), refused (back
   where it was kept) or credited (a credit note that pays down a bill or is
-  held as supplier credit, recorded only by whoever records bills). Parts back
-  from a return or a cancelled transfer come in at the average buy price.
+  held as supplier credit, recorded only by whoever records bills). Parts a
+  supplier refused or replaced come back at what they left at (the server
+  prices them); parts back from a cancelled transfer come in at the average.
 - **Money back from a supplier ("Terima uang dari supplier", 2026-12-09):**
   whoever pays suppliers takes the store's credit with a supplier back as cash
   or a transfer into a drawer or bank account, from the supplier's page. It

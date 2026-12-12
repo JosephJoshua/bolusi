@@ -167,8 +167,6 @@ async function perform(
   action: TicketAction,
   ticketId: string,
   userId: string,
-  /** Run the command itself, never the approval request a limited person's screen sends. */
-  direct = false,
 ) {
   const price = { ticketId, kind: 'part', description: 'Baterai', amount: 150_000, reason: 'drop' };
   switch (action) {
@@ -226,8 +224,7 @@ async function perform(
         input.fee,
         discountsStanding(ticket.quoteLines),
       );
-      return !direct &&
-        asksApproval(can.cancel, limitOf(harness, userId, REPAIR_PERMISSION.cancel), counted)
+      return asksApproval(can.cancel, limitOf(harness, userId, REPAIR_PERMISSION.cancel), counted)
         ? harness.approvals(
             'requestApproval',
             { kind: 'repair.cancel', input, reason: 'no parts' },
@@ -251,7 +248,7 @@ async function perform(
       ).rows[0];
       const billed = money === undefined ? 0 : money.charged - money.reduced;
       const limit = limitOf(harness, userId, REPAIR_PERMISSION.cancel);
-      return !direct && limit !== null && billed > limit
+      return limit !== null && billed > limit
         ? harness.approvals(
             'requestApproval',
             { kind: 'repair.undoHandover', input, reason: 'Salah servisan' },
@@ -272,23 +269,21 @@ async function perform(
       const fee = billed === 7_000 ? 5_000 : 7_000;
       // A limited Manajer asks past their limit, as useChangeCancelFee decides it.
       const fees = (await harness.query('cancelFees', {}, userId)).rows[0];
-      const ask = direct
-        ? null
-        : cancelFeeRequest(
-            ticket,
-            { charged: money?.charged ?? 0, reduced: money?.reduced ?? 0 },
-            billed ?? 0,
-            fee,
-            {
-              cancel: limitOf(harness, userId, REPAIR_PERMISSION.cancel),
-              refund: limitOf(harness, userId, MONEY_PERMISSION.refund),
-            },
-            {
-              standard: standardCancelFee(ticket, fees),
-              finished: finishedRepair(ticket),
-              quoteTotal: ticket.quoteTotal,
-            },
-          );
+      const ask = cancelFeeRequest(
+        ticket,
+        { charged: money?.charged ?? 0, reduced: money?.reduced ?? 0 },
+        billed ?? 0,
+        fee,
+        {
+          cancel: limitOf(harness, userId, REPAIR_PERMISSION.cancel),
+          refund: limitOf(harness, userId, MONEY_PERMISSION.refund),
+        },
+        {
+          standard: standardCancelFee(ticket, fees),
+          finished: finishedRepair(ticket),
+          quoteTotal: ticket.quoteTotal,
+        },
+      );
       return ask !== null
         ? harness.approvals(
             'requestApproval',
@@ -614,9 +609,17 @@ describe('servisan walks', () => {
         const offeredTo = new Map<string, TicketAction[]>();
         for (const userId of people.keys()) {
           const row = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
+          // The page reads the asks still waiting on the servisan, as useTicketPage does.
+          const asks = await harness
+            .approvalsQuery('approvalRequests', { targetId: ticketId }, userId)
+            .then(
+              (page) =>
+                page.rows.filter((r) => r.status === 'waiting' && !r.canDecide).map((r) => r.kind),
+              () => [],
+            );
           offeredTo.set(
             userId,
-            ticketActions(row, abilitiesOf(harness, userId), userId, harness.now()),
+            ticketActions(row, abilitiesOf(harness, userId), userId, harness.now(), null, asks),
           );
         }
         // Not offered must be refused: one person per step, every action they were not offered.
@@ -628,9 +631,9 @@ describe('servisan walks', () => {
           // Taking a finished phone is accepted but not offered: no work is left to take over, and
           // Buka (reopen) takes it with the work (ticketActions).
           if (action === 'claim' && probed.outcome === 'repaired') continue;
-          // The command itself: an approval ask may be sent for a step the servisan no longer
-          // allows, and approving it runs that command, which refuses it then.
-          const accepted = await perform(harness, action, ticketId, prober, true).then(
+          // As the screen sends it: the step itself, or the approval ask a limited person sends,
+          // which the step's own command judges before the ask is saved.
+          const accepted = await perform(harness, action, ticketId, prober).then(
             () => true,
             () => false,
           );
@@ -654,8 +657,7 @@ describe('servisan walks', () => {
         );
         path.push(`${people.get(userId)} ${action}`);
         steps += 1;
-        // Asking again while the first ask waits is refused by name; the page shows the waiting ask.
-        if (ok !== null && !ok.includes('alreadyAsked')) {
+        if (ok !== null) {
           problems.push(`${path.join(' > ')} :: offered, refused: ${ok}`);
         }
 

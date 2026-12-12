@@ -4,7 +4,7 @@
 // its control: the same step by someone allowed, or before the servisan moved on.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { bindModulePort, DomainError, refusalKeyOf } from '@bolusi/core';
+import { bindModulePort, DomainError, limitOfAllowance, refusalKeyOf } from '@bolusi/core';
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import approvalsEn from '../approvals/i18n/en.json' with { type: 'json' };
@@ -18,6 +18,7 @@ import { repairModule } from '../src/repair/manifest.js';
 import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 import { cancelRoom } from '../src/repair/queries.js';
 import { tn } from '../src/repair/i18n.js';
+import { repairAbilities, ticketActions } from '../src/repair/flows.js';
 import {
   accessoriesBack,
   intake,
@@ -426,6 +427,62 @@ describe('a cancel asked for by the counter', () => {
     expect(mine.rows).toMatchObject([{ id: requestId, status: 'rejected', mine: true }]);
     const owners = await h.approvalsQuery('approvalRequests', { mine: true }, h.storeOwnerId);
     expect(owners.rows).toEqual([]);
+  });
+});
+
+describe('an ask for a step the servisan no longer allows', () => {
+  test('is refused when asked, not left waiting for an approval that cannot run', async () => {
+    h = await openRepairHarness(9515);
+    const ticketId = await repaired(h);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    // Taken back the same day: in the store again, but once handed over it is never cancelled.
+    await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.storeOwnerId);
+    await refused(
+      ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId),
+      'approvals.refusal.targetNotFound',
+    );
+    // Nothing to take back now that it is in the store.
+    await refused(
+      ask(h, 'repair.undoHandover', { ticketId, reason: 'Salah' }, h.managerId),
+      'approvals.refusal.targetNotFound',
+    );
+    // Not cancelled, so there is no fee to change.
+    await expect(
+      ask(h, 'repair.cancelFee', { ticketId, fee: 0, reason: 'Kenal' }, h.managerId),
+    ).rejects.toMatchObject({ code: 'ENTITY_NOT_FOUND' });
+    // Control: an open servisan's cancel is asked as before.
+    const other = await openTicket(h, { customer: { name: 'Yakob Wenda', phone: '081299990000' } });
+    await ask(h, 'repair.cancel', { ticketId: other, reason: 'Batal' }, h.cashierId);
+  });
+
+  test('the servisan page stops offering a step already asked of someone else', async () => {
+    h = await openRepairHarness(9516);
+    const ticketId = await openTicket(h);
+    await ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId);
+    const waitingFor = async (userId: string) =>
+      (await h.approvalsQuery('approvalRequests', { targetId: ticketId }, userId)).rows
+        .filter((row) => row.status === 'waiting' && !row.canDecide)
+        .map((row) => row.kind);
+    const row = await ticket(h, ticketId);
+    const point = h.runtime.commands.enforcementPoint;
+    const can = (userId: string) => {
+      const identity = {
+        tenantId: h!.tenantId,
+        storeId: h!.storeId,
+        deviceId: h!.deviceId,
+        userId,
+      };
+      return repairAbilities(
+        (id) => point.hasPermission(identity, id),
+        (id) => limitOfAllowance(point.allowance(identity, id)),
+      );
+    };
+    const offered = (userId: string, asks: readonly string[]) =>
+      ticketActions(row, can(userId), userId, h!.now(), null, asks);
+    expect(offered(h.cashierId, await waitingFor(h.cashierId))).not.toContain('cancel');
+    expect(offered(h.cashierId, [])).toContain('cancel');
+    // Whoever may answer it still cancels from the page.
+    expect(offered(h.storeOwnerId, await waitingFor(h.storeOwnerId))).toContain('cancel');
   });
 });
 

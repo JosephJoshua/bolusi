@@ -104,6 +104,16 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
  * A cancel asked of an owner and not answered yet: it holds the servisan, so both apps show it on
  * the record, and an owner who may answer gets the answer as the next step.
  */
+/**
+ * The kinds asked about a servisan that wait for someone else's answer: the page offers those steps
+ * again only to whoever may answer them.
+ */
+export function waitingKinds(approvals: readonly ApprovalRow[]): readonly string[] {
+  return approvals
+    .filter((row) => row.status === 'waiting' && !row.canDecide)
+    .map((row) => row.kind);
+}
+
 export function waitingCancel(approvals: readonly ApprovalRow[]): ApprovalRow | undefined {
   return approvals.find(
     (row) => row.kind === REPAIR_APPROVAL_KIND.cancel && row.status === 'waiting',
