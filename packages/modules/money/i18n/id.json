@@ -535,7 +535,10 @@
     "accountsHint": "Lihat saldo rekening di aplikasi bank.",
     "still": "Tidak ada",
     "place": "Laci atau rekening",
-    "openHint": "Laci, QRIS, EDC, dan transfer"
+    "openHint": "Laci, QRIS, EDC, dan transfer",
+    "deposits": "Titipan pelanggan",
+    "depositsHeld": "{count} pelanggan",
+    "depositsHint": "Sudah termasuk dalam uang di laci dan rekening."
   },
   "checks": {
     "title": "Cocokkan mutasi",

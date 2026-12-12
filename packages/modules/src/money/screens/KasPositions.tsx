@@ -24,7 +24,13 @@ import {
 } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
-import { PERIOD_LABEL, POSITION_PERIODS, positionLines, useMoneyPositions } from '../positions.js';
+import {
+  PERIOD_LABEL,
+  POSITION_PERIODS,
+  depositsLabel,
+  positionLines,
+  useMoneyPositions,
+} from '../positions.js';
 
 export interface KasPositionsProps {
   readonly chrome: ScreenChrome;
@@ -74,7 +80,10 @@ export function KasPositionsBody({
   const { period, setPeriod, query } = useMoneyPositions(now, nonce);
   const lines =
     query.status === 'ready'
-      ? { status: 'ready' as const, data: positionLines(query.data) }
+      ? {
+          status: 'ready' as const,
+          data: { ...positionLines(query.data.rows), deposits: query.data.deposits },
+        }
       : query;
   const periodPick = (
     <SegmentedControl
@@ -88,7 +97,7 @@ export function KasPositionsBody({
 
   return (
     <QueryView query={lines} onBack={onBack} onRetry={() => setNonce((n) => n + 1)} testID={testID}>
-      {({ drawers, flows }) =>
+      {({ drawers, flows, deposits }) =>
         flows.length === 0 ? (
           <EmptyState title={tm('money.positions.none')} testID={`${testID}.empty`} />
         ) : (
@@ -112,8 +121,21 @@ export function KasPositionsBody({
                 </Rows>
               </Section>
             )}
+            {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
+            {deposits === null ? null : (
+              <Section title={tm('money.positions.deposits')} testID={`${testID}.deposits`}>
+                <Rows>
+                  <AmountRow
+                    label={depositsLabel(deposits)}
+                    value={deposits.total}
+                    testID={`${testID}.deposits.total`}
+                  />
+                </Rows>
+                <Text style={styles.depositsHint}>{tm('money.positions.depositsHint')}</Text>
+              </Section>
+            )}
             <Section
-              first={first && drawers.length === 0}
+              first={first && drawers.length === 0 && deposits === null}
               title={tm('money.positions.period')}
               testID={`${testID}.flows`}
             >
@@ -164,4 +186,5 @@ const styles = StyleSheet.create({
   amount: { ...type.bodySm, color: color.text, ...numeric },
   still: { ...type.bodySm, color: color.textMuted },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  depositsHint: { ...type.caption, color: color.textMuted, marginTop: space.xs },
 });

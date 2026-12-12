@@ -230,6 +230,10 @@ test('a deposit taken in cash pays a sale, never more than is left, and goes bac
   // ── Every module tells the same story ────────────────────────────────────────────────────────
   expect(await terms(customerId)).toMatchObject({ deposit: DEPOSIT_AT_CLOSING });
   expect(await terms(other)).toMatchObject({ deposit: 0 });
+  // Posisi kas names what the store holds for customers inside its money.
+  expect(await read(counter, 'money', 'depositsHeld', {})).toEqual([
+    { total: DEPOSIT_AT_CLOSING, customers: 1 },
+  ]);
   expect(
     (await read(counter, 'money', 'documentMoney', { kind: 'sales.sale', id: sold.saleId }))[0],
   ).toMatchObject({ charged: SALE_FROM_DEPOSIT, reduced: RETURNED, balance: 0 });

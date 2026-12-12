@@ -83,3 +83,15 @@ test('an owner hands back what is left of a deposit', async ({ page }) => {
   await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
   await shoot(page, 'page-after');
 });
+
+test('Posisi kas names the customers money the drawers hold', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.positions');
+  await expect(page.getByTestId('money.positions.deposits.total').first()).toContainText(
+    'Rp 150.000',
+  );
+  await expect(page.getByTestId('money.positions.deposits')).toContainText('1 pelanggan');
+  await shoot(page, 'positions');
+});

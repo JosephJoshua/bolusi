@@ -87,6 +87,21 @@ for (const [width, height] of [
     await expect(fact).toContainText('350.000');
     await check(`pane-left-${size}`);
 
+    // ── Posisi kas names the customers' money inside the drawers ───────────────────────────────
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Kas', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    await expect(page.getByTestId('money.desk.positions.deposits.total')).toHaveText(
+      'Rp\u00a0350.000',
+    );
+    await check(`positions-${size}`);
+    await page.getByTestId('nav.customers').click();
+    await page.getByTestId('sales.desk.customers.search').fill('yohanis');
+    await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+
     // ── Spent at Jual ──────────────────────────────────────────────────────────────────────────
     await page.getByTestId('sales.desk.customers.pane.sell').click();
     await page

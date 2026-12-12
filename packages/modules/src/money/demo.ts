@@ -635,6 +635,22 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               })),
           ]);
         }
+        case 'depositsHeld': {
+          const held = [
+            ...new Set(
+              entries.flatMap((e) =>
+                e.documentKind === DEPOSIT_DOCUMENT_KIND && e.documentId !== null
+                  ? [e.documentId]
+                  : [],
+              ),
+            ),
+          ]
+            .map((customerId) => depositLeft(customerId))
+            .filter((left) => left > 0);
+          return page([
+            { total: held.reduce((sum, left) => sum + left, 0), customers: held.length },
+          ]);
+        }
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {
