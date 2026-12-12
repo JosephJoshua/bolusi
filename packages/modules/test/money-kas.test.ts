@@ -768,16 +768,18 @@ describe('the blind count', () => {
     expect(view.mayRecount).toBe(false);
   });
 
-  test('blind, nothing shows until it is checked, then a count that is off may be redone once', () => {
+  test('blind, the figure never shows: a check says only exact or off, and off may be redone once', () => {
     const typed = { ...NEW_CASH_COUNT, counted: '95000' };
     expect(cashCountView(typed, 100_000, true)).toMatchObject({
       expected: null,
       difference: null,
+      outcome: null,
       next: 'check',
       locked: false,
     });
     const checked = cashCountView({ ...typed, checked: true }, 100_000, true);
-    expect(checked).toMatchObject({ expected: 100_000, difference: -5_000, next: 'save' });
+    expect(checked).toMatchObject({ expected: null, difference: null, outcome: 'off' });
+    expect(checked.next).toBe('save');
     expect(checked).toMatchObject({ locked: true, mayRecount: true });
     const again = recountCash({ ...typed, checked: true });
     expect(cashCountView(again, 100_000, true)).toMatchObject({
@@ -789,8 +791,10 @@ describe('the blind count', () => {
     ).toBe(false);
     // Right the first time: nothing to redo.
     expect(
-      cashCountView({ ...typed, counted: '100000', checked: true }, 100_000, true).mayRecount,
-    ).toBe(false);
+      cashCountView({ ...typed, counted: '100000', checked: true }, 100_000, true),
+    ).toMatchObject({ mayRecount: false, outcome: 'exact', expected: null });
+    // Whoever sees the figure up front gets no verdict beside it.
+    expect(cashCountView(typed, 100_000, false).outcome).toBeNull();
   });
 
   test('counted again, the check saved at Cek stays on the form for the count saved next', () => {
@@ -828,10 +832,11 @@ describe('the blind count', () => {
       recounted: false,
       check: { id: 'k', counted: 0, at: now - 60_000 },
     });
-    // Its figure is locked and the difference shows; it may be counted again once.
+    // Its figure is locked and it reads as off; it may be counted again once.
     expect(cashCountView(resumeCount([open], now, seeing)!, 500_000, true)).toMatchObject({
       locked: true,
-      difference: -500_000,
+      outcome: 'off',
+      difference: null,
       mayRecount: true,
     });
     // Nothing to take up: a right check, one explained, settled, followed, a recount, yesterday's.

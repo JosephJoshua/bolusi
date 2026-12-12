@@ -748,6 +748,19 @@ export function differenceText(difference: number): string {
   });
 }
 
+/**
+ * A waiting difference as its reader may know it: its size for whoever sees the drawer's figure,
+ * and only that it is off for someone counting blind, who could count it away knowing the size.
+ */
+export function waitingDifference(
+  difference: number,
+  blind: boolean,
+): { readonly text: string; readonly tone: 'danger' | 'text' } {
+  return blind
+    ? { text: tm('money.count.off'), tone: 'text' }
+    : { text: differenceText(difference), tone: differenceTone(difference) };
+}
+
 /** A difference reads in danger colour when money is short, whichever app shows it. */
 export function differenceTone(difference: number): 'danger' | 'text' {
   return difference < 0 ? 'danger' : 'text';
@@ -975,6 +988,11 @@ export interface CashCountView {
   readonly expected: number | null;
   /** Counted less what should be there, once both are known and shown. */
   readonly difference: number | null;
+  /**
+   * Blind counts only, once checked: whether the count is what the drawer should hold. The figure
+   * and the size of a difference never show to someone counting blind.
+   */
+  readonly outcome: 'exact' | 'off' | null;
   /** A blind count is checked before it is saved; then it is saved. */
   readonly next: 'check' | 'save';
   /** The amount stays as checked: changing it means counting again. */
@@ -992,8 +1010,8 @@ export interface CashCountView {
 
 /**
  * What a count step shows. Seen up front, the expected figure and the difference show as the
- * amount is typed. Blind, they show only once the counter checks what they typed; when it is off,
- * they may count once more (the second count starts empty and blind again), then save.
+ * amount is typed. Blind, they never show: once the counter checks what they typed, it says only
+ * whether the count is exact or off; when it is off, they may count once more, then save.
  */
 export function cashCountView(
   form: CashCountForm,
@@ -1001,14 +1019,14 @@ export function cashCountView(
   blind: boolean,
 ): CashCountView {
   const amount = rupiah(form.counted);
-  const shown = !blind || form.checked;
-  const expected = shown ? drawer : null;
-  const difference = amount === null || expected === null ? null : amount - expected;
-  const off = difference !== null && difference !== 0;
+  const judged = !blind || form.checked;
+  const gap = amount === null || drawer === null || !judged ? null : amount - drawer;
+  const off = gap !== null && gap !== 0;
   return {
     amount,
-    expected,
-    difference,
+    expected: blind ? null : drawer,
+    difference: blind ? null : gap,
+    outcome: !blind || gap === null ? null : off ? 'off' : 'exact',
     next: blind && !form.checked ? 'check' : 'save',
     locked: blind && form.checked,
     mayRecount: blind && form.checked && !form.recounted && off,
@@ -1018,7 +1036,7 @@ export function cashCountView(
 }
 
 /**
- * Counting once more: the amount goes, and the drawer's figure hides again until it is checked.
+ * Counting once more: the amount goes, and the count is unjudged again until it is checked.
  * The check stays on the form, so the count saved next keeps its figure for the owner.
  */
 export function recountCash(form: CashCountForm): CashCountForm {

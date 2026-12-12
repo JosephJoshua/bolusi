@@ -47,11 +47,13 @@ import {
   countedLine,
   dayStart,
   differenceText,
+  waitingDifference,
   factsLine,
   firstCountLine,
   owedDetail,
   type NamedBalance,
 } from '../kas.js';
+import { countsBlind } from '../cash-forms.js';
 import { useDrawerDifferences, useKasDay, type OtherDifference } from '../kas-day.js';
 import type { CashCountRow, DrawerRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
@@ -379,8 +381,8 @@ export function KasBoard({
                       .filter((part) => part !== null)
                       .join('\n')}
                     detailWide
-                    value={differenceText(difference.difference)}
-                    tone={difference.difference < 0 ? 'danger' : 'text'}
+                    value={waitingDifference(difference.difference, countsBlind(runtime)).text}
+                    tone={waitingDifference(difference.difference, countsBlind(runtime)).tone}
                     onPress={maySettle ? () => onSettle(difference) : undefined}
                     testID={`${testID}.difference.${difference.id}`}
                   />
