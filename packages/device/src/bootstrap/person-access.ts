@@ -538,6 +538,54 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     }
   };
 
+  /**
+   * The person's sign-in session, opened with the PIN in memory when there is none or it expired.
+   * A store's pull reads through this one (`target.token`), never through a decision session.
+   */
+  const signInSession = async (
+    target: Person,
+    port: PersonTransportPort,
+  ): Promise<string | null> => {
+    if (target.token !== null) {
+      // An expired token proves nobody: it is opened again while the PIN is still in memory. A
+      // store's pull reads the token each time, so it carries on with the new one.
+      if (live(target.tokenExpiresAt)) return target.token;
+      void port.end(target.token).catch(() => undefined);
+      target.token = null;
+    }
+    if (target.pin === null) return null;
+    // One open at a time: a decision made right after sign-in waits for the one under way.
+    if (target.opening !== null) return target.opening;
+    const pin = target.pin;
+    const opening = (async () => {
+      try {
+        // The sign-in PIN in memory is the one the server knows until a change made here
+        // reaches it, and that upload is itself proven by this session, so it opens first.
+        return await openSession(target, port, pin);
+      } catch {
+        return null;
+      }
+    })();
+    target.opening = opening.then((result) => result?.token ?? null);
+    const opened = await opening;
+    target.opening = null;
+    if (opened === null) return null;
+    if (person !== target || target.token !== null) {
+      void port.end(opened.token).catch(() => undefined);
+      return person === target ? target.token : null;
+    }
+    // The PIN stays in memory, as when nothing extra was asked for, so an extra that appears
+    // later still opens; the token now proves them.
+    target.token = opened.token;
+    target.tokenExpiresAt = opened.expiresAt;
+    if (opened.readSet.length > 0 && target.store === null) {
+      target.reopen = opened.readSet;
+      setStatus(target, 'open');
+      void access.sync();
+    }
+    return opened.token;
+  };
+
   const access: PersonAccess = {
     bindTransport(port) {
       transport = port;
@@ -770,7 +818,8 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       const port = transport;
       if (target === null || port === null) return 'failed';
       if (target.visiting === storeId) return 'opened';
-      const token = await access.sessionFor(target.userId);
+      // The visit's store pulls on the sign-in session, so an open decision session cannot stand in.
+      const token = await signInSession(target, port);
       if (token === null) return person === target && target.pin !== null ? 'offline' : 'failed';
       // What they read there, from the first page of the visit's pull; the store pulls the rest.
       let reads: readonly string[];
@@ -852,44 +901,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       if (target.decision !== null && target.decision.until > deps.clock.now()) {
         return target.decision.token;
       }
-      if (target.token !== null) {
-        // An expired token proves nobody: it is opened again while the PIN is still in memory. A
-        // store's pull reads the token each time, so it carries on with the new one.
-        if (live(target.tokenExpiresAt)) return target.token;
-        void port.end(target.token).catch(() => undefined);
-        target.token = null;
-      }
-      if (target.pin === null) return null;
-      // One open at a time: a decision made right after sign-in waits for the one under way.
-      if (target.opening !== null) return target.opening;
-      const pin = target.pin;
-      const opening = (async () => {
-        try {
-          // The sign-in PIN in memory is the one the server knows until a change made here
-          // reaches it, and that upload is itself proven by this session, so it opens first.
-          return await openSession(target, port, pin);
-        } catch {
-          return null;
-        }
-      })();
-      target.opening = opening.then((result) => result?.token ?? null);
-      const opened = await opening;
-      target.opening = null;
-      if (opened === null) return null;
-      if (person !== target || target.token !== null) {
-        void port.end(opened.token).catch(() => undefined);
-        return person === target ? target.token : null;
-      }
-      // The PIN stays in memory, as when nothing extra was asked for, so an extra that appears
-      // later still opens; the token now proves them.
-      target.token = opened.token;
-      target.tokenExpiresAt = opened.expiresAt;
-      if (opened.readSet.length > 0 && target.store === null) {
-        target.reopen = opened.readSet;
-        setStatus(target, 'open');
-        void access.sync();
-      }
-      return opened.token;
+      return signInSession(target, port);
     },
 
     pinChanged(userId, newPin) {

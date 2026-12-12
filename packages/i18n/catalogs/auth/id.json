@@ -999,6 +999,7 @@
       "priceOf": "Isi harga beli {part}",
       "more": "{count} lagi",
       "pick": "Pilih {store} untuk mengisi harga beli {parts}.",
+      "at": "Harga beli {parts} diisi dari perangkat {stores}.",
       "named": "Sparepart: {parts}.",
       "and": "{first} dan {last}"
     }

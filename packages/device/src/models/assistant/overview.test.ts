@@ -194,3 +194,28 @@ test('Laba rugi names the first few unpriced parts and counts the rest, a folded
     note: 'Sparepart: LCD iPhone 11 dan Konektor cas Type-C.',
   });
 });
+
+test('unpriced parts counted only in another store name that store, not this device’s', () => {
+  const res = demoOverview('month', null);
+  const abepura = overviewModel(res, 'month').stores.find((s) => s.name === 'Toko Abepura')!;
+  const elsewhere = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'profit' ? { ...card, asideStoreIds: [abepura.id] } : card,
+    ),
+  };
+  const profit = overviewModel(elsewhere, 'month').cards.find((card) => card.id === 'profit')!;
+  expect(profit.unpriced?.note).toBe(
+    'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura.',
+  );
+  // Counted here too: choosing this device's store opens them.
+  const here = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'profit' ? { ...card, asideStoreIds: [abepura.id, res.deviceStoreId!] } : card,
+    ),
+  };
+  expect(
+    overviewModel(here, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
+  ).toBe('Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan Konektor cas Type-C.');
+});

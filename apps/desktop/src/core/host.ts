@@ -1523,6 +1523,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       ),
     'purchasing.storeName': (userId: string) =>
       purchasingFor(userId).storeName?.() ?? Promise.resolve(null),
+    'purchasing.gudangs': (userId: string) => purchasingFor(userId).gudangs(),
     'purchasing.readNota': (userId: string, mediaId: string) => {
       const read = purchasingFor(userId).readNota;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);

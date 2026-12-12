@@ -141,6 +141,7 @@ export function createCoreRepairRuntime(deps: {
     newId,
     subscribe: (listener) => client.on(CORE_EVENTS.repairChanged, listener),
     storeName: () => call('purchasing.storeName'),
+    gudangs: () => call('purchasing.gudangs'),
     // The PC's camera, as for a servisan's photos; the core asks the server to read it.
     capturePhoto: (request) => runtime.capturePhoto(request),
     readNota: (mediaId) => call('purchasing.readNota', mediaId),
