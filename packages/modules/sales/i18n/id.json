@@ -696,5 +696,11 @@
     "saveEmpty": "Simpan titipan",
     "taken": "Titipan {amount} diterima.",
     "givenBack": "{amount} dikembalikan ke pelanggan."
+  },
+  "refused": {
+    "sale": "Penjualan {number} · {amount}",
+    "saleNamed": "Penjualan {number} · {name} · {amount}",
+    "deposit": "Titipan pelanggan",
+    "depositNamed": "Titipan {name}"
   }
 }

@@ -1,6 +1,6 @@
 // The core's own translations. It runs in its own process, so the window's `initI18n` does not
 // reach it, yet a few things it hands the window are already words: the servisan a refused change
-// was about ("Servisan #…" in the sync status). Same locale and catalog as the window (main.tsx).
+// was about ("Servisan #…", "Penjualan J-…" in the sync status). Same locale and catalog as the window (main.tsx).
 //
 // The language is this PC's, as on the phone: saved in its own database and sent to the window
 // with the core's state, so the window and the core always speak the same one.
@@ -16,6 +16,9 @@ import {
 import { registerRepairCatalog } from '@bolusi/modules/repair';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
+import { registerSalesCatalog } from '@bolusi/modules/sales';
+import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
+import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
 import type { Kysely } from 'kysely';
 
 /** Where this PC keeps the language it shows. */
@@ -24,6 +27,8 @@ export const DEVICE_LOCALE_META_KEY = 'device.locale';
 export function initCoreI18n(): void {
   initI18n({ locale: DEFAULT_LOCALE });
   registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
+  // A refused sale or deposit names itself the same way ("Penjualan J-…").
+  registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
 }
 
 /** A locale someone may pick here; anything else (`zh` has no catalog yet) is not one. */

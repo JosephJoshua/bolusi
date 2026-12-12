@@ -6,6 +6,9 @@ import { ChainBuilder, makeWorld, noblePort, nodeColumnAead, opRowOf } from '@bo
 import idCatalog from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog } from '@bolusi/modules/repair';
+import { registerSalesCatalog } from '@bolusi/modules/sales';
+import idSales from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
+import enSales from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import { openBetterSqlite3Driver } from '../../test/better-sqlite3-driver.js';
@@ -25,6 +28,7 @@ let db: ClientDb;
 
 beforeAll(() => {
   registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  registerSalesCatalog({ id: idSales, en: enSales });
 });
 
 beforeEach(async () => {
@@ -206,4 +210,50 @@ test('a refused charge shows on its servisan for the person who recorded it', as
 
   await markRejectionsHandled(db, maker, [charge.id], 10);
   expect(await readTicketSyncStatuses(db.db, [NAMED], maker)).toEqual({});
+});
+
+test('a refused sale and its money are named by the sale, its total and the deposit', async () => {
+  const builder = new ChainBuilder(makeWorld(4406, noblePort), noblePort);
+  builder.genesis();
+  const saleId = '01920000-0000-7000-8000-0000000e0a01';
+  const customerId = '01920000-0000-7000-8000-0000000e0a02';
+  const sale = builder.append({
+    type: 'sales.sale_recorded',
+    entityType: 'sales_sale',
+    entityId: saleId,
+    payload: { saleNumber: 'J-FFN-0001', customerId, total: 85_000 },
+  });
+  const paid = builder.append({
+    type: 'money.payment_received',
+    entityType: 'money_entry',
+    entityId: '01920000-0000-7000-8000-0000000e0a03',
+    payload: { document: { kind: 'sales.sale', id: saleId, label: 'J-FFN-0001' }, amount: 85_000 },
+  });
+  const taken = builder.append({
+    type: 'money.payment_received',
+    entityType: 'money_entry',
+    entityId: '01920000-0000-7000-8000-0000000e0a04',
+    payload: {
+      document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+      amount: 1,
+    },
+  });
+  for (const op of [sale, paid, taken]) {
+    await insertOpLogRow(db.db, opRowOf(op), {
+      syncStatus: 'local',
+      syncedAt: null,
+      arrivalSeq: null,
+    });
+    await markSyncResult(db.db as unknown as Parameters<typeof markSyncResult>[0], {
+      id: op.id,
+      currentStatus: 'local',
+      event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: 'x' },
+    });
+  }
+  const maker = await makerOf(sale.id);
+  const rows = (await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected;
+  const subjectOf = (id: string) => rows.find((row) => row.opId === id)?.subject;
+  expect(subjectOf(sale.id)).toBe('Penjualan J-FFN-0001 · Rp 85.000');
+  expect(subjectOf(paid.id)).toBe('Penjualan J-FFN-0001 · Rp 85.000');
+  expect(subjectOf(taken.id)).toBe('Titipan pelanggan');
 });

@@ -696,5 +696,11 @@
     "saveEmpty": "Save deposit",
     "taken": "Deposit of {amount} taken.",
     "givenBack": "{amount} given back to the customer."
+  },
+  "refused": {
+    "sale": "Sale {number} · {amount}",
+    "saleNamed": "Sale {number} · {name} · {amount}",
+    "deposit": "Customer deposit",
+    "depositNamed": "Deposit of {name}"
   }
 }
