@@ -294,6 +294,9 @@ test('the counter asks for a discount it may not give, and waits for the approva
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
     'Simpan penjualan',
   );
+  // While the discount waits, the cart stays as it was asked on.
+  await expect(page.getByTestId('sales.sell.checkout.locked').first()).toContainText('menunggu');
+  await expect(page.getByTestId(/^sales\.sell\.checkout\.line\.[^.]+\.remove$/)).toHaveCount(0);
   await shoot(page, 'discount-waiting');
 });
 
@@ -574,9 +577,16 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
     .click();
   await fill(page, 'sales.history.sale.return.reason', 'Retak di sudut');
   await expect(page.getByTestId('sales.history.sale.return.amount').first()).not.toHaveText('Rp 0');
+  await expect(page.getByTestId('sales.history.sale.return.backBy').first()).toBeVisible();
+  await expect(primary).toContainText('Retur dan kembalikan');
   await shoot(page, 'return');
   await primary.click();
-  // Back on the sale: the return is listed and its cash went back in the same step.
+  await expect(page.getByTestId('sales.history.sale.return.confirm.message').first()).toContainText(
+    'Uang tunai',
+  );
+  await shoot(page, 'return-confirm');
+  await tap(page, 'sales.history.sale.return.confirm.confirm');
+  // Back on the sale: the return is listed and its cash was given back in the same step.
   await expect(page.getByTestId('sales.history.sale.returns').first()).toContainText(
     'Retak di sudut',
   );
@@ -782,9 +792,16 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   }
   await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
   await fill(page, 'sales.pakets.edit.price', '1000');
-  await expect(page.getByTestId('sales.pakets.edit.priceLine').first()).toContainText('hemat');
+  // Rp 1.000 for a charger and a connector is far below their normal price: said, then asked.
+  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText('lebih murah');
+  await page.getByTestId('sales.pakets.edit.steep').first().scrollIntoViewIfNeeded();
   await shoot(page, 'paket-form');
   await tap(page, 'sales.pakets.edit.primary');
+  await expect(page.getByTestId('sales.pakets.edit.steepConfirm.message').first()).toContainText(
+    'hemat',
+  );
+  await shoot(page, 'paket-steep');
+  await tap(page, 'sales.pakets.edit.steepConfirm.confirm');
   await expect(page.getByText('Paket disimpan.').first()).toBeVisible();
   await expect(page.getByText('Paket charger').first()).toBeVisible();
 });

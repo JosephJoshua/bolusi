@@ -22,3 +22,4 @@ export { SALES_MODULE_ID } from './constants.js';
 export { registerSalesCatalog } from './i18n.js';
 export type { OrderReader } from './order-match.js';
 export { splitSalePayments } from './receipt.js';
+export { refusedDepositSubject, refusedSaleSubject } from './refused-subject.js';

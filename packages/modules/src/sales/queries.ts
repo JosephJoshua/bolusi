@@ -171,7 +171,7 @@ export async function customerTermsHandler(
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
   const open = await bonOpenOf(qctx, storeId, input.customerIds);
-  const deposits = await depositsOf(qctx, storeId, input.customerIds);
+  const deposits = await depositBalancesOf(qctx, storeId, input.customerIds);
   const rows = input.customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
@@ -183,7 +183,10 @@ export async function customerTermsHandler(
       categoryId: category.id,
       ownBonLimit,
       bonLimit: ownBonLimit ?? category.bonLimit,
-      bonOwed: sales.reduce((sum, sale) => sum + sale.owed, 0),
+      // A deposit two phones spent offline past what was in it: the customer owes the rest.
+      bonOwed:
+        sales.reduce((sum, sale) => sum + sale.owed, 0) +
+        Math.max(0, -(deposits.get(customerId) ?? 0)),
       bonDays: category.bonDays,
       bonOverdue:
         input.now === undefined
@@ -192,7 +195,7 @@ export async function customerTermsHandler(
               .filter((sale) => dueAt(sale) <= input.now!)
               .reduce((sum, sale) => sum + sale.owed, 0),
       bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
-      deposit: deposits.get(customerId) ?? 0,
+      deposit: Math.max(0, deposits.get(customerId) ?? 0),
     };
   });
   return { rows, nextCursor: null };
@@ -204,6 +207,20 @@ export async function customerTermsHandler(
  * `depositLeft` reads one the same way). Only those with something left.
  */
 export async function depositsOf(
+  qctx: Qctx,
+  storeId: string,
+  customerIds: readonly string[] | null,
+): Promise<ReadonlyMap<string, number>> {
+  return new Map(
+    [...(await depositBalancesOf(qctx, storeId, customerIds))].filter(([, left]) => left > 0),
+  );
+}
+
+/**
+ * Each customer's deposit as the ledger holds it, signed: above zero what is left, below zero what
+ * two phones offline spent past it, which the customer owes. Only those not at zero.
+ */
+async function depositBalancesOf(
   qctx: Qctx,
   storeId: string,
   customerIds: readonly string[] | null,
@@ -220,7 +237,7 @@ export async function depositsOf(
   const left = new Map<string, number>();
   for (const row of await query.execute()) {
     const amount = Number(row.left);
-    if (row.documentId !== null && amount > 0) left.set(row.documentId, amount);
+    if (row.documentId !== null && amount !== 0) left.set(row.documentId, amount);
   }
   return left;
 }
@@ -285,7 +302,15 @@ export async function bonOverLimitHandler(
   _input: z.output<typeof bonOverLimitInput>,
   qctx: Qctx,
 ): Promise<QueryPage<BonOverLimitRow>> {
-  const owing = [...(await bonOpenOf(qctx, qctx.storeId ?? '', null)).keys()];
+  const store = qctx.storeId ?? '';
+  const owing = [
+    ...new Set([
+      ...(await bonOpenOf(qctx, store, null)).keys(),
+      ...[...(await depositBalancesOf(qctx, store, null))]
+        .filter(([, left]) => left < 0)
+        .map(([customerId]) => customerId),
+    ]),
+  ];
   const rows: BonOverLimitRow[] = [];
   for (let at = 0; at < owing.length; at += 500) {
     const page = await customerTermsHandler({ customerIds: owing.slice(at, at + 500) }, qctx);

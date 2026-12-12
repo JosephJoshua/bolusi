@@ -1,7 +1,8 @@
 // "Titipan uang", the same on the phone and the PC: a customer leaves money with this store to buy
 // from later (money/constants.ts `DEPOSIT_DOCUMENT_KIND`). It is taken like any payment, in one or
 // more methods, onto the customer's deposit; a sale to them may then be paid from it ("Titipan" at
-// checkout); and someone who may give money back hands back what is left (money/refund.tsx). The
+// checkout); and someone who may give money back hands back what is left, through a way it came
+// in (the Kas refund, money/refund.tsx). The
 // server checks every step (money/rules.ts). Each app only draws it.
 import { useMemo, useRef, useState } from 'react';
 
@@ -11,12 +12,10 @@ import { MONEY_PERMISSION, depositDocument } from '../money/constants.js';
 import { useCashDrawer } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import {
-  digitsOf,
   newPaymentLine,
   NO_METHOD,
   paymentEntry,
   pickedAccount,
-  rupiah,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
@@ -57,7 +56,7 @@ export interface DepositTake {
 }
 
 /** Money left with the store: how it came in, each method with its amount; they add up to it. */
-export function useDepositTake(customerId: string, onDone: () => void): DepositTake {
+export function useDepositTake(customerId: string, onDone: (amount: number) => void): DepositTake {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -109,88 +108,9 @@ export function useDepositTake(customerId: string, onDone: () => void): DepositT
         void runner
           .run(() => runtime.run('receivePayments', input))
           .then((result) => {
-            if (result !== undefined) onDone();
+            if (result !== undefined) onDone(amount);
           });
       });
     },
   };
-}
-
-export interface DepositGiveBack {
-  /** What is left of the deposit, as this device knows it. */
-  readonly left: number;
-  /** The amount as typed, digits only; what is left until typed. */
-  readonly digits: string;
-  readonly setDigits: (text: string) => void;
-  readonly amount: number;
-  readonly reason: string;
-  readonly setReason: (reason: string) => void;
-  /** Why it cannot be saved yet. */
-  readonly problem: 'amount' | 'tooMuch' | 'reason' | null;
-  readonly dirty: boolean;
-  readonly runner: ActionRunner;
-  readonly submit: () => void;
-}
-
-/**
- * What is left handed back in cash, from this device's drawer, any part of it, with why. The server
- * holds it to what is left and to the person's refund limit (money/rules.ts).
- */
-export function useDepositGiveBack(
-  customerId: string,
-  left: number,
-  onDone: () => void,
-): DepositGiveBack {
-  const runtime = useMoneyRuntime();
-  const runner = useActionRunner();
-  const cash = useCashDrawer();
-  const [typed, setTyped] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
-  const digits = typed ?? (left > 0 ? String(left) : '');
-  const amount = rupiah(digits) ?? 0;
-  const problem =
-    amount <= 0 ? 'amount' : amount > left ? 'tooMuch' : reason.trim() === '' ? 'reason' : null;
-  return {
-    left,
-    digits,
-    setDigits: (text) => {
-      const next = digitsOf(text);
-      if (next !== null) setTyped(next);
-    },
-    amount,
-    reason,
-    setReason,
-    problem,
-    dirty: typed !== null || reason.trim() !== '',
-    runner,
-    submit: () => {
-      if (problem !== null) return;
-      void runner
-        .run(() =>
-          runtime.run('refund', {
-            document: depositDocument(customerId),
-            account: cash.ref,
-            amount,
-            reason: reason.trim(),
-            reference: null,
-          }),
-        )
-        .then((result) => {
-          if (result !== undefined) onDone();
-        });
-    },
-  };
-}
-
-/** What still stops giving it back, under the button; null once it can. */
-export function backHint(form: Pick<DepositGiveBack, 'problem'>): string | null {
-  switch (form.problem) {
-    case 'amount':
-      return tsales('sales.deposit.backAmountHint');
-    case 'reason':
-      return tsales('sales.deposit.backReasonHint');
-    case 'tooMuch':
-    case null:
-      return null;
-  }
 }
