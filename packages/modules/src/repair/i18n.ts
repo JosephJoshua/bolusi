@@ -872,6 +872,7 @@ export const REPAIR_KEYS = [
   'repair.warranty.lineNone',
   'repair.refusal.claimNotReturned',
   'repair.refusal.claimOfClaim',
+  'repair.refusal.claimStillOpen',
   'repair.refusal.claimWithTypes',
   'repair.refusal.warrantyEnded',
   'repair.refusal.claimChargeOwnerOnly',
