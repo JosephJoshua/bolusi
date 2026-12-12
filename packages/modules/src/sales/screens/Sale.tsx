@@ -34,6 +34,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePriceCheck, type CheckedProduct } from '../../inventory/price-check.js';
+import { useScanSell } from '../scan-sell.js';
 import { ti } from '../../inventory/i18n.js';
 import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
@@ -343,6 +344,7 @@ function SaleList({
   const pages = paging.key === searchText ? paging.pages : 1;
   const [retry, setRetry] = useState(0);
   const check = usePriceCheck(searchText, pages, sale.categoryId, retry);
+  const scanSell = useScanSell(sale);
 
   const state = useMemo((): ListState<CheckedProduct> => {
     const query = check.query;
@@ -414,6 +416,26 @@ function SaleList({
           shortPlaceholder={tsales('sales.sell.searchShort')}
           clearLabel={t('core.action.clearSearch')}
           actions={[
+            // A camera scan puts the one item its code names in the cart; any other code is searched.
+            ...(scanSell.scan === null
+              ? []
+              : [
+                  {
+                    icon: 'scan' as const,
+                    label: tsales('sales.sell.scan'),
+                    onPress: () => {
+                      void scanSell
+                        .scan?.()
+                        .then(async (code) => {
+                          if (code === null || code.trim() === '') return;
+                          if (!(await scanSell.addByCode(code))) setText(code.trim());
+                        })
+                        // Nothing read: nothing is added and the search stays as it was.
+                        .catch(() => undefined);
+                    },
+                    testID: `${testID}.scan`,
+                  },
+                ]),
             ...(sale.paketList.length === 0
               ? []
               : [
