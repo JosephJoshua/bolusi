@@ -18,6 +18,7 @@ import {
   paymentEntry,
   pickedAccount,
   rupiah,
+  type PaymentDeposit,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
@@ -164,6 +165,8 @@ export interface Sale {
     readonly qrisPort: QrisPort | undefined;
     /** Test mode: whoever manages the methods may have Xendit pay a QR. */
     readonly canSimulate: boolean;
+    /** The customer's deposit ("Titipan"), offered as a method while something is left. */
+    readonly deposit: PaymentDeposit | null;
     /**
      * The QR line to show next, when showing it is all that is left to do: the cart's main button
      * then shows it. Null otherwise.
@@ -423,6 +426,11 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       : qris.lines.map((line) =>
           rupiah(line.amount) === due ? { ...line, amount: String(due + rounding) } : line,
         );
+  // "Titipan": what the customer left with this store pays like any method, up to what is left.
+  const deposit: PaymentDeposit | null =
+    customer !== null && termsNow !== null && termsNow.deposit > 0
+      ? { customerId: customer.id, left: termsNow.deposit }
+      : null;
   const entry = paymentEntry(
     due + rounding - qris.pending,
     paymentLines,
@@ -430,6 +438,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     cash.ref,
     qris.qrAccounts,
     qris.blocking,
+    deposit,
   );
   const heldByQr = paidByQr > 0 || qris.pending > 0 || qris.blocking > 0;
   const qrProblems = Object.entries(entry.problems);
@@ -727,6 +736,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       nextQr,
       qrisPort: money.qris,
       canSimulate: canSimulateQris(runtime.hasPermission),
+      deposit,
     },
     heldByQr,
     accounts,

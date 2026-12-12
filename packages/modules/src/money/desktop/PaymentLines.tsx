@@ -23,6 +23,8 @@ import {
   pickedAccount,
   paidByQr,
   paymentMethods,
+  DEPOSIT_METHOD,
+  type PaymentDeposit,
   type PaymentEntry,
   type PaymentLine,
 } from '../payment-entry.js';
@@ -37,6 +39,8 @@ export interface PaymentLinesProps {
   readonly newKey: () => string;
   /** QRIS through Xendit; absent where payments are only taken by hand. */
   readonly qris?: QrisCheckout | undefined;
+  /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
+  readonly deposit?: PaymentDeposit | null | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -47,9 +51,10 @@ export function PaymentLines({
   onChange,
   newKey,
   qris,
+  deposit = null,
   testId = 'money.desk.payment',
 }: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts);
+  const methods = paymentMethods(accounts, deposit);
   const labelOf = (account: string) =>
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
   // Another method is offered once every line has its own.
@@ -113,7 +118,8 @@ export function PaymentLines({
         const account = pickedAccount(line.account, accounts);
         // Nothing picked yet, or a method switched off since it was: no chip is on, and it asks.
         const unpicked = account === NO_METHOD;
-        const offered = unpicked || methodOffered(account, accounts);
+        const offered = unpicked || methodOffered(account, accounts, deposit);
+        const fromDeposit = account === DEPOSIT_METHOD;
         const kind = lineKind(account, accounts);
         const amount = Number(line.amount === '' ? 0 : line.amount);
         const tendered = Number(line.tendered === '' ? 0 : line.tendered);
@@ -163,6 +169,20 @@ export function PaymentLines({
                 {!offered ? (
                   <p className="self-end text-small text-danger" data-testid={`${id}.methodGone`}>
                     {tm('money.pay.problem.method')}
+                  </p>
+                ) : fromDeposit && deposit !== null ? (
+                  <p
+                    className={`self-end pb-2 text-small ${
+                      entry.problems[line.key] === 'deposit' ? 'text-danger' : 'text-text-muted'
+                    }`}
+                    data-testid={`${id}.depositLeft`}
+                  >
+                    {tm(
+                      entry.problems[line.key] === 'deposit'
+                        ? 'money.pay.problem.deposit'
+                        : 'money.pay.depositLeft',
+                      { amount: formatMoney(deposit.left) },
+                    )}
                   </p>
                 ) : kind === 'cash' ? (
                   <TextField

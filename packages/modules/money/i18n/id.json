@@ -92,7 +92,10 @@
     "loanNotFound": "Pinjaman ini tidak ada atau sudah dibatalkan.",
     "aboveLoan": "Cicilan pokok lebih besar dari sisa pinjaman.",
     "openingRecorded": "Saldo awal rekening ini sudah dicatat. Batalkan dulu yang lama.",
-    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu."
+    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu.",
+    "notDepositCustomer": "Titipan hanya dapat digunakan untuk penjualan ke pelanggan yang menitipkannya.",
+    "aboveDeposit": "Melebihi sisa titipan pelanggan ini.",
+    "depositSpent": "Titipan ini sudah digunakan untuk belanja, jadi tidak dapat dibatalkan."
   },
   "method": {
     "cash": "Tunai",
@@ -100,9 +103,11 @@
     "ownerFunds": "Uang pribadi pemilik",
     "fromSalary": "Dipotong dari gaji",
     "writtenOff": "Dihapus pemilik",
+    "customerDeposits": "Titipan",
     "otherAccount": "Akun lain"
   },
   "pay": {
+    "depositLeft": "Sisa titipan {amount}",
     "amount": "Jumlah",
     "tendered": "Uang diterima",
     "change": "Kembalian",
@@ -115,6 +120,7 @@
     "remaining": "Sisa {amount}",
     "overpaid": "Lebih {amount}. Kurangi jumlah terlebih dahulu.",
     "problem": {
+      "deposit": "Melebihi sisa titipan ({amount}).",
       "pick": "Pilih metode pembayaran terlebih dahulu.",
       "method": "Metode ini tidak lagi tersedia. Pilih metode lain.",
       "tendered": "Uang diterima kurang dari jumlah yang dibayar."

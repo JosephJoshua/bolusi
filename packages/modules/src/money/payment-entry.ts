@@ -7,7 +7,12 @@
 import { formatNumber } from '@bolusi/i18n';
 import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 
-import { CASH_ACCOUNT, referenceRequired, type PaymentAccountKind } from './constants.js';
+import {
+  CASH_ACCOUNT,
+  SYSTEM_ACCOUNT,
+  referenceRequired,
+  type PaymentAccountKind,
+} from './constants.js';
 import type { PaymentInput } from './commands.js';
 import { tm } from './i18n.js';
 import type { PaymentAccountRow } from './queries.js';
@@ -31,7 +36,31 @@ export interface PaymentLine {
  * `pick`: no method picked yet. `method`: the store switched the line's method off since it was
  * picked. `qr`: still to be paid by the customer scanning its QR.
  */
-export type PaymentLineProblem = 'amount' | 'pick' | 'method' | 'reference' | 'tendered' | 'qr';
+export type PaymentLineProblem =
+  | 'amount'
+  | 'pick'
+  | 'method'
+  | 'reference'
+  | 'tendered'
+  | 'qr'
+  | 'deposit';
+
+/** The method a line names to pay from the customer's deposit ("Titipan"). */
+export const DEPOSIT_METHOD = SYSTEM_ACCOUNT.customerDeposits;
+
+/**
+ * The customer's deposit a bill may be paid from, offered as a method while something is left: the
+ * customer the bill is for, and what they have left with this store.
+ */
+export interface PaymentDeposit {
+  readonly customerId: string;
+  readonly left: number;
+}
+
+/** Whether a deposit is offered as a method: one with something left. */
+function depositOffered(deposit: PaymentDeposit | null | undefined): deposit is PaymentDeposit {
+  return deposit != null && deposit.left > 0;
+}
 
 /**
  * No method picked yet. Where the store takes more than cash nothing is picked for the counter, so
@@ -158,7 +187,9 @@ export function paymentEntry(
   drawer: string,
   qrAccounts: ReadonlySet<string> = NO_QR_ACCOUNTS,
   openQrs = 0,
+  deposit: PaymentDeposit | null = null,
 ): PaymentEntry {
+  let fromDeposit = 0;
   const problems: Record<string, PaymentLineProblem> = {};
   const payments: PaymentInput[] = [];
   let paid = 0;
@@ -176,8 +207,24 @@ export function paymentEntry(
       continue;
     }
     // A method switched off while the line was open is picked again, never booked to the drawer.
-    if (!methodOffered(account, accounts)) {
+    if (!methodOffered(account, accounts, deposit)) {
       problems[line.key] = 'method';
+      continue;
+    }
+    // Never more from the deposit, across its lines, than the customer has left in it.
+    if (account === DEPOSIT_METHOD && depositOffered(deposit)) {
+      fromDeposit += amount;
+      if (fromDeposit > deposit.left) {
+        problems[line.key] = 'deposit';
+        continue;
+      }
+      payments.push({
+        account,
+        amount,
+        reference: null,
+        tendered: null,
+        depositOf: deposit.customerId,
+      });
       continue;
     }
     if (paidByQr(line, qrAccounts)) {
@@ -233,7 +280,12 @@ export function newPaymentLine(
 }
 
 /** Whether the store still offers a method picked earlier: the drawer always. */
-export function methodOffered(account: string, accounts: readonly PaymentAccountRow[]): boolean {
+export function methodOffered(
+  account: string,
+  accounts: readonly PaymentAccountRow[],
+  deposit: PaymentDeposit | null = null,
+): boolean {
+  if (account === DEPOSIT_METHOD) return depositOffered(deposit);
   return account === CASH_ACCOUNT || accounts.some((row) => `account:${row.id}` === account);
 }
 
@@ -270,11 +322,17 @@ export interface PaymentMethod {
   readonly label: string;
 }
 
-/** The methods a counter picks from, the drawer first. */
-export function paymentMethods(accounts: readonly PaymentAccountRow[]): PaymentMethod[] {
+/** The methods a counter picks from, the drawer first, the customer's deposit last. */
+export function paymentMethods(
+  accounts: readonly PaymentAccountRow[],
+  deposit: PaymentDeposit | null = null,
+): PaymentMethod[] {
   return [
     { account: CASH_ACCOUNT, label: tm('money.method.cash') },
     ...accounts.map((row) => ({ account: `account:${row.id}`, label: row.name })),
+    ...(depositOffered(deposit)
+      ? [{ account: DEPOSIT_METHOD, label: tm('money.method.customerDeposits') }]
+      : []),
   ];
 }
 

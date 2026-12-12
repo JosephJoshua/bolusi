@@ -38,6 +38,8 @@ import {
   pickedAccount,
   paidByQr,
   paymentMethods,
+  DEPOSIT_METHOD,
+  type PaymentDeposit,
   type PaymentEntry,
   type PaymentLine,
 } from '../payment-entry.js';
@@ -54,6 +56,8 @@ export interface PaymentLinesProps {
   readonly newKey: () => string;
   /** QRIS through Xendit; absent where payments are only taken by hand. */
   readonly qris?: QrisCheckout | undefined;
+  /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
+  readonly deposit?: PaymentDeposit | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -64,9 +68,10 @@ export function PaymentLines({
   onChange,
   newKey,
   qris,
+  deposit = null,
   testID = 'money.payment',
 }: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts);
+  const methods = paymentMethods(accounts, deposit);
   const labelOf = (account: string) =>
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
   // Another method is offered once every line has its own.
@@ -124,7 +129,8 @@ export function PaymentLines({
         const account = pickedAccount(line.account, accounts);
         // Nothing picked yet, or a method switched off since it was: no chip is on, and it asks.
         const unpicked = account === NO_METHOD;
-        const offered = unpicked || methodOffered(account, accounts);
+        const offered = unpicked || methodOffered(account, accounts, deposit);
+        const fromDeposit = account === DEPOSIT_METHOD;
         const kind = lineKind(account, accounts);
         const problem = entry.problems[line.key];
         const amount = Number(line.amount === '' ? 0 : line.amount);
@@ -165,6 +171,15 @@ export function PaymentLines({
             {unpicked ? null : !offered ? (
               <Text style={styles.problem} testID={`${id}.methodGone`}>
                 {tm('money.pay.problem.method')}
+              </Text>
+            ) : fromDeposit && deposit !== null ? (
+              <Text
+                style={problem === 'deposit' ? styles.problem : styles.qrNote}
+                testID={`${id}.depositLeft`}
+              >
+                {tm(problem === 'deposit' ? 'money.pay.problem.deposit' : 'money.pay.depositLeft', {
+                  amount: formatMoney(deposit.left),
+                })}
               </Text>
             ) : kind === 'cash' ? (
               <View style={styles.field}>

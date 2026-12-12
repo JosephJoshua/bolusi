@@ -53,7 +53,7 @@ import {
   demoMoneyLedger,
   demoQris,
 } from '../money/demo.js';
-import { MONEY_CONFLICT_KEY } from '../money/constants.js';
+import { MONEY_CONFLICT_KEY, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
@@ -3067,6 +3067,16 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        depositLeft: (customerId) => ledger.depositLeft(customerId),
+        openDeposit: ({ customerId, amount }) => {
+          ledger.recordPayment({
+            id: `m-deposit-${customerId}`,
+            document: depositDocument(customerId),
+            account: CASH_ACCOUNT,
+            amount,
+            at: HARNESS_NOW - 3 * 24 * 60 * 60 * 1000,
+          });
+        },
         repairOwed: (customerId) =>
           tickets
             .filter((t) => t.customerId === customerId)
@@ -3091,6 +3101,7 @@ export function demoRepairRuntime(
               account: payment.account,
               amount: payment.amount,
               tendered: payment.tendered ?? null,
+              ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
               // Paid at the sale: stamped with it, as the core stamps a sale's unit.
               at: HARNESS_NOW,
             });

@@ -128,6 +128,8 @@ export const MONEY_KEYS = [
   'money.pay.method',
   'money.pay.overpaid',
   'money.pay.problem.method',
+  'money.pay.problem.deposit',
+  'money.pay.depositLeft',
   'money.pay.problem.pick',
   'money.pay.problem.tendered',
   'money.pay.reference',
@@ -600,6 +602,7 @@ export const MONEY_KEYS = [
   'money.book.voidKind.bank',
   'money.method.fromSalary',
   'money.method.writtenOff',
+  'money.method.customerDeposits',
   'money.method.otherAccount',
   'money.refusal.checkedByOwner',
   'money.refusal.receiptUsed',
@@ -610,6 +613,9 @@ export const MONEY_KEYS = [
   'money.refusal.depositMismatch',
   'money.refusal.depositOwnersOnly',
   'money.refusal.notDepositor',
+  'money.refusal.notDepositCustomer',
+  'money.refusal.aboveDeposit',
+  'money.refusal.depositSpent',
 ] as const;
 
 export type MoneyKey = (typeof MONEY_KEYS)[number];

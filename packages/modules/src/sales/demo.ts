@@ -67,6 +67,10 @@ export interface DemoSalesDeps {
   readonly owedOn?: ((saleId: string) => number) | undefined;
   /** What a customer's servisan still owe in Kas, beside bon on Pelanggan. */
   readonly repairOwed?: ((customerId: string) => number) | undefined;
+  /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
+  readonly openDeposit?: ((deposit: { customerId: string; amount: number }) => void) | undefined;
+  /** What a customer left with the store as a deposit ("Titipan") and has not spent. */
+  readonly depositLeft?: ((customerId: string) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
   /** The first item named with `prefix`, with its stock, for the cart a phone lost. */
@@ -90,6 +94,9 @@ export interface DemoSalesDeps {
   readonly swap?:
     ((itemId: string, qty: number, claim: { id: string; label: string }) => void) | undefined;
 }
+
+/** What the preview's regular left with the store ("Titipan"). */
+export const DEMO_DEPOSIT = 150_000;
 
 /** The cart a phone lost after its customer paid by QR. */
 export const DEMO_LOST_CART_ID = 's-paid-demo';
@@ -121,6 +128,7 @@ export interface DemoSale {
     readonly account: string;
     readonly amount: number;
     readonly tendered?: number | null | undefined;
+    readonly depositOf?: string | undefined;
   }[];
 }
 
@@ -332,6 +340,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       });
       deps.openBon?.(bon);
     });
+  // The longest-standing customer at Umum with a number left Rp 150.000 with the store, to buy
+  // from as they need.
+  const depositor = (deps.customers?.() ?? [])
+    .filter((row) => demoCategoryOf(row.id) !== 'c-reseller' && (row.phone ?? '') !== '')
+    .sort((a, b) => a.createdAt - b.createdAt)[0];
+  if (depositor !== undefined) {
+    deps.openDeposit?.({ customerId: depositor.id, amount: DEMO_DEPOSIT });
+  }
   // A cart a phone lost after its customer paid by QR 25 minutes ago: a tempered glass and a
   // charger, at Umum.
   const lostCart = ((): LostCartRow | null => {
@@ -495,6 +511,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               : Math.min(
                   ...openBon(customerId).map((sale) => sale.soldAt + category.bonDays * DAY_MS),
                 ),
+          deposit: deps.depositLeft?.(customerId) ?? 0,
         };
       };
       if (name === 'customers') {

@@ -291,6 +291,15 @@ export const SYSTEM_ACCOUNT = {
  */
 export const DEPOSIT_DOCUMENT_KIND = 'customer_deposit' as const;
 
+/** A customer's deposit document, as money records name it: never by the customer's name. */
+export function depositDocument(customerId: string): {
+  readonly kind: typeof DEPOSIT_DOCUMENT_KIND;
+  readonly id: string;
+  readonly label: string;
+} {
+  return { kind: DEPOSIT_DOCUMENT_KIND, id: customerId, label: 'Titipan' };
+}
+
 /** The revenue accounts a charge may credit. */
 export const REVENUE_ACCOUNTS = [
   SYSTEM_ACCOUNT.serviceRevenue,

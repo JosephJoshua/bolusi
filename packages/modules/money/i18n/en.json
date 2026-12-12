@@ -92,7 +92,10 @@
     "loanNotFound": "This loan does not exist or was cancelled.",
     "aboveLoan": "The principal paid is more than what is left on the loan.",
     "openingRecorded": "This account’s starting balance is already recorded. Cancel the old one first.",
-    "loanHasPayments": "This loan already has payments. Cancel them first."
+    "loanHasPayments": "This loan already has payments. Cancel them first.",
+    "notDepositCustomer": "A deposit pays only for sales to the customer who left it.",
+    "aboveDeposit": "More than this customer has left on deposit.",
+    "depositSpent": "This deposit has already paid for a sale, so it cannot be cancelled."
   },
   "method": {
     "cash": "Cash",
@@ -100,9 +103,11 @@
     "ownerFunds": "Owner’s own money",
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
+    "customerDeposits": "Deposit",
     "otherAccount": "Another account"
   },
   "pay": {
+    "depositLeft": "Deposit left: {amount}",
     "amount": "Amount",
     "tendered": "Cash received",
     "change": "Change",
@@ -115,6 +120,7 @@
     "remaining": "{amount} still to pay",
     "overpaid": "{amount} too much. Lower the amount first.",
     "problem": {
+      "deposit": "More than the deposit left ({amount}).",
       "pick": "Pick how they paid first.",
       "method": "This method is no longer available. Pick another.",
       "tendered": "Cash received is less than the amount."
