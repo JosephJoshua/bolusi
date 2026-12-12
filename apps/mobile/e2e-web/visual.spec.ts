@@ -854,7 +854,10 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   // Neraca: what the business holds and owes at the end of the month, and what is the owner's.
   await page.getByTestId('beranda-sections').getByText('Neraca').click();
   await expect(page.getByTestId('reports-table-assets')).toContainText('Total harta');
+  await expect(page.getByTestId('reports-table-debts')).toContainText('Titipan pelanggan');
   await check(page, 'screens', 'reports-balance');
+  await page.getByTestId('reports-table-debts').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-balance-debts');
   await page.getByTestId('reports-table-equity').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'reports-balance-equity');
 

@@ -77,6 +77,12 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'suppliers', label: '', term: 'acct.suppliers', balance: -debt('debt.suppliers') },
     { key: 'loans', label: '', term: 'acct.loans', balance: -debt('debt.loans') },
     { key: 'deposits', label: '', term: 'acct.deposits', balance: -debt('debt.deposits') },
+    {
+      key: 'customerDeposits',
+      label: '',
+      term: 'acct.customerDeposits',
+      balance: -debt('debt.customerDeposits'),
+    },
     { key: 'gudang', label: '', term: 'acct.gudang', balance: -debt('debt.gudang') },
   );
   const owner = (account: string) => ledger.find((row) => row.account === account)?.balance ?? 0;

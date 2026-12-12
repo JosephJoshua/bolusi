@@ -269,7 +269,8 @@
       "repairs": "Repairs",
       "purchases": "Purchases",
       "lastAt": "Last visit",
-      "owed": "Unpaid"
+      "owed": "Unpaid",
+      "deposit": "Deposit"
     },
     "since": "Since {date}",
     "category": "Price category",
@@ -317,7 +318,10 @@
     "owedShort": "Unpaid {amount}",
     "due": "Due {date}",
     "overdue": "Overdue since {date}",
-    "sendBill": "Send bill"
+    "sendBill": "Send bill",
+    "showDeposit": "With deposit",
+    "noneDeposit": "No customer has a deposit.",
+    "depositShort": "Deposit {amount}"
   },
   "receipt": {
     "bon": "Bon",

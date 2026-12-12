@@ -269,7 +269,8 @@
       "repairs": "Servisan",
       "purchases": "Pembelian",
       "lastAt": "Terakhir datang",
-      "owed": "Belum lunas"
+      "owed": "Belum lunas",
+      "deposit": "Titipan"
     },
     "since": "Sejak {date}",
     "category": "Kategori harga",
@@ -317,7 +318,10 @@
     "owedShort": "Belum lunas {amount}",
     "due": "Jatuh tempo {date}",
     "overdue": "Lewat jatuh tempo {date}",
-    "sendBill": "Kirim tagihan"
+    "sendBill": "Kirim tagihan",
+    "showDeposit": "Ada titipan",
+    "noneDeposit": "Tidak ada pelanggan dengan titipan.",
+    "depositShort": "Titipan {amount}"
   },
   "receipt": {
     "bon": "Bon",
