@@ -412,7 +412,6 @@
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}",
-    "byNumber": "Sale {number}",
     "openSale": "Open the sale"
   },
   "discount": {
