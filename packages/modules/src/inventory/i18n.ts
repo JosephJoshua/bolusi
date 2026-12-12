@@ -199,6 +199,8 @@ export const INVENTORY_KEYS = [
   'inventory.form.editName',
   'inventory.form.useAutoName',
   'inventory.form.barcode',
+  'inventory.form.barcodeUsed',
+  'inventory.form.barcodeUsedMany',
   'inventory.form.scan',
   'inventory.form.tags',
   'inventory.form.addTag',

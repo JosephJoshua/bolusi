@@ -86,6 +86,15 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.addNew').click();
     await expect(page.getByTestId('inventory.desk.form.barcode')).toHaveValue('0000000000000');
     await check(`unknown-code-${size}`);
+    // A code another item already has is noted under the field: a scan would list both.
+    await page.getByTestId('inventory.desk.form.barcode').fill('6941059648208');
+    await expect(page.getByTestId('inventory.desk.form')).toContainText(
+      'Barcode ini juga digunakan Baterai',
+    );
+    await page.getByText(/^Barcode ini juga digunakan Baterai/).scrollIntoViewIfNeeded();
+    await check(`barcode-used-${size}`);
+    // Put back as it came, so closing has nothing to discard.
+    await page.getByTestId('inventory.desk.form.barcode').fill('0000000000000');
     await page.keyboard.press('Escape');
     // The battery's code: it goes in the cart and the search is ready for the next scan.
     await search.fill('BN54');

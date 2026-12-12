@@ -173,6 +173,8 @@
     "editName": "Edit name",
     "useAutoName": "Use the built name",
     "barcode": "Barcode (optional)",
+    "barcodeUsed": "{name} also has this barcode. A scan asks which one.",
+    "barcodeUsedMany": "{name} and {count} other items also have this barcode. A scan asks which one.",
     "scan": "Scan",
     "tags": "Tags (optional)",
     "addTag": "Add tag",
