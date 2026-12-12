@@ -16,6 +16,8 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
+import { openPlace } from './sidebar.js';
+
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'deposits');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -74,6 +76,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
     // ── Left with the store, from the customer's pane ──────────────────────────────────────────
+    await openPlace(page, 'Jual');
     await page.getByTestId('nav.customers').click();
     await page.getByTestId('sales.desk.customers.search').fill('yohanis');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
@@ -110,6 +113,7 @@ for (const [width, height] of [
       'Rp\u00a0350.000',
     );
     await check(`positions-${size}`);
+    await openPlace(page, 'Jual');
     await page.getByTestId('nav.customers').click();
     await page.getByTestId('sales.desk.customers.search').fill('yohanis');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
@@ -125,6 +129,7 @@ for (const [width, height] of [
     await check(`checkout-${size}`);
 
     // ── Handed back ────────────────────────────────────────────────────────────────────────────
+    await openPlace(page, 'Jual');
     await page.getByTestId('nav.customers').click();
     await page.getByTestId('sales.desk.customers.search').fill('yohanis');
     await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
@@ -137,6 +142,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.customers.pane.deposit')).toContainText('Tidak ada');
 
     // ── Laporan › Neraca owes customers' deposits on a line of their own ──────────────────────
+    await openPlace(page, 'Beranda');
     await page.getByTestId('nav.reports').click();
     await page.getByRole('tab', { name: 'Neraca' }).click();
     await expect(page.getByTestId('desktop.reports.table.debts')).toContainText(

@@ -22,12 +22,15 @@ export interface NavItem {
 }
 
 /**
- * A place with more than one section (Barang: Stok and Belanja): its name over its sections when
- * the sidebar is open, a hairline before them when it is down to icons.
+ * A place with more than one section (Barang: Stok and Belanja). Only the place on show unfolds its
+ * sections; any other is one row that opens its first section, so the sidebar lists places and
+ * fits a short window without scrolling.
  */
 export interface NavGroup {
   readonly key: string;
   readonly label: string;
+  /** The place's own mark on its folded row; its first section's when left out. */
+  readonly icon?: LucideIcon | undefined;
   readonly items: readonly NavItem[];
 }
 
@@ -155,29 +158,61 @@ export function Sidebar({
           header === undefined && toggle === null && 'pt-3',
         )}
       >
-        {nav.map((entry) =>
-          isGroup(entry) ? (
+        {nav.map((entry) => {
+          if (!isGroup(entry)) {
+            return <SidebarItem key={entry.key} item={entry} collapsed={collapsed} />;
+          }
+          const first = entry.items[0];
+          if (first === undefined) return null;
+          const Icon = entry.icon ?? first.icon;
+          // A folded place is one row that does what its first section does, so it answers to
+          // that section's name in tests and opens the place where the phone's tab would.
+          if (!entry.items.some((item) => item.active)) {
+            return (
+              <SidebarItem
+                key={entry.key}
+                item={{ ...first, label: entry.label, icon: Icon, active: false }}
+                collapsed={collapsed}
+                expanded={false}
+              />
+            );
+          }
+          return (
             <div
               key={entry.key}
               role="group"
               aria-label={entry.label}
-              className={clsx('flex flex-col', collapsed ? 'gap-0.5' : 'gap-1')}
+              className="flex flex-col gap-0.5"
             >
               {collapsed ? (
                 <hr className="mx-2 my-1 border-border" />
               ) : (
-                <p className="px-3 pb-0.5 pt-2 text-small font-semibold text-text-muted">
-                  {entry.label}
+                <p
+                  className="flex min-h-10 items-center gap-3 px-3 py-2 text-body font-semibold text-text"
+                  data-testid={`nav.place.${entry.key}`}
+                >
+                  <Icon size={18} aria-hidden className="shrink-0" />
+                  <span className="flex-1 break-words leading-tight">{entry.label}</span>
                 </p>
               )}
-              {entry.items.map((item) => (
-                <SidebarItem key={item.key} item={item} collapsed={collapsed} />
-              ))}
+              <div
+                className={clsx(
+                  'flex flex-col gap-0.5',
+                  // On the icon rail the open place's sections share a tint, so they read as one
+                  // place apart from the single icons of the others.
+                  collapsed
+                    ? 'rounded-sm bg-black/5 py-0.5'
+                    : 'ml-[21px] border-l border-border pl-2',
+                )}
+              >
+                {entry.items.map((item) => (
+                  <SidebarItem key={item.key} item={item} collapsed={collapsed} nested />
+                ))}
+              </div>
+              {collapsed ? <hr className="mx-2 my-1 border-border" /> : null}
             </div>
-          ) : (
-            <SidebarItem key={entry.key} item={entry} collapsed={collapsed} />
-          ),
-        )}
+          );
+        })}
       </nav>
       {footer === undefined ? null : (
         <div className={clsx('border-t border-border', collapsed ? 'p-2' : 'p-3')}>
@@ -191,9 +226,15 @@ export function Sidebar({
 function SidebarItem({
   item,
   collapsed,
+  nested = false,
+  expanded,
 }: {
   readonly item: NavItem;
   readonly collapsed: boolean;
+  /** A section under its open place: no mark of its own when the sidebar is open. */
+  readonly nested?: boolean;
+  /** A place's folded row. */
+  readonly expanded?: boolean | undefined;
 }): React.JSX.Element {
   return (
     <Tooltip
@@ -206,17 +247,22 @@ function SidebarItem({
         type="button"
         aria-current={item.active ? 'page' : undefined}
         aria-label={collapsed ? item.label : undefined}
+        aria-expanded={expanded}
         onClick={item.onSelect}
         data-testid={`nav.${item.key}`}
         className={clsx(
           'flex cursor-pointer items-center gap-3 rounded-sm text-body font-semibold transition-colors',
-          collapsed ? 'min-h-8 justify-center py-1' : 'min-h-10 px-3 py-2',
+          collapsed
+            ? 'min-h-8 justify-center py-1'
+            : nested
+              ? 'min-h-9 px-3 py-1.5'
+              : 'min-h-10 px-3 py-2',
           item.active
             ? 'bg-surface text-primary shadow-sm'
             : 'text-text-muted hover:bg-black/5 hover:text-text',
         )}
       >
-        <item.icon size={18} aria-hidden className="shrink-0" />
+        {nested && !collapsed ? null : <item.icon size={18} aria-hidden className="shrink-0" />}
         {collapsed ? null : (
           <span className="flex-1 break-words text-left leading-tight">{item.label}</span>
         )}
