@@ -80,6 +80,7 @@ import type { AppRuntime } from '@bolusi/device/bootstrap/runtime';
 import type { AppSessionController as AppSession } from '@bolusi/device/bootstrap/session';
 import { isBlockedSyncState } from '@bolusi/device/bootstrap/blocked-wipe';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
+import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
 import { renameDevice } from '@bolusi/device/bootstrap/device-info';
 import { createAiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type {
@@ -1584,6 +1585,16 @@ export function Root({
                 });
                 setDeviceInfo(await readDeviceInfoStable(app));
               }
+        }
+        // Settings › the account password, for the main owner: the server checks the current one.
+        onChangePassword={
+          staffAdmin === undefined || session === null || sessionSnapshot?.tenantAdmin !== true
+            ? undefined
+            : (currentPassword, newPassword) =>
+                changeAccountPassword(
+                  { port: staffAdmin, session },
+                  { currentPassword, newPassword },
+                )
         }
         onResetPin={(targetUserId, newPin) =>
           session === null

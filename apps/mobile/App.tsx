@@ -128,6 +128,7 @@ import {
 } from './src/screens/assistant/ReportsScreen.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
+import { ChangePasswordScreen } from './src/screens/settings/ChangePasswordScreen.js';
 import { RenameDeviceScreen } from './src/screens/settings/RenameDeviceScreen.js';
 import { SettingsScreen } from './src/screens/settings/SettingsScreen.js';
 import { DeviceSetupRoute } from './src/screens/setup/DeviceSetupRoute.js';
@@ -412,6 +413,12 @@ export interface AppProps {
    * REJECTS with a `StaffAdminError`. Absent for everyone else, and then the action is absent too.
    */
   readonly onRenameDevice?: ((name: string) => Promise<void>) | undefined;
+  /**
+   * Change the account password (Settings › security), for the main owner, who registers devices
+   * with it. Online only; REJECTS with a `PasswordChangeError`. Absent for everyone else.
+   */
+  readonly onChangePassword?:
+    ((currentPassword: string, newPassword: string) => Promise<void>) | undefined;
   /**
    * Settings › Perangkat (owner decision 2026-11-25): the store's devices and blocking a lost one, for
    * someone who may block devices here. Online only. Absent for everyone else, and then the row too.
@@ -2018,6 +2025,11 @@ export default function App(props: AppProps): React.JSX.Element {
                         onOpenSwitcher={() => setSwitching(true)}
                         onOpenChangePin={() => setRoute('changePin')}
                         onOpenApprovalPin={props.onOpenApprovalPin}
+                        onOpenChangePassword={
+                          props.onChangePassword === undefined
+                            ? undefined
+                            : () => setRoute('changePassword')
+                        }
                         onRenameDevice={
                           props.onRenameDevice === undefined
                             ? undefined
@@ -2499,6 +2511,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       <RenameDeviceScreen
                         current={props.deviceInfo.deviceName}
                         onRename={props.onRenameDevice}
+                        onClose={() => setRoute('settings')}
+                      />
+                    );
+                  }
+                  if (
+                    shellZone.route === 'changePassword' &&
+                    props.onChangePassword !== undefined
+                  ) {
+                    return (
+                      <ChangePasswordScreen
+                        onChange={props.onChangePassword}
                         onClose={() => setRoute('settings')}
                       />
                     );

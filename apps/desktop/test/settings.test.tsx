@@ -4,6 +4,7 @@
 import {
   ApprovalPinError,
   DomainError,
+  PasswordChangeError,
   PIN_HARD_LOCK_THRESHOLD,
   PLATFORM_PERMISSION,
   RuleRefusal,
@@ -282,6 +283,57 @@ describe('Settings on the PC', () => {
       [TECH.id, '571938', '593026'],
       [TECH.id, '274816', '639174'],
     ]);
+  });
+
+  it("changes the main owner's account password, and says a wrong current one", async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    let calls = 0;
+    core.answers['account.changePassword'] = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new PasswordChangeError('wrongPassword'))
+        : Promise.resolve(undefined);
+    };
+    renderApp();
+    await openSettings();
+    fireEvent.click(byTestId('desktop.settings.changePassword'));
+    const type = (field: string, value: string): void => {
+      fireEvent.change(byTestId(`desktop.changePassword.${field}`), { target: { value } });
+    };
+    await screen.findByTestId('desktop.changePassword');
+
+    // A short or mistyped new password is not sent.
+    type('current', 'sandi-lama-salah');
+    type('next', 'pendek');
+    type('repeat', 'lain');
+    fireEvent.click(byTestId('desktop.changePassword.save'));
+    expect(byTestId('desktop.changePassword').textContent).toContain('Minimal 10 karakter.');
+    expect(byTestId('desktop.changePassword').textContent).toContain(
+      'Tidak sama. Ketik ulang kata sandi baru.',
+    );
+    expect(callsTo('account.changePassword')).toEqual([]);
+
+    type('next', 'kata sandi baru saya');
+    type('repeat', 'kata sandi baru saya');
+    fireEvent.click(byTestId('desktop.changePassword.save'));
+    await screen.findByText('Kata sandi saat ini salah.');
+
+    type('current', 'sandi-lama-benar');
+    fireEvent.click(byTestId('desktop.changePassword.save'));
+    await screen.findByTestId('desktop.changePassword.done');
+    expect(callsTo('account.changePassword')).toEqual([
+      [OWNER.id, 'sandi-lama-salah', 'kata sandi baru saya'],
+      [OWNER.id, 'sandi-lama-benar', 'kata sandi baru saya'],
+    ]);
+  });
+
+  it('offers no account password to someone who is not the main owner', async () => {
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(TECH, CASHIER_GRANTS), tenantAdmin: false }) }),
+    );
+    renderApp();
+    await openSettings();
+    expect(screen.queryByTestId('desktop.settings.changePassword')).toBeNull();
   });
 
   it('never saves a new PIN whose repeat did not match', async () => {

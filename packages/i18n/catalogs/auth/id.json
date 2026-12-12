@@ -146,7 +146,7 @@
     "roles": "Jabatan",
     "rolesHint": "Dapat memilih lebih dari satu.",
     "roleHint": {
-      "cashier": "Menerima HP, mengatur harga, dan menyerahkan HP ke pelanggan",
+      "cashier": "Menerima dan menyerahkan HP, menjual barang, dan memegang kas",
       "technician": "Mengerjakan servisan, termasuk foto sebelum dan sesudah",
       "manager": "Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas",
       "staff": "Hanya menulis catatan",
@@ -352,6 +352,30 @@
       "unexpected": "Nama belum tersimpan. Coba lagi sebentar lagi.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
+  },
+  "password": {
+    "title": "Ganti kata sandi",
+    "cardTitle": "Kata sandi akun",
+    "summary": "Untuk mendaftarkan HP atau komputer baru.",
+    "current": "Kata sandi saat ini",
+    "new": "Kata sandi baru",
+    "repeat": "Ulangi kata sandi baru",
+    "hint": "Minimal 10 karakter.",
+    "problem": {
+      "currentMissing": "Isi kata sandi saat ini.",
+      "tooShort": "Minimal 10 karakter.",
+      "tooLong": "Maksimal 128 karakter.",
+      "unchanged": "Gunakan kata sandi yang berbeda dari yang saat ini.",
+      "mismatch": "Tidak sama. Ketik ulang kata sandi baru."
+    },
+    "failure": {
+      "wrongPassword": "Kata sandi saat ini salah.",
+      "offline": "Perlu internet untuk mengganti kata sandi. Hubungkan perangkat ini, lalu ulangi.",
+      "rateLimited": "Terlalu banyak percobaan. Coba lagi nanti.",
+      "unexpected": "Kata sandi belum diganti. Coba lagi sebentar lagi."
+    },
+    "done": "Kata sandi sudah diganti",
+    "doneBody": "Gunakan kata sandi baru saat mendaftarkan perangkat berikutnya."
   },
   "roles": {
     "loadFailed": "Daftar jabatan belum dapat dimuat.",

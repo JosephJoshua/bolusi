@@ -27,6 +27,7 @@ import {
 } from '@bolusi/core';
 import { DEFAULT_DATABASE_NAME } from '@bolusi/db-client';
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
+import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
 import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
 import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
@@ -1206,6 +1207,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'approvalPin.isSet': async (userId: string) => (await approvalPinFor(userId).isSet()).set,
     'approvalPin.clear': (userId: string, targetUserId: string, ownPin: string) =>
       approvalPinFor(userId).clear(targetUserId, ownPin),
+    // The main owner's account password, which the server checks and keeps. Online only.
+    'account.changePassword': (userId: string, currentPassword: string, newPassword: string) =>
+      changeAccountPassword(
+        { port: staffAdmin, session: actingSession(session, userId) },
+        { currentPassword, newPassword },
+      ),
     // The screen locks even when `session_ended` cannot be written; the lost record is logged.
     'session.lock': () =>
       requireSession()
