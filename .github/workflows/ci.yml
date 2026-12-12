@@ -109,6 +109,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc -b
       - run: xvfb-run -a pnpm --filter @bolusi/desktop e2e ${{ matrix.part }}
+      # What the page held when a test failed (Playwright's error context), to find a rare failure's
+      # cause from the run itself.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e-results-${{ strategy.job-index }}
+          path: apps/desktop/e2e/test-results
+          retention-days: 7
 
   # The one check branch protection requires: green only when every Linux job above is.
   checks:
