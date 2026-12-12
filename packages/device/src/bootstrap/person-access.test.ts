@@ -975,6 +975,19 @@ describe('a store visit (owner decision 2026-12-09)', () => {
     expect(h.access.readHere(REPAIR)).toBe(false);
   });
 
+  test('opens on the sign-in session while an approval PIN session is open and nothing extra is read at home', async () => {
+    const h = harness();
+    h.serverGrants([]);
+    await h.access.begin({ userId: 'mgr-1', pin: '112233', mayRead: holding(REPAIR) });
+    await h.access.sync();
+    expect(await h.access.openDecision('mgr-1', '135790')).toBe('opened');
+
+    expect(await h.access.visit(B)).toBe('opened');
+    await settle();
+    expect(h.opens).toHaveLength(1);
+    expect(h.access.visiting()).toEqual({ storeId: B, ready: true });
+  });
+
   test('its decisions fold into the visit only, and the device’s own changes never do', async () => {
     const h = harness();
     await h.access.begin(owner);

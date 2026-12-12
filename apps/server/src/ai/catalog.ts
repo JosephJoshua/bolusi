@@ -526,7 +526,28 @@ export async function standingBills(
   beforeMs: number,
   supplierWords?: string,
 ): Promise<StandingBill[]> {
-  if (storeIds.length === 0) return [];
+  return (await supplierBooksAt(db, storeIds, beforeMs, supplierWords)).standing;
+}
+
+/**
+ * What the stores' suppliers held of theirs at `beforeMs`: paid ahead of any bill, or a credit
+ * note not used on one yet, left once every standing bill is paid from it. Harta in Neraca.
+ */
+export async function supplierCreditAt(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<number> {
+  return (await supplierBooksAt(db, storeIds, beforeMs)).credit;
+}
+
+async function supplierBooksAt(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+  supplierWords?: string,
+): Promise<{ readonly standing: StandingBill[]; readonly credit: number }> {
+  if (storeIds.length === 0) return { standing: [], credit: 0 };
   const supplier =
     supplierWords === undefined
       ? sql<boolean>`TRUE`
@@ -581,6 +602,7 @@ export async function standingBills(
   };
   const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
   const standing: StandingBill[] = [];
+  let credit = 0;
   for (const storeId of storeIds) {
     const bills: (BillToPay & { readonly storeId: string })[] = billRows
       .filter((row) => row.storeId === storeId)
@@ -593,8 +615,7 @@ export async function standingBills(
         dueOn: row.dueOn === null ? null : Number(row.dueOn),
         total: Number(row.charges) + Number(row.parts),
       }));
-    if (bills.length === 0) continue;
-    const { paid: settled } = allocate(
+    const { paid: settled, credit: left } = allocate(
       bills,
       payments
         .filter((row) => row.storeId === storeId)
@@ -604,6 +625,7 @@ export async function standingBills(
           amount: Number(row.amount),
         })),
     );
+    for (const amount of left.values()) credit += amount;
     for (const bill of bills) {
       const owed = bill.total - (settled.get(bill.id) ?? 0);
       if (owed <= 0) continue;
@@ -618,7 +640,7 @@ export async function standingBills(
       });
     }
   }
-  return standing;
+  return { standing, credit };
 }
 
 /**

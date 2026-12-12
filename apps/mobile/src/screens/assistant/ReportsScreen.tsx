@@ -764,21 +764,27 @@ function ShortRow({
   );
 }
 
-/** What Beranda shows on the phone: its cards (Ringkasan), or one of the reports. */
-export type BerandaSection = 'summary' | ReportId;
+/** What Beranda shows on the phone: Perlu dicek, its cards (Ringkasan), or one of the reports. */
+export type BerandaSection = 'attention' | 'summary' | ReportId;
 
 /**
- * Beranda's one row of tabs: Ringkasan, then each report by its short name. Past three it scrolls
- * sideways rather than squeezing each tab's words.
+ * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, then each report
+ * by its short name. Past three it scrolls sideways rather than squeezing each tab's words.
  */
 export function BerandaSections({
   value,
   onChange,
+  attentionLabel,
 }: {
   readonly value: BerandaSection;
   readonly onChange: (section: BerandaSection) => void;
+  /** Perlu dicek's name, where it is Beranda's first section. */
+  readonly attentionLabel?: string | undefined;
 }): React.JSX.Element {
   const options = [
+    ...(attentionLabel === undefined
+      ? []
+      : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
     { value: 'summary' as BerandaSection, label: t('auth.reports.summary') },
     ...REPORTS.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
   ];

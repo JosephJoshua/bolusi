@@ -195,6 +195,15 @@ describe('an approval PIN opens a decision session; a sign-in PIN does not', () 
     expect(await provesDecision(other, opened.token)).toBeNull();
   });
 
+  test('opened again and again on a busy counter, it never locks', async () => {
+    const w = await world();
+    await ownerApproval(w);
+    // One past the device's 30 PIN checks in 15 minutes.
+    for (let i = 0; i < 31; i += 1) {
+      expect((await decide(w.counter, w.owner, APPROVAL)).status).toBe(200);
+    }
+  }, 180_000);
+
   test('a wrong one, or the sign-in PIN, opens nothing; five wrong ones lock it everywhere', async () => {
     const w = await world();
     await ownerApproval(w);

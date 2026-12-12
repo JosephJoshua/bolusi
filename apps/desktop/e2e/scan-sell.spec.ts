@@ -70,6 +70,8 @@ for (const [width, height] of [
     // The owner, who may also add an item Barang does not have.
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    // An owner opens on Perlu dicek, Beranda's first section; the cards are under Ringkasan.
+    await page.getByTestId('nav.beranda').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
     await page
