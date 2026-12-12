@@ -1477,6 +1477,53 @@ describe('Retur barang', () => {
     expect(await balanceOf(h, sale.saleId)).toBe(-105_000);
   });
 
+  test('a Manajer’s cancel after a return is weighed with what that return took off, as the rules weigh it', async () => {
+    const h = await harness(97);
+    const { softcase } = await shop(h);
+    // Two at Rp 35.000 less Rp 30.000: Rp 20.000 a piece.
+    const sale = (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId: softcase, qty: 2 }],
+        discount: { amount: 30_000, reason: 'Langganan' },
+        payments: [{ account: 'cash', amount: 40_000 }],
+      },
+      h.storeOwnerId,
+    )) as { saleId: string };
+    // Within the Manajer's Rp 30.000.
+    expect(
+      (await giveBack(h, sale.saleId, [{ itemId: softcase, qty: 1, damaged: false }], h.managerId))
+        .amount,
+    ).toBe(20_000);
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.managerId))
+      .rows[0] as SaleRow;
+    const own = { holds: true, limit: 30_000, sells: true };
+    // What is left is Rp 20.000, but the sale has Rp 40.000 off it all told: past the limit.
+    const basis = (
+      await h.approvalsQuery(
+        'approvalBasis',
+        { kind: 'sales.cancel', input: { saleId: sale.saleId, reason: '-' } },
+        h.managerId,
+      )
+    ).rows[0] as { amount: number; counted: number };
+    expect(basis).toMatchObject({ amount: 20_000, counted: 40_000 });
+    expect(saleCancelStatus(row, own, null)).toBe('own');
+    expect(saleCancelStatus(row, own, null, basis.counted)).toBe('ask');
+    await expectRefused(
+      h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    // So the Manajer asks, and the store owner's yes cancels it.
+    const { requestId } = (await h.approvals(
+      'requestApproval',
+      { kind: 'sales.cancel', input: { saleId: sale.saleId, reason: 'Batal' }, reason: 'Batal' },
+      h.managerId,
+    )) as { requestId: string };
+    await h.approvals('approveRequest', { requestId, note: null }, h.storeOwnerId);
+    expect(await onHand(h, softcase)).toBe(5);
+  });
+
   test('a sale whose every piece came back by returns has nothing left to cancel', async () => {
     const h = await harness(95);
     const { softcase } = await shop(h);

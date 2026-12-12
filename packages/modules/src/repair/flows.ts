@@ -45,6 +45,7 @@ import {
   type SlipKind,
   type WorkPhotoStage,
   HANDOVER_UNDO_WINDOW_MS,
+  REPAIR_APPROVAL_KIND,
 } from './constants.js';
 import {
   gradeChoices,
@@ -617,6 +618,8 @@ export function ticketActions(
   now: number = Date.now(),
   /** The store's days before a phone counts as not collected; null while not read (no Lepas HP). */
   uncollectedLimit: number | null = null,
+  /** The approval kinds asked about this servisan that wait for someone else's answer. */
+  waitingAsks: readonly string[] = [],
 ): TicketAction[] {
   const actions: TicketAction[] = [];
   const open = ticket.location === 'in_store' && ticket.outcome !== 'cancelled';
@@ -683,8 +686,19 @@ export function ticketActions(
   // HP hilang: an owner closes a servisan whose phone is gone while the store holds it on record
   // (deviceLostRule), whatever its status.
   if (can.release && ticket.location === 'in_store') actions.push('markLost');
-  return actions;
+  // A step already asked of someone else waits on the page, where its asker may take it back:
+  // asking again would only be refused.
+  return actions.filter(
+    (action) => !(ASKED_AS[action] ?? []).some((kind) => waitingAsks.includes(kind)),
+  );
 }
+
+/** The approval kinds each step is asked as, when the person may not take it alone. */
+const ASKED_AS: Partial<Record<TicketAction, readonly string[]>> = {
+  cancel: [REPAIR_APPROVAL_KIND.cancel],
+  changeCancelFee: [REPAIR_APPROVAL_KIND.cancelFee, REPAIR_APPROVAL_KIND.cancelFeeCharged],
+  undoHandover: [REPAIR_APPROVAL_KIND.undoHandover],
+};
 
 /** The outcome each work step leaves a servisan in, as its applier writes it. */
 const OUTCOME_OF_EVENT: Readonly<Record<string, RepairOutcome>> = {

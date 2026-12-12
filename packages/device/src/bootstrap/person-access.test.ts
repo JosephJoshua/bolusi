@@ -820,8 +820,11 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     h.approvalPinIs(null);
     expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('notSet');
     h.approvalPinIs(APPROVAL);
-    h.failDecision('RATE_LIMITED');
+    h.failDecision('APPROVAL_PIN_LOCKED');
     expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('locked');
+    // The device's own request budget is not the PIN: no 15-minute lock is claimed for it.
+    h.failDecision('RATE_LIMITED');
+    expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('failed');
     h.failDecision(null);
     h.goOffline();
     expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('offline');

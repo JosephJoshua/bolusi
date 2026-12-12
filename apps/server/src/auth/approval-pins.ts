@@ -20,7 +20,7 @@ import type { TenantDb } from '@bolusi/db-server';
 
 import { ApiError } from '../errors.js';
 import { toVerifier } from '../identity/bundle.js';
-import { enforce, IDENTITY_LIMITS, type WindowLimitStore } from '../identity/rate-limits.js';
+import { IDENTITY_LIMITS, type WindowLimitStore } from '../identity/rate-limits.js';
 
 /**
  * How long a decision session proves its person: the agreed ten minutes (product-scope "Approval
@@ -84,7 +84,7 @@ export async function checkApprovalPin(
 /**
  * `checkApprovalPin` under the person's guessing budget: a failure slot is reserved before the
  * check and handed back on a match, so concurrent wrong guesses cannot all pass. Throws
- * RATE_LIMITED once the budget is spent, and APPROVAL_PIN_NOT_SET when it is now the sign-in PIN.
+ * APPROVAL_PIN_LOCKED once the budget is spent, and APPROVAL_PIN_NOT_SET when it is now the sign-in PIN.
  */
 export async function approvalPinMatches(
   deps: { readonly identityRateStore: WindowLimitStore; readonly serverCrypto: CryptoPort },
@@ -95,7 +95,10 @@ export async function approvalPinMatches(
 ): Promise<boolean> {
   const { limit, windowMs } = IDENTITY_LIMITS.approvalPinFailPerUser;
   const key = `approval-pin-fail:${userId}`;
-  enforce(deps.identityRateStore.hit(key, limit, windowMs, now));
+  const budget = deps.identityRateStore.hit(key, limit, windowMs, now);
+  if (!budget.allowed) {
+    throw new ApiError('APPROVAL_PIN_LOCKED', { retryAfterSeconds: budget.retryAfterSeconds });
+  }
   const matched = await checkApprovalPin(db, deps.serverCrypto, userId, pin);
   if (!matched) return false;
   deps.identityRateStore.refund(key, windowMs, now);

@@ -34,7 +34,16 @@ export interface MediaTransportConfig {
   readonly personSession?: () => string | null;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
+  /** Each request's deadline, body included; defaults to {@link MEDIA_REQUEST_TIMEOUT_MS}. */
+  readonly timeoutMs?: number;
 }
+
+/**
+ * A server or link that takes the connection and never answers would otherwise hold the drain's
+ * upload forever, the photo marked uploading and nothing retried. A chunk or a photo moves over bad
+ * 3G (about 50 KB/s) well within this.
+ */
+export const MEDIA_REQUEST_TIMEOUT_MS = 60_000;
 
 /**
  * Parse an api/00 §7 error envelope out of a failed response.
@@ -94,8 +103,37 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
       });
     }
   }
-  const doFetch = (input: string, init: RequestInit): Promise<Response> =>
-    networked(() => send(input, init));
+  const timeoutMs = config.timeoutMs ?? MEDIA_REQUEST_TIMEOUT_MS;
+  /**
+   * One request, body included, against the deadline: past it the request is aborted and fails as
+   * network-class (`code: null`), so the drain backs off and tries again. The race also covers a
+   * fetch that ignores its abort signal.
+   */
+  async function timed<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const abort = new AbortController();
+    const run = work(abort.signal);
+    // Once the deadline wins, the aborted request's own failure has nowhere to go.
+    run.catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        abort.abort();
+        reject(
+          new MediaTransportError(`no answer within ${String(timeoutMs)} ms`, {
+            code: null,
+            status: null,
+          }),
+        );
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([run, timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const doFetch = (input: string, init: RequestInit, signal: AbortSignal): Promise<Response> =>
+    networked(() => send(input, { ...init, signal }));
   /** Ids whose last download only the person's session allowed. */
   const personReads = new Set<string>();
 
@@ -113,13 +151,16 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
     return { Authorization: `Bearer ${token}` };
   }
 
-  async function jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
-    const response = await doFetch(`${config.baseUrl}${path}`, {
-      ...init,
-      headers: { ...(init.headers ?? {}), ...(await authHeaders()) },
+  function jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
+    return timed(async (signal) => {
+      const response = await doFetch(
+        `${config.baseUrl}${path}`,
+        { ...init, headers: { ...(init.headers ?? {}), ...(await authHeaders()) } },
+        signal,
+      );
+      if (!response.ok) throw await toTransportError(response);
+      return networked(() => response.json() as Promise<T>);
     });
-    if (!response.ok) throw await toTransportError(response);
-    return networked(() => response.json() as Promise<T>);
   }
 
   return {
@@ -132,30 +173,35 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
       });
     },
 
-    async putChunk(mediaId, index, bytes): Promise<MediaChunkResponse> {
-      const response = await doFetch(`${config.baseUrl}/v1/media/${mediaId}/chunks/${index}`, {
-        method: 'PUT',
-        headers: {
-          // RAW BYTES. No `Content-Encoding` header is set, and none may ever be added here:
-          // api/03 §7 rejects an encoded chunk PUT with `415 UNSUPPORTED_ENCODING` and nothing is
-          // stored, and 06 §5.5's reason is that JPEG/PNG are already compressed so gzip burns
-          // 2GB-device CPU for ~0% gain. Note the CONTRAST that makes this worth stating: sync
-          // POST bodies ARE gzipped (api/01-sync), so "we gzip request bodies" is true elsewhere
-          // in this app and false here. An adapter test asserts the absence of the header.
-          'Content-Type': 'application/octet-stream',
-          ...(await authHeaders()),
-        },
-        // Copy into a fresh, exactly-sized buffer. A real chunk is a `subarray` VIEW into a larger
-        // file-read buffer (06 §5.5), and passing the view risks the whole backing buffer going
-        // over the wire — a partial file per chunk, or a CHUNK_SIZE_INVALID. `new Uint8Array(view)`
-        // copies the view's LOGICAL bytes (length = the chunk), never its buffer. It also yields a
-        // `Uint8Array<ArrayBuffer>`, which `fetch`'s BodyInit requires (TS 5.9 makes typed arrays
-        // generic over their buffer, and a `Uint8Array<ArrayBufferLike>` view is not assignable).
-        body: new Uint8Array(bytes),
-      });
-      if (!response.ok) throw await toTransportError(response);
-      return (await response.json()) as MediaChunkResponse;
-    },
+    putChunk: (mediaId, index, bytes): Promise<MediaChunkResponse> =>
+      timed(async (signal) => {
+        const response = await doFetch(
+          `${config.baseUrl}/v1/media/${mediaId}/chunks/${index}`,
+          {
+            method: 'PUT',
+            headers: {
+              // RAW BYTES. No `Content-Encoding` header is set, and none may ever be added here:
+              // api/03 §7 rejects an encoded chunk PUT with `415 UNSUPPORTED_ENCODING` and nothing is
+              // stored, and 06 §5.5's reason is that JPEG/PNG are already compressed so gzip burns
+              // 2GB-device CPU for ~0% gain. Note the CONTRAST that makes this worth stating: sync
+              // POST bodies ARE gzipped (api/01-sync), so "we gzip request bodies" is true elsewhere
+              // in this app and false here. An adapter test asserts the absence of the header.
+              'Content-Type': 'application/octet-stream',
+              ...(await authHeaders()),
+            },
+            // Copy into a fresh, exactly-sized buffer. A real chunk is a `subarray` VIEW into a larger
+            // file-read buffer (06 §5.5), and passing the view risks the whole backing buffer going
+            // over the wire — a partial file per chunk, or a CHUNK_SIZE_INVALID. `new Uint8Array(view)`
+            // copies the view's LOGICAL bytes (length = the chunk), never its buffer. It also yields a
+            // `Uint8Array<ArrayBuffer>`, which `fetch`'s BodyInit requires (TS 5.9 makes typed arrays
+            // generic over their buffer, and a `Uint8Array<ArrayBufferLike>` view is not assignable).
+            body: new Uint8Array(bytes),
+          },
+          signal,
+        );
+        if (!response.ok) throw await toTransportError(response);
+        return networked(() => response.json() as Promise<MediaChunkResponse>);
+      }),
 
     async status(mediaId): Promise<MediaStatusResponse> {
       return jsonRequest<MediaStatusResponse>(`/v1/media/${mediaId}/status`, { method: 'GET' });
@@ -167,23 +213,28 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
       });
     },
 
-    async download(mediaId): Promise<Uint8Array> {
-      const person = config.personSession?.() ?? null;
-      const response = await doFetch(`${config.baseUrl}/v1/media/${mediaId}`, {
-        method: 'GET',
-        headers: {
-          ...(await authHeaders()),
-          ...(person === null ? {} : { [PERSON_SESSION_HEADER]: person }),
-        },
-      });
-      if (!response.ok) throw await toTransportError(response);
-      if (person !== null && response.headers.get(MEDIA_READ_HEADER) === 'person') {
-        personReads.add(mediaId);
-      } else {
-        personReads.delete(mediaId);
-      }
-      return new Uint8Array(await networked(() => response.arrayBuffer()));
-    },
+    download: (mediaId): Promise<Uint8Array> =>
+      timed(async (signal) => {
+        const person = config.personSession?.() ?? null;
+        const response = await doFetch(
+          `${config.baseUrl}/v1/media/${mediaId}`,
+          {
+            method: 'GET',
+            headers: {
+              ...(await authHeaders()),
+              ...(person === null ? {} : { [PERSON_SESSION_HEADER]: person }),
+            },
+          },
+          signal,
+        );
+        if (!response.ok) throw await toTransportError(response);
+        if (person !== null && response.headers.get(MEDIA_READ_HEADER) === 'person') {
+          personReads.add(mediaId);
+        } else {
+          personReads.delete(mediaId);
+        }
+        return new Uint8Array(await networked(() => response.arrayBuffer()));
+      }),
 
     personRead: (mediaId) => personReads.has(mediaId),
 
@@ -196,14 +247,16 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
      * server holds something else. Both are answers; anything else is a rejection, which the drain
      * treats as "cannot confirm" and therefore LOCAL_CORRUPT-class — never as a match.
      */
-    async matchesServerHash(mediaId, sha256): Promise<boolean> {
-      const response = await doFetch(`${config.baseUrl}/v1/media/${mediaId}`, {
-        method: 'GET',
-        headers: { 'If-None-Match': `"${sha256}"`, ...(await authHeaders()) },
-      });
-      if (response.status === 304) return true;
-      if (response.ok) return false;
-      throw await toTransportError(response);
-    },
+    matchesServerHash: (mediaId, sha256): Promise<boolean> =>
+      timed(async (signal) => {
+        const response = await doFetch(
+          `${config.baseUrl}/v1/media/${mediaId}`,
+          { method: 'GET', headers: { 'If-None-Match': `"${sha256}"`, ...(await authHeaders()) } },
+          signal,
+        );
+        if (response.status === 304) return true;
+        if (response.ok) return false;
+        throw await toTransportError(response);
+      }),
   };
 }

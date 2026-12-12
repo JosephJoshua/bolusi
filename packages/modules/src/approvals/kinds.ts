@@ -89,6 +89,17 @@ export interface ApprovalKind<Input = never> {
    */
   readonly basis: (db: Kysely<never>, scope: ApprovalScope, input: Input) => Promise<string | null>;
   /**
+   * Whether the decision can still be made at `at` (a cancel of a phone never handed over), as its
+   * own rules hold it, limits aside. An ask for a step no longer open is refused, so nobody waits
+   * on an approval that cannot run. Left out, any record `basis` finds is open.
+   */
+  readonly open?: (
+    db: Kysely<never>,
+    scope: ApprovalScope,
+    input: Input,
+    at: number,
+  ) => Promise<boolean>;
+  /**
    * What the request is about by name (a sale's number and the items asked about), read with the
    * request so the approver sees it; null when the record is not on this device.
    */

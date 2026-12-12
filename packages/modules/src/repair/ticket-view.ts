@@ -240,6 +240,8 @@ export function ticketPageActions(
     readonly reviewLink?: string | null | undefined;
     /** The store's not-collected days, which Lepas HP waits for; null while not read. */
     readonly uncollectedLimit: number | null;
+    /** The approval kinds asked about this servisan that wait for someone else's answer. */
+    readonly waitingAsks?: readonly string[];
   },
 ): TicketPageActions {
   if (ticket === undefined) {
@@ -250,7 +252,14 @@ export function ticketPageActions(
       claimAction: null,
     };
   }
-  const actions = ticketActions(ticket, can, scope.userId, scope.now, scope.uncollectedLimit);
+  const actions = ticketActions(
+    ticket,
+    can,
+    scope.userId,
+    scope.now,
+    scope.uncollectedLimit,
+    scope.waitingAsks,
+  );
   return {
     actions,
     layout: arrangeTicketActions(actions, ticket, scope.userId),
