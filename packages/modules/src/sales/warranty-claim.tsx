@@ -5,7 +5,7 @@
 import { formatDate } from '@bolusi/i18n';
 import { useState } from 'react';
 
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
 
 import { MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
@@ -94,6 +94,7 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
   const chosen = open.find((line) => line.itemId === picked) ?? open[0] ?? null;
   const pieces = chosen === null ? 0 : Math.min(Math.max(1, qty), chosen.held);
   const ready = chosen !== null && pieces > 0 && reason.trim() !== '';
+  const { say } = useDoneNote();
   return {
     available,
     lines,
@@ -121,6 +122,7 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
         setReason('');
         setQty(1);
         onDone?.();
+        say(tsales('sales.claim.done'), undefined, [sale.id]);
       });
     },
   };

@@ -50,7 +50,7 @@ import {
   type TaxMethod,
 } from './pph21.js';
 import { zPayAccount, zPayOutAccount } from './operations.js';
-import { zAttendanceKind, zSpot, zStartMinutes } from './attendance.js';
+import { zAttendanceKind, zGraceMinutes, zSpot, zStartMinutes } from './attendance.js';
 import { repaymentAccountOf } from './payout.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
 
@@ -177,11 +177,15 @@ export function clockHandler(
 }
 
 export const setAttendanceInput = z
-  .object({ startMinutes: zStartMinutes.nullable(), spot: zSpot.nullable() })
+  .object({
+    startMinutes: zStartMinutes.nullable(),
+    graceMinutes: zGraceMinutes,
+    spot: zSpot.nullable(),
+  })
   .strict();
 export type SetAttendanceInput = z.input<typeof setAttendanceInput>;
 
-/** The store's start time and spot, which the late list and the far check read. */
+/** The store's start time, its grace and spot, which the late list and the far check read. */
 export function setAttendanceHandler(
   input: z.output<typeof setAttendanceInput>,
   ctx: CommandContext,
@@ -193,7 +197,11 @@ export function setAttendanceHandler(
     type: PAY_OP.attendanceSet,
     entityType: PAY_STORE_ATTENDANCE_ENTITY,
     entityId: ctx.storeId,
-    payload: { startMinutes: input.startMinutes, spot: input.spot },
+    payload: {
+      startMinutes: input.startMinutes,
+      graceMinutes: input.graceMinutes,
+      spot: input.spot,
+    },
   });
   return { ops: [op], result: null };
 }

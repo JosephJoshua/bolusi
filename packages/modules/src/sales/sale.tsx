@@ -7,8 +7,8 @@
 // takes a QR only for a bill it knows, so the cart is opened first (`openCheckout`) under the
 // number its sale will carry; the QR's payment reaches this device by sync, and the sale is rung up
 // after it under the same id, the QR counted. Nothing leaves stock before the money is in.
-import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatMoney } from '@bolusi/i18n';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import { useCashDrawer } from '../money/drawers.js';
@@ -59,6 +59,7 @@ import {
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import {
   NO_DISCOUNT,
+  pendingDiscount,
   useSaleDiscount,
   type DiscountDraft,
   type SaleDiscount,
@@ -790,7 +791,6 @@ export function paidUpByQr(
   return paidByQr === total || (paidByQr > total && openedTotal === total);
 }
 
-/** What the save button waits on, said under it. */
 /**
  * The line over the save: the change to give, else what the customer pays now, so the amount and (for a QR) the way it is taken are
  * read where the button is pressed, never scrolled away above it.
@@ -877,6 +877,30 @@ export function saleHintKey(
   // Too much in: taking some off, not filling more in, is what is left to do.
   if (sale.payment.entry.overpaid > 0) return 'sales.hint.overpaid';
   return problems.includes('qr') ? 'sales.hint.showQr' : 'sales.hint.payment';
+}
+
+/**
+ * What the footer says under the cart: what still stands in the way of saving, or what saving does.
+ * Null where the button says it already ("Tampilkan QR").
+ */
+export function saleHint(
+  sale: Pick<Sale, 'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon'>,
+): string | null {
+  const key = saleHintKey(sale);
+  if (key === 'sales.hint.showQr') return null;
+  const { entry } = sale.payment;
+  // Something is in, not all of it: say how much is missing.
+  if (key === 'sales.hint.payment' && entry.remaining > 0 && entry.payments.length > 0) {
+    return tsales('sales.hint.short', { amount: formatMoney(entry.remaining) });
+  }
+  return tsales(key);
+}
+
+/** "Rp 1.110.000 jika disetujui": the total once a waiting discount is approved; else null. */
+export function totalIfApproved(sale: Pick<Sale, 'total' | 'discount'>): string | null {
+  const pending = pendingDiscount(sale.discount);
+  if (pending === 0 || sale.total === null) return null;
+  return tsales('sales.discount.ifApproved', { amount: formatMoney(sale.total - pending) });
 }
 
 /** A customer to sell to, with their category's name. */

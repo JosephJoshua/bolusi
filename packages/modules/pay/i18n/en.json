@@ -15,7 +15,7 @@
     "taxSet": "PPh 21 set",
     "taxTermsSet": "Employee PTKP status set",
     "attendanceClocked": "Clocked in or out",
-    "attendanceSet": "Start time and store location set"
+    "attendanceSet": "Clock-in rules set"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -391,12 +391,11 @@
     "tally": "{count} times, {duration}",
     "noneLate": "Nobody was late.",
     "empty": "No clocks this month.",
-    "emptyNotes": "Nobody was late or clocked far from the store.",
     "noStart": "Set a start time to count who is late.",
     "setup": "Set start time",
-    "startLine": "Starts {time}, {grace} minutes grace",
-    "farIn": "Clocked in far from the store ({distance})",
-    "farOut": "Clocked out far from the store ({distance})",
+    "startLine": "Starts {time} · {grace}\u00a0min grace",
+    "farIn": "Clocked in far from the store",
+    "farOut": "Clocked out far from the store",
     "near": "{distance} from the store",
     "noPlace": "No location",
     "placeNoSpot": "Store location not set",
@@ -405,7 +404,6 @@
     "meters": "{count} m",
     "km": "{count} km",
     "filterAll": "All",
-    "filterNotes": "To look at",
     "earlier": "Previous month",
     "later": "Next month",
     "photo": "Attendance photo",
@@ -427,21 +425,36 @@
     "minutes": "{count} min",
     "hours": "{hours} h",
     "hoursMinutes": "{hours} h {minutes} min",
-    "download": "Attendance"
+    "download": "Attendance",
+    "startLineNoGrace": "Starts {time} · no grace",
+    "spotLine": "Clocks more than {distance} from the store location are flagged.",
+    "timeOffIn": "Clock-in time to check",
+    "timeOffOut": "Clock-out time to check",
+    "filterLate": "Late",
+    "filterOpen": "Not checked",
+    "emptyLate": "Nobody was late this month.",
+    "emptyOpen": "Every flagged clock has been checked.",
+    "check": "Mark as checked",
+    "checked": "Clocks marked as checked.",
+    "seeMap": "View on map"
   },
   "attendanceSet": {
-    "title": "Start time and location",
+    "title": "Clock-in rules",
     "start": "Start time",
     "startPlaceholder": "For example: 08:00",
     "spot": "Store location",
     "spotPlaceholder": "Paste a point from Google Maps",
     "useHere": "Use this device’s location",
     "save": "Save",
-    "done": "Start time and store location saved.",
+    "done": "Clock-in rules saved.",
     "badStart": "Write a time such as 08:00.",
     "badSpot": "Write a location such as -0.861453, 134.062042.",
     "noFix": "No location found yet. Try again inside the store.",
     "edit": "Change",
-    "spotHint": "Copy the store’s point from Google Maps, or set it from a phone inside the store."
+    "spotHint": "Copy the point from Google Maps.",
+    "grace": "Late grace",
+    "graceUnit": "min",
+    "badGrace": "Write 0 to 120 minutes.",
+    "spotAbroad": "This point is outside Indonesia. Check the numbers again."
   }
 }
