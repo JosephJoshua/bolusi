@@ -18,7 +18,7 @@ export type {
   StockSourceTargets,
 } from './stock-source.js';
 export { stockCostedOp, stockReceivedOp } from './commands.js';
-export { foldCost, heldBefore, type CostFold, type CostMovement } from './cost.js';
+export { foldCost, heldBefore, shareOf, type CostFold, type CostMovement } from './cost.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';
 export {

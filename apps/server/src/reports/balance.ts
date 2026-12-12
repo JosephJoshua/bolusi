@@ -1,9 +1,11 @@
 // Pembukuan › Neraca ("Harta, utang dan modal"): what the stores held and owed at the end of the
 // days, beside the end of the days before, read from what they already record. Harta: money in
-// the drawers and accounts, Bayar nanti still owed, kasbon still out, stock at its moving average,
-// equipment less what it has worn down. Utang: supplier bills, loans, DP paid ahead, customers' deposits. What is left is the owner's. A store and its Gudang owe
-// each other harga kirim; several stores read together are one business, so that is left out.
-// Needs the buy prices (`inventory.read_cost`), as Laba rugi does.
+// the drawers and accounts, Bayar nanti still owed, kasbon still out, stock and Rusak at their
+// moving average, money paid to suppliers ahead of their bills, equipment less what it has worn
+// down. Utang: supplier bills, parts counted in before their bill, loans, DP paid ahead,
+// customers' deposits. What is left is the owner's. A store and its Gudang owe each other harga
+// kirim; several stores read together are one business, so that is left out. Needs the buy prices
+// (`inventory.read_cost`), as Laba rugi does.
 import type { ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import {
@@ -14,8 +16,8 @@ import {
 } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
-import { measureRows, paidAheadToGudangs, standingBills } from '../ai/catalog.js';
-import { equipmentOf, heldParts } from '../ai/profit.js';
+import { measureRows, paidAheadToGudangs, standingBills, supplierCreditAt } from '../ai/catalog.js';
+import { equipmentOf, heldParts, unbilledDeliveries } from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -127,6 +129,8 @@ export async function standingAt(
       ['asset.advances', ledger.get(SYSTEM_ACCOUNT.staffAdvances) ?? 0],
       ['asset.stock', stock],
       ['asset.rusak', rusak],
+      // Paid to suppliers ahead of their bills, and credit notes not used yet: theirs to deliver.
+      ['asset.suppliers', await supplierCreditAt(db, ids, at)],
       // Equipment at what it cost, less what it has worn down so far.
       ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
       // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
@@ -138,6 +142,8 @@ export async function standingAt(
     ]),
     debts: new Map<ReportTerm, number>([
       ['debt.suppliers', bills],
+      // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added.
+      ['debt.unbilled', await unbilledDeliveries(db, ids, at)],
       ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
       ['debt.deposits', customers.ahead],
       ['debt.customerDeposits', customers.held],
