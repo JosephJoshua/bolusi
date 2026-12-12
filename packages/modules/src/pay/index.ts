@@ -75,5 +75,6 @@ export {
   type Spot,
 } from './attendance.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
+export { kasbonOverpaid } from './advances.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
 export type { ClockInput, SetAttendanceInput } from './commands.js';

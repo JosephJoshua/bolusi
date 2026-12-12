@@ -6,7 +6,10 @@
 // - once everything is synced, both phones read every Kiriman the same, and every part is
 //   somewhere: on a shelf at either store, still on its way, or written off
 //   (stock A + stock B + Belum sampai + written off - found again == what A started with);
-// - settling everything left open closes every Kiriman.
+// - settling everything left open closes every Kiriman;
+// - store B also asks A for parts (Permintaan); A answers with a Kiriman or declines, B takes one
+//   back. A request answered, declined and taken back on two phones offline ends one way on both
+//   phones, and a Kiriman sent for a request taken back meanwhile still goes (the parts left A).
 import { markSyncResult, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 import { mulberry32 } from '@bolusi/test-support';
@@ -14,6 +17,7 @@ import { afterEach, expect, test } from 'vitest';
 
 import { inventoryModule } from '../src/index.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import type { StockRequestRow } from '../src/inventory/transfers/requests.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -29,7 +33,12 @@ const STEPS = 30;
 // one the sender made offline, crossing an arrival the server already took, is refused with the
 // parts it would have taken back (else they would be on both shelves), and the phone that made it
 // shows the refusal. Every other refusal is a finding.
+// A request answers once: a second answer from the other phone, offline, is refused (a Kiriman sent
+// with it still stands).
 const EXPECTED_REFUSALS = new Set([
+  'inventory.stock_request_answered: inventory.refusal.requestClosed',
+  'inventory.stock_request_declined: inventory.refusal.requestClosed',
+  'inventory.stock_request_withdrawn: inventory.refusal.requestClosed',
   'inventory.transfer_cancelled: inventory.refusal.nothingToCancel',
   'inventory.transfer_settled: inventory.refusal.nothingToSettle',
   'inventory.stock_received: inventory.refusal.transferMismatch',
@@ -130,6 +139,11 @@ async function onHand(h: RepairHarness, itemId: string): Promise<number> {
   return row === undefined ? 0 : Number(row.onHand);
 }
 
+async function requestsAt(h: RepairHarness): Promise<StockRequestRow[]> {
+  return (await h.queryInventory('listStockRequests', { now: h.now() }, h.storeOwnerId))
+    .rows as StockRequestRow[];
+}
+
 async function transferAt(h: RepairHarness, transferId: string): Promise<TransferDetailRow | null> {
   const page = await h
     .queryInventory('getTransfer', { transferId }, h.storeOwnerId)
@@ -161,7 +175,66 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
 
     for (let step = 0; step < STEPS; step += 1) {
       const roll = prng();
-      if (roll < 0.15) {
+      // One step in four is about a Permintaan instead.
+      if (prng() < 0.25) {
+        const ask = prng();
+        if (ask < 0.35) {
+          const lines = items
+            .filter(() => prng() < 0.7)
+            .map((itemId) => ({ itemId, qty: upTo(5) }));
+          if (lines.length === 0) continue;
+          b.advance(1_000);
+          await b.runInventory(
+            'requestStock',
+            { fromStoreId: a.storeId, note: null, lines },
+            b.storeOwnerId,
+          );
+          path.push(`B asks ${lines.map((l) => l.qty).join('+')}`);
+        } else if (ask < 0.75) {
+          const waiting = (await requestsAt(a)).filter(
+            (row) => row.direction === 'in' && row.closedAs === null,
+          );
+          if (waiting.length === 0) continue;
+          const row = pick(waiting);
+          if (prng() < 0.7) {
+            const detail = (
+              await a.queryInventory('getStockRequest', { requestId: row.id }, a.storeOwnerId)
+            ).rows[0] as { lines: { itemId: string; qty: number; onHand: number }[] };
+            const lines = detail.lines
+              .map((line) => ({ itemId: line.itemId, qty: Math.min(line.qty, line.onHand) }))
+              .filter((line) => line.qty > 0);
+            if (lines.length === 0) continue;
+            tick();
+            const { transferId } = (await a.runInventory(
+              'sendTransfer',
+              { toStoreId: b.storeId, note: null, lines, requestId: row.id },
+              a.storeOwnerId,
+            )) as { transferId: string };
+            transfers.push(transferId);
+            path.push(`A answers ${lines.map((l) => l.qty).join('+')}`);
+          } else {
+            tick();
+            await a.runInventory(
+              'declineStockRequest',
+              { requestId: row.id, reason: 'Habis' },
+              a.storeOwnerId,
+            );
+            path.push('A declines');
+          }
+        } else {
+          const waiting = (await requestsAt(b)).filter(
+            (row) => row.direction === 'out' && row.closedAs === null,
+          );
+          if (waiting.length === 0) continue;
+          b.advance(1_000);
+          await b.runInventory(
+            'withdrawStockRequest',
+            { requestId: pick(waiting).id },
+            b.storeOwnerId,
+          );
+          path.push('B takes back');
+        }
+      } else if (roll < 0.15) {
         const lines: { itemId: string; qty: number }[] = [];
         for (const itemId of items) {
           const have = await onHand(a, itemId);
@@ -271,6 +344,26 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
         if (JSON.stringify(read(atA)) !== JSON.stringify(read(atB))) {
           problems.push(
             `seed ${seed} ${when}: ${path.join(' > ')} :: stores read ${atA?.transferNumber} apart: ${JSON.stringify(read(atA))} vs ${JSON.stringify(read(atB))}`,
+          );
+        }
+      }
+      const requestsOf = async (h: RepairHarness) =>
+        (await requestsAt(h))
+          .map((row) => `${row.id}:${String(row.closedAs)}:${String(row.transferId)}`)
+          .sort()
+          .join(' ');
+      if ((await requestsOf(a)) !== (await requestsOf(b))) {
+        problems.push(
+          `seed ${seed} ${when}: ${path.join(' > ')} :: stores read requests apart: ${await requestsOf(a)} vs ${await requestsOf(b)}`,
+        );
+      }
+      for (const row of await requestsAt(a)) {
+        if (
+          row.closedAs === 'sent' &&
+          (row.transferId === null || !transfers.includes(row.transferId))
+        ) {
+          problems.push(
+            `seed ${seed} ${when}: ${path.join(' > ')} :: request sent with no Kiriman`,
           );
         }
       }

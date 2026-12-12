@@ -20,6 +20,8 @@ export interface WalkStore {
   readonly refused: string[];
   /** Every refusal, expected or not. */
   readonly refusedAll: string[];
+  /** The entity of every op refused. */
+  readonly refusedEntities: Set<string>;
 }
 
 /** `harnesses` are the store's own: the walk closes them. */
@@ -51,6 +53,7 @@ export async function walkStore(
   const accepted: SignedOperation[] = [];
   const refused: string[] = [];
   const refusedAll: string[] = [];
+  const refusedEntities = new Set<string>();
   const push = async (from: RepairHarness) => {
     for (const op of await from.ownOps()) {
       if (pushed.has(op.id)) continue;
@@ -60,6 +63,7 @@ export async function walkStore(
       } catch (error) {
         const why = `${op.type}: ${refusalKeyOf(error) ?? String(error)}`;
         refusedAll.push(why);
+        refusedEntities.add(op.entityId);
         if (!expected.has(why)) refused.push(why);
         await markSyncResult(from.db as never, {
           id: op.id,
@@ -100,5 +104,16 @@ export async function walkStore(
     for (const h of [owner, counter, server]) h.advance(to - h.now());
   };
   tick(0);
-  return { owner, counter, server, push, pull, syncAll, tick, refused, refusedAll };
+  return {
+    owner,
+    counter,
+    server,
+    push,
+    pull,
+    syncAll,
+    tick,
+    refused,
+    refusedAll,
+    refusedEntities,
+  };
 }

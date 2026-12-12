@@ -762,6 +762,20 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await check(`perlu-dicek-arrived-late-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Kasbon paid back after it was written off: how much more than owed, and what to do.
+    await page.getByRole('tab', { name: /Lebih bayar kasbon/ }).click();
+    await page.getByTestId('repair.desk.attention.kasbonOverpaids').waitFor();
+    await check(`perlu-dicek-kasbon-overpaid-${size}`);
+    await page
+      .locator('[data-testid^="repair.desk.attention.kasbonOverpaids.row."]')
+      .first()
+      .click();
+    await page.getByTestId('repair.desk.attention.flagged').waitFor();
+    await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
+      'Kembalikan kelebihannya',
+    );
+    await check(`perlu-dicek-kasbon-overpaid-open-${size}`);
+    await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Another store opened from here (a store visit): every place to read, a banner with the way
     // back, its requests answered in their dialog, and nothing of its own counter's work.
     await page.getByTestId('desktop.stores').click();
@@ -1068,6 +1082,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('pay.desk.kasbon')).toHaveCount(0);
     await page.getByTestId('pay.desk.table').getByText('Budi Santoso').first().click();
     await expect(page.getByTestId('pay.desk.person.servisan')).toBeVisible();
+    await expect(page.getByTestId('pay.desk.person.kasbon.balance')).toContainText('Lebih bayar');
     await check(`gaji-person-${size}`);
     await page.getByTestId('pay.desk.person.more').click();
     await expect(page.getByRole('menuitem').first()).toBeVisible();

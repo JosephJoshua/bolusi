@@ -69,6 +69,9 @@ export interface DemoPayOptions {
 
 const DAY = 86_400_000;
 
+/** Budi's cash repayment that came after his kasbon was written off, which Perlu dicek flags. */
+export const DEMO_OVERPAID_REPAYMENT_ID = 'kr-over';
+
 export {
   DEMO_FAR_CLOCK_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -164,8 +167,46 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       voidedAt: null,
       voidReason: null,
     },
+    // Budi's kasbon: written off as he was about to leave, then he paid part of it back at the
+    // counter, offline, before it heard of the write-off. The store owes him that back.
+    {
+      id: 'kb-3',
+      userId: 'u-budi',
+      amount: 400_000,
+      account: 'cash',
+      reason: 'Servis motor',
+      installment: 200_000,
+      createdBy: 'u-andi',
+      createdAt: now - 30 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
   ];
   const repayments: Mutable<RepaymentRow & { userId: string }>[] = [
+    {
+      id: 'kr-2',
+      userId: 'u-budi',
+      amount: 400_000,
+      via: WRITTEN_OFF,
+      payoutId: null,
+      note: 'Akan keluar',
+      createdBy: 'u-andi',
+      createdAt: now - 3 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
+    {
+      id: DEMO_OVERPAID_REPAYMENT_ID,
+      userId: 'u-budi',
+      amount: 200_000,
+      via: 'cash',
+      payoutId: null,
+      note: null,
+      createdBy: 'u-siti',
+      createdAt: now - 2 * DAY,
+      voidedAt: null,
+      voidReason: null,
+    },
     {
       id: 'kr-1',
       userId: 'u-siti',
@@ -326,7 +367,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const repaid = back
       .filter((row) => row.voidedAt === null)
       .reduce((sum, row) => sum + row.amount, 0);
-    const balance = Math.max(0, out - repaid);
+    // More back than handed out reads below zero: the store owes it back (pay advances.ts).
+    const balance = out - repaid;
     // Oldest first, as the module allocates: the installments of the kasbon still open.
     let left = repaid;
     let installment = 0;
@@ -339,7 +381,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     }
     return {
       balance,
-      installment: Math.min(installment, balance),
+      installment: Math.max(0, Math.min(installment, balance)),
       advances: [...mine].sort((a, b) => b.createdAt - a.createdAt),
       repayments: [...back].sort((a, b) => b.createdAt - a.createdAt),
     };
@@ -474,6 +516,27 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     bpjsSetting: () => {
       require(PAY_PERMISSION.read);
       return [{ on: bpjs.on, rates: bpjs.rates, taxOn }];
+    },
+    repaymentsById: (input) => {
+      require(PAY_PERMISSION.advances);
+      const ids = new Set(input['ids'] as string[]);
+      const nameOf = (id: string) =>
+        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
+        null;
+      return repayments
+        .filter((row) => ids.has(row.id))
+        .map((row) => ({
+          id: row.id,
+          userId: row.userId,
+          name: nameOf(row.userId),
+          amount: row.amount,
+          via: row.via,
+          createdBy: row.createdBy,
+          createdByName: nameOf(row.createdBy),
+          createdAt: row.createdAt,
+          voidedAt: row.voidedAt,
+          balance: kasbon(row.userId).balance,
+        }));
     },
     kasbonBalances: (input) => {
       require(PAY_PERMISSION.advances);

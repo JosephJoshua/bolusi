@@ -100,9 +100,11 @@ import {
   PAY_CONFLICT_KEY,
   PAY_EMPLOYEE_ENTITY,
   PAY_PERMISSION,
+  PAY_REPAYMENT_ENTITY,
 } from '../pay/constants.js';
 import {
   DEMO_FAR_CLOCK_ID,
+  DEMO_OVERPAID_REPAYMENT_ID,
   DEMO_TIME_OFF_CLOCK_ID,
   demoPayRuntime,
   demoTimeOffReached,
@@ -2581,6 +2583,14 @@ export function demoRepairRuntime(
         detectedAt: demoTimeOffReached(now),
         conflictKey: PAY_CONFLICT_KEY.clockTimeOff,
         entityType: PAY_ATTENDANCE_ENTITY,
+        authors: ['u-siti'],
+      },
+      // Budi paid back part of a kasbon already written off.
+      {
+        entryId: DEMO_OVERPAID_REPAYMENT_ID,
+        detectedAt: now - 2 * 24 * 60 * 60 * 1000 + 5 * 60 * 1000,
+        conflictKey: PAY_CONFLICT_KEY.kasbonOverpaid,
+        entityType: PAY_REPAYMENT_ENTITY,
         authors: ['u-siti'],
       },
       // A delivery that brought a part in over its order.
