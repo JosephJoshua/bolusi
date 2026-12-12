@@ -1096,7 +1096,7 @@
       "overAsked": "{name}: {count} were asked for. Send at most {count}.",
       "nothingMoves": "Stock moves once {store} sends it.",
       "onlyHere": "Only {count} in stock here",
-      "waiting": "Waited for by servisan {tickets}",
+      "waiting": "Waited for by {tickets}",
       "waitingMany": "Waited for by {count} servisan"
     },
     "detail": {
