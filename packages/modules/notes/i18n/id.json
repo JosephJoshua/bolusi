@@ -11,6 +11,7 @@
     "archive": "Arsipkan catatan ini? Catatan tidak dihapus."
   },
   "editor": {
+    "editTitle": "Ubah catatan",
     "bodyField": "Isi",
     "titleField": "Judul",
     "titleRequired": "Isi judul terlebih dahulu."

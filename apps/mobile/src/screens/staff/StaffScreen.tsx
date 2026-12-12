@@ -252,7 +252,7 @@ export function StaffScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('core.errors.UNEXPECTED'),
+              title: t('auth.staff.loadFailed'),
               errorCode: 'UNEXPECTED',
               detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),

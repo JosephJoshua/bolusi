@@ -469,6 +469,7 @@ export const SALES_KEYS = [
   'sales.customers.phoneHint',
   'sales.customers.phoneInvalid',
   'sales.customers.save',
+  'sales.customers.loadFailed',
   'sales.customerList.title',
   'sales.customerList.search',
   'sales.customerList.searchShort',
