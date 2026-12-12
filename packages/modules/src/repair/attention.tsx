@@ -7,6 +7,7 @@
 // shown a number they cannot act on.
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
+import { storeClock, storeDayBounds } from '@bolusi/schemas';
 import {
   formatDate,
   formatDateTime,
@@ -342,10 +343,9 @@ function wholeDateTime(at: number): string {
   return keepNumbersWhole(formatDateTime(at));
 }
 
-/** Midnight of the device's day `at` falls on. */
+/** Midnight of the store day `at` falls on. */
 function dayStart(at: number): number {
-  const date = new Date(at);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return storeDayBounds(at).start;
 }
 
 /**
@@ -367,7 +367,7 @@ export function daysBefore(at: number, readAt: number): number {
 
 /** "27/11 18.25", with the year only when it is not this one: for a column that must not mix forms. */
 export function attentionDateTime(at: number, readAt: number): string {
-  if (new Date(at).getFullYear() !== new Date(readAt).getFullYear()) return wholeDateTime(at);
+  if (storeClock(at).year !== storeClock(readAt).year) return wholeDateTime(at);
   // The date without its year (`27/11`), joined to the time so the two never part.
   return `${formatDate(at).slice(0, 5)}\u00A0${formatTime(at)}`;
 }

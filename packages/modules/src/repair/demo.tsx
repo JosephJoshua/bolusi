@@ -26,6 +26,7 @@ import type {
   ThumbnailRef,
   VideoRef,
 } from '@bolusi/schemas';
+import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -158,11 +159,9 @@ import { demoSearchWords, demoSynonyms, setDemoSearchWords } from '../shared/dem
 /** The phone harness's fixed clock, so its screenshots never change. */
 export const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
 
-/** The start of the local day `at` falls in. */
+/** The start of the store day `at` falls in. */
 function localMidnight(at: number): number {
-  const day = new Date(at);
-  day.setHours(0, 0, 0, 0);
-  return day.getTime();
+  return storeDayBounds(at).start;
 }
 
 /** "Now" for the runtime being built; a live demo passes the real clock. */
@@ -2554,11 +2553,7 @@ export function demoRepairRuntime(
         authors: [DEMO_REPAIR_ROLES.counter.userId],
         nota: {
           totalRp: 20_000,
-          date: [
-            new Date(now).getFullYear(),
-            String(new Date(now).getMonth() + 1).padStart(2, '0'),
-            String(new Date(now).getDate()).padStart(2, '0'),
-          ].join('-'),
+          date: storeDayOf(now),
         },
       },
       // Yosua clocked out yesterday 2,3 km from the store.

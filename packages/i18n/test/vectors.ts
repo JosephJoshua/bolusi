@@ -2,6 +2,7 @@
 // Hermes VM (stage 6, release-blocking). Hermes ships only a subset of Intl, so a vector that is
 // green on Node proves nothing about the device — hence the shared definition and the standalone
 // Hermes entry next to this file.
+import { storeTime } from '@bolusi/schemas';
 import {
   formatDate,
   formatMoney,
@@ -21,11 +22,10 @@ export interface VectorResult {
 }
 
 /**
- * 2026-07-14 14:30 **local time**. §5.2 renders in the device timezone with no conversion, so
- * building the instant from local parts keeps the vectors identical under any CI or device TZ —
- * a UTC epoch would make the expected output timezone-dependent.
+ * 2026-07-14 14:30 on the store's clock (WIT). §5.2 renders on the store's clock whatever the
+ * device's time zone, so the vectors are identical under any CI or device TZ.
  */
-export const VECTOR_INSTANT_MS = new Date(2026, 6, 14, 14, 30, 0, 0).getTime();
+export const VECTOR_INSTANT_MS = storeTime(2026, 7, 14, 14, 30);
 
 export function runI18nVectors(): VectorResult[] {
   initI18n({ locale: 'id' });

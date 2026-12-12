@@ -284,7 +284,7 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
     amount,
     filled !== null && filled === page?.mediaId,
     Date.now(),
-    { money: formatMoney, date: (day) => formatDate(new Date(`${day}T00:00:00`).getTime()) },
+    { money: formatMoney, date: (day) => formatDate(Date.parse(`${day}T00:00:00Z`)) },
   );
   const takeReceipt = (): void => {
     void runner

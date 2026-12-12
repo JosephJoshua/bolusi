@@ -2,6 +2,7 @@
  * Perlu dicek's read: every request this person may answer comes with its servisan, however many
  * there are, and the servisan ids are read a page at a time; and when each row says it happened.
  */
+import { storeTime } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import { formatMoney, initI18n } from '@bolusi/i18n';
@@ -106,14 +107,14 @@ describe('attentionTime', () => {
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
   });
   // Local times, so the day boundaries are the device's, as the screen reads them.
-  const now = new Date(2026, 10, 28, 15, 0).getTime();
+  const now = storeTime(2026, 11, 28, 15, 0);
 
   test('names today and yesterday, then the date without its year, then with it', () => {
-    expect(attentionTime(new Date(2026, 10, 28, 9, 5).getTime(), now)).toBe('Hari ini 09.05');
-    expect(attentionTime(new Date(2026, 10, 27, 20, 31).getTime(), now)).toBe('Kemarin 20.31');
-    expect(attentionTime(new Date(2026, 10, 18, 0, 30).getTime(), now)).toBe('18/11 00.30');
+    expect(attentionTime(storeTime(2026, 11, 28, 9, 5), now)).toBe('Hari ini 09.05');
+    expect(attentionTime(storeTime(2026, 11, 27, 20, 31), now)).toBe('Kemarin 20.31');
+    expect(attentionTime(storeTime(2026, 11, 18, 0, 30), now)).toBe('18/11 00.30');
     // Another year's date keeps its year; at a large font it may break between date and time.
-    expect(attentionTime(new Date(2025, 11, 31, 23, 0).getTime(), now).replace(/\u2060/g, '')).toBe(
+    expect(attentionTime(storeTime(2025, 12, 31, 23, 0), now).replace(/\u2060/g, '')).toBe(
       '31/12/2025 23.00',
     );
   });

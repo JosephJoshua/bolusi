@@ -2,7 +2,7 @@
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
 import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
-import { zMediaRef, zVideoRef } from '@bolusi/schemas';
+import { storeClock, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -1527,21 +1527,16 @@ export function belowBillBy(
 // its answers by option id, so a list that syncs in mid-intake keeps whatever still applies.
 
 /**
- * End of the store day (17:00 device time) for a ready-by choice, or null when not known yet.
- * `ready` is a ready-by option id: its number of days.
+ * End of the store day (17:00 on the store's clock) for a ready-by choice, or null when not known
+ * yet. `ready` is a ready-by option id: its number of days.
  */
 export function readyAtFor(ready: string, now: number): number | null {
   const days = readyDays(ready);
   if (days === null) return null;
-  const date = new Date(now);
-  date.setDate(date.getDate() + days);
-  date.setHours(17, 0, 0, 0);
+  const today = storeClock(now);
+  const at = storeTime(today.year, today.month, today.day + days, 17);
   // "Today" taken in after five still has to be later than now: a couple of hours, on the hour.
-  if (date.getTime() <= now) {
-    date.setTime(now);
-    date.setHours(date.getHours() + 2, 0, 0, 0);
-  }
-  return date.getTime();
+  return at > now ? at : storeTime(today.year, today.month, today.day, today.hours + 2);
 }
 
 const zLineDraft = z.strictObject({
