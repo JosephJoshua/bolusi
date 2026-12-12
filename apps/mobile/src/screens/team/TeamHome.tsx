@@ -14,24 +14,16 @@ import {
 } from '@bolusi/modules/pay/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { useToastScope, type DiscardGuard, type PlaceStep } from '@bolusi/modules/screen-kit';
-import { AppShell, ListRow, Rows, SegmentedControl, space } from '@bolusi/ui';
+import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
-import { RowIcon } from '../settings/SettingsScreen.js';
+import { TeamStaff, type StaffPages } from './TeamStaff.js';
+
+export type { StaffPages } from './TeamStaff.js';
 
 type Section = PlaceSections['team'];
-
-/** The colleagues' pages under Karyawan; each is there only for someone who may use it. */
-export interface StaffPages {
-  readonly onOpenStaff?: (() => void) | undefined;
-  readonly onOpenStaffPins?: (() => void) | undefined;
-  readonly onOpenRoles?: (() => void) | undefined;
-  readonly onOpenLimits?: (() => void) | undefined;
-  /** Colleagues whose PIN is locked here, said on "PIN karyawan". */
-  readonly lockedStaffCount: number;
-}
 
 export interface TeamHomeProps {
   /** The sections the place map shows here. */
@@ -168,74 +160,15 @@ export function TeamHome({
         </PayRuntimeProvider>
       ) : null}
       {section === 'staff' ? (
-        <AppShell
-          scrollable
+        <TeamStaff
           title={t('core.nav.team')}
-          titleVariant="root"
-          onBack={onBack}
-          backLabel={t('core.action.back')}
+          sections={sections}
+          staff={staff}
           syncChip={syncChip}
-          avatar={null}
-          testID="team.staff"
-        >
-          {sections}
-          <StaffRows {...staff} />
-        </AppShell>
+          onBack={onBack}
+        />
       ) : null}
     </>
-  );
-}
-
-function StaffRows({
-  onOpenStaff,
-  onOpenStaffPins,
-  onOpenRoles,
-  onOpenLimits,
-  lockedStaffCount,
-}: StaffPages): React.JSX.Element {
-  return (
-    <Rows style={styles.rows} inset>
-      {onOpenStaff === undefined ? null : (
-        <ListRow
-          leading={<RowIcon name="staff" />}
-          primaryText={t('auth.staff.title')}
-          secondaryText={t('auth.staff.settingsSummary')}
-          onPress={onOpenStaff}
-          testID="team.staff.people"
-        />
-      )}
-      {onOpenStaffPins === undefined ? null : (
-        <ListRow
-          leading={<RowIcon name="pin" />}
-          primaryText={t('auth.pin.staff.title')}
-          secondaryText={
-            lockedStaffCount > 0
-              ? t('core.settings.staffPinsLocked', { count: lockedStaffCount })
-              : t('core.settings.staffPinsSummary')
-          }
-          onPress={onOpenStaffPins}
-          testID="team.staff.pins"
-        />
-      )}
-      {onOpenRoles === undefined ? null : (
-        <ListRow
-          leading={<RowIcon name="roles" />}
-          primaryText={t('auth.roles.title')}
-          secondaryText={t('auth.roles.settingsSummary')}
-          onPress={onOpenRoles}
-          testID="team.staff.roles"
-        />
-      )}
-      {onOpenLimits === undefined ? null : (
-        <ListRow
-          leading={<RowIcon name="limits" />}
-          primaryText={t('auth.limits.title')}
-          secondaryText={t('auth.limits.settingsSummary')}
-          onPress={onOpenLimits}
-          testID="team.staff.limits"
-        />
-      )}
-    </Rows>
   );
 }
 
@@ -243,5 +176,4 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
   sections: { marginBottom: space.md },
-  rows: { marginHorizontal: -space.lg },
 });
