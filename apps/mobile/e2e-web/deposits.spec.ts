@@ -73,14 +73,27 @@ test('an owner hands back what is left of a deposit', async ({ page }) => {
   await fill(page, 'sales.customers.depositTake.pay.line0.amount', '100000');
   await tap(page, 'sales.customers.depositTake.primary');
   await tap(page, 'sales.customers.page.deposit.back');
-  await expect(page.getByTestId('sales.customers.depositBack').first()).toBeVisible();
+  // The Kas refund, through a way the deposit came in: what is left, never typed in for them.
+  await expect(page.getByTestId('sales.customers.depositBack.credit').first()).toContainText(
+    'Rp\u00a0250.000',
+  );
+  await fill(page, 'sales.customers.depositBack.amount', '250000');
   await page
     .getByTestId('sales.customers.depositBack.reason.field')
     .first()
     .fill('Diambil pelanggan');
   await shoot(page, 'give-back');
   await tap(page, 'sales.customers.depositBack.primary');
+  // Money out is said before it goes.
+  await expect(
+    page.getByTestId('sales.customers.depositBack.confirm.message').first(),
+  ).toContainText('Yohanis Wenda');
+  await shoot(page, 'give-back-confirm');
+  await tap(page, 'sales.customers.depositBack.confirm.confirm');
   await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(page.getByTestId('toast.message').first()).toHaveText(
+    'Rp\u00a0250.000 dikembalikan ke pelanggan.',
+  );
   await shoot(page, 'page-after');
 });
 

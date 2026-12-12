@@ -292,7 +292,8 @@ export function SalesHistoryPage({
                   disabled={history.next === null}
                   data-testid={`${testId}.next`}
                 />
-                {history.summary === null ? null : (
+                {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
+                {history.summary === null || selected !== null ? null : (
                   <span
                     className="tabular ml-2 text-body text-text-muted"
                     data-testid={`${testId}.summary`}
@@ -376,6 +377,8 @@ function SalePane({
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
+  // A cancel or a return waiting for its answer: no other correction of this sale meanwhile.
+  const asked = cancel.status === 'waiting' || giveBackGoods.status === 'waiting';
   const [over, setOver] = useState<'cancel' | 'return' | 'claim' | 'pay' | null>(null);
   const sale = receipt.sale;
   // "Terima pembayaran" for what is still owed on its bon, the pane's main step while it is.
@@ -413,9 +416,13 @@ function SalePane({
                 saleWhoLine(sale)
               ) : (
                 <>
-                  {sale.sellerName === null
-                    ? null
-                    : `${tsales('sales.receipt.seller')}: ${sale.sellerName} · `}
+                  {/* The buyer on a line of their own, so a narrow pane never leaves the name alone. */}
+                  {sale.sellerName === null ? null : (
+                    <>
+                      {`${tsales('sales.receipt.seller')}: ${sale.sellerName}`}
+                      <br />
+                    </>
+                  )}
                   {`${tsales('sales.receipt.customer')}: `}
                   {/* The buyer's name opens their page in Pelanggan. */}
                   <button
@@ -692,7 +699,7 @@ function SalePane({
           )}
           {/* Apart from the receipt and its money: each opens its own dialog. */}
           <div className="flex flex-wrap gap-2">
-            {claim.available ? (
+            {claim.available && !asked ? (
               <Button
                 label={tsales('sales.claim.action')}
                 variant="secondary"
@@ -700,10 +707,9 @@ function SalePane({
                 data-testid={`${pane}.claimOpen`}
               />
             ) : null}
-            {/* While a cancel is asked, nothing is returned from it: the answer comes first. */}
-            {giveBackGoods.status === 'unavailable' ||
-            giveBackGoods.status === 'waiting' ||
-            cancel.status === 'waiting' ? null : (
+            {/* While a cancel or a return is asked, nothing else is taken back from the sale: the
+                answer comes first, so two approvals never pay out or move the same pieces twice. */}
+            {giveBackGoods.status === 'unavailable' || asked ? null : (
               <Button
                 label={tsales('sales.return.action')}
                 variant="secondary"
@@ -711,7 +717,7 @@ function SalePane({
                 data-testid={`${pane}.returnOpen`}
               />
             )}
-            {cancellable && cancel.status !== 'waiting' ? (
+            {cancellable && !asked ? (
               <Button
                 label={tsales('sales.cancel.action')}
                 variant="dangerText"

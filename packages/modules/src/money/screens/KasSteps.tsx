@@ -12,6 +12,7 @@ import {
   Banner,
   border,
   color,
+  ConfirmSheet,
   EmptyState,
   numeric,
   PhotoSlot,
@@ -725,8 +726,10 @@ export function RefundStep({
   onAsked,
   testID = 'money.refund',
   onRegisterDiscardGuard,
-}: StepProps & {
+}: Omit<StepProps, 'onDone'> & {
   readonly target: MoneyTarget;
+  /** With the amount given back. */
+  readonly onDone: (amount: number) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
   readonly testID?: string | undefined;
@@ -735,7 +738,7 @@ export function RefundStep({
   const { runner, submit } = form;
   const leave = useStepLeave(
     form.dirty,
-    { chrome, onDone, onCancel, onRegisterDiscardGuard },
+    { chrome, onDone: onCancel, onCancel, onRegisterDiscardGuard },
     testID,
   );
   const amount = rupiah(form.digits);
@@ -743,9 +746,24 @@ export function RefundStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm('money.refund.title')}
+      title={tm(form.deposit ? 'money.refund.titleDeposit' : 'money.refund.title')}
       onBack={leave.onBack}
-      overlay={leave.overlay}
+      overlay={
+        form.confirming === null ? (
+          leave.overlay
+        ) : (
+          <ConfirmSheet
+            title={form.confirming.title}
+            message={form.confirming.message}
+            confirmLabel={tm('money.refund.action')}
+            tone="primary"
+            onConfirm={form.confirm}
+            cancelLabel={tm('money.refund.keep')}
+            onCancel={form.keep}
+            testID={`${testID}.confirm`}
+          />
+        )
+      }
       primaryLabel={
         form.asking
           ? ta('approvals.action.ask')
@@ -762,9 +780,12 @@ export function RefundStep({
       testID={testID}
     >
       <Text style={styles.heading}>{target.customer ?? target.document.label}</Text>
-      {target.customer === null ? null : <Text style={styles.muted}>{target.document.label}</Text>}
+      {/* A deposit's label only repeats the title. */}
+      {target.customer === null || form.deposit ? null : (
+        <Text style={styles.muted}>{target.document.label}</Text>
+      )}
       <View style={styles.sum}>
-        {form.owner ? (
+        {form.owner && !form.deposit ? (
           <Line
             label={tm('money.refund.paid')}
             value={formatMoney(form.paid)}
@@ -773,7 +794,7 @@ export function RefundStep({
         ) : null}
         {form.credit > 0 ? (
           <Line
-            label={tm('money.refund.credit')}
+            label={tm(form.deposit ? 'money.refund.depositLeft' : 'money.refund.credit')}
             value={formatMoney(form.credit)}
             strong
             testID={`${testID}.credit`}

@@ -1175,6 +1175,8 @@ describe('money after pickup on the servisan', () => {
     expect(byTestId('money.desk.refund.lowersBill').textContent).toContain('50.000');
     fireEvent.change(byTestId('money.desk.refund.reason'), { target: { value: 'Garansi kaca' } });
     fireEvent.click(byTestId('money.desk.refund.submit'));
+    // Money out is said first, then given.
+    fireEvent.click(await screen.findByTestId('money.desk.refund.confirm.confirm'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.refund')).toBeNull());
     await waitFor(() => expect(text('repair.desk.ticket.reduced')).toBe('−Rp50.000'));
     expect(byTestId('repair.desk.ticket.balance').textContent).toContain('Sisa bayar');

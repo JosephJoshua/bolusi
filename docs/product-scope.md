@@ -328,6 +328,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
   never extends it. A later price rise on a claim also needs an owner. The server
   judges whether the warranty still runs by when it receives the claim, not the
   phone's clock, so a free claim taken offline that syncs after the end needs an owner.
+  While a claim still has the phone in the store, no second claim opens on that
+  servisan; the next one waits until the phone has gone home.
 - **Ownership video:** taken by the counter at intake when a chosen type needs it. It
   shows the customer saying on camera that the phone is theirs. Up to 60 seconds at
   720p (about 2 Mbit/s: MP4, or WebM from a PC whose browser engine cannot record MP4); it uploads in the
@@ -1132,8 +1134,9 @@ checked by the server, and the whole sale works offline.
   name. The receipt, WhatsApp text and Riwayat show the Bon line. "Titipan uang" (2026-12-12):
   a named customer with a phone leaves money with one store from their page (any method), and
   it pays their later sales there as the "Titipan" method, never past what is left; the server
-  refuses it for anyone else's sale and for more than is left as of the op (offline overspend
-  stays owed). It sits on a per-customer deposit document on `receivable`, so it is never
+  refuses it for anyone else's sale and for more than the spending phone knew was left (two
+  phones offline spending the same money both keep their sales; the deposit goes below zero and
+  the customer owes the rest, listed in Kas and counted in Perlu dicek over the bon limit). It sits on a per-customer deposit document on `receivable`, so it is never
   "Lebih bayar". Giving it back is a cash refund needing the refund permission and limit; a
   deposit already spent cannot be cancelled; a returned item paid from it may go back to it.
   "Batalkan penjualan" in

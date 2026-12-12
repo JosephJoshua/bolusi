@@ -265,6 +265,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.sell.cart.hint')).toHaveText(
       'Menunggu persetujuan diskon.',
     );
+    await expect(page.getByTestId('sales.desk.sell.cart.locked')).toContainText('menunggu');
     await check(`jual-discount-waiting-${size}`);
     await page.getByTestId('sales.desk.sell.cart.discount.remove').click();
     await expect(page.getByTestId('sales.desk.sell.cart.discount')).toHaveCount(0);
@@ -320,6 +321,12 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.paidOpen').click();
     await page.getByTestId('sales.desk.sell.held.paid-s-paid-demo').click();
     await expect(page.getByTestId('sales.desk.sell.cart.pay.qrisReceived')).toBeVisible();
+    // Paid: the lines read as they were paid for, with nothing to change or hold.
+    await expect(page.getByTestId('sales.desk.sell.cart.locked')).toContainText('Sudah dibayar');
+    await expect(
+      page.locator('[data-testid$=".remove"][data-testid^="sales.desk.sell.cart.line."]'),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('sales.desk.sell.cart.hold')).toBeDisabled();
     await check(`jual-paid-cart-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();

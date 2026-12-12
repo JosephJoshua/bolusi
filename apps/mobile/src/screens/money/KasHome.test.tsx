@@ -629,6 +629,7 @@ describe('money back and lowered bills', () => {
     type(screen, 'money.refund.reason', 'Bayar dua kali');
     await settle();
     await press(screen, 'money.refund.primary');
+    await press(screen, 'money.refund.confirm.confirm');
 
     expect(screen.all(`money.kas.owedBack.${ticketId}`)).toEqual([]);
     expect(await drawerFigure(h)).toBe('Rp\u00A0750.000');

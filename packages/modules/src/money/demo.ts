@@ -26,6 +26,7 @@ import type { ConflictsPort } from './count-changes.js';
 import {
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
+  SYSTEM_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
   isCashOut,
@@ -479,10 +480,23 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           if (e.kind === 'payment_received') return left + e.amount;
           if (e.kind === 'refund_paid') return left - e.amount;
         }
-        return e.kind === 'payment_received' && spentFrom.get(e.id) === customerId
-          ? left - e.amount
+        if (e.kind === 'payment_received' && spentFrom.get(e.id) === customerId) {
+          return left - e.amount;
+        }
+        // Given back through "Titipan": to the deposit that paid the document, as the applier.
+        return e.kind === 'refund_paid' &&
+          e.account === SYSTEM_ACCOUNT.customerDeposits &&
+          paidFrom(e.documentId) === customerId
+          ? left + e.amount
           : left;
       }, 0);
+  /** The customer whose deposit first paid this document, as `depositThatPaid` reads it. */
+  const paidFrom = (documentId: string | null): string | null => {
+    const paid = entries.find(
+      (e) => e.documentId === documentId && e.kind === 'payment_received' && spentFrom.has(e.id),
+    );
+    return paid === undefined ? null : (spentFrom.get(paid.id) ?? null);
+  };
 
   const documentMoney = (documentId: string): DocumentMoney | null => {
     const mine = entries.filter((e) => e.documentId === documentId);

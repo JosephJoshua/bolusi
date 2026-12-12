@@ -137,9 +137,13 @@ for (const [width, height] of [
       (await price.evaluate((node) => node.tagName)) === 'INPUT' ? price : price.locator('input')
     ).fill('1000');
     await expect(page.getByTestId('sales.desk.pakets.edit.items').locator('li')).toHaveCount(2);
-    await expect(page.getByTestId('sales.desk.pakets.edit')).toContainText('hemat');
+    await expect(page.getByTestId('sales.desk.pakets.edit.steep')).toContainText('lebih murah');
+    await page.getByTestId('sales.desk.pakets.edit.steep').scrollIntoViewIfNeeded();
     await check(`form-${size}`);
     await page.getByTestId('sales.desk.pakets.edit.save').click();
+    await expect(page.getByTestId('sales.desk.pakets.edit.steepConfirm')).toContainText('hemat');
+    await check(`steep-${size}`);
+    await page.getByTestId('sales.desk.pakets.edit.steepConfirm.confirm').click();
     await expect(page.getByText('Paket disimpan.').first()).toBeVisible();
     await expect(page.getByTestId('sales.desk.pakets.rows').first()).toContainText('Paket charger');
   });
