@@ -81,7 +81,7 @@ export function useListDownload(
       });
       const file = await download.write(note);
       const result = await save({
-        name: sheetFileName(title, at),
+        name: sheetFileName(title, at.getTime()),
         mime: XLSX_MIME,
         bytes: file.bytes,
       });

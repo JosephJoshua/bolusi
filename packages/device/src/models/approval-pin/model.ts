@@ -28,9 +28,16 @@ export const ASK_START: AskPhase = { kind: 'enter', feedback: null, tries: 0 };
 
 export type AskEvent =
   | { readonly kind: 'entered'; readonly pin: string }
-  | { readonly kind: 'checked'; readonly outcome: DecisionOpening };
+  | { readonly kind: 'checked'; readonly outcome: DecisionOpening }
+  /** Whether they have one, read as the pad opens: none says so before six digits are typed. */
+  | { readonly kind: 'known'; readonly set: boolean };
 
 export function askReducer(phase: AskPhase, event: AskEvent): AskPhase {
+  if (event.kind === 'known') {
+    // Only an untouched pad turns: a PIN already typed or checked answers for itself.
+    const untouched = phase.kind === 'enter' && phase.tries === 0 && phase.feedback === null;
+    return untouched && !event.set ? { kind: 'notSet' } : phase;
+  }
   if (phase.kind === 'enter' && event.kind === 'entered') {
     // Locked stays locked here: the server would only refuse again until the window passes.
     if (phase.feedback === 'locked') return phase;

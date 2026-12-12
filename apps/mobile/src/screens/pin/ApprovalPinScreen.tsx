@@ -60,6 +60,8 @@ export interface ApprovalPinPort {
   readonly open: (approvalPin: string) => Promise<DecisionOpening>;
   /** Set their own; REJECTS with an `ApprovalPinError`. */
   readonly set: (pin: string, proof: ApprovalPinProof | undefined) => Promise<void>;
+  /** Whether they have one; REJECTS when it cannot be told (offline, say). */
+  readonly isSet: () => Promise<{ readonly set: boolean }>;
 }
 
 export interface ApprovalPinScreenProps {
@@ -129,7 +131,21 @@ function ApprovalPinAsk({
 }): React.JSX.Element {
   const [phase, dispatch] = useReducer(askReducer, ASK_START);
   const open = useLatestCallback(port.open);
+  const isSet = useLatestCallback(port.isSet);
   const done = useLatestCallback(onDone);
+
+  // Read whether they have one as the pad opens; offline or failing, the pad stays and the PIN
+  // itself answers.
+  useEffect(() => {
+    let cancelled = false;
+    void isSet().then(
+      ({ set }) => !cancelled && dispatch({ kind: 'known', set }),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isSet]);
 
   useEffect(() => {
     if (phase.kind === 'opened') {

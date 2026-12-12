@@ -6,6 +6,7 @@
  */
 import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
@@ -1048,11 +1049,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     );
     // Bills: the done order's nota on 30 days, the half-in order billed in full ahead of its
     // parts, a cash buy with no order, and one entered twice and voided.
-    const day = (daysAgo: number): number => {
-      const date = new Date(now - daysAgo * DAY);
-      date.setHours(0, 0, 0, 0);
-      return date.getTime();
-    };
+    const day = (daysAgo: number): number => storeDayBounds(now - daysAgo * DAY).start;
     const bill = (
       fields: Omit<
         DemoBill,

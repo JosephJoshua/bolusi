@@ -94,13 +94,13 @@ export const ROLE_ABILITY_GROUPS = [
       { id: 'stockManage', permissionIds: [I.manageItems], requires: ['stockView'] },
       // Counting what arrived into stock: a supplier's delivery or another store's transfer.
       { id: 'stockReceive', permissionIds: [I.receive], requires: ['stockView'] },
-      // "Belanja sparepart": suppliers, orders, and receiving what they deliver.
+      // "Belanja barang": suppliers, orders, and receiving what they deliver.
       {
         id: 'stockBuy',
         permissionIds: [PURCHASING_PERMISSION.buy],
         requires: ['stockReceive'],
       },
-      // "Kirim sparepart antar toko": send to another store, and cancel a send (its parts come back).
+      // "Kirim barang antar toko": send to another store, and cancel a send (its parts come back).
       { id: 'stockTransfer', permissionIds: [I.transfer], requires: ['stockReceive'] },
       // "Retur ke supplier": send parts back from stock or Rusak and settle what comes of it.
       // Owners by default; a switch for a manager who handles the suppliers.

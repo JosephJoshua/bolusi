@@ -126,7 +126,7 @@ test('Laba rugi reads as a result for the month, beside the whole of last month'
   expect(profit.figure.totalDanger).toBe(false);
   expect(profit.figure.rows.map((row) => row.danger)).toStrictEqual([false, true]);
   expect(profit.aside).toStrictEqual({
-    text: 'Laba belum lengkap: 2 sparepart belum ada harga beli',
+    text: 'Laba belum lengkap: 2 barang belum ada harga beli',
     warning: true,
   });
   // Every store together: the parts are named, and this device's store is the one to choose.
