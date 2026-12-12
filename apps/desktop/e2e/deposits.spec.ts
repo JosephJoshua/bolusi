@@ -69,6 +69,8 @@ for (const [width, height] of [
     const size = `${String(width)}x${String(height)}`;
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    // An owner opens on Perlu dicek, Beranda's first section; the cards are under Ringkasan.
+    await page.getByTestId('nav.beranda').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
     // ── Left with the store, from the customer's pane ──────────────────────────────────────────

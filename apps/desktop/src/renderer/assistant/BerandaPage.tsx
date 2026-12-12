@@ -96,7 +96,7 @@ export function BerandaPage({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader
-        title={t('auth.charts.title')}
+        title={t('auth.reports.summary')}
         actions={
           assistant === undefined ? undefined : (
             <Button

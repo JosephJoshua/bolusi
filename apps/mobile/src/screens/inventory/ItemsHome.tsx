@@ -16,8 +16,7 @@ import {
   type InventoryRuntime,
   type OpnameShow,
 } from '@bolusi/modules/inventory/screens';
-import { opensOpname, opensPriceCheck, opensTransfers } from '@bolusi/modules/inventory';
-import { opensPurchasing } from '@bolusi/modules/purchasing';
+import type { PlaceSections } from '@bolusi/modules/repair';
 import {
   PurchasingRuntimeProvider,
   PurchasingSurface,
@@ -42,7 +41,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
-type Section = 'stock' | 'prices' | 'orders' | 'transfers' | 'opname';
+type Section = PlaceSections['items'];
 
 /** What another place may open here: one stock view, or the orders. */
 export type ItemsOpenTarget =
@@ -85,6 +84,8 @@ export interface ItemsHomeProps {
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
   /** Another place asks to show something here; a new nonce is a new ask. */
   readonly open?: PlaceOpen<ItemsOpenTarget> | null | undefined;
+  /** The sections the place map shows here, Stok first. */
+  readonly sections: readonly Section[];
 }
 
 export function ItemsHome({
@@ -98,11 +99,12 @@ export function ItemsHome({
   onRegisterSurfaceNav,
   open = null,
   openRecord,
+  sections: shown,
 }: ItemsHomeProps): React.JSX.Element {
-  const buys = opensPurchasing(inventory, purchasing);
-  const moves = opensTransfers(inventory);
-  const counts = opensOpname(inventory);
-  const checksPrices = opensPriceCheck(inventory, sales);
+  const buys = shown.includes('orders');
+  const moves = shown.includes('transfers');
+  const counts = shown.includes('opname');
+  const checksPrices = shown.includes('prices');
   const [picked, setPicked] = useState<Section>('stock');
   // A section taken away (a grant changed) falls back to the stock.
   const section: Section =
