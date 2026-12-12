@@ -671,7 +671,7 @@ export async function returnSaleHandler(
     }
   }
   const { step } = (await ctx.query(cashRoundingQuery, {})).rows[0]!;
-  const amount = returnAmount(sale, before, input.lines, step);
+  const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount);
   const services = new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId));
   const returnId = ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };

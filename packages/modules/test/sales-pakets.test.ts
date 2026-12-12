@@ -201,8 +201,68 @@ describe('Paket at the counter', () => {
     expect(sold.total).toBe(195_000);
     const row = (await h.salesQuery('sale', { saleId: sold.saleId }, h.cashierId))
       .rows[0] as SaleRow;
-    expect(row.pakets).toEqual([{ paketId, name: 'Paket iPhone 13', count: 1, saving: 10_000 }]);
+    expect(row.pakets).toEqual([
+      {
+        paketId,
+        name: 'Paket iPhone 13',
+        count: 1,
+        saving: 10_000,
+        items: [
+          { itemId: s.glass, qty: 1 },
+          { itemId: s.softcase, qty: 1 },
+        ],
+      },
+    ]);
     expect(row.total).toBe(195_000);
+  });
+
+  test('a return that breaks a paket takes its saving back, on the phone and the server', async () => {
+    const h = await harness(96);
+    const s = await shop(h);
+    const paketId = await paket(h, s);
+    const sold = (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [
+          { itemId: s.glass, qty: 2 },
+          { itemId: s.softcase, qty: 1 },
+        ],
+        payments: [{ account: 'cash', amount: 75_000 }],
+        pakets: [{ paketId, count: 1 }],
+      },
+      h.cashierId,
+    )) as { saleId: string; total: number };
+    // Two glass and a softcase, 85.000, less 10.000 for the paket.
+    expect(sold.total).toBe(75_000);
+    const giveBack = (lines: { itemId: string; qty: number }[]) =>
+      h.sales(
+        'returnSale',
+        {
+          saleId: sold.saleId,
+          reason: 'Tidak jadi',
+          lines: lines.map((line) => ({ ...line, damaged: false })),
+        },
+        h.storeOwnerId,
+      ) as Promise<{ amount: number }>;
+    // The softcase back: the two glasses kept cost 50.000 at their price, not a share of 75.000.
+    expect((await giveBack([{ itemId: s.softcase, qty: 1 }])).amount).toBe(25_000);
+    const [returned] = await ops(h, 'sales.sale_returned');
+    // A share of the total (30.882) is refused: the server works the paket out too.
+    const refusal = await h
+      .checkRule(
+        withPayload(
+          { ...returned!, entityId: '0191e000-0000-7000-8000-0000000000ae' } as SignedOperation,
+          { lines: [{ itemId: s.glass, qty: 1, damaged: false }], amount: 30_000 },
+        ),
+      )
+      .then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e) ?? String(e),
+      );
+    expect(refusal).toBe('sales.refusal.wrongReturnAmount');
+    // The glasses back after it: what is left of the 75.000, exactly.
+    expect((await giveBack([{ itemId: s.glass, qty: 2 }])).amount).toBe(50_000);
   });
 
   test('the counter cannot claim a paket the cart does not hold, or one above its prices', async () => {

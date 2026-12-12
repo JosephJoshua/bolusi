@@ -55,10 +55,11 @@ const SALE_B_TOTAL = SALE_B_PIECES * GLASS_PRICE;
 const SALE_B_CASH = 25_000;
 const BON = SALE_B_TOTAL - SALE_B_CASH;
 /**
- * The softcase brought back: its share of what sale P cost, the Paket's saving and the rounding
- * spread over the lines (Rp 36.889), to the nearest Rp 500 so the drawer can give it back.
+ * The softcase brought back: the Paket is no longer whole, so the two glasses kept cost their own
+ * price (with the rounding shared, Rp 49.889) and the rest of Rp 83.000 comes back (Rp 33.111), to
+ * the nearest Rp 500 so the drawer can give it back.
  */
-const RETURNED = 37_000;
+const RETURNED = 33_000;
 const AT_CLOSING = FLOAT - BOXES * BOX_PRICE + SALE_P_TOTAL + SALE_B_CASH + BON - RETURNED;
 
 function storeDay(): number {
