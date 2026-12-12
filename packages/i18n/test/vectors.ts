@@ -44,6 +44,8 @@ export function runI18nVectors(): VectorResult[] {
 
   setLocale('id');
   check('formatMoney(0)', 'Rp\u00A00', formatMoney(0));
+  // A negated zero (`-paid` with nothing paid) never reads −Rp 0.
+  check('formatMoney(-0)', 'Rp\u00A00', formatMoney(-0));
   check('formatMoney(1500500)', 'Rp\u00A01.500.500', formatMoney(1500500));
   check('formatMoney(-50000)', '\u2212Rp\u00A050.000', formatMoney(-50000));
   check('formatTime(14:30) [id]', '14.30', formatTime(VECTOR_INSTANT_MS));

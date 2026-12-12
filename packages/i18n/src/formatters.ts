@@ -85,7 +85,11 @@ function timeFormatFor(locale: Locale): Intl.DateTimeFormat {
  * the next line whole instead of leaving "Rp" behind. The dot-matrix printer folds both back to ASCII.
  */
 export function formatMoney(amountIdr: number): string {
-  return moneyFormat.format(amountIdr).replace(/\s+/, '\u00A0').replace(/^-/, MINUS);
+  // `+ 0` turns -0 (a negated zero: `-paid` with nothing paid) into 0, which Intl prints unsigned.
+  return moneyFormat
+    .format(amountIdr + 0)
+    .replace(/\s+/, '\u00A0')
+    .replace(/^-/, MINUS);
 }
 
 /** A change in money: `+Rp 5.000` or `−Rp 5.000`. Zero has no sign. */
