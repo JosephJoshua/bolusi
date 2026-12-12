@@ -176,6 +176,16 @@ export function CountCashDialog({
           testId={`${testId}.counted`}
         />
       )}
+      {view.outcome === null ? null : (
+        <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
+          <AmountLine
+            label={tm('money.count.outcome')}
+            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
+            strong
+            testId={`${testId}.outcome`}
+          />
+        </div>
+      )}
       {view.expected === null ? null : (
         <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
           <AmountLine

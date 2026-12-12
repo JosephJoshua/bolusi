@@ -1548,7 +1548,7 @@ test('Tutup kas asks why when the drawer is off', async ({ page }) => {
   await tap(page, 'money.kas.count');
   await fill(page, 'money.count.counted', '1');
   await tap(page, 'money.count.primary');
-  await expect(page.getByTestId('money.count.difference')).toBeVisible();
+  await expect(page.getByTestId('money.count.outcome')).toBeVisible();
   await expect(page.getByTestId('money.count.primary')).toBeDisabled();
   await expect(page.getByText('Alasan', { exact: true }).first()).toBeVisible();
   await shoot(page, 'count-reason');
