@@ -52,7 +52,7 @@ import type { ShippingPriceRow } from '../transfers/shipping-price-queries.js';
 export interface TransferPaneProps {
   readonly transferId: string;
   readonly onClose: () => void;
-  /** What the list's last task did ("Sparepart dikirim."), shown until dismissed. */
+  /** What the list's last task did ("Barang dikirim."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
 }

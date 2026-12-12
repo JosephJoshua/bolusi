@@ -1,5 +1,5 @@
 // "Tanya AI": each figure the answer came from, worded as a card shows it.
-import { AI_REST_ROW_KEY } from '@bolusi/schemas';
+import { AI_REST_ROW_KEY, storeTime } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import {
@@ -218,10 +218,10 @@ test('a narrowed figure says what it was narrowed to; one read at a day end says
 });
 
 test("a conversation is listed by the device's own day it was last asked in", () => {
-  const now = new Date(2026, 10, 30, 9, 0).getTime();
-  expect(conversationWhen(new Date(2026, 10, 30, 0, 5).getTime(), now)).toBe('Hari ini');
-  expect(conversationWhen(new Date(2026, 10, 29, 23, 55).getTime(), now)).toBe('Kemarin');
-  expect(conversationWhen(new Date(2026, 10, 27, 12, 0).getTime(), now)).toBe('27 November 2026');
+  const now = storeTime(2026, 11, 30, 9, 0);
+  expect(conversationWhen(storeTime(2026, 11, 30, 0, 5), now)).toBe('Hari ini');
+  expect(conversationWhen(storeTime(2026, 11, 29, 23, 55), now)).toBe('Kemarin');
+  expect(conversationWhen(storeTime(2026, 11, 27, 12, 0), now)).toBe('27 November 2026');
 });
 
 test('a reopened conversation answers each turn as it was, and keeps a hidden one hidden', () => {

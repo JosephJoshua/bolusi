@@ -1,17 +1,17 @@
-// Server-side crypto (08-stack §3.3: apps/server binds its own thin noble adapter over the same
-// pins — @noble is a direct dependency here, not injected, because the server is not a
-// platform-free package). This surface owns exactly what the identity control plane needs:
+// Server-side crypto (08-stack §3.3: apps/server binds its own adapter; it is not a platform-free
+// package). This surface owns exactly what the identity control plane needs:
 //
 //   - token / session / verifier HASHING at rest (SHA-256, api/02-auth §8) — node:crypto;
 //   - CSPRNG token + one-time-password generation (api/02-auth §2, §4.3, §8) — node:crypto;
-//   - the server-side PASSWORD verifier (argon2id; the rare, rate-limited login path, api/02-auth
-//     §2/§5.3). PIN verifiers are computed ON THE DEVICE (D8) — the server only stores them; it
-//     never runs the PIN KDF.
+//   - the server-side PASSWORD verifier (argon2id through crypto/argon2.ts; the rare, rate-limited
+//     login path, api/02-auth §2/§5.3). Sign-in and approval PINs are checked on the server too,
+//     through the same Argon2id (routes/sync.ts, auth/approval-pins.ts).
 //
 // Constant-time comparison (`timingSafeEqual`) is used for every secret compare (SEC-AUTH-09
 // spirit; the server leg).
-import { argon2idAsync } from '@noble/hashes/argon2.js';
 import { createHash, randomBytes as nodeRandomBytes, timingSafeEqual } from 'node:crypto';
+
+import { argon2idKdf } from './argon2.js';
 
 /** SHA-256 of a string, lowercase hex. The at-rest form of every bearer token (api/02-auth §8). */
 export function sha256Hex(input: string): string {
@@ -69,11 +69,11 @@ async function argon2(
   t: number,
   p: number,
 ): Promise<Uint8Array> {
-  return argon2idAsync(new TextEncoder().encode(password), salt, {
-    m: mKiB,
-    t,
-    p,
-    dkLen: PASSWORD_KDF.outputLen,
+  return argon2idKdf(new TextEncoder().encode(password), salt, {
+    memoryCost: mKiB,
+    timeCost: t,
+    parallelism: p,
+    outputLength: PASSWORD_KDF.outputLen,
   });
 }
 
@@ -133,7 +133,7 @@ export async function runDummyPasswordKdf(password: string): Promise<void> {
 /**
  * The password-KDF seam. Injected via ServerDeps so login is (a) testable — a spy proves the
  * dummy KDF runs for an unknown identifier (no enumeration oracle) — and (b) fast in the suite
- * (the real argon2id at 32 MiB is deliberately slow). Production and the CLI use `noblePasswordKdf`.
+ * (the real argon2id at 32 MiB is deliberately slow). Production and the CLI use `argon2PasswordKdf`.
  */
 export interface PasswordKdf {
   createVerifier(password: string): Promise<string>;
@@ -141,7 +141,7 @@ export interface PasswordKdf {
   runDummy(password: string): Promise<void>;
 }
 
-export const noblePasswordKdf: PasswordKdf = {
+export const argon2PasswordKdf: PasswordKdf = {
   createVerifier: createPasswordVerifier,
   verify: verifyPassword,
   runDummy: runDummyPasswordKdf,

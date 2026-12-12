@@ -25,7 +25,7 @@ import {
   type TenantDb,
 } from '@bolusi/db-server';
 import { MONEY_CONFLICT_KEY, MONEY_OP, NOTA_OLD_DAYS } from '@bolusi/modules/money';
-import { ReadReceiptRes, type ReceiptReading } from '@bolusi/schemas';
+import { ReadReceiptRes, STORE_UTC_OFFSET_MS, type ReceiptReading } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { streamToBytes, type BlobStore } from '../media/blob-store.js';
@@ -46,7 +46,7 @@ export const NOTA_CHECK_WINDOW_MS = 14 * 86_400_000;
 const BATCH = 10;
 /** A claim older than this was dropped mid-read (a restart); the cost is read again. */
 const STALE_CLAIM_MS = 10 * 60_000;
-const STORE_OFFSET_MS = 9 * 3_600_000;
+const STORE_OFFSET_MS = STORE_UTC_OFFSET_MS;
 const DAY_MS = 86_400_000;
 const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

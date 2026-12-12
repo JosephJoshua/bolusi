@@ -71,6 +71,8 @@ export class FakeCore {
       if (method === 'searchWords.run') {
         return this.demo.searchWords.run(args[1] as never, args[2] as never) as Promise<T>;
       }
+      // A signed-in owner has an approval PIN unless a test says otherwise.
+      if (method === 'approvalPin.isSet') return Promise.resolve(true as T);
       if (method === 'repair.technicians') return this.demo.technicians() as Promise<T>;
       if (method === 'sales.query') {
         return this.demo.sales!.query(args[1] as never, args[2] as never) as Promise<T>;

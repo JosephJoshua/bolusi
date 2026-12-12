@@ -24,7 +24,7 @@
 // `db` + `forTenant` + `authDirectory` mirror the proven `apps/server/test/helpers/identity-db.ts`
 // oracle exactly, swapping only the driver PG16 → PGlite. Provision + password-verify + login-verify
 // all use the same real argon2id: `defaultProvisionDeps.createPasswordVerifier` and the `resolveDeps`
-// default `passwordKdf` are both `noblePasswordKdf`, so no KDF is injected on either side.
+// default `passwordKdf` are both `argon2PasswordKdf`, so no KDF is injected on either side.
 import { PGlite } from '@electric-sql/pglite';
 import { CamelCasePlugin, Kysely, PGliteDialect, sql } from 'kysely';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -60,7 +60,7 @@ interface ProductionAuthServer {
 /**
  * Boot production `createApp` over PGlite with the DB-backed production auth path ENGAGED: inject a
  * PGlite `authDirectory` (mirroring identity-db.ts) and OMIT `verifyToken` + `passwordKdf` so the real
- * `createDbVerifyToken` + `noblePasswordKdf` run. The whole overrides object crosses the package
+ * `createDbVerifyToken` + `argon2PasswordKdf` run. The whole overrides object crosses the package
  * boundary via one structural cast, exactly as server.ts does (the `ServerDeps` internals are not
  * exported by name, but the parameter type is structural).
  */
@@ -94,7 +94,7 @@ async function bootProductionAuth(): Promise<ProductionAuthServer> {
     forTenant,
     authDirectory,
     // verifyToken OMITTED → resolveDeps builds createDbVerifyToken(authDirectory) (deps.ts:378).
-    // passwordKdf OMITTED → resolveDeps defaults to noblePasswordKdf (deps.ts:381), the same real
+    // passwordKdf OMITTED → resolveDeps defaults to argon2PasswordKdf (deps.ts:381), the same real
     //                       argon2id defaultProvisionDeps.createPasswordVerifier writes.
   } as unknown as NonNullable<Parameters<typeof createApp>[0]>);
 

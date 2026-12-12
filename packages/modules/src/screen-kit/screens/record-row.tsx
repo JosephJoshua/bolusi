@@ -28,7 +28,7 @@ export interface RecordRowProps {
   readonly spoken?: string | undefined;
   /** Where it stands; left out where the list's view already says it. */
   readonly chip: Pick<ComponentProps<typeof Chip>, 'label' | 'icon' | 'tone'> | null;
-  /** What it holds or how it stands, in words ("2 sparepart", "Jatuh tempo 02/08/2026"). */
+  /** What it holds or how it stands, in words ("2 barang", "Jatuh tempo 02/08/2026"). */
   readonly details?: string | null | undefined;
   /** How far it got, as a bar after the words ("4/9 diterima"). */
   readonly progress?:

@@ -210,6 +210,9 @@
     "payment": "Enter payments that add up to the total.",
     "ready": "Stock goes down and the money goes into Kas.",
     "readyBon": "Stock goes down, money goes to Kas, and the rest is recorded as bon.",
+    "readyDeposit": "Stock goes down and the customer’s deposit pays.",
+    "readyDepositBon": "Stock goes down, the deposit pays part and the rest is recorded as bon.",
+    "readyAllBon": "Stock goes down and the whole total is recorded as bon.",
     "paidTwice": "The QRIS paid more than the total. Give the extra back in Kas.",
     "showQr": "Show the QR for the customer to scan.",
     "qrOpen": "Waiting for the QR payment. Cancel the QR if the customer will not pay.",
@@ -253,7 +256,8 @@
     "summary": "{pieces} items · {names}",
     "openCount": "Held carts ({count})",
     "when": "Held {time}",
-    "both": "Carts"
+    "both": "Carts",
+    "bothCount": "Other carts ({count})"
   },
   "customerList": {
     "title": "Customers",
@@ -471,7 +475,7 @@
     "paketBroken": "The {amount} off for {name} no longer applies: it is no longer whole.",
     "title": "Return goods",
     "action": "Return goods",
-    "hint": "Damaged items go to Rusak, the rest back into stock.",
+    "hint": "Damaged items are recorded as damaged stock, the rest go back into stock.",
     "sold": "Sold {count}",
     "returnedBefore": "Returned already {count}",
     "damaged": "Damaged",
@@ -582,11 +586,11 @@
   "claim": {
     "action": "Warranty claim",
     "title": "Warranty claim",
-    "hint": "The faulty item goes to Rusak. No money is given back.",
+    "hint": "Damaged items are recorded as damaged stock. No money is given back.",
     "until": "Warranty until {date}",
     "ended": "Warranty ended {date}",
     "noWarranty": "No warranty",
-    "held": "Customer holds {count}",
+    "held": "Sold {count}",
     "reason": "Fault",
     "reasonHint": "Pick the item and describe the fault.",
     "primary": "Swap item",

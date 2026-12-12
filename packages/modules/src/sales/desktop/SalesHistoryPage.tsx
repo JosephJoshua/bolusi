@@ -268,7 +268,8 @@ export function SalesHistoryPage({
             }
             lockedColumns={['items', 'total']}
             lead={
-              <div className="flex items-center gap-1 whitespace-nowrap">
+              // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <Button
                   label={tsales('sales.history.previousDay')}
                   icon={ChevronLeft}
@@ -278,7 +279,7 @@ export function SalesHistoryPage({
                   data-testid={`${testId}.previous`}
                 />
                 <span
-                  className="min-w-28 text-center text-body font-semibold text-text"
+                  className="min-w-28 whitespace-nowrap text-center text-body font-semibold text-text"
                   data-testid={`${testId}.day`}
                 >
                   {history.dayLabel}
@@ -295,7 +296,7 @@ export function SalesHistoryPage({
                 {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
                 {history.summary === null || selected !== null ? null : (
                   <span
-                    className="tabular ml-2 text-body text-text-muted"
+                    className="tabular ml-2 whitespace-nowrap text-body text-text-muted"
                     data-testid={`${testId}.summary`}
                   >
                     {history.summary}
