@@ -61,6 +61,8 @@ export const SHELL_ROUTES = [
   'pakets',
   'searchWords',
   'renameDevice',
+  // "Ganti kata sandi": the main owner's account password, from Settings.
+  'changePassword',
   'devices',
   // "Batas biaya AI": the owner's monthly AI limits, from Settings.
   'aiLimits',
@@ -227,6 +229,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'pakets') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'searchWords') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'renameDevice') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'changePassword') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'devices') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'aiLimits') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'ownPay') return { kind: 'shellRoute', route: 'settings' };

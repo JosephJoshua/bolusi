@@ -58,6 +58,7 @@ import {
 } from '@bolusi/device/models/enrollment/model';
 import { EnrollmentScreen } from '../screens/enrollment/EnrollmentScreen.js';
 import { ChangePinScreen } from '../screens/pin/ChangePinScreen.js';
+import { ChangePasswordScreen } from '../screens/settings/ChangePasswordScreen.js';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { SwitcherUser } from '@bolusi/device/models/switcher/model';
 import { ApprovalPinScreen } from '../screens/pin/ApprovalPinScreen.js';
@@ -538,6 +539,14 @@ function AppMode({
         setDeviceInfo((current) => ({ ...current, deviceName }));
         return Promise.resolve();
       }}
+      // The demo keeps no password: the main owner's change is always taken.
+      onChangePassword={
+        PREVIEW_USERS.find((user) => user.id === current?.userId)?.roleKeys.includes(
+          'main_owner',
+        ) === true
+          ? () => Promise.resolve()
+          : undefined
+      }
       enrollment={fakeEnrollmentController()}
       setupPending={setupPending}
       onSetupDone={() => setSetupPending(false)}
@@ -919,6 +928,17 @@ export const ENTRIES: readonly HarnessEntry[] = [
 
   // Change PIN — the interactive current → new → repeat → done flow (task 138 item 1).
   { screen: 'change-pin', state: 'interactive', render: () => changePinScreen('interactive') },
+
+  // The main owner's account password: current, new and repeat, then done.
+  {
+    screen: 'change-password',
+    state: 'interactive',
+    render: () => (
+      <ApproxFrame screen="change-password" state="interactive">
+        <ChangePasswordScreen onChange={() => Promise.resolve()} onClose={noop} />
+      </ApproxFrame>
+    ),
+  },
 
   // First PIN for someone who has none (api/02-auth §6.6).
   { screen: 'pin-setup', state: 'interactive', render: () => pinSetupScreen('interactive') },

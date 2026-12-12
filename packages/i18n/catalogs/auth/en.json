@@ -146,7 +146,7 @@
     "roles": "Role",
     "rolesHint": "You can pick more than one.",
     "roleHint": {
-      "cashier": "Take in devices, set prices and hand devices back",
+      "cashier": "Take in and hand back devices, sell items and run the cash drawer",
       "technician": "Work on repairs, including before and after photos",
       "manager": "Cashier and technician work, plus limited discounts and refunds",
       "staff": "Notes only",
@@ -352,6 +352,30 @@
       "unexpected": "The name wasn’t saved. Try again in a moment.",
       "needsApprovalPin": "Not approved. This change needs your approval PIN."
     }
+  },
+  "password": {
+    "title": "Change password",
+    "cardTitle": "Account password",
+    "summary": "For registering a new phone or computer.",
+    "current": "Current password",
+    "new": "New password",
+    "repeat": "Repeat the new password",
+    "hint": "At least 10 characters.",
+    "problem": {
+      "currentMissing": "Enter the current password.",
+      "tooShort": "At least 10 characters.",
+      "tooLong": "At most 128 characters.",
+      "unchanged": "Use a password different from the current one.",
+      "mismatch": "Not the same. Type the new password again."
+    },
+    "failure": {
+      "wrongPassword": "The current password is wrong.",
+      "offline": "Changing the password needs internet. Connect this device, then try again.",
+      "rateLimited": "Too many attempts. Try again later.",
+      "unexpected": "The password has not changed. Try again in a moment."
+    },
+    "done": "Password changed",
+    "doneBody": "Use the new password the next time a device is registered."
   },
   "roles": {
     "loadFailed": "The roles could not be loaded.",

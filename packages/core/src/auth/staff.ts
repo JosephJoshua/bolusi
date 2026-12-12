@@ -383,6 +383,27 @@ export function approvalPinFailure(error: unknown): ApprovalPinFailure {
   return staffAdminFailure(error);
 }
 
+/** Why the account password did not change: a staff call's reasons, and a wrong current password. */
+export type PasswordChangeFailure = StaffAdminFailure | 'wrongPassword';
+
+export class PasswordChangeError extends Error {
+  constructor(readonly reason: PasswordChangeFailure) {
+    super(`password change failed: ${reason}`);
+    this.name = 'PasswordChangeError';
+  }
+}
+
+/** The failure reason of anything a password change threw. */
+export function passwordChangeFailure(error: unknown): PasswordChangeFailure {
+  if (error instanceof PasswordChangeError) return error.reason;
+  return staffAdminFailure(error);
+}
+
+/** The shortest account password the server takes (`PasswordChangeReq.newPassword`). */
+export const ACCOUNT_PASSWORD_MIN = 10;
+/** The longest account password the server takes. */
+export const ACCOUNT_PASSWORD_MAX = 128;
+
 /** A phone or PC registered to the business, as the server lists it for an owner. */
 export interface RegisteredDevice {
   readonly id: string;
@@ -482,6 +503,15 @@ export interface StaffAdminPort {
     readonly actingUserId: string;
     readonly targetUserId: string;
     readonly pin: string;
+  }): Promise<void>;
+  /**
+   * Change the person's own account password, the one that registers devices: the main owner has
+   * one. The server checks the current one. REJECTS with a {@link PasswordChangeError}.
+   */
+  changePassword(input: {
+    readonly actingUserId: string;
+    readonly currentPassword: string;
+    readonly newPassword: string;
   }): Promise<void>;
   /**
    * Asked before deactivating someone: the store devices that may still hold their work not yet

@@ -424,3 +424,41 @@ describe('a forgotten one is cleared by an owner, proven by their own', () => {
     expect((await decide(w.counter, w.owner, APPROVAL)).status).toBe(200);
   });
 });
+
+describe('the account password', () => {
+  const change = (dev: SeededDevice, userId: string, session: string | null, current: string) =>
+    h.app.request(`${URL}/v1/auth/password`, {
+      method: 'POST',
+      headers: actingHeaders(dev, userId, session),
+      body: JSON.stringify({ currentPassword: current, newPassword: 'kata sandi baru saya' }),
+    });
+
+  test('changes on the current one, after which only the new one proves the owner', async () => {
+    const w = await world();
+    const session = await signIn(w.counter, w.owner);
+    expect(await errorCode(await change(w.counter, w.owner, session, 'salah'))).toBe(
+      'AUTH_INVALID_CREDENTIALS',
+    );
+    expect((await change(w.counter, w.owner, session, 'rahasia-pemilik')).status).toBe(200);
+
+    const withOld = await setApproval(w.counter, w.owner, session, {
+      pin: APPROVAL,
+      proof: { kind: 'password', password: 'rahasia-pemilik' },
+    });
+    expect(await errorCode(withOld)).toBe('AUTH_INVALID_CREDENTIALS');
+    const withNew = await setApproval(w.counter, w.owner, session, {
+      pin: APPROVAL,
+      proof: { kind: 'password', password: 'kata sandi baru saya' },
+    });
+    expect(withNew.status).toBe(200);
+  });
+
+  test('is not changed for someone not signed in, nor for someone who has none', async () => {
+    const w = await world();
+    expect((await change(w.counter, w.owner, null, 'rahasia-pemilik')).status).toBe(403);
+    const staffSession = await signIn(w.counter, w.staff);
+    expect(await errorCode(await change(w.counter, w.staff, staffSession, 'rahasia-pemilik'))).toBe(
+      'AUTH_INVALID_CREDENTIALS',
+    );
+  });
+});

@@ -25,6 +25,12 @@ export interface StaffPinAccess {
 export interface SettingsAccess {
   /** Change the signed-in person's own PIN; REJECTS with the flow's DomainError. */
   readonly changePin?: ((currentPin: string, newPin: string) => Promise<void>) | undefined;
+  /**
+   * Change the account password, for the main owner, who registers devices with it; REJECTS with a
+   * `PasswordChangeError`.
+   */
+  readonly changePassword?:
+    ((currentPassword: string, newPassword: string) => Promise<void>) | undefined;
   readonly staffPins?: StaffPinAccess | undefined;
   readonly staff?: StaffControls | undefined;
   /** "Perangkat": the store's devices and blocking a lost one; REJECTS with a `StaffAdminError`. */

@@ -800,6 +800,10 @@ function useSettingsAccess(
       : undefined;
     return {
       changePin: (currentPin, newPin) => call<void>('session.changePin', currentPin, newPin),
+      changePassword: tenantAdmin
+        ? (currentPassword, newPassword) =>
+            call<void>('account.changePassword', currentPassword, newPassword)
+        : undefined,
       staffPins:
         canUnlock || canReset
           ? {
@@ -928,6 +932,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   const settings = useMemo(
     (): SettingsAccess => ({
       approvalPin: approval,
+      // The demo keeps no password: the main owner's change is always taken.
+      changePassword: person.role === 'owner' ? () => Promise.resolve() : undefined,
       staff: demoStaffFor(person),
       devices: demoDevicesFor(person),
       aiLimits: demoAiLimitsFor(person),
