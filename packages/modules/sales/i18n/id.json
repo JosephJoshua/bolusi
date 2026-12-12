@@ -656,5 +656,27 @@
     "issuedBy": "Hormat kami",
     "copyStore": "Untuk toko",
     "copyBuyer": "Untuk pembeli"
+  },
+  "deposit": {
+    "label": "Sisa titipan",
+    "none": "Tidak ada",
+    "take": "Terima titipan",
+    "add": "Tambah",
+    "giveBack": "Kembalikan",
+    "title": "Terima titipan",
+    "amountHint": "Isi jumlah yang dititipkan.",
+    "save": "Simpan titipan {amount}",
+    "saveEmpty": "Simpan titipan",
+    "taken": "Titipan diterima.",
+    "backTitle": "Kembalikan titipan",
+    "backAmount": "Jumlah dikembalikan",
+    "backReason": "Alasan",
+    "backSave": "Kembalikan {amount}",
+    "backSaveEmpty": "Kembalikan titipan",
+    "backAmountHint": "Isi jumlah yang dikembalikan.",
+    "backTooMuch": "Melebihi sisa titipan {amount}.",
+    "backReasonHint": "Tulis alasannya.",
+    "backCash": "Dikembalikan tunai dari laci.",
+    "givenBack": "Titipan dikembalikan."
   }
 }

@@ -1,0 +1,97 @@
+/**
+ * "Titipan uang" on the phone: a customer leaves money with the store from their page, buys from it
+ * at Jual ("Titipan" beside cash), and an owner hands back what is left. Screenshots go to
+ * `artifacts/deposits/`.
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const fill = (page: Page, testID: string, text: string) =>
+  page.getByTestId(`${testID}.field`).first().fill(text);
+const shoot = (page: Page, name: string) => check(page, 'deposits', name);
+
+async function openCustomer(page: Page, name: string): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await page.getByTestId('sales.customers.search.field').first().fill(name);
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+}
+
+test('a customer leaves money, buys from it, and an owner hands back the rest', async ({
+  page,
+}) => {
+  await openCustomer(page, 'yohanis');
+  const fact = page.getByTestId('sales.customers.page.deposit').first();
+  await expect(fact).toBeVisible();
+  const before = (await fact.textContent()) ?? '';
+  await shoot(page, 'page');
+
+  // ── Left with the store, in cash ──────────────────────────────────────────────────────────
+  await tap(page, 'sales.customers.page.deposit.take');
+  await shoot(page, 'take-empty');
+  await tap(page, 'sales.customers.depositTake.pay.line0.method.cash');
+  await fill(page, 'sales.customers.depositTake.pay.line0.amount', '200000');
+  await shoot(page, 'take');
+  await tap(page, 'sales.customers.depositTake.primary');
+  await expect(fact).not.toHaveText(before);
+  await expect(fact).toContainText('Rp ');
+  await shoot(page, 'page-left');
+
+  // ── A glass paid from it at Jual ───────────────────────────────────────────────────────────
+  await tap(page, 'sales.customers.page.primary');
+  const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
+  await rows.first().click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.customer_deposits');
+  // Part from the deposit; the rest would follow in another method.
+  await fill(page, 'sales.sell.checkout.pay.line0.amount', '50000');
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.depositLeft').first()).toContainText(
+    'Sisa titipan',
+  );
+  await page.getByTestId('sales.sell.checkout.pay').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'checkout');
+  // More than is left is refused before it is saved.
+  await fill(page, 'sales.sell.checkout.pay.line0.amount', '99999999');
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.depositLeft').first()).toContainText(
+    'Melebihi sisa titipan',
+  );
+  await shoot(page, 'checkout-over');
+});
+
+test('an owner hands back what is left of a deposit', async ({ page }) => {
+  await openCustomer(page, 'yohanis');
+  await tap(page, 'sales.customers.page.deposit.take');
+  await tap(page, 'sales.customers.depositTake.pay.line0.method.cash');
+  await fill(page, 'sales.customers.depositTake.pay.line0.amount', '100000');
+  await tap(page, 'sales.customers.depositTake.primary');
+  await tap(page, 'sales.customers.page.deposit.back');
+  await expect(page.getByTestId('sales.customers.depositBack').first()).toBeVisible();
+  await page
+    .getByTestId('sales.customers.depositBack.reason.field')
+    .first()
+    .fill('Diambil pelanggan');
+  await shoot(page, 'give-back');
+  await tap(page, 'sales.customers.depositBack.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await shoot(page, 'page-after');
+});
+
+test('Posisi kas names the customers money the drawers hold', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.positions');
+  await expect(page.getByTestId('money.positions.deposits.total').first()).toContainText(
+    'Rp 150.000',
+  );
+  await expect(page.getByTestId('money.positions.deposits')).toContainText('1 pelanggan');
+  await shoot(page, 'positions');
+});

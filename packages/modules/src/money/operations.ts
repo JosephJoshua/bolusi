@@ -42,6 +42,7 @@ import {
   PAYMENT_CHECK_OUTCOMES,
   PAYMENT_PROVIDERS,
   REVENUE_ACCOUNTS,
+  DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
 } from './constants.js';
 import { zCategoryId, zCategoryItems } from './categories.js';
@@ -107,10 +108,18 @@ export const chargeReducedPayload = z
   .object({ document: zDocument, amount: zAmount, reason: zReason })
   .strict();
 
+/** Where a customer's payment went: an account, or their own deposit ("Titipan"). */
+export const zPaymentAccountRef = z.union([
+  zAccountRef,
+  z.literal(SYSTEM_ACCOUNT.customerDeposits),
+]);
+
 export const paymentReceivedPayload = z
   .object({
     document: zDocument,
-    account: zAccountRef,
+    account: zPaymentAccountRef,
+    /** With `customerDeposits` only: the customer whose deposit pays (the document's customer). */
+    depositOf: zUuid.optional(),
     amount: zAmount,
     reference: zReference,
     /** Cash handed over, when typed, so the slip can show the change. */
@@ -135,7 +144,8 @@ export const paymentVoidedPayload = z.object({ reason: zReason }).strict();
 export const refundPaidPayload = z
   .object({
     document: zDocument,
-    account: zAccountRef,
+    /** `customerDeposits`: back to the deposit that paid the document. */
+    account: zPaymentAccountRef,
     amount: zAmount,
     reason: zReason,
     reference: zReference,
@@ -264,11 +274,21 @@ export function createMoneyOperations(
   // shows what is still owed.
   const concerns: OperationConcerns = (op) => {
     // Cash moves and counts are for no document.
-    const { document } = op.payload as { readonly document?: MoneyDocument };
+    const { document, depositOf } = op.payload as {
+      readonly document?: MoneyDocument;
+      readonly depositOf?: string;
+    };
     const source = document === undefined ? undefined : sources[document.kind];
-    return document === undefined || source === undefined
-      ? []
-      : [{ entityType: source.entityType, entityId: document.id }];
+    const deposit = sources[DEPOSIT_DOCUMENT_KIND];
+    return [
+      ...(document === undefined || source === undefined
+        ? []
+        : [{ entityType: source.entityType, entityId: document.id }]),
+      // A sale paid from a deposit changes what is left of that deposit too.
+      ...(depositOf === undefined || deposit === undefined
+        ? []
+        : [{ entityType: deposit.entityType, entityId: depositOf }]),
+    ];
   };
   const entry = { entityType: MONEY_ENTRY_ENTITY, apply: entryRecordedApplier, concerns } as const;
   function payoutOperations(

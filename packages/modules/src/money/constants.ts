@@ -247,6 +247,12 @@ export const SYSTEM_ACCOUNT = {
   keptDepositRevenue: 'kept_deposit_revenue',
   /** Goods sold at the counter (sales). */
   salesRevenue: 'sales_revenue',
+  /**
+   * Paying from money a customer left with the store ("Titipan"): the payment method a sale names
+   * when it is paid out of the customer's deposit. Its lines move the money between the deposit's
+   * document and the sale's on `receivable`; nothing posts to an account of this name.
+   */
+  customerDeposits: 'customer_deposits',
   /** What owners took off customers' bills after they were charged (contra revenue). */
   revenueAdjustment: 'revenue_adjustment',
   cashOverShort: 'cash_over_short',
@@ -277,6 +283,22 @@ export const SYSTEM_ACCOUNT = {
   /** What the business held and owed when Bolusi started: the other side of an opening entry. */
   openingBalance: 'opening_balance',
 } as const;
+
+/**
+ * The document money a customer leaves with a store sits on ("Titipan uang"): one per customer per
+ * store, its id the customer's. Paid in like a DP that is never charged, given back by refund, and
+ * spent on a sale through `SYSTEM_ACCOUNT.customerDeposits`.
+ */
+export const DEPOSIT_DOCUMENT_KIND = 'customer_deposit' as const;
+
+/** A customer's deposit document, as money records name it: never by the customer's name. */
+export function depositDocument(customerId: string): {
+  readonly kind: typeof DEPOSIT_DOCUMENT_KIND;
+  readonly id: string;
+  readonly label: string;
+} {
+  return { kind: DEPOSIT_DOCUMENT_KIND, id: customerId, label: 'Titipan' };
+}
 
 /** The revenue accounts a charge may credit. */
 export const REVENUE_ACCOUNTS = [

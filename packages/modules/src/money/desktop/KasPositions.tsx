@@ -9,7 +9,13 @@ import { useState } from 'react';
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
 
 import { tm } from '../i18n.js';
-import { PERIOD_LABEL, POSITION_PERIODS, positionLines, useMoneyPositions } from '../positions.js';
+import {
+  PERIOD_LABEL,
+  POSITION_PERIODS,
+  depositsLabel,
+  positionLines,
+  useMoneyPositions,
+} from '../positions.js';
 
 const ROW = 'grid w-full items-center gap-x-4 px-4';
 const NOW_GRID = `${ROW} grid-cols-[minmax(200px,1fr)_minmax(140px,auto)]`;
@@ -24,7 +30,7 @@ export function KasPositions({ now }: { readonly now: () => number }): React.JSX
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6" data-testid={testId}>
       <div className="flex max-w-5xl flex-col gap-6">
         <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
-          {(rows) => {
+          {({ rows, deposits }) => {
             if (rows.length === 0) {
               return (
                 <StatePanel
@@ -55,6 +61,27 @@ export function KasPositions({ now }: { readonly now: () => number }): React.JSX
                         </li>
                       ))}
                     </ul>
+                  </Section>
+                )}
+                {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
+                {deposits === null ? null : (
+                  <Section title={tm('money.positions.deposits')} testId={`${testId}.deposits`}>
+                    <div className="rounded-md border border-border bg-surface">
+                      <div className={`${NOW_GRID} py-3`}>
+                        <span className="min-w-0 break-words text-body text-text">
+                          {depositsLabel(deposits)}
+                        </span>
+                        <span
+                          className="tabular text-right text-body text-text"
+                          data-testid={`${testId}.deposits.total`}
+                        >
+                          {formatMoney(deposits.total)}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-small text-text-muted">
+                      {tm('money.positions.depositsHint')}
+                    </p>
                   </Section>
                 )}
                 <Section

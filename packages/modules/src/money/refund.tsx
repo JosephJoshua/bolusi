@@ -13,7 +13,12 @@ import { useMemo, useState } from 'react';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
-import { CASH_ACCOUNT, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
+import {
+  CASH_ACCOUNT,
+  DEPOSIT_DOCUMENT_KIND,
+  MONEY_APPROVAL_KIND,
+  MONEY_PERMISSION,
+} from './constants.js';
 import type { RefundInput, ReduceChargeInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import { accountLabel, moneyInByMethod, type MoneyTarget } from './kas.js';
@@ -169,10 +174,14 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
   const mayAsk = askable && mayAskBeyond(runtime, limit);
   const { money, accounts } = useDocumentMoney(target.document);
   const drawers = useStoreDrawers();
+  // A deposit is never charged, so nothing is lowered to give back more: only what is left of it.
+  const beyondCredit = owner && target.document.kind !== DEPOSIT_DOCUMENT_KIND;
   const methods = useMemo(
     () =>
-      money === null || accounts === null ? [] : refundMethods(money, accounts, drawers, owner),
-    [money, accounts, drawers, owner],
+      money === null || accounts === null
+        ? []
+        : refundMethods(money, accounts, drawers, beyondCredit),
+    [money, accounts, drawers, beyondCredit],
   );
   const [picked, setAccount] = useState<string | null>(null);
   const [typed, setDigits] = useState<string | null>(null);

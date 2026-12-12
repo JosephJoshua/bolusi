@@ -27,6 +27,7 @@ import {
   LOAN_DOCUMENT,
   type BookRecorded,
 } from './books.js';
+import { depositThatPaid } from './deposits.js';
 import { postingsFor, reversalOf, type Posting } from './postings.js';
 import type { PayoutKind } from './payouts.js';
 import type { MoneyDatabase } from './schema.js';
@@ -191,8 +192,8 @@ async function insertLines(
         storeId: storeIdOf(op),
         entryId: op.entityId,
         account: p.account,
-        documentKind: document?.kind ?? null,
-        documentId: document?.id ?? null,
+        documentKind: (p.document ?? document)?.kind ?? null,
+        documentId: (p.document ?? document)?.id ?? null,
         debit: p.debit,
         credit: p.credit,
         at,
@@ -222,6 +223,8 @@ interface EntryPayload {
   readonly checkedCount?: string | null;
   /** When the count an adjustment settles was made (v3). */
   readonly countedAt?: number;
+  /** The customer whose deposit a payment or refund through `customerDeposits` moves. */
+  readonly depositOf?: string;
 }
 
 /** The account an entry moved money through, as its payload names it. */
@@ -345,12 +348,47 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
   await insertLines(
     db,
     op,
-    postingsFor({ kind, amount, account, subKind, drawer }),
+    postingsFor({
+      kind,
+      amount,
+      account,
+      subKind,
+      drawer,
+      // Given back through "Titipan": to the deposit that paid the document.
+      depositOf:
+        kind === 'refund_paid' && account === SYSTEM_ACCOUNT.customerDeposits && document !== null
+          ? await depositThatPaid(db, storeIdOf(op), document)
+          : (payload.depositOf ?? null),
+    }),
     document,
     op.entityId,
     linesAt(op, payload),
   );
 };
+
+/**
+ * The lines a record posted, as they stand: a void turns exactly these around, each on its own
+ * document (a payment from a deposit names the deposit on one of them).
+ */
+async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
+  const rows = await db
+    .selectFrom('moneyLines')
+    .select(['id', 'account', 'debit', 'credit', 'documentKind', 'documentId'])
+    .where('entryId', '=', entryId)
+    .orderBy('id')
+    .execute();
+  const own = new RegExp(`^${entryId}:\\d+$`);
+  return rows
+    .filter((row) => own.test(row.id))
+    .map((row) => ({
+      account: row.account,
+      debit: Number(row.debit),
+      credit: Number(row.credit),
+      ...(row.documentKind === null || row.documentId === null
+        ? {}
+        : { document: { kind: row.documentKind, id: row.documentId } }),
+    }));
+}
 
 /**
  * A record cancelled by an owner: marked voided, and its lines reversed. A payment's reversal is
@@ -376,22 +414,12 @@ function voidedApplier(
       .set({ voidedBy: op.userId, voidedAt: op.timestamp, voidReason: reason })
       .where('id', '=', op.entityId)
       .execute();
-    const postings = postingsFor({
-      kind,
-      amount: Number(entry.amount),
-      account: entry.account,
-      subKind: entry.subKind,
-      drawer: entry.drawer,
-    });
-    const document =
-      entry.documentKind === null || entry.documentId === null
-        ? null
-        : { kind: entry.documentKind, id: entry.documentId, label: entry.documentLabel ?? '' };
+    const postings = await recordedLines(db, op.entityId);
     await insertLines(
       db,
       op,
       reversalOf(postings),
-      document,
+      null,
       `${op.entityId}:void`,
       datedWith === 'entry' ? Number(entry.createdAt) : op.timestamp,
     );

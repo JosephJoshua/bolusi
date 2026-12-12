@@ -1225,6 +1225,7 @@ function CheckoutStep({
             onChange={sale.payment.setLines}
             newKey={sale.payment.newKey}
             qris={sale.payment.qris}
+            deposit={sale.payment.deposit}
             testID={`${testID}.pay`}
           />
         </Section>

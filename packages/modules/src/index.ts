@@ -70,6 +70,8 @@ import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
 import { SALES_DOCUMENT_KIND } from './sales/constants.js';
 import { salesMoneyDocument } from './sales/money-document.js';
+import { depositMoneyDocument } from './sales/deposit-document.js';
+import { DEPOSIT_DOCUMENT_KIND } from './money/constants.js';
 import { saleStockSink, warrantyStockSink } from './sales/rules.js';
 import {
   closedChargeFollowUp,
@@ -124,6 +126,7 @@ export { purchasingModule, payModule, salesModule };
 const moneyDocumentSources = {
   [REPAIR_DOCUMENT_KIND]: repairMoneyDocument,
   [SALES_DOCUMENT_KIND]: salesMoneyDocument,
+  [DEPOSIT_DOCUMENT_KIND]: depositMoneyDocument,
 };
 export const moneyModule = createMoneyModule(moneyDocumentSources, {
   supplier_paid: supplierPaymentPayout,
