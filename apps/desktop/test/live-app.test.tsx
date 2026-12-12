@@ -30,7 +30,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoreView } from '../src/renderer/use-core.js';
 
 import { ALL, FakeCore, OWNER, ready, session, signedIn, TECH } from './fake-core.js';
-import { onBoard } from './desk.js';
+import { onBoard, openPlace } from './desk.js';
 
 let core: FakeCore;
 
@@ -648,6 +648,7 @@ describe('setting up a newly registered PC', () => {
       Promise.reject(new DomainError('PIN_REFUSED', {}, 'the server did not take the PIN'));
     renderApp();
     await onBoard();
+    await openPlace('Barang');
     fireEvent.click(await screen.findByRole('button', { name: 'Belanja' }));
     const panel = await screen.findByTestId('query.pinRefused');
     expect(panel.textContent).toContain('PIN Anda tidak diterima server');

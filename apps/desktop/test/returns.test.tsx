@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
 
-import { onBoard } from './desk.js';
+import { onBoard, openPlace } from './desk.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -59,6 +59,7 @@ async function switchTo(name: string): Promise<void> {
 }
 
 async function openBuying(): Promise<void> {
+  await openPlace('Barang');
   fireEvent.click(await screen.findByRole('button', { name: 'Belanja' }));
   await screen.findByTestId('purchasing.desk.table');
 }

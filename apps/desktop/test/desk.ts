@@ -16,3 +16,15 @@ export async function onBoard(): Promise<void> {
     fireEvent.click(screen.getByTestId('nav.repair'));
   await screen.findByTestId('repair.desk.board');
 }
+
+/**
+ * Opens a folded place in the sidebar (by its name) so its sections show, as a person would before
+ * picking one; an open place stays as it is.
+ */
+export async function openPlace(name: string): Promise<void> {
+  await screen.findByTestId('nav.sidebar');
+  const folded = screen
+    .queryAllByRole('button', { name })
+    .find((button) => button.getAttribute('aria-expanded') === 'false');
+  if (folded !== undefined) fireEvent.click(folded);
+}

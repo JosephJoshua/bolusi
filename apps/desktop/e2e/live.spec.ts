@@ -16,6 +16,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { openPlace } from './sidebar.js';
+
 const ROOT = join(import.meta.dirname, '../../..');
 /** The intake's photo tiles, not its "take them all" button. */
 const TILES = '[data-testid^="repair.desk.intake.photo."]:not([data-testid$=".all"])';
@@ -509,6 +511,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
   const belanja = counter.getByRole('button', { name: 'Belanja', exact: true });
   // The cashier receives what suppliers deliver: Belanja is there, without ordering or suppliers.
   await expect(counter.getByTestId('repair.desk.board.newIntake')).toBeVisible();
+  await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
   await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);
@@ -516,6 +519,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
 
   // The owner orders and keeps the supplier list.
   await signInAs(null, '246802');
+  await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('purchasing.desk.openSuppliers').click();
@@ -534,6 +538,7 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
 
   // The cashier again: still no ordering.
   await signInAs('Maria Kambu', '135790');
+  await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible();
   await expect(counter.getByTestId('purchasing.desk.new')).toHaveCount(0);
