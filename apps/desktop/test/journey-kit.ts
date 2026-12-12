@@ -76,6 +76,15 @@ export class JourneyRig {
   #lane: LaneCredentials | undefined;
   readonly devices: Device[] = [];
 
+  constructor(
+    private readonly options: {
+      /** Per-device request caps for a journey that syncs far faster than a real shop. */
+      readonly deviceRateLimits?: NonNullable<
+        Parameters<typeof startHarnessServer>[0]
+      >['deviceRateLimits'];
+    } = {},
+  ) {}
+
   get running(): RunningHarnessServer {
     return this.#running!;
   }
@@ -93,6 +102,9 @@ export class JourneyRig {
       wallClock: true,
       port: 0,
       systemKeyStore: systemSignerKeyStore(systemSecrets),
+      ...(this.options.deviceRateLimits === undefined
+        ? {}
+        : { deviceRateLimits: this.options.deviceRateLimits }),
     });
     this.#lane = await provisionLaneOwner(this.#running.server, (tenantId, seed) =>
       systemSecrets.set(tenantId, seed),
