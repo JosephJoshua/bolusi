@@ -756,6 +756,16 @@ test('a paket puts its items in the cart and its saving comes off the total', as
     .click();
   await expect(page.getByTestId('sales.history.sale.paket.0').first()).toContainText('Rp 10.000');
   await shoot(page, 'paket-history');
+  // One piece of the paket back: its saving no longer holds, and the return says so.
+  await tap(page, 'sales.history.sale.returnOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+    .first()
+    .click();
+  const note = page.getByTestId('sales.history.sale.return.paketBroken').first();
+  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 tidak berlaku');
+  await note.scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-return');
 });
 
 test('an owner makes a paket of two items at one price in Pengaturan', async ({ page }) => {

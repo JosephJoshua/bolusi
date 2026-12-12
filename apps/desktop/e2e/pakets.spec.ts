@@ -84,6 +84,28 @@ for (const [width, height] of [
     await expect(row).toContainText('Paket HP baru');
     await expect(row).toContainText('−Rp 10.000');
     await check(`cart-${size}`);
+    // Sold, then one piece of the paket comes back: the paket's saving no longer holds, and the
+    // return says so above what goes back.
+    await page.getByTestId('sales.desk.sell.cart.pay').getByText('Tunai', { exact: true }).click();
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+    await page
+      .getByRole('navigation')
+      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.history.table').getByRole('row').nth(1).click();
+    await page.getByTestId('sales.desk.history.sale.returnOpen').click();
+    await page
+      .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.qty\.increase$/)
+      .first()
+      .click();
+    await expect(page.getByTestId('sales.desk.history.sale.return.paketBroken')).toContainText(
+      'Potongan Paket HP baru Rp 10.000 tidak berlaku',
+    );
+    await check(`return-${size}`);
+    await page.getByTestId('sales.desk.history.sale.return.close').click();
 
     await page
       .getByRole('navigation')

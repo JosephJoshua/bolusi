@@ -4,7 +4,18 @@
  * how far it got (words, then a bar) and the line that finds it (its number and date). Every such list draws its rows
  * with this, so the chip never sits beside the title on one list and under it on the next.
  */
-import { Chip, Progress, Text, ValueText, color, space, touch, type } from '@bolusi/ui';
+import {
+  Chip,
+  Progress,
+  STACK_AMOUNT_SCALE,
+  Text,
+  ValueText,
+  color,
+  space,
+  touch,
+  type,
+  useViewport,
+} from '@bolusi/ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -42,6 +53,8 @@ export function RecordRow({
   testID,
   spoken,
 }: RecordRowProps): React.JSX.Element {
+  const { textScale } = useViewport();
+  const stacked = trailing !== undefined && textScale >= STACK_AMOUNT_SCALE;
   return (
     <Pressable
       testID={testID}
@@ -64,8 +77,10 @@ export function RecordRow({
         { backgroundColor: pressed ? color.surfaceAlt : selected ? color.infoBg : color.surface },
       ]}
     >
-      <View style={styles.top}>
-        <ValueText lines={2} style={styles.title}>
+      {/* At a very large font the title takes the row's width and what trails it (an amount)
+          sits under it at the end, as on every money row; beside it the title was cut short. */}
+      <View style={[styles.top, stacked && styles.topStacked]}>
+        <ValueText lines={2} style={[styles.title, stacked && styles.titleStacked]}>
           {title}
         </ValueText>
         {trailing}
@@ -95,6 +110,8 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  topStacked: { flexDirection: 'column', alignItems: 'flex-end', gap: space.xs },
+  titleStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   chipLine: { flexDirection: 'row' },
   // The words and the bar share a line while they fit, the bar under the words when not.

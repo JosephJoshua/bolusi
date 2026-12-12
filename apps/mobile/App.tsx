@@ -1754,6 +1754,7 @@ export default function App(props: AppProps): React.JSX.Element {
         syncChip={modalSyncChip}
         avatar={<View testID="scan-no-avatar" />}
         onBack={scanning.onBack}
+        onTyped={scanning.onTyped}
       />
     ) : filming !== null ? (
       <VideoScreen
