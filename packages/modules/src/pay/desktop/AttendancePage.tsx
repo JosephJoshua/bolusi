@@ -50,7 +50,6 @@ import {
   lateText,
   tallyText,
   placeText,
-  spotLine,
   startLine,
   useAttendance,
   useAttendanceForm,
@@ -180,7 +179,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const [view, setView] = useTableView('pay.attendance', () => tableView(NO_FACETS));
   const [opened, setOpened] = useState<DayRowItem | null>(null);
   const [setOpen, setSetOpen] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const testId = 'pay.attendance.desk';
   const columns = useMemo(() => attendanceColumns(), []);
   const start = setting === null ? null : startLine(setting);
@@ -227,21 +225,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
         {setting === null ? null : (
           <span className="text-body text-text-muted" data-testid={`${testId}.start`}>
             {start ?? tpay('pay.attendance.noStart')}
-          </span>
-        )}
-        {setting === null ? null : (
-          <span className="text-body text-text-muted" data-testid={`${testId}.spot`}>
-            {spotLine(setting)}
-          </span>
-        )}
-        {notice === null ? null : (
-          <span
-            role="status"
-            className="flex items-center gap-1 text-body text-success-text"
-            data-testid={`${testId}.notice`}
-          >
-            <CircleCheck size={16} aria-hidden className="shrink-0" />
-            {notice}
           </span>
         )}
       </div>
@@ -316,10 +299,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           person={opened.person}
           dayCheck={attendance.dayCheck}
           onClose={() => setOpened(null)}
-          onChecked={() => {
-            setOpened(null);
-            setNotice(tpay('pay.attendance.checked'));
-          }}
+          onChecked={() => setOpened(null)}
         />
       )}
       {setOpen && setting !== null ? (

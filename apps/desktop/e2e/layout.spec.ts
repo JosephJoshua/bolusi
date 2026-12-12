@@ -320,7 +320,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.held.paid-s-paid-demo').click();
     await expect(page.getByTestId('sales.desk.sell.cart.pay.qrisReceived')).toBeVisible();
     // Paid: the lines read as they were paid for, with nothing to change or hold.
-    await expect(page.getByTestId('sales.desk.sell.cart.locked')).toContainText('Sudah dibayar');
+    await expect(page.getByTestId('sales.desk.sell.cart.locked')).toContainText('setelah dibayar');
     await expect(
       page.locator('[data-testid$=".remove"][data-testid^="sales.desk.sell.cart.line."]'),
     ).toHaveCount(0);
@@ -1166,7 +1166,7 @@ for (const [width, height] of [
     await check(`attendance-day-${size}`);
     await page.getByTestId('pay.attendance.desk.day.check').click();
     await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
-    await expect(page.getByTestId('pay.attendance.desk.notice')).toContainText('sudah dicek');
+    await expect(page.getByTestId('toast')).toContainText('sudah dicek');
     // The far clock left the list; the demo's other flag (a clock stamped long before it arrived)
     // still waits.
     await expect(

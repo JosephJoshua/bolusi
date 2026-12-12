@@ -124,7 +124,9 @@ for (const [width, height] of [
       .locator('[data-testid$=".add"]')
       .click();
     await page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits').click();
-    await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.depositLeft')).toBeVisible();
+    await expect(
+      page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits'),
+    ).toContainText('Titipan (Rp');
     await check(`checkout-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await page.getByTestId('sales.desk.sell.cart.new').click();

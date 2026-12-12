@@ -59,7 +59,6 @@ import {
   lateText,
   placeText,
   tallyText,
-  spotLine,
   startLine,
   useAttendance,
   useAttendanceForm,
@@ -246,7 +245,6 @@ export function AttendanceSurface({
       place={place}
       now={now}
       notice={notice}
-      onNotice={setNotice}
       onClearNotice={() => setNotice(null)}
       onSet={(current) => {
         setNotice(null);
@@ -262,7 +260,6 @@ function AttendanceList({
   place,
   now,
   notice,
-  onNotice,
   onClearNotice,
   onSet,
   testID = 'pay.attendance',
@@ -271,7 +268,6 @@ function AttendanceList({
   readonly place: PlaceHeader;
   readonly now: () => number;
   readonly notice: string | null;
-  readonly onNotice: (notice: string) => void;
   readonly onClearNotice: () => void;
   readonly onSet: (current: AttendanceSetting) => void;
   readonly testID?: string | undefined;
@@ -309,10 +305,7 @@ function AttendanceList({
             person={opened.person}
             dayCheck={attendance.dayCheck}
             onClose={() => setOpened(null)}
-            onChecked={() => {
-              setOpened(null);
-              onNotice(tpay('pay.attendance.checked'));
-            }}
+            onChecked={() => setOpened(null)}
             testID={`${testID}.open`}
           />
         )
@@ -333,9 +326,6 @@ function AttendanceList({
           <View style={styles.startText}>
             <Text style={styles.muted} testID={`${testID}.start`}>
               {start ?? tpay('pay.attendance.noStart')}
-            </Text>
-            <Text style={styles.caption} testID={`${testID}.spot`}>
-              {spotLine(setting)}
             </Text>
           </View>
           {attendance.canSet ? (

@@ -53,9 +53,11 @@ test('a customer leaves money, buys from it, and an owner hands back the rest', 
   await tap(page, 'sales.sell.checkout.pay.line0.method.customer_deposits');
   // Part from the deposit; the rest would follow in another method.
   await fill(page, 'sales.sell.checkout.pay.line0.amount', '50000');
-  await expect(page.getByTestId('sales.sell.checkout.pay.line0.depositLeft').first()).toContainText(
-    'Saldo titipan',
-  );
+  // The balance is said once, on the method itself.
+  await expect(
+    page.getByTestId('sales.sell.checkout.pay.line0.method.customer_deposits').first(),
+  ).toContainText('Titipan (Rp');
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.depositLeft')).toHaveCount(0);
   await page.getByTestId('sales.sell.checkout.pay').first().scrollIntoViewIfNeeded();
   await shoot(page, 'checkout');
   // More than is left is refused before it is saved.

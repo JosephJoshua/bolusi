@@ -9,7 +9,6 @@ import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/i
 import { listDownload, type ListDownload, type Sheet } from '../screen-kit/sheet.js';
 
 import {
-  FAR_METERS,
   LATE_GRACE_MAX,
   lateMinutes,
   startAt,
@@ -288,13 +287,6 @@ export function startLine(setting: AttendanceSetting): string | null {
       );
 }
 
-/** What the store's spot does: how far a clock may be from it before it is flagged. */
-export function spotLine(setting: AttendanceSetting): string {
-  return setting.spot === null
-    ? tpay('pay.attendance.noSpot')
-    : tpay('pay.attendance.spotLine', { distance: distanceText(FAR_METERS) });
-}
-
 /** A spot on Google Maps, to check it is the store; the PC opens it outside the app. */
 export function spotMapUrl(spot: Spot): string {
   return `https://maps.google.com/?q=${String(spot.latE6 / 1e6)},${String(spot.lngE6 / 1e6)}`;
@@ -479,6 +471,7 @@ export function useAttendance(now: () => number) {
     [days, shownFilter],
   );
   const checkRunner = useActionRunner();
+  const { say } = useDoneNote();
   const conflicts = runtime.conflicts;
   const dayCheck: DayCheck = {
     runner: checkRunner,
@@ -497,7 +490,9 @@ export function useAttendance(now: () => number) {
                 return true;
               })
               .then((done) => {
-                if (done === true) onDone();
+                if (done !== true) return;
+                onDone();
+                say(tpay('pay.attendance.checked'));
               }),
   };
   return {

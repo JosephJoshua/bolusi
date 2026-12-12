@@ -369,7 +369,6 @@ export const PAY_KEYS = [
   'pay.attendance.checked',
   'pay.attendance.seeMap',
   'pay.attendance.startLineNoGrace',
-  'pay.attendance.noSpot',
   'pay.attendance.spotLine',
   'pay.attendance.timeOffIn',
   'pay.attendance.timeOffOut',

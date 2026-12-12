@@ -237,15 +237,6 @@ export function SalesHistoryPage({
             testId={`${testId}.search`}
           />
         </PageHeader>
-        {elsewhere === null ? null : (
-          // A receipt number from another day: found in the table below, in place of the day's.
-          <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.byNumber`}>
-            {tsales('sales.history.foundOn', {
-              number: elsewhere.saleNumber,
-              date: formatDate(elsewhere.soldAt),
-            })}
-          </p>
-        )}
         {loaded?.more === true ? (
           <p className="px-6 pb-2 text-small text-text-muted" data-testid={`${testId}.more`}>
             {tsales('sales.history.more')}
@@ -264,48 +255,62 @@ export function SalesHistoryPage({
           }
           lockedColumns={['items', 'total']}
           lead={
-            <div className="flex items-center gap-1 whitespace-nowrap">
-              <Button
-                label={tsales('sales.history.previousDay')}
-                icon={ChevronLeft}
-                variant="text"
-                size="sm"
-                onClick={history.previous}
-                data-testid={`${testId}.previous`}
-              />
+            elsewhere !== null ? (
+              // A receipt number from another day: the table holds that sale alone, and says which
+              // day it is from in place of the day's stepper.
               <span
-                className="min-w-28 text-center text-body font-semibold text-text"
-                data-testid={`${testId}.day`}
+                className="text-body font-semibold text-text"
+                data-testid={`${testId}.byNumber`}
               >
-                {history.dayLabel}
+                {tsales('sales.history.foundOn', {
+                  number: elsewhere.saleNumber,
+                  date: formatDate(elsewhere.soldAt),
+                })}
               </span>
-              <Button
-                label={tsales('sales.history.nextDay')}
-                icon={ChevronRight}
-                variant="text"
-                size="sm"
-                onClick={history.next ?? (() => undefined)}
-                disabled={history.next === null}
-                data-testid={`${testId}.next`}
-              />
-              {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
-              {history.summary === null || selected !== null ? null : (
-                <span
-                  className="tabular ml-2 text-body text-text-muted"
-                  data-testid={`${testId}.summary`}
-                >
-                  {history.summary}
-                </span>
-              )}
-              {history.isToday ? null : (
+            ) : (
+              <div className="flex items-center gap-1 whitespace-nowrap">
                 <Button
-                  label={tsales('sales.history.today')}
+                  label={tsales('sales.history.previousDay')}
+                  icon={ChevronLeft}
+                  variant="text"
                   size="sm"
-                  onClick={history.toToday}
-                  data-testid={`${testId}.today`}
+                  onClick={history.previous}
+                  data-testid={`${testId}.previous`}
                 />
-              )}
-            </div>
+                <span
+                  className="min-w-28 text-center text-body font-semibold text-text"
+                  data-testid={`${testId}.day`}
+                >
+                  {history.dayLabel}
+                </span>
+                <Button
+                  label={tsales('sales.history.nextDay')}
+                  icon={ChevronRight}
+                  variant="text"
+                  size="sm"
+                  onClick={history.next ?? (() => undefined)}
+                  disabled={history.next === null}
+                  data-testid={`${testId}.next`}
+                />
+                {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
+                {history.summary === null || selected !== null ? null : (
+                  <span
+                    className="tabular ml-2 text-body text-text-muted"
+                    data-testid={`${testId}.summary`}
+                  >
+                    {history.summary}
+                  </span>
+                )}
+                {history.isToday ? null : (
+                  <Button
+                    label={tsales('sales.history.today')}
+                    size="sm"
+                    onClick={history.toToday}
+                    data-testid={`${testId}.today`}
+                  />
+                )}
+              </div>
+            )
           }
           getRowId={(row) => row.id}
           filtered={false}

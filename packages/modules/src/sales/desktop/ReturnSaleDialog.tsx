@@ -53,7 +53,7 @@ export function ReturnSaleDialog({
             </span>
           )}
           <Button
-            label={t('core.action.back')}
+            label={waiting ? t('core.action.close') : t('core.action.back')}
             variant="secondary"
             onClick={onClose}
             data-testid={`${testId}.close`}

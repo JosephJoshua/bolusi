@@ -427,7 +427,6 @@
     "hoursMinutes": "{hours} h {minutes} min",
     "download": "Attendance",
     "startLineNoGrace": "Starts {time} · no grace",
-    "noSpot": "The store location is not set, so clock distances are not checked.",
     "spotLine": "Clocks more than {distance} from the store location are flagged.",
     "timeOffIn": "Clock-in time to check",
     "timeOffOut": "Clock-out time to check",
