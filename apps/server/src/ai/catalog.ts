@@ -11,6 +11,7 @@ import {
   AI_REST_ROW_KEY,
   type MeasureReq,
   type MeasureRes,
+  STORE_UTC_OFFSET_MS,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import {
@@ -51,7 +52,7 @@ const PLACES_BY_MODULE: ReadonlyMap<string, readonly StoreKind[]> = new Map(
 );
 
 /** The stores' clock (WIT, UTC+9): a day is a store day. */
-const STORE_OFFSET_MS = 9 * 3_600_000;
+const STORE_OFFSET_MS = STORE_UTC_OFFSET_MS;
 const DAY_MS = 86_400_000;
 
 /** One measure's rows before labels: the breakdown key and its value. */

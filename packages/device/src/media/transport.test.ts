@@ -157,6 +157,41 @@ describe('error envelopes are carried VERBATIM as codes, never collapsed to a st
     expect((error as MediaTransportError).code).toBeNull();
     expect((error as MediaTransportError).status).toBe(502);
   });
+
+  it('no answer at all (the signal drops mid-upload) yields code:null on every call', async () => {
+    // fetch rejects with a TypeError when there is no network. Escaping as is, it rejected the
+    // drain's cycle and left the item marked uploading until the app restarted.
+    const offline = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    const transport = transportWith(offline as unknown as typeof fetch);
+    for (const call of [
+      () => transport.status('m-1'),
+      () => transport.putChunk('m-1', 0, new Uint8Array([1])),
+      () => transport.complete('m-1'),
+      () => transport.download('m-1'),
+    ]) {
+      const error = await call().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(MediaTransportError);
+      expect((error as MediaTransportError).code).toBeNull();
+      expect((error as MediaTransportError).status).toBeNull();
+    }
+  });
+
+  it('a body cut off after the status line is a network-class failure too', async () => {
+    const cut = new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.error(new TypeError('terminated'));
+        },
+      }),
+      { status: 200 },
+    );
+    const transport = transportWith(vi.fn(async () => cut) as unknown as typeof fetch);
+    const error = await transport.status('m-1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MediaTransportError);
+    expect((error as MediaTransportError).code).toBeNull();
+  });
 });
 
 describe('endpoints (api/03 §3)', () => {

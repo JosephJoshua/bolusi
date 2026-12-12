@@ -4,7 +4,12 @@
 // after the call it settles the real cost. Scans keep a share of the business limit that the other
 // features cannot spend, and every feature switches to its cheaper models once most of what it may
 // spend is gone.
-import { AI_SCAN_FEATURES, type AiFeature, type AiLimitScope } from '@bolusi/schemas';
+import {
+  AI_SCAN_FEATURES,
+  STORE_UTC_OFFSET_MS,
+  type AiFeature,
+  type AiLimitScope,
+} from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 
@@ -20,7 +25,7 @@ export const ECONOMY_AT = 0.8;
 export const STALE_RESERVATION_MS = 15 * 60_000;
 
 /** The stores' clock, Waktu Indonesia Timur (UTC+9): months start at midnight there. */
-const WIT_OFFSET_MS = 9 * 60 * 60_000;
+const WIT_OFFSET_MS = STORE_UTC_OFFSET_MS;
 
 export function monthOf(at: number): { readonly label: string; readonly start: number } {
   const wit = new Date(at + WIT_OFFSET_MS);
