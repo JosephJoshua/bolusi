@@ -2,6 +2,7 @@
  * "Catatan karyawan nonaktif": what each held change is about, by the module that wrote it, and
  * the row that says who, how many, on which device, and when they left.
  */
+import { storeTime } from '@bolusi/schemas';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
@@ -15,7 +16,7 @@ import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { heldKindOf, heldLine, heldSections, heldSummary } from '../src/repair/held-work.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 
-const NOW = new Date(2026, 11, 9, 10, 0).getTime();
+const NOW = storeTime(2026, 12, 9, 10, 0);
 
 function group(types: readonly string[], deviceName: string | null = 'HP Kasir'): HeldWorkGroup {
   return {
@@ -24,7 +25,7 @@ function group(types: readonly string[], deviceName: string | null = 'HP Kasir')
     userId: '00000000-0000-4000-8000-0000000000a1',
     userName: 'Selfina',
     storeId: '00000000-0000-4000-8000-0000000000c1',
-    leftAt: new Date(2026, 11, 9, 8, 30).getTime(),
+    leftAt: storeTime(2026, 12, 9, 8, 30),
     changes: types.map((type, n) => {
       const id = `00000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`;
       return { id, type, entityType: 'x', entityId: id, at: NOW - 1000 * (n + 1) };
@@ -77,7 +78,7 @@ describe('held work', () => {
 
 // Opened: grouped by servisan, with the part and amount, one time form (review 2026-12-10, 3 and 37).
 const HOUR = 60 * 60 * 1000;
-const READ_AT = new Date(2026, 11, 10, 12, 0).getTime();
+const READ_AT = storeTime(2026, 12, 10, 12, 0);
 
 function heldGroup(changes: HeldWorkGroup['changes']): HeldWorkGroup {
   return {

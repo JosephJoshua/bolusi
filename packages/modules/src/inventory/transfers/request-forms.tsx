@@ -142,7 +142,7 @@ export function requestSearch(stores: readonly StoreChoice[]): {
   };
 }
 
-/** The request's size: "3 sparepart · 7 pcs". */
+/** The request's size: "3 barang · 7 pcs". */
 export const requestSize = (row: Pick<StockRequestRow, 'lineCount' | 'qty'>): string =>
   joinFactsWhole([
     ti('inventory.transfer.list.parts', { count: row.lineCount }),

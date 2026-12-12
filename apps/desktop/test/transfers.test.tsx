@@ -145,7 +145,7 @@ describe('Kiriman on the PC', () => {
     await screen.findByTestId('inventory.desk.send');
     expect(byTestId('inventory.desk.send.submit')).toHaveProperty('disabled', true);
     expect(byTestId('inventory.desk.send.hint').textContent).toBe(
-      'Pilih toko tujuan dan sparepart terlebih dahulu.',
+      'Pilih toko tujuan dan barang terlebih dahulu.',
     );
     fireEvent.click(await screen.findByRole('radio', { name: 'Toko Jayapura' }));
     const search = byTestId('inventory.desk.send.part.search');
@@ -162,7 +162,7 @@ describe('Kiriman on the PC', () => {
       expect(byTestId('inventory.desk.transfer.store').textContent).toBe('Ke Toko Jayapura'),
     );
     expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Dalam perjalanan');
-    expect(screen.getByText('Sparepart dikirim.')).toBeTruthy();
+    expect(screen.getByText('Barang dikirim.')).toBeTruthy();
     // Nothing has arrived yet, so the sender may still take it back.
     expect(byTestId('inventory.desk.transfer.cancel')).toBeTruthy();
   });

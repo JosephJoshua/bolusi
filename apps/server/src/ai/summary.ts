@@ -231,7 +231,7 @@ function checked(check: SummaryRes['stores'][number]['checks'][number]): string 
   if (check.value === 0) return null;
   return check.measure === 'repair.late'
     ? `${String(check.value)} servisan terlambat`
-    : `${String(check.value)} sparepart hampir habis`;
+    : `${String(check.value)} barang hampir habis`;
 }
 
 /** The day's own figures for one store, in one line: what came in, went back, and was paid. */

@@ -26,7 +26,7 @@ export function PartSearch({
 }: {
   /** Parts already picked, marked so a second click reads as "one more". */
   readonly picked: ReadonlySet<string>;
-  /** The field's label ("Tambah sparepart"). */
+  /** The field's label ("Tambah barang"). */
   readonly label: string;
   readonly onPick: (item: ItemRow) => void;
   /** Also shows the pieces kept in Rusak, for tasks that can take them (a supplier return). */

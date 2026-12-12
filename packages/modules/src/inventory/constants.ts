@@ -238,7 +238,7 @@ export const INVENTORY_PERMISSION = {
   correctUse: 'inventory.correct_use',
   /** Add parts that arrived (from a supplier, or sent by another store) to the store's stock. */
   receive: 'inventory.receive',
-  /** "Kirim sparepart antar toko": send parts to another store, and cancel a send not yet received. */
+  /** "Kirim barang antar toko": send parts to another store, and cancel a send not yet received. */
   transfer: 'inventory.transfer',
   /** Settle what a sent transfer is missing: back into stock, or written off (owners). */
   settleTransfer: 'inventory.settle_transfer',

@@ -1,6 +1,7 @@
 // What the bill form holds, on the phone and the PC alike: the same lines and prices, the same
 // payment terms, the same checks before saving and the same input to the commands. Pure.
 import { formatDate, formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { storeClock, storeDayBounds, storeTime } from '@bolusi/schemas';
 
 import { groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import {
@@ -75,19 +76,14 @@ export const EMPTY_BILL: BillDraft = {
 
 const DAY_MS = 86_400_000;
 
-/** The start of `ms`'s day on this device, which is how a bill's days are recorded. */
+/** The start of `ms`'s day on the store's clock, which is how a bill's days are recorded. */
 export function startOfDay(ms: number): number {
-  const date = new Date(ms);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
+  return storeDayBounds(ms).start;
 }
 
-/** `days` after a day's start, still a day's start across a clock change. */
+/** `days` after a day's start: the store keeps WIT, which has no clock change. */
 function addDays(day: number, days: number): number {
-  const date = new Date(day);
-  date.setDate(date.getDate() + days);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
+  return storeDayBounds(day).start + days * DAY_MS;
 }
 
 /** "20/11/2026" as typed, to the start of that day; null when it is not a real date. */
@@ -95,11 +91,10 @@ export function parseDay(text: string): number | null {
   const match = /^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s*$/.exec(text);
   if (match === null) return null;
   const [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return null;
-  }
-  return year < 2020 || year > 2099 ? null : date.getTime();
+  const at = storeTime(year, month, day);
+  const clock = storeClock(at);
+  if (clock.year !== year || clock.month !== month || clock.day !== day) return null;
+  return year < 2020 || year > 2099 ? null : at;
 }
 
 /** The nota's date the draft says, or null while a typed one is not a date. */

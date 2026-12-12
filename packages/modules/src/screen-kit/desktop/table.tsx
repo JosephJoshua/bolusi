@@ -3,6 +3,7 @@
 // its facets and the rows of the current page; this owns how they behave, so every list searches,
 // filters, sorts, pages and hides columns the same way (servisan, Barang, Belanja, Kas…).
 import { formatDate, formatNumber, t } from '@bolusi/i18n';
+import { storeTime } from '@bolusi/schemas';
 import { FuzzyIndex, type Synonyms } from '@bolusi/core';
 import {
   Button,
@@ -83,7 +84,7 @@ export function ChoiceFacet({
 
 function dayText(day: string): string {
   const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-  return formatDate(new Date(year, month - 1, date).getTime());
+  return formatDate(storeTime(year, month, date));
 }
 
 /** A date facet (received, paid, ordered) with the usual quick choices. */

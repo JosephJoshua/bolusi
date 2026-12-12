@@ -3,6 +3,7 @@
  * demo beside its ledger. Uses the module's own pure pieces (the payout figures, the commission on
  * a profit) and mirrors the rules closely enough that a reviewer sees the same flow and refusals.
  */
+import { storeClock, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
 import {
@@ -179,8 +180,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
   ];
   // The calendar month before now's: 28 days back is still this month on its last days.
-  const today = new Date(now);
-  const lastMonth = monthOf(new Date(today.getFullYear(), today.getMonth(), 0).getTime());
+  const today = storeClock(now);
+  const lastMonth = monthOf(storeTime(today.year, today.month, 0));
   const payouts: Mutable<PayoutRow & { userId: string; taxGross: number; taxPension: number }>[] = [
     {
       id: 'po-1',
