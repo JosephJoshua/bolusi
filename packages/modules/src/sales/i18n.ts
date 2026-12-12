@@ -327,6 +327,7 @@ export const SALES_KEYS = [
   'sales.order.leaveOut',
   'sales.order.apply',
   'sales.order.applyNone',
+  'sales.order.applySkip',
   'sales.order.start',
   'sales.order.qty',
   'sales.order.qtyOf',

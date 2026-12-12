@@ -623,6 +623,7 @@
     "pickFor": "Pick an item for “{said}”",
     "leaveOut": "Leave out",
     "apply": "Put {count} in cart",
+    "applySkip": "Add {count} items, skip {skipped} lines",
     "applyNone": "Put in cart",
     "start": "Paste the message or pick a screenshot.",
     "qty": "Quantity",

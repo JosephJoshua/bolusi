@@ -623,6 +623,7 @@
     "pickFor": "Pilih barang untuk “{said}”",
     "leaveOut": "Jangan dimasukkan",
     "apply": "Masukkan {count} barang",
+    "applySkip": "Masukkan {count} barang, lewati {skipped} baris",
     "applyNone": "Masukkan ke keranjang",
     "start": "Tempel pesan atau pilih tangkapan layar.",
     "qty": "Jumlah",

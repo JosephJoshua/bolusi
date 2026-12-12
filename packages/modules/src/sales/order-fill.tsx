@@ -313,9 +313,14 @@ export function orderSaidText(line: OrderFillLine): string {
     : tsales('sales.order.saidColour', { said: line.said, colour: line.colour });
 }
 
-/** The button that fills the cart, with how many lines go in once there are some. */
-export function orderApplyLabel(fill: Pick<OrderFill, 'pieces'>): string {
-  return fill.pieces === 0
-    ? tsales('sales.order.applyNone')
+/**
+ * The button that fills the cart, with how many pieces go in once there are some, and how many of
+ * the buyer's lines stay out (nothing found or left out), so none is dropped unseen.
+ */
+export function orderApplyLabel(fill: Pick<OrderFill, 'pieces' | 'lines' | 'ready'>): string {
+  const skipped = fill.lines.length - fill.ready;
+  if (fill.pieces === 0) return tsales('sales.order.applyNone');
+  return skipped > 0
+    ? tsales('sales.order.applySkip', { count: fill.pieces, skipped })
     : tsales('sales.order.apply', { count: fill.pieces });
 }
