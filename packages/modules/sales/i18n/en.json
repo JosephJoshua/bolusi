@@ -176,7 +176,9 @@
   },
   "checkout": {
     "changeLine": "Change {amount}",
-    "qrLine": "Pay by QRIS. Change the method below.",
+    "qrLine": "{amount} by {method}",
+    "dueLine": "Total {amount}",
+    "dueNowLine": "Paid now {amount}",
     "title": "Payment",
     "items": "Items",
     "addMore": "Add items",
@@ -193,6 +195,8 @@
   },
   "hint": {
     "bonEmpty": "Enter the bon amount.",
+    "depositOver": "Lower the amount from the deposit.",
+    "overpaid": "Payments come to more than the total. Lower an amount.",
     "bonTooLarge": "Bon cannot be more than what is still due.",
     "bonOverRoom": "Bon is above what is left of the customer’s bon limit.",
     "empty": "The cart is empty.",
@@ -662,7 +666,7 @@
     "copyBuyer": "Buyer copy"
   },
   "deposit": {
-    "label": "Deposit left",
+    "label": "Deposit",
     "none": "None",
     "take": "Take a deposit",
     "add": "Add",

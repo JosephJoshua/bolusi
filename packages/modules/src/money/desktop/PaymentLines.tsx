@@ -60,6 +60,7 @@ export function PaymentLines({
     methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
   // Another method is offered once every line has its own.
   const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
+  const overDeposit = Object.values(entry.problems).includes('deposit');
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
@@ -308,12 +309,13 @@ export function PaymentLines({
         ) : (
           <span />
         )}
-        {entry.overpaid > 0 ? (
+        {/* Too much from a deposit is said on its line, once. */}
+        {entry.overpaid > 0 && !overDeposit ? (
           <p className="text-small text-danger" data-testid={`${testId}.overpaid`}>
             {tm('money.pay.overpaid', { amount: formatMoney(entry.overpaid) })}
           </p>
         ) : entry.remaining > 0 ? (
-          <p className="text-small text-text-muted" data-testid={`${testId}.remaining`}>
+          <p className="text-small font-semibold text-warning" data-testid={`${testId}.remaining`}>
             {tm('money.pay.remaining', { amount: formatMoney(entry.remaining) })}
           </p>
         ) : null}

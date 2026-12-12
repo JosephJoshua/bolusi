@@ -177,7 +177,7 @@ export function TransferDetail({
                   label={ti(
                     primary === 'receive'
                       ? 'inventory.transfer.action.receive'
-                      : 'inventory.transfer.action.settle',
+                      : (lead?.settleLabel ?? 'inventory.transfer.action.settle'),
                   )}
                   onPress={() => {
                     if (primaryHeld) return;

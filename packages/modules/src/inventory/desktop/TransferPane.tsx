@@ -144,7 +144,7 @@ export function TransferPane({
   );
 
   function renderHeader(row: TransferDetailRow): React.JSX.Element {
-    const { primary } = transferLead(row, runtime);
+    const { primary, settleLabel } = transferLead(row, runtime);
     const more = transferMoreMoves(row, runtime);
     // The late banner in the body says "terlambat" once, unless the over warning took its place.
     const chip = transferChip(row, runtime.now?.() ?? Date.now(), overWarning(row) === null);
@@ -196,11 +196,7 @@ export function TransferPane({
           </div>
           {primary === null ? null : (
             <Button
-              label={ti(
-                primary === 'receive'
-                  ? 'inventory.transfer.action.receive'
-                  : 'inventory.transfer.action.settle',
-              )}
+              label={ti(primary === 'receive' ? 'inventory.transfer.action.receive' : settleLabel)}
               variant="primary"
               onClick={() => start(primary)}
               disabled={runner.busy}

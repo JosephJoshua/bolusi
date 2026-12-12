@@ -79,6 +79,8 @@ export interface TransferLead {
   readonly primary: 'receive' | 'settle' | null;
   /** Settling while the parts are still on their way: offered quietly, beside the parts. */
   readonly settleQuietly: boolean;
+  /** What settling is called here: recording what never came, or closing one that came over. */
+  readonly settleLabel: InventoryKey;
 }
 
 /**
@@ -99,6 +101,10 @@ export function transferLead(
     steps,
     primary: steps.includes('receive') ? 'receive' : settleLeads ? 'settle' : null,
     settleQuietly: steps.includes('settle') && !settleLeads,
+    settleLabel:
+      transfer.stage === 'over'
+        ? 'inventory.transfer.action.settleOver'
+        : 'inventory.transfer.action.settle',
   };
 }
 

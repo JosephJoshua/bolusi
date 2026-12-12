@@ -442,7 +442,7 @@ test('a split payment needs every part, and an EDC payment its approval code', a
   await tap(page, 'repair.handover.signature.press');
   await payCash(page);
   await fill(page, 'repair.handover.pay.line0.amount', '5000');
-  await expect(page.getByTestId('repair.handover.pay.remaining')).toHaveText('Sisa Rp 10.000');
+  await expect(page.getByTestId('repair.handover.pay.remaining')).toHaveText('Kurang Rp 10.000');
   await tap(page, 'repair.handover.pay.add');
   // The new line asks for its method first, once, in the bottom bar: no amount or other method yet.
   await expect(page.getByTestId('repair.handover.pay.line1.amount')).toHaveCount(0);
