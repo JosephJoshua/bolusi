@@ -31,6 +31,10 @@ export interface ScanScreenProps {
   readonly onBack: () => void;
   /** A typed code; false when it is not a code this scan takes. */
   readonly onTyped: (code: string) => boolean;
+  /** What a refused typed code is told; the scanner's own line when the screen gave none. */
+  readonly refused?: string | undefined;
+  /** Typing opens the number pad. */
+  readonly digits?: boolean | undefined;
 }
 
 export function ScanScreen({
@@ -41,6 +45,8 @@ export function ScanScreen({
   avatar,
   onBack,
   onTyped,
+  refused: refusedText,
+  digits = false,
 }: ScanScreenProps): React.JSX.Element {
   const [typed, setTyped] = useState('');
   const [refused, setRefused] = useState(false);
@@ -58,7 +64,6 @@ export function ScanScreen({
         scanning ? (
           <Button
             label={t('media.scan.useTyped')}
-            variant="secondary"
             disabled={typed.trim() === ''}
             onPress={use}
             testID="scan-use-typed"
@@ -102,7 +107,8 @@ export function ScanScreen({
             }}
             autoCorrect={false}
             autoCapitalize="characters"
-            errorMessage={refused ? t('media.scan.typedRefused') : undefined}
+            keyboardType={digits ? 'number-pad' : undefined}
+            errorMessage={refused ? (refusedText ?? t('media.scan.typedRefused')) : undefined}
             onSubmitEditing={use}
             testID="scan-typed"
           />

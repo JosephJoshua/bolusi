@@ -1748,6 +1748,8 @@ export default function App(props: AppProps): React.JSX.Element {
         avatar={<View testID="scan-no-avatar" />}
         onBack={scanning.onBack}
         onTyped={scanning.onTyped}
+        refused={scanning.refused}
+        digits={scanning.digits}
       />
     ) : filming !== null ? (
       <VideoScreen
