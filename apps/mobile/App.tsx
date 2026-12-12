@@ -2075,6 +2075,8 @@ export default function App(props: AppProps): React.JSX.Element {
                           {
                             section: tpay('pay.place.title'),
                             testID: 'settings-section-pay',
+                            // One's own pay is one's own, not the business's setup.
+                            part: 'you',
                             rows: showsOwnPay
                               ? [
                                   {
@@ -2135,7 +2137,14 @@ export default function App(props: AppProps): React.JSX.Element {
                                     },
                                   ]
                                 : []),
-                              // The phone's own paper: anyone who prints here may set it.
+                            ],
+                          },
+                          {
+                            section: t('core.settings.printing'),
+                            testID: 'settings-section-printing',
+                            // This phone's paper and printer, for anyone who prints here.
+                            part: 'device',
+                            rows: [
                               ...(props.repair?.printing !== undefined
                                 ? [
                                     {
@@ -2240,8 +2249,8 @@ export default function App(props: AppProps): React.JSX.Element {
                             ],
                           },
                           {
-                            section: t('core.settings.business'),
-                            testID: 'settings-section-business',
+                            section: t('core.settings.other'),
+                            testID: 'settings-section-other',
                             rows: [
                               ...(props.repair !== undefined &&
                               managesSearchWords(props.repair.searchWords)

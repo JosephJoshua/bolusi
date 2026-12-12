@@ -49,7 +49,7 @@ export function SectionNav<T extends string>({
             {group.part === undefined || shown[index - 1]?.part === group.part ? null : (
               <p
                 className={clsx(
-                  'px-3 pb-1 text-body font-bold text-text',
+                  'px-3 pb-1 text-heading font-bold text-text',
                   index > 0 && 'mt-2 border-t border-border pt-4',
                 )}
                 data-testid={testId === undefined ? undefined : `${testId}.part.${group.key}`}

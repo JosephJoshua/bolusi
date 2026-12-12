@@ -145,7 +145,16 @@ export function KasPositions({
             );
           }}
         </QueryPanel>
-        {books ? <KasBooks now={now} /> : null}
+        {/* Apart from the money: what the owners have and owe, for Neraca. */}
+        {books ? (
+          <section className="flex flex-col gap-6 border-t border-border pt-6">
+            <header className="flex flex-col gap-1">
+              <h2 className="text-title font-bold text-text">{tm('money.book.title')}</h2>
+              <p className="text-body text-text-muted">{tm('money.book.summary')}</p>
+            </header>
+            <KasBooks now={now} />
+          </section>
+        ) : null}
       </div>
     </div>
   );

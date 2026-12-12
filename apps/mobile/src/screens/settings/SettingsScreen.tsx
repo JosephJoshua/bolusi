@@ -47,8 +47,12 @@ import {
 export interface SettingsModuleSection {
   readonly section: string;
   readonly testID: string;
+  /** The part of Settings it sits in: the business's setup unless it is one's own or this phone's. */
+  readonly part?: SettingsPart | undefined;
   readonly rows: readonly SettingsModuleRow[];
 }
+
+export type SettingsPart = 'you' | 'business' | 'device';
 
 export interface SettingsModuleRow {
   readonly icon: IconName;
@@ -125,6 +129,23 @@ export function SettingsScreen({
   pendingCount,
   onOpenSync,
 }: SettingsScreenProps): React.JSX.Element {
+  const moduleSections = (part: SettingsPart): React.JSX.Element[] =>
+    modules
+      .filter((module) => (module.part ?? 'business') === part && module.rows.length > 0)
+      .map((module) => (
+        <Section key={module.testID} title={module.section} testID={module.testID}>
+          {module.rows.map((row) => (
+            <ListRow
+              key={row.testID}
+              leading={<RowIcon name={row.icon} />}
+              primaryText={row.title}
+              secondaryText={row.summary}
+              onPress={row.onOpen}
+              testID={row.testID}
+            />
+          ))}
+        </Section>
+      ));
   const role = roleLabel(currentUser.roleKeys);
   return (
     <AppShell
@@ -189,6 +210,7 @@ export function SettingsScreen({
         )}
       </Section>
 
+      {moduleSections('you')}
       {/*
         The testID carries the locale `t()` is actually resolving in (read from the i18next instance,
         not the prop), so a device test can tell when the copy and the state disagree. It wraps a
@@ -214,25 +236,12 @@ export function SettingsScreen({
       {/* The business's setup, for whoever may change some of it: staff see only Saya and this phone. */}
       {onOpenStores !== undefined ||
       onOpenDevices !== undefined ||
-      modules.some((module) => module.rows.length > 0) ? (
+      modules.some(
+        (module) => (module.part ?? 'business') === 'business' && module.rows.length > 0,
+      ) ? (
         <Part title={t('core.settings.business')} testID="settings-part-business" />
       ) : null}
-      {modules
-        .filter((module) => module.rows.length > 0)
-        .map((module) => (
-          <Section key={module.testID} title={module.section} testID={module.testID}>
-            {module.rows.map((row) => (
-              <ListRow
-                key={row.testID}
-                leading={<RowIcon name={row.icon} />}
-                primaryText={row.title}
-                secondaryText={row.summary}
-                onPress={row.onOpen}
-                testID={row.testID}
-              />
-            ))}
-          </Section>
-        ))}
+      {moduleSections('business')}
 
       {onOpenStores === undefined && onOpenDevices === undefined ? null : (
         // The business's stores and devices; its people are in Tim.
@@ -259,6 +268,7 @@ export function SettingsScreen({
       )}
 
       <Part title={t('core.settings.thisDevice')} testID="settings-part-device" />
+      {moduleSections('device')}
       <Section
         title={t('core.settings.notifications')}
         // Said once, under the title: muting is the phone's own, so this opens the app's
@@ -451,7 +461,7 @@ const styles = StyleSheet.create({
   },
   partFirst: { marginTop: space.sm, paddingTop: 0, borderTopWidth: 0 },
   who: { paddingTop: space.sm },
-  whoName: { ...type.bodyBold, color: color.text },
+  whoName: { ...type.body, color: color.text },
   whoMeta: { ...type.bodySm, color: color.textMuted },
   section: { marginTop: space.xl },
   sectionTitle: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
