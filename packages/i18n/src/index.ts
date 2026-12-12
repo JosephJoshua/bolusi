@@ -24,6 +24,7 @@ export { hasKey, t } from './t.js';
 
 export {
   errorAboveRetry,
+  translateLoadError,
   translateErrorCode,
   translateFailure,
   translateOpType,

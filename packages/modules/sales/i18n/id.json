@@ -220,6 +220,7 @@
     "new": "Penjualan baru"
   },
   "customers": {
+    "loadFailed": "Daftar pelanggan belum dapat dimuat.",
     "title": "Pilih pelanggan",
     "search": "Cari nama atau nomor HP",
     "anyone": "Umum, tanpa nama",
@@ -411,7 +412,6 @@
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
-    "byNumber": "Penjualan {number}",
     "openSale": "Buka penjualan"
   },
   "discount": {

@@ -33,6 +33,8 @@ import {
 import {
   SALE_ROWS,
   saleFlag,
+  saleItemsLine,
+  saleRowDetail,
   saleWhoLine,
   useSaleByNumber,
   useSalesDay,
@@ -222,12 +224,22 @@ export function SalesHistoryPage({
         {elsewhere === null ? null : (
           // A receipt number from another day: opened straight from the search.
           <div
-            className="mx-6 mb-2 flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-2"
+            className="mx-6 mb-2 flex max-w-[720px] items-start gap-3 rounded-md border border-border bg-surface px-4 py-2"
             data-testid={`${testId}.byNumber`}
           >
-            <span className="min-w-0 flex-1 text-body text-text">
-              {tsales('sales.history.byNumber', { number: elsewhere.saleNumber })}
-              <span className="text-text-muted">{` · ${formatDateTime(elsewhere.soldAt)}`}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-semibold text-text">
+                {saleItemsLine(elsewhere)}
+              </span>
+              <span className="block text-small text-text-muted">
+                {`${elsewhere.saleNumber} · ${saleRowDetail(elsewhere, formatDateTime(elsewhere.soldAt))}`}
+              </span>
+            </span>
+            <span
+              className={`tabular text-body font-semibold ${elsewhere.cancelled ? 'text-text-muted line-through' : 'text-text'}`}
+              data-testid={`${testId}.byNumber.total`}
+            >
+              {formatMoney(elsewhere.total)}
             </span>
             <Button
               label={tsales('sales.history.openSale')}
@@ -242,87 +254,90 @@ export function SalesHistoryPage({
             {tsales('sales.history.more')}
           </p>
         ) : null}
-        <TableFrame
-          view={view}
-          onViewChange={setView}
-          rows={shown.rows}
-          total={loaded === null ? null : shown.total}
-          loading={history.query.status === 'loading'}
-          // With a sale open beside it, the pane names its number, customer and cashier.
-          columns={
-            selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
-          }
-          lockedColumns={['items', 'total']}
-          lead={
-            <div className="flex items-center gap-1 whitespace-nowrap">
-              <Button
-                label={tsales('sales.history.previousDay')}
-                icon={ChevronLeft}
-                variant="text"
-                size="sm"
-                onClick={history.previous}
-                data-testid={`${testId}.previous`}
-              />
-              <span
-                className="min-w-28 text-center text-body font-semibold text-text"
-                data-testid={`${testId}.day`}
-              >
-                {history.dayLabel}
-              </span>
-              <Button
-                label={tsales('sales.history.nextDay')}
-                icon={ChevronRight}
-                variant="text"
-                size="sm"
-                onClick={history.next ?? (() => undefined)}
-                disabled={history.next === null}
-                data-testid={`${testId}.next`}
-              />
-              {history.summary === null ? null : (
-                <span
-                  className="tabular ml-2 text-body text-text-muted"
-                  data-testid={`${testId}.summary`}
-                >
-                  {history.summary}
-                </span>
-              )}
-              {history.isToday ? null : (
+        {/* A sale found by its number from another day: the day's table says nothing about it. */}
+        {elsewhere !== null ? null : (
+          <TableFrame
+            view={view}
+            onViewChange={setView}
+            rows={shown.rows}
+            total={loaded === null ? null : shown.total}
+            loading={history.query.status === 'loading'}
+            // With a sale open beside it, the pane names its number, customer and cashier.
+            columns={
+              selected === null ? columns : columns.filter((column) => BRIEF.has(column.id ?? ''))
+            }
+            lockedColumns={['items', 'total']}
+            lead={
+              <div className="flex items-center gap-1 whitespace-nowrap">
                 <Button
-                  label={tsales('sales.history.today')}
+                  label={tsales('sales.history.previousDay')}
+                  icon={ChevronLeft}
+                  variant="text"
                   size="sm"
-                  onClick={history.toToday}
-                  data-testid={`${testId}.today`}
+                  onClick={history.previous}
+                  data-testid={`${testId}.previous`}
                 />
-              )}
-            </div>
-          }
-          getRowId={(row) => row.id}
-          filtered={false}
-          download={history.download(
-            () => viewRows(history.all, everyRow(view), SALE_ROWS, synonyms).rows,
-          )}
-          onResetFilters={() => undefined}
-          selectedId={selected}
-          onSelect={(row) => setSelected(row.id)}
-          activateOnClick
-          onActivate={(row) => setSelected(row.id)}
-          empty={
-            <StatePanel
-              icon={history.isToday ? Inbox : ReceiptText}
-              title={history.emptyTitle}
-              testId={`${testId}.empty`}
-            />
-          }
-          problem={
-            history.query.status === 'unauthorized' || history.query.status === 'error' ? (
-              <QueryPanel query={history.query} onRetry={history.retry}>
-                {() => null}
-              </QueryPanel>
-            ) : undefined
-          }
-          label={tsales('sales.history.title')}
-          testId={`${testId}.table`}
-        />
+                <span
+                  className="min-w-28 text-center text-body font-semibold text-text"
+                  data-testid={`${testId}.day`}
+                >
+                  {history.dayLabel}
+                </span>
+                <Button
+                  label={tsales('sales.history.nextDay')}
+                  icon={ChevronRight}
+                  variant="text"
+                  size="sm"
+                  onClick={history.next ?? (() => undefined)}
+                  disabled={history.next === null}
+                  data-testid={`${testId}.next`}
+                />
+                {history.summary === null ? null : (
+                  <span
+                    className="tabular ml-2 text-body text-text-muted"
+                    data-testid={`${testId}.summary`}
+                  >
+                    {history.summary}
+                  </span>
+                )}
+                {history.isToday ? null : (
+                  <Button
+                    label={tsales('sales.history.today')}
+                    size="sm"
+                    onClick={history.toToday}
+                    data-testid={`${testId}.today`}
+                  />
+                )}
+              </div>
+            }
+            getRowId={(row) => row.id}
+            filtered={false}
+            download={history.download(
+              () => viewRows(history.all, everyRow(view), SALE_ROWS, synonyms).rows,
+            )}
+            onResetFilters={() => undefined}
+            selectedId={selected}
+            onSelect={(row) => setSelected(row.id)}
+            activateOnClick
+            onActivate={(row) => setSelected(row.id)}
+            empty={
+              <StatePanel
+                icon={history.isToday ? Inbox : ReceiptText}
+                title={history.emptyTitle}
+                testId={`${testId}.empty`}
+              />
+            }
+            problem={
+              history.query.status === 'unauthorized' || history.query.status === 'error' ? (
+                <QueryPanel query={history.query} onRetry={history.retry}>
+                  {() => null}
+                </QueryPanel>
+              ) : undefined
+            }
+            label={tsales('sales.history.title')}
+            testId={`${testId}.table`}
+          />
+        )}
       </div>
       {selected === null ? null : (
         <SalePane

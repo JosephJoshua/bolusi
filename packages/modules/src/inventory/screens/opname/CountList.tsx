@@ -115,7 +115,7 @@ export function CountList({
       return {
         kind: 'error',
         error: {
-          title: t('core.errors.UNEXPECTED'),
+          title: ti('inventory.opname.loadFailed'),
           errorCode: query.status === 'error' ? query.code : 'PERMISSION_DENIED',
           detailsLabel: t('core.status.supportDetails'),
           retryLabel: t('core.action.retry'),

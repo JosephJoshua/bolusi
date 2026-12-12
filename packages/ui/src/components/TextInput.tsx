@@ -35,6 +35,7 @@ import { useRevealOnFocus, type RevealMode } from '../shell/keyboard.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
 import { InlineAction } from './InlineAction.js';
+import { useViewport } from '../viewport.js';
 
 export interface TextInputProps {
   /** Already-localized. Always rendered above the field (§3.2). */
@@ -299,9 +300,18 @@ export function TextInput({
   // test that can only see today's call sites. The field-driven geometry below uses this same value.
   const effectiveMultiline = multiline !== false && !secureTextEntry;
   const fit = effectiveMultiline && multiline === 'fit';
-  // A native field grows with its text by itself; a web textarea keeps its height, so it takes the
-  // height its content reports.
-  const [fitHeight, setFitHeight] = useState<number | null>(null);
+  // A native field grows with its text by itself; a web textarea keeps its height, so every
+  // multiline field takes the height its content reports, inside its min and max.
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  // The min and max count lines of body text, so larger text keeps as many lines in view.
+  const textScale = useViewport().textScale;
+  const lines =
+    effectiveMultiline && textScale > 1
+      ? {
+          minHeight: fit ? touch.primary : size.fieldMultilineMin * textScale,
+          maxHeight: size.fieldMultilineMax * textScale,
+        }
+      : null;
 
   return (
     <View ref={reveal.anchorRef} testID={testID}>
@@ -336,8 +346,8 @@ export function TextInput({
           autoFocus={autoFocus}
           multiline={effectiveMultiline}
           onContentSizeChange={
-            fit && Platform.OS === 'web'
-              ? (event) => setFitHeight(event.nativeEvent.contentSize.height)
+            effectiveMultiline && Platform.OS === 'web'
+              ? (event) => setContentHeight(event.nativeEvent.contentSize.height)
               : undefined
           }
           selectTextOnFocus={selectTextOnFocus}
@@ -355,7 +365,8 @@ export function TextInput({
           style={[
             styles.field,
             fit ? styles.fitField : effectiveMultiline ? styles.multilineField : null,
-            fit && fitHeight !== null ? { height: fitHeight } : null,
+            lines,
+            effectiveMultiline && contentHeight !== null ? { height: contentHeight } : null,
             revealable ? styles.revealable : null,
             prefix === undefined ? null : { paddingLeft: space.md + prefixWidth + space.xs },
             suffix === undefined ? null : { paddingRight: space.md + suffixWidth + space.xs },

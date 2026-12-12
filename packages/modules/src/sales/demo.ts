@@ -14,6 +14,7 @@ import {
   type LostCartRow,
   type PaketRow,
   type PriceCategoryRow,
+  type DaySaleRow,
   type SaleRow,
 } from './queries.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
@@ -23,6 +24,22 @@ type Input = Readonly<Record<string, unknown>>;
 /** A return made offline before its days ran out that reached the server after: Perlu dicek lists it. */
 export const DEMO_LATE_RETURN_ID = '01920000-0000-7000-8000-00000000a7e1';
 const HOUR = 60 * 60 * 1000;
+
+/** A recorded demo sale as Riwayat lists it. */
+function dayRow(sale: SaleRow): DaySaleRow {
+  return {
+    id: sale.id,
+    saleNumber: sale.saleNumber,
+    soldAt: sale.soldAt,
+    customerName: sale.customerName,
+    sellerName: sale.sellerName,
+    total: sale.total,
+    pieces: sale.pieces,
+    itemNames: sale.lines.map((line) => line.name),
+    cancelled: sale.cancelled !== null,
+    returned: sale.returnedAmount,
+  };
+}
 
 export interface DemoSalesDeps {
   /** The business, whose id Umum carries. */
@@ -435,18 +452,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           rows: [...recorded.values()]
             .filter((sale) => sale.soldAt >= from && sale.soldAt < to)
             .sort((a, b) => b.soldAt - a.soldAt)
-            .map((sale) => ({
-              id: sale.id,
-              saleNumber: sale.saleNumber,
-              soldAt: sale.soldAt,
-              customerName: sale.customerName,
-              sellerName: sale.sellerName,
-              total: sale.total,
-              pieces: sale.pieces,
-              itemNames: sale.lines.map((line) => line.name),
-              cancelled: sale.cancelled !== null,
-              returned: sale.returnedAmount,
-            })),
+            .map(dayRow),
           nextCursor: null,
         });
       }
@@ -675,7 +681,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const wanted = String(input['saleNumber']).trim().toUpperCase();
         const sale = [...recorded.values()].find((one) => one.saleNumber === wanted);
         return Promise.resolve({
-          rows: sale === undefined ? [] : [{ id: sale.id, soldAt: sale.soldAt }],
+          rows: sale === undefined ? [] : [dayRow(sale)],
           nextCursor: null,
         });
       }

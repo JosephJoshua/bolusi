@@ -850,6 +850,9 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   await tap(page, 'sales.history.previous');
   await fill(page, 'sales.history.search', 'j-demo-1');
   await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('J-DEMO-1');
+  // Listed like the day's sales, with its amount; the other day's stepper is gone.
+  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('Rp');
+  await expect(page.getByTestId('sales.history.previous')).toHaveCount(0);
   await shoot(page, 'by-number');
   await tap(page, 'sales.history.byNumber');
   await expect(page.getByTestId('sales.history.sale.claims').first()).toBeVisible();

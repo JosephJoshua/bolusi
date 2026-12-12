@@ -57,7 +57,7 @@ import { CustomerPayStep } from './CustomerPayStep.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel, type SaleCancel } from '../sale-cancel.js';
 import { pickedLine, returnByLine, useSaleReturn, type SaleReturn } from '../sale-return.js';
-import type { SaleClaimRow, SaleReturnRow } from '../queries.js';
+import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
 import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
@@ -104,6 +104,21 @@ export function SalesHistorySurface({
   const history = useSalesDay(now, day, setDay);
   const rows = useSearchedSales(history.all, text);
   const elsewhere = useSaleByNumber(text, history.all);
+  const found = rows.length === 0 && elsewhere !== null;
+  const saleRow = (row: DaySaleRow, when: string, rowTestID: string) => (
+    <AmountRow
+      key={row.id}
+      label={saleItemsLine(row)}
+      detail={`${row.saleNumber} · ${saleRowDetail(row, when)}`}
+      detailWide
+      flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
+      value={row.total}
+      tone={row.cancelled ? 'struck' : undefined}
+      onPress={() => setOpened(row.id)}
+      freshId={row.id}
+      testID={rowTestID}
+    />
+  );
 
   useEffect(() => {
     onRegisterStep?.(
@@ -147,15 +162,18 @@ export function SalesHistorySurface({
           testID={testID}
         />
       </View>
-      <DayStepper
-        label={history.dayLabel}
-        previousLabel={tsales('sales.history.previousDay')}
-        nextLabel={tsales('sales.history.nextDay')}
-        onPrevious={history.previous}
-        onNext={history.next}
-        testID={testID}
-      />
-      {history.summary === null ? null : (
+      {/* A sale found by its number from another day: the day shown says nothing about it. */}
+      {found ? null : (
+        <DayStepper
+          label={history.dayLabel}
+          previousLabel={tsales('sales.history.previousDay')}
+          nextLabel={tsales('sales.history.nextDay')}
+          onPrevious={history.previous}
+          onNext={history.next}
+          testID={testID}
+        />
+      )}
+      {found || history.summary === null ? null : (
         <Text style={styles.summary} testID={`${testID}.summary`}>
           {history.summary}
         </Text>
@@ -167,16 +185,11 @@ export function SalesHistorySurface({
         testID={testID}
       >
         {({ more }) =>
-          rows.length === 0 && elsewhere !== null ? (
-            // A receipt number from another day: opened straight from the search.
-            <View style={styles.bleed}>
+          found && elsewhere !== null ? (
+            // A receipt number from another day: the same row as the day's, with its date.
+            <View>
               <Rows>
-                <ListRow
-                  primaryText={tsales('sales.history.byNumber', { number: elsewhere.saleNumber })}
-                  secondaryText={formatDateTime(elsewhere.soldAt)}
-                  onPress={() => setOpened(elsewhere.id)}
-                  testID={`${testID}.byNumber`}
-                />
+                {saleRow(elsewhere, formatDateTime(elsewhere.soldAt), `${testID}.byNumber`)}
               </Rows>
             </View>
           ) : history.all.length === 0 ? (
@@ -192,20 +205,7 @@ export function SalesHistorySurface({
               testID={`${testID}.list`}
             >
               <Rows>
-                {rows.map((row) => (
-                  <AmountRow
-                    key={row.id}
-                    label={saleItemsLine(row)}
-                    detail={`${row.saleNumber} · ${saleRowDetail(row, formatTime(row.soldAt))}`}
-                    detailWide
-                    flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
-                    value={row.total}
-                    tone={row.cancelled ? 'struck' : undefined}
-                    onPress={() => setOpened(row.id)}
-                    freshId={row.id}
-                    testID={`${testID}.row.${row.id}`}
-                  />
-                ))}
+                {rows.map((row) => saleRow(row, formatTime(row.soldAt), `${testID}.row.${row.id}`))}
               </Rows>
               {more ? (
                 <Text style={styles.muted} testID={`${testID}.more`}>

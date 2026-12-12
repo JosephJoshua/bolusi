@@ -6,7 +6,7 @@
  * an empty box (design-system §5 / FR-1036). Only the Empty title differs between the two screens, so
  * it is the one thing passed in.
  */
-import { t } from '@bolusi/i18n';
+import { t, translateLoadError } from '@bolusi/i18n';
 import type { ListState } from '@bolusi/ui';
 
 import type { OwnerListState, PinTargetUser } from '@bolusi/device/models/pin/pin-target';
@@ -39,7 +39,7 @@ export function ownerListToListState(
       return {
         kind: 'error',
         error: {
-          title: t('core.errors.UNEXPECTED'),
+          title: translateLoadError(state.code, t('auth.staff.loadFailed')),
           errorCode: state.code,
           detailsLabel: t('core.status.supportDetails'),
           retryLabel: t('core.action.retry'),

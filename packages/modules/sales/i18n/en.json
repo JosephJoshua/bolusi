@@ -220,6 +220,7 @@
     "new": "New sale"
   },
   "customers": {
+    "loadFailed": "The customer list could not be loaded.",
     "title": "Pick customer",
     "search": "Search name or phone",
     "anyone": "Walk-in, no name",
@@ -411,7 +412,6 @@
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}",
-    "byNumber": "Sale {number}",
     "openSale": "Open the sale"
   },
   "discount": {

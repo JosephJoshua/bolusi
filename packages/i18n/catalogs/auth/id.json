@@ -136,6 +136,7 @@
     "deviceChangesTransferred": "Perubahan dipindah ke HP baru"
   },
   "staff": {
+    "loadFailed": "Daftar karyawan belum dapat dimuat.",
     "title": "Karyawan",
     "add": "Tambah karyawan",
     "addTitle": "Karyawan baru",
@@ -285,6 +286,7 @@
     "idleLocked": "Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan."
   },
   "limits": {
+    "loadFailed": "Batas wewenang belum dapat dimuat.",
     "title": "Batas wewenang",
     "settingsSummary": "Diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon",
     "formTitle": "Batas {role}",
@@ -352,6 +354,7 @@
     }
   },
   "roles": {
+    "loadFailed": "Daftar jabatan belum dapat dimuat.",
     "title": "Jabatan karyawan",
     "settingsSummary": "Atur hak setiap jabatan",
     "intro": "Pilih apa saja yang boleh dilakukan jabatan ini.",
@@ -496,6 +499,7 @@
     "risky": "Berisiko"
   },
   "stores": {
+    "loadFailed": "Daftar toko belum dapat dimuat.",
     "title": "Toko & Gudang",
     "settingsSummary": "Tambah toko atau Gudang, dan ubah namanya",
     "lead": "Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.",

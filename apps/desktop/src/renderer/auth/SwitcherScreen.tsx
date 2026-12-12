@@ -56,7 +56,7 @@ export function SwitcherScreen({
         <StatePanel
           icon={UserX}
           tone="danger"
-          title={t('core.errors.UNEXPECTED')}
+          title={t('auth.staff.loadFailed')}
           testId="switcher.error"
         />
       ) : state.kind === 'empty' ? (

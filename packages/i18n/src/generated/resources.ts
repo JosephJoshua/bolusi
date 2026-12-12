@@ -24,6 +24,7 @@ const source = {
         signInAgain: 'Masuk lagi',
       },
       status: {
+        loadFailed: 'Halaman ini belum dapat dimuat.',
         loading: 'Memuat…',
         empty: 'Belum ada data',
         saved: 'Tersimpan',
@@ -423,6 +424,7 @@ const source = {
         deviceChangesTransferred: 'Perubahan dipindah ke HP baru',
       },
       staff: {
+        loadFailed: 'Daftar karyawan belum dapat dimuat.',
         title: 'Karyawan',
         add: 'Tambah karyawan',
         addTitle: 'Karyawan baru',
@@ -582,6 +584,7 @@ const source = {
         idleLocked: 'Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan.',
       },
       limits: {
+        loadFailed: 'Batas wewenang belum dapat dimuat.',
         title: 'Batas wewenang',
         settingsSummary: 'Diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon',
         formTitle: 'Batas {role}',
@@ -647,6 +650,7 @@ const source = {
         },
       },
       roles: {
+        loadFailed: 'Daftar jabatan belum dapat dimuat.',
         title: 'Jabatan karyawan',
         settingsSummary: 'Atur hak setiap jabatan',
         intro: 'Pilih apa saja yang boleh dilakukan jabatan ini.',
@@ -792,6 +796,7 @@ const source = {
         risky: 'Berisiko',
       },
       stores: {
+        loadFailed: 'Daftar toko belum dapat dimuat.',
         title: 'Toko & Gudang',
         settingsSummary: 'Tambah toko atau Gudang, dan ubah namanya',
         lead: 'Untuk menggunakan toko baru, masuk sebagai pemilik di perangkat baru, lalu pilih toko tersebut.',
@@ -1800,6 +1805,7 @@ export const resources = {
           signInAgain: 'Sign in again',
         },
         status: {
+          loadFailed: 'This page could not be loaded.',
           loading: 'Loading…',
           empty: 'Nothing here yet',
           saved: 'Saved',
@@ -2202,6 +2208,7 @@ export const resources = {
           deviceChangesTransferred: 'Changes moved to a new phone',
         },
         staff: {
+          loadFailed: 'The staff list could not be loaded.',
           title: 'Staff',
           add: 'Add staff',
           addTitle: 'New staff member',
@@ -2360,6 +2367,7 @@ export const resources = {
           idleLocked: 'Locked after a while unused. Unsaved intakes are kept.',
         },
         limits: {
+          loadFailed: 'The limits could not be loaded.',
           title: 'Limits',
           settingsSummary: 'Discounts, refunds, pay later, stock loss and kasbon',
           formTitle: '{role} limits',
@@ -2425,6 +2433,7 @@ export const resources = {
           },
         },
         roles: {
+          loadFailed: 'The roles could not be loaded.',
           title: 'Staff roles',
           settingsSummary: 'Choose what each role can do',
           intro: 'Choose what this role can do.',
@@ -2569,6 +2578,7 @@ export const resources = {
           risky: 'Risky',
         },
         stores: {
+          loadFailed: 'The store list could not be loaded.',
           title: 'Stores & Gudang',
           settingsSummary: 'Add a store or Gudang, and rename them',
           lead: 'To use a new store, sign in as an owner on a new device, then pick that store.',

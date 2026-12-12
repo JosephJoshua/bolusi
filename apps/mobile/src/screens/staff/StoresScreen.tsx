@@ -154,7 +154,7 @@ export function StoresScreen({
         ? {
             kind: 'error',
             error: {
-              title: t('core.errors.UNEXPECTED'),
+              title: t('auth.stores.loadFailed'),
               errorCode: 'UNEXPECTED',
               detailsLabel: t('core.status.supportDetails'),
               retryLabel: t('core.action.retry'),

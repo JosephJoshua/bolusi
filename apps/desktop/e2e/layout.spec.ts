@@ -416,6 +416,19 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.history.sale.cancelOpen')).toHaveCount(0);
     await check(`jual-cancel-waiting-sale-${size}`);
     await page.getByTestId('sales.desk.history.sale.close').click();
+    // Today's sale by its number from yesterday: the found sale alone, with its amount.
+    // The number column (J-<device code>-<counter>) runs into the items column's first word.
+    const number =
+      /J-[A-Z0-9]+-\d+(?=[A-Z][a-z])/.exec((await sold.textContent()) ?? '')?.[0] ?? '';
+    expect(number).not.toBe('');
+    await page.getByTestId('sales.desk.history.previous').click();
+    await page.getByTestId('sales.desk.history.search').fill(number);
+    await expect(page.getByTestId('sales.desk.history.byNumber')).toContainText(number);
+    await expect(page.getByTestId('sales.desk.history.byNumber.total')).toContainText('Rp');
+    await expect(page.getByTestId('sales.desk.history.table')).toHaveCount(0);
+    await check(`jual-by-number-${size}`);
+    await page.getByTestId('sales.desk.history.search').fill('');
+    await page.getByTestId('sales.desk.history.today').click();
     // The Reseller's sale on bon: a return lowers the bon first, and only the rest goes back.
     await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 });
     await page
