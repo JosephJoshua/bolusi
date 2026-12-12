@@ -1,6 +1,6 @@
 // Belanja on the counter PC: this store's orders to suppliers, the ones still running first, with
 // the selected order open beside them, and for whoever reads them the suppliers' bills. A new order
-// (or bill, on Tagihan, or return, on Retur) is F2; the suppliers are a dialog away. Each table
+// (or bill, on Tagihan, return, on Retur, or supplier, on Supplier) is F2. Each table
 // searches by supplier and number, filters by supplier and date, sorts from its headers and pages
 // in the shared frame.
 import { notHere, useDoneNote, useToast, useToastScope } from '../../screen-kit/index.js';
@@ -22,7 +22,7 @@ import {
   Progress,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { Plus, ShoppingCart, Store } from 'lucide-react';
+import { Plus, ShoppingCart } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
@@ -40,7 +40,13 @@ import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { buysParts, opensBills } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { EMPTY_ORDER, STAGE_CHIP, type OrderDraft } from '../order-form.js';
-import { ORDER_COLUMNS, ORDER_FILTERS, type OrderColumn, type OrderRow } from '../queries.js';
+import {
+  ORDER_COLUMNS,
+  ORDER_FILTERS,
+  type OrderColumn,
+  type OrderFilter,
+  type OrderRow,
+} from '../queries.js';
 import { ORDER_STAGES, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
 import {
@@ -62,7 +68,13 @@ import { useGudangAccounts } from '../gudang/account.js';
 /** The pane's id for a Gudang's account, beside the bills' own ids. */
 const GUDANG_PANE = 'gudang:';
 import { OrderDialog } from './dialogs.js';
-import { SuppliersDialog } from './supplier.js';
+import {
+  NO_SUPPLIER_FACETS,
+  SuppliersPanel,
+  type SupplierRecord,
+  type SuppliersView,
+} from './supplier.js';
+import { SupplierDialog } from './dialogs.js';
 import { OrderPane } from './OrderPane.js';
 import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
 import { STAGE_ICON } from './stage.js';
@@ -113,7 +125,7 @@ export interface OrdersPageProps {
   readonly newOrder?: OrderDraft | undefined;
   /** A return to a supplier to open beside Retur (an item's stock history). */
   readonly openReturnId?: string | undefined;
-  /** A supplier to open on their page, over the suppliers (from the search across places). */
+  /** A supplier to open on their page, over the Supplier tab (from the search across places). */
   readonly openSupplierId?: string | undefined;
 }
 
@@ -141,12 +153,17 @@ export function OrdersPage({
     () => tableView(NO_FACETS),
     { sortable: RETURN_COLUMNS },
   );
+  const [suppliersView, setSuppliersView] = useTableView<SuppliersView>(
+    'purchasing.suppliers',
+    () => tableView(NO_SUPPLIER_FACETS),
+    { sortable: ['name', 'phone'] },
+  );
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(openOrderId ?? openReturnId ?? null);
   useToastScope(selectedId);
   const [task, setTask] = useState<
-    'none' | 'new' | 'newBill' | 'newReturn' | 'suppliers' | 'restock'
-  >(newOrder !== undefined ? 'new' : openSupplierId !== undefined ? 'suppliers' : 'none');
+    'none' | 'new' | 'newBill' | 'newReturn' | 'newSupplier' | 'restock'
+  >(newOrder !== undefined ? 'new' : 'none');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   // The order the form starts from: Tanya AI's, or one to a supplier picked on their page.
   const [orderStart, setOrderStart] = useState<OrderDraft | undefined>(newOrder);
@@ -159,6 +176,7 @@ export function OrdersPage({
   const sendsReturns = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
   // Someone who only counts deliveries in (a Kasir) neither orders nor keeps the suppliers.
   const buys = buysParts(runtime);
+  const keepsSuppliers = buys && filter === 'suppliers';
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
   const toast = useToast();
   const tableRef = useRef<HTMLDivElement>(null);
@@ -257,13 +275,24 @@ export function OrdersPage({
     setNotice(null);
     setSelectedId(orderId);
   };
+  // A record from a supplier's page: a bill on Tagihan (the unpaid ones), a return on Retur, an
+  // order on Berjalan, open beside the table.
+  const openRecord = (record: SupplierRecord): void => {
+    if (record.kind === 'bill') setBillFilter('unpaid');
+    onFilterChange(
+      record.kind === 'bill' ? 'bills' : record.kind === 'return' ? 'returns' : 'open',
+    );
+    open(record.id);
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (overlayOpen()) return;
       if (event.key === 'F2') {
         event.preventDefault();
-        if (returns) {
+        if (keepsSuppliers) {
+          setTask('newSupplier');
+        } else if (returns) {
           if (sendsReturns) setTask('newReturn');
         } else if (bills) {
           if (!missing) setTask('newBill');
@@ -274,7 +303,7 @@ export function OrdersPage({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [selectedId, missing, bills, returns, sendsReturns, buys]);
+  }, [selectedId, missing, bills, returns, keepsSuppliers, sendsReturns, buys]);
 
   const columns = useMemo(orderColumns, []);
   const columnsOfBills = useMemo(() => billColumns(today), [today]);
@@ -361,7 +390,7 @@ export function OrdersPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
-            {buys && !returns && !bills ? (
+            {buys && !returns && !bills && !keepsSuppliers ? (
               <Button
                 label={tp('purchasing.restock.button')}
                 icon={ShoppingCart}
@@ -370,16 +399,16 @@ export function OrdersPage({
                 data-testid={`${testId}.restock`}
               />
             ) : null}
-            {buys ? (
+            {keepsSuppliers ? (
               <Button
-                label={tp('purchasing.supplier.listTitle')}
-                icon={Store}
-                onClick={() => setTask('suppliers')}
-                disabled={missing}
-                data-testid={`${testId}.openSuppliers`}
+                label={tp('purchasing.supplier.add')}
+                variant="primary"
+                icon={Plus}
+                shortcut="F2"
+                onClick={() => setTask('newSupplier')}
+                data-testid={`${testId}.suppliers.add`}
               />
-            ) : null}
-            {returns ? (
+            ) : returns ? (
               sendsReturns ? (
                 <Button
                   label={tp('purchasing.return.new')}
@@ -414,9 +443,15 @@ export function OrdersPage({
         }
       >
         <SearchField
-          value={view.text}
-          onChange={(text) => setView(changeView(view, { text }))}
-          placeholder={tp('purchasing.desk.searchHint')}
+          value={keepsSuppliers ? suppliersView.text : view.text}
+          onChange={(text) =>
+            keepsSuppliers
+              ? setSuppliersView(changeView(suppliersView, { text }))
+              : setView(changeView(view, { text }))
+          }
+          placeholder={tp(
+            keepsSuppliers ? 'purchasing.supplier.searchHint' : 'purchasing.desk.searchHint',
+          )}
           label={t('core.action.search')}
           clearLabel={t('core.table.clearSearch')}
           shortcut="/"
@@ -431,34 +466,47 @@ export function OrdersPage({
             {/* The views; which bills sits first in the table's filter row. */}
             <div className="flex items-center gap-6 px-6 shadow-[inset_0_-1px_0_var(--b-border)]">
               <div className="min-w-0">
-                <Tabs<BelanjaTab>
+                <Tabs<BelanjaPart>
                   items={[
-                    ...ORDER_FILTERS.map((value) => ({
-                      value,
-                      label: tp(value === 'open' ? 'purchasing.list.open' : 'purchasing.list.done'),
-                    })),
+                    { value: 'orders', label: tp('purchasing.view.orders') },
                     ...(readsBills
                       ? [{ value: 'bills' as const, label: tp('purchasing.bill.tab') }]
                       : []),
                     { value: 'returns' as const, label: tp('purchasing.view.returns') },
+                    ...(buys
+                      ? [
+                          {
+                            value: 'suppliers' as const,
+                            label: tp('purchasing.supplier.listTitle'),
+                          },
+                        ]
+                      : []),
                   ]}
-                  value={bills || returns ? filter : tab}
+                  value={
+                    bills ? 'bills' : returns ? 'returns' : keepsSuppliers ? 'suppliers' : 'orders'
+                  }
                   onChange={(next) => {
                     setSelectedId(null);
-                    // A stage the other tab cannot hold is dropped, so no hidden filter empties it.
-                    if (next === 'open' || next === 'done') {
-                      setOrdersView(
-                        changeView(ordersView, { facets: { ...ordersView.facets, stages: [] } }),
-                      );
-                    }
-                    onFilterChange(next);
+                    onFilterChange(next === 'orders' ? 'open' : next);
                   }}
                   label={tp('purchasing.list.title')}
                   testId={`${testId}.views`}
                 />
               </div>
             </div>
-            {returns ? (
+            {keepsSuppliers ? (
+              <SuppliersPanel
+                view={suppliersView}
+                onViewChange={setSuppliersView}
+                openSupplierId={openSupplierId}
+                onOpenRecord={openRecord}
+                onNewOrder={(supplierId) => {
+                  setOrderStart({ ...EMPTY_ORDER, supplierId });
+                  setTask('new');
+                }}
+                label={tp('purchasing.supplier.listTitle')}
+              />
+            ) : returns ? (
               <TableFrame
                 key="returns"
                 view={returnsView}
@@ -550,6 +598,28 @@ export function OrdersPage({
             ) : (
               <TableFrame
                 key="orders"
+                // Running or done, first in the filter row as Tagihan's which bills.
+                lead={
+                  <Segmented<OrderFilter>
+                    label={tp('purchasing.view.orders')}
+                    size="sm"
+                    keepWidth
+                    options={ORDER_FILTERS.map((value) => ({
+                      value,
+                      label: tp(value === 'open' ? 'purchasing.list.open' : 'purchasing.list.done'),
+                    }))}
+                    value={tab}
+                    onChange={(next) => {
+                      setSelectedId(null);
+                      // A stage the other view cannot hold is dropped, so no hidden filter empties it.
+                      setOrdersView(
+                        changeView(ordersView, { facets: { ...ordersView.facets, stages: [] } }),
+                      );
+                      onFilterChange(next);
+                    }}
+                    testId={`${testId}.orderFilter`}
+                  />
+                }
                 view={ordersView}
                 onViewChange={setOrdersView}
                 rows={loaded?.rows ?? []}
@@ -579,7 +649,7 @@ export function OrdersPage({
               />
             )}
           </div>
-          {selectedId === null ? null : (
+          {selectedId === null || keepsSuppliers ? null : (
             <div ref={paneRef} className={LIST_PANE}>
               {returns ? (
                 <ReturnPane
@@ -653,22 +723,12 @@ export function OrdersPage({
             setNotice('purchasing.return.done.sent');
           }}
         />
-      ) : task === 'suppliers' ? (
-        <SuppliersDialog
-          openSupplierId={openSupplierId}
+      ) : task === 'newSupplier' ? (
+        <SupplierDialog
           onClose={() => setTask('none')}
-          onOpenRecord={(record) => {
+          onDone={(_supplierId, done) => {
             setTask('none');
-            // A bill lives on Tagihan (the unpaid ones), a return on Retur, an order on Berjalan.
-            if (record.kind === 'bill') setBillFilter('unpaid');
-            onFilterChange(
-              record.kind === 'bill' ? 'bills' : record.kind === 'return' ? 'returns' : 'open',
-            );
-            open(record.id);
-          }}
-          onNewOrder={(supplierId) => {
-            setOrderStart({ ...EMPTY_ORDER, supplierId });
-            setTask('new');
+            toast?.({ message: done });
           }}
         />
       ) : task === 'restock' ? (
@@ -685,6 +745,9 @@ export function OrdersPage({
     </div>
   );
 }
+
+/** Belanja's tabs: the orders (running or done, chosen in the table's filter row) and the rest. */
+type BelanjaPart = 'orders' | Exclude<BelanjaTab, OrderFilter>;
 
 type Column = ColumnDef<OrderRow, unknown>;
 

@@ -1725,7 +1725,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
 
     // Two deliveries standing (one came over the order): the dialog asks which, by when and size.
-    await page.getByTestId('purchasing.desk.views').getByText('Selesai', { exact: true }).click();
+    await page.getByTestId('purchasing.desk.orderFilter.done').click();
     await page
       .getByTestId('purchasing.desk.table')
       .getByRole('row')
@@ -1746,7 +1746,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
-    await page.getByTestId('purchasing.desk.views').getByText('Berjalan', { exact: true }).click();
+    await page.getByTestId('purchasing.desk.orderFilter.open').click();
 
     // A Kiriman counted in here by mistake: received, then its arrival voided.
     await openPlace(page, 'Barang');
@@ -1983,7 +1983,7 @@ for (const [width, height] of [
 
     // An owner archives a supplier: a red move apart from the form's buttons, asked first.
     await nav('Belanja', 'Barang');
-    await page.getByTestId('purchasing.desk.openSuppliers').click();
+    await page.getByTestId('purchasing.desk.views.suppliers').click();
     const supplierRow = page.getByTestId('purchasing.desk.suppliers.row.sup-2');
     await expect(supplierRow).toBeVisible();
     await check(`supplier-archive-before-${size}`);

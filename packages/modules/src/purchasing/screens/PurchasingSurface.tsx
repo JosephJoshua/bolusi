@@ -52,7 +52,7 @@ import { OrderForm } from './OrderForm.js';
 import { OrderList } from './OrderList.js';
 import { ReceiveStep } from './ReceiveStep.js';
 import { SupplierRefundStep } from './RefundStep.js';
-import { SupplierForm, SupplierList, SupplierPickStep } from './SupplierScreens.js';
+import { SupplierForm, SupplierPickStep } from './SupplierScreens.js';
 import { SupplierPage } from './SupplierPage.js';
 import { ReturnDetail, ReturnForm, SettleReturnStep, VoidCreditStep } from './ReturnScreens.js';
 import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
@@ -124,7 +124,6 @@ type View =
       readonly row: ReturnDetailRow;
       readonly credit: ReturnCreditRow;
     }
-  | { readonly kind: 'suppliers' }
   | { readonly kind: 'supplierPage'; readonly supplierId: string }
   | { readonly kind: 'restock' }
   | { readonly kind: 'supplier'; readonly supplier?: SupplierRow | undefined }
@@ -192,7 +191,6 @@ export function PurchasingSurface({
   const [filter, setFilter] = useState<BelanjaTab>('open');
   const [billFilter, setBillFilter] = useState<BillListFilter>('unpaid');
   const { note: notice, say: setNotice } = useDoneNote<PurchasingKey>((key) => tp(key));
-  const { note: supplierNotice, say: setSupplierNotice } = useDoneNote();
   const [writing, setWriting] = useState<Writing | null>(null);
   const [draft, setDraft] = useState<OrderDraft>(EMPTY_ORDER);
   const [billWriting, setBillWriting] = useState<BillWriting | null>(null);
@@ -240,6 +238,8 @@ export function PurchasingSurface({
   usePlaceOpen(showSupplier, (supplierId) => {
     if (writing === null && billWriting === null && returnDraft === null) {
       setFromSupplier(null);
+      // Back from their page is the Supplier view of the list.
+      setFilter('suppliers');
       setView({ kind: 'supplierPage', supplierId });
     }
   });
@@ -287,10 +287,9 @@ export function PurchasingSurface({
           return;
         case 'supplierPage':
           setFromSupplier(null);
-          setView({ kind: 'suppliers' });
+          setView({ kind: 'list' });
           return;
         case 'gudang':
-        case 'suppliers':
         case 'restock':
           setView({ kind: 'list' });
           return;
@@ -359,7 +358,7 @@ export function PurchasingSurface({
         case 'supplier':
           setView(
             view.supplier === undefined
-              ? { kind: 'suppliers' }
+              ? { kind: 'list' }
               : { kind: 'supplierPage', supplierId: view.supplier.id },
           );
           return;
@@ -452,10 +451,11 @@ export function PurchasingSurface({
       onOpenGudang={(gudang) => {
         if (gudang.id !== openId) openGudang(gudang);
       }}
-      onOpenSuppliers={() => {
-        setSupplierNotice(null);
-        setView({ kind: 'suppliers' });
+      onOpenSupplier={(supplierId) => {
+        setFromSupplier(null);
+        setView({ kind: 'supplierPage', supplierId });
       }}
+      onAddSupplier={() => setView({ kind: 'supplier' })}
       onOpenReturn={(returnId) => {
         setFromSupplier(null);
         if (returnId !== openId) openReturn(returnId);
@@ -875,17 +875,6 @@ export function PurchasingSurface({
             onCancel={() => setView({ kind: 'list' })}
           />
         );
-      case 'suppliers':
-        return (
-          <SupplierList
-            chrome={chrome}
-            onBack={() => setView({ kind: 'list' })}
-            onOpen={(supplier) => setView({ kind: 'supplierPage', supplierId: supplier.id })}
-            onAdd={() => setView({ kind: 'supplier' })}
-            notice={supplierNotice}
-            onClearNotice={() => setSupplierNotice(null)}
-          />
-        );
       case 'supplierPage':
         return (
           <SupplierPage
@@ -893,7 +882,7 @@ export function PurchasingSurface({
             supplierId={view.supplierId}
             onBack={() => {
               setFromSupplier(null);
-              setView({ kind: 'suppliers' });
+              setView({ kind: 'list' });
             }}
             onEdit={(supplier) => setView({ kind: 'supplier', supplier })}
             onNewOrder={(supplierId) => write({ ...EMPTY_ORDER, supplierId })}
@@ -917,7 +906,7 @@ export function PurchasingSurface({
         const leave = (): void =>
           setView(
             edited === undefined
-              ? { kind: 'suppliers' }
+              ? { kind: 'list' }
               : { kind: 'supplierPage', supplierId: edited.id },
           );
         return (
@@ -926,8 +915,8 @@ export function PurchasingSurface({
             supplier={edited}
             onDone={(_supplierId, notice, archived) => {
               if (edited === undefined || archived) {
-                setSupplierNotice(notice);
-                setView({ kind: 'suppliers' });
+                setView({ kind: 'list' });
+                toast?.({ message: notice });
               } else {
                 toast?.({ message: notice });
                 leave();

@@ -252,6 +252,8 @@
     "archived": "Archived",
     "empty": "No suppliers yet.",
     "noArchived": "No archived suppliers.",
+    "showArchived": "Show archived suppliers",
+    "showActive": "Show active suppliers",
     "name": "Name",
     "phone": "WhatsApp number",
     "note": "Note",
@@ -290,7 +292,6 @@
     "copied": "Message copied. Paste it into the supplier’s chat.",
     "copyFailed": "The message couldn’t be copied.",
     "emptyHint": "Orders to suppliers show up here.",
-    "suppliersHint": "Suppliers are shared by every store.",
     "currency": "Rp",
     "searchHint": "Search supplier or number",
     "filter": {
@@ -439,6 +440,7 @@
     "hint": "The supplier’s credit goes down by this amount, and the money goes into Kas."
   },
   "view": {
+    "orders": "Orders",
     "returns": "Returns"
   },
   "return": {

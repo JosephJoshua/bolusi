@@ -307,8 +307,8 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
 
 test('an owner archives a supplier after a confirm that names it', async ({ page }) => {
   await openBuying(page);
-  await tap(page, 'purchasing.orders.suppliers');
-  const row = page.getByTestId('purchasing.suppliers.row.sup-4');
+  await tap(page, 'purchasing.orders.filter.suppliers');
+  const row = page.getByTestId('purchasing.orders.supplier.sup-4');
   await expect(row).toBeVisible();
   await shoot(page, 'supplier-archive-before');
   await row.click();
@@ -334,8 +334,8 @@ test('a supplier’s page shows what is still running with them, and each record
   page,
 }) => {
   await openBuying(page);
-  await tap(page, 'purchasing.orders.suppliers');
-  await tap(page, 'purchasing.suppliers.row.sup-1');
+  await tap(page, 'purchasing.orders.filter.suppliers');
+  await tap(page, 'purchasing.orders.supplier.sup-1');
   const supplierPage = page.getByTestId('purchasing.supplierPage').first();
   await expect(page.getByTestId('purchasing.supplierPage.orders').first()).toBeVisible();
   await shoot(page, 'supplier-page');

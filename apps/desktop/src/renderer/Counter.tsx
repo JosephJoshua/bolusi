@@ -761,9 +761,9 @@ function CounterPages({
     ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
     ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
   ];
-  // An order shows beside Berjalan or Selesai, never over the bills or returns.
+  // An order shows beside Berjalan or Selesai, never over the bills, returns or suppliers.
   const openOrder = (orderId: string): void => {
-    if (ordersFilter === 'bills' || ordersFilter === 'returns') setOrdersFilter('open');
+    if (ordersFilter !== 'open' && ordersFilter !== 'done') setOrdersFilter('open');
     go({ kind: 'purchasing', orderId });
   };
   // A part taken for a servisan opens on its Barang page, where this person may open Barang.
@@ -781,7 +781,10 @@ function CounterPages({
       setOpenPart({ itemId: hit.id });
       go({ kind: 'parts' });
     } else if (hit.kind === ORDER_RECORD_KIND) openOrder(hit.id);
-    else if (hit.kind === SUPPLIER_RECORD_KIND) go({ kind: 'purchasing', supplierId: hit.id });
+    else if (hit.kind === SUPPLIER_RECORD_KIND) {
+      setOrdersFilter('suppliers');
+      go({ kind: 'purchasing', supplierId: hit.id });
+    }
   };
   // Whoever buys reads the deliveries and returns an item's history names.
   const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);

@@ -142,7 +142,7 @@ describe('Belanja on the PC', () => {
     expect(byTestId('purchasing.desk.order.receipts').textContent).toContain('Andi Pratama');
 
     // Done orders move to Selesai.
-    const done = byTestId('purchasing.desk.views.done');
+    const done = byTestId('purchasing.desk.orderFilter.done');
     fireEvent.mouseDown(done, { button: 0 });
     fireEvent.click(done);
     expect(await rowWith('Diterima')).toBeTruthy();
@@ -223,7 +223,9 @@ describe('Belanja on the PC', () => {
   it('asks before archiving a supplier', async () => {
     await renderApp(OWNER);
     await openBuying();
-    fireEvent.click(await screen.findByTestId('purchasing.desk.openSuppliers'));
+    const suppliers = await screen.findByTestId('purchasing.desk.views.suppliers');
+    fireEvent.mouseDown(suppliers, { button: 0 });
+    fireEvent.click(suppliers);
     fireEvent.click(await screen.findByTestId('purchasing.desk.suppliers.row.sup-2'));
     // The supplier's page opens first; its details are one press further.
     fireEvent.click(await screen.findByTestId('purchasing.desk.supplier.edit'));
