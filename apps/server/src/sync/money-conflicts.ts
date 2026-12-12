@@ -5,7 +5,12 @@
 // first, so it flags the change for the owner as a significant conflict; it never refuses it,
 // because a phone that was offline when it took a cash payment sends it late quite properly.
 import { paidAfterCancel } from '@bolusi/modules';
-import { DRAWER_CHANGING_OPS, MONEY_CONFLICT_KEY, MONEY_OP } from '@bolusi/modules/money';
+import {
+  countShrankUnsettled,
+  DRAWER_CHANGING_OPS,
+  MONEY_CONFLICT_KEY,
+  MONEY_OP,
+} from '@bolusi/modules/money';
 import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -61,4 +66,19 @@ export const MONEY_PAID_AFTER_CANCEL: InvariantCheck = {
   conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
   severity: 'significant',
   fires: (db, op) => paidAfterCancel(db as unknown as Parameters<typeof paidAfterCancel>[0], op),
+};
+
+/**
+ * `money:count_redone`: a count that shows less of a difference than the count before it, which was
+ * off and never settled by an owner (modules money/rules.ts `countShrankUnsettled`): a blind check
+ * counted again to the figure it had just shown, or a shortfall counted away later. The count
+ * stands, and an owner checks the drawer.
+ */
+export const MONEY_COUNT_REDONE: InvariantCheck = {
+  name: 'money:count_redone',
+  appliesTo: [MONEY_OP.cashCounted],
+  conflictKey: MONEY_CONFLICT_KEY.countRedone,
+  severity: 'significant',
+  fires: (db, op) =>
+    countShrankUnsettled(db as unknown as Parameters<typeof countShrankUnsettled>[0], op),
 };

@@ -19,6 +19,7 @@ export {
   MONEY_REFUSALS,
   accountVisibleTo,
   centralStoreIds,
+  countShrankUnsettled,
   documentBalance,
   documentPaidIn,
   documentTotal,

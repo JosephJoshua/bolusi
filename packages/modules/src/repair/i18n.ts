@@ -81,6 +81,8 @@ export const REPAIR_KEYS = [
   'repair.attention.col.value',
   'repair.attention.paidAfterCancel.title',
   'repair.attention.paidAfterCancel.note',
+  'repair.attention.countRedone.title',
+  'repair.attention.countRedone.note',
   'repair.attention.notaMismatch.title',
   'repair.attention.notaMismatch.total',
   'repair.attention.notaMismatch.date',
