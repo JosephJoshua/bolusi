@@ -24,6 +24,9 @@ const BARCODE_HEIGHT = 96;
 const PRICED_NAME_LINES = 2;
 const PRICE_CHAR_W = 24;
 const PRICE_CHAR_H = 32;
+/** A price too long for font "4" (Rp 10 juta and up) prints in font "3". */
+const SMALL_PRICE_CHAR_W = 16;
+const SMALL_PRICE_CHAR_H = 24;
 const PRICE_TOP = NAME_TOP + PRICED_NAME_LINES * (CHAR_H + 2) + 8;
 // 2 mm (16 dots) between the price and the bars, so the scanner sees a clear quiet zone.
 const PRICED_BARCODE_TOP = PRICE_TOP + PRICE_CHAR_H + 16;
@@ -175,11 +178,13 @@ export interface LabelLayout {
   readonly charWidth: number;
   readonly charHeight: number;
   readonly lines: readonly { readonly x: number; readonly y: number; readonly text: string }[];
-  /** A shelf label's price, centred in the larger font; null without one. */
+  /** A shelf label's price, centred in the larger font that fits; null without one. */
   readonly price: {
     readonly x: number;
     readonly y: number;
     readonly text: string;
+    /** TSPL font "4", or "3" for a price too long for it. */
+    readonly font: '3' | '4';
     readonly charWidth: number;
     readonly charHeight: number;
   } | null;
@@ -192,6 +197,26 @@ export interface LabelLayout {
     readonly tspl: string;
     readonly text: string;
     readonly textY: number;
+  };
+}
+
+/**
+ * The price centred in font "4", or in font "3" (16 × 24 dots) when font "4" would run off the
+ * label: a price is never cut short, which would print a tenth of it.
+ */
+function priceFont(text: string): {
+  readonly x: number;
+  readonly font: '3' | '4';
+  readonly charWidth: number;
+  readonly charHeight: number;
+} {
+  const big = text.length * PRICE_CHAR_W <= LABEL_W - 2 * MARGIN;
+  const charWidth = big ? PRICE_CHAR_W : SMALL_PRICE_CHAR_W;
+  return {
+    x: Math.max(0, Math.floor((LABEL_W - text.length * charWidth) / 2)),
+    font: big ? '4' : '3',
+    charWidth,
+    charHeight: big ? PRICE_CHAR_H : SMALL_PRICE_CHAR_H,
   };
 }
 
@@ -230,11 +255,9 @@ export function labelLayout(
       priceText === null
         ? null
         : {
-            x: Math.max(MARGIN, Math.floor((LABEL_W - priceText.length * PRICE_CHAR_W) / 2)),
+            ...priceFont(priceText),
             y: PRICE_TOP,
             text: priceText,
-            charWidth: PRICE_CHAR_W,
-            charHeight: PRICE_CHAR_H,
           },
     barcode: {
       x: Math.floor((LABEL_W - width) / 2),
@@ -269,7 +292,7 @@ export function labelsTspl(jobs: readonly LabelJob[]): string {
     }
     if (layout.price !== null) {
       const price = layout.price;
-      out.push(`TEXT ${String(price.x)},${String(price.y)},"4",0,1,1,"${price.text}"`);
+      out.push(`TEXT ${String(price.x)},${String(price.y)},"${price.font}",0,1,1,"${price.text}"`);
     }
     const bar = layout.barcode;
     out.push(

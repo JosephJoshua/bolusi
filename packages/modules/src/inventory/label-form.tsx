@@ -54,6 +54,24 @@ export function labelLineCaption(line: LabelLine, withPrice = false): string {
   return withPrice && line.price === null ? `${code} · ${ti('inventory.label.noPrice')}` : code;
 }
 
+/**
+ * Why the labels cannot print yet, first thing first; null when they can. A shelf label never
+ * prints without its price: while prices load, or for a part with none, it waits.
+ */
+export function labelBlocker(form: {
+  readonly lines: readonly LabelLine[];
+  readonly fitting: readonly LabelLine[];
+  readonly withPrice: boolean;
+  readonly installed: boolean;
+}): string | null {
+  if (form.lines.length === 0) return ti('inventory.label.pickParts');
+  if (form.fitting.length === 0) return ti('inventory.label.noneFit');
+  if (form.withPrice && form.fitting.some((line) => line.price === null)) {
+    return ti('inventory.label.priceFirst');
+  }
+  return form.installed ? null : ti('inventory.label.pickPrinter');
+}
+
 /** Whether this PC prints labels for this person: with a label printer, receiving stock. */
 export function useLabelsHere(): LabelPrinter | null {
   const runtime = useInventoryRuntime();
@@ -196,14 +214,7 @@ export function useLabelForm(
     fitting.find((line) => line.itemId === touched) ?? fitting[fitting.length - 1] ?? null;
   const total = fitting.reduce((sum, line) => sum + line.copies, 0);
   const installed = chosen !== null && printers.some((p) => p.name === chosen);
-  const blocker =
-    lines.length === 0
-      ? ti('inventory.label.pickParts')
-      : fitting.length === 0
-        ? ti('inventory.label.noneFit')
-        : !installed
-          ? ti('inventory.label.pickPrinter')
-          : null;
+  const blocker = labelBlocker({ lines, fitting, withPrice, installed });
 
   return {
     runner,

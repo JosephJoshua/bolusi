@@ -298,10 +298,12 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId,
       payload,
     });
+    // v2: a line may be written in packs.
     const billOp = (type: string, entityId: string, payload: Record<string, unknown>): OpSpec => ({
       type,
       entityType: 'purchasing_bill',
       entityId,
+      schemaVersion: type === 'purchasing.bill_voided' ? 1 : 2,
       payload,
     });
     // v2: the money side is recorded first, and the payment requires it.

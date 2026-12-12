@@ -17,11 +17,13 @@ import {
   type FieldValues,
 } from './categories.js';
 import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
+import { ti } from './i18n.js';
 import type {
   CategoryRow,
   FacetValueRow,
   ItemDetailRow,
   ItemFitRow,
+  ItemRow,
   OptionRow,
 } from './queries.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
@@ -100,6 +102,11 @@ export interface ItemForm {
   readonly builtName: string;
   readonly name: string;
   readonly nameMissing: boolean;
+  /**
+   * The barcode is already another item's (not an option of the same product): a scan at Jual then
+   * lists both instead of adding one. A note, not a refusal: some goods share a factory code.
+   */
+  readonly barcodeNote: string | null;
   /** Values in use for a field (or the tags), most used first. */
   readonly usedValues: (facet: string) => string[];
   readonly pickCategory: (categoryId: string | null) => void;
@@ -117,6 +124,9 @@ export interface ItemForm {
 
 /** Eight or more digits, as a scanner reads a factory barcode: a code, never an item's name. */
 const SCANNED_CODE = /^\d{8,}$/;
+
+/** Shorter codes are still being typed, or a store's own short codes: not checked against others. */
+const MIN_CHECKED_BARCODE = 4;
 
 export function useItemForm({
   part,
@@ -185,6 +195,32 @@ export function useItemForm({
         : (await rt.query('productOptions', { productIds: [optionOf.productId] })).rows,
     `itemFormOptions:${optionOf?.productId ?? ''}`,
   );
+  // Another item with this barcode, read as a scan at Jual would find it.
+  const barcode = draft.barcode.trim();
+  const sameProduct = part?.productId ?? optionOf?.productId ?? null;
+  const ownIds = [part?.id, optionOf?.id].filter((id) => id !== undefined);
+  const barcodeUsers = useInventoryQuery<readonly ItemRow[]>(
+    async (rt) =>
+      barcode.length < MIN_CHECKED_BARCODE
+        ? []
+        : ((await rt.query('findByCode', { code: barcode })).rows as readonly ItemRow[]).filter(
+            (row) =>
+              !row.archived &&
+              !ownIds.includes(row.id) &&
+              (sameProduct === null || row.productId !== sameProduct),
+          ),
+    `itemFormBarcode:${barcode}`,
+  );
+  const others = barcodeUsers.status === 'ready' ? barcodeUsers.data : [];
+  const barcodeNote =
+    others.length === 0
+      ? null
+      : others.length === 1
+        ? ti('inventory.form.barcodeUsed', { name: others[0]!.name })
+        : ti('inventory.form.barcodeUsedMany', {
+            name: others[0]!.name,
+            count: String(others.length - 1),
+          });
   const loadedCategories = categoryList.status === 'ready' ? categoryList.data : [];
   const facets = facetList.status === 'ready' ? facetList.data : [];
   const categories = loadedCategories.filter(
@@ -335,6 +371,7 @@ export function useItemForm({
     builtName,
     name,
     nameMissing,
+    barcodeNote,
     usedValues: (facet) => facets.filter((row) => row.facet === facet).map((row) => row.value),
     // Values of the old category's fields go; a typed name stays typed, also one typed before any
     // category was picked (the name field is then the typed name, whatever `nameAuto` says).

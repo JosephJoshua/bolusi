@@ -12,10 +12,15 @@ import {
   LABEL_NAME_COLUMNS,
   shopBarcode,
 } from '../src/inventory/barcode-label.js';
+import { registerInventoryCatalog } from '../src/inventory/i18n.js';
+import { labelBlocker } from '../src/inventory/label-form.js';
+import enCatalog from '../inventory/i18n/en.json' with { type: 'json' };
+import idCatalog from '../inventory/i18n/id.json' with { type: 'json' };
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerInventoryCatalog({ id: idCatalog, en: enCatalog });
 });
 
 const open: RepairHarness[] = [];
@@ -104,6 +109,30 @@ describe('the label', () => {
     ]);
     expect(tspl).toMatch(/TEXT \d+,62,"4",0,1,1,"Rp 35.000"/);
     expect(tspl).toMatch(/BARCODE \d+,110,"128M",80,/);
+  });
+
+  test('a shelf label never prints without its price', () => {
+    const line = { itemId: 'a', name: 'Softcase', barcode: null, copies: 1, price: 35_000 };
+    const unpriced = { ...line, itemId: 'b', price: null };
+    const form = (lines: (typeof line | typeof unpriced)[], withPrice: boolean) =>
+      labelBlocker({ lines, fitting: lines, withPrice, installed: true });
+    expect(form([line], true)).toBeNull();
+    expect(form([line, unpriced], true)).toBe(
+      'Ada barang yang belum ada harga jualnya. Atur harganya, atau cetak tanpa harga.',
+    );
+    expect(form([line, unpriced], false)).toBeNull();
+  });
+
+  test('a price too long for the large font prints whole in the smaller one', () => {
+    for (const price of ['Rp\u00a012.500.000', 'Rp\u00a0125.000.000']) {
+      const layout = labelLayout('iPhone 15 Pro Max', shopBarcode('x'), price)!;
+      expect(layout.price!.font).toBe('3');
+      expect(layout.price!.x).toBeGreaterThanOrEqual(0);
+      expect(
+        layout.price!.x + layout.price!.text.length * layout.price!.charWidth,
+      ).toBeLessThanOrEqual(layout.width);
+    }
+    expect(labelLayout('Softcase', shopBarcode('x'), 'Rp\u00a035.000')!.price!.font).toBe('4');
   });
 });
 

@@ -163,9 +163,12 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
   });
 }
 
-/** "Juli 2026", kept on one line. */
+/**
+ * "Juli 2026". The year may move under the month when the line has no room, never split inside
+ * itself: joined whole, "Desember 2026" broke as "Desember 2 / 026" at the largest font.
+ */
 export function monthText(month: string): string {
-  return keepNumbersWhole(monthLabel(month, tpay)).replace(' ', '\u00A0');
+  return keepNumbersWhole(monthLabel(month, tpay));
 }
 
 /** A moment on screen that never splits between its date and time. */

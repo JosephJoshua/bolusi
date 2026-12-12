@@ -224,12 +224,16 @@ describe('supplier bills on the PC', () => {
     expect(await within(bills).findByText(/SJ-\u2060?0912/)).toBeTruthy();
     fireEvent.click(byTestId('purchasing.desk.order.bills.new'));
     await screen.findByTestId('purchasing.desk.billForm');
-    expect(byTestId('purchasing.desk.billForm.fromOrder').textContent).toBe(
-      'Sumber Jaya Sparepart',
-    );
+    // The order's lines load after the form opens.
     expect(
-      within(byTestId('purchasing.desk.billForm.lines')).getAllByRole('listitem'),
-    ).toHaveLength(3);
+      (await screen.findByTestId('purchasing.desk.billForm.fromOrder', {}, { timeout: 5000 }))
+        .textContent,
+    ).toBe('Sumber Jaya Sparepart');
+    await waitFor(() =>
+      expect(
+        within(byTestId('purchasing.desk.billForm.lines')).getAllByRole('listitem'),
+      ).toHaveLength(3),
+    );
   });
 
   it("opens one of an order's bills in the Tagihan list", async () => {

@@ -75,7 +75,12 @@ export function draftOf(order: OrderDetailRow): OrderDraft {
   };
 }
 
-const clampQty = (qty: number): number => Math.min(MAX_LINE_QTY, Math.max(1, Math.round(qty)));
+/** A line's count within what an order holds: at most MAX_LINE_QTY pieces, in packs too. */
+const clampQty = (qty: number, line: Pick<DraftLine, 'pack' | 'inPacks'>): number =>
+  Math.min(
+    line.inPacks && line.pack !== null ? Math.floor(MAX_LINE_QTY / line.pack.size) : MAX_LINE_QTY,
+    Math.max(1, Math.round(qty)),
+  );
 
 /** A part added; one already on the order gets one more instead of a second line. */
 export function addLine(
@@ -97,7 +102,7 @@ export function setLineUnit(draft: OrderDraft, itemId: string, inPacks: boolean)
     lines: draft.lines.map((line) => {
       if (line.itemId !== itemId || line.pack === null || line.inPacks === inPacks) return line;
       const qty = inPacks ? line.qty / line.pack.size : line.qty * line.pack.size;
-      return { ...line, inPacks, qty: clampQty(Math.max(1, qty)) };
+      return { ...line, inPacks, qty: clampQty(Math.max(1, qty), { pack: line.pack, inPacks }) };
     }),
   };
 }
@@ -148,7 +153,7 @@ export function setQty(draft: OrderDraft, itemId: string, qty: number): OrderDra
   return {
     ...draft,
     lines: draft.lines.map((line) =>
-      line.itemId === itemId ? { ...line, qty: clampQty(qty) } : line,
+      line.itemId === itemId ? { ...line, qty: clampQty(qty, line) } : line,
     ),
   };
 }

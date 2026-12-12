@@ -20,6 +20,7 @@ import {
   QuantityStepper,
   radius,
   Rows,
+  STACK_AMOUNT_SCALE,
   SearchField,
   size,
   space,
@@ -29,6 +30,7 @@ import {
   touch,
   type,
   ValueText,
+  useViewport,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -625,10 +627,12 @@ const ProductRow = memo(function ProductRow({
   const price = product.prices?.find((one) => one.categoryId === marked)?.price ?? null;
   const lone = product.options === null;
   const loneCount = lone ? inCart(product.key) : 0;
+  // At a very large font the price goes under the name, as on every money row.
+  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
   const body = (
     <>
-      <View style={styles.top}>
-        <View style={styles.names}>
+      <View style={[styles.top, stacked && styles.stacked]}>
+        <View style={[styles.names, stacked && styles.namesStacked]}>
           {/* Never cut: the model at the end of a name ("… Galaxy A14") is what tells two items
               apart, so a cut name could put the wrong one in the cart. */}
           <Text style={styles.name}>{product.name}</Text>
@@ -1049,6 +1053,7 @@ function CheckoutStep({
   const [clearing, setClearing] = useState(false);
   const [discounting, setDiscounting] = useState(false);
   const next = saleNextStep(sale);
+  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
   return (
     <FlowScreen
       chrome={chrome}
@@ -1128,8 +1133,8 @@ function CheckoutStep({
         <Rows>
           {sale.lines.map((line) => (
             <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-              <View style={styles.lineTop}>
-                <View style={styles.names}>
+              <View style={[styles.lineTop, stacked && styles.stacked]}>
+                <View style={[styles.names, stacked && styles.namesStacked]}>
                   {/* Never cut, as in the list: the model tells two items apart. */}
                   <Text style={styles.lineName}>{line.name}</Text>
                   {line.unitPrice === null ? null : (
@@ -1177,6 +1182,19 @@ function CheckoutStep({
             </View>
           ))}
         </Rows>
+        {/* With the items it empties, never at the foot of the page: there it sat against
+            "Simpan penjualan", one slip of a thumb away from saving the cart instead. */}
+        {sale.lines.length > 0 && !sale.heldByQr ? (
+          <View style={styles.clear}>
+            <TextButton
+              label={tsales('sales.checkout.clear')}
+              tone="danger"
+              onPress={() => setClearing(true)}
+              edge="start"
+              testID={`${testID}.clearCart`}
+            />
+          </View>
+        ) : null}
         <DiscountRows sale={sale} testID={testID} />
         <View style={styles.totalRow} testID={`${testID}.total`}>
           <Text style={styles.totalLabel}>{tsales('sales.checkout.total')}</Text>
@@ -1210,17 +1228,6 @@ function CheckoutStep({
             testID={`${testID}.pay`}
           />
         </Section>
-      ) : null}
-      {sale.lines.length > 0 && !sale.heldByQr ? (
-        <View style={styles.clear}>
-          <TextButton
-            label={tsales('sales.checkout.clear')}
-            tone="danger"
-            onPress={() => setClearing(true)}
-            edge="start"
-            testID={`${testID}.clearCart`}
-          />
-        </View>
       ) : null}
     </FlowScreen>
   );
@@ -1332,6 +1339,9 @@ const styles = StyleSheet.create({
   details: { ...type.bodySm, color: color.textMuted },
   heldTotal: { ...type.body, ...numeric, color: color.text, fontWeight: '600' },
   priceBox: { alignItems: 'flex-end', flexShrink: 0, gap: 2 },
+  // The name takes the row's width and the money sits under it, at the row's end.
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: space.xs },
+  namesStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   price: { ...type.heading, color: color.text, ...numeric, textAlign: 'right' },
   priceNone: { ...type.bodySm, color: color.textMuted },
   stock: { ...type.bodySm, color: color.text, ...numeric, textAlign: 'right' },
@@ -1382,7 +1392,7 @@ const styles = StyleSheet.create({
   totalLabel: { ...type.bodyBold, color: color.text },
   totalAmount: { ...type.heading, color: color.text, ...numeric },
   clear: {
-    marginTop: space.lg,
+    marginTop: space.xs,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',

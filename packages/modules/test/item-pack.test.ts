@@ -2,7 +2,7 @@
 // the order check stay in pieces.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { DomainError } from '@bolusi/core';
+import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../purchasing/i18n/en.json' with { type: 'json' };
@@ -197,6 +197,52 @@ describe('a supplier bill written in packs', () => {
   });
 });
 
+describe('a bill’s pack is one the part is bought in', () => {
+  test('a size the part, its order or the bill never had is refused', async () => {
+    const h = await harness(9105);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const tg = await addItem(h, 'Tempered glass A14');
+    const bill = (pack: { name: string; size: number }, orderId: string | null = null) =>
+      h
+        .purchasing(
+          'recordBill',
+          {
+            supplierId,
+            orderId,
+            billedOn: BILLED_ON,
+            lines: [{ itemId: tg, qty: 1, unitPrice: 1_200_000, pack }],
+          },
+          h.ownerId,
+        )
+        .then(
+          () => null,
+          (e: unknown) => refusalKeyOf(e) ?? (e as DomainError).code,
+        );
+    // No pack on the part: a "Dus of 10.000" would make each piece cost Rp 120.
+    expect(await bill({ name: 'Dus', size: 10_000 })).toBe('purchasing.refusal.wrongPack');
+    await h.runInventory('setItemPack', { itemId: tg, pack: PAK }, h.storeOwnerId);
+    expect(await bill({ name: 'Pak', size: 12 })).toBe('purchasing.refusal.wrongPack');
+    expect(await bill(PAK)).toBeNull();
+    // Ordered at Pak 10, then the part changes to Dus 12: a bill of that order may still be in Pak 10.
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: tg, qty: 30, inPack: PAK }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.runInventory(
+      'setItemPack',
+      { itemId: tg, pack: { name: 'Dus', size: 12 } },
+      h.storeOwnerId,
+    );
+    expect(await bill(PAK, orderId)).toBeNull();
+    expect(await bill(PAK)).toBe('purchasing.refusal.wrongPack');
+  });
+});
+
 describe('the bill form in packs', () => {
   const tg = { id: 'tg', name: 'Tempered glass A14', pack: PAK };
 
@@ -291,6 +337,40 @@ describe('a supplier order in packs', () => {
     const arrived = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId))
       .rows[0] as OrderDetailRow;
     expect(billDraftFromOrder(arrived).lines[0]).toMatchObject({ qty: 2, inPacks: true });
+  });
+
+  test('a bill of an order whose part changed its pack starts in pieces, offering the pack now', () => {
+    const order = {
+      id: 'o',
+      supplierId: 's',
+      orderNumber: 'PO-K7Q-0001',
+      lines: [{ itemId: 'tg', name: 'TG', qty: 30, received: 30, inPack: PAK }],
+    } as unknown as OrderDetailRow;
+    const dus = { name: 'Dus', size: 12 };
+    expect(billDraftFromOrder(order, [], new Map([['tg', dus]])).lines[0]).toMatchObject({
+      qty: 30,
+      inPacks: false,
+      pack: dus,
+    });
+    expect(billDraftFromOrder(order, [], new Map([['tg', PAK]])).lines[0]).toMatchObject({
+      qty: 3,
+      inPacks: true,
+      pack: PAK,
+    });
+  });
+
+  test('a line never holds more pieces than an order or a bill takes', () => {
+    const big = { name: 'Dus', size: 100 };
+    const order = setQty(addLine(EMPTY_ORDER, { id: 'tg', name: 'TG', pack: big }), 'tg', 500);
+    expect(order.lines[0]).toMatchObject({ qty: 100, inPacks: true });
+    let bill = addBillLine(EMPTY_BILL, { id: 'tg', name: 'TG', pack: big });
+    bill = setBillLine(bill, 'tg', { qty: 5_000 });
+    expect(bill.lines[0]).toMatchObject({ qty: 1_000, inPacks: true });
+    // 100.000 pieces are more than a line of pieces holds: it stays in packs.
+    expect(setBillLineUnit(bill, 'tg', false).lines[0]).toMatchObject({
+      qty: 1_000,
+      inPacks: true,
+    });
   });
 
   test('switching an order line keeps about the same pieces', () => {

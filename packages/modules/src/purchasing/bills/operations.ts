@@ -37,43 +37,53 @@ export const zBillDay = z
   .min(Date.UTC(2019, 11, 31))
   .max(Date.UTC(2101, 0, 2));
 
-/** Each part once: the same part twice is one line with both counts. */
-const zBillLines = z
-  .array(
-    z
-      .object({
-        itemId: zUuidV7,
-        name: z.string().trim().min(1).max(MAX_LINE_NAME),
-        /** In packs when `packSize` is set, else in pieces. */
-        qty: z.number().int().min(1).max(MAX_LINE_QTY),
-        /** Whole rupiah for one of `qty`: a piece, or a pack. */
-        unitPrice: z.number().int().min(0).max(MAX_UNIT_PRICE),
-        /** The pack the line was written in ("Satuan beli"), as it was then; absent = pieces. */
-        pack: zItemPack.optional(),
-      })
-      .strict()
-      .refine((line) => line.qty * (line.pack?.size ?? 1) <= MAX_LINE_PIECES, {
-        message: 'too many pieces',
-      }),
-  )
-  .min(1)
-  .max(MAX_ORDER_LINES)
-  .refine((lines) => new Set(lines.map((line) => line.itemId)).size === lines.length, {
-    message: 'a part twice',
-  });
+const zBillLine = z.object({
+  itemId: zUuidV7,
+  name: z.string().trim().min(1).max(MAX_LINE_NAME),
+  /** In packs when `pack` is set, else in pieces. */
+  qty: z.number().int().min(1).max(MAX_LINE_QTY),
+  /** Whole rupiah for one of `qty`: a piece, or a pack. */
+  unitPrice: z.number().int().min(0).max(MAX_UNIT_PRICE),
+});
 
-const billDetails = z
-  .object({
-    supplierId: zUuidV7,
-    orderId: zUuidV7.nullable(),
-    supplierRef: zOptionalPayloadText(MAX_SUPPLIER_REF),
-    billedOn: zBillDay,
-    dueOn: zBillDay.nullable(),
-    charges: z.number().int().min(0).max(MAX_BILL_CHARGES),
-    note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
-    lines: zBillLines,
-  })
-  .strict();
+/** Each part once: the same part twice is one line with both counts. */
+const billLines = <T extends z.ZodTypeAny>(line: T) =>
+  z
+    .array(line)
+    .min(1)
+    .max(MAX_ORDER_LINES)
+    .refine(
+      (lines) =>
+        new Set(lines.map((one) => (one as { itemId: string }).itemId)).size === lines.length,
+      { message: 'a part twice' },
+    );
+
+const zBillLines = billLines(
+  zBillLine
+    .extend({
+      /** The pack the line was written in ("Satuan beli"), as it was then; absent = pieces. */
+      pack: zItemPack.optional(),
+    })
+    .strict()
+    .refine((line) => line.qty * (line.pack?.size ?? 1) <= MAX_LINE_PIECES, {
+      message: 'too many pieces',
+    }),
+);
+
+const billFields = {
+  supplierId: zUuidV7,
+  orderId: zUuidV7.nullable(),
+  supplierRef: zOptionalPayloadText(MAX_SUPPLIER_REF),
+  billedOn: zBillDay,
+  dueOn: zBillDay.nullable(),
+  charges: z.number().int().min(0).max(MAX_BILL_CHARGES),
+  note: zOptionalPayloadText(MAX_PURCHASING_NOTE),
+};
+
+const billDetails = z.object({ ...billFields, lines: zBillLines }).strict();
+
+/** Before packs: every line in pieces. */
+const billDetailsV1 = z.object({ ...billFields, lines: billLines(zBillLine.strict()) }).strict();
 
 /** "Tempo" runs from the nota's date: never before it. */
 const dueAfterBilled = (bill: { billedOn: number; dueOn: number | null }): boolean =>
@@ -87,6 +97,12 @@ export const billRecordedPayload = billDetails
   .strict()
   .refine(dueAfterBilled, dueIssue);
 
+const billDetailsPayloadV1 = billDetailsV1.refine(dueAfterBilled, dueIssue);
+const billRecordedPayloadV1 = billDetailsV1
+  .extend({ billNumber: z.string().regex(BILL_NUMBER_PATTERN) })
+  .strict()
+  .refine(dueAfterBilled, dueIssue);
+
 export const billVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_PURCHASING_NOTE) })
   .strict();
@@ -94,9 +110,13 @@ export const billVoidedPayload = z
 const P = PURCHASING_PERMISSION;
 
 export const BILL_OPERATIONS: Readonly<Record<string, OperationDeclaration<PurchasingDatabase>>> = {
+  // v2 lines may be written in packs: an app from before would read a pack as a piece, so it must
+  // update before it reads or writes a bill.
   [PURCHASING_OP.billRecorded]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: billRecordedPayload,
+    payloadByVersion: { 1: billRecordedPayloadV1 },
+    minPushVersion: 2,
     reversal: 'Withdrawn by purchasing.bill_voided.',
     apply: billRecordedApplier,
     rule: billRecordedRule,
@@ -105,8 +125,10 @@ export const BILL_OPERATIONS: Readonly<Record<string, OperationDeclaration<Purch
     entityType: PURCHASING_BILL_ENTITY,
   },
   [PURCHASING_OP.billEdited]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: billDetailsPayload,
+    payloadByVersion: { 1: billDetailsPayloadV1 },
+    minPushVersion: 2,
     reversal: 'Reversed by another purchasing.bill_edited with the previous details.',
     apply: billEditedApplier,
     rule: billEditedRule,
